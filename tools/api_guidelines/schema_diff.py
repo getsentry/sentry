@@ -19,12 +19,11 @@ from typing import Any, ClassVar
 
 from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
 from tools.api_guidelines.findings import (
-    ApiEnforcementFindingRow,
+    ApiEnforcementFinding,
     ApiEnforcementToolName,
-    write_rows,
+    write_findings,
 )
-from tools.api_guidelines.rules import RULES, ApiRule
-from tools.api_guidelines.signature import BaselineSignature
+from tools.api_guidelines.rules import ApiRule
 from tools.flake8_plugin import PublishStatus
 
 # the generated spec both sides are read from, which rows name as their path
@@ -159,19 +158,16 @@ def operations(spec: Mapping[str, Any]) -> dict[tuple[str, str], _Operation]:
     return found
 
 
-def removed_fields(
-    base: Mapping[str, Any], head: Mapping[str, Any]
-) -> list[ApiEnforcementFindingRow]:
+def removed_fields(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[ApiEnforcementFinding]:
     """The response fields head removes that base didn't deprecate
     `base` the spec at the merge base
     `head` the spec at the PR's head
-    Returns one row per removed field, in scope then key order. Only operations in both specs
+    Returns one finding per removed field, in scope then key order. Only operations in both specs
     are compared, since removing an endpoint is a different change. Removing an object reports only
     the object, not each field under it
     """
     head_operations = operations(head)
-    config = RULES[ApiRule.S039]
-    rows: list[ApiEnforcementFindingRow] = []
+    findings: list[ApiEnforcementFinding] = []
     for key, base_operation in operations(base).items():
         head_operation = head_operations.get(key)
         if head_operation is None:
@@ -183,28 +179,18 @@ def removed_fields(
         for path in removed:
             if _under_any(path, removed):
                 continue
-            signature = BaselineSignature(
-                rule=ApiRule.S039,
-                path=SPEC_PATH,
-                scope=base_operation.scope,
-                key=f"{base_operation.fields[path].status}:{path}",
+            findings.append(
+                ApiEnforcementFinding(
+                    rule=ApiRule.S039,
+                    path=SPEC_PATH,
+                    line=None,
+                    scope=base_operation.scope,
+                    key=f"{base_operation.fields[path].status}:{path}",
+                    publish_status=base_operation.publish_status,
+                )
             )
-            rows.append(
-                {
-                    "signature": signature.encoded(),
-                    "path": signature.path,
-                    "line": None,
-                    "scope": signature.scope,
-                    "key": signature.key,
-                    "rule": ApiRule.S039,
-                    "title": config.title,
-                    "fix": config.fix,
-                    "docs_url": config.docs_url,
-                    "publish_status": base_operation.publish_status,
-                }
-            )
-    rows.sort(key=lambda row: (row["scope"], row["key"] or ""))
-    return rows
+    findings.sort(key=lambda finding: (finding.scope, finding.key or ""))
+    return findings
 
 
 def _under_any(path: str, others: list[str]) -> bool:
@@ -228,8 +214,8 @@ class SchemaDiffApiEnforcementTool(ApiEnforcementTool):
     base: Path
     head: Path
 
-    def pr_findings(self) -> list[ApiEnforcementFindingRow]:
-        """Returns one row per removed field, from removed_fields. A spec that can't be read
+    def pr_findings(self) -> list[ApiEnforcementFinding]:
+        """Returns one finding per removed field, from removed_fields. A spec that can't be read
         raises
         """
         return removed_fields(json.loads(self.base.read_text()), json.loads(self.head.read_text()))
@@ -259,11 +245,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("::error::No merge-base spec to compare with, so no response fields were checked")
         return 1
 
-    rows = SchemaDiffApiEnforcementTool(base=args.base, head=args.head).pr_findings()
-    for row in rows:
-        print(f"{row['rule']} {row['scope']} {row['key']}")
-    print(f"{len(rows)} response fields removed without a deprecation")
-    write_rows(args.out, rows)
+    tool = SchemaDiffApiEnforcementTool(base=args.base, head=args.head)
+    findings = tool.pr_findings()
+    tool.print_findings(findings)
+    print(f"{len(findings)} response fields removed without a deprecation")
+    write_findings(args.out, findings)
     return 0
 
 

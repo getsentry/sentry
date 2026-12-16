@@ -1,5 +1,5 @@
 import {lazy, Suspense, useCallback, useEffect} from 'react';
-import {Outlet} from 'react-router';
+import {useLocation, Outlet} from 'react-router';
 import styled from '@emotion/styled';
 import {useStore} from 'zustand';
 
@@ -18,12 +18,12 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {GuideStore} from 'sentry/stores/guideStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import type {Config} from 'sentry/types/system';
+import {getDjangoMessageAlertVariant} from 'sentry/utils/getDjangoMessageAlertVariant';
 import {isValidOrgSlug} from 'sentry/utils/isValidOrgSlug';
 import {onRenderCallback, Profiler} from 'sentry/utils/performanceForSentry';
 import {shouldPreloadData} from 'sentry/utils/shouldPreloadData';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
 
@@ -76,10 +76,7 @@ function AppAlerts() {
     config.messages.forEach(msg =>
       addAlert({
         message: msg.message,
-        variant:
-          // These are django message level tags that need to be mapped to our alert variant types.
-          // See client config in ./src/sentry/web/client_config.py
-          msg.level === 'error' ? 'danger' : msg.level === 'debug' ? 'muted' : msg.level,
+        variant: getDjangoMessageAlertVariant(msg.level),
         neverExpire: true,
       })
     );

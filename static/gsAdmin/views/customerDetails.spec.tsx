@@ -3100,65 +3100,6 @@ describe('Customer Details', () => {
       expect(apiMock).not.toHaveBeenCalled();
     });
   });
-
-  describe('delete billing metric history', () => {
-    // Add afterEach to clean up after tests
-    afterEach(() => {
-      MockApiClient.clearMockResponses();
-      jest.restoreAllMocks();
-    });
-
-    it('shows option when feature flag is enabled', async () => {
-      // Set up organization with the required feature flag
-      const orgWithDeleteFeature = OrganizationFixture({
-        features: ['delete-billing-metric-history-admin'],
-      });
-      setUpMocks(orgWithDeleteFeature);
-
-      render(<CustomerDetails />, {
-        initialRouterConfig: {
-          location: {pathname: `/customers/${orgWithDeleteFeature.slug}`},
-          route: '/customers/:orgId',
-        },
-        organization: orgWithDeleteFeature,
-      });
-
-      await screen.findByRole('heading', {name: 'Customers'});
-      renderGlobalModal();
-
-      // Open the actions dropdown
-      await userEvent.click(
-        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
-      );
-
-      // The delete option should be present
-      expect(screen.getByText('Delete Billing Metric History')).toBeInTheDocument();
-    });
-
-    it('does not show option when feature flag is missing', async () => {
-      // Set up organization without the feature flag
-      const orgWithoutDeleteFeature = OrganizationFixture({features: []});
-      setUpMocks(orgWithoutDeleteFeature);
-
-      render(<CustomerDetails />, {
-        initialRouterConfig: {
-          location: {pathname: `/customers/${orgWithoutDeleteFeature.slug}`},
-          route: '/customers/:orgId',
-        },
-        organization: orgWithoutDeleteFeature,
-      });
-
-      await screen.findByRole('heading', {name: 'Customers'});
-
-      // Open the actions dropdown
-      await userEvent.click(
-        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
-      );
-
-      // The delete option should not be present
-      expect(screen.queryByText('Delete Billing Metric History')).not.toBeInTheDocument();
-    });
-  });
 });
 
 describe('Gift Categories Availability', () => {

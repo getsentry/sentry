@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import abc
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal, Protocol
@@ -307,10 +308,12 @@ class NotificationRenderedTemplate:
         text = []
         for block in blocks:
             if isinstance(block, LinkTextBlock):
-                text.append(f"{block.text} ({block.url})")
-            else:
+                text.append(block.add_affixes(f"{block.text} ({block.url})"))
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
                 text.append(block.text)
-        return " ".join(text)
+            else:
+                text.append(block.add_affixes(block.text))
+        return join_rendered_text(text)
 
     @property
     def subject_blocks(self) -> list[NotificationTextBlock]:
@@ -359,6 +362,10 @@ class NotificationRenderedTemplate:
     """Additional headers to include when this notification is rendered as email."""
     email_subject_prefix: str | None = None
     """A prefix to prepend when this notification is rendered as email."""
+    email_subject: str | None = None
+    """
+    Replaces the subject in the email's Subject header. The email body still opens with the subject.
+    """
 
     # The following are optional, as omitting them will use a default email template which expects
     # the required fields above to be present instead.
@@ -402,6 +409,10 @@ class NotificationTextBlockType(StrEnum):
     LINK = "link"
     """
     A hyperlink with display text.
+    """
+    LINE_BREAK = "line_break"
+    """
+    Starts a new line within the same section, without the spacing of a new paragraph.
     """
 
 
@@ -456,6 +467,20 @@ class NotificationTextBlock(Protocol):
     """
     Text to be rendered in the notification.
     """
+    prefix: str
+    """
+    Plain text rendered right before the block, with no space between, e.g. "(".
+    """
+    suffix: str
+    """
+    Plain text rendered right after the block, with no space between, e.g. ")".
+    """
+
+    def add_affixes(self, text: str, escape: Callable[[str], str] = str) -> str:
+        """
+        Wraps the block's rendered text in its prefix and suffix, passed through `escape`.
+        """
+        return f"{escape(self.prefix)}{text}{escape(self.suffix)}"
 
 
 @dataclass
@@ -495,24 +520,32 @@ class MarkdownSection(NotificationSection):
 class BoldTextBlock(NotificationTextBlock):
     text: str
     type: Literal[NotificationTextBlockType.BOLD_TEXT] = NotificationTextBlockType.BOLD_TEXT
+    prefix: str = ""
+    suffix: str = ""
 
 
 @dataclass
 class ItalicTextBlock(NotificationTextBlock):
     text: str
     type: Literal[NotificationTextBlockType.ITALIC_TEXT] = NotificationTextBlockType.ITALIC_TEXT
+    prefix: str = ""
+    suffix: str = ""
 
 
 @dataclass
 class CodeTextBlock(NotificationTextBlock):
     text: str
     type: Literal[NotificationTextBlockType.CODE] = NotificationTextBlockType.CODE
+    prefix: str = ""
+    suffix: str = ""
 
 
 @dataclass
 class PlainTextBlock(NotificationTextBlock):
     text: str
     type: Literal[NotificationTextBlockType.PLAIN_TEXT] = NotificationTextBlockType.PLAIN_TEXT
+    prefix: str = ""
+    suffix: str = ""
 
 
 @dataclass
@@ -520,6 +553,29 @@ class LinkTextBlock(NotificationTextBlock):
     text: str
     url: str
     type: Literal[NotificationTextBlockType.LINK] = NotificationTextBlockType.LINK
+    prefix: str = ""
+    suffix: str = ""
+
+
+@dataclass
+class LineBreakTextBlock(NotificationTextBlock):
+    text: str = "\n"
+    type: Literal[NotificationTextBlockType.LINE_BREAK] = NotificationTextBlockType.LINE_BREAK
+    prefix: str = ""
+    suffix: str = ""
+
+
+def join_rendered_text(texts: list[str], line_break: str = "\n") -> str:
+    """
+    Joins rendered text blocks with spaces, except around line breaks (a LineBreakTextBlock
+    rendered as `line_break`), so lines don't start or end with a space.
+    """
+    result = ""
+    for text in texts:
+        if result and not text.startswith(line_break) and not result.endswith(line_break):
+            result += " "
+        result += text
+    return result
 
 
 class NotificationTemplate[T: NotificationData](abc.ABC):

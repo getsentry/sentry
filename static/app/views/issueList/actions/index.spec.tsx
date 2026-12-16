@@ -19,7 +19,7 @@ import {
   useStreamGroupColumns,
 } from 'sentry/components/stream/groupColumns';
 import {GroupStore} from 'sentry/stores/groupStore';
-import {IssueCategory} from 'sentry/types/group';
+import {IssueCategory, IssueType} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
 import {IssueListActions} from 'sentry/views/issueList/actions';
 import {ISSUE_LIST_COLUMNS} from 'sentry/views/issueList/groupListBody';
@@ -628,12 +628,6 @@ describe('IssueListActions', () => {
       expect(
         screen.getByRole('menuitemradio', {name: 'Add to Bookmarks'})
       ).not.toHaveAttribute('aria-disabled');
-
-      // Deleting is not supported and menu item should be disabled
-      expect(screen.getByRole('menuitemradio', {name: 'Delete'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
     });
 
     it('disables delete if user does not have permission to delete issues', async () => {
@@ -656,7 +650,61 @@ describe('IssueListActions', () => {
     describe('bulk action performance issues', () => {
       const orgWithPerformanceIssues = OrganizationFixture({access: ['event:admin']});
 
-      it('silently filters out performance issues when bulk deleting', async () => {
+      beforeEach(() => {
+        GroupStore.loadInitialData([
+          GroupFixture({
+            id: '1',
+            issueCategory: IssueCategory.DB_QUERY,
+            issueType: IssueType.PERFORMANCE_SLOW_DB_QUERY,
+          }),
+          GroupFixture({
+            id: '2',
+            issueCategory: IssueCategory.METRIC,
+            issueType: IssueType.METRIC_ISSUE,
+          }),
+          GroupFixture({id: '3'}),
+        ]);
+      });
+
+      it('disables Delete for an explicit selection containing a metric issue', async () => {
+        render(<WrappedComponent selectedIds={['1', '2']} />, {
+          organization: orgWithPerformanceIssues,
+        });
+
+        await userEvent.click(screen.getByRole('button', {name: 'More issue actions'}));
+        expect(screen.getByRole('menuitemradio', {name: 'Delete'})).toHaveAttribute(
+          'aria-disabled',
+          'true'
+        );
+      });
+
+      it('keeps Delete disabled when all visible matches are unsupported', async () => {
+        render(<WrappedComponent groupIds={['2']} queryCount={100} />, {
+          organization: orgWithPerformanceIssues,
+        });
+
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+        await userEvent.click(
+          screen.getByText(/Select all 100 issues that match this search query/)
+        );
+        await userEvent.click(screen.getByRole('button', {name: 'More issue actions'}));
+        expect(screen.getByRole('menuitemradio', {name: 'Delete'})).toHaveAttribute(
+          'aria-disabled',
+          'true'
+        );
+      });
+
+      it.each([
+        [DEFAULT_QUERY, 'error,db_query,http_client,frontend,mobile,preprod,ai_detected'],
+        [
+          'issue.category:feedback',
+          'error,db_query,http_client,frontend,mobile,feedback,preprod,ai_detected',
+        ],
+        [
+          'issue.type:feedback',
+          'error,db_query,http_client,frontend,mobile,feedback,preprod,ai_detected',
+        ],
+      ])('filters bulk delete for %s', async (query, categories) => {
         const bulkDeleteMock = MockApiClient.addMockResponse({
           url: '/organizations/org-slug/issues/',
           method: 'DELETE',
@@ -664,7 +712,7 @@ describe('IssueListActions', () => {
 
         render(
           <WrappedComponent
-            query={DEFAULT_QUERY}
+            query={query}
             queryCount={100}
             sort={IssueSortOptions.FREQ}
           />,
@@ -685,7 +733,9 @@ describe('IssueListActions', () => {
         const modal = screen.getByRole('dialog');
 
         expect(
-          within(modal).getByText(/deleting performance issues is not yet supported/i)
+          within(modal).getByText(
+            /monitor, regression, and configuration issues will be skipped/i
+          )
         ).toBeInTheDocument();
 
         await userEvent.click(
@@ -696,7 +746,7 @@ describe('IssueListActions', () => {
           expect.anything(),
           expect.objectContaining({
             query: expect.objectContaining({
-              query: DEFAULT_QUERY + ' issue.category:error',
+              query: `${query} issue.category:[${categories}]`,
               sort: IssueSortOptions.FREQ,
             }),
           })

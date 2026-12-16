@@ -23,7 +23,10 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.pullrequest import parse_pull_request_url
 from sentry.models.team import TeamStatus
+from sentry.notifications.models.notificationthread import NotificationThreadObjectType
 from sentry.notifications.platform.templates.activity.base import build_activity_notification_data
+from sentry.notifications.platform.threading import INBOX_GROUP_THREAD_KEY, ThreadKey
+from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 
 if TYPE_CHECKING:
@@ -108,6 +111,15 @@ class IssueItemType(InboxItemType[Group]):
             for user_id, member in members_by_user_id.items()
             if roles.get(member.role).is_global or member.id in team_member_ids
         ]
+
+    @classmethod
+    def get_thread_key(cls, *, subject: Group) -> ThreadKey:
+        return ThreadKey(
+            key_type=NotificationSource.ISSUE,
+            key_data={INBOX_GROUP_THREAD_KEY: subject.id},
+            object_type=NotificationThreadObjectType.GROUP,
+            object_id=subject.id,
+        )
 
 
 # Why Sentry assigned the issue, for assignments made automatically.

@@ -120,9 +120,14 @@ describe('with an app element', () => {
     act(() => openModal(({Body}) => <Body>Sign in</Body>));
 
     const extension = await addBrowserExtensionNode();
+    const onExtensionClick = jest.fn();
+    extension.addEventListener('click', onExtensionClick);
     try {
       expect(extension).not.toHaveAttribute('inert');
       expect(extension).not.toHaveAttribute('aria-hidden');
+      await userEvent.click(extension);
+      expect(onExtensionClick).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('dialog')).toHaveTextContent('Sign in');
     } finally {
       extension.remove();
     }
@@ -280,7 +285,21 @@ it('calls onClose handler when modal is clicked out of', async () => {
 
   await userEvent.click(screen.getByTestId('modal-backdrop'));
 
-  expect(closeSpy).toHaveBeenCalled();
+  expect(closeSpy).toHaveBeenCalledWith('backdrop-click');
+});
+
+it('stays open when a press starts in the dialog and ends on the backdrop', async () => {
+  render(<GlobalModal />, {wrapper});
+  const onClose = jest.fn();
+  act(() => openModal(({Body}) => <Body>Select text</Body>, {onClose}));
+
+  await userEvent.pointer([
+    {target: screen.getByText('Select text'), keys: '[MouseLeft>]'},
+    {target: screen.getByTestId('modal-backdrop'), keys: '[/MouseLeft]'},
+  ]);
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
 
 it('calls onClose handler when escape key is pressed', async () => {
@@ -301,7 +320,7 @@ it('calls onClose handler when escape key is pressed', async () => {
   expect(screen.getByText('Hi')).toBeInTheDocument();
   await userEvent.keyboard('{Escape}');
 
-  expect(closeSpy).toHaveBeenCalled();
+  expect(closeSpy).toHaveBeenCalledWith('escape-key');
 });
 
 it('calls onClose handler when closeModal prop is called', async () => {
@@ -315,6 +334,17 @@ it('calls onClose handler when closeModal prop is called', async () => {
   await userEvent.click(screen.getByRole('button', {name: 'Yo'}));
 
   expect(closeSpy).toHaveBeenCalled();
+});
+
+it('ignores outside clicks without a backdrop', async () => {
+  render(<GlobalModal />, {wrapper});
+  const onClose = jest.fn();
+  act(() => openModal(({Body}) => <Body>Details</Body>, {backdrop: false, onClose}));
+
+  await userEvent.click(screen.getByTestId('modal-backdrop'));
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toHaveTextContent('Details');
 });
 
 it("ignores click out with closeEvents: 'escape-key'", async () => {
@@ -463,6 +493,7 @@ it('renders interactive tooltip inside the modal', async () => {
   await userEvent.click(await screen.findByText('Click me'));
 
   expect(buttonClick).toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
 
 describe('useModal', () => {
