@@ -232,6 +232,31 @@ describe('WidgetBuilderSlideout', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('leaves Escape in the Name field to the field', async () => {
+    const onClose = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={onClose}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+    renderGlobalModal();
+
+    await userEvent.type(await screen.findByPlaceholderText('Name'), 'some name');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('closes on Escape when there are no unsaved changes', async () => {
     const onClose = jest.fn();
     render(

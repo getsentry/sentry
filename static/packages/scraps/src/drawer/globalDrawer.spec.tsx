@@ -223,6 +223,21 @@ describe('GlobalDrawer', () => {
     );
   });
 
+  it('leaves Escape in a text field to a passive drawer\'s field', async () => {
+    render(
+      <GlobalDrawer>
+        <DrawerControl options={{mode: 'passive'}}>
+          <input aria-label="Search" />
+        </DrawerControl>
+      </GlobalDrawer>,
+      {wrapper}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+    await userEvent.click(await screen.findByRole('textbox', {name: 'Search'}));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByLabelText('Details state')).toHaveTextContent('mine');
+  });
+
   it('closes on a backdrop click', async () => {
     const onClose = jest.fn();
     render(

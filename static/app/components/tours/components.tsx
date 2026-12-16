@@ -136,6 +136,7 @@ export function TourContextProvider<T extends TourEnumType>({
       ? [
           {
             hotkey: 'Escape',
+            options: {ignoreInputs: true},
             callback: () => {
               if (tourKey) {
                 mutate({guide: tourKey, status: 'dismissed'});

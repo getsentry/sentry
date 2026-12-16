@@ -262,7 +262,10 @@ function WidgetBuilderSlideoutInner({
   }, [initialState, onClose, state]);
 
   // Page hotkeys pause while a modal is open, so Escape closes only the modal.
-  useHotkeys([{hotkey: 'Escape', callback: onCloseWithModal}]);
+  // In a text field, Escape belongs to the field.
+  useHotkeys([
+    {hotkey: 'Escape', callback: onCloseWithModal, options: {ignoreInputs: true}},
+  ]);
 
   const returnToWidgetLibrary = () => {
     setCustomizeFromLibrary(false);

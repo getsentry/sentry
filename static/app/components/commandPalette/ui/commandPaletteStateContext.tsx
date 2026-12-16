@@ -199,7 +199,6 @@ function CommandPaletteHotkeyRegistrations() {
   useHotkeys(
     COMMAND_PALETTE_HOTKEYS.map(hotkey => ({
       hotkey,
-      options: {ignoreInputs: false},
       callback: () => {
         if (!organization) {
           return;

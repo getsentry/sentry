@@ -466,13 +466,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   // Links opened with `explorerRunId` keep it in the URL and follow session switches.
   useSyncSeerExplorerRunIdToUrl(runId);
 
-  useHotkeys([
-    {
-      hotkey: SEER_EXPLORER_HOTKEY,
-      callback: toggleSeerExplorer,
-      options: {ignoreInputs: false},
-    },
-  ]);
+  useHotkeys([{hotkey: SEER_EXPLORER_HOTKEY, callback: toggleSeerExplorer}]);
 
   return (
     <SeerExplorerContext.Provider value={contextValue}>
