@@ -70,6 +70,7 @@ export type BaseSelectProps<
   onInputChange?: (input: string, reason: 'input' | 'reset') => void;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
   onOpenChange?: (isOpen: boolean) => void;
+  /** Open the popover on click. The bottom sheet ignores this prop. */
   openMenuOnClick?: boolean;
   placeholder?: React.ReactNode;
   ref?: React.Ref<SelectHandle>;

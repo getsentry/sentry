@@ -124,6 +124,7 @@ open state internally, so omit `isOpen`. Neither mode calls `onOpenChange`.
 
 ### Props the bottom sheet ignores
 
+- The sheet ignores `openMenuOnClick`. A tap opens the sheet so users can reach the search field inside it.
 - The sheet sizes and positions itself. It ignores `minMenuHeight`, `maxMenuHeight`, `maxMenuWidth`, and `menuAlign`.
 - The sheet renders its own dialog. It ignores `menuPortalTarget`, `isInsideModal`, `styles.menu`, and `styles.menuPortal`.
 - The sheet manages focus and ignores `blurInputOnSelect`. Use `onOpenChange` to detect dismissal. `onBlur` runs when focus leaves the trigger outside the sheet.
@@ -733,7 +734,8 @@ input in the control. For a bottom sheet, this is the button that opens the dial
 
 In a popover, single selects blur after selection by default and multiple selects
 keep focus. Set `blurInputOnSelect={false}` to keep focus in the field. Use
-`openMenuOnClick` and `openMenuOnFocus` to control how the popover or sheet opens.
+`openMenuOnClick` to control whether a click opens the popover. Set
+`openMenuOnFocus` to open a searchable popover or sheet on focus.
 Keyboard opening remains available.
 
 `options` is required. Pass `options={[]}` for a creatable select without predefined

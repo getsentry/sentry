@@ -29,7 +29,7 @@ const OPEN_KEYS = ['Enter', ' ', 'ArrowDown', 'ArrowUp'];
 export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
   props: SelectProps<TValue, TOption>
 ) {
-  const {disabled, openMenuOnClick = true, openMenuOnFocus = false, size = 'md'} = props;
+  const {disabled, openMenuOnFocus = false, size = 'md'} = props;
   const {t} = useTranslation();
   const theme = useTheme();
   const inputRef = useObjectRef(props.inputRef);
@@ -77,11 +77,7 @@ export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
       selectProps={props}
       selectStyles={selectStyles}
       query=""
-      onControlClick={() => {
-        if (openMenuOnClick) {
-          overlayState.open();
-        }
-      }}
+      onControlClick={overlayState.open}
       inputProps={{
         type: 'button',
         value: '',
