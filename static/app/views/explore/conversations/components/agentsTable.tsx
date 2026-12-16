@@ -1,3 +1,5 @@
+import {useLocation, useNavigate} from 'react-router';
+
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
@@ -7,8 +9,6 @@ import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {t, tn} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {useConversations} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {ConversationOnboarding} from 'sentry/views/explore/conversations/onboarding';

@@ -9,6 +9,7 @@ import type {Level} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import type {AttributesTreeContent} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
@@ -46,13 +47,16 @@ function formatSearchFilterValue(value: string | null) {
 
 export function getSearchInExploreTarget(
   organization: Organization,
-  location: Location,
+  query: Parameters<typeof normalizeDateTimeParams>[0] & {
+    environment?: QueryValue;
+    project?: QueryValue;
+  },
   projectIds: string | string[] | undefined,
   key: string,
   value: string | null,
   kind: TraceDrawerActionKind
 ) {
-  const {start, end, statsPeriod, utc} = normalizeDateTimeParams(location.query, {
+  const {start, end, statsPeriod, utc} = normalizeDateTimeParams(query, {
     allowAbsolutePageDatetime: true,
   });
   const search = new MutableSearch('');
@@ -76,8 +80,8 @@ export function getSearchInExploreTarget(
       statsPeriod,
       utc,
       query: search.formatString(),
-      project: projectIds ?? location.query.project ?? ALL_ACCESS_PROJECTS,
-      environment: location.query.environment,
+      project: projectIds ?? query.project ?? ALL_ACCESS_PROJECTS,
+      environment: query.environment,
     },
   };
 }
@@ -149,7 +153,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
       label: t('Find more samples with this value'),
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         projectIds,
         rowKey,
         rowValue.toString(),
@@ -161,7 +165,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
       label: t('Find samples excluding this value'),
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         projectIds,
         rowKey,
         rowValue.toLocaleString(),
@@ -191,7 +195,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
         label: t('Find samples with values greater than'),
         to: getSearchInExploreTarget(
           organization,
-          location,
+          location.query,
           projectIds,
           rowKey,
           rowValue.toString(),
@@ -203,7 +207,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
         label: t('Find samples with values less than'),
         to: getSearchInExploreTarget(
           organization,
-          location,
+          location.query,
           projectIds,
           rowKey,
           rowValue.toString(),
