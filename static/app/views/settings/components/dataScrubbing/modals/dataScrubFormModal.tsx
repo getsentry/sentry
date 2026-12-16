@@ -39,7 +39,6 @@ import {
   getMethodLabel,
   getRuleLabel,
   TraceItemFieldSelector,
-  validateTraceItemFieldSelector,
 } from 'sentry/views/settings/components/dataScrubbing/utils';
 
 import {AttributeField} from './form/attributeField';
@@ -60,6 +59,13 @@ const dataScrubSchema = z.object({
   dataset: z.enum(AllowedDataScrubbingDatasets),
   eventId: z.string(),
 });
+
+const attributeSchema = z
+  .string()
+  .refine(
+    value => !value.includes("'"),
+    t('Enter an attribute name without single quotes.')
+  );
 
 export type DataScrubFormModalProps = ModalRenderProps & {
   api: Client;
@@ -98,22 +104,13 @@ export function DataScrubFormModal({
   }
   const {sourceGroupData} = useSourceGroupData();
 
-  // Compute initial dataset from initialState
-  const initialValues = {
-    type: (initialState?.type as RuleType) ?? RuleType.CREDITCARD,
-    method: (initialState?.method as MethodType) ?? MethodType.MASK,
-    source: initialState?.source ?? '',
-    placeholder: initialState?.placeholder ?? '',
-    pattern: initialState?.pattern ?? '',
-    replaceCaptured: initialState?.replaceCaptured ?? false,
-  };
-
-  const tempRule = {...initialValues, id: 0} as Rule;
-  const traceItemFieldSelector = TraceItemFieldSelector.fromRule(tempRule);
+  const initialSource = initialState?.source ?? '';
+  const initialSelector = traceItemDatasetsEnabled
+    ? TraceItemFieldSelector.fromSourceString(initialSource)
+    : null;
   const initialDataset =
-    traceItemFieldSelector?.getDataset() ?? AllowedDataScrubbingDatasets.DEFAULT;
-
-  const [dataset, setDataset] = useState(initialDataset);
+    initialSelector?.getDataset() ?? AllowedDataScrubbingDatasets.DEFAULT;
+  const initialField = initialSelector?.toField() ?? initialSource;
   const [displayEventId, setDisplayEventId] = useState(!!sourceGroupData.eventId);
   const [sourceSuggestions, setSourceSuggestions] = useState(
     sourceGroupData.sourceSuggestions
@@ -123,15 +120,24 @@ export function DataScrubFormModal({
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {
-      ...initialValues,
+      type: (initialState?.type as RuleType) ?? RuleType.CREDITCARD,
+      method: (initialState?.method as MethodType) ?? MethodType.MASK,
       dataset: initialDataset,
+      source: initialField,
+      placeholder: initialState?.placeholder ?? '',
+      pattern: initialState?.pattern ?? '',
+      replaceCaptured: initialState?.replaceCaptured ?? false,
       eventId: sourceGroupData.eventId,
     },
     validators: {onDynamic: dataScrubSchema},
     onSubmit: async ({value}) => {
-      // Strip dataset and eventId from values before creating rules
-      const {dataset: _dataset, eventId: _eventId, ...ruleValues} = value;
-      const newRules = onGetNewRules(ruleValues);
+      const {dataset, eventId: _eventId, source, ...ruleValues} = value;
+      // Both $log.body and a literal "message" attribute display as "message".
+      const selector =
+        dataset === initialDataset && source === initialField
+          ? initialSource
+          : (TraceItemFieldSelector.fromField(dataset, source)?.getSelector() ?? source);
+      const newRules = onGetNewRules({...ruleValues, source: selector});
 
       try {
         const data = await submitRules(api, endpoint, newRules);
@@ -155,19 +161,7 @@ export function DataScrubFormModal({
   });
 
   const type = useStore(form.store, state => state.values.type);
-
-  const handleValidateAttributeField = (value: string) => {
-    const traceItemField = TraceItemFieldSelector.fromField(dataset, value);
-
-    if (!traceItemField) {
-      return;
-    }
-
-    const validation = validateTraceItemFieldSelector(traceItemField);
-    if (!validation.isValid && validation.error) {
-      setFieldErrors(form, {source: {message: validation.error}});
-    }
-  };
+  const dataset = useStore(form.store, state => state.values.dataset);
 
   const containsRootDeepWildcard = (source: string) => {
     return /(^|[^.])\*\*$/.test(source);
@@ -232,8 +226,11 @@ export function DataScrubFormModal({
                   value={field.state.value}
                   onChange={value => {
                     field.handleChange(value);
-                    setDataset(value);
-                    form.setFieldValue('source', '');
+                    form.resetField('source');
+                    form.setFieldValue('source', '', {
+                      dontUpdateMeta: true,
+                      dontValidate: true,
+                    });
                   }}
                 >
                   {({Item}) => (
@@ -394,7 +391,15 @@ export function DataScrubFormModal({
             )}
           </Grid>
 
-          <form.AppField name="source">
+          <form.AppField
+            name="source"
+            validators={{
+              onBlur:
+                dataset === AllowedDataScrubbingDatasets.DEFAULT
+                  ? undefined
+                  : attributeSchema,
+            }}
+          >
             {sourceField => {
               const sourceValue = sourceField.state.value;
               const isRegExMatchesSelected = type === RuleType.PATTERN;
@@ -472,18 +477,8 @@ export function DataScrubFormModal({
                             <AttributeField
                               fieldProps={fieldProps}
                               dataset={dataset}
-                              onChange={value =>
-                                sourceField.handleChange(
-                                  TraceItemFieldSelector.fromField(
-                                    dataset,
-                                    value
-                                  )?.getSelector() ?? ''
-                                )
-                              }
+                              onChange={sourceField.handleChange}
                               value={sourceValue}
-                              onBlur={(value, _event) => {
-                                handleValidateAttributeField(value);
-                              }}
                               projectId={projectId}
                             />
                           )}

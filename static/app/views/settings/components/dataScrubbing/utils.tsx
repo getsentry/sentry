@@ -312,7 +312,8 @@ export class TraceItemFieldSelector {
     if (dataset === AllowedDataScrubbingDatasets.DEFAULT) {
       return null;
     }
-    return new TraceItemFieldSelector(source, dataset);
+    const selector = new TraceItemFieldSelector(source, dataset);
+    return selector.toField() ? selector : null;
   }
 
   private static determineDataset(selector: string): AllowedDataScrubbingDatasets {
@@ -371,12 +372,7 @@ export class TraceItemFieldSelector {
       }
     }
 
-    Sentry.captureException(
-      new Error(
-        `Failed to get field from selector: ${this.selector}, dataset: ${this.dataset}`
-      )
-    );
-
+    // Compound sources can't be represented by the single-attribute picker.
     return null;
   }
 
@@ -476,50 +472,5 @@ export class TraceItemFieldSelector {
       return null;
     }
     return nonAttributeFields[dataset];
-  }
-}
-
-/**
- * Validates that a TraceItemFieldSelector can be properly converted to a field and back
- * to ensure the regex transform inversions are working correctly.
- */
-export function validateTraceItemFieldSelector(
-  traceItemFieldSelector: TraceItemFieldSelector
-): {isValid: boolean; error?: string} {
-  try {
-    const field = traceItemFieldSelector.toField();
-    if (!field) {
-      return {isValid: false, error: t('Unable to extract field from selector')};
-    }
-
-    const dataset = traceItemFieldSelector.getDataset();
-    const reconstructedSelector = TraceItemFieldSelector.fromField(dataset, field);
-    if (!reconstructedSelector) {
-      return {isValid: false, error: t('Unable to reconstruct selector from field')};
-    }
-
-    const originalSelector = traceItemFieldSelector.getSelector();
-    const reconstructedSelectorString = reconstructedSelector.getSelector();
-
-    if (originalSelector !== reconstructedSelectorString) {
-      return {
-        isValid: false,
-        error: t(
-          'Selector transform inconsistency: %s !== %s',
-          originalSelector,
-          reconstructedSelectorString
-        ),
-      };
-    }
-
-    return {isValid: true};
-  } catch (error) {
-    return {
-      isValid: false,
-      error: t(
-        'Validation error: %s',
-        error instanceof Error ? error.message : String(error)
-      ),
-    };
   }
 }
