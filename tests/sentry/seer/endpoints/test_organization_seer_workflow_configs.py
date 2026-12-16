@@ -2066,7 +2066,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
             **agent,
-            "scopes": [*agent["scopes"], "seer:write"],
+            "scopes": ["event:read", "org:read", "project:read", "seer:write"],
         }
         assert response.data["projects"] == [self.project.id]
         assert response.data["monitorIds"] == [monitor.id]
