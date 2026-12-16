@@ -8,11 +8,13 @@ import {getImport} from './utils';
 export function getNodeFeedbackOnboarding(
   packageName: `@sentry/${string}` = '@sentry/node'
 ): OnboardingConfig {
+  const sdkImport = getImport(packageName, 'esm-only').join('\n');
+
   return {
     install: () => [],
-    configure: () => [
+    configure: params => [
       {
-        title: t('Send feedback from your server'),
+        title: t('Send user feedback from your server'),
         content: [
           {
             type: 'text',
@@ -23,7 +25,7 @@ export function getNodeFeedbackOnboarding(
           {
             type: 'code',
             language: 'javascript',
-            code: `${getImport(packageName, 'esm-only').join('\n')}
+            code: `${sdkImport}
 
 Sentry.captureFeedback({message: "The search filters reset when I go back."});`,
           },
@@ -38,6 +40,48 @@ Sentry.captureFeedback({message: "The search filters reset when I go back."});`,
               {
                 link: (
                   <ExternalLink href="https://docs.sentry.io/platforms/javascript/user-feedback/#user-feedback-widget" />
+                ),
+              }
+            ),
+          },
+        ],
+      },
+      {
+        title: t('Collect agent feedback from your MCP server'),
+        content: [
+          {
+            type: 'text',
+            text: tct(
+              'Let agents report missing or broken tools. Install [code:@sentry/mcp] at the same version as your Sentry SDK (11.24.0 or later). Add the integration to your existing [code:Sentry.init] call.',
+              {code: <code />}
+            ),
+          },
+          {
+            type: 'code',
+            language: 'javascript',
+            code: `${sdkImport}
+import { mcpFeedbackIntegration } from "@sentry/mcp";
+
+Sentry.init({
+  dsn: "${params.dsn.public}",
+  integrations: [mcpFeedbackIntegration()],
+});`,
+          },
+          {
+            type: 'text',
+            text: tct(
+              'If Sentry doesn’t already instrument your [code:McpServer], call [code:Sentry.wrapMcpServerWithSentry(server)] before connecting it.',
+              {code: <code />}
+            ),
+          },
+          {
+            type: 'text',
+            text: tct(
+              'Reconnect your MCP client and ask an agent to report a tool problem with [code:submit_feedback]. Find the report in Issues → Feedback. [link:Agent feedback docs]',
+              {
+                code: <code />,
+                link: (
+                  <ExternalLink href="https://docs.sentry.io/platforms/javascript/guides/node/mcp-monitoring/agent-feedback/" />
                 ),
               }
             ),
