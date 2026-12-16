@@ -120,7 +120,7 @@ Overlay Surfaces take their shadow from the nearest elevated Layer, so none of t
 
 export function ElevationDemo() {
   const [elevated, setElevated] = useState(true);
-  const cards = ['high', 'medium', 'low'];
+  const cards = /** @type {const} */ (['high', 'medium', 'low']);
   return (
     <Stack gap="lg">
       <Toggle label="Use elevation" checked={elevated} onChange={setElevated} />
