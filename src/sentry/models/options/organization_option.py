@@ -70,7 +70,8 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
         if connection.in_atomic_block or (
             connection.connection is not None and not connection.autocommit
         ):
-            # See this transaction's writes without caching values that can still roll back.
+            # Read from the database so this transaction sees its own writes.
+            # Caching the result could leave either cache serving rolled-back values.
             return self._get_values_from_database(organization_id, using)
 
         cache_key = self._make_key(organization_id)
