@@ -3,15 +3,19 @@ from unittest import mock
 from sentry.constants import ObjectStatus
 from sentry.deletions.tasks.scheduled import run_scheduled_deletions
 from sentry.models.environment import Environment
-from sentry.models.group import GroupStatus
+from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
+from sentry.monitors.grouptype import MonitorIncidentType
+from sentry.monitors.logic.mark_failed import mark_failed
 from sentry.monitors.models import (
     CheckInStatus,
     Monitor,
     MonitorCheckIn,
     MonitorEnvironment,
+    MonitorStatus,
     ScheduleType,
 )
+from sentry.monitors.utils import ensure_cron_detector
 from sentry.testutils.cases import APITestCase, TransactionTestCase
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 
@@ -76,6 +80,26 @@ class DeleteMonitorEnvironmentTest(APITestCase, TransactionTestCase, HybridCloud
         status_change = mock_produce.call_args.kwargs["status_change"]
         assert status_change.fingerprint == [fingerprint]
         assert status_change.new_status == GroupStatus.RESOLVED
+
+    def test_group_is_resolved(self) -> None:
+        monitor = self.create_monitor()
+        monitor_env = self.create_monitor_environment(
+            monitor=monitor, environment_id=self.environment.id, status=MonitorStatus.OK
+        )
+        ensure_cron_detector(monitor)
+        failed_checkin = self.create_monitor_checkin(
+            monitor_environment=monitor_env, status=CheckInStatus.ERROR
+        )
+        mark_failed(failed_checkin, failed_at=failed_checkin.date_added)
+        group = Group.objects.get(project=self.project, type=MonitorIncidentType.type_id)
+        assert group.status == GroupStatus.UNRESOLVED
+
+        self.ScheduledDeletion.schedule(instance=monitor_env, days=0)
+        with self.tasks():
+            run_scheduled_deletions()
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.RESOLVED
 
     @mock.patch("sentry.monitors.logic.resolve_issue.produce_occurrence_to_kafka")
     def test_project_deletion_does_not_resolve_issue(self, mock_produce: mock.MagicMock) -> None:
