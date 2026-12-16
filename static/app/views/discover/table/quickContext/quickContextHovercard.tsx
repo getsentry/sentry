@@ -1,4 +1,4 @@
-import type {ComponentProps} from 'react';
+import {lazy, Suspense, type ComponentProps} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
 
@@ -15,11 +15,19 @@ import type {EventData, EventView} from 'sentry/utils/discover/eventView';
 import {getShortEventId} from 'sentry/utils/events';
 import {useLocation} from 'sentry/utils/useLocation';
 
-import {EventContext} from './eventContext';
-import {IssueContext} from './issueContext';
-import {ReleaseContext} from './releaseContext';
+import {NoContext} from './noContext';
 import {NoContextWrapper} from './styles';
 import {ContextType} from './utils';
+
+const EventContext = lazy(() =>
+  import('./eventContext').then(m => ({default: m.EventContext}))
+);
+const IssueContext = lazy(() =>
+  import('./issueContext').then(m => ({default: m.IssueContext}))
+);
+const ReleaseContext = lazy(() =>
+  import('./releaseContext').then(m => ({default: m.ReleaseContext}))
+);
 
 function getHoverBody(
   dataRow: EventData,
@@ -150,14 +158,18 @@ export function QuickContextHovercard(props: ContextProps) {
       {...hovercardProps}
       showUnderline
       header={getHoverHeader(dataRow, contextType, organization)}
-      body={getHoverBody(
-        dataRow,
-        contextType,
-        organization,
-        location,
-        projects,
-        eventView
-      )}
+      body={
+        <Suspense fallback={<NoContext isLoading />}>
+          {getHoverBody(
+            dataRow,
+            contextType,
+            organization,
+            location,
+            projects,
+            eventView
+          )}
+        </Suspense>
+      }
     >
       {children}
     </StyledHovercard>
