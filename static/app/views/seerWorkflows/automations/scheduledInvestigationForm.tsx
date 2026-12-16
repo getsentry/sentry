@@ -164,7 +164,7 @@ export function ScheduledInvestigationForm(
     props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
-  const requirePrompt = props.mode === 'create' && !!props.requirePrompt;
+  const requirePrompt = props.mode === 'create' && props.requirePrompt;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects

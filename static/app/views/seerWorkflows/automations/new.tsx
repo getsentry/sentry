@@ -21,33 +21,23 @@ import {
 import {MetricAutomationForm} from './metricAutomationForm';
 import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
 
-/**
- * What the user started from: a custom automation or one of the templates
- */
 const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as const;
-
-type StartingPoint = (typeof STARTING_POINTS)[number];
 
 // Pushes history so the browser's back button returns to the first step
 const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 'push'});
 
-function getSubtitle(start: StartingPoint): string {
-  switch (start) {
-    case 'custom':
-      return t('Give Seer a prompt to run on a schedule.');
-    case 'agentic_triage':
-      return t('Seer triages and fixes your most fixable issues on a schedule.');
-    case 'breached_metrics':
-      return t('Connect metric monitors so Seer can investigate what caused a breach.');
-    default:
-      return '';
-  }
-}
+const SUBTITLES: Record<(typeof STARTING_POINTS)[number], string> = {
+  custom: t('Give Seer a prompt to run on a schedule.'),
+  agentic_triage: t('Seer triages and fixes your most fixable issues on a schedule.'),
+  breached_metrics: t(
+    'Connect metric monitors so Seer can investigate what caused a breach.'
+  ),
+};
 
 export default function NewAutomationPage() {
   const organization = useOrganization();
   const enabled = useAutomationsEnabled();
-  // Synced with ?start=. Without it the page asks what kind of automation to create
+  // Synced with ?start=
   const [start, setStart] = useQueryState('start', startParser);
 
   if (!enabled) {
@@ -125,7 +115,7 @@ export default function NewAutomationPage() {
               <Heading as="h1" size="xl">
                 {t('Create automation')}
               </Heading>
-              <Text variant="muted">{getSubtitle(start)}</Text>
+              <Text variant="muted">{SUBTITLES[start]}</Text>
             </Stack>
             {start === 'breached_metrics' ? (
               <MetricAutomationForm mode="create" />

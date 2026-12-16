@@ -12,9 +12,6 @@ export type AutomationFormHandle = {reset: () => void};
 
 export type CreateAutomationFormProps = {
   mode: 'create';
-  /**
-   * Name the form starts with instead of its default
-   */
   initialName?: string;
   /**
    * Scheduled automations only. Without it an empty prompt runs Seer's default
