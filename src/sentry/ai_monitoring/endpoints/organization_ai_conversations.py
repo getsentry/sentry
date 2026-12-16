@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from typing import Annotated, Any, NotRequired, TypedDict
+from typing import Annotated, Any, TypedDict
 
 import sentry_sdk
 from django.utils import timezone
@@ -53,7 +53,6 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamples
 from sentry.apidocs.formats import Url, absolute_url
-from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import (
     DetailResponse,
@@ -100,15 +99,17 @@ class AIConversationData(AIConversationAggregates):
     user: Annotated[UserResponse | None, ApiDescription("User who started the conversation")]
 
 
-@sentry_schema_serializer(
-    omit_from_public_schema={"classifiers": "Only returned with the classifiers-ui feature."}
-)
 class AIConversationResponse(AIConversationData):
     projects: Annotated[
         list[ConversationProject], ApiDescription("Projects the conversation's spans belong to")
     ]
     webUrl: Annotated[Url, ApiDescription("URL of the conversation in Sentry")]
-    classifiers: NotRequired[list[ConversationClassifier]]
+
+
+class AIConversationWithClassifiersResponse(AIConversationResponse):
+    """Returned with the classifiers-ui feature. Not in the public API docs yet."""
+
+    classifiers: list[ConversationClassifier]
 
 
 AI_CONVERSATIONS_QUERY_PARAM = OpenApiParameter(
@@ -288,14 +289,17 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
 
             def on_results(
                 conversations: list[AIConversationResponse],
-            ) -> list[AIConversationResponse]:
-                if has_classifiers:
-                    classifiers = fetch_conversation_classifiers(
-                        snuba_params, [row["conversationId"] for row in conversations]
-                    )
-                    for row in conversations:
-                        row["classifiers"] = classifiers.get(row["conversationId"], [])
-                return conversations
+            ) -> Sequence[AIConversationResponse]:
+                if not has_classifiers:
+                    return conversations
+                classifiers = fetch_conversation_classifiers(
+                    snuba_params, [row["conversationId"] for row in conversations]
+                )
+                with_classifiers: list[AIConversationWithClassifiersResponse] = [
+                    {**row, "classifiers": classifiers.get(row["conversationId"], [])}
+                    for row in conversations
+                ]
+                return with_classifiers
 
             response = self.paginate(
                 request=request,
