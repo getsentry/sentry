@@ -1,5 +1,6 @@
 import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
+import * as Sentry from '@sentry/react';
 import Prism from 'prismjs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -121,7 +122,10 @@ export function GraphQlRequestBody({data, event}: GraphQlBodyProps) {
       return;
     }
 
-    loadPrismLanguage('graphql', {onLoad: () => Prism.highlightElement(element)});
+    loadPrismLanguage('graphql', {
+      logger: Sentry.logger,
+      onLoad: () => Prism.highlightElement(element),
+    });
   }, []);
 
   const errors = getGraphQlErrorsFromResponseContext(event);

@@ -150,7 +150,7 @@ export function EAPSummaryContent({
 
   const spanOperationBreakdownConditions = filterToSearchConditions(
     spanOperationBreakdownFilter,
-    location
+    location.query
   );
 
   if (spanOperationBreakdownConditions) {

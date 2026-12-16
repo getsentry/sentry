@@ -210,6 +210,62 @@ describe('ApiNewToken', () => {
     expect(screen.queryByRole('combobox', {name: 'Dashboards'})).not.toBeInTheDocument();
   });
 
+  it('submits attachment scopes', async () => {
+    MockApiClient.clearMockResponses();
+    const assignMock = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+
+    render(<ApiNewToken />);
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Attachments'}),
+      'Read & Write'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            scopes: ['attachment:read', 'attachment:write'],
+          }),
+        })
+      )
+    );
+  });
+
+  it('submits saved query scopes', async () => {
+    MockApiClient.clearMockResponses();
+    const assignMock = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+
+    render(<ApiNewToken />);
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Saved Queries'}),
+      'Read & Write'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            scopes: ['saved_query:read', 'saved_query:write'],
+          }),
+        })
+      )
+    );
+  });
+
   it('submits user preference scopes', async () => {
     MockApiClient.clearMockResponses();
     const assignMock = MockApiClient.addMockResponse({
@@ -237,6 +293,40 @@ describe('ApiNewToken', () => {
       )
     );
   });
+
+  it.each([
+    {features: [], selection: 'Read', scopes: ['inbox:read']},
+    {features: [], selection: 'Read & Write', scopes: ['inbox:read', 'inbox:write']},
+    {
+      features: ['granular-permission-scopes-ui'] as const,
+      selection: 'Write',
+      scopes: ['inbox:read', 'inbox:write'],
+    },
+  ])(
+    'submits personal inbox scopes for $selection with $features',
+    async ({features, selection, scopes}) => {
+      MockApiClient.clearMockResponses();
+      const createToken = MockApiClient.addMockResponse({
+        method: 'POST',
+        url: '/api-tokens/',
+      });
+      render(<ApiNewToken />, {
+        organization: OrganizationFixture({features: [...features]}),
+      });
+
+      await selectEvent.select(
+        screen.getByRole('combobox', {name: 'Personal Inbox'}),
+        selection
+      );
+      expect(screen.getByText(scopes.join(', '))).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+      expect(createToken).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({data: expect.objectContaining({scopes})})
+      );
+    }
+  );
 
   it('submits service account scopes', async () => {
     MockApiClient.clearMockResponses();
