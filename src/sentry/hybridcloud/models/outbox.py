@@ -241,10 +241,13 @@ class OutboxBase(Model):
                 f"Outbox.category {self.category} ({OutboxCategory(self.category).name}) not configured for scope {self.shard_scope} ({OutboxScope(self.shard_scope).name})"
             )
 
+        using = router.db_for_write(type(self))
         if _outbox_context.flushing_enabled:
-            transaction.on_commit(
-                self._drain_shard_with_metrics, using=router.db_for_write(type(self))
-            )
+            transaction.on_commit(self._drain_shard_with_metrics, using=using)
+        elif _outbox_context.drain_soon:
+            if not isinstance(self, CellOutboxBase):
+                raise InvalidOutboxError("drain_soon only supports cell outboxes")
+            transaction.on_commit(self._enqueue_shard_drain, using=using)
 
         tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
         metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
@@ -589,11 +592,6 @@ class OutboxBase(Model):
 
 # Outboxes bound from cell silo -> control silo
 class CellOutboxBase(OutboxBase):
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        if _outbox_context.drain_soon and not _outbox_context.flushing_enabled:
-            transaction.on_commit(self._enqueue_shard_drain, using=router.db_for_write(type(self)))
-        super().save(*args, **kwargs)
-
     def _enqueue_shard_drain(self) -> None:
         # Circular import: the task module imports these models.
         from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shard

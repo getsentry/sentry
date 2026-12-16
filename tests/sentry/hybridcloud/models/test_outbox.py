@@ -16,6 +16,7 @@ from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import (
     CellOutbox,
     ControlOutbox,
+    InvalidOutboxError,
     OutboxDatabaseError,
     OutboxFlushError,
     get_outbox_flush_override,
@@ -70,6 +71,17 @@ def setup_clear_fixture_outbox_messages() -> None:
 class ControlOutboxTest(TestCase):
     region = Cell("eu", 1, "http://eu.testserver")
     region_config = (region,)
+
+    def test_drain_soon_is_rejected(self) -> None:
+        outbox = ControlOutbox(
+            shard_scope=OutboxScope.USER_SCOPE,
+            shard_identifier=1,
+            category=OutboxCategory.USER_UPDATE,
+            object_identifier=1,
+            cell_name="eu",
+        )
+        with outbox_context(flush=False, drain_soon=True), raises(InvalidOutboxError):
+            outbox.save()
 
     def test_skip_shards(self) -> None:
         with self.options({"hybrid_cloud.authentication.disabled_user_shards": [100]}):
