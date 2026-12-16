@@ -52,15 +52,25 @@ describe('selection types', () => {
     'infers both option types when creatable is a runtime boolean (%s)',
     creatable => {
       const choices = [{value: 1, label: 'One', details: 'Number'}];
+      type Choice = (typeof choices)[number];
+      type Selected = Choice | SelectValue<number | string>;
       const select = (
         <Select
           creatable={creatable}
           options={choices}
           value={null}
+          components={{
+            OptionLabel: ({option}) => {
+              expectTypeOf(option).toEqualTypeOf<Choice>();
+              return option.details;
+            },
+            Value: ({option}) => {
+              expectTypeOf(option).toEqualTypeOf<Selected>();
+              return option.label;
+            },
+          }}
           onChange={option => {
-            expectTypeOf(option).toEqualTypeOf<
-              (typeof choices)[number] | SelectValue<number | string>
-            >();
+            expectTypeOf(option).toEqualTypeOf<Selected>();
           }}
         />
       );

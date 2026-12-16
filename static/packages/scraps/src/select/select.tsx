@@ -40,6 +40,7 @@ import {applyStyleSlot} from './types';
 import type {
   SelectComponents,
   SelectHandle,
+  SelectOptions,
   SelectSelectionProps,
   SelectValue,
   StylesConfig,
@@ -52,10 +53,7 @@ type SharedSelectProps<
   TSelected extends SelectValue<TValue | string> = TOption,
 > = {
   // Include TValue here so options infer the value type without a selected value.
-  options: ReadonlyArray<
-    | (TOption & SelectValue<TValue>)
-    | {options: ReadonlyArray<TOption & SelectValue<TValue>>; label?: React.ReactNode}
-  >;
+  options: SelectOptions<TOption & {value: TValue}>;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   'aria-label'?: string;
@@ -65,8 +63,7 @@ type SharedSelectProps<
   blurInputOnSelect?: boolean;
   className?: string;
   /** Customize content while Select retains input, option, and chip behavior. */
-  components?: Pick<SelectComponents<TOption>, 'OptionLabel'> &
-    Omit<SelectComponents<TSelected>, 'OptionLabel'>;
+  components?: SelectComponents<TOption, TSelected>;
   /** Allow values that are not in `options`. */
   creatable?: boolean;
   disabled?: boolean;
