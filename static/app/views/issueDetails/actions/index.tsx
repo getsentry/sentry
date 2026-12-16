@@ -262,8 +262,7 @@ export function GroupActions({
     },
     customCopy: {resolution: resolvedCopyCap},
   } = config;
-  const canMerge =
-    showMerge && mergeCap.enabled && organization.features.includes('issue-merge-by-id');
+  const canMerge = showMerge && mergeCap.enabled;
 
   const trackIssueAction = (
     action:

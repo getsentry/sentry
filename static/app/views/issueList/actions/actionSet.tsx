@@ -115,9 +115,8 @@ export function ActionSet({
     issue => issue !== undefined
   );
 
-  const mergeByIdEnabled = organization.features.includes('issue-merge-by-id');
-  const mergeById = mergeByIdEnabled && !allInQuerySelected && numIssues === 1;
-  const singleIssue = mergeById ? selectedIssues[0] : undefined;
+  const singleIssue =
+    !allInQuerySelected && numIssues === 1 ? selectedIssues[0] : undefined;
   const multipleIssueProjectsSelected = multiSelected && !selectedProjectSlug;
   const {enabled: mergeSupported, disabledReason: mergeDisabledReason} =
     isActionSupported(selectedIssues, 'merge');
@@ -284,11 +283,7 @@ export function ActionSet({
         disabled={mergeDisabled}
         tooltipProps={{title: makeMergeTooltip()}}
       >
-        {mergeById
-          ? t('Merge with...')
-          : mergeByIdEnabled
-            ? t('Merge Selected')
-            : t('Merge')}
+        {singleIssue ? t('Merge with...') : t('Merge Selected')}
       </Button>
       <DropdownMenu
         triggerLabel={t('Set Priority')}

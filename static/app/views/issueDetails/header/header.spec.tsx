@@ -90,12 +90,12 @@ describe('GroupHeader', () => {
       expect(screen.getByRole('button', {name: 'Archive'})).toBeInTheDocument();
     });
 
-    it('offers merging from the issue header when enabled', async () => {
+    it('offers merging from the issue header', async () => {
       render(
         <GroupDataContextProvider group={group} project={project}>
           <GroupHeader group={group} project={project} event={null} />
         </GroupDataContextProvider>,
-        {organization: OrganizationFixture({features: ['issue-merge-by-id']})}
+        {organization}
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'More Actions'}));

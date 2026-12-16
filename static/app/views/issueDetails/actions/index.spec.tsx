@@ -511,9 +511,8 @@ describe('GroupActions', () => {
   });
 
   describe('merge by ID', () => {
-    const org = OrganizationFixture({...organization, features: ['issue-merge-by-id']});
     const other = GroupFixture({id: '42', shortId: 'WEB-2', project});
-    const initialPath = `/organizations/${org.slug}/issues/${group.id}/`;
+    const initialPath = `/organizations/${organization.slug}/issues/${group.id}/`;
 
     it.each([
       {name: 'follows the other issue when it survives', parent: other.id},
@@ -521,11 +520,11 @@ describe('GroupActions', () => {
       {name: 'stays on the current issue when the merge fails', parent: null},
     ])('$name', async ({parent}) => {
       MockApiClient.addMockResponse({
-        url: `/organizations/${org.slug}/shortids/WEB-2/`,
+        url: `/organizations/${organization.slug}/shortids/WEB-2/`,
         body: {group: other},
       });
       const merge = MockApiClient.addMockResponse({
-        url: `/projects/${org.slug}/${project.slug}/issues/`,
+        url: `/projects/${organization.slug}/${project.slug}/issues/`,
         method: 'PUT',
         statusCode: parent ? 200 : 400,
         body: parent ? {merge: {parent}} : {detail: 'Cannot merge issues'},
@@ -536,7 +535,7 @@ describe('GroupActions', () => {
           <GroupActions group={group} project={project} event={null} showMerge />
         </Fragment>,
         {
-          organization: org,
+          organization,
           initialRouterConfig: {
             location: {pathname: initialPath, query: {environment: 'production'}},
             route: '/organizations/:orgId/issues/:groupId/',
@@ -559,7 +558,7 @@ describe('GroupActions', () => {
       await userEvent.click(dialog.getByRole('button', {name: 'Merge'}));
 
       expect(merge).toHaveBeenCalledWith(
-        `/projects/${org.slug}/${project.slug}/issues/`,
+        `/projects/${organization.slug}/${project.slug}/issues/`,
         expect.objectContaining({
           query: expect.objectContaining({id: [group.id, other.id]}),
           data: {merge: 1},
@@ -572,7 +571,9 @@ describe('GroupActions', () => {
       ).toBeInTheDocument();
       if (parent === other.id) {
         await waitFor(() =>
-          expect(router.location.pathname).toBe(`/organizations/${org.slug}/issues/42/`)
+          expect(router.location.pathname).toBe(
+            `/organizations/${organization.slug}/issues/42/`
+          )
         );
       } else {
         expect(router.location.pathname).toBe(initialPath);
@@ -581,10 +582,9 @@ describe('GroupActions', () => {
     });
 
     it.each([
-      {name: 'without the flag', org: organization, issue: group, showMerge: true},
-      {name: 'in inbox previews', org, issue: group, showMerge: false},
-      {name: 'for unsupported issues', org, issue: issuePlatformGroup, showMerge: true},
-    ])('hides Merge with... $name', async ({org: actionOrg, issue, showMerge}) => {
+      {name: 'in inbox previews', issue: group, showMerge: false},
+      {name: 'for unsupported issues', issue: issuePlatformGroup, showMerge: true},
+    ])('hides Merge with... $name', async ({issue, showMerge}) => {
       render(
         <GroupActions
           group={issue}
@@ -592,7 +592,7 @@ describe('GroupActions', () => {
           event={null}
           showMerge={showMerge}
         />,
-        {organization: actionOrg}
+        {organization}
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'More Actions'}));
@@ -613,7 +613,7 @@ describe('GroupActions', () => {
           <GroupActions group={group} project={project} event={null} showMerge />
           <SlotOutlets />
         </Fragment>,
-        {organization: org}
+        {organization}
       );
 
       await userEvent.keyboard('{Control>}k{/Control}');
