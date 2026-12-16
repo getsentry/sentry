@@ -112,7 +112,7 @@ describe('ScheduledInvestigationForm', () => {
     'create',
     () => (
       <AutomationSnapshotFrame width={1024}>
-        <ScheduledInvestigationForm mode="create" />
+        <ScheduledInvestigationForm mode="create" kind="agentic_triage" />
       </AutomationSnapshotFrame>
     ),
     wide
@@ -122,7 +122,7 @@ describe('ScheduledInvestigationForm', () => {
     'create-all-projects',
     () => (
       <AutomationSnapshotFrame width={1024} organization={ownerOrganization}>
-        <ScheduledInvestigationForm mode="create" />
+        <ScheduledInvestigationForm mode="create" kind="agentic_triage" />
       </AutomationSnapshotFrame>
     ),
     wide

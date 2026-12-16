@@ -155,11 +155,11 @@ const ENVIRONMENTS = ['production', 'staging', 'development'];
 const ALL_ENVIRONMENTS = '__all__';
 
 type CreateScheduledAutomationFormProps = CreateAutomationFormProps & {
-  initialName?: string;
   /**
-   * Without it an empty prompt runs Seer's default
+   * A custom automation runs the user's prompt, so it needs one. Agentic triage runs
+   * Seer's default when the prompt is empty
    */
-  requirePrompt?: boolean;
+  kind: 'custom' | 'agentic_triage';
 };
 
 export function ScheduledInvestigationForm(
@@ -172,7 +172,7 @@ export function ScheduledInvestigationForm(
     props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
-  const requirePrompt = props.mode === 'create' && props.requirePrompt;
+  const requirePrompt = props.mode === 'create' && props.kind === 'custom';
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -266,13 +266,15 @@ export function ScheduledInvestigationForm(
       enabled: props.mode === 'edit' ? props.config.enabled : true,
       name:
         props.mode === 'create'
-          ? props.initialName || t('Scheduled Investigation')
+          ? props.kind === 'custom'
+            ? t('Custom automation')
+            : t('Agentic Triage')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
       crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
-      prompt: props.mode === 'edit' ? (props.config.actionSettings.prompt ?? '') : '',
+      prompt: props.mode === 'edit' ? getSavedPrompt(props.config) : '',
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -304,7 +306,7 @@ export function ScheduledInvestigationForm(
             timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
-            prompt: config.actionSettings.prompt ?? '',
+            prompt: getSavedPrompt(config),
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
             ),
@@ -670,6 +672,10 @@ export function ScheduledInvestigationForm(
       </form.AppForm>
     </Container>
   );
+}
+
+function getSavedPrompt({actionSettings}: SeerWorkflowConfigResponse): string {
+  return 'prompt' in actionSettings ? actionSettings.prompt : '';
 }
 
 function getProjectSelection(projectIds: number[]): ProjectSelection {

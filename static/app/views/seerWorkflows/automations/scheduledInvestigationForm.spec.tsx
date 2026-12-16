@@ -90,12 +90,15 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      const {router} = render(<ScheduledInvestigationForm mode="create" />, {
-        organization,
-        initialRouterConfig: {
-          location: {pathname: '/organizations/org-slug/seer/automations/new/'},
-        },
-      });
+      const {router} = render(
+        <ScheduledInvestigationForm mode="create" kind="agentic_triage" />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: '/organizations/org-slug/seer/automations/new/'},
+          },
+        }
+      );
 
       expect(getAllProjectsSwitches()[0]).toBeChecked();
       expect(screen.getByText('All environments')).toBeInTheDocument();
@@ -113,7 +116,7 @@ describe('ScheduledInvestigationForm', () => {
           data: {
             cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
             strategy: 'scheduled_investigation',
-            name: 'Scheduled Investigation',
+            name: 'Agentic Triage',
             enabled: true,
             projectIds: [-1],
             environments: [],
@@ -129,7 +132,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Prompt'}),
@@ -154,14 +159,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(
-        <ScheduledInvestigationForm
-          mode="create"
-          initialName="Custom automation"
-          requirePrompt
-        />,
-        {organization}
-      );
+      render(<ScheduledInvestigationForm mode="create" kind="custom" />, {organization});
 
       expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue(
         'Custom automation'
@@ -199,7 +197,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await addProject('checkout-api');
@@ -229,7 +229,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
@@ -258,7 +260,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
@@ -281,7 +285,9 @@ describe('ScheduledInvestigationForm', () => {
     });
 
     it('limits an automation to one crontab', async () => {
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       const add = screen.getByRole('button', {name: 'Add schedule'});
       // The button marks itself disabled with aria-disabled so its tooltip still works
@@ -304,7 +310,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
@@ -318,7 +326,7 @@ describe('ScheduledInvestigationForm', () => {
     });
 
     it('defaults to the first accessible project without all-project access', () => {
-      render(<ScheduledInvestigationForm mode="create" />, {
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
         organization: memberOrganization,
       });
 
@@ -337,7 +345,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
@@ -353,7 +363,7 @@ describe('ScheduledInvestigationForm', () => {
         body: config,
       });
       ProjectsStore.loadInitialData([]);
-      render(<ScheduledInvestigationForm mode="create" />, {
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
         organization: memberOrganization,
       });
 
@@ -376,7 +386,9 @@ describe('ScheduledInvestigationForm', () => {
         statusCode: 400,
         body: {detail: 'Automations are limited to 10 per organization.'},
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
@@ -392,7 +404,9 @@ describe('ScheduledInvestigationForm', () => {
 
   describe('scope and service account', () => {
     it('includes scope projects in the service account and locks them', async () => {
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await addProject('checkout-api');
@@ -410,7 +424,9 @@ describe('ScheduledInvestigationForm', () => {
     });
 
     it('drops a project from the service account when it leaves the scope, even if it was added manually first', async () => {
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await addProject('checkout-api');
@@ -448,7 +464,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await addProject('checkout-api');
@@ -481,7 +499,9 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" />, {organization});
+      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+        organization,
+      });
 
       await openServiceAccount(/All projects · 5 permissions/);
 

@@ -119,17 +119,8 @@ export default function NewAutomationPage() {
             </Stack>
             {start === 'breached_metrics' ? (
               <MetricAutomationForm mode="create" />
-            ) : start === 'agentic_triage' ? (
-              <ScheduledInvestigationForm
-                mode="create"
-                initialName={t('Agentic Triage')}
-              />
             ) : (
-              <ScheduledInvestigationForm
-                mode="create"
-                initialName={t('Custom automation')}
-                requirePrompt
-              />
+              <ScheduledInvestigationForm mode="create" kind={start} />
             )}
           </Stack>
         )}
