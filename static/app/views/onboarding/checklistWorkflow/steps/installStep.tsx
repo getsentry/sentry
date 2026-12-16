@@ -101,7 +101,7 @@ export function InstallStep() {
                   runId={runId}
                   icon={<AgentLogos />}
                   intro={t(
-                    'Paste this prompt into Claude Code, Cursor, or any coding agent that can run commands in your repo.'
+                    'Paste this prompt into Claude Code, Codex, Cursor, or any coding agent that can run commands in your repo.'
                   )}
                   benefits={[
                     t('Installs the Sentry CLI and signs you in'),
@@ -141,7 +141,7 @@ export function InstallStep() {
   );
 }
 
-const CODING_AGENTS = ['claude_code', 'cursor', 'codex'];
+const CODING_AGENTS = ['claude_code', 'codex', 'cursor'];
 
 function AgentLogos() {
   return (
@@ -262,9 +262,11 @@ const AttachedButton = styled(Button)`
 
 function MethodIntro({children, icon}: {children: ReactNode; icon: ReactNode}) {
   return (
-    <Flex align="center" gap="lg">
+    <Flex align="center" justify="between" gap="xl">
+      <Text as="p" variant="muted" size="md">
+        {children}
+      </Text>
       <Flex flexShrink={0}>{icon}</Flex>
-      <Text variant="muted">{children}</Text>
     </Flex>
   );
 }
