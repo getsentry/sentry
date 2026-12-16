@@ -9,7 +9,7 @@ export const noDirectTooltip = defineRule({
     type: 'suggestion',
     docs: {
       description:
-        "Disallow rendering <Tooltip> from '@sentry/scraps/tooltip' outside of Scraps.",
+        "Disallow rendering or styling <Tooltip> from '@sentry/scraps/tooltip' outside of Scraps.",
     },
     schema: [],
     messages: {
@@ -25,6 +25,16 @@ export const noDirectTooltip = defineRule({
       JSXOpeningElement(node) {
         if (importTracker.is(node.name, TOOLTIP_SOURCE, 'Tooltip')) {
           context.report({node: node.name, messageId: 'forbidden'});
+        }
+      },
+      CallExpression(node) {
+        const [component] = node.arguments;
+        if (
+          component &&
+          importTracker.is(node.callee, '@emotion/styled', 'default') &&
+          importTracker.is(component, TOOLTIP_SOURCE, 'Tooltip')
+        ) {
+          context.report({node: component, messageId: 'forbidden'});
         }
       },
     };

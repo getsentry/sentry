@@ -42,6 +42,14 @@ ruleTester.run('no-direct-tooltip', noDirectTooltip, {
       `,
     },
     {
+      name: 'Styled component from a different package',
+      code: `
+        import styled from '@emotion/styled';
+        import {Tooltip} from 'other-package';
+        const StyledTooltip = styled(Tooltip)\`display: flex;\`;
+      `,
+    },
+    {
       name: 'Shadowed Tooltip',
       code: `
         import {Tooltip} from '@sentry/scraps/tooltip';
@@ -80,6 +88,25 @@ ruleTester.run('no-direct-tooltip', noDirectTooltip, {
       code: `
         import {Tooltip as ScrapsTooltip} from '@sentry/scraps/tooltip';
         const x = <ScrapsTooltip title="help"><IconInfo /></ScrapsTooltip>;
+      `,
+      errors: [{messageId: 'forbidden'}],
+    },
+    {
+      name: 'Styled Tooltip',
+      code: `
+        import styled from '@emotion/styled';
+        import {Tooltip} from '@sentry/scraps/tooltip';
+        const StyledTooltip = styled(Tooltip)\`display: flex;\`;
+        const x = <StyledTooltip title="help"><IconInfo /></StyledTooltip>;
+      `,
+      errors: [{messageId: 'forbidden'}],
+    },
+    {
+      name: 'Styled aliased Tooltip with object styles',
+      code: `
+        import styled from '@emotion/styled';
+        import {Tooltip as ScrapsTooltip} from '@sentry/scraps/tooltip';
+        const StyledTooltip = styled(ScrapsTooltip)({display: 'flex'});
       `,
       errors: [{messageId: 'forbidden'}],
     },
