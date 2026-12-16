@@ -1,15 +1,11 @@
-import {useState} from 'react';
 import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconFire} from '@sentry/icons/fire';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
-import {Input} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
-import {TextArea} from '@sentry/scraps/textarea';
 
 import {NotFound} from 'sentry/components/errors/notFound';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
@@ -23,15 +19,12 @@ import {
 } from 'sentry/views/seerWorkflows/utils';
 
 import {MetricAutomationForm} from './metricAutomationForm';
-import {
-  MAX_PROMPT_LENGTH,
-  ScheduledInvestigationForm,
-} from './scheduledInvestigationForm';
+import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
 
 /**
- * What the user started from: their own prompt or one of the templates
+ * What the user started from: a custom automation or one of the templates
  */
-const STARTING_POINTS = ['prompt', 'breached_metrics', 'agentic_triage'] as const;
+const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as const;
 
 type StartingPoint = (typeof STARTING_POINTS)[number];
 
@@ -40,8 +33,8 @@ const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 
 
 function getSubtitle(start: StartingPoint): string {
   switch (start) {
-    case 'prompt':
-      return t('Choose when your prompt runs and what it can reach.');
+    case 'custom':
+      return t('Give Seer a prompt to run on a schedule.');
     case 'agentic_triage':
       return t('Seer triages and fixes your most fixable issues on a schedule.');
     case 'breached_metrics':
@@ -54,18 +47,12 @@ function getSubtitle(start: StartingPoint): string {
 export default function NewAutomationPage() {
   const organization = useOrganization();
   const enabled = useAutomationsEnabled();
-  // Synced with ?start=. Without it the page asks what the automation should do
+  // Synced with ?start=. Without it the page asks what kind of automation to create
   const [start, setStart] = useQueryState('start', startParser);
-  // Carried from the first step into the form. Lost on reload, like any unsaved form
-  const [name, setName] = useState('');
-  const [prompt, setPrompt] = useState('');
 
   if (!enabled) {
     return <NotFound />;
   }
-
-  const trimmedName = name.trim();
-  const trimmedPrompt = prompt.trim();
 
   return (
     <SentryDocumentTitle title={t('Create automation')} orgSlug={organization.slug}>
@@ -84,43 +71,21 @@ export default function NewAutomationPage() {
         {start === null ? (
           <Flex justify="center" paddingTop="3xl">
             <Stack gap="2xl" width="100%" maxWidth="720px">
-              <form
-                onSubmit={event => {
-                  event.preventDefault();
-                  if (trimmedPrompt) {
-                    setStart('prompt');
-                  }
-                }}
-              >
-                <Stack gap="lg">
-                  <Heading as="h1" size="xl" align="center">
-                    {t('What do you want your automation to do?')}
-                  </Heading>
-                  <Input
-                    aria-label={t('Automation name')}
-                    placeholder={t('Automation name')}
-                    value={name}
-                    maxLength={64}
-                    onChange={event => setName(event.target.value)}
-                  />
-                  <TextArea
-                    aria-label={t('Prompt')}
-                    placeholder={t(
-                      'What should Seer do on each run? e.g. Summarize the new errors in checkout since the last run.'
-                    )}
-                    value={prompt}
-                    rows={4}
-                    maxLength={MAX_PROMPT_LENGTH}
-                    autosize
-                    onChange={event => setPrompt(event.target.value)}
-                  />
-                  <Flex justify="center">
-                    <Button type="submit" variant="primary" disabled={!trimmedPrompt}>
-                      {t('Continue')}
-                    </Button>
-                  </Flex>
-                </Stack>
-              </form>
+              <Heading as="h1" size="xl" align="center">
+                {t('What kind of automation do you want to create?')}
+              </Heading>
+              <TemplateCard
+                title={t('Custom automation')}
+                description={t(
+                  'Write a prompt for Seer to run against your projects on a schedule.'
+                )}
+                trigger={
+                  <Tag variant="muted" icon={<IconClock />}>
+                    {t('Runs on your schedule')}
+                  </Tag>
+                }
+                onClick={() => setStart('custom')}
+              />
               <Stack gap="lg">
                 <Text variant="muted" align="center">
                   {t('Or start from a template:')}
@@ -163,17 +128,17 @@ export default function NewAutomationPage() {
               <Text variant="muted">{getSubtitle(start)}</Text>
             </Stack>
             {start === 'breached_metrics' ? (
-              <MetricAutomationForm mode="create" initialName={trimmedName} />
+              <MetricAutomationForm mode="create" />
             ) : start === 'agentic_triage' ? (
               <ScheduledInvestigationForm
                 mode="create"
-                initialName={trimmedName || t('Agentic Triage')}
+                initialName={t('Agentic Triage')}
               />
             ) : (
               <ScheduledInvestigationForm
                 mode="create"
-                initialName={trimmedName}
-                initialPrompt={trimmedPrompt}
+                initialName={t('Custom automation')}
+                requirePrompt
               />
             )}
           </Stack>

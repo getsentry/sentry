@@ -13,13 +13,13 @@ export type AutomationFormHandle = {reset: () => void};
 export type CreateAutomationFormProps = {
   mode: 'create';
   /**
-   * Name the user already chose. Empty means the form's default
+   * Name the form starts with instead of its default
    */
   initialName?: string;
   /**
-   * Prompt the user already wrote. Scheduled automations only
+   * Scheduled automations only. Without it an empty prompt runs Seer's default
    */
-  initialPrompt?: string;
+  requirePrompt?: boolean;
 };
 
 export type EditAutomationFormProps = {

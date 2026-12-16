@@ -147,7 +147,7 @@ export function MetricAutomationForm(props: Props) {
       enabled: props.mode === 'edit' ? props.config.enabled : false,
       name:
         props.mode === 'create'
-          ? props.initialName || t('Breached Metric Investigation')
+          ? t('Breached Metric Investigation')
           : (props.config.name ?? t('Breached Metrics')),
       monitorIds: props.mode === 'create' ? [] : props.config.monitorIds.map(String),
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),

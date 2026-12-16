@@ -69,7 +69,7 @@ const MAX_SCHEDULES = 1;
 /**
  * Matches the backend's limit on a saved prompt
  */
-export const MAX_PROMPT_LENGTH = 4096;
+const MAX_PROMPT_LENGTH = 4096;
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -164,6 +164,7 @@ export function ScheduledInvestigationForm(
     props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
+  const requirePrompt = props.mode === 'create' && !!props.requirePrompt;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -263,10 +264,7 @@ export function ScheduledInvestigationForm(
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
-      prompt:
-        props.mode === 'edit'
-          ? (props.config.actionSettings.prompt ?? '')
-          : (props.initialPrompt ?? ''),
+      prompt: props.mode === 'edit' ? (props.config.actionSettings.prompt ?? '') : '',
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -277,6 +275,12 @@ export function ScheduledInvestigationForm(
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
+      if (requirePrompt && !value.prompt.trim()) {
+        setFieldErrors(formApi, {
+          prompt: {message: t('Write a prompt for Seer to run.')},
+        });
+        return;
+      }
       if (hasDuplicateCrontabs(value.crontabs)) {
         toast.error(t('Each crontab must be different. Remove the duplicates to save.'));
         return;
@@ -532,9 +536,14 @@ export function ScheduledInvestigationForm(
                 {field => (
                   <field.Layout.Stack
                     label={t('Prompt')}
-                    hintText={t(
-                      'What Seer does on each run, as the service account below. Leave empty to have Seer run Autofix on the unresolved issue with the most recent events.'
-                    )}
+                    required={requirePrompt}
+                    hintText={
+                      requirePrompt
+                        ? t('What Seer does on each run, as the service account below.')
+                        : t(
+                            'What Seer does on each run, as the service account below. Leave empty to have Seer run Autofix on the unresolved issue with the most recent events.'
+                          )
+                    }
                   >
                     <field.TextArea
                       value={field.state.value}

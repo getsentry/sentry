@@ -148,7 +148,7 @@ describe('ScheduledInvestigationForm', () => {
       );
     });
 
-    it('starts from the given name and prompt, and can be created paused', async () => {
+    it('requires a prompt for a custom automation and can create it paused', async () => {
       const create = MockApiClient.addMockResponse({
         url: configsUrl,
         method: 'POST',
@@ -157,17 +157,26 @@ describe('ScheduledInvestigationForm', () => {
       render(
         <ScheduledInvestigationForm
           mode="create"
-          initialName="Checkout digest"
-          initialPrompt="Summarize new checkout errors"
+          initialName="Custom automation"
+          requirePrompt
         />,
         {organization}
       );
 
-      expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue('Checkout digest');
-      expect(screen.getByRole('textbox', {name: 'Prompt'})).toHaveValue(
+      expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue(
+        'Custom automation'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      expect(
+        await screen.findByText('Write a prompt for Seer to run.')
+      ).toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
+
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Prompt'}),
         'Summarize new checkout errors'
       );
-
       await userEvent.click(screen.getByRole('checkbox', {name: 'Enabled'}));
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
@@ -176,7 +185,7 @@ describe('ScheduledInvestigationForm', () => {
         configsUrl,
         expect.objectContaining({
           data: expect.objectContaining({
-            name: 'Checkout digest',
+            name: 'Custom automation',
             enabled: false,
             actionSettings: {prompt: 'Summarize new checkout errors'},
           }),

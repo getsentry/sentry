@@ -24,43 +24,36 @@ describe('NewAutomationPage', () => {
     ProjectsStore.loadInitialData([ProjectFixture({id: '1', slug: 'checkout-api'})]);
   });
 
-  it('asks what the automation should do before showing a form', () => {
+  it('asks what kind of automation to create before showing a form', () => {
     render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {location: {pathname}},
     });
 
     expect(
-      screen.getByRole('heading', {name: 'What do you want your automation to do?'})
+      screen.getByRole('heading', {
+        name: 'What kind of automation do you want to create?',
+      })
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Continue'})).toBeDisabled();
     expect(screen.queryByText('Environments')).not.toBeInTheDocument();
   });
 
-  it('carries the name and prompt into the scheduled form', async () => {
+  it('opens the scheduled form with a required prompt for a custom automation', async () => {
     const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {location: {pathname}},
     });
 
-    await userEvent.type(
-      screen.getByRole('textbox', {name: 'Automation name'}),
-      'Checkout digest'
-    );
-    await userEvent.type(
-      screen.getByRole('textbox', {name: 'Prompt'}),
-      'Summarize new checkout errors'
-    );
-    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    await userEvent.click(screen.getByRole('button', {name: /Custom automation/}));
 
     expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(
-      'Checkout digest'
+      'Custom automation'
     );
-    expect(screen.getByRole('textbox', {name: 'Prompt'})).toHaveValue(
-      'Summarize new checkout errors'
-    );
+    expect(
+      screen.queryByText(/Leave empty to have Seer run Autofix/)
+    ).not.toBeInTheDocument();
     expect(screen.getByText('Environments')).toBeInTheDocument();
-    expect(router.location.query.start).toBe('prompt');
+    expect(router.location.query.start).toBe('custom');
   });
 
   it('opens the monitor form from the Breached Metrics template', async () => {
@@ -97,6 +90,6 @@ describe('NewAutomationPage', () => {
       initialRouterConfig: {location: {pathname, query: {start: 'nonsense'}}},
     });
 
-    expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Custom automation/})).toBeInTheDocument();
   });
 });
