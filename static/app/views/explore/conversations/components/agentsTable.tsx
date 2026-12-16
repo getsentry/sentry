@@ -1,4 +1,4 @@
-import {useLocation, useNavigate} from 'react-router';
+import {useNavigate} from 'react-router';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -6,6 +6,7 @@ import {Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {t, tn} from 'sentry/locale';
@@ -107,7 +108,7 @@ export function AgentsTable({
  * projects that already send AI data.
  */
 function AgentDataInOtherProjectsAlert() {
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const projectIds = useOtherProjectIdsWithAgentData();
 
@@ -125,7 +126,7 @@ function AgentDataInOtherProjectsAlert() {
           analyticsEventName="Conversations: Onboarding Interaction"
           analyticsParams={{action: 'view_other_projects'}}
           onClick={() =>
-            updateProjects(projectIds, location, navigate, {environments: []})
+            updateProjects(projectIds, getLocation, navigate, {environments: []})
           }
         >
           {t('View AI data')}

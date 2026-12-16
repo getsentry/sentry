@@ -4200,10 +4200,3 @@ if IS_DEV:
     CONDUIT_GATEWAY_JWT_ISSUER = os.getenv("CONDUIT_GATEWAY_JWT_ISSUER", "dev.getsentry.net")
     CONDUIT_PUBLISH_SECRET = os.getenv("CONDUIT_PUBLISH_SECRET") or "conduit-dev-secret"
     CONDUIT_PUBLISH_JWT_ISSUER = os.getenv("CONDUIT_PUBLISH_JWT_ISSUER", "dev.getsentry.net")
-
-SYNAPSE_HMAC_SECRET: list[str] | None = None
-if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
-    SYNAPSE_HMAC_SECRET = [val]
-
-if SILO_DEVSERVER or IS_DEV:
-    SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]
