@@ -348,9 +348,7 @@ class DeleteWorkflowEngineModelsTest(DeleteProjectTest):
 
     def test_not_delete_workflow_linked_to_other_project(self) -> None:
         other_project = self.create_project(name="other_workflow_engine_test")
-        other_detector = self.create_detector(
-            name="other_detector", project=other_project
-        )
+        other_detector = self.create_detector(name="other_detector", project=other_project)
         other_detector_workflow = self.create_detector_workflow(
             detector=other_detector, workflow=self.workflow
         )

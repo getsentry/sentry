@@ -168,9 +168,7 @@ class ProjectDeletionTask(ModelDeletionTask[Project]):
             )
             orphaned_workflow_ids = linked_workflow_ids - still_linked_workflow_ids
             if orphaned_workflow_ids:
-                relations.append(
-                    ModelRelation(Workflow, {"id__in": orphaned_workflow_ids})
-                )
+                relations.append(ModelRelation(Workflow, {"id__in": orphaned_workflow_ids}))
 
         relations.append(ModelRelation(Detector, {"project_id": instance.id}))
 
