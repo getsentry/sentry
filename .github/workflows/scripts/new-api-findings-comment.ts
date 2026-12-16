@@ -501,31 +501,80 @@ function whereTable(findings: Finding[], {blobUrl}: FindingLinks): string {
 }
 
 /**
- * The findings of a tool that points at spec fields, one table per rule with its fix
+ * An endpoint | field table
+ * `findings` the findings, one row each
+ * `filesUrl` the PR's Files changed tab, which a field links into when the PR deleted it,
+ * or null under a group's link, which already points there
+ * Returns the table's lines
+ */
+function endpointTable(findings: Finding[], filesUrl: string | null): string[] {
+  const rows = ['| Endpoint | Field |', '|---|---|'];
+  for (const finding of findings) {
+    let field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
+    if (filesUrl !== null && finding.deleted !== null) {
+      field = `[${field}](${deletedLineUrl(filesUrl, finding.deleted.path, finding.deleted.line)})`;
+    }
+    rows.push(`| \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`);
+  }
+  return rows;
+}
+
+// the findings of one field removed on one deleted line
+interface DeletedFieldGroup {
+  deleted: {field: string; line: number; path: string};
+  findings: Finding[];
+}
+
+/**
+ * The findings of a tool that points at spec fields, one block per rule with its fix
  * above it, since every row of a rule has the same fix
  * `findings` the findings to list
  * `links` where the line links point into
- * Returns the tables, an endpoint | field table under each rule's code and fix. A field
- * links to the line the PR deleted it on, when there's one
+ * Returns the blocks. Fields removed on one deleted line show once, linked, with their
+ * responses collapsed. The rest go in a table
  */
 function fieldTables(findings: Finding[], {filesUrl}: FindingLinks): string {
   const blocks: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {fix, docs_url} = ruleFindings[0]!;
-    const rows = [
-      `\`${rule}\` ${fix} [Docs](${docs_url})`,
-      '',
-      '| Endpoint | Field |',
-      '|---|---|',
-    ];
+    // by field too, since one line can name two fields, i.e "role": attrs["teamRole"]
+    const groups = new Map<string, DeletedFieldGroup>();
+    const unlinked: Finding[] = [];
     for (const finding of ruleFindings) {
-      let field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
-      if (finding.deleted !== null) {
-        field = `[${field}](${deletedLineUrl(filesUrl, finding.deleted.path, finding.deleted.line)})`;
+      if (finding.deleted === null) {
+        unlinked.push(finding);
+        continue;
       }
-      rows.push(`| \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`);
+      const {path, line, field} = finding.deleted;
+      const id = `${path}:${line}:${field}`;
+      const group = groups.get(id);
+      if (group === undefined) {
+        groups.set(id, {deleted: finding.deleted, findings: [finding]});
+      } else {
+        group.findings.push(finding);
+      }
     }
-    blocks.push(rows.join('\n'));
+    const lines = [`\`${rule}\` ${fix} [Docs](${docs_url})`];
+    const rest: Finding[] = [];
+    for (const {deleted, findings: grouped} of groups.values()) {
+      // one response has nothing to collapse, so it's a linked row like the rest
+      if (grouped.length === 1) {
+        rest.push(grouped[0]!);
+        continue;
+      }
+      const url = deletedLineUrl(filesUrl, deleted.path, deleted.line);
+      lines.push(
+        '',
+        `[\`${deleted.field}\`](${url}) removed from ${grouped.length} responses`,
+        '',
+        collapsed('Responses', endpointTable(grouped, null).join('\n'))
+      );
+    }
+    rest.push(...unlinked);
+    if (rest.length > 0) {
+      lines.push('', ...endpointTable(rest, filesUrl));
+    }
+    blocks.push(lines.join('\n'));
   }
   return blocks.join('\n\n');
 }
