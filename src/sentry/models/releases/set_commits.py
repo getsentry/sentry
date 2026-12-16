@@ -17,6 +17,7 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
     SCMResolutionHaltReason,
 )
+from sentry.integrations.utils.scm_actors import find_user_for_commit_author
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.locks import locks
 from sentry.models.activity import Activity
@@ -360,16 +361,17 @@ def update_group_resolutions(
     )
 
     for group_id, author, interaction_type, repo_id in resolution_attempts:
-        if author is not None and author not in user_by_author:
-            try:
-                user_by_author[author] = author.find_users()[0]
-            except IndexError:
-                user_by_author[author] = None
-        actor = user_by_author[author]
-
         provider, integration_id = (
             repo_details.get(repo_id, (None, None)) if repo_id is not None else (None, None)
         )
+        if author is not None and author not in user_by_author:
+            user_by_author[author] = find_user_for_commit_author(
+                author,
+                organization_id=release.organization_id,
+                integration_id=integration_id,
+            )
+        actor = user_by_author[author]
+
         normalized_provider = normalize_provider_key(provider)
         event = (
             SCMIntegrationInteractionEvent(

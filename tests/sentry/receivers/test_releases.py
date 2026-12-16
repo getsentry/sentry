@@ -401,6 +401,100 @@ class ResolvedInCommitTest(TestCase):
 
         assert GroupSubscription.objects.filter(group=group, user_id=user.id).exists()
 
+    @receivers_raise_on_send()
+    def test_noreply_author_credited_via_user_mapping(self) -> None:
+        """A GitHub noreply author cannot verify their email, so credit
+        comes from the @username User Mapping instead."""
+        group = self.create_group()
+        user = self.create_user(name="Foo Bar", email="foo@example.com", is_active=True)
+        self.create_member(organization=group.organization, user=user)
+        integration = self.create_integration(
+            organization=group.organization,
+            external_id="github:1",
+            provider="github",
+        )
+        self.create_external_user(
+            user=user,
+            organization=group.organization,
+            integration=integration,
+            provider=ExternalProviders.GITHUB.value,
+            external_name="@newdev",
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            UserOption.objects.set_value(user=user, key="self_assign_issue", value="1")
+        repo = self.create_repo(
+            project=group.project,
+            provider="integrations:github",
+            integration_id=integration.id,
+        )
+        author = self.create_commit_author(
+            organization_id=group.organization.id,
+            email="123456789+newdev@users.noreply.github.com",
+        )
+        author.update(name="newdev", external_id="github:newdev")
+
+        with self.capture_on_commit_callbacks(execute=True):
+            commit = Commit.objects.create(
+                key=sha1(uuid4().hex.encode("utf-8")).hexdigest(),
+                organization_id=group.organization.id,
+                repository_id=repo.id,
+                message=f"Foo Biz\n\nFixes {group.qualified_short_id}",
+                author=author,
+            )
+
+        self.assertLinkedFromCommitDeferred(group, commit)
+        activity = Activity.objects.get(
+            group=group,
+            type=ActivityType.REFERENCED_IN_COMMIT.value,
+        )
+        assert activity.user_id == user.id
+        assert GroupAssignee.objects.filter(group=group, user_id=user.id).exists()
+        assert GroupSubscription.objects.filter(group=group, user_id=user.id).exists()
+
+    @receivers_raise_on_send()
+    def test_user_mapping_for_non_member_does_not_credit(self) -> None:
+        group = self.create_group()
+        user = self.create_user(name="Foo Bar", email="foo@example.com", is_active=True)
+        integration = self.create_integration(
+            organization=group.organization,
+            external_id="github:1",
+            provider="github",
+        )
+        self.create_external_user(
+            user=user,
+            organization=group.organization,
+            integration=integration,
+            provider=ExternalProviders.GITHUB.value,
+            external_name="@newdev",
+        )
+        repo = self.create_repo(
+            project=group.project,
+            provider="integrations:github",
+            integration_id=integration.id,
+        )
+        author = self.create_commit_author(
+            organization_id=group.organization.id,
+            email="123456789+newdev@users.noreply.github.com",
+        )
+        author.update(name="newdev", external_id="github:newdev")
+
+        commit = Commit.objects.create(
+            key=sha1(uuid4().hex.encode("utf-8")).hexdigest(),
+            organization_id=group.organization.id,
+            repository_id=repo.id,
+            message=f"Foo Biz\n\nFixes {group.qualified_short_id}",
+            author=author,
+        )
+
+        self.assertLinkedFromCommitDeferred(group, commit)
+        activity = Activity.objects.get(
+            group=group,
+            type=ActivityType.REFERENCED_IN_COMMIT.value,
+        )
+        assert activity.user_id is None
+        assert not GroupAssignee.objects.filter(group=group).exists()
+        assert not GroupSubscription.objects.filter(group=group, user_id=user.id).exists()
+
 
 class ResolvedInPullRequestTest(TestCase):
     def _create_pull_request_author(
