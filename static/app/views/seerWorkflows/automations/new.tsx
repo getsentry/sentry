@@ -1,14 +1,13 @@
-import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconFire} from '@sentry/icons/fire';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
+import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {NotFound} from 'sentry/components/errors/notFound';
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -140,9 +139,8 @@ function TemplateCard({
   trigger: React.ReactNode;
 }) {
   return (
-    <CardButton type="button" onClick={onClick}>
-      <InteractionStateLayer />
-      <Container borderColor="primary" radius="md" padding="xl" height="100%">
+    <Container borderColor="primary" radius="md" padding="xl">
+      <Stack justify="between" gap="lg" height="100%">
         <Stack gap="sm" align="start">
           <Text bold size="lg">
             {title}
@@ -150,17 +148,12 @@ function TemplateCard({
           <Text>{description}</Text>
           {trigger}
         </Stack>
-      </Container>
-    </CardButton>
+        <Flex>
+          <Button size="sm" onClick={onClick} aria-label={t('Create %s', title)}>
+            {t('Create')}
+          </Button>
+        </Flex>
+      </Stack>
+    </Container>
   );
 }
-
-// eslint-disable-next-line @sentry/scraps/prefer-primitives -- A whole card is one button, which Button can't lay out.
-const CardButton = styled('button')`
-  position: relative;
-  padding: 0;
-  border: none;
-  background: none;
-  text-align: left;
-  border-radius: ${p => p.theme.radius.md};
-`;
