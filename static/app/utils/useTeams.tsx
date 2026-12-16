@@ -298,6 +298,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
       return;
     }
 
+    // A response for slugs the hook no longer asks for must not mark the
+    // current ones loaded.
+    let stale = false;
     fetchTeams(api, orgId, {slugs: slugsToLoadKey.split(','), limit}).then(
       ({results, hasMore, nextCursor}) => {
         // Unique by `id` to avoid duplicates due to renames and state store data
@@ -307,6 +310,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
         );
         TeamStore.loadInitialData(fetchedTeams);
 
+        if (stale) {
+          return;
+        }
         setState(prev => ({
           ...prev,
           hasMore,
@@ -319,6 +325,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
       err => {
         Sentry.logger.error('Failed to fetch teams by slug', getErrorLogAttributes(err));
 
+        if (stale) {
+          return;
+        }
         setState(prev => ({
           ...prev,
           fetching: false,
@@ -328,6 +337,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
         }));
       }
     );
+    return () => {
+      stale = true;
+    };
   }, [api, limit, orgId, slugsToLoadKey]);
 
   useEffect(() => {

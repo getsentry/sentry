@@ -296,11 +296,17 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
       return;
     }
 
+    // A response for slugs the hook no longer asks for must not mark the
+    // current ones loaded.
+    let stale = false;
     fetchProjects(api, orgId, {slugs: missingSlugs, limit}).then(
       ({results, hasMore, nextCursor}) => {
         // Freshly fetched projects replace any cached copies
         ProjectsStore.mergeProjects(results);
 
+        if (stale) {
+          return;
+        }
         setState(prev => ({
           ...prev,
           hasMore,
@@ -316,6 +322,9 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
           getErrorLogAttributes(err)
         );
 
+        if (stale) {
+          return;
+        }
         setState(prev => ({
           ...prev,
           fetching: false,
@@ -325,11 +334,15 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         }));
       }
     );
+    return () => {
+      stale = true;
+    };
   }, [api, limit, orgId, slugsKey]);
 
   const {initiallyLoaded, fetchError, hasMore} = state;
   const fetching =
-    state.fetching || (shouldLoadSlugs && state.loadedSlugsKey !== slugsKey);
+    state.fetching ||
+    (orgId !== undefined && shouldLoadSlugs && state.loadedSlugsKey !== slugsKey);
 
   const filteredProjects = slugs
     ? store.projects.filter(t => slugs.includes(t.slug))
