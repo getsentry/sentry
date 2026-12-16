@@ -71,6 +71,7 @@ build-deprecated-docs:
 	pnpm run build-deprecated-docs
 
 build-api-docs: build-deprecated-docs build-spectacular-docs
+	@echo "--> Broken on purpose to test the openapi-diff fallback" && exit 1
 	@echo "--> Dereference the json schema for ease of use"
 	pnpm run deref-api-docs
 
