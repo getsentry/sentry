@@ -194,10 +194,10 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
         try:
             provider_repos = installation.get_repositories(raise_on_page_limit=True)
         except ApiPaginationTruncated as e:
-            # Provider fetch hit a pagination cap with more data still
-            # available. We keep the partial result for create/restore — those
-            # are additive and safe — but skip the disable path so repos that
-            # fell off the tail of the cap aren't wrongly removed.
+            # The provider fetch stopped at a page or time limit with more data
+            # still available. We keep the partial result for create/restore —
+            # those are additive and safe — but skip the disable path so repos
+            # the fetch didn't reach aren't wrongly removed.
             provider_repos = e.partial_data
             fetch_truncated = True
             logger.warning(

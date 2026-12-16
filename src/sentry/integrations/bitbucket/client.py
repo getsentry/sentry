@@ -90,7 +90,7 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
 
     # Bitbucket Cloud defaults to pagelen=10 and caps at 100.
     page_size = 100
-    page_number_limit = 1000
+    page_number_limit = 200
 
     def __init__(
         self,

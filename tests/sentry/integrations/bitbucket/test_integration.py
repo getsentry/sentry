@@ -9,6 +9,7 @@ import responses
 from django.urls import reverse
 
 from sentry.constants import ObjectStatus
+from sentry.integrations.bitbucket.client import BitbucketApiClient
 from sentry.integrations.bitbucket.integration import (
     BitbucketIntegration,
     BitbucketIntegrationProvider,
@@ -141,6 +142,19 @@ class BitbucketIntegrationTest(APITestCase):
             self.get_repositories(raise_on_page_limit=True)
 
         assert [repo["external_id"] for repo in exc_info.value.partial_data] == ["{r1}"]
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_get_repositories_picker_uses_smaller_limits(self) -> None:
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]}, total=300)
+
+        with patch.object(BitbucketApiClient, "page_number_limit", 2):
+            assert self.get_repositories() == ["{r1}", "{r3}"]
+            assert self.get_repositories(raise_on_page_limit=True) == ["{r1}", "{r2}", "{r3}"]
+
+        responses.calls.reset()
+        with patch("sentry.integrations.bitbucket.integration.PICKER_LIST_TIME_LIMIT_SECONDS", 0):
+            assert self.get_repositories() == ["{r1}"]
         assert len(responses.calls) == 1
 
     @responses.activate

@@ -103,6 +103,9 @@ scopes = ("issue:write", "pullrequest", "webhook", "repository")
 
 # Leave time for requests still running and for the sync's work after the listing.
 REPOSITORY_LIST_TIME_LIMIT_SECONDS = SYNC_DEADLINE_SECONDS - 2 * 60
+SYNC_REPOSITORY_PAGE_LIMIT = 1000
+# Repo pickers wait on the listing in a web request.
+PICKER_LIST_TIME_LIMIT_SECONDS = 20
 
 MAX_SEARCH_RESULTS = 100
 
@@ -178,15 +181,19 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def _list_repositories(
         self, page_number_limit: int | None, raise_on_page_limit: bool
     ) -> list[RepositoryInfo]:
-        max_pages = BitbucketApiClient.page_number_limit
+        # Only the sync asks to know about truncation, and it can wait much longer.
+        if raise_on_page_limit:
+            max_pages = SYNC_REPOSITORY_PAGE_LIMIT
+            time_limit = REPOSITORY_LIST_TIME_LIMIT_SECONDS
+        else:
+            max_pages = BitbucketApiClient.page_number_limit
+            time_limit = PICKER_LIST_TIME_LIMIT_SECONDS
         if page_number_limit is not None:
             max_pages = max(1, min(page_number_limit, max_pages))
         try:
             scm = new_installation(self.organization_id, self.model.id, referrer="repository-list")
             assert isinstance(scm, ListAllRepositoriesProtocol)
-            listing = scm_actions.list_all_repositories(
-                scm, max_pages, REPOSITORY_LIST_TIME_LIMIT_SECONDS
-            )["data"]
+            listing = scm_actions.list_all_repositories(scm, max_pages, time_limit)["data"]
         except SCMCodedError as e:
             raise to_api_error(e) from e
 
