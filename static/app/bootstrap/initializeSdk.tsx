@@ -333,10 +333,6 @@ export function addEndpointTagToRequestError(event: Event): void {
 }
 
 function isFilteredLog(log: Log): boolean {
-  // Ignore the console banner
-  if (isConsoleBannerMessage(log.message)) {
-    return true;
-  }
-
-  return false;
+  const message = String(log.message);
+  return message === 'checking for changes' || isConsoleBannerMessage(message);
 }

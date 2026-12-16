@@ -1,4 +1,6 @@
+import {fmt} from '@sentry/core';
 import * as Sentry from '@sentry/react';
+import {ConfigFixture} from 'sentry-fixture/config';
 
 import {ERROR_MAP as origErrorMap} from 'sentry/utils/requestError/requestError';
 
@@ -39,6 +41,20 @@ describe('initializeSdk', () => {
     expect(Sentry.init).toHaveBeenCalledWith(
       expect.objectContaining({tracePropagationTargets: expect.arrayContaining([/^\//])})
     );
+  });
+
+  it('drops logs with the exact message "checking for changes"', () => {
+    const init = jest.spyOn(Sentry, 'init');
+    initializeSdk(ConfigFixture());
+
+    const beforeSendLog = init.mock.lastCall?.[0]?.beforeSendLog;
+    const log = {level: 'info', message: 'checking for changes failed'} as const;
+
+    expect(beforeSendLog?.({level: 'info', message: 'checking for changes'})).toBeNull();
+    expect(
+      beforeSendLog?.({level: 'debug', message: fmt`checking for ${'changes'}`})
+    ).toBeNull();
+    expect(beforeSendLog?.(log)).toBe(log);
   });
 
   it('drops unhandled rejections from crypto wallet extensions', () => {
