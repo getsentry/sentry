@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from sentry.inbox.notebook import NOTEBOOK
+from sentry.integrations.models.integration import Integration
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.notifications.platform.threading import ThreadingService
 from sentry.notifications.platform.types import NotificationProviderKey
@@ -13,6 +14,7 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import assume_test_silo_mode_of
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -51,7 +53,10 @@ class AnnouncementTestBase(TestCase):
             organization=self.organization,
             external_id=f"TXXXXXXXXX-{provider}",
             provider=provider,
-            metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
+            metadata={
+                "access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx",
+                "scopes": ["im:history", "im:read"],
+            },
         )
 
     def announce(self, integration_id: int | None = None) -> None:
@@ -244,6 +249,17 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
         update_investigation_work_object(investigation=self.investigation)
 
+        self.mock_update.assert_not_called()
+
+    def test_direct_message_card_is_left_alone_without_history_scope(self) -> None:
+        with assume_test_silo_mode_of(Integration):
+            self.integration.update(metadata={**self.integration.metadata, "scopes": []})
+        self.create_direct_message_thread()
+
+        with mock_slack_response("conversations_replies", body={"ok": True}) as replies:
+            update_investigation_work_object(investigation=self.investigation)
+
+        replies.assert_not_called()
         self.mock_update.assert_not_called()
 
     def test_missing_direct_message_is_skipped(self) -> None:

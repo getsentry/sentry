@@ -35,6 +35,9 @@ from sentry.seer.entrypoints.slack.investigation import (
     get_visible_announcement_url,
 )
 
+# A zero-width space: Slack still previews a link labelled with it, but shows no link text.
+INVISIBLE_LABEL = "\u200b"
+
 
 @renderer_registry.register(
     NotificationProviderKey.SLACK,
@@ -76,8 +79,12 @@ class NotebookSlackRenderer(NotificationRenderer[SlackRenderable]):
             investigation=notebook, integration_id=integration.id, slack_user_id=data.slack_user_id
         )
         if announcement_url is not None:
-            # Slack previews the link as the channel's message, for people who can see it.
-            return {**cls._message(f"{lead}\n{announcement_url}", fallback), "unfurl_links": True}
+            # Slack previews the link as the channel's message, for people who can see it. The
+            # invisible label hides the link itself, so only the preview shows.
+            return {
+                **cls._message(f"{lead}\n<{announcement_url}|{INVISIBLE_LABEL}>", fallback),
+                "unfurl_links": True,
+            }
 
         if can_post_work_object(organization=notebook.organization, integration=integration):
             return {
