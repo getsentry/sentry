@@ -29,6 +29,20 @@ class ProcessOutboxBatchTest(TestCase):
         assert process_outbox_batch(ALL_IDS, 0, CellOutbox) == 2
         assert mock_drain.call_count == 2
 
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.connections")
+    @patch.object(CellOutbox, "drain_shard")
+    def test_closes_unusable_connections_after_errors(
+        self, mock_drain: Mock, mock_connections: Mock, _: Mock
+    ) -> None:
+        mock_drain.side_effect = OutboxFlushError("boom", CellOutbox())
+        idle = Mock(in_atomic_block=False)
+        atomic = Mock(in_atomic_block=True)
+        mock_connections.all.return_value = [idle, atomic]
+
+        assert process_outbox_batch(ALL_IDS, 0, CellOutbox) == 2
+        assert idle.close_if_unusable_or_obsolete.call_count == 2
+        atomic.close_if_unusable_or_obsolete.assert_not_called()
+
     @patch.object(CellOutbox, "drain_shard")
     def test_propagates_bare_processing_deadline(self, mock_drain: Mock, _: Mock) -> None:
         mock_drain.side_effect = ProcessingDeadlineExceeded("execution deadline exceeded")
