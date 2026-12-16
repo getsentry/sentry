@@ -2324,6 +2324,7 @@ describe('DetectorEdit', () => {
           errorMessage
         )
       ).toBeInTheDocument();
+      expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
 
     it('displays schedule config errors on the schedule field and in a toast', async () => {
