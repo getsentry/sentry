@@ -2687,12 +2687,6 @@ register(
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "insights.span-samples-query.sample-rate",
-    type=Float,
-    default=0.0,  # 0 acts as 'no sampling'
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 register(
     "performance.spans-tags-key.max",
