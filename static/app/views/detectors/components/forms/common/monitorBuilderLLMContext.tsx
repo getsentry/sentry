@@ -3,6 +3,7 @@ import {useContext} from 'react';
 import {FormContext} from 'sentry/components/forms/formContext';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
+import type {DetectorBaseValues} from 'sentry/views/detectors/components/forms/detectorForm';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -12,15 +13,7 @@ const CONTEXT_HINT =
   'configuration from these values, not from a fetched copy of the monitor. Only fields this ' +
   'monitor type actually has are present; a field being absent does not mean it is blank.';
 
-type UnsavedValues = Partial<{
-  description: string | null;
-  environment: string;
-  name: string;
-  owner: string;
-  projectId: string;
-  query: string;
-  workflowIds: string[];
-}>;
+type UnsavedValues = Partial<DetectorBaseValues> & {environment?: string};
 
 function MonitorBuilderNodeInner({
   detector,
@@ -45,7 +38,32 @@ function MonitorBuilderNodeInner({
 /**
  * Reports the monitor being edited. Renders nothing.
  */
-const MonitorBuilderNode = registerLLMContext('monitor-builder', MonitorBuilderNodeInner);
+export const MonitorBuilderNode = registerLLMContext(
+  'monitor-builder',
+  MonitorBuilderNodeInner
+);
+
+/**
+ * Picks the shared fields from a Scraps detector form's values. Fields the
+ * type lacks are left out, not reported as blank.
+ */
+export function getMonitorBuilderValues({
+  description,
+  name,
+  owner,
+  projectId,
+  query,
+  workflowIds,
+}: DetectorBaseValues): UnsavedValues {
+  return {
+    description,
+    name,
+    owner,
+    projectId,
+    workflowIds,
+    ...(query === undefined ? {} : {query}),
+  };
+}
 
 /**
  * {@link MonitorBuilderNode} for forms still using the legacy `FormModel`.
@@ -68,9 +86,7 @@ export function MonitorBuilderNodeDeprecated({detector}: {detector: Detector}) {
 
   // `FormModel.getValue` returns '' for a field the form does not define — see
   // the XXX in components/forms/model.tsx — so an unfiltered list would report
-  // an empty `query` on a cron edit, which has no query at all. Reporting a
-  // field a type lacks as blank is worse than omitting it, because the hint
-  // above tells the reader to trust these values.
+  // an empty `query` on a cron edit, which has no query at all.
   const unsavedValues = Object.fromEntries(
     Object.entries(candidates).filter(([field]) => form?.fields.has(field))
   );
