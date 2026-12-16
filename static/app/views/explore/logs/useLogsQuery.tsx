@@ -205,6 +205,7 @@ export function useInfiniteLogsQuery({
 
   useEffect(() => {
     // Remove empty pages from the query data. In the case of auto refresh it's possible that the most recent page in time is empty.
+    // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
       if (!oldData) {
         return oldData;
@@ -224,6 +225,10 @@ export function useInfiniteLogsQuery({
           return pageLength !== 0;
         });
 
+        if (keepPages.every(Boolean)) {
+          return;
+        }
+
         const pages = oldData.pages.filter((_, index) => keepPages[index]);
         const pageParams = oldData.pageParams.filter((_, index) => keepPages[index]);
 
@@ -236,7 +241,7 @@ export function useInfiniteLogsQuery({
       if (
         (oldData.pages?.[pageIndexWithMostRecentTimestamp]?.json?.data?.length ?? 0) > 0
       ) {
-        return oldData;
+        return;
       }
 
       return {
@@ -350,7 +355,8 @@ export function useInfiniteLogsQuery({
   const {shouldAutoFetchNextPage, resumeAutoFetch} = useAutoFetchWindow({
     queryKey: queryKeyWithInfinite,
     canAutoFetchNextPage,
-    isFetchingNextPage,
+    isError,
+    isFetching,
     nextPageCursor,
     fetchNextPage: _fetchNextPage,
   });

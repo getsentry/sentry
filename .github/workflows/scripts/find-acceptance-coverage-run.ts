@@ -5,6 +5,9 @@
  * Invoked from `.github/workflows/acceptance.yml` via actions/github-script.
  * Sets the `run-id` output, or leaves it empty when no run on master has
  * unexpired coverage, so select-tests runs the whole suite for Python changes.
+ *
+ * `.github/workflows/jest-balance.yml` also uses it to find the previous
+ * jest-balance.json.
  */
 
 const BASE_BRANCH = 'master';

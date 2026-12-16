@@ -6,7 +6,8 @@ import {
   useFloating,
   type Middleware,
 } from '@floating-ui/react-dom';
-import {renderHook} from '@testing-library/react';
+import {render, renderHook, screen} from '@testing-library/react';
+import {userEvent} from '@testing-library/user-event';
 
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
@@ -16,6 +17,25 @@ jest.mock('@floating-ui/react-dom', () => ({
 }));
 
 const mockUseFloating = jest.mocked(useFloating);
+
+function OverlayNextToLink({onLinkClick}: {onLinkClick: () => void}) {
+  const {isOpen, triggerProps, overlayProps} = useOverlay();
+  return (
+    <div>
+      <button {...triggerProps}>Open</button>
+      {isOpen && <div {...overlayProps}>Overlay</div>}
+      <a
+        href="/elsewhere/"
+        onClick={event => {
+          event.preventDefault();
+          onLinkClick();
+        }}
+      >
+        Elsewhere
+      </a>
+    </div>
+  );
+}
 
 describe('useOverlay', () => {
   beforeEach(() => {
@@ -52,6 +72,18 @@ describe('useOverlay', () => {
     expect(mockUseFloating).toHaveBeenLastCalledWith(
       expect.objectContaining({open: true, whileElementsMounted: autoUpdate})
     );
+  });
+
+  it('lets a click on a link outside the overlay reach its handler', async () => {
+    const onLinkClick = jest.fn();
+    render(<OverlayNextToLink onLinkClick={onLinkClick} />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open'}));
+    expect(screen.getByText('Overlay')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', {name: 'Elsewhere'}));
+    expect(onLinkClick).toHaveBeenCalled();
+    expect(screen.queryByText('Overlay')).not.toBeInTheDocument();
   });
 
   it.each([

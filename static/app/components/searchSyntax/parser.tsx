@@ -915,14 +915,16 @@ export class TokenConverter {
     operator: FilterMap[T]['operator']
   ) => {
     const keyName = getKeyName(key);
+    const {validateKeys, supportedTags, supportedTagAliases} = this.config;
 
     // Text filter is the "fall through" filter that will match when other
     // filter predicates fail.
     if (
-      this.config.validateKeys &&
-      this.config.supportedTags &&
+      validateKeys &&
+      (supportedTags || supportedTagAliases) &&
       keyName !== CROSS_ATTRIBUTE_KEY &&
-      !Object.hasOwn(this.config.supportedTags, keyName)
+      !(supportedTags && Object.hasOwn(supportedTags, keyName)) &&
+      !(supportedTagAliases && Object.hasOwn(supportedTagAliases, keyName))
     ) {
       return {
         type: InvalidReason.INVALID_KEY,
@@ -1419,6 +1421,8 @@ export type AggregateFilter = AggregateFilterType & {
   text: string;
 };
 
+type KeyLookup = Pick<ReadonlySet<string>, 'has'>;
+
 /**
  * Configures behavior of search parsing
  */
@@ -1431,11 +1435,11 @@ export type SearchConfig = {
   /**
    * Keys considered valid for boolean filter types
    */
-  booleanKeys: Set<string>;
+  booleanKeys: KeyLookup;
   /**
    * Keys considered valid for date filter types
    */
-  dateKeys: Set<string>;
+  dateKeys: KeyLookup;
   /**
    * Disallow free text search
    */
@@ -1459,7 +1463,7 @@ export type SearchConfig = {
   /**
    * Keys which are considered valid for duration filters
    */
-  durationKeys: Set<string>;
+  durationKeys: KeyLookup;
   /**
    * Configures the associated messages for invalid reasons
    */
@@ -1467,20 +1471,20 @@ export type SearchConfig = {
   /**
    * Keys considered valid for numeric filter types
    */
-  numericKeys: Set<string>;
+  numericKeys: KeyLookup;
   /**
    * Keys considered valid for the percentage aggregate and may have percentage
    * search values
    */
-  percentageKeys: Set<string>;
+  percentageKeys: KeyLookup;
   /**
    * Keys considered valid for size filter types
    */
-  sizeKeys: Set<string>;
+  sizeKeys: KeyLookup;
   /**
    * Text filter keys we allow to have operators
    */
-  textOperatorKeys: Set<string>;
+  textOperatorKeys: KeyLookup;
   /**
    * When true, the parser will not parse paren groups and will return individual paren tokens
    */
@@ -1494,11 +1498,15 @@ export type SearchConfig = {
    */
   parse?: boolean;
   /**
-   * If validateKeys is set to true, tag keys that don't exist in supportedTags will be consider invalid
+   * Additional names accepted during key validation, without changing field types.
+   */
+  supportedTagAliases?: TagCollection;
+  /**
+   * Tags accepted during key validation.
    */
   supportedTags?: TagCollection;
   /**
-   * If set to true, tag keys that don't exist in supportedTags will be consider invalid
+   * Reject keys missing from both supportedTags and supportedTagAliases.
    */
   validateKeys?: boolean;
   /**

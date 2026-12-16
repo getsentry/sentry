@@ -101,6 +101,15 @@ export const SeerEmbedBlockHostActionsContext =
   createContext<SeerEmbedBlockHostActions | null>(null);
 
 /**
+ * The fill of each card's header band. Hosts that place cards straight on a
+ * secondary page, like investigations, set primary so the whole card reads as
+ * one surface against the page.
+ */
+export const SeerEmbedBlockHeaderBackgroundContext = createContext<
+  'primary' | 'secondary'
+>('secondary');
+
+/**
  * The chrome every Seer block embed shares: a bordered card whose header band
  * carries the resource's name and a collapse toggle on the left, and a link out
  * to the resource on the right. A block with no page of its own -- a chart the
@@ -144,6 +153,7 @@ export function SeerEmbedBlock({
   const {buttonProps, panelProps} = useDisclosure({}, state, panelRef);
   const hostActions = useContext(SeerEmbedBlockHostActionsContext);
   const onClaim = hostActions?.onClaim;
+  const headerBackground = useContext(SeerEmbedBlockHeaderBackgroundContext);
   // A layout effect, so the host drops its own copy before the first paint.
   useLayoutEffect(() => onClaim?.(), [onClaim]);
   // `buttonProps` speaks react-aria's `onPress`; `usePress` turns that into the
@@ -164,7 +174,7 @@ export function SeerEmbedBlock({
     >
       <HeaderRow
         align="center"
-        background="secondary"
+        background={headerBackground}
         gap="md"
         justify="between"
         padding="sm md"
