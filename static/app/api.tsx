@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 
-import {openSudo} from './actionCreators/sudoModal';
+import type {openSudo} from './actionCreators/sudoModal';
 import {
   PRIMARY_EMAIL_VERIFICATION_REQUIRED,
   STAFF_REQUIRED,
@@ -20,6 +20,10 @@ import {sanitizePath} from './utils/requestError/sanitizePath';
 import {testableWindowLocation} from './utils/testableWindowLocation';
 import * as qs from './utils/url/qs';
 import {EXPERIMENTAL_SPA} from './constants';
+
+function openSudoLazily(options: Parameters<typeof openSudo>[0]) {
+  void import('./actionCreators/sudoModal').then(module => module.openSudo(options));
+}
 
 type ApiNavigate = (to: string, options: {replace: boolean}) => void;
 
@@ -377,7 +381,7 @@ export class Client {
 
     if (accessMode) {
       const extra = response?.responseJSON?.detail?.extra;
-      openSudo({
+      openSudoLazily({
         accessMode,
         orgSlug: extra?.orgSlug,
         retryRequest: async () => {
