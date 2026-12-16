@@ -18,6 +18,7 @@ from sentry.integrations.aws.client import (
     AWS_ACCOUNT_ID_MESSAGE,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
+    get_sentry_principal_arn,
 )
 from sentry.integrations.aws.integration import (
     AwsIntegration,
@@ -86,6 +87,8 @@ class AwsApiPipelineTest(APITestCase):
             "sentry-api-0-organization-monitoring-provider-aws-verify-connection",
             args=[self.organization.slug],
         )
+        principal_arn = get_sentry_principal_arn()
+        workload = f"{principal_arn.split(':')[4]}:assumed-role/{principal_arn.rsplit('/', 1)[1]}"
         denied = ClientError({"Error": {"Code": "AccessDenied"}}, "AssumeRole")
         session = {
             "Credentials": {
@@ -96,6 +99,7 @@ class AwsApiPipelineTest(APITestCase):
             }
         }
         sts = MagicMock()
+        sts.get_caller_identity.return_value = {"Arn": f"arn:aws:sts::{workload}/cell"}
         # Only the stored external ID is accepted, as the trust policy requires.
         sts.assume_role.side_effect = [session, denied, denied] if assumable else [denied]
         with (

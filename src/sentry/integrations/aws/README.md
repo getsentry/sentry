@@ -58,7 +58,9 @@ that role's IAM ARN, in getsentry/ops next to the role. It is the role the workl
 assumes, and the one customer trust policies name. It is deployment configuration,
 not a runtime option: changing it disconnects every organization in the cell until
 each one verifies again. While cells move to the setting, an empty setting falls back
-to the `aws-seer.principal-arn` option, which is removed afterwards. The workload role needs
+to the `aws-seer.principal-arn` option, which is removed afterwards. Sentry calls
+`GetCallerIdentity` before assuming a customer role and refuses credentials
+resolving to a different account or role. The workload role needs
 `sts:AssumeRole` on the customer roles; each customer role must trust it and
 require that organization's external ID.
 
@@ -148,8 +150,9 @@ script tool, so its read-only authority comes from the STS policy. Seer sends th
 token only to an `https://aws-mcp.{region}.api.aws/mcp` endpoint.
 
 Sentry's tests stub STS and AWS Sign-In.
-Before rollout, verify a sandbox AWS account end-to-end. AWS does not document two
-behaviours this design depends on, so confirm both:
+Before rollout, verify a sandbox AWS account end-to-end. `bin/seer/aws-sandbox-check`
+tests the AWS side with the real template, session policy and token code. AWS does not
+document two behaviours this design depends on, so confirm both:
 
 - Calls made with the token are still bound by the session policy: a write that the
   customer's role policy allows is rejected.

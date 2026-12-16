@@ -15,7 +15,7 @@ from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.client import Config
 from botocore.credentials import Credentials
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 from django.conf import settings
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -415,19 +415,41 @@ def _fetch_workload_credentials(region: str, principal_arn: str) -> tuple[float,
 
 @contextmanager
 def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
-    """An STS client that acts as this cell's workload role."""
+    """An STS client that acts as the configured workload role, verified by its identity.
+
+    The principal ARN is the role the cell's Google identity assumes. The identity
+    check guards against a credential that resolves to anything else.
+    """
     client = _new_sts_client(region, **_workload_credentials(region, principal_arn))
     try:
+        try:
+            caller_arn = client.get_caller_identity()["Arn"]
+        except (NoCredentialsError, ClientError) as error:
+            if isinstance(error, ClientError):
+                _evict_rejected_workload_credentials(error, region, principal_arn)
+            logger.exception("aws.workload_identity_unavailable")
+            raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
+        account_id = principal_arn.split(":")[4]
+        role_name = principal_arn.rsplit("/", 1)[1]
+        if not caller_arn.startswith(f"arn:aws:sts::{account_id}:assumed-role/{role_name}/"):
+            logger.error("aws.workload_identity_mismatch")
+            raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
         yield client
     except ClientError as error:
-        # Cached credentials AWS no longer accepts would otherwise fail every operation
-        # until they expire.
-        if error.response.get("Error", {}).get("Code") in _WORKLOAD_REJECTED_CODES:
-            metrics.incr("aws.workload_credentials", tags={"outcome": "evicted"})
-            _workload_credentials_cache.pop((region, principal_arn), None)
+        _evict_rejected_workload_credentials(error, region, principal_arn)
         raise
     finally:
         client.close()
+
+
+def _evict_rejected_workload_credentials(
+    error: ClientError, region: str, principal_arn: str
+) -> None:
+    # Cached credentials AWS no longer accepts would otherwise fail every operation
+    # until they expire. The identity check is usually the first call to see that.
+    if error.response.get("Error", {}).get("Code") in _WORKLOAD_REJECTED_CODES:
+        metrics.incr("aws.workload_credentials", tags={"outcome": "evicted"})
+        _workload_credentials_cache.pop((region, principal_arn), None)
 
 
 def _assume_role(client: Any, role_arn: str, external_id: str | None) -> dict[str, Any]:
@@ -520,7 +542,7 @@ def _create_mcp_token(credentials: dict[str, Any], region: str) -> AwsSeerToken:
             "aws.mcp_token_failed",
             extra={"status_code": response.status_code, "error_type": error_type},
         )
-        if error_type.startswith("AccessDenied"):
+        if response.status_code == 403 or error_type.startswith("AccessDenied"):
             raise AwsMcpTokenAccessError(AWS_MCP_TOKEN_MESSAGE)
         raise IntegrationError(AWS_VERIFICATION_MESSAGE)
     try:
