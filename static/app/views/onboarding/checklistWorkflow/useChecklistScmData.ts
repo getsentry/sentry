@@ -1,29 +1,18 @@
 import {skipToken, useQueries, useQuery} from '@tanstack/react-query';
 
+import {
+  PLATFORM_DETECTION_PROVIDERS,
+  useScmPlatformDetection,
+  type DetectedPlatform,
+} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {useScmProviders} from 'sentry/components/onboarding/scm/useScmProviders';
 import type {
   Integration,
   IntegrationRepository,
   Repository,
 } from 'sentry/types/integrations';
-import type {PlatformKey} from 'sentry/types/platform';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
-
-export interface DetectedPlatform {
-  bytes: number;
-  confidence: string;
-  language: string;
-  platform: PlatformKey;
-  priority: number;
-}
-
-// Platform detection reads repo contents through the provider API, which only
-// these providers support.
-const SCANNABLE_PROVIDERS = new Set([
-  'integrations:github',
-  'integrations:cursor_origin',
-]);
 
 export interface IntegrationRepos {
   integration: Integration;
@@ -101,7 +90,9 @@ export function useChecklistScmData({
   );
   const canScan =
     !!selectedEntry &&
-    SCANNABLE_PROVIDERS.has(`integrations:${selectedEntry.integration.provider.key}`);
+    PLATFORM_DETECTION_PROVIDERS.includes(
+      `integrations:${selectedEntry.integration.provider.key}`
+    );
 
   // A targeted lookup by identifier avoids paging through every linked repo.
   // externalId is the stable match: name and identifier differ across providers.
@@ -123,17 +114,7 @@ export function useChecklistScmData({
     repo => repo.externalId === selectedRepo?.externalId
   );
 
-  const scanQuery = useQuery(
-    apiOptions.as<{platforms: DetectedPlatform[]}>()(
-      '/organizations/$organizationIdOrSlug/repos/$repoId/platforms/',
-      {
-        path: repository
-          ? {organizationIdOrSlug: organization.slug, repoId: repository.id}
-          : skipToken,
-        staleTime: 30_000,
-      }
-    )
-  );
+  const scan = useScmPlatformDetection(repository);
 
   return {
     providers,
@@ -143,7 +124,7 @@ export function useChecklistScmData({
       canScan,
       lookup: lookupQuery,
       repository,
-      scan: scanQuery,
+      scan,
     }),
   };
 }
@@ -158,11 +139,7 @@ function getSelectedScan({
   canScan: boolean;
   lookup: {isError: boolean; isPending: boolean};
   repository: Repository | undefined;
-  scan: {
-    data: {platforms: DetectedPlatform[]} | undefined;
-    isError: boolean;
-    isPending: boolean;
-  };
+  scan: ReturnType<typeof useScmPlatformDetection>;
   selectedRepo: IntegrationRepository | undefined;
 }): SelectedRepoScan {
   if (!selectedRepo) {
@@ -183,13 +160,13 @@ function getSelectedScan({
   if (scan.isError) {
     return {status: 'scan-failed', repo: selectedRepo, repository};
   }
-  if (scan.isPending || !scan.data) {
+  if (scan.isPending) {
     return {status: 'scanning', repo: selectedRepo, repository};
   }
   return {
     status: 'scanned',
     repo: selectedRepo,
     repository,
-    detectedPlatforms: scan.data.platforms,
+    detectedPlatforms: scan.detectedPlatforms,
   };
 }
