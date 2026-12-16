@@ -1,6 +1,7 @@
 import {useState, type ReactNode} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {dragHandle} from 'sentry-test/dragMove';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
@@ -3811,6 +3812,86 @@ describe('Investigation detail', () => {
     expect(
       await screen.findByText("Archived investigations can't be renamed")
     ).toBeInTheDocument();
+  });
+
+  describe('the agent trace link', () => {
+    const traceId = '4928b1d2133a46ce886b8fa5f3f8ea9f';
+    const report = {
+      runId: 'workflow-1',
+      status: 'succeeded' as const,
+      active: false,
+      activity: [],
+      hypotheses: [],
+      hypothesisBlockKeys: [],
+      summary: null,
+    };
+
+    const originalUser = ConfigStore.get('user');
+
+    afterEach(() => {
+      // Unmount first, so restoring the user doesn't re-render the page outside act().
+      cleanup();
+      ConfigStore.set('user', originalUser);
+    });
+
+    it('opens the trace the run started in for Sentry employees', async () => {
+      ConfigStore.set(
+        'user',
+        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+      );
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({workflowReport: {...report, traceId}}),
+      });
+
+      renderView();
+      await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Open agent trace'})
+      ).toHaveAttribute(
+        'href',
+        `https://sentry.io/organizations/sentry/explore/traces/trace/${traceId}/`
+      );
+    });
+
+    it('is left out for other users', async () => {
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({workflowReport: {...report, traceId}}),
+      });
+
+      renderView();
+      await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Duplicate'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Open agent trace'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('is left out when Seer recorded no trace for the run', async () => {
+      ConfigStore.set(
+        'user',
+        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+      );
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({workflowReport: {...report, traceId: null}}),
+      });
+
+      renderView();
+      await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Duplicate'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Open agent trace'})
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('enables rename while a workflow runs, before Seer drafts a title', async () => {

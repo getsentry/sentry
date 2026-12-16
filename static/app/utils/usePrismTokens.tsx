@@ -25,7 +25,7 @@ const useLoadPrismLanguage = (
       return;
     }
 
-    loadPrismLanguage(language, {onLoad});
+    loadPrismLanguage(language, {logger: Sentry.logger, onLoad});
   }, [code, language, onLoad]);
 };
 

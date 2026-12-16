@@ -8,6 +8,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   createAnomalyThresholdSeries,
+  shiftAnomalyThresholdsToBucketEnd,
   type AnomalyThresholdDataPoint,
 } from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 
@@ -17,6 +18,7 @@ interface AnomalyThresholdDataResponse {
 
 interface UseMetricDetectorAnomalyThresholdsProps {
   detectorId: string;
+  bucketEndIntervalSeconds?: number;
   detectionType?: string;
   endTimestamp?: number;
   series?: Series[];
@@ -38,6 +40,7 @@ export function useMetricDetectorAnomalyThresholds({
   startTimestamp,
   endTimestamp,
   series = [],
+  bucketEndIntervalSeconds = 0,
 }: UseMetricDetectorAnomalyThresholdsProps): UseMetricDetectorAnomalyThresholdsResult {
   const organization = useOrganization();
   const theme = useTheme();
@@ -63,11 +66,14 @@ export function useMetricDetectorAnomalyThresholds({
   const anomalyThresholdSeries = useMemo(
     () =>
       createAnomalyThresholdSeries({
-        anomalyThresholds: anomalyData?.data ?? [],
+        anomalyThresholds: shiftAnomalyThresholdsToBucketEnd(
+          anomalyData?.data ?? [],
+          bucketEndIntervalSeconds
+        ),
         series,
         theme,
       }),
-    [anomalyData, series, theme]
+    [anomalyData, series, bucketEndIntervalSeconds, theme]
   );
 
   return {anomalyThresholdSeries, isLoading, error};

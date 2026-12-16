@@ -12,7 +12,7 @@ type DetailsPanelProps = {
   getTitle?: (data: ViewHierarchyWindow) => string;
 };
 
-function DetailsPanel({data, getTitle}: DetailsPanelProps) {
+export function DetailsPanel({data, getTitle}: DetailsPanelProps) {
   const contentItems = Object.entries(omit(data, ['children'])).map(([key, value]) => ({
     item: {key, value, subject: key},
   }));
@@ -28,5 +28,3 @@ function DetailsPanel({data, getTitle}: DetailsPanelProps) {
     </Stack>
   );
 }
-
-export {DetailsPanel};
