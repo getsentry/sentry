@@ -175,14 +175,14 @@ Every read is listed when the PR didn't add any of them, i.e. it made the endpoi
 };
 
 /**
- * A collapsed block
- * `summary` what it's called, shown bold
+ * A collapsed block, closed until someone opens it
+ * `summary` the html it shows while closed, since markdown doesn't render inside <summary>
  * `body` the markdown it hides
  * Returns the block
  */
 function collapsed(summary: string, body: string): string {
   return `<details>
-<summary><b>${summary}</b></summary>
+<summary>${summary}</summary>
 
 ${body}
 
@@ -480,23 +480,21 @@ function whereTable(findings: Finding[], blobUrl: string): string {
  * The findings of a tool that points at spec fields, one table per rule with its fix
  * above it, since every row of a rule has the same fix
  * `findings` the findings to list
- * Returns the tables, a rule | endpoint | field table under each rule's fix
+ * Returns the tables, an endpoint | field table under each rule's code and fix
  */
 function fieldTables(findings: Finding[]): string {
   const blocks: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {fix, docs_url} = ruleFindings[0]!;
     const rows = [
-      `${fix} [Docs](${docs_url})`,
+      `\`${rule}\` ${fix} [Docs](${docs_url})`,
       '',
-      '| Rule | Endpoint | Field |',
-      '|---|---|---|',
+      '| Endpoint | Field |',
+      '|---|---|',
     ];
     for (const finding of ruleFindings) {
       const field = finding.key === null ? '-' : `\`${cell(finding.key)}\``;
-      rows.push(
-        `| \`${rule}\` | \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`
-      );
+      rows.push(`| \`${cell(finding.scope)}\`${statusTag(finding)} | ${field} |`);
     }
     blocks.push(rows.join('\n'));
   }
@@ -525,14 +523,7 @@ function findingsContent(
   runUrl: string
 ): string {
   const noun = findings.length === 1 ? 'finding' : 'findings';
-  // markdown doesn't render inside <summary>, so the label is bold through html
-  const lines = [
-    '<details>',
-    `<summary>❗ <b>${TOOL_LABELS[tool]}</b> - ${findings.length} new ${noun}</summary>`,
-    '',
-    TOOL_TABLES[tool](findings.slice(0, MAX_LISTED), blobUrl),
-    '',
-  ];
+  const lines = [TOOL_TABLES[tool](findings.slice(0, MAX_LISTED), blobUrl), ''];
   if (findings.length > MAX_LISTED) {
     lines.push(`And ${findings.length - MAX_LISTED} more, see [the run](${runUrl}).`, '');
   }
@@ -541,23 +532,21 @@ function findingsContent(
   if (findings.some(finding => finding.publish_status === 'private')) {
     why += `\n\nPrivate endpoints count too, since [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}).`;
   }
-  lines.push(collapsed('Why', why), '', '</details>');
-  return lines.join('\n');
+  lines.push(collapsed('<b>Why</b>', why));
+  return collapsed(
+    `❗ <b>${TOOL_LABELS[tool]}</b> - ${findings.length} new ${noun}`,
+    lines.join('\n')
+  );
 }
 
 /**
  * A tool's section when its check couldn't run
  * `tool` the tool
  * `runUrl` the run, whose log says why
- * Returns the section, collapsed like a findings one
+ * Returns the section, one line since a single link has nothing to collapse
  */
 function failedContent(tool: Tool, runUrl: string): string {
-  return `<details>
-<summary>❌ <b>${TOOL_LABELS[tool]}</b> - couldn't run</summary>
-
-See [the run](${runUrl}) for why.
-
-</details>`;
+  return `❌ <b>${TOOL_LABELS[tool]}</b> - couldn't run, see [the run](${runUrl})`;
 }
 
 /**
@@ -595,7 +584,7 @@ function commentBody(
     // into a heading
     blocks.push(
       '---',
-      collapsed('How to mark one intentional', exceptionNotes.join('\n\n'))
+      collapsed('<b>How to mark one intentional</b>', exceptionNotes.join('\n\n'))
     );
   }
   const marker = stateMarker === null ? '' : `\n${stateMarker}`;

@@ -285,6 +285,25 @@ describe('syncNewApiFindingsComment', () => {
     );
   });
 
+  it('lists a finding without a key by its endpoint', async () => {
+    const noKey = {
+      ...SPEC_FINDING,
+      signature: signature({
+        rule: 'S039',
+        path: 'tests/apidocs/openapi-derefed.json',
+        scope: 'GET /organizations/{organization_id_or_slug}/',
+        key: null,
+      }),
+      key: null,
+    };
+
+    const calls = await run(writeFindings([noKey]), {tool: Tool.SCHEMA_DIFF});
+
+    const body = calls.create[0]!.body!;
+    assert.equal(sectionStates(body)[Tool.SCHEMA_DIFF], 'findings');
+    assert.ok(body.includes('`GET /organizations/{organization_id_or_slug}/`'));
+  });
+
   it('keeps linking the findings of a rule that also has one without a line', async () => {
     const calls = await run(writeFindings([FINDING, {...SPEC_FINDING, rule: 'S026'}]));
 
