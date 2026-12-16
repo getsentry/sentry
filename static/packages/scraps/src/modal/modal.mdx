@@ -62,6 +62,8 @@ function MyPage() {
 
 Put a `Title` inside every `Header`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`.
 
+When the modal opens, the dialog itself takes focus, so screen readers announce its title first. If something inside the modal focuses itself first, such as an `autoFocus` input, focus stays there.
+
 ## `useModal`
 
 `useModal()` returns helpers for opening and closing the global modal.
