@@ -24,7 +24,7 @@ import {useVirtualCollection, VirtualRows} from '@sentry/scraps/useVirtualCollec
 import {ListBoxDetailsHoverContext, ListBoxOption} from './option';
 import {ListBoxSection} from './section';
 
-interface ListBoxProps<T extends ListItemBase>
+export interface ListBoxProps<T extends ListItemBase>
   extends
     Omit<
       React.HTMLAttributes<HTMLUListElement>,

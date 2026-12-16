@@ -360,6 +360,10 @@
     "./datetime": {
       "types": "./dist/legacyDatetime.d.ts",
       "import": "./dist/legacyDatetime.js"
+    },
+    "./composer": {
+      "types": "./dist/composer/index.d.ts",
+      "import": "./dist/composer/index.js"
     }
   },
   "publishConfig": {
@@ -382,6 +386,8 @@
     "@emotion/styled": "^11.14.0",
     "@floating-ui/react-dom": "^2.1.9",
     "@js-temporal/polyfill": "0.5.1",
+    "@lexical/history": "0.52.0",
+    "@lexical/plain-text": "0.52.0",
     "@react-aria/button": "3.15.1",
     "@react-aria/disclosure": "3.2.1",
     "@react-aria/focus": "3.22.1",
@@ -416,6 +422,7 @@
     "@tanstack/react-virtual": "3.14.6",
     "@types/react": "19.3.0",
     "input-otp": "^1.5.0",
+    "lexical": "0.52.0",
     "motion": "12.38.0",
     "prismjs": "^1.30.0",
     "react-error-boundary": "^6.1.6",
