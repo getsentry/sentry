@@ -21,14 +21,10 @@ import type {Config} from 'sentry/types/system';
 import {addUIElementTagToSegmentSpan} from 'sentry/utils/performanceForSentry';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 
+import {setLastEventId} from './lastEventId';
+
 // Server-rendered templates use the SDK to report errors.
 window.Sentry = Sentry;
-
-let lastEventId: string | undefined;
-
-export function getLastEventId(): string | undefined {
-  return lastEventId;
-}
 
 // Each error type maps to the set of HTTP status codes it should be filtered for.
 const FILTERED_STATUSES_BY_ERROR_TYPE: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -194,7 +190,7 @@ export function initializeSdk(config: Config) {
 
       handlePossibleUndefinedResponseBodyErrors(event);
       addEndpointTagToRequestError(event);
-      lastEventId = event.event_id || hint.event_id;
+      setLastEventId(event.event_id || hint.event_id);
 
       return event;
     },

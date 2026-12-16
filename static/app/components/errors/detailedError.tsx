@@ -6,7 +6,7 @@ import * as Sentry from '@sentry/react';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
 
-import {getLastEventId} from 'sentry/bootstrap/initializeSdk';
+import {getLastEventId} from 'sentry/bootstrap/lastEventId';
 import {t} from 'sentry/locale';
 
 type Props = {

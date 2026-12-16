@@ -14,7 +14,7 @@ describe('ErrorBoundary', () => {
     expect(screen.queryByTestId('error-boundary')).not.toBeInTheDocument();
   });
 
-  it('catches component errors', () => {
+  it('catches component errors', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     render(
@@ -27,11 +27,14 @@ describe('ErrorBoundary', () => {
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
     expect(screen.getByTestId('error-boundary')).toBeInTheDocument();
     expect(screen.getByText(/I really did it/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', {name: 'Contact support'})
+    ).toBeInTheDocument();
 
     errorSpy.mockRestore();
   });
 
-  it('catches string errors', () => {
+  it('catches string errors', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     render(
@@ -44,6 +47,9 @@ describe('ErrorBoundary', () => {
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
     expect(screen.getByTestId('error-boundary')).toBeInTheDocument();
     expect(screen.getByText(/I really did it/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', {name: 'Contact support'})
+    ).toBeInTheDocument();
 
     errorSpy.mockRestore();
   });

@@ -1,4 +1,4 @@
-import {Component, Fragment} from 'react';
+import {Component, Fragment, lazy, Suspense} from 'react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 import * as Sentry from '@sentry/react';
@@ -6,10 +6,27 @@ import * as Sentry from '@sentry/react';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
+import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
-import {DetailedError} from './errors/detailedError';
+type StaticErrorMessageProps = {heading: React.ReactNode; message?: React.ReactNode};
+
+function StaticErrorMessage({heading, message}: StaticErrorMessageProps) {
+  return (
+    <div>
+      <Heading as="h4">{heading}</Heading>
+      {message}
+    </div>
+  );
+}
+
+// This loads while the app is failing, maybe from a stale deploy or outage that breaks it too.
+const DetailedError = lazy(() =>
+  import('./errors/detailedError')
+    .then(m => ({default: m.DetailedError}))
+    .catch(() => ({default: StaticErrorMessage}))
+);
 
 type DefaultProps = {mini: boolean};
 
@@ -150,16 +167,20 @@ export class ErrorBoundary extends Component<Props, State> {
       );
     }
 
-    return (
-      <Wrapper data-test-id="error-boundary">
-        <DetailedError
-          heading={getExclamation()}
-          message={t(
-            `Something went horribly wrong rendering this page.
+    const heading = getExclamation();
+    const detailedMessage = t(
+      `Something went horribly wrong rendering this page.
 We use a decent error reporting service so this will probably be fixed soon. Unless our error reporting service is also broken. That would be awkward.
 Anyway, we apologize for the inconvenience.`
-          )}
-        />
+    );
+
+    return (
+      <Wrapper data-test-id="error-boundary">
+        <Suspense
+          fallback={<StaticErrorMessage heading={heading} message={detailedMessage} />}
+        >
+          <DetailedError heading={heading} message={detailedMessage} />
+        </Suspense>
         <StackTrace>{error.toString()}</StackTrace>
       </Wrapper>
     );

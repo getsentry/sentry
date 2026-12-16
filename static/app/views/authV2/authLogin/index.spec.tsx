@@ -442,6 +442,9 @@ describe('AuthLogin', () => {
 
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     expect(await screen.findByTestId('error-boundary')).toBeVisible();
+    expect(
+      await screen.findByRole('button', {name: 'Contact support'})
+    ).toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'Email'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
     expect(request).toHaveBeenCalledTimes(1);
