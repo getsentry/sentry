@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import {Fragment, useState} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {
   act,
@@ -11,11 +12,18 @@ import {
 import userEvent from '@testing-library/user-event';
 
 import {InfoText} from '@sentry/scraps/info';
-import {GlobalModal, openModal, closeModal, useModal} from '@sentry/scraps/modal';
+import {
+  GlobalModal,
+  openModal,
+  closeModal,
+  useModal,
+  type ModalRenderProps,
+} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
 
 import {addBrowserExtensionNode} from '../../test/browserExtension';
+import {DiagnosticsContextProvider} from '../diagnostics/context';
 
 function wrapper({children}: React.PropsWithChildren) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
@@ -201,6 +209,45 @@ it('leaves the dialog unlabelled when it has no title', () => {
   render(<GlobalModal />, {wrapper});
   act(() => openModal(({Body}) => <Body>No title</Body>));
   expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-labelledby');
+});
+
+it('unlinks the title when it unmounts', async () => {
+  function TogglableTitle({Title}: Pick<ModalRenderProps, 'Title'>) {
+    const [showTitle, setShowTitle] = useState(true);
+    return (
+      <Fragment>
+        {showTitle && <Title>Delete project</Title>}
+        <button onClick={() => setShowTitle(false)}>Hide title</button>
+      </Fragment>
+    );
+  }
+
+  render(<GlobalModal />, {wrapper});
+  act(() => openModal(({Title}) => <TogglableTitle Title={Title} />));
+  expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Hide title'}));
+  expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-labelledby');
+});
+
+it('reports a modal with more than one title', () => {
+  const captureException = jest.fn();
+  render(<GlobalModal />, {
+    wrapper: ({children}) => (
+      <DiagnosticsContextProvider value={{captureException, logger: {error: jest.fn()}}}>
+        {wrapper({children})}
+      </DiagnosticsContextProvider>
+    ),
+  });
+  act(() =>
+    openModal(({Title}) => (
+      <Fragment>
+        <Title>First</Title>
+        <Title>Second</Title>
+      </Fragment>
+    ))
+  );
+  expect(captureException).toHaveBeenCalledWith(expect.any(Error), {level: 'warning'});
 });
 
 describe('standalone error recovery', () => {

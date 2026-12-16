@@ -27,6 +27,7 @@ import {useOverlayContext} from '@sentry/scraps/overlayContext';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+import {useDiagnostics} from '../diagnostics/context';
 import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
@@ -161,6 +162,16 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     }),
     [titleId]
   );
+
+  const diagnostics = useDiagnostics();
+  useEffect(() => {
+    if (titleCount > 1) {
+      diagnostics.captureException(
+        new Error('A modal rendered more than one Title. Render one Title per modal.'),
+        {level: 'warning'}
+      );
+    }
+  }, [titleCount, diagnostics]);
 
   const renderProps: ModalRenderProps = {
     CloseButton,
