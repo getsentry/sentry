@@ -18,23 +18,19 @@ import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,
 } from 'sentry/views/explore/utils/traceItemAttributeKeysOptions';
-import {
-  AllowedDataScrubbingDatasets,
-  type AttributeSuggestion,
-} from 'sentry/views/settings/components/dataScrubbing/types';
-import {TraceItemFieldSelector} from 'sentry/views/settings/components/dataScrubbing/utils';
+import {AllowedDataScrubbingDatasets} from 'sentry/views/settings/components/dataScrubbing/types';
 
-const datasetToTraceItemType: Record<
-  Exclude<AllowedDataScrubbingDatasets, AllowedDataScrubbingDatasets.DEFAULT>,
-  TraceItemDataset
-> = {
+type AttributeDataset = Exclude<
+  AllowedDataScrubbingDatasets,
+  AllowedDataScrubbingDatasets.DEFAULT
+>;
+
+const datasetToTraceItemType: Record<AttributeDataset, TraceItemDataset> = {
   [AllowedDataScrubbingDatasets.LOGS]: TraceItemDataset.LOGS,
   [AllowedDataScrubbingDatasets.METRICS]: TraceItemDataset.TRACEMETRICS,
 };
 
-const HIDDEN_SCRUBBING_ATTRIBUTES: Partial<
-  Record<AllowedDataScrubbingDatasets, Set<string>>
-> = {
+const HIDDEN_SCRUBBING_ATTRIBUTES: Record<AttributeDataset, Set<string>> = {
   [AllowedDataScrubbingDatasets.LOGS]: new Set(['message']),
   [AllowedDataScrubbingDatasets.METRICS]: new Set([
     'metric.name',
@@ -53,7 +49,7 @@ type FieldProps = {
 };
 
 type Props = {
-  dataset: AllowedDataScrubbingDatasets;
+  dataset: AttributeDataset;
   fieldProps: FieldProps;
   onChange: (value: string) => void;
   value: string;
@@ -68,15 +64,11 @@ export function AttributeField({dataset, fieldProps, onChange, value, projectId}
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
 
-  const traceItemType =
-    dataset === AllowedDataScrubbingDatasets.DEFAULT
-      ? TraceItemDataset.LOGS
-      : datasetToTraceItemType[dataset];
   const traceItemAttributeResult = useQuery({
     ...traceItemAttributeKeysOptions({
       organization,
       selection,
-      traceItemType,
+      traceItemType: datasetToTraceItemType[dataset],
       type: 'string',
       projects: project ? [project] : undefined,
     }),
@@ -98,44 +90,17 @@ export function AttributeField({dataset, fieldProps, onChange, value, projectId}
       setSuggestedAttributeValues(elideTagBasedAttributes(traceItemAttributeResult.data));
     }
   }, [
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    onChange,
     traceItemAttributeResult.data,
     traceItemAttributeResult.isLoading,
     traceItemAttributeResult.error,
     setSuggestedAttributeValues,
   ]);
 
-  const suggestions = useMemo((): AttributeSuggestion[] => {
-    if (!suggestedAttributeValues) {
-      return [];
-    }
-
-    const traceItemFields = TraceItemFieldSelector.fromTraceItemResults(
-      dataset,
-      suggestedAttributeValues
-    );
-
-    if (!traceItemFields) {
-      return [];
-    }
-
+  const suggestions = useMemo(() => {
     const hidden = HIDDEN_SCRUBBING_ATTRIBUTES[dataset];
-
-    return [
-      ...TraceItemFieldSelector.getAllStaticFields(dataset).map(staticField => ({
-        value: staticField.fieldName,
-        label: staticField.fieldName,
-      })),
-      ...traceItemFields
-        .filter(field => !hidden?.has(field.key))
-        .map(field => ({
-          value: field.key,
-          label:
-            TraceItemFieldSelector.fromField(dataset, field.key)?.toLabel() ??
-            field.label,
-        })),
-    ];
+    // Relay matches exact attribute keys, including the sentry. prefix.
+    const keys = Object.keys(suggestedAttributeValues).filter(key => !hidden.has(key));
+    return dataset === AllowedDataScrubbingDatasets.LOGS ? ['message', ...keys] : keys;
   }, [dataset, suggestedAttributeValues]);
 
   const filteredSuggestions = useMemo(() => {
@@ -143,7 +108,7 @@ export function AttributeField({dataset, fieldProps, onChange, value, projectId}
       return suggestions;
     }
     return suggestions.filter(suggestion =>
-      suggestion.value.toLowerCase().includes(value.toLowerCase())
+      suggestion.toLowerCase().includes(value.toLowerCase())
     );
   }, [suggestions, value]);
 
@@ -166,8 +131,8 @@ export function AttributeField({dataset, fieldProps, onChange, value, projectId}
   }, [fieldProps, setShowSuggestions]);
 
   const handleClickSuggestion = useCallback(
-    (suggestion: AttributeSuggestion) => {
-      onChange(suggestion.value);
+    (suggestion: string) => {
+      onChange(suggestion);
       setShowSuggestions(false);
       setActiveSuggestion(0);
     },
@@ -237,11 +202,11 @@ export function AttributeField({dataset, fieldProps, onChange, value, projectId}
             <Suggestions onMouseDown={event => event.preventDefault()}>
               {filteredSuggestions.slice(0, 50).map((suggestion, index) => (
                 <Suggestion
-                  key={suggestion.value}
+                  key={suggestion}
                   active={index === activeSuggestion}
                   onClick={() => handleClickSuggestion(suggestion)}
                 >
-                  <TextOverflow>{suggestion.value}</TextOverflow>
+                  <TextOverflow>{suggestion}</TextOverflow>
                 </Suggestion>
               ))}
             </Suggestions>
