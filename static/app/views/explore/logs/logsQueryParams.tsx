@@ -10,7 +10,7 @@ import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {
   applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
+  loadQueryParams,
   type QueryParamsUpdates,
 } from 'sentry/utils/url/queryParamsFromLocation';
 import {LOGS_CURSOR_KEY} from 'sentry/views/explore/contexts/logs/constants';
@@ -116,9 +116,7 @@ export function getReadableLogsQueryParams(values: LogsQueryValues): ReadableQue
 export function getReadableQueryParamsFromLocation(
   location: Location
 ): ReadableQueryParams {
-  return getReadableLogsQueryParams(
-    loadQueryParamsFromLocation(LOGS_QUERY_PARSERS, location)
-  );
+  return getReadableLogsQueryParams(loadQueryParams(LOGS_QUERY_PARSERS, location.query));
 }
 
 function encodeSorts(sortBys: readonly Sort[]): string[] {
@@ -183,7 +181,7 @@ export function getTargetWithReadableQueryParams(
   location: Location,
   writableQueryParams: WritableQueryParams
 ): Location {
-  const current = loadQueryParamsFromLocation(LOGS_QUERY_PARSERS, location);
+  const current = loadQueryParams(LOGS_QUERY_PARSERS, location.query);
   return applyQueryParamsUpdates(
     LOGS_QUERY_PARSERS,
     location,

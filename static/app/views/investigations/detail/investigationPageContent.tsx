@@ -57,6 +57,7 @@ import type {
   InvestigationHypothesis,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
+import {SeerEmbedBlockHeaderBackgroundContext} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {
@@ -381,252 +382,258 @@ export function InvestigationPageContent({
     hasSummary,
   });
 
+  // Embeds sit on a secondary background in both the full page and the Inbox preview.
   return (
-    <Stack flex={1}>
-      <InvestigationEntityHeader
-        investigation={investigation}
-        run={run}
-        comments={
-          showActivity && !(isArchived && commentCount === 0)
-            ? {
-                count: comments ? commentCount : null,
-                hasMore: hasMoreComments,
-                isLoading: commentsPending,
-                onClick: () => {
-                  if (isArchived) {
-                    if (activityRef.current) {
-                      scrollIntoViewBelowTopBar(
-                        activityRef.current,
-                        OFFSET_BELOW_TOP_BAR
-                      );
-                    }
-                    return;
-                  }
-                  composerRef.current?.scrollIntoView?.({
-                    block: 'center',
-                    behavior: 'smooth',
-                  });
-                  composerRef.current?.focus({preventScroll: true});
-                },
-              }
-            : null
-        }
-        titleTo={titleTo}
-      />
-      <Layout.Body padding={{xl: '0 lg lg', '3xl': '0 xl lg'}}>
-        <Layout.Main width="full">
-          {/*
-           * The report keeps to the middle column, as wide as the header above
-           * it, which leaves the left one free for the outline.
-           */}
-          <Grid
-            columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
-            paddingTop="3xl"
-          >
-            {outline.length > 0 ? (
-              <Container
-                column="1"
-                display={{zero: 'none', '4xl': 'block'}}
-                justifySelf="end"
-                paddingRight="2xl"
-              >
-                <InvestigationOutline entries={outline} />
-              </Container>
-            ) : null}
-            <Stack column="2" minWidth={0} gap="3xl">
-              {investigation.workflowLaunch && investigation.status === 'active' && (
-                <Stack gap="sm" align="start">
-                  <Text role="status">
-                    {investigation.workflowLaunch.status === 'starting'
-                      ? t('Starting investigation…')
-                      : investigation.workflowLaunch.status === 'failed'
-                        ? tct('Investigation could not start. [reason]', {
-                            reason: investigation.workflowLaunch.detail,
-                          })
-                        : t('Waiting for confirmation that the investigation started.')}
-                  </Text>
-                  {investigation.workflowLaunch.status !== 'starting' && launchSource && (
-                    <Button
-                      size="sm"
-                      disabled={retryLaunch.isPending}
-                      onClick={() =>
-                        retryLaunch.mutate({
-                          type: launchSource.type,
-                          ref: launchSource.ref,
-                        })
+    <SeerEmbedBlockHeaderBackgroundContext value="primary">
+      <Stack flex={1}>
+        <InvestigationEntityHeader
+          investigation={investigation}
+          run={run}
+          comments={
+            showActivity && !(isArchived && commentCount === 0)
+              ? {
+                  count: comments ? commentCount : null,
+                  hasMore: hasMoreComments,
+                  isLoading: commentsPending,
+                  onClick: () => {
+                    if (isArchived) {
+                      if (activityRef.current) {
+                        scrollIntoViewBelowTopBar(
+                          activityRef.current,
+                          OFFSET_BELOW_TOP_BAR
+                        );
                       }
-                    >
-                      {t('Retry start')}
-                    </Button>
-                  )}
-                  {retryLaunch.isError && (
-                    <Text role="alert">{t('Unable to retry the investigation.')}</Text>
-                  )}
-                </Stack>
-              )}
-              {investigation.source?.highlightQuery && (
-                <ErrorBoundary customComponent={null}>
-                  <InvestigationHighlight
-                    query={investigation.source.highlightQuery}
-                    groupId={source.groupId}
-                  />
-                </ErrorBoundary>
-              )}
-              <InvestigationSummaryCard
-                id={SUMMARY_ELEMENT_ID}
-                summary={investigation.summary}
-                summaryDescription={investigation.summaryDescription}
-              />
-              <NextStepCard
-                actionRequests={investigation.actionRequests}
-                actionRequestsStale={actionRequestsStale}
-                investigationId={investigation.id}
-                source={investigation.source}
-                orchestration={orchestration}
-                orchestrationLoading={
-                  Boolean(investigation.orchestration) && orchestrationPending
+                      return;
+                    }
+                    composerRef.current?.scrollIntoView?.({
+                      block: 'center',
+                      behavior: 'smooth',
+                    });
+                    composerRef.current?.focus({preventScroll: true});
+                  },
                 }
-                waitingOnRun={recheckRunWait.waiting || Boolean(workflow?.active)}
-                workflowNextStepStatus={workflow?.nextStepStatus}
-              />
-              <AnchoredActionRequests
-                actionRequests={placedActionRequests.get('unplaced')}
-                showRecommendationHeading={
-                  Boolean(workflow) &&
-                  !investigation.actionRequests?.some(action => action.primary)
-                }
-                investigationId={investigation.id}
-                runProcessing={runProcessing}
-                source={investigation.source}
-              />
+              : null
+          }
+          titleTo={titleTo}
+        />
+        <Layout.Body padding={{xl: '0 lg lg', '3xl': '0 xl lg'}}>
+          <Layout.Main width="full">
+            {/*
+             * The report keeps to the middle column, as wide as the header above
+             * it, which leaves the left one free for the outline.
+             */}
+            <Grid
+              columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
+              paddingTop="3xl"
+            >
+              {outline.length > 0 ? (
+                <Container
+                  column="1"
+                  display={{zero: 'none', '4xl': 'block'}}
+                  justifySelf="end"
+                  paddingRight="2xl"
+                >
+                  <InvestigationOutline entries={outline} />
+                </Container>
+              ) : null}
+              <Stack column="2" minWidth={0} gap="3xl">
+                {investigation.workflowLaunch && investigation.status === 'active' && (
+                  <Stack gap="sm" align="start">
+                    <Text role="status">
+                      {investigation.workflowLaunch.status === 'starting'
+                        ? t('Starting investigation…')
+                        : investigation.workflowLaunch.status === 'failed'
+                          ? tct('Investigation could not start. [reason]', {
+                              reason: investigation.workflowLaunch.detail,
+                            })
+                          : t('Waiting for confirmation that the investigation started.')}
+                    </Text>
+                    {investigation.workflowLaunch.status !== 'starting' &&
+                      launchSource && (
+                        <Button
+                          size="sm"
+                          disabled={retryLaunch.isPending}
+                          onClick={() =>
+                            retryLaunch.mutate({
+                              type: launchSource.type,
+                              ref: launchSource.ref,
+                            })
+                          }
+                        >
+                          {t('Retry start')}
+                        </Button>
+                      )}
+                    {retryLaunch.isError && (
+                      <Text role="alert">{t('Unable to retry the investigation.')}</Text>
+                    )}
+                  </Stack>
+                )}
+                {investigation.source?.highlightQuery && (
+                  <ErrorBoundary customComponent={null}>
+                    <InvestigationHighlight
+                      query={investigation.source.highlightQuery}
+                      groupId={source.groupId}
+                    />
+                  </ErrorBoundary>
+                )}
+                <InvestigationSummaryCard
+                  id={SUMMARY_ELEMENT_ID}
+                  summary={investigation.summary}
+                  summaryDescription={investigation.summaryDescription}
+                />
+                <NextStepCard
+                  actionRequests={investigation.actionRequests}
+                  actionRequestsStale={actionRequestsStale}
+                  investigationId={investigation.id}
+                  source={investigation.source}
+                  orchestration={orchestration}
+                  orchestrationLoading={
+                    Boolean(investigation.orchestration) && orchestrationPending
+                  }
+                  waitingOnRun={recheckRunWait.waiting || Boolean(workflow?.active)}
+                  workflowNextStepStatus={workflow?.nextStepStatus}
+                />
+                <AnchoredActionRequests
+                  actionRequests={placedActionRequests.get('unplaced')}
+                  showRecommendationHeading={
+                    Boolean(workflow) &&
+                    !investigation.actionRequests?.some(action => action.primary)
+                  }
+                  investigationId={investigation.id}
+                  runProcessing={runProcessing}
+                  source={investigation.source}
+                />
 
-              {showDetailsHeading ? <Separator orientation="horizontal" /> : null}
+                {showDetailsHeading ? <Separator orientation="horizontal" /> : null}
 
-              {hasDetails ? (
-                <Stack gap="lg">
-                  {showDetailsHeading ? (
-                    <Heading as="h2" size="lg">
-                      {t('Investigation details')}
-                    </Heading>
-                  ) : null}
-                  <DetailsBody gap="3xl">
-                    {workflow && workflowStatus && (
-                      <WorkflowInvestigationReport
-                        notebookId={investigation.id}
-                        report={workflow}
-                        statusBlock={workflowStatus}
-                        onAskSeerAboutHypotheses={askSeerAboutHypotheses}
-                        getActions={hypothesis => {
-                          const block =
-                            hypothesis.notebookBlockKey &&
-                            investigation.blocks?.find(
-                              item => item.producerKey === hypothesis.notebookBlockKey
-                            );
-                          return [
-                            ...(askSeerAboutHypothesis
-                              ? [
-                                  {
-                                    key: 'ask-seer',
-                                    label: t('Ask Seer'),
-                                    onAction: () => askSeerAboutHypothesis(hypothesis),
-                                  },
-                                ]
-                              : []),
-                            ...(block && (!isArchived || commentCounts?.[block.id])
-                              ? [
-                                  {
-                                    key: 'comments',
-                                    label: t('Comments'),
-                                    onAction: () => openBlockComments(block.id),
-                                  },
-                                ]
-                              : []),
-                          ];
+                {hasDetails ? (
+                  <Stack gap="lg">
+                    {showDetailsHeading ? (
+                      <Heading as="h2" size="lg">
+                        {t('Investigation details')}
+                      </Heading>
+                    ) : null}
+                    <DetailsBody gap="3xl">
+                      {workflow && workflowStatus && (
+                        <WorkflowInvestigationReport
+                          notebookId={investigation.id}
+                          report={workflow}
+                          statusBlock={workflowStatus}
+                          onAskSeerAboutHypotheses={askSeerAboutHypotheses}
+                          getActions={hypothesis => {
+                            const block =
+                              hypothesis.notebookBlockKey &&
+                              investigation.blocks?.find(
+                                item => item.producerKey === hypothesis.notebookBlockKey
+                              );
+                            return [
+                              ...(askSeerAboutHypothesis
+                                ? [
+                                    {
+                                      key: 'ask-seer',
+                                      label: t('Ask Seer'),
+                                      onAction: () => askSeerAboutHypothesis(hypothesis),
+                                    },
+                                  ]
+                                : []),
+                              ...(block && (!isArchived || commentCounts?.[block.id])
+                                ? [
+                                    {
+                                      key: 'comments',
+                                      label: t('Comments'),
+                                      onAction: () => openBlockComments(block.id),
+                                    },
+                                  ]
+                                : []),
+                            ];
+                          }}
+                        />
+                      )}
+                      {/*
+                       * Only an agentic investigation has hypotheses, and `orchestration`
+                       * being present is the only thing that says one is: it is null for
+                       * manual and template investigations, whose orchestration endpoint
+                       * 404s.
+                       */}
+                      {investigation.orchestration && !workflow ? (
+                        <InvestigationHypotheses
+                          id={HYPOTHESES_ELEMENT_ID}
+                          investigationId={investigation.id}
+                          phase={investigation.orchestration.phase}
+                          status={investigation.orchestration.status}
+                          onAskSeer={askSeerAboutHypothesis}
+                          onAskSeerAboutHypotheses={askSeerAboutHypotheses}
+                        />
+                      ) : null}
+                      <AnchoredActionRequests
+                        actionRequests={placedActionRequests.get('hypotheses')}
+                        investigationId={investigation.id}
+                        runProcessing={runProcessing}
+                        source={investigation.source}
+                        getLabel={anchor => {
+                          const statement = anchor
+                            ? hypothesisStatements.get(anchor.id)
+                            : undefined;
+                          return statement
+                            ? tct('About the possible cause: [statement]', {statement})
+                            : null;
                         }}
                       />
-                    )}
-                    {/*
-                     * Only an agentic investigation has hypotheses, and `orchestration`
-                     * being present is the only thing that says one is: it is null for
-                     * manual and template investigations, whose orchestration endpoint
-                     * 404s.
-                     */}
-                    {investigation.orchestration && !workflow ? (
-                      <InvestigationHypotheses
-                        id={HYPOTHESES_ELEMENT_ID}
-                        investigationId={investigation.id}
-                        phase={investigation.orchestration.phase}
-                        status={investigation.orchestration.status}
-                        onAskSeer={askSeerAboutHypothesis}
-                        onAskSeerAboutHypotheses={askSeerAboutHypotheses}
-                      />
-                    ) : null}
-                    <AnchoredActionRequests
-                      actionRequests={placedActionRequests.get('hypotheses')}
-                      investigationId={investigation.id}
-                      runProcessing={runProcessing}
-                      source={investigation.source}
-                      getLabel={anchor => {
-                        const statement = anchor
-                          ? hypothesisStatements.get(anchor.id)
-                          : undefined;
-                        return statement
-                          ? tct('About the possible cause: [statement]', {statement})
-                          : null;
-                      }}
-                    />
-                    {visibleBlocks.length > 0 || awaitingReportBlock ? (
-                      <Stack>
-                        {visibleBlocks.map((block, index) => (
-                          <Container
-                            key={block.id}
-                            paddingTop={getBlockSpacing(block, index)}
-                          >
-                            <InvestigationNotebookBlock
-                              block={block}
-                              canRun={investigation.status === 'active'}
-                              investigation={investigation}
-                              commentCount={commentCounts?.[block.id]}
-                              onComment={
-                                isArchived && commentCounts && !commentCounts[block.id]
-                                  ? undefined
-                                  : openBlockComments
-                              }
-                            />
-                            <AnchoredActionRequests
-                              actionRequests={placedActionRequests.get(
-                                `block:${block.id}`
-                              )}
-                              investigationId={investigation.id}
-                              runProcessing={runProcessing}
-                              source={investigation.source}
-                            />
-                          </Container>
-                        ))}
-                        {awaitingReportBlock ? (
-                          <Container paddingTop={visibleBlocks.length > 0 ? '3xl' : '0'}>
-                            <InvestigationBlockPlaceholder />
-                          </Container>
-                        ) : null}
-                      </Stack>
-                    ) : null}
-                  </DetailsBody>
-                </Stack>
-              ) : null}
-              {showActivity ? (
-                <InvestigationActivity
-                  id={ACTIVITY_ELEMENT_ID}
-                  investigation={investigation}
-                  composerRef={composerRef}
-                  ref={activityRef}
-                />
-              ) : null}
-              <Container height="128px" flexShrink={0} aria-hidden />
-            </Stack>
-          </Grid>
-        </Layout.Main>
-      </Layout.Body>
-    </Stack>
+                      {visibleBlocks.length > 0 || awaitingReportBlock ? (
+                        <Stack>
+                          {visibleBlocks.map((block, index) => (
+                            <Container
+                              key={block.id}
+                              paddingTop={getBlockSpacing(block, index)}
+                            >
+                              <InvestigationNotebookBlock
+                                block={block}
+                                canRun={investigation.status === 'active'}
+                                investigation={investigation}
+                                commentCount={commentCounts?.[block.id]}
+                                onComment={
+                                  isArchived && commentCounts && !commentCounts[block.id]
+                                    ? undefined
+                                    : openBlockComments
+                                }
+                              />
+                              <AnchoredActionRequests
+                                actionRequests={placedActionRequests.get(
+                                  `block:${block.id}`
+                                )}
+                                investigationId={investigation.id}
+                                runProcessing={runProcessing}
+                                source={investigation.source}
+                              />
+                            </Container>
+                          ))}
+                          {awaitingReportBlock ? (
+                            <Container
+                              paddingTop={visibleBlocks.length > 0 ? '3xl' : '0'}
+                            >
+                              <InvestigationBlockPlaceholder />
+                            </Container>
+                          ) : null}
+                        </Stack>
+                      ) : null}
+                    </DetailsBody>
+                  </Stack>
+                ) : null}
+                {showActivity ? (
+                  <InvestigationActivity
+                    id={ACTIVITY_ELEMENT_ID}
+                    investigation={investigation}
+                    composerRef={composerRef}
+                    ref={activityRef}
+                  />
+                ) : null}
+                <Container height="128px" flexShrink={0} aria-hidden />
+              </Stack>
+            </Grid>
+          </Layout.Main>
+        </Layout.Body>
+      </Stack>
+    </SeerEmbedBlockHeaderBackgroundContext>
   );
 }
 

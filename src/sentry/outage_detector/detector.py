@@ -253,7 +253,8 @@ class ClassDetector:
         skey = state_key(size, name)
         states, saved_bucket = load_states(self.client, skey)
         if saved_bucket is not None and saved_bucket >= bucket:
-            # This is a retry after the states were saved, so everything else is already written.
+            # The states were saved, so scoring again would advance them twice. Writes after the
+            # save are lost if they failed.
             metrics.incr("outage_detector.detector.already_scored", tags={"class": name})
             return
         if saved_bucket is None:
@@ -272,9 +273,17 @@ class ClassDetector:
         )
         run = _Run(bucket, readiness, volume_share, now, leaves, with_rollups(leaves))
         self._score_all(run, states)
-        self._write(run, skey)
-        # Send these after the window is saved, so a retry doesn't send them twice.
+        # A retry skips windows whose states are saved, so send these first.
         self._emit(run)
+        self._write(run, skey)
+        # This reads Redis again, so do it after the save and don't let it fail the run.
+        try:
+            self._log_lead_ups(run)
+        except Exception:
+            logger.exception(
+                "outage_detector.detector.lead_up_failed", extra={"client_class": name}
+            )
+            metrics.incr("outage_detector.detector.lead_up_failed", tags={"class": name})
 
     def _score_all(self, run: _Run, states: Mapping[str, OutageState]) -> None:
         # Forget states for dependencies that aren't listed.
@@ -658,7 +667,7 @@ class ClassDetector:
                 value,
                 tags={"class": name, "dependency": dependency},
             )
-        # Most windows below log_score aren't logged, so count every scored one to compare against.
+        # Most healthy windows aren't logged, so count every scored one to compare against.
         metrics.incr("outage_detector.detector.scored", amount=run.scored, tags={"class": name})
         for item in run.logged:
             old, new = item.old, item.new
@@ -692,8 +701,10 @@ class ClassDetector:
                     "bucket": run.bucket,
                 },
             )
-        # Do this last, so a failed read doesn't lose the other logs. Only log lead-ups when an
-        # outage opens, since abnormal starts too often.
+
+    def _log_lead_ups(self, run: _Run) -> None:
+        name = self.client_class.name
+        # Only log lead-ups when an outage opens, since abnormal starts too often.
         opened = [
             item
             for item in run.logged
@@ -701,18 +712,24 @@ class ClassDetector:
             and item.old.status in (Status.HEALTHY, Status.ABNORMAL)
             and item.new.status in OUTAGE_STATUSES
         ]
-        opened.sort(key=lambda item: item.score.score, reverse=True)
-        for item in opened[:MAX_LEAD_UPS_PER_RUN]:
-            self.log_lead_up(item.dependency, run.bucket)
         if len(opened) > MAX_LEAD_UPS_PER_RUN:
             metrics.incr(
                 "outage_detector.detector.lead_up_skipped",
                 amount=len(opened) - MAX_LEAD_UPS_PER_RUN,
                 tags={"class": name},
             )
+        opened.sort(key=lambda item: item.score.score, reverse=True)
+        for item in opened[:MAX_LEAD_UPS_PER_RUN]:
+            self.log_lead_up(item.dependency, run.bucket)
 
     def logs_window(self, state: OutageState, score: WindowScore) -> bool:
-        return state.status is not Status.HEALTHY or score.score >= self.settings.log_score
+        if state.status is not Status.HEALTHY:
+            return True
+        # A window with fewer failing orgs than suspect needs can't open an outage.
+        return (
+            score.score >= self.settings.log_score
+            and score.failing >= self.settings.min_failing_orgs
+        )
 
     def log_window_orgs(
         self, window: WindowCounts, readiness: Readiness | None, lead_up: bool = False

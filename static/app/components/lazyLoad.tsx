@@ -5,6 +5,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import {isWebpackChunkLoadingError} from 'sentry/utils';
+import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 
 import {InitialLoadingIndicator} from './initialLoadingIndicator';
 import {LoadingError} from './loadingError';
@@ -133,8 +134,7 @@ class ErrorBoundary extends Component<{children: React.ReactNode}, ErrorBoundary
       }
     });
 
-    // eslint-disable-next-line no-console
-    console.error(error);
+    Sentry.logger.error('Failed to load component', getErrorLogAttributes(error));
   }
 
   componentWillUnmount(): void {

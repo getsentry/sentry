@@ -7,10 +7,10 @@ import {Container} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import type {ChartXRangeSelectionProps} from 'sentry/components/charts/useChartXRangeSelection';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
@@ -44,7 +44,7 @@ interface ChartVisualizationProps {
   droppedData?: DroppedDataProps;
   isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   /**
    * Overrides the plottables derived from `chartInfo`, e.g. when several
    * aggregates are plotted on the same chart.

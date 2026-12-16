@@ -276,7 +276,7 @@ _PERMISSION_RESOURCES = (
         ("inbox:read", "inbox:write"),
         access_descriptions={
             "read": "View items and activity in your personal inbox.",
-            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
+            "write": "Archive or unarchive inbox items and mark them as read or unread.",
         },
     ),
     OAuthPermissionResource(

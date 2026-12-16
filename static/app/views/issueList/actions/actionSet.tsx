@@ -319,7 +319,7 @@ export function ActionSet({
             size="xs"
           />
         )}
-        isDisabled={!anySelected}
+        disabled={!anySelected}
       />
     </Fragment>
   );

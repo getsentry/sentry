@@ -680,7 +680,7 @@ function CodingAgentDropdown({
   return (
     <DropdownMenu
       items={options}
-      isDisabled={defined(disabledReason)}
+      disabled={defined(disabledReason)}
       trigger={(triggerProps, isOpen) => {
         const buttonProps = {
           ...triggerProps,

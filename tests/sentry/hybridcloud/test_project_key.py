@@ -187,37 +187,33 @@ def test_delete_project_key_refuses_internal_keys() -> None:
 
 
 @django_db_all(transaction=True)
-def test_delete_project_key_emits_outbox() -> None:
-    """The reason we fetch-then-delete (rather than
-    ``ProjectKey.objects.filter(...).delete()``) is that QuerySet.delete()
-    bypasses the per-instance override on ``CellOutboxProducingModel``
-    that emits the replication outbox. This test asserts the outbox IS
-    emitted so a "performance optimization" back to QuerySet.delete()
-    fails loudly."""
+def test_project_key_writes_do_not_emit_outboxes() -> None:
     org = Factories.create_organization()
     project = Factories.create_project(organization=org)
+    CellOutbox.objects.all().delete()
+
     key = Factories.create_project_key(project=project)
-    key_id = key.id
-
-    # Clear any outboxes from key creation so we can assert specifically
-    # on the delete-emitted outbox.
-    CellOutbox.objects.filter(
-        category=OutboxCategory.PROJECT_KEY_UPDATE.value,
-        object_identifier=key_id,
-    ).delete()
-
-    result = project_key_service.delete_project_key(
+    key.update(label="renamed")
+    assert project_key_service.delete_project_key(
         organization_id=org.id,
         project_id=project.id,
         public_key=key.public_key,
     )
 
-    assert result is True
-    assert not ProjectKey.objects.filter(id=key_id).exists()
-    # Delete outbox must exist so the control-silo replica also gets
-    # cleaned up. Without this, stale replica rows would continue to
-    # validate DSN lookups and auth checks for a deleted key.
-    assert CellOutbox.objects.filter(
-        category=OutboxCategory.PROJECT_KEY_UPDATE.value,
-        object_identifier=key_id,
-    ).exists()
+    assert not CellOutbox.objects.filter(category=OutboxCategory.PROJECT_KEY_UPDATE.value).exists()
+
+
+@django_db_all(transaction=True)
+def test_leftover_project_key_outbox_drains_cleanly() -> None:
+    # Rows queued before the deploy still drain once nothing handles the category.
+    org = Factories.create_organization()
+    outbox = OutboxCategory.PROJECT_KEY_UPDATE.as_cell_outbox(
+        shard_identifier=org.id,
+        object_identifier=123,
+        payload={"public_key": "abc"},
+    )
+    outbox.save()
+
+    outbox.drain_shard(flush_all=True)
+
+    assert not CellOutbox.objects.filter(category=OutboxCategory.PROJECT_KEY_UPDATE.value).exists()
