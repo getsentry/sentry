@@ -37,6 +37,7 @@ interface AnnotationsListProps {
   isUpdating: boolean;
   onPageChange: (delta: -1 | 1) => void;
   rows: readonly AnnotationItem[];
+  onReleaseClick?: () => void;
 }
 
 export function AnnotationsList({
@@ -46,6 +47,7 @@ export function AnnotationsList({
   hasNext,
   isUpdating,
   onPageChange,
+  onReleaseClick,
 }: AnnotationsListProps) {
   return (
     <Stack>
@@ -65,7 +67,7 @@ export function AnnotationsList({
                   </Tooltip>
                 </Table.RowCell>
                 <Table.RowCell>
-                  <AnnotationText item={item} />
+                  <AnnotationText item={item} onReleaseClick={onReleaseClick} />
                 </Table.RowCell>
                 <Table.RowCell>
                   <AnnotationTime item={item} />
@@ -97,11 +99,23 @@ export function AnnotationsList({
   );
 }
 
-function AnnotationText({item: {kind, title, description}}: {item: AnnotationItem}) {
+interface AnnotationTextProps {
+  item: AnnotationItem;
+  onReleaseClick?: () => void;
+}
+
+function AnnotationText({
+  item: {kind, title, description},
+  onReleaseClick,
+}: AnnotationTextProps) {
   return (
     <Stack gap="2xs">
       <Text wordBreak="break-word">
-        {kind === 'release' ? <ReleaseLink version={title} /> : title}
+        {kind === 'release' ? (
+          <ReleaseLink version={title} onClick={onReleaseClick} />
+        ) : (
+          title
+        )}
       </Text>
       {description && description !== title ? (
         <Text variant="muted" wordBreak="break-word">
@@ -112,7 +126,7 @@ function AnnotationText({item: {kind, title, description}}: {item: AnnotationIte
   );
 }
 
-function ReleaseLink({version}: {version: string}) {
+function ReleaseLink({version, onClick}: {version: string; onClick?: () => void}) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
   return (
@@ -125,6 +139,7 @@ function ReleaseLink({version}: {version: string}) {
         // "All Projects" isn't a project the release page can show.
         query: {project: selection.projects.filter(id => id !== ALL_ACCESS_PROJECTS)},
       }}
+      onClick={onClick}
     >
       {version}
     </Link>
