@@ -4,6 +4,7 @@ import {IconCheckmark} from '@sentry/icons/checkmark';
 import {PlatformIcon} from 'platformicons';
 
 import {Tag} from '@sentry/scraps/badge';
+import {InlineCode} from '@sentry/scraps/code';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -22,24 +23,32 @@ const PLACEHOLDER_ROWS = 3;
 
 interface DetectedRow {
   /**
-   * Null when the scan did not say where it found the framework.
+   * Sorted, with "" for the repo root. Empty when the scan did not say where
+   * it found the framework.
    */
-  path: string | null;
+  paths: string[];
   platform: PlatformKey;
 }
 
 /**
- * One row for each folder a framework was found in, ordered by folder so a
- * monorepo reads like its layout.
+ * One row for each framework, in the order the scan ranked them. The folders
+ * only tell the user where it was found: the next step is the same for each.
  */
 function getRows(detected: DetectedPlatform[]): DetectedRow[] {
-  const withPaths = detected.flatMap(item =>
-    (item.paths ?? []).map(path => ({path, platform: item.platform}))
-  );
-  const withoutPaths = detected
-    .filter(item => !item.paths?.length)
-    .map(item => ({path: null, platform: item.platform}));
-  return [...withPaths.toSorted((a, b) => a.path.localeCompare(b.path)), ...withoutPaths];
+  const rows = new Map<PlatformKey, Set<string>>();
+  for (const item of detected) {
+    const paths = rows.get(item.platform) ?? new Set();
+    item.paths?.forEach(path => paths.add(path));
+    rows.set(item.platform, paths);
+  }
+  return Array.from(rows, ([platform, paths]) => ({
+    platform,
+    paths: Array.from(paths).toSorted((a, b) => a.localeCompare(b)),
+  }));
+}
+
+function getFolderLabel(path: string) {
+  return path === '' ? t('repository root') : `${path}/`;
 }
 
 interface DetectedFrameworksTableProps {
@@ -58,6 +67,7 @@ export function DetectedFrameworksTable({
   repoIdentifier,
   selectedPlatform,
 }: DetectedFrameworksTableProps) {
+  const rows = detected === null ? null : getRows(detected);
   return (
     <Table
       aria-label={t('Frameworks detected in %s', repoIdentifier)}
@@ -81,13 +91,13 @@ export function DetectedFrameworksTable({
                   })}
                 </Text>
               </Flex>
-              {detected === null ? (
+              {rows === null ? (
                 <Tag variant="muted" icon={<StatusIndicator variant="accent" />}>
                   {t('Scanning')}
                 </Tag>
               ) : (
                 <Tag variant="muted">
-                  {tn('%s framework', '%s frameworks', detected.length)}
+                  {tn('%s framework', '%s frameworks', rows.length)}
                 </Tag>
               )}
             </Flex>
@@ -95,13 +105,13 @@ export function DetectedFrameworksTable({
         </Table.HeaderRow>
       </Table.Head>
       <Table.Body>
-        {detected === null
+        {rows === null
           ? Array.from({length: PLACEHOLDER_ROWS}, (_, index) => (
               <PlaceholderRow key={index} />
             ))
-          : getRows(detected).map(row => (
+          : rows.map(row => (
               <FrameworkRow
-                key={`${row.platform}:${row.path}`}
+                key={row.platform}
                 row={row}
                 isSelected={row.platform === selectedPlatform}
                 onPick={onPick}
@@ -122,7 +132,6 @@ function FrameworkRow({
   row: DetectedRow;
 }) {
   const name = platforms.find(p => p.id === row.platform)?.name ?? row.platform;
-  const folder = row.path === '' ? t('Repository root') : row.path;
   const pick = () => onPick(row.platform);
 
   return (
@@ -131,7 +140,12 @@ function FrameworkRow({
         <RowToggle
           role="button"
           tabIndex={0}
-          aria-label={folder === null ? name : t('%s in %s', name, folder)}
+          aria-label={name}
+          aria-description={
+            row.paths.length
+              ? t('Found in %s', row.paths.map(getFolderLabel).join(', '))
+              : undefined
+          }
           aria-current={isSelected ? 'true' : undefined}
           onClick={pick}
           onKeyDown={event => onActivateKey(event, pick)}
@@ -142,18 +156,25 @@ function FrameworkRow({
         >
           <Flex align="center" gap="md" minWidth={0}>
             <PlatformIcon platform={row.platform} size={24} format="lg" alt="" />
-            {folder === null ? (
+            <Stack gap="xs" minWidth={0}>
               <Text bold>{name}</Text>
-            ) : (
-              <Stack gap="2xs" minWidth={0}>
-                <Text bold monospace ellipsis>
-                  {folder}
-                </Text>
-                <Text size="sm" variant="muted">
-                  {name}
-                </Text>
-              </Stack>
-            )}
+              {row.paths.length > 0 && (
+                <Flex wrap="wrap" align="center" gap="xs sm">
+                  <Text size="sm" variant="muted">
+                    {t('Found in')}
+                  </Text>
+                  {row.paths.map(path => (
+                    <Text key={path} size="sm" variant="muted" italic={path === ''}>
+                      {path === '' ? (
+                        getFolderLabel(path)
+                      ) : (
+                        <InlineCode variant="neutral">{getFolderLabel(path)}</InlineCode>
+                      )}
+                    </Text>
+                  ))}
+                </Flex>
+              )}
+            </Stack>
           </Flex>
           {isSelected ? (
             <IconCheckmark variant="accent" />
@@ -166,7 +187,7 @@ function FrameworkRow({
   );
 }
 
-// Rows of the same height as the folder rows, so the table does not jump when
+// Rows of the same height as the framework rows, so the table does not jump when
 // the scan finishes.
 function PlaceholderRow() {
   return (
