@@ -57,6 +57,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/customers/[^/]+/migrate-google-domain/$'),
   new RegExp('^api/0/customers/[^/]+/integrations/$'),
   new RegExp('^api/0/users/[^/]+/merge-accounts/$'),
+  new RegExp('^api/0/organizations/[^/]+/integrations/[^/]+/vercel/rotate-token/$'),
   new RegExp('^api/0/organizations/[^/]+/partnership-agreements/$'),
   new RegExp('^api/0/policies/$'),
   new RegExp('^api/0/policies/[^/]+/$'),
