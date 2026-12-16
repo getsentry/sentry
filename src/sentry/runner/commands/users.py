@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import click
 
 from sentry.runner.decorators import configuration
+from sentry.utils import json
 
 if TYPE_CHECKING:
     from sentry.users.models.user import User
@@ -118,7 +118,7 @@ def list_users(status: str, superuser: bool | None, output_format: str, limit: i
     rows = [_user_to_dict(user) for user in queryset]
 
     if output_format == "json":
-        click.echo(json.dumps(rows, indent=2))
+        click.echo(json.dumps(rows))
         return
 
     if not rows:
@@ -153,7 +153,7 @@ def show(user: str, output_format: str) -> None:
     data["has_2fa"] = user_inst.has_2fa()
 
     if output_format == "json":
-        click.echo(json.dumps(data, indent=2))
+        click.echo(json.dumps(data))
         return
 
     for key, value in data.items():
