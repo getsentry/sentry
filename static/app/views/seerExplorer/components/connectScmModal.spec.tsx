@@ -7,11 +7,11 @@ import {
   act,
   cleanup,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {Button} from '@sentry/scraps/button';
 import {toast} from '@sentry/scraps/toast';

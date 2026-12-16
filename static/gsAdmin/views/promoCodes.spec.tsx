@@ -1,11 +1,11 @@
 import {
   fireEvent,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import type {PromoCode as PromoCodeType} from 'admin/types';
 import {PromoCodeDetails} from 'admin/views/promoCodeDetails';

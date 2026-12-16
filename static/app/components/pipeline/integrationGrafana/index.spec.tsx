@@ -1,14 +1,8 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
-import {
-  act,
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openPipelineModal} from 'sentry/components/pipeline/modal';
 import {createMakeStepProps} from 'sentry/components/pipeline/testUtils';

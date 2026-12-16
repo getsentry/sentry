@@ -5,12 +5,12 @@ import {RepositoryFixture} from 'sentry-fixture/repository';
 import {
   act,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import type {SeerPreferencesResponse} from 'sentry/components/events/autofix/preferences/hooks/useProjectSeerPreferences';
 import {CodingAgentProvider} from 'sentry/components/events/autofix/types';

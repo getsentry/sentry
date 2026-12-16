@@ -3,12 +3,12 @@ import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import OrganizationDeveloperSettings from './index';
 

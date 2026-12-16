@@ -6,12 +6,12 @@ import {EventAttachmentFixture} from 'sentry-fixture/eventAttachment';
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';

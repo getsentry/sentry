@@ -9,13 +9,13 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
   type RouterConfig,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';

@@ -3,12 +3,12 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import IssueViewsList from './issueViewsList';

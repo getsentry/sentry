@@ -2,12 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {InvoiceFixture} from 'getsentry-test/fixtures/invoice';
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';

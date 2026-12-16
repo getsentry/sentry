@@ -8,12 +8,12 @@ import {SentryAppComponentFixture} from 'sentry-fixture/sentryAppComponent';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import type {GroupIntegration} from 'sentry/types/integrations';
 

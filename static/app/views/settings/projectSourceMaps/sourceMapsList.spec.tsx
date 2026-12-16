@@ -4,13 +4,8 @@ import {SourceMapArchiveFixture} from 'sentry-fixture/sourceMapArchive';
 import {SourceMapsDebugIDBundlesFixture} from 'sentry-fixture/sourceMapsDebugIDBundles';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {SourceMapsList} from './sourceMapsList';

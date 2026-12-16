@@ -6,7 +6,8 @@ import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 import {SentryAppComponentFixture} from 'sentry-fixture/sentryAppComponent';
 import {SentryAppInstallationFixture} from 'sentry-fixture/sentryAppInstallation';
 
-import {renderGlobalModal, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openSentryAppIssueModal} from './sentryAppExternalIssueModal';
 

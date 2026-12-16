@@ -5,7 +5,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import {act, renderGlobalModal, screen} from 'sentry-test/reactTestingLibrary';
+import {act, screen} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {EntryType} from 'sentry/types/event';
 

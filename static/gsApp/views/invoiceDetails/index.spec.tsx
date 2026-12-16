@@ -10,12 +10,12 @@ import {
   act,
   cleanup,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 

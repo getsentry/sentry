@@ -4,12 +4,12 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {ServiceAccountTokens} from './serviceAccountTokens';

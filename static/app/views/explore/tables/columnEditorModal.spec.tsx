@@ -1,10 +1,5 @@
-import {
-  act,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {act, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openModal} from '@sentry/scraps/modal';
 

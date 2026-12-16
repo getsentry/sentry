@@ -5,13 +5,8 @@ import {OrgRoleListFixture} from 'sentry-fixture/roleList';
 import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {updateMember} from 'sentry/actionCreators/members';

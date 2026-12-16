@@ -11,13 +11,13 @@ import {
   act,
   fireEvent,
   render,
-  renderGlobalModal,
   renderHookWithProviders,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {

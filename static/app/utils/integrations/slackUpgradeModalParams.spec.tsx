@@ -1,6 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {act, renderGlobalModal, screen, within} from 'sentry-test/reactTestingLibrary';
+import {act, screen, within} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openPipelineModal} from 'sentry/components/pipeline/modal';
 

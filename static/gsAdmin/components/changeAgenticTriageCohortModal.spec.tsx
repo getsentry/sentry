@@ -1,12 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {
-  act,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {act, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openChangeAgenticTriageCohortModal} from 'admin/components/changeAgenticTriageCohortModal';
 

@@ -3,7 +3,8 @@ import {EntryDebugMetaFixture} from 'sentry-fixture/eventEntry';
 import {ImageFixture} from 'sentry-fixture/image';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
-import {act, renderGlobalModal, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openModal} from '@sentry/scraps/modal';
 

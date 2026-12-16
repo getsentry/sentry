@@ -4,12 +4,12 @@ import {initializeTraceMetricsTest} from 'sentry-fixture/tracemetrics';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';

@@ -1,11 +1,7 @@
 import {DeprecatedApiKeyFixture} from 'sentry-fixture/deprecatedApiKey';
 
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import OrganizationApiKeys from 'sentry/views/settings/organizationApiKeys';
 

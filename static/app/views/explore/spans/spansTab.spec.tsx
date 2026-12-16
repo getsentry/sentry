@@ -6,13 +6,13 @@ import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
   act,
   render,
-  renderGlobalModal,
   renderHookWithProviders,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';

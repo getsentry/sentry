@@ -9,12 +9,12 @@ import {
 import {PlanTier} from 'getsentry-test/planTier';
 import {
   fireEvent,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {DataCategory} from 'sentry/types/core';

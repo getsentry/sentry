@@ -2,12 +2,12 @@ import {ApiApplicationFixture} from 'sentry-fixture/apiApplication';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   waitForElementToBeRemoved,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {Container} from '@sentry/scraps/layout';
 

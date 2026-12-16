@@ -4,12 +4,12 @@ import {SentryAppTokenFixture} from 'sentry-fixture/sentryAppToken';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   type RouterConfig,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {trackAnalytics} from 'sentry/utils/analytics';

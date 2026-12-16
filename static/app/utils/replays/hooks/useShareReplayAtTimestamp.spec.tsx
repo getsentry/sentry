@@ -1,9 +1,5 @@
-import {
-  act,
-  renderGlobalModal,
-  renderHookWithProviders,
-  screen,
-} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, screen} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {setWindowLocation} from 'sentry-test/utils';
 
 import {useShareReplayAtTimestamp} from './useShareReplayAtTimestamp';

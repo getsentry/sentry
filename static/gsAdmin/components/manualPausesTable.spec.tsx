@@ -3,12 +3,12 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ManualPausesTable} from 'admin/components/manualPausesTable';
 

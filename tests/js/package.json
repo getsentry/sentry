@@ -114,6 +114,7 @@
     "./pullRequest": "./fixtures/pullRequest.ts",
     "./queryClient": "./sentry-test/queryClient.tsx",
     "./reactTestingLibrary": "./sentry-test/reactTestingLibrary.tsx",
+    "./renderGlobalModal": "./sentry-test/renderGlobalModal.tsx",
     "./release": "./fixtures/release.ts",
     "./releaseMeta": "./fixtures/releaseMeta.ts",
     "./releaseProject": "./fixtures/releaseProject.ts",

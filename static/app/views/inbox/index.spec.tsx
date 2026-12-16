@@ -10,12 +10,12 @@ import {UserFixture} from 'sentry-fixture/user';
 import {
   act,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {Container} from '@sentry/scraps/layout';
 

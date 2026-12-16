@@ -2,13 +2,8 @@ import {useQuery} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SnapshotDetailsFixture} from 'sentry-fixture/preprod';
 
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {useSnapShotApiOptions} from 'sentry/views/preprod/snapshots/snapshotApiOptions';

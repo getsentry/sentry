@@ -1,13 +1,8 @@
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {
-  act,
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
 import {setupMockPopup} from 'sentry/components/pipeline/testUtils';

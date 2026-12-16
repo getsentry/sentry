@@ -8,13 +8,13 @@ import {ReleaseProjectFixture} from 'sentry-fixture/releaseProject';
 import {
   act,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
 import type {RouterConfig} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Release, ReleaseProject} from 'sentry/types/release';

@@ -24,7 +24,6 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 import {instrumentUserEvent} from 'sentry-test/instrumentedEnv/userEventIntegration';
 
 import {GlobalDrawer} from '@sentry/scraps/drawer';
-import {GlobalModal} from '@sentry/scraps/modal';
 
 import {CommandPaletteProvider} from 'sentry/components/commandPalette/ui/cmdk';
 import {LocationReaderContext} from 'sentry/router/locationReaderContext';
@@ -435,22 +434,6 @@ export function renderHookWithProviders<Result = unknown, Props = unknown>(
  * More details: https://kentcdodds.com/blog/common-mistakes-with-react-testing-library#not-using-testing-libraryuser-event
  */
 export const fireEvent = rtl.fireEvent;
-
-export function renderGlobalModal(options?: RenderOptions) {
-  const result = render(<GlobalModal />, options);
-
-  /**
-   * Helper that waits for the modal to be removed from the DOM. You may need to
-   * wait for the modal to be removed to avoid any act warnings.
-   */
-  function waitForModalToHide() {
-    return rtl.waitFor(() => {
-      expect(rtl.screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-  }
-
-  return {...result, waitForModalToHide};
-}
 
 /**
  * Helper that waits for the drawer to be hidden from the DOM. You may need to

@@ -5,12 +5,12 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {TeamStore} from 'sentry/stores/teamStore';
 import InvestigationDetailView from 'sentry/views/investigations/detail';

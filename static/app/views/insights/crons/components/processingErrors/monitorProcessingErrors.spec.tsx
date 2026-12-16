@@ -1,12 +1,8 @@
 // import {initializeOrg} from 'sentry-test/initializeOrg';
 import {CheckinProcessingErrorFixture} from 'sentry-fixture/checkinProcessingError';
 
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {MonitorProcessingErrors} from './monitorProcessingErrors';
 

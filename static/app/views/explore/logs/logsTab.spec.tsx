@@ -5,13 +5,13 @@ import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {
   render,
-  renderGlobalModal,
   renderHookWithProviders,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import * as modal from 'sentry/actionCreators/modal';
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';

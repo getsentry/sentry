@@ -1,11 +1,6 @@
 import {DocIntegrationFixture} from 'getsentry-test/fixtures/docIntegration';
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {toast} from '@sentry/scraps/toast';
 

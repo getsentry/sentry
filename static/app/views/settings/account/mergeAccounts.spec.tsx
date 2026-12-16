@@ -3,13 +3,8 @@ import {
   MergeAccountsSingleAccountFixture,
 } from 'sentry-fixture/mergeAccounts';
 
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import MergeAccounts from './mergeAccounts';
 

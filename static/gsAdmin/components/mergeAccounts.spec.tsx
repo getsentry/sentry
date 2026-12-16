@@ -1,11 +1,7 @@
 import {UserFixture} from 'sentry-fixture/user';
 
-import {
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {openModal, closeModal} from '@sentry/scraps/modal';
 

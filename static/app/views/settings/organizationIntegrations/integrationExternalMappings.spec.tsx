@@ -3,11 +3,11 @@ import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitForElementToBeRemoved,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 

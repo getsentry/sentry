@@ -3,11 +3,11 @@ import {
   createEvent,
   fireEvent,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {Confirm} from '@sentry/scraps/confirm';
 

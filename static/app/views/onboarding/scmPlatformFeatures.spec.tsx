@@ -7,12 +7,12 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {
   act,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import type {CreatedProject} from 'sentry/components/onboarding/scm/useScmProjectCreation';

@@ -8,11 +8,11 @@ import {
   act,
   cleanup,
   render,
-  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 
 import {GroupMergedView} from 'sentry/views/issueDetails/groupMerged';
 

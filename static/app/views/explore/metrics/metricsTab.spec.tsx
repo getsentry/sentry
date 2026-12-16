@@ -7,13 +7,13 @@ import {
 
 import {
   render,
-  renderGlobalModal,
   renderHookWithProviders,
   screen,
   userEvent,
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
+import {renderGlobalModal} from 'sentry-test/renderGlobalModal';
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';
