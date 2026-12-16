@@ -95,7 +95,15 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 str(late_event.group_id): None,
             },
         )
-        assert not advance_if_events_moved(operation)
+        with self.assertLogs("sentry.issues.merge_completion", level="INFO") as logs:
+            assert not advance_if_events_moved(operation)
+            assert not advance_if_events_moved(operation)
+        assert len(logs.records) == 2
+        for record in logs.records:
+            assert record.msg == "issue_merge.samples_missing"
+            assert vars(record)["kind"] == "merge"
+            assert vars(record)["operation_id"] == operation.id
+            assert vars(record)["missing_event_ids"] == [second_event_id]
         second = self.store_event(
             data={
                 "event_id": second_event_id,
@@ -108,6 +116,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         # Model the next poll so Snuba can return a fresh query result.
         with (
             freeze_time(before_now() + timedelta(minutes=5)),
+            self.assertNoLogs("sentry.issues.merge_completion", level="INFO"),
             patch("sentry.issues.merge_completion.raw_snql_query", wraps=raw_snql_query) as poll,
         ):
             assert advance_if_events_moved(operation)
@@ -193,14 +202,8 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             poll_issue_merge_operation("merge", operation.id, operation.project_id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
-        with (
-            freeze_time(cutoff + timedelta(hours=25)),
-            self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
-        ):
+        with freeze_time(cutoff + timedelta(hours=25)):
             poll_issue_merge_operation("merge", operation.id, operation.project_id)
-        [timeout] = logs.records
-        assert timeout.msg == "issue_merge.needs_attention"
-        assert vars(timeout)["missing_event_ids"] == [sample.event_id]
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
@@ -264,7 +267,13 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             assert not advance_if_events_moved(operation)
         query.assert_not_called()
         second_hash.update(group_id=first.group_id)
-        assert not advance_if_events_moved(operation)
+        with self.assertLogs("sentry.issues.merge_completion", level="INFO") as logs:
+            assert not advance_if_events_moved(operation)
+        [record] = logs.records
+        assert record.msg == "issue_unmerge.samples_missing"
+        assert vars(record)["kind"] == "unmerge"
+        assert vars(record)["operation_id"] == operation.id
+        assert vars(record)["missing_event_ids"] == [sample_id]
         arrived = self.store_event(
             data={
                 "message": "second",
@@ -279,39 +288,6 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.REFRESHING_SOURCE
         assert operation.batch_cursor == {}
-
-    def test_unmerge_timeout_logs_only_samples_missing_from_destination(self) -> None:
-        moved = self.store_event(data={"message": "moved"}, project_id=self.project.id)
-        missing = self.store_event(data={"message": "missing"}, project_id=self.project.id)
-        assert moved.group_id and missing.group_id
-        missing_hash = GroupHash.objects.get(project=self.project, group_id=missing.group_id)
-        missing_hash.update(group_id=moved.group_id)
-        samples = {
-            event.get_primary_hash(): {
-                "event_id": event.event_id,
-                "event_day": event.datetime.date().isoformat(),
-            }
-            for event in (moved, missing)
-        }
-        cutoff = before_now()
-        operation = self.create_issue_unmerge_operation(
-            missing.group_id,
-            list(samples),
-            destination_group_id=moved.group_id,
-            status=OperationStatus.WAITING_FOR_SNUBA,
-            historical_cutoff=cutoff,
-            batch_cursor={"samples_by_hash": samples},
-        )
-        with (
-            freeze_time(cutoff + timedelta(hours=72)),
-            self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
-            patch("sentry.issues.merge_completion.raw_snql_query", wraps=raw_snql_query) as query,
-        ):
-            poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
-        query.assert_called_once()
-        [timeout] = logs.records
-        assert timeout.msg == "issue_unmerge.needs_attention"
-        assert vars(timeout)["missing_event_ids"] == [missing.event_id]
 
     def test_unsampled_unmerge_waits_for_hash_ownership_and_last_matching_source_event(
         self,

@@ -29,7 +29,7 @@ from sentry.utils import metrics
 logger = logging.getLogger(__name__)
 
 MERGE_SNUBA_TIMEOUT = timedelta(hours=25)
-# Unmerges without samples wait for Snuba to remove old rows during partition optimization.
+# Unmerge waits for old rows to disappear. Snuba can optimize different partitions each night.
 UNMERGE_SNUBA_TIMEOUT = timedelta(hours=72)
 # Give a dispatched task time to start before counting another missed delivery.
 DISPATCH_GRACE = timedelta(minutes=10)
@@ -223,8 +223,7 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
         return False
 
     is_merge = isinstance(operation, IssueMergeOperation)
-    check = operation.check_for_snuba_completion()
-    if check.complete:
+    if operation.check_for_snuba_completion():
         if not operation.on_snuba_completion():
             return False
         status = OperationStatus.COMPLETE if is_merge else OperationStatus.REFRESHING_SOURCE
@@ -248,7 +247,6 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
             "issue_merge.needs_attention" if is_merge else "issue_unmerge.needs_attention",
             level=logging.WARNING,
             reason=OperationFailureReason.SNUBA_MOVE_CONFIRMATION_TIMED_OUT,
-            missing_event_ids=check.missing_event_ids,
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
     return False

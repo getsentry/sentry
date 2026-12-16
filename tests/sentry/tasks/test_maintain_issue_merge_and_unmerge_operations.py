@@ -5,7 +5,6 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
-from sentry.issues.merge_completion import SnubaCompletion
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationFailureReason,
@@ -35,9 +34,9 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
     def test_poll_skips_completion_timing_if_another_worker_completed_the_move(self) -> None:
         operation = self.create_merge_for_polling()
 
-        def complete_during_check(merge: IssueMergeOperation) -> SnubaCompletion:
+        def complete_during_check(merge: IssueMergeOperation) -> bool:
             merge.update(status=OperationStatus.COMPLETE)
-            return SnubaCompletion(complete=True)
+            return True
 
         with (
             patch.object(
@@ -57,9 +56,9 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         operation = self.create_merge_for_polling()
         operation.update(historical_cutoff=before_now(days=2))
 
-        def complete_during_check(merge: IssueMergeOperation) -> SnubaCompletion:
+        def complete_during_check(merge: IssueMergeOperation) -> bool:
             assert merge.on_snuba_completion()
-            return SnubaCompletion(complete=False)
+            return False
 
         with patch.object(
             IssueMergeOperation,

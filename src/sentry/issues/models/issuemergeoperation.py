@@ -15,11 +15,7 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
-from sentry.issues.merge_completion import (
-    SnubaCompletion,
-    check_destination_samples,
-    check_unmerge_source,
-)
+from sentry.issues.merge_completion import samples_on_destination, unmerge_source_has_events
 from sentry.models.grouphash import GroupHash
 from sentry.snuba.referrer import Referrer
 
@@ -196,9 +192,9 @@ class IssueMergeOperation(BaseIssueOperation):
         app_label = "sentry"
         db_table = "sentry_issuemergeoperation"
 
-    def check_for_snuba_completion(self) -> SnubaCompletion:
+    def check_for_snuba_completion(self) -> bool:
         if not self.source_group_ids:
-            return SnubaCompletion(complete=False)
+            return False
 
         samples = self.sample_event_ids_by_source
         retained = []
@@ -207,17 +203,16 @@ class IssueMergeOperation(BaseIssueOperation):
             # A missing key means we never sampled this source. A saved null
             # means we checked it and found no retained event to wait for.
             if key not in samples:
-                return SnubaCompletion(complete=False)
+                return False
             sample = samples[key]
             if sample is not None:
                 retained.append(sample)
 
-        if not retained:
-            return SnubaCompletion(complete=True)
-        return check_destination_samples(
+        return not retained or samples_on_destination(
             self.project,
             self.destination_group_id,
             retained,
+            operation_id=self.id,
             referrer=Referrer.ISSUES_MERGE_COMPLETION,
         )
 
@@ -237,29 +232,30 @@ class IssueUnmergeOperation(BaseIssueOperation):
         app_label = "sentry"
         db_table = "sentry_issueunmergeoperation"
 
-    def check_for_snuba_completion(self) -> SnubaCompletion:
+    def check_for_snuba_completion(self) -> bool:
         hashes = sorted(set(self.group_hashes))
         if not hashes or self.destination_group_id is None or self.historical_cutoff is None:
-            return SnubaCompletion(complete=False)
+            return False
         owned = GroupHash.objects.filter(
             project_id=self.project_id, group_id=self.destination_group_id, hash__in=hashes
         ).count()
         if owned != len(hashes):
-            return SnubaCompletion(complete=False)
+            return False
 
         # New events can reach the destination as soon as the hashes move. Only
         # events sampled on the source tell us the historical move has run.
         samples = self.batch_cursor.get("samples_by_hash")
         if samples:
-            return check_destination_samples(
+            return samples_on_destination(
                 self.project,
                 self.destination_group_id,
                 list(samples.values()),
+                operation_id=self.id,
                 referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
             )
 
         # Operations already in flight when sampling was introduced have no saved events.
-        return check_unmerge_source(
+        return not unmerge_source_has_events(
             self.project, self.source_group_id, hashes, self.historical_cutoff
         )
 

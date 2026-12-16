@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+import logging
 from datetime import UTC, datetime, timedelta
 
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
@@ -12,16 +12,17 @@ from sentry.snuba.referrer import Referrer
 from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
 
-
-@dataclass(frozen=True)
-class SnubaCompletion:
-    complete: bool
-    missing_event_ids: list[str] | None = None
+logger = logging.getLogger(__name__)
 
 
-def check_destination_samples(
-    project: Project, destination_id: int, samples: list[dict[str, str]], *, referrer: Referrer
-) -> SnubaCompletion:
+def samples_on_destination(
+    project: Project,
+    destination_id: int,
+    samples: list[dict[str, str]],
+    *,
+    operation_id: int,
+    referrer: Referrer,
+) -> bool:
     event_ids = sorted(sample["event_id"] for sample in samples)
     days = sorted(
         {datetime.fromisoformat(sample["event_day"]).replace(tzinfo=UTC) for sample in samples}
@@ -37,27 +38,39 @@ def check_destination_samples(
         distinct=True,
         referrer=referrer,
     )
-    return SnubaCompletion(
-        complete=len(found) == len(event_ids),
-        missing_event_ids=sorted(set(event_ids).difference(found)),
+    if len(found) == len(event_ids):
+        return True
+
+    is_merge = referrer == Referrer.ISSUES_MERGE_COMPLETION
+    logger.info(
+        "issue_merge.samples_missing" if is_merge else "issue_unmerge.samples_missing",
+        extra={
+            "kind": "merge" if is_merge else "unmerge",
+            "project_id": project.id,
+            "operation_id": operation_id,
+            "destination_group_id": destination_id,
+            "missing_event_ids": sorted(set(event_ids).difference(found)),
+        },
     )
+    return False
 
 
-def check_unmerge_source(
+def unmerge_source_has_events(
     project: Project, source_id: int, hashes: list[str], cutoff: datetime
-) -> SnubaCompletion:
+) -> bool:
     """Check for any selected event still on the source that the historical move should include."""
-    remaining = _matching_event_ids(
-        project,
-        source_id,
-        [
-            Condition(Column("primary_hash"), Op.IN, hashes),
-            Condition(Column("received"), Op.LTE, cutoff),
-        ],
-        limit=1,
-        referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
+    return bool(
+        _matching_event_ids(
+            project,
+            source_id,
+            [
+                Condition(Column("primary_hash"), Op.IN, hashes),
+                Condition(Column("received"), Op.LTE, cutoff),
+            ],
+            limit=1,
+            referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
+        )
     )
-    return SnubaCompletion(complete=not remaining)
 
 
 def _matching_event_ids(

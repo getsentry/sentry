@@ -4,7 +4,6 @@ from unittest.mock import patch
 from rest_framework.response import Response
 
 from sentry import eventstream
-from sentry.issues.merge_completion import SnubaCompletion
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -277,9 +276,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             [row] = self.client.get(f"{url}?full=0").data
             assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
             with patch.object(
-                IssueUnmergeOperation,
-                "check_for_snuba_completion",
-                return_value=SnubaCompletion(complete=True),
+                IssueUnmergeOperation, "check_for_snuba_completion", return_value=True
             ):
                 poll_issue_merge_operation("unmerge", op.id, self.project.id)
             op.refresh_from_db()
