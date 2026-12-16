@@ -49,9 +49,6 @@ class DatabaseBackedNotificationsService(NotificationsService):
                 # check the type if it's an input
                 if types and type_enum not in types:
                     continue
-                # Renamed to INBOX_INVESTIGATIONS, so don't save new rows under the old name.
-                if type_enum == NotificationSettingEnum.INBOX_COMPLETION_STATUS:
-                    continue
                 NotificationSettingProvider.objects.update_or_create(
                     **kwargs,
                     provider=external_provider.value,
