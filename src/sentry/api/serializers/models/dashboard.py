@@ -12,6 +12,7 @@ from django.db.models import prefetch_related_objects
 
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
+from sentry.auth.principal import is_owned_by_acting_user
 from sentry.discover.arithmetic import get_equation_alias_index, is_equation, is_equation_alias
 from sentry.models.dashboard import (
     Dashboard,
@@ -36,6 +37,7 @@ from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
+from sentry.users.services.user.serial import serialize_generic_user
 from sentry.users.services.user.service import user_service
 from sentry.utils import json
 from sentry.utils.avatar import get_gravatar_url
@@ -687,7 +689,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
         user_last_visited_map: dict[int, datetime] = {
             dlv.dashboard_id: dlv.last_visited
             for dlv in DashboardLastVisited.objects.filter(
-                user_id=cast("str | int", user.id),
+                is_owned_by_acting_user(user),
                 dashboard_id__in=item_dict.keys(),
             )
         }
@@ -696,7 +698,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
 
         favorited_dashboard_ids = set(
             DashboardFavoriteUser.objects.filter(
-                user_id=cast("str | int", user.id),
+                is_owned_by_acting_user(user),
                 dashboard_id__in=item_dict.keys(),
                 favorited=True,
             ).values_list("dashboard_id", flat=True)
@@ -746,7 +748,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
                         if dashboard.created_by_id
                     ]
                 },
-                as_user=user,
+                as_user=serialize_generic_user(user),
             )
         }
 
