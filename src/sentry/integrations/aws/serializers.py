@@ -39,7 +39,7 @@ class AwsSetupRoleInput(TypedDict, total=False):
 
 class AwsSetupRoleSerializer(CamelSnakeSerializer[AwsSetupRoleInput]):
     """Setup takes the AWS account ID, from which Sentry derives the role ARN. A full
-    role ARN is still accepted, for roles created before the role had a fixed name."""
+    role ARN is still accepted only because the current setup UI sends one."""
 
     role_arn = CharField(max_length=2048, required=False)
     account_id = CharField(max_length=12, required=False)
