@@ -231,7 +231,7 @@ export function SeerExplorerContent({
     featureId,
     billingFeature,
     ownerOnly,
-    isPolling,
+    isBusy,
     isError,
     hasSessionLoadError,
     errorStatusCode,
@@ -411,7 +411,7 @@ export function SeerExplorerContent({
     useAutofixOutOfCreditsEmbeds();
 
   const suggestions = useChatSuggestions({
-    enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
+    enabled: isEmptyState && !chatPrompt && !showLoadError && !isBusy && !readOnly,
     allowStructuredContext: true,
   });
   const handleSuggestionClick = useCallback(
@@ -651,7 +651,7 @@ export function SeerExplorerContent({
     !readOnly &&
     !showLoadError &&
     // Harness v2 queues messages sent mid-run, once the conversation exists.
-    (!isPolling || (isHarnessV2Chat && runId !== null)) &&
+    (!isBusy || (isHarnessV2Chat && runId !== null)) &&
     !isSendBlocked &&
     !!inputValue.text.trim();
   const restartInFlightRef = useRef(false);
@@ -855,9 +855,9 @@ export function SeerExplorerContent({
 
   // Interrupt button and placeholder state
   const interruptState =
-    isPolling && hasSentInterrupt
+    isBusy && hasSentInterrupt
       ? 'requested'
-      : isPolling
+      : isBusy
         ? 'can-interrupt'
         : hasSentInterrupt
           ? 'completed'
@@ -887,7 +887,7 @@ export function SeerExplorerContent({
     showSlackUpgrade: showSlackUpgradeAlert,
     showSlackReminder:
       showEmptyState &&
-      !isPolling &&
+      !isBusy &&
       !showLoadError &&
       hasSlackIntegration &&
       !needsSlackUpgrade,
@@ -909,7 +909,7 @@ export function SeerExplorerContent({
 
   return (
     <AutofixChatProvider
-      isBusy={isPolling}
+      isBusy={isBusy}
       reportOutOfCredits={isComposerShown ? reportOutOfCredits : undefined}
       sendMessage={readOnly || isSendBlocked ? undefined : postMessage}
     >
@@ -937,7 +937,7 @@ export function SeerExplorerContent({
             <EmptyState
               composerRef={composerRef}
               hasDraft={inputValue.text.length > 0}
-              isLoading={isPolling}
+              isLoading={isBusy}
               isError={showLoadError}
               errorStatusCode={errorStatusCode}
               onStartNewChat={showLoadError ? handleStartNewChat : undefined}

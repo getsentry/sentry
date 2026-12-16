@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Annotated, Any, TypedDict
@@ -10,6 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
+from sentry import features
 from sentry.ai_monitoring.constants import AI_CONVERSATIONS_FIELDS, AI_CONVERSATIONS_SORT_FIELDS
 from sentry.ai_monitoring.conversation_aggregates import (
     CONVERSATION_AGGREGATE_COLUMNS,
@@ -20,12 +20,15 @@ from sentry.ai_monitoring.conversation_query import (
     CONVERSATION_RESOLVER_CONFIG,
     compile_conversation_query,
     is_conversation_id_lookup,
+    split_classifier_filters,
 )
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
+    ConversationClassifier,
     ConversationProject,
+    fetch_conversation_classifiers,
     get_aggregated_first_input,
     get_aggregated_last_output,
     get_conversation_url,
@@ -58,13 +61,10 @@ from sentry.apidocs.response_types import (
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
-from sentry.search.eap.types import EAPResponse, FieldsACL, SearchResolverConfig
+from sentry.search.eap.types import AdditionalQueries, EAPResponse, FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
-
-logger = logging.getLogger("sentry.api.endpoints.organization_ai_conversations")
-
 
 type QueryRow = Mapping[str, Any]
 
@@ -100,6 +100,12 @@ class AIConversationResponse(AIConversationData):
         list[ConversationProject], ApiDescription("Projects the conversation's spans belong to")
     ]
     webUrl: Annotated[Url, ApiDescription("URL of the conversation in Sentry")]
+
+
+class AIConversationWithClassifiersResponse(AIConversationResponse):
+    """Returned with the classifiers-ui feature. Not in the public API docs yet."""
+
+    classifiers: list[ConversationClassifier]
 
 
 AI_CONVERSATIONS_QUERY_PARAM = OpenApiParameter(
@@ -254,8 +260,16 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         user_query = validated_data.get("query", "")
         direct_id_lookup = is_conversation_id_lookup(user_query)
 
+        has_classifiers = features.has(
+            "organizations:classifiers-ui", organization, actor=request.user
+        )
+
         with handle_query_errors():
             resolver = Spans.get_resolver(snuba_params, CONVERSATION_RESOLVER_CONFIG)
+            additional_queries: AdditionalQueries | None = None
+            if has_classifiers:
+                user_query, classifier_filters = split_classifier_filters(user_query, resolver)
+                additional_queries = AdditionalQueries(enrichment=classifier_filters)
             query_string = compile_conversation_query(user_query, resolver)
 
             def data_fn(offset: int, limit: int) -> list[AIConversationResponse]:
@@ -266,12 +280,27 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     query_string=query_string,
                     sampling_mode=validated_data["samplingMode"],
                     sorts=validated_data["sort"],
+                    additional_queries=additional_queries,
                 )
+
+            def on_results(
+                conversations: list[AIConversationResponse],
+            ) -> Sequence[AIConversationResponse]:
+                if not has_classifiers:
+                    return conversations
+                classifiers = fetch_conversation_classifiers(
+                    snuba_params, [row["conversationId"] for row in conversations]
+                )
+                with_classifiers: list[AIConversationWithClassifiersResponse] = [
+                    {**row, "classifiers": classifiers.get(row["conversationId"], [])}
+                    for row in conversations
+                ]
+                return with_classifiers
 
             response = self.paginate(
                 request=request,
                 paginator=GenericOffsetPaginator(data_fn=data_fn),
-                on_results=lambda results: results,
+                on_results=on_results,
                 default_per_page=10,
                 max_per_page=100,
             )
@@ -292,9 +321,10 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         query_string: str,
         sorts: Sequence[str],
         sampling_mode: SAMPLING_MODES = "NORMAL",
+        additional_queries: AdditionalQueries | None = None,
     ) -> list[AIConversationResponse]:
         conversation_ids_results = self._fetch_conversation_ids(
-            snuba_params, query_string, offset, limit, sampling_mode, sorts
+            snuba_params, query_string, offset, limit, sampling_mode, sorts, additional_queries
         )
         conversation_ids = _extract_conversation_ids(conversation_ids_results)
 
@@ -337,6 +367,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         limit: int,
         sampling_mode: SAMPLING_MODES,
         sorts: Sequence[str],
+        additional_queries: AdditionalQueries | None,
     ) -> EAPResponse:
         # Keep groups with missing sort attributes: EAP filters for the presence
         # of at least one selected aggregate attribute. Timestamp is always present.
@@ -364,6 +395,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             referrer=Referrer.API_AI_CONVERSATIONS.value,
             config=CONVERSATION_RESOLVER_CONFIG,
             sampling_mode=sampling_mode,
+            additional_queries=additional_queries,
         )
 
     @traces.trace
@@ -426,7 +458,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         )
 
         conversations_map: dict[str, AIConversationData] = {}
-        project_ids_by_conversation: dict[str, set[int]] = {}
+        title_pairs: list[tuple[str, int]] = []
         for row in results.get("data", []):
             conversation_id = str(row.get("gen_ai.conversation.id") or "")
             project_ids = {
@@ -454,38 +486,13 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 ),
                 **parse_conversation_aggregates(row),
             }
-            project_ids_by_conversation[conversation_id] = project_ids
+            title_pairs.extend((conversation_id, project_id) for project_id in project_ids)
 
-        self._apply_titles(conversations_map, project_ids_by_conversation)
+        for conversation_id, title in fetch_conversation_titles(title_pairs).items():
+            conversations_map[conversation_id]["title"] = title
+
         return [
             conversations_map[conversation_id]
             for conversation_id in conversation_ids
             if conversation_id in conversations_map
         ]
-
-    @traces.trace
-    def _apply_titles(
-        self,
-        conversations_map: dict[str, AIConversationData],
-        project_ids_by_conversation: Mapping[str, set[int]],
-    ) -> None:
-        """Set each conversation's `title` from storage when present.
-
-        On lookup failure, log and leave titles unset so the list response still succeeds.
-        """
-        pairs = [
-            (conv_id, project_id)
-            for conv_id in conversations_map
-            for project_id in project_ids_by_conversation.get(conv_id, ())
-        ]
-        try:
-            titles = fetch_conversation_titles(pairs)
-        except Exception:
-            logger.exception(
-                "Failed to resolve titles for AI conversations",
-                extra={"project_ids": sorted({project_id for _, project_id in pairs})},
-            )
-            return
-
-        for conv_id, title in titles.items():
-            conversations_map[conv_id]["title"] = title

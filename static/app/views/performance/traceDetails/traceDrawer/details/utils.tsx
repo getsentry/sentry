@@ -5,10 +5,11 @@ import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
-import type {EventTransaction, Level} from 'sentry/types/event';
+import type {Level} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import type {AttributesTreeContent} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
@@ -16,20 +17,6 @@ import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTra
 import {fixJson} from 'sentry/views/explore/replays/detail/network/truncateJson/fixJson';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
-
-export function getProfileMeta(event: EventTransaction | null) {
-  const profileId = event?.contexts?.profile?.profile_id;
-  if (profileId) {
-    return profileId;
-  }
-  const profilerId = event?.contexts?.profile?.profiler_id;
-  if (profilerId) {
-    const start = new Date(event.startTimestamp * 1000);
-    const end = new Date(event.endTimestamp * 1000);
-    return {profiler_id: profilerId, start: start.toISOString(), end: end.toISOString()};
-  }
-  return null;
-}
 
 export enum TraceDrawerActionKind {
   INCLUDE = 'include',
@@ -60,13 +47,18 @@ function formatSearchFilterValue(value: string | null) {
 
 export function getSearchInExploreTarget(
   organization: Organization,
-  location: Location,
+  query: Parameters<typeof normalizeDateTimeParams>[0] & {
+    environment?: QueryValue;
+    project?: QueryValue;
+  },
   projectIds: string | string[] | undefined,
   key: string,
   value: string | null,
   kind: TraceDrawerActionKind
 ) {
-  const {start, end, statsPeriod} = normalizeDateTimeParams(location.query);
+  const {start, end, statsPeriod, utc} = normalizeDateTimeParams(query, {
+    allowAbsolutePageDatetime: true,
+  });
   const search = new MutableSearch('');
   const filterValue = formatSearchFilterValue(value);
 
@@ -86,8 +78,10 @@ export function getSearchInExploreTarget(
       start,
       end,
       statsPeriod,
+      utc,
       query: search.formatString(),
-      project: projectIds ? projectIds : ALL_ACCESS_PROJECTS,
+      project: projectIds ?? query.project ?? ALL_ACCESS_PROJECTS,
+      environment: query.environment,
     },
   };
 }
@@ -159,7 +153,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
       label: t('Find more samples with this value'),
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         projectIds,
         rowKey,
         rowValue.toString(),
@@ -171,7 +165,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
       label: t('Find samples excluding this value'),
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         projectIds,
         rowKey,
         rowValue.toLocaleString(),
@@ -201,7 +195,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
         label: t('Find samples with values greater than'),
         to: getSearchInExploreTarget(
           organization,
-          location,
+          location.query,
           projectIds,
           rowKey,
           rowValue.toString(),
@@ -213,7 +207,7 @@ export function getTraceKeyValueActions(params: KeyValueActionParams): MenuItemP
         label: t('Find samples with values less than'),
         to: getSearchInExploreTarget(
           organization,
-          location,
+          location.query,
           projectIds,
           rowKey,
           rowValue.toString(),

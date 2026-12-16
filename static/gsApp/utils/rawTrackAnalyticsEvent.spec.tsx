@@ -11,7 +11,7 @@ import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import {trackAmplitudeEvent} from 'getsentry/utils/trackAmplitudeEvent';
-import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
+import {sendMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 import {trackReloadEvent} from 'getsentry/utils/trackReloadEvent';
 
 jest.mock('sentry/utils/guid');
@@ -33,7 +33,7 @@ describe('rawTrackAnalyticsEvent', () => {
     ConfigStore.set('user', user);
     jest.mocked(trackReloadEvent).mockClear();
     jest.mocked(trackAmplitudeEvent).mockClear();
-    jest.mocked(trackMarketingEvent).mockClear();
+    jest.mocked(sendMarketingEvent).mockClear();
     jest.mocked(uniqueId).mockClear();
   });
 
@@ -135,7 +135,7 @@ describe('rawTrackAnalyticsEvent', () => {
     );
     expect(uniqueId).not.toHaveBeenCalled();
     sessionStorageWrapper.removeItem('ANALYTICS_SESSION');
-    expect(trackMarketingEvent).not.toHaveBeenCalled();
+    expect(sendMarketingEvent).not.toHaveBeenCalled();
   });
 
   it('allows null organization and set analytics session if missing', () => {
@@ -346,7 +346,7 @@ describe('rawTrackAnalyticsEvent', () => {
       {time: undefined}
     );
 
-    expect(trackMarketingEvent).toHaveBeenCalledWith(
+    expect(sendMarketingEvent).toHaveBeenCalledWith(
       'Growth: Onboarding Clicked Need Help'
     );
   });

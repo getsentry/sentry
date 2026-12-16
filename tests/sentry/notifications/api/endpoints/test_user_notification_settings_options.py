@@ -112,7 +112,7 @@ class UserNotificationSettingsOptionsPutTest(UserNotificationSettingsOptionsBase
             NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
             NotificationSettingEnum.INBOX_MENTIONS,
             NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-            NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+            NotificationSettingEnum.INBOX_INVESTIGATIONS,
         ]
 
         # turn on notification settings
@@ -251,6 +251,19 @@ class UserNotificationSettingsOptionsPutTest(UserNotificationSettingsOptionsBase
             value=NotificationSettingsOptionEnum.SUBSCRIBE_ONLY.value,
         )
         assert response.data["nonFieldErrors"] == ["Invalid type for value"]
+
+    def test_inbox_rejects_renamed_completion_status(self) -> None:
+        response = self.get_error_response(
+            "me",
+            user_id=self.user.id,
+            scope_type="user",
+            scope_identifier=self.user.id,
+            type=NotificationSettingEnum.INBOX_COMPLETION_STATUS.value,
+            status_code=status.HTTP_400_BAD_REQUEST,
+            value="never",
+        )
+        assert response.data["nonFieldErrors"] == ["Invalid type for value"]
+        assert not NotificationSettingOption.objects.filter(user_id=self.user.id).exists()
 
     def test_reports(self) -> None:
         response = self.get_success_response(

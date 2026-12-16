@@ -17,6 +17,7 @@ import {
   useFloating,
 } from '@floating-ui/react-dom';
 import {useButton as useButtonAria} from '@react-aria/button';
+import {useInteractOutside} from '@react-aria/interactions';
 import type {AriaOverlayProps, OverlayTriggerProps} from '@react-aria/overlays';
 import {
   useOverlay as useOverlayAria,
@@ -313,27 +314,56 @@ export function useOverlay({
   const interactedOutside = useRef(false);
   const interactOutsideTrigger = useRef<HTMLElement | null>(null);
   const isClosing = useRef(false);
+  const isInteractOutside = (target: Element) =>
+    triggerRef.current !== target &&
+    !triggerRef.current?.contains(target) &&
+    (shouldCloseOnInteractOutside?.(target) ?? true);
+  const handleClose = () => {
+    // Prevent onClose from triggering multiple times when clicking outside
+    isClosing.current = true;
+    onClose?.();
+
+    if (interactedOutside.current) {
+      onInteractOutside?.();
+      interactedOutside.current = false;
+      const trigger = interactOutsideTrigger.current;
+      interactOutsideTrigger.current = null;
+
+      // When changing this, check that you can switch between dropdowns with a single click
+      trigger?.focus();
+      trigger?.click();
+    }
+
+    openState.close();
+    isClosing.current = false;
+  };
+
+  // React Aria stops the propagation of the click that dismisses an overlay,
+  // so a link outside it would never reach React Router and the browser would
+  // load a new document. Links are left out of React Aria's dismissal and
+  // close the overlay here instead, without stopping the click. A link in
+  // another overlay, such as a submenu, is left to that overlay.
+  useInteractOutside({
+    ref: overlayRef,
+    isDisabled: !openState.isOpen || !isDismissable,
+    onInteractOutside: event => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('a[href]') &&
+        !target.closest('[data-overlay-root]') &&
+        isInteractOutside(target) &&
+        !isClosing.current
+      ) {
+        interactedOutside.current = true;
+        handleClose();
+      }
+    },
+  });
+
   const {overlayProps: overlayAriaProps} = useOverlayAria(
     {
-      onClose: () => {
-        // Prevent onClose from triggering multiple times when clicking outside
-        isClosing.current = true;
-        onClose?.();
-
-        if (interactedOutside.current) {
-          onInteractOutside?.();
-          interactedOutside.current = false;
-          const trigger = interactOutsideTrigger.current;
-          interactOutsideTrigger.current = null;
-
-          // When changing this, check that you can switch between dropdowns with a single click
-          trigger?.focus();
-          trigger?.click();
-        }
-
-        openState.close();
-        isClosing.current = false;
-      },
+      onClose: handleClose,
       isOpen: openState.isOpen,
       isDismissable,
       shouldCloseOnBlur,
@@ -341,9 +371,8 @@ export function useOverlay({
       shouldCloseOnInteractOutside: target => {
         if (
           target &&
-          triggerRef.current !== target &&
-          !triggerRef.current?.contains(target) &&
-          (shouldCloseOnInteractOutside?.(target) ?? true) &&
+          !target.closest?.('a[href]') &&
+          isInteractOutside(target) &&
           !isClosing.current
         ) {
           // Check if the target is inside a different overlay trigger. If yes, then we

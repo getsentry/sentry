@@ -13,7 +13,15 @@ import {Badge} from '@sentry/scraps/badge';
 import {useBoundaryContext} from '@sentry/scraps/boundaryContext';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {Footer, Header, Search, Title, ControlContext} from '@sentry/scraps/menu';
+import {
+  ControlContext,
+  Footer,
+  Header,
+  type MaxMenuHeight,
+  type MinMenuWidth,
+  Search,
+  Title,
+} from '@sentry/scraps/menu';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
 import {Spinner} from '@sentry/scraps/spinner';
@@ -91,7 +99,7 @@ export interface ControlProps
    * If true, there will be a loading indicator in the menu header.
    */
   loading?: boolean;
-  maxMenuHeight?: number | string;
+  maxMenuHeight?: MaxMenuHeight;
   /**
    * Optional content to display below the menu's header and above the options.
    */
@@ -112,17 +120,17 @@ export interface ControlProps
     | ((actions: {closeOverlay: () => void}) => React.ReactNode);
   menuHeight?: number | string;
   /**
-   * Minimum width for the menu overlay. When unset, the overlay's min-width matches
-   * the trigger's width (overlay default). When set, this value is used instead —
-   * useful when the trigger is intentionally narrow but the options need more room.
-   */
-  menuMinWidth?: number | string;
-  /**
    * Title to display in the menu's header. Keep the title as short as possible.
    */
   menuTitle?: React.ReactNode;
   menuWidth?: number | string;
   menuZIndex?: number;
+  /**
+   * Minimum width for the menu overlay. When unset, the overlay's min-width matches
+   * the trigger's width (overlay default). When set, this value is used instead —
+   * useful when the trigger is intentionally narrow but the options need more room.
+   */
+  minMenuWidth?: MinMenuWidth;
   /**
    * Controls the selection widget type.
    *
@@ -193,7 +201,7 @@ export function Control<Value extends SelectKey>({
   maxMenuHeight = '32rem',
   menuWidth,
   menuZIndex,
-  menuMinWidth,
+  minMenuWidth,
   menuHeight,
   menuHeaderTrailingItems,
   menuBody,
@@ -427,7 +435,11 @@ export function Control<Value extends SelectKey>({
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   // When search box is focused, read the menu's width and lock it at that value to
   // prevent visual jumps during search
-  const onSearchFocus = () => setMenuFullWidth(overlayRef.current?.offsetWidth);
+  const onSearchFocus = () => {
+    if (menuWidth == null) {
+      setMenuFullWidth(overlayRef.current?.offsetWidth);
+    }
+  };
   // When search box is blurred, release the lock the menu's width
   const onSearchBlur = () => !search && setMenuFullWidth(undefined);
 
@@ -482,9 +494,12 @@ export function Control<Value extends SelectKey>({
     return true;
   }, [value]);
 
+  // React Stately returns a new state object on every render. Positioning
+  // the overlay shouldn't invalidate every option in the menu.
+  const {open, close, setOpen, toggle} = overlayState;
   const contextValue = useMemo(() => {
     return {
-      overlayState,
+      overlayState: {isOpen: overlayIsOpen, open, close, setOpen, toggle},
       overlayIsOpen,
       search,
       searchable: searchEnabled,
@@ -494,7 +509,10 @@ export function Control<Value extends SelectKey>({
       highlightSearch,
     };
   }, [
-    overlayState,
+    open,
+    close,
+    setOpen,
+    toggle,
     overlayIsOpen,
     search,
     searchEnabled,
@@ -533,7 +551,7 @@ export function Control<Value extends SelectKey>({
               ref={menuRef}
               width={menuWidth ?? menuFullWidth}
               height={menuHeight}
-              minWidth={menuMinWidth ?? overlayProps.style?.minWidth}
+              minWidth={minMenuWidth ?? overlayProps.style?.minWidth}
               maxWidth={
                 overlayProps.style?.maxWidth
                   ? `calc(${withUnits(overlayProps.style.maxWidth)} * 0.9)`
