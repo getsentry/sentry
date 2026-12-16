@@ -1,9 +1,9 @@
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Tag} from '@sentry/scraps/badge';
+import {InfoText} from '@sentry/scraps/info';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
@@ -18,26 +18,26 @@ import {MOSTLY_LOW_CONFIDENCE_THRESHOLD} from 'sentry/views/explore/settings';
  */
 export function LowConfidenceTimeSeriesBadge() {
   return (
-    <Tooltip
-      skipWrapper
-      position="top"
-      title={
-        <Stack gap="xs">
-          <Text bold align="left">
-            {t('Low confidence')}
-          </Text>
-          <Text variant="muted" align="left">
-            {t(
-              "This chart's data is not reliable. The data points were extrapolated from a small number of samples."
-            )}
-          </Text>
-        </Stack>
-      }
-    >
-      <Tag variant="muted" icon={<IconWarning />}>
+    <Tag variant="muted" icon={<IconWarning />}>
+      <InfoText
+        variant="muted"
+        position="top"
+        title={
+          <Stack gap="xs">
+            <Text bold align="left">
+              {t('Low confidence')}
+            </Text>
+            <Text variant="muted" align="left">
+              {t(
+                "This chart's data is not reliable. The data points were extrapolated from a small number of samples."
+              )}
+            </Text>
+          </Stack>
+        }
+      >
         {t('Low confidence')}
-      </Tag>
-    </Tooltip>
+      </InfoText>
+    </Tag>
   );
 }
 
