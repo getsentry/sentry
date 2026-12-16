@@ -518,10 +518,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
         });
         // With a middleware, the swap only marks the middleware
         serverHandler.reparent_reason = 'pageload server handler';
-        parent!.invalidate();
-        parent!.forEachChild(child => {
-          child.invalidate();
-        });
+        parent!.invalidateSubtreeVisibleState();
       }
     });
 
@@ -589,6 +586,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
     TraceTree.AddServerRenderPlaceholders(tree.root);
 
     TraceTree.ApplyPreferences(tree.root, options);
+
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidateSubtreeVisibleState();
 
     return tree;
   }
@@ -729,13 +729,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     }
 
-    // We need to invalidate the data in the last node of the tree
-    // so that the connectors are updated and pointing to the sibling nodes
+    // Appending siblings changes connector paths throughout the last trace subtree.
     const last = this.root.children[this.root.children.length - 1]!;
-    last.invalidate();
-    last.forEachChild(c => {
-      c.invalidate();
-    });
+    last.invalidateSubtreeVisibleState();
 
     const previousStart = this.root.space[0];
     const previousDuration = this.root.space[1];
@@ -1314,8 +1310,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
   }
 
   rebuild() {
-    this.root.invalidate();
-    this.root.forEachChild(node => node.invalidate());
+    this.root.invalidateSubtreeVisibleState();
     this.list = this.toList();
     return this;
   }

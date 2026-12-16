@@ -111,8 +111,6 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
    */
   visibleParent: BaseNode | null | undefined;
 
-  private _connectorChildren: BaseNode[] | undefined;
-
   /**
    * The extra options for the node. Examples include the organization to check for enabled features.
    */
@@ -305,22 +303,17 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return visibleChildren;
   }
 
+  /**
+   * Called repeatedly in hot loops for tree traversal and row depth/connector lookups.
+   * Overrides should keep reads cheap: cache expensive computations and clear those
+   * caches in invalidateVisibleState().
+   */
   get directVisibleChildren(): BaseNode[] {
     if (!this.expanded) {
       return [];
     }
 
     return this.children;
-  }
-
-  // A collapsed transaction walks its subtree to find the transactions it displays.
-  // Share that result across sibling rows, only for as long as their connectors are valid.
-  get connectorChildren(): BaseNode[] {
-    if (this.expanded) {
-      return this.directVisibleChildren;
-    }
-    this._connectorChildren ??= this.directVisibleChildren;
-    return this._connectorChildren;
   }
 
   get maxIssueSeverity(): Level {
@@ -429,11 +422,25 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     return this.id === id || hasMatchingErrors || hasMatchingOccurrences;
   }
 
-  invalidate() {
+  /**
+   * Discards visible-tree caches stored on this node only. Does not update tree.list
+   * or invalidate other nodes whose visible state depends on this node.
+   */
+  invalidateVisibleState() {
     this.connectors = undefined;
-    this._connectorChildren = undefined;
     this.depth = undefined;
     this.visibleParent = undefined;
+  }
+
+  /**
+   * Discards visible-tree caches on this node and all descendants, including nodes
+   * hidden by collapsed transactions or autogroups. Does not update tree.list.
+   * Choose a subtree that contains all affected parent and sibling relationships;
+   * ancestors and siblings outside it are not invalidated.
+   */
+  invalidateSubtreeVisibleState() {
+    this.invalidateVisibleState();
+    this.forEachChild(child => child.invalidateVisibleState());
   }
 
   getNextTraversalNodes(): BaseNode[] {
@@ -576,8 +583,7 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
       this.expanded = expanding;
     }
 
-    this.invalidate();
-    this.forEachChild(child => child.invalidate());
+    this.invalidateSubtreeVisibleState();
     return true;
   }
 

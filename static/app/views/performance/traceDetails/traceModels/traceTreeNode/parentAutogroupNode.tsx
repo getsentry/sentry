@@ -147,10 +147,7 @@ export class ParentAutogroupNode extends BaseNode<TraceTree.ChildrenAutogroup> {
       );
     }
 
-    this.invalidate();
-    this.forEachChild(child => {
-      child.invalidate();
-    });
+    this.invalidateSubtreeVisibleState();
     this.expanded = expanding;
     return true;
   }
