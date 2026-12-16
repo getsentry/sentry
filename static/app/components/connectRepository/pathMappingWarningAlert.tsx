@@ -85,20 +85,5 @@ export function PathMappingWarningAlert({
     );
   }
 
-  if (warning?.type === 'exactAcrossRepos') {
-    return (
-      <Alert variant="warning" showIcon>
-        {tct(
-          '[stackRoot] is already mapped to [sourceRoot] in the connection to [repoName] repository. Only one can be used for matching.',
-          {
-            stackRoot: displayRoot(warning.stackRoot, t('stack trace prefix')),
-            sourceRoot: displayRoot(warning.sourceRoot, t('repository prefix')),
-            repoName: <strong>{warning.repoName}</strong>,
-          }
-        )}
-      </Alert>
-    );
-  }
-
   return null;
 }
