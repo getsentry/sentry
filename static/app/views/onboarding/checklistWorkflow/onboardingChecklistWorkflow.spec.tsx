@@ -12,6 +12,7 @@ import {
   renderGlobalModal,
   screen,
   userEvent,
+  waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
 
@@ -267,11 +268,44 @@ describe('OnboardingChecklistWorkflow', () => {
     ).toBeEnabled();
     expect(agentRunRequest).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(within(installStep).getByRole('tab', {name: 'Sentry CLI'}));
+    // The same handoff code, as a command to run in a terminal.
+    const mint = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/agent-handoff/prompts/',
+      method: 'POST',
+      body: {
+        code: 'sntryh_example',
+        handoffId: 'a'.repeat(32),
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      },
+    });
+    const write = jest.fn().mockResolvedValue(undefined);
+    class TestClipboardItem {
+      constructor(public data: Record<string, Promise<Blob>>) {}
+    }
+    Object.assign(globalThis, {ClipboardItem: TestClipboardItem});
+    Object.assign(navigator, {clipboard: {write}});
+    await userEvent.click(within(installStep).getByRole('tab', {name: 'Terminal'}));
     expect(
-      within(installStep).getByText('curl https://cli.sentry.dev/install -fsS | bash')
+      within(installStep).getByText(
+        'curl -fsSL https://cli.sentry.dev/install | SENTRY_HOST=https://sentry-jest-tests.example.com SENTRY_HANDOFF=sntryh_**** bash'
+      )
     ).toBeInTheDocument();
-    expect(within(installStep).getByText('sentry auth login')).toBeInTheDocument();
+    await userEvent.click(
+      within(installStep).getByRole('button', {name: 'Copy command'})
+    );
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect(mint).toHaveBeenCalledWith(
+      '/organizations/org-slug/agent-handoff/prompts/',
+      expect.objectContaining({
+        data: {context: {runId: AgenticProgressRunFixture().runId}, flow: 'onboarding'},
+      })
+    );
+    const item = write.mock.calls[0]![0][0] as TestClipboardItem;
+    await expect(item.data['text/plain']!.then(blob => blob.text())).resolves.toBe(
+      'curl -fsSL https://cli.sentry.dev/install | SENTRY_HOST=https://sentry-jest-tests.example.com SENTRY_HANDOFF=sntryh_example bash'
+    );
+    Reflect.deleteProperty(navigator, 'clipboard');
+    Reflect.deleteProperty(globalThis, 'ClipboardItem');
 
     await userEvent.click(within(installStep).getByRole('tab', {name: 'Manual setup'}));
     expect(
@@ -281,6 +315,12 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       within(installStep).queryByRole('checkbox', {name: /Session Replay/})
     ).not.toBeInTheDocument();
+    // The CLI on its own, with no handoff code, is part of the manual setup.
+    const cli = within(installStep).getByRole('region', {name: 'Sentry CLI'});
+    expect(
+      within(cli).getByText('curl https://cli.sentry.dev/install -fsS | bash')
+    ).toBeInTheDocument();
+    expect(within(cli).getByText('sentry auth login')).toBeInTheDocument();
 
     // Going back to the agent keeps its run.
     await userEvent.click(within(installStep).getByRole('tab', {name: 'Coding agent'}));

@@ -1,14 +1,19 @@
 import {useState} from 'react';
+import {IconCopy} from '@sentry/icons/copy';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
 import {AgentHandoffPrompt} from 'sentry/components/agentHandoff/agentHandoffPrompt';
+import {getHandoffInstallCommand} from 'sentry/components/agentHandoff/handoffPrompt';
+import {HandoffPromptError} from 'sentry/components/agentHandoff/handoffPromptParts';
 import {AgentHandoffFlow} from 'sentry/components/agentHandoff/types';
+import {useAgentHandoff} from 'sentry/components/agentHandoff/useAgentHandoff';
 import type {AgenticRunSession} from 'sentry/components/onboarding/agenticProgress/types';
 import {useAgenticProgressInit} from 'sentry/components/onboarding/agenticProgress/useAgenticProgressInit';
 import {Benefit} from 'sentry/components/onboarding/benefit';
@@ -22,34 +27,59 @@ import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug'
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import {FRAMEWORKS} from 'sentry/views/onboarding/checklistWorkflow/frameworks';
 
-type SetupMethod = 'agent' | 'cli' | 'manual';
+type SetupMethod = 'agent' | 'terminal' | 'manual';
 
 const PRODUCT_SOLUTIONS = new Set<string>(Object.values(ProductSolution));
+const MASKED_HANDOFF_CODE = 'sntryh_****';
 
 export function InstallStep() {
   const [method, setMethod] = useState<SetupMethod>('agent');
-  // Kept here, so switching tabs does not start a new agent run.
   const [agentSession, setAgentSession] = useState<AgenticRunSession>();
+  // The agent prompt and the install command both carry a handoff code, and a
+  // code belongs to a run, so the run starts with the step.
+  const {query: agentRun, restartRun} = useAgenticProgressInit({
+    createOnboardingCode: false,
+    enabled: true,
+    origin: 'onboarding',
+    session: agentSession,
+    onSessionChange: setAgentSession,
+  });
+  const runId = agentRun.data?.runId ?? null;
 
   return (
     <ChecklistStep
       title={t('Set up Sentry')}
-      description={t('Use a coding agent, the CLI, or follow the steps yourself.')}
+      description={t(
+        'Hand off to a coding agent, run one command, or follow the steps yourself.'
+      )}
     >
+      {agentRun.isError ? (
+        <Alert
+          variant="danger"
+          showIcon
+          trailingItems={
+            <Button size="xs" onClick={restartRun}>
+              {t('Try again')}
+            </Button>
+          }
+        >
+          {t('Could not prepare a handoff code. Try again or set up manually.')}
+        </Alert>
+      ) : null}
       <Tabs aria-label={t('Setup method')} value={method} onChange={setMethod}>
         {({TabList, TabPanels}) => (
           <Stack gap="2xl">
             <TabList>
               <TabList.Item key="agent">{t('Coding agent')}</TabList.Item>
-              <TabList.Item key="cli">{t('Sentry CLI')}</TabList.Item>
+              <TabList.Item key="terminal">{t('Terminal')}</TabList.Item>
               <TabList.Item key="manual">{t('Manual setup')}</TabList.Item>
             </TabList>
             <TabPanels>
               <TabPanels.Item key="agent">
-                <AgentSetup session={agentSession} onSessionChange={setAgentSession} />
+                <AgentSetup runId={runId} />
               </TabPanels.Item>
-              <TabPanels.Item key="cli">
-                <CliSetup />
+              <TabPanels.Item key="terminal">
+                <TerminalSetup runId={runId} />
               </TabPanels.Item>
               <TabPanels.Item key="manual">
                 <ManualSetup />
@@ -62,24 +92,7 @@ export function InstallStep() {
   );
 }
 
-function AgentSetup({
-  onSessionChange,
-  session,
-}: {
-  onSessionChange: (session: AgenticRunSession) => void;
-  session: AgenticRunSession | undefined;
-}) {
-  // The handoff code in the prompt is tied to a run, so the run starts when
-  // this tab first shows.
-  const {query, restartRun} = useAgenticProgressInit({
-    createOnboardingCode: false,
-    enabled: true,
-    origin: 'onboarding',
-    session,
-    onSessionChange,
-  });
-  const run = query.data;
-
+function AgentSetup({runId}: {runId: string | null}) {
   return (
     <Stack gap="xl">
       <Text variant="muted">
@@ -92,21 +105,8 @@ function AgentSetup({
         <Benefit>{t('Detects your stack and adds the right SDK')}</Benefit>
         <Benefit>{t('Sends a test error so you can see it work')}</Benefit>
       </Stack>
-      {query.isError ? (
-        <Alert
-          variant="danger"
-          showIcon
-          trailingItems={
-            <Button size="xs" onClick={restartRun}>
-              {t('Try again')}
-            </Button>
-          }
-        >
-          {t('Could not prepare agent setup. Try again or set up manually.')}
-        </Alert>
-      ) : null}
       <AgentHandoffPrompt
-        context={run ? {runId: run.runId} : null}
+        context={runId ? {runId} : null}
         feedbackSource="onboarding-checklist-agent-setup"
         flow={AgentHandoffFlow.ONBOARDING}
       />
@@ -114,20 +114,69 @@ function AgentSetup({
   );
 }
 
-function CliSetup() {
+function TerminalSetup({runId}: {runId: string | null}) {
+  const context = runId ? {runId} : null;
+  const handoff = useAgentHandoff(
+    AgentHandoffFlow.ONBOARDING,
+    context,
+    getHandoffInstallCommand
+  );
+
+  function copyCommand() {
+    if (handoff.isPending) {
+      return;
+    }
+    void handoff
+      .copyPrompt()
+      .then(() => toast.success(t('Command copied to clipboard')))
+      .catch(() => null);
+  }
+
   return (
     <Stack gap="xl">
       <Text variant="muted">
-        {t('Run these in a terminal to install the Sentry CLI and sign in.')}
+        {t(
+          'Run this in your repo. It installs the Sentry CLI, signs you in with a one-time code, and then the CLI walks you through the setup.'
+        )}
       </Text>
-      <Stack gap="md">
-        <Text bold>{t('1. Install the CLI')}</Text>
+      {/* The code is minted on copy, so the shown command keeps it masked. */}
+      <CodeBlock language="bash" hideCopyButton>
+        {getHandoffInstallCommand(MASKED_HANDOFF_CODE)}
+      </CodeBlock>
+      <HandoffPromptError
+        canRetry={context !== null}
+        error={handoff.error}
+        isRetrying={handoff.isPending}
+        onRetry={copyCommand}
+      />
+      <Button
+        disabled={context === null}
+        icon={<IconCopy />}
+        variant="primary"
+        onClick={copyCommand}
+      >
+        {t('Copy command')}
+      </Button>
+    </Stack>
+  );
+}
+
+function ManualSetup() {
+  return (
+    <Stack gap="3xl">
+      <ManualDocs />
+      <Stack as="section" aria-label={t('Sentry CLI')} gap="lg">
+        <Stack gap="xs">
+          <Heading as="h3" size="lg">
+            {t('Sentry CLI')}
+          </Heading>
+          <Text variant="muted">
+            {t('Optional. Work with your issues and projects from a terminal.')}
+          </Text>
+        </Stack>
         <CodeBlock language="bash" alwaysShowCopyButton>
           {'curl https://cli.sentry.dev/install -fsS | bash'}
         </CodeBlock>
-      </Stack>
-      <Stack gap="md">
-        <Text bold>{t('2. Sign in')}</Text>
         <CodeBlock language="bash" alwaysShowCopyButton>
           {'sentry auth login'}
         </CodeBlock>
@@ -136,7 +185,7 @@ function CliSetup() {
   );
 }
 
-function ManualSetup() {
+function ManualDocs() {
   const organization = useOrganization();
   const {projectPick} = useChecklistData();
   const {selections} = useChecklistSelections();

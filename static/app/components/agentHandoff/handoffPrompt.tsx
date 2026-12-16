@@ -46,3 +46,14 @@ export function formatHandoffPrompt(
     getHandoffPrompt(flow, context, {url: getHandoffGuideUrl(), code: `\`${code}\``})
   );
 }
+
+/**
+ * The install command from the handoff guide, for people who run it in a
+ * terminal themselves instead of giving the prompt to an agent. The CLI claims
+ * codes against sentry.io unless told otherwise, so other hosts name themselves.
+ */
+export function getHandoffInstallCommand(code: string): string {
+  const urlPrefix = ConfigStore.get('urlPrefix').replace(/\/$/, '');
+  const host = urlPrefix === 'https://sentry.io' ? '' : `SENTRY_HOST=${urlPrefix} `;
+  return `curl -fsSL https://cli.sentry.dev/install | ${host}SENTRY_HANDOFF=${code} bash`;
+}
