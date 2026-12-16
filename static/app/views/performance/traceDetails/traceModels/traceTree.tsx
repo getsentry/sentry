@@ -542,19 +542,29 @@ export class TraceTree extends TraceTreeEventDispatcher {
         let start = Number.POSITIVE_INFINITY;
         let end = Number.NEGATIVE_INFINITY;
         let spanCount = 0;
-        const countSpans = (span: TraceTree.EAPSpan) => {
+        // Child segments can outlast their parent (e.g. Next.js http.server under middleware).
+        const measure = (span: TraceTree.EAPSpan) => {
           spanCount++;
-          span.children.forEach(countSpans);
-        };
-        for (const span of spans) {
           start = Math.min(start, span.start_timestamp);
           end = Math.max(end, span.end_timestamp);
-          countSpans(span);
-        }
-        const root =
-          spans.find(span => span.op === 'http.server' && span.is_transaction) ??
-          spans.find(span => span.is_transaction) ??
-          spans[0];
+          span.children.filter(isEAPSpan).forEach(measure);
+        };
+        spans.forEach(measure);
+        // The link points at the span that handled the request. It is not always the root,
+        // e.g. Next.js middleware is the root of the server trace.
+        const findLinked = (list: TraceTree.EAPSpan[]): TraceTree.EAPSpan | undefined => {
+          for (const span of list) {
+            if (span.event_id === link.spanId) {
+              return span;
+            }
+            const found = findLinked(span.children.filter(isEAPSpan));
+            if (found) {
+              return found;
+            }
+          }
+          return undefined;
+        };
+        const root = findLinked(spans) ?? spans[0];
 
         const status: TraceTree.LinkedTracePlaceholder['status'] = link.sampled
           ? items
