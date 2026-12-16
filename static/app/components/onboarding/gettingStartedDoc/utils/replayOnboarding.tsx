@@ -25,16 +25,6 @@ export function formatSampleRate(rate: number): string {
   return Number.isInteger(rate) ? rate.toFixed(1) : String(rate);
 }
 
-function getReplaySessionSampleRateComment(sessionSampleRate: number): string {
-  if (sessionSampleRate === 0) {
-    return "Record replays only for sessions with an error, so your plan's included replays go to errors. Raise this once you add replay volume to also record full sessions.";
-  }
-  return `This sets the sample rate at ${Math.round(sessionSampleRate * 100)}%. You may want to change it to 100% while in development and then sample at a lower rate in production.`;
-}
-
-const ON_ERROR_SAMPLE_RATE_COMMENT =
-  "If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.";
-
 /**
  * The Session Replay options of a JavaScript `Sentry.init` call. Leave out the
  * trailing comma when the snippet joins its parts with commas.
@@ -47,10 +37,21 @@ export function getReplaySampleRatesConfig(
   }: {indent?: string; trailingComma?: boolean} = {}
 ): string {
   const {sessionSampleRate, onErrorSampleRate} = getReplaySampleRates(params);
+  const comment =
+    sessionSampleRate === 0
+      ? [
+          "Record replays only for sessions with an error, so your plan's included",
+          'replays go to errors. Raise replaysSessionSampleRate once you add replay',
+          'volume to also record full sessions.',
+        ]
+      : [
+          `Capture ${Math.round(sessionSampleRate * 100)}% of all sessions, plus ${Math.round(onErrorSampleRate * 100)}% of sessions with an error.`,
+          'You may want to capture 100% of sessions while in development.',
+        ];
   return `
 ${indent}// Session Replay
-${indent}replaysSessionSampleRate: ${formatSampleRate(sessionSampleRate)}, // ${getReplaySessionSampleRateComment(sessionSampleRate)}
-${indent}replaysOnErrorSampleRate: ${formatSampleRate(onErrorSampleRate)}${trailingComma ? ',' : ''} // ${ON_ERROR_SAMPLE_RATE_COMMENT}`;
+${comment.map(line => `${indent}// ${line}\n`).join('')}${indent}replaysSessionSampleRate: ${formatSampleRate(sessionSampleRate)},
+${indent}replaysOnErrorSampleRate: ${formatSampleRate(onErrorSampleRate)}${trailingComma ? ',' : ''}`;
 }
 
 export const getReplayMobileConfigureDescription = ({link}: {link: string}) =>

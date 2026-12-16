@@ -78,7 +78,7 @@ describe('javascript-react onboarding docs', () => {
     expect(
       screen.getByText(
         textWithMarkupMatcher(
-          /\n {2}replaysOnErrorSampleRate: 1\.0, \/\/ [^\n]*\n {2}\/\/ Profiling\n/
+          /\n {2}replaysOnErrorSampleRate: 1\.0,\n {2}\/\/ Profiling\n/
         )
       )
     ).toBeInTheDocument();
