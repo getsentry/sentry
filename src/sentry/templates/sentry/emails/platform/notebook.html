@@ -1,0 +1,93 @@
+{% load sentry_helpers %} {% load sentry_assets %}
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include "sentry/emails/email-styles.html" %}
+  </head>
+  <body>
+    <table class="main">
+      <tr>
+        <td>
+          <div class="header">
+            <div class="container">
+              <h1>
+                <a href="{% absolute_uri %}"
+                  ><img
+                    src="{% absolute_asset_url 'sentry' 'images/email/sentry_logo_full.png' %}"
+                    width="117px"
+                    height="32px"
+                    alt="Sentry"
+                /></a>
+              </h1>
+            </div>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div class="container">
+            <div class="inner">
+              <p>
+                <strong>{{ lead }}</strong>{% if comment %} &ldquo;{{ comment|linebreaksbr }}&rdquo;{% endif %}
+              </p>
+              <table
+                style="width: 100%; border: 1px solid #e0dce5; border-radius: 8px; border-collapse: separate; margin: 16px 0;"
+              >
+                <tr>
+                  <td style="padding: 16px 16px 0;">
+                    <h3 style="margin: 0;"><a href="{{ url }}" style="color: #2b2233;">{{ card.title }}</a></h3>
+                    <p class="muted" style="margin: 4px 0 0;"><small>Investigation in Sentry</small></p>
+                  </td>
+                </tr>
+                {% if card.summary %}
+                <tr>
+                  <td style="padding: 12px 16px 0;"><p style="margin: 0;">{{ card.summary }}</p></td>
+                </tr>
+                {% endif %}
+                {% if card.chart_url %}
+                <tr>
+                  <td style="padding: 12px 16px 0;">
+                    <img src="{{ card.chart_url }}" alt="{{ card.chart_alt_text }}" style="width: 100%; max-width: 600px;" />
+                  </td>
+                </tr>
+                {% endif %}
+                <tr>
+                  <td style="padding: 12px 16px 0;">
+                    <table style="width: 100%;">
+                      <tr>
+                        <td style="width: 50%; vertical-align: top;">
+                          <h6 style="margin: 0 0 4px;">Status</h6>
+                          <p style="margin: 0;">{{ card.status }}</p>
+                        </td>
+                        {% if card.participants %}
+                        <td style="width: 50%; vertical-align: top;">
+                          <h6 style="margin: 0 0 4px;">Participants</h6>
+                          <p style="margin: 0;">{{ card.participants|join:", " }}</p>
+                        </td>
+                        {% endif %}
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 16px; text-align: right;">
+                    <a class="btn btn-default" href="{{ url }}">{{ action_label }}</a>
+                  </td>
+                </tr>
+              </table>
+            </div>
+          </div>
+          {% if footer %}
+          <div class="container">
+            <div class="footer">
+              <p>{{ footer }}</p>
+            </div>
+          </div>
+          {% endif %}
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

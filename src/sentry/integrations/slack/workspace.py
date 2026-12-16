@@ -51,6 +51,41 @@ def get_conversations_info(*, integration_id: int, channel_id: str) -> dict[str,
         return {}
 
 
+def is_channel_member(*, integration_id: int, channel_id: str, user_id: str) -> bool:
+    """
+    Whether a Slack user is in a channel, from conversations.members. False on failure, so
+    callers treat an unknown answer as "can't see it".
+    """
+    try:
+        client = SlackSdkClient(integration_id=integration_id)
+        for page in client.conversations_members(channel=channel_id, limit=1000):
+            if user_id in page.get("members", []):
+                return True
+        return False
+    except (SlackApiError, ValueError) as e:
+        _logger.warning(
+            "slack.is_channel_member.error",
+            extra={"integration_id": integration_id, "channel_id": channel_id, "error": str(e)},
+        )
+        return False
+
+
+def get_permalink(*, integration_id: int, channel_id: str, message_ts: str) -> str | None:
+    """A message's permalink, from chat.getPermalink. None on failure."""
+    try:
+        client = SlackSdkClient(integration_id=integration_id)
+        permalink = client.chat_getPermalink(channel=channel_id, message_ts=message_ts).get(
+            "permalink"
+        )
+        return permalink if isinstance(permalink, str) else None
+    except (SlackApiError, ValueError) as e:
+        _logger.warning(
+            "slack.get_permalink.error",
+            extra={"integration_id": integration_id, "channel_id": channel_id, "error": str(e)},
+        )
+        return None
+
+
 def has_history_scope(
     *,
     integration_id: int,

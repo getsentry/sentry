@@ -21,6 +21,10 @@ from sentry.notifications.models.notificationthread import (
 )
 from sentry.notifications.platform.registry import provider_registry, template_registry
 from sentry.notifications.platform.service import NotificationService
+from sentry.notifications.platform.slack.provider import (
+    SLACK_THREAD_CHANNEL_ID,
+    SLACK_THREAD_HAS_WORK_OBJECT,
+)
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
     SeerInvestigationError,
@@ -29,7 +33,11 @@ from sentry.notifications.platform.templates.seer import (
     SeerInvestigationStarted,
     SeerInvestigationStatusTemplate,
 )
-from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService
+from sentry.notifications.platform.threading import (
+    INBOX_NOTEBOOK_THREAD_KEY,
+    ThreadingConfig,
+    ThreadingService,
+)
 from sentry.notifications.platform.tracking import (
     NotificationLink,
     NotificationTrackingContext,
@@ -63,11 +71,15 @@ from sentry.shared_integrations.exceptions import IntegrationConfigurationError,
 from sentry.utils.locking import UnableToAcquireLock
 
 if TYPE_CHECKING:
+    from sentry.integrations.models.integration import Integration
+    from sentry.integrations.services.integration.model import RpcIntegration
     from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.notifications.platform.slack.provider import SlackRenderable
     from sentry.utils.locking.lock import Lock
 
+
+FIRST_CLASS_SLACK_FEATURE = "organizations:investigations-first-class-slack"
 
 ACTIVE_INVESTIGATION_STATUSES = (
     InvestigationOrchestrationStatus.PENDING,
@@ -505,9 +517,7 @@ def announce_investigation(
                 "channel_id": channel_id,
             }
         )
-        if not features.has(
-            "organizations:investigations-first-class-slack", investigation.organization
-        ):
+        if not features.has(FIRST_CLASS_SLACK_FEATURE, investigation.organization):
             lifecycle.record_halt(halt_reason="feature_disabled")
             return
         try:
@@ -588,13 +598,15 @@ def _announce_once(
 
 def update_investigation_work_object(*, investigation: Notebook) -> None:
     """
-    Pushes the investigation's latest state to each announcement's Work Object card in the
-    organization's channel. Slack links Work Objects by external ref, but only the flexpane is
-    shared between messages; each card keeps its own copy, so every announcement is edited.
+    Pushes the investigation's latest state to each Work Object card we posted for it: the
+    announcements in the organization's channel and the cards in people's direct messages. Slack
+    links Work Objects by external ref, but only the flexpane is shared between messages; each
+    card keeps its own copy, so every message is edited.
     """
     organization = investigation.organization
-    if not features.has("organizations:investigations-first-class-slack", organization):
+    if not features.has(FIRST_CLASS_SLACK_FEATURE, organization):
         return
+    _update_direct_message_work_objects(investigation=investigation)
     channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
     if not channel_id:
         return
@@ -635,6 +647,118 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
             try:
                 install.update_message(
                     channel_id=thread.target_id,
+                    message_ts=thread.thread_identifier,
+                    renderable=renderable,
+                )
+            except IntegrationError as e:
+                lifecycle.record_halt(halt_reason=e)
+
+
+def can_post_work_object(
+    *, organization: Organization, integration: Integration | RpcIntegration
+) -> bool:
+    # Only the staging app gets the scopes that Work Object messages need.
+    return integration.provider == IntegrationProviderSlug.SLACK_STAGING and features.has(
+        FIRST_CLASS_SLACK_FEATURE, organization
+    )
+
+
+def build_investigation_metadata(
+    *, investigation: Notebook, integration: Integration | RpcIntegration
+) -> EventAndEntityMetadata:
+    """Message metadata that shows the investigation's Work Object card."""
+    from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
+
+    return EventAndEntityMetadata(
+        entities=[build_investigation_entity(notebook=investigation, integration=integration)]
+    )
+
+
+def get_visible_announcement_url(
+    *, investigation: Notebook, integration_id: int, slack_user_id: str
+) -> str | None:
+    """
+    A link to the investigation's latest announcement in this workspace, if the Slack user can
+    see its channel: anyone can see a public channel, and only its members a private one.
+    """
+    # Importing the Slack integration package at module level creates an import cycle.
+    from sentry.integrations.slack import workspace
+
+    announcements = [
+        thread
+        for thread in ThreadingService.get_threads_for_object(
+            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+        )
+        if thread.integration_id == integration_id
+        and thread.key_type == NotificationSource.SEER_INVESTIGATION_CONCLUSION
+        and thread.provider_data.get("announced_run_id")
+    ]
+    if not announcements:
+        return None
+    announcement = max(announcements, key=lambda thread: (thread.date_added, thread.id))
+    channel = workspace.get_conversations_info(
+        integration_id=integration_id, channel_id=announcement.target_id
+    ).get("channel")
+    if not isinstance(channel, dict):
+        return None
+    if channel.get("is_private") and not workspace.is_channel_member(
+        integration_id=integration_id, channel_id=announcement.target_id, user_id=slack_user_id
+    ):
+        return None
+    return workspace.get_permalink(
+        integration_id=integration_id,
+        channel_id=announcement.target_id,
+        message_ts=announcement.thread_identifier,
+    )
+
+
+def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
+    """Edits the card in each person's first direct message about the investigation."""
+    threads = [
+        thread
+        for thread in ThreadingService.get_threads_for_object(
+            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+        )
+        if INBOX_NOTEBOOK_THREAD_KEY in thread.key_data
+        and thread.provider_data.get(SLACK_THREAD_HAS_WORK_OBJECT)
+        and thread.integration_id is not None
+    ]
+    for thread in threads:
+        assert thread.integration_id is not None
+        with SlackEntrypointEventLifecycleMetric(
+            interaction_type=SlackEntrypointInteractionType.UPDATE_INVESTIGATION_WORK_OBJECT,
+            integration_id=thread.integration_id,
+            organization_id=investigation.organization_id,
+        ).capture() as lifecycle:
+            lifecycle.add_extras(
+                {"investigation_id": investigation.id, "notification_thread_id": thread.id}
+            )
+            install = _get_install(
+                integration_id=thread.integration_id,
+                organization_id=investigation.organization_id,
+            )
+            if install is None:
+                lifecycle.record_halt(halt_reason="integration_not_found")
+                continue
+            channel_id = thread.provider_data[SLACK_THREAD_CHANNEL_ID]
+            # chat.update replaces the whole message, so the edit resends the message's own text
+            # and blocks with the new card. The bot can always read its own direct messages.
+            messages = install.get_thread_history(
+                channel_id=channel_id, thread_ts=thread.thread_identifier, limit=1
+            )
+            if not messages or messages[0].get("ts") != thread.thread_identifier:
+                lifecycle.record_halt(halt_reason="message_not_found")
+                continue
+            renderable: SlackRenderable = {
+                "blocks": messages[0].get("blocks") or [],
+                "text": messages[0].get("text") or "",
+                "metadata": build_investigation_metadata(
+                    investigation=investigation, integration=install.model
+                ),
+            }
+            try:
+                install.update_message(
+                    channel_id=channel_id,
                     message_ts=thread.thread_identifier,
                     renderable=renderable,
                 )
