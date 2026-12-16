@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import partial
 from typing import Any, Optional, cast
 
@@ -20,6 +22,19 @@ from sentry import VERSION as SENTRY_VERSION
 from sentry.net.socket import safe_create_connection
 
 IsIpAddressPermitted = Optional[Callable[[str], bool]]
+_connection_observer: ContextVar[Callable[[socket.socket], None] | None] = ContextVar(
+    "safe_connection_observer", default=None
+)
+
+
+@contextmanager
+def observe_safe_connections(observer: Callable[[socket.socket], None]) -> Iterator[None]:
+    """Expose connected sockets before urllib3 wraps them in TLS."""
+    token = _connection_observer.set(observer)
+    try:
+        yield
+    finally:
+        _connection_observer.reset(token)
 
 
 class SafeConnectionMixin:
@@ -105,6 +120,13 @@ class SafeConnectionMixin:
                 cast(HTTPConnection, self), f"Failed to establish a new connection: {e}"
             )
 
+        observer = _connection_observer.get()
+        if observer is not None:
+            try:
+                observer(conn)
+            except OSError:
+                conn.close()
+                raise
         return conn
 
 

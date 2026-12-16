@@ -1,19 +1,24 @@
 """Validation and retrieval of OAuth Client ID Metadata Documents."""
 
 import re
+import socket
+from contextlib import suppress
 from dataclasses import dataclass
 from ipaddress import ip_address
+from threading import BoundedSemaphore, Lock
 from time import monotonic
+from typing import Any
 from urllib.parse import SplitResult, unquote, urlsplit
 
 import sentry_sdk
-from requests import Response
+from requests import Request, Response
 from requests.exceptions import RequestException, Timeout
 from urllib3.exceptions import ReadTimeoutError
 
 from sentry.exceptions import RestrictedIPAddress
-from sentry.net.http import SafeSession
+from sentry.net.http import SafeSession, observe_safe_connections
 from sentry.utils import json
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 MAX_CLIENT_ID_LENGTH = 2048
 MAX_CLIENT_NAME_LENGTH = 64
@@ -21,6 +26,11 @@ MAX_CLIENT_NAME_LENGTH = 64
 MAX_REDIRECT_URI_LENGTH = 255
 MAX_DOCUMENT_SIZE = 64 * 1024
 FETCH_TIMEOUT = 5
+MAX_CONCURRENT_FETCHES = 8
+_fetch_slots = BoundedSemaphore(MAX_CONCURRENT_FETCHES)
+_fetch_executor = ContextPropagatingThreadPoolExecutor(
+    max_workers=MAX_CONCURRENT_FETCHES, thread_name_prefix="oauth-cimd"
+)
 SHARED_SECRET_AUTH_METHODS = ("client_secret_basic", "client_secret_post", "client_secret_jwt")
 PRIVATE_JWK_MEMBERS = {"d", "p", "q", "dp", "dq", "qi", "oth", "k"}
 UNSAFE_REDIRECT_SCHEMES = {"javascript", "data", "vbscript", "file", "mailto", "blob"}
@@ -302,16 +312,40 @@ def _validate_response_status(status_code: int) -> None:
         raise CIMDError(ERR_HTTP_STATUS)
 
 
-def _check_fetch_deadline(deadline: float) -> None:
-    if monotonic() > deadline:
-        sentry_sdk.metrics.count(
-            "sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "deadline"}
-        )
-        raise CIMDTransientError(ERR_FETCH_TIMEOUT)
+class _FetchConnection:
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._socket: socket.socket | None = None
+        self._cancelled = False
+
+    def track(self, connection: socket.socket) -> None:
+        with self._lock:
+            if self._cancelled:
+                raise TimeoutError
+            # TLS takes ownership of the original descriptor. Keep a duplicate
+            # so shutdown can interrupt TLS and buffered HTTP reads alike.
+            self._socket = connection.dup()
+
+    def close(self, *, cancel: bool = False) -> None:
+        with self._lock:
+            self._cancelled |= cancel
+            if self._socket is not None:
+                if cancel:
+                    with suppress(OSError):
+                        self._socket.shutdown(socket.SHUT_RDWR)
+                self._socket.close()
+                self._socket = None
 
 
-def _read_metadata_document(response: Response, deadline: float) -> object:
-    _check_fetch_deadline(deadline)
+def _check_response_status(response: Response, **kwargs: Any) -> None:
+    # Requests prepares Response.next even with allow_redirects=False, and
+    # consumes redirect bodies in the process. Reject before it gets that far.
+    if response.status_code != 200:
+        response.close()
+        _validate_response_status(response.status_code)
+
+
+def _read_metadata_document(response: Response) -> object:
     content_length = response.headers.get("Content-Length")
     if content_length is not None:
         if not re.fullmatch(r"[0-9]+", content_length):
@@ -326,11 +360,9 @@ def _read_metadata_document(response: Response, deadline: float) -> object:
     # Enforce the limit on the decoded body as well.
     body = bytearray()
     for chunk in response.iter_content(chunk_size=8192):
-        _check_fetch_deadline(deadline)
         if len(body) + len(chunk) > MAX_DOCUMENT_SIZE:
             raise CIMDError(ERR_DOCUMENT_TOO_LARGE)
         body.extend(chunk)
-    _check_fetch_deadline(deadline)
     try:
         return json.loads(body.decode("utf-8"))
     except ValueError as exc:
@@ -340,24 +372,55 @@ def _read_metadata_document(response: Response, deadline: float) -> object:
 def fetch_metadata(client_id: str) -> CIMDMetadata:
     validate_client_id_url(client_id)
     sentry_sdk.metrics.count("sentry.oauth_cimd.fetch.attempt", 1)
-    # Requests applies its read timeout between socket reads. Check elapsed
-    # time whenever control returns so a slow stream can't reset our budget.
     deadline = monotonic() + FETCH_TIMEOUT
+    if not _fetch_slots.acquire(blocking=False):
+        raise CIMDTransientError(ERR_DOCUMENT_UNAVAILABLE)
+    connection = _FetchConnection()
+    try:
+        future = _fetch_executor.submit(_fetch_metadata, client_id, connection)
+    except RuntimeError:
+        _fetch_slots.release()
+        raise
+    future.add_done_callback(lambda _: _fetch_slots.release())
+    try:
+        return future.result(timeout=max(0, deadline - monotonic()))
+    except TimeoutError as exc:
+        connection.close(cancel=True)
+        future.cancel()
+        sentry_sdk.metrics.count(
+            "sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "deadline"}
+        )
+        raise CIMDTransientError(ERR_FETCH_TIMEOUT) from exc
+
+
+def _fetch_metadata(client_id: str, connection: _FetchConnection) -> CIMDMetadata:
     try:
         with (
-            # Keep Sentry's address restrictions and avoid retrying on the authorization path.
+            observe_safe_connections(connection.track),
             SafeSession(max_retries=0) as session,
-            session.get(
-                client_id,
-                headers={"Accept": "application/json"},
-                allow_redirects=False,  # The client ID itself must serve the document.
+        ):
+            # Connect directly through SafeSession's address-checking adapter.
+            session.trust_env = False
+            request = session.prepare_request(
+                Request(
+                    "GET",
+                    client_id,
+                    headers={"Accept": "application/json"},
+                    hooks={"response": _check_response_status},
+                )
+            )
+            if request.url != client_id:
+                raise CIMDError(ERR_INVALID_CLIENT_ID_URL)
+            with session.send(
+                request,
+                allow_redirects=False,
                 timeout=FETCH_TIMEOUT,
                 stream=True,
-            ) as response,
-        ):
-            _validate_response_status(response.status_code)
-            document = _read_metadata_document(response, deadline)
-            return _validate_metadata(client_id, document, response.headers.get("Cache-Control"))
+            ) as response:
+                document = _read_metadata_document(response)
+                return _validate_metadata(
+                    client_id, document, response.headers.get("Cache-Control")
+                )
     except RequestException as exc:
         # Requests wraps urllib3 read timeouts in ConnectionError while streaming.
         if isinstance(exc, Timeout) or any(isinstance(arg, ReadTimeoutError) for arg in exc.args):
@@ -368,3 +431,5 @@ def fetch_metadata(client_id: str) -> CIMDMetadata:
         raise CIMDTransientError(ERR_FETCH_FAILED) from exc
     except RestrictedIPAddress as exc:
         raise CIMDError(ERR_RESTRICTED_ADDRESS) from exc
+    finally:
+        connection.close()

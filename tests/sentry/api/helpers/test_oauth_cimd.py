@@ -1,8 +1,12 @@
+import socket
 from collections.abc import Iterator
+from threading import Event, Thread
+from time import monotonic
 from unittest.mock import MagicMock, call, patch
 
 import pytest
 import responses
+from requests import Response
 from requests.exceptions import ConnectionError, Timeout
 from urllib3.exceptions import ReadTimeoutError
 
@@ -205,12 +209,13 @@ def fetch_metrics() -> Iterator[MagicMock]:
 def mock_session() -> Iterator[MagicMock]:
     with patch("sentry.api.helpers.oauth_cimd.SafeSession") as session:
         session.return_value.__enter__.return_value = session.return_value
+        session.return_value.prepare_request.return_value.url = CLIENT_ID
         yield session
 
 
 @pytest.fixture
 def response(mock_session: MagicMock) -> MagicMock:
-    response = mock_session.return_value.get.return_value
+    response = mock_session.return_value.send.return_value
     response.__enter__.return_value = response
     response.status_code = 200
     response.headers = {}
@@ -229,9 +234,8 @@ def test_fetches_bounded_json_without_redirects(
     metadata = fetch_metadata(CLIENT_ID)
     assert metadata.cache_control == "max-age=60"
     mock_session.assert_called_once_with(max_retries=0)
-    mock_session.return_value.get.assert_called_once_with(
-        CLIENT_ID,
-        headers={"Accept": "application/json"},
+    mock_session.return_value.send.assert_called_once_with(
+        mock_session.return_value.prepare_request.return_value,
         allow_redirects=False,
         timeout=5,
         stream=True,
@@ -266,11 +270,49 @@ def test_rejects_oversized_document(response: MagicMock, headers: dict[str, str]
         fetch_metadata(CLIENT_ID)
 
 
-def test_classifies_slow_stream_as_transient(response: MagicMock, fetch_metrics: MagicMock) -> None:
-    response.iter_content.return_value = [b" ", json.dumps(DOCUMENT).encode()]
-    with patch("sentry.api.helpers.oauth_cimd.monotonic", side_effect=[0, 1, 3, 6]):
-        with pytest.raises(CIMDTransientError, match="timed out"):
-            fetch_metadata(CLIENT_ID)
+def test_deadline_interrupts_blocked_stream_read(fetch_metrics: MagicMock) -> None:
+    client, server = socket.socketpair()
+    stop = Event()
+    reader_started = Event()
+
+    def serve() -> None:
+        with server:
+            server.settimeout(2)
+            request = b""
+            while not request.endswith(b"\r\n\r\n"):
+                chunk = server.recv(4096)
+                if not chunk:
+                    return
+                request += chunk
+            server.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 8192\r\n\r\n ")
+            reader_started.set()
+            end = monotonic() + 1.5
+            while monotonic() < end and not stop.wait(0.02):
+                try:
+                    server.sendall(b" ")
+                except OSError:
+                    return
+
+    peer = Thread(target=serve)
+    peer.start()
+    try:
+        with (
+            patch("sentry.api.helpers.oauth_cimd.FETCH_TIMEOUT", 0.3),
+            patch("sentry.api.helpers.oauth_cimd.validate_client_id_url"),
+            patch("sentry.net.http.safe_create_connection", return_value=client),
+        ):
+            started = monotonic()
+            with pytest.raises(CIMDTransientError, match="timed out"):
+                fetch_metadata("http://client.example.com/client.json")
+            elapsed = monotonic() - started
+            assert reader_started.is_set()
+            assert 0.25 <= elapsed < 1
+            peer.join(timeout=0.5)
+            assert not peer.is_alive()
+    finally:
+        stop.set()
+        peer.join(timeout=2)
+        client.close()
     assert fetch_metrics.call_args_list == [
         call("sentry.oauth_cimd.fetch.attempt", 1),
         call("sentry.oauth_cimd.fetch.timeout", 1, attributes={"reason": "deadline"}),
@@ -287,6 +329,28 @@ def test_rejects_redirect_without_following_it(status: int, location: str) -> No
         fetch_metadata(CLIENT_ID)
 
     assert len(responses.calls) == 1
+
+
+def test_rejects_redirect_without_reading_body() -> None:
+    response = Response()
+    response.status_code = 302
+    response.headers["Location"] = "/other.json"
+    response.raw = MagicMock()
+    with patch("sentry.net.http.BlacklistAdapter.send", return_value=response):
+        with pytest.raises(CIMDError, match="returned an error"):
+            fetch_metadata(CLIENT_ID)
+    response.raw.stream.assert_not_called()
+    response.raw.read.assert_not_called()
+    response.raw.close.assert_called_once()
+
+
+@responses.activate
+def test_rejects_client_id_requests_would_rewrite_before_sending() -> None:
+    client_id = CLIENT_ID.replace("/client.json", "/%7Eclient.json")
+    responses.get(client_id.replace("%7E", "~"), json=DOCUMENT | {"client_id": client_id})
+    with pytest.raises(CIMDError, match="Invalid client ID URL"):
+        fetch_metadata(client_id)
+    assert len(responses.calls) == 0
 
 
 @responses.activate
@@ -324,7 +388,7 @@ def test_classifies_timeout_as_transient(
             ReadTimeoutError(MagicMock(), CLIENT_ID, "timeout")
         )
     else:
-        mock_session.return_value.get.side_effect = Timeout()
+        mock_session.return_value.send.side_effect = Timeout()
     with pytest.raises(CIMDTransientError, match="timed out"):
         fetch_metadata(CLIENT_ID)
     assert fetch_metrics.call_args_list == [
