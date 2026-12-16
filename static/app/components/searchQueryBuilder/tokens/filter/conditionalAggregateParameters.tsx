@@ -144,8 +144,8 @@ export function SearchQueryBuilderConditionalAggregateParameters({
   const focusArgument = useCallback((index: number) => {
     const input = inputRefs.current[index];
     if (input) {
-      input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
+      input.focus();
     }
   }, []);
 
@@ -161,11 +161,6 @@ export function SearchQueryBuilderConditionalAggregateParameters({
       }
     },
     [commit, filterIndex, focusArgument, parameters.length]
-  );
-
-  const shouldCloseOnInteractOutside = useCallback(
-    (el: Element) => !groupRef.current?.contains(el),
-    []
   );
 
   const onArgumentKeyDown = useCallback(
@@ -185,6 +180,7 @@ export function SearchQueryBuilderConditionalAggregateParameters({
         return;
       }
       if (e.key === 'Backspace' && atStart) {
+        e.preventDefault();
         if (index === 0) {
           committedRef.current = true;
           onCancel();
@@ -194,10 +190,12 @@ export function SearchQueryBuilderConditionalAggregateParameters({
         return;
       }
       if (e.key === 'ArrowLeft' && atStart && index > 0) {
+        e.preventDefault();
         focusArgument(index - 1);
         return;
       }
       if (e.key === 'ArrowRight' && atEnd && index + 1 < parameters.length) {
+        e.preventDefault();
         focusArgument(index + 1);
       }
     },
@@ -205,20 +203,31 @@ export function SearchQueryBuilderConditionalAggregateParameters({
   );
 
   return (
-    <Flex as="span" align="center" height="100%" minWidth="0" ref={groupRef}>
+    <Flex
+      as="span"
+      align="center"
+      height="100%"
+      minWidth="0"
+      ref={groupRef}
+      data-aggregate-arguments
+    >
       {parameters.map((parameter, i) => {
         const argumentProps: ArgumentInputProps = {
           autoFocus: i === 0,
           inputRef: el => {
             inputRefs.current[i] = el;
           },
-          onBlurOutside: () => commit({focusValue: false}),
+          onBlur: (_, event) => {
+            if (!groupRef.current?.contains(event?.relatedTarget ?? null)) {
+              commit({focusValue: false});
+            }
+          },
           onChange: value => setArgumentAtIndex(i, value),
           onExit: () => commit({focusValue: false}),
           onKeyDown: e => onArgumentKeyDown(i, e),
           onNext: () => goToNextArgumentOrCommit(i),
           parameter,
-          shouldCloseOnInteractOutside,
+          shouldCloseOnInteractOutside: () => true,
           token,
           value: args[i] ?? '',
         };
@@ -240,7 +249,7 @@ export function SearchQueryBuilderConditionalAggregateParameters({
 type ArgumentInputProps = {
   autoFocus: boolean;
   inputRef: (el: HTMLInputElement | null) => void;
-  onBlurOutside: () => void;
+  onBlur: (value: string, event?: React.FocusEvent<HTMLInputElement>) => void;
   onChange: (value: string) => void;
   onExit: () => void;
   onKeyDown: (e: KeyboardEvent) => void;
@@ -259,7 +268,7 @@ type ArgumentInputProps = {
 function FilterArgumentInput({
   autoFocus,
   inputRef,
-  onBlurOutside,
+  onBlur,
   onChange,
   onExit,
   onKeyDown,
@@ -349,11 +358,12 @@ function FilterArgumentInput({
           setSelectionIndex(e.target.selectionStart ?? 0);
         }}
         onKeyDown={onKeyDown}
+        onFocus={updateSelectionIndex}
         onKeyUp={updateSelectionIndex}
         onClick={updateSelectionIndex}
         onOptionSelected={onOptionSelected}
         onCustomValueCommitted={onNext}
-        onCustomValueBlurred={onBlurOutside}
+        onCustomValueBlurred={onBlur}
         onExit={onExit}
       >
         {item =>
@@ -383,7 +393,7 @@ function FilterArgumentInput({
 function ValueArgumentInput({
   autoFocus,
   inputRef,
-  onBlurOutside,
+  onBlur,
   onChange,
   onExit,
   onKeyDown,
@@ -455,7 +465,7 @@ function ValueArgumentInput({
           onNext();
         }}
         onCustomValueCommitted={onNext}
-        onCustomValueBlurred={onBlurOutside}
+        onCustomValueBlurred={onBlur}
         onExit={onExit}
       >
         {item => (

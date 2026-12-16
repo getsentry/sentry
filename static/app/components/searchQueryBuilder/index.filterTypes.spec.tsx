@@ -3267,6 +3267,33 @@ describe('SearchQueryBuilder', () => {
           ).toBeInTheDocument();
         });
 
+        it.each(['ArrowLeft', 'Backspace'])(
+          'suggests and replaces the final clause when %s returns to the filter',
+          async key => {
+            render(
+              <SearchQueryBuilder
+                {...conditionalDefaultProps}
+                initialQuery="count_if(`timesSeen:5 last`,transaction.duration):>100"
+              />
+            );
+            await userEvent.click(
+              screen.getByRole('button', {name: 'Edit parameters for filter: count_if'})
+            );
+            const filter = screen.getByRole('combobox', {name: 'Add a filter'});
+            await userEvent.pointer({target: filter, keys: '[MouseLeft]', offset: 2});
+            await userEvent.keyboard('{Enter}');
+            const column = screen.getByRole('combobox', {name: 'Select an attribute'});
+            expect(column).toHaveFocus();
+            await userEvent.keyboard(`{${key}>}`);
+
+            expect(filter).toHaveFocus();
+            expect(filter).toHaveValue('timesSeen:5 last');
+            expect(column).toHaveAttribute('aria-expanded', 'false');
+            await userEvent.click(await screen.findByRole('option', {name: 'lastSeen:'}));
+            expect(filter).toHaveValue('timesSeen:5 lastSeen:');
+          }
+        );
+
         it('finds the default column by its key', async () => {
           render(
             <SearchQueryBuilder
