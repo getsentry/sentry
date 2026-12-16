@@ -1,9 +1,8 @@
 import {useEffect, useImperativeHandle} from 'react';
-import {IconAdd} from '@sentry/icons/add';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {
   defaultFormOptions,
@@ -11,15 +10,14 @@ import {
   useScrapsForm,
   useStore,
 } from '@sentry/scraps/form';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {ExternalLink} from '@sentry/scraps/link';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {timezoneOptions} from 'sentry/data/timezones';
-import {t, tct, tn} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -42,7 +40,7 @@ import {
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
-import {hasDuplicateCrontabs, isValidCrontab, ScheduleField} from './scheduleField';
+import {isValidCrontab, ScheduleField, ScheduleSummary} from './scheduleField';
 import {
   DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getServiceAccountProjectIds,
@@ -278,10 +276,6 @@ export function ScheduledInvestigationForm(
         });
         return;
       }
-      if (hasDuplicateCrontabs(value.crontabs)) {
-        toast.error(t('Each crontab must be different. Remove the duplicates to save.'));
-        return;
-      }
       try {
         const config = await saveConfig(schema.parse(value));
         if (props.mode === 'edit') {
@@ -321,6 +315,7 @@ export function ScheduledInvestigationForm(
     state => state.values.serviceAccountProjects
   );
   const scopes = useStore(form.store, state => state.values.scopes);
+  const crontabs = useStore(form.store, state => state.values.crontabs);
   // Projects in the automation's scope are always granted to its service account
   const scopeProjects = useStore(form.store, state => state.values.projects);
   const scopeProjectIds = scopeProjects.allProjects ? [] : scopeProjects.projectIds;
@@ -363,85 +358,61 @@ export function ScheduledInvestigationForm(
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
               <form.AppField name="crontabs" mode="array">
-                {field => {
-                  const atMax = field.state.value.length >= MAX_SCHEDULES;
-                  return (
-                    <Flex
-                      direction={{zero: 'column', md: 'row'}}
-                      align={{zero: 'stretch', md: 'start'}}
-                      justify="between"
-                      gap={{zero: 'md', md: 'xl'}}
-                    >
-                      <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
-                        <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
-                        <field.Meta.HintText>
-                          {tct('Runs on a schedule. Use [link:the crontab syntax].', {
-                            link: (
-                              <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />
-                            ),
-                          })}
-                        </field.Meta.HintText>
-                      </Stack>
-                      <Stack gap="md" flexGrow={1}>
-                        {field.state.value.map((_, index) => (
-                          <form.AppField key={index} name={`crontabs[${index}]`}>
-                            {crontabField => (
-                              <crontabField.Base<HTMLInputElement>>
-                                {({disabled: _disabled, ...inputProps}) => (
-                                  <ScheduleField
-                                    value={crontabField.state.value}
-                                    onChange={crontabField.handleChange}
-                                    onRemove={() => field.removeValue(index)}
-                                    // An automation always has at least one schedule
-                                    canRemove={field.state.value.length > 1}
-                                    disabled={readOnly}
-                                    inputProps={inputProps}
-                                  />
-                                )}
-                              </crontabField.Base>
+                {field => (
+                  <Flex
+                    direction={{zero: 'column', md: 'row'}}
+                    align={{zero: 'stretch', md: 'start'}}
+                    justify="between"
+                    gap={{zero: 'md', md: 'xl'}}
+                  >
+                    <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
+                      <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
+                      <field.Meta.HintText>
+                        {t('How often Seer runs this automation.')}
+                      </field.Meta.HintText>
+                    </Stack>
+                    <Stack gap="md" flexGrow={1}>
+                      {field.state.value.map((_, index) => (
+                        <form.AppField key={index} name={`crontabs[${index}]`}>
+                          {crontabField => (
+                            <crontabField.Base<HTMLInputElement>>
+                              {({disabled: _disabled, ...inputProps}) => (
+                                <ScheduleField
+                                  value={crontabField.state.value}
+                                  onChange={crontabField.handleChange}
+                                  disabled={readOnly}
+                                  inputProps={inputProps}
+                                />
+                              )}
+                            </crontabField.Base>
+                          )}
+                        </form.AppField>
+                      ))}
+                      <form.AppField name="timezone">
+                        {timezoneField => (
+                          <timezoneField.Base>
+                            {() => (
+                              <Stack width="100%">
+                                <Select
+                                  aria-label={t('Timezone')}
+                                  value={timezoneField.state.value}
+                                  options={timezoneOptions}
+                                  disabled={readOnly}
+                                  onChange={option =>
+                                    timezoneField.handleChange(option.value)
+                                  }
+                                />
+                              </Stack>
                             )}
-                          </form.AppField>
-                        ))}
-                        <Grid columns="minmax(0, 1fr) max-content" gap="md">
-                          <form.AppField name="timezone">
-                            {timezoneField => (
-                              <timezoneField.Base>
-                                {() => (
-                                  <Stack width="100%">
-                                    <Select
-                                      aria-label={t('Timezone')}
-                                      value={timezoneField.state.value}
-                                      options={timezoneOptions}
-                                      disabled={readOnly}
-                                      onChange={option =>
-                                        timezoneField.handleChange(option.value)
-                                      }
-                                    />
-                                  </Stack>
-                                )}
-                              </timezoneField.Base>
-                            )}
-                          </form.AppField>
-                          <Button
-                            aria-label={t('Add schedule')}
-                            icon={<IconAdd />}
-                            disabled={readOnly || atMax}
-                            tooltipProps={{
-                              title: atMax
-                                ? tn(
-                                    'An automation can have up to %s crontab.',
-                                    'An automation can have up to %s crontabs.',
-                                    MAX_SCHEDULES
-                                  )
-                                : t('Add a crontab'),
-                            }}
-                            onClick={() => field.pushValue(DEFAULT_CRONTAB)}
-                          />
-                        </Grid>
-                      </Stack>
-                    </Flex>
-                  );
-                }}
+                          </timezoneField.Base>
+                        )}
+                      </form.AppField>
+                      {crontabs.map((crontab, index) => (
+                        <ScheduleSummary key={index} crontab={crontab} />
+                      ))}
+                    </Stack>
+                  </Flex>
+                )}
               </form.AppField>
             </form.FieldGroup>
           </FormSection>
