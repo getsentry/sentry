@@ -1,8 +1,8 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {closeModal} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
+import {closeModal} from '@sentry/scraps/modal/store';
 
 import {HighlightModalContainer} from 'sentry/components/highlightModalContainer';
 import {t, tn} from 'sentry/locale';

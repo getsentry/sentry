@@ -12,7 +12,7 @@ import {
   FieldGroup as FormFieldGroup,
   FormSearch,
 } from '@sentry/scraps/form';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 

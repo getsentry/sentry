@@ -7,7 +7,7 @@ import type {Location} from 'history';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Container} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Heading} from '@sentry/scraps/text';

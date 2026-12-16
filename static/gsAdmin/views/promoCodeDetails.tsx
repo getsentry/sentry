@@ -2,7 +2,7 @@ import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
 import {DescriptionList} from '@sentry/scraps/descriptionList';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';

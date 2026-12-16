@@ -15,7 +15,7 @@ import {createSerializer, parseAsString} from 'nuqs';
 
 import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {isModalOpen} from '@sentry/scraps/modal';
+import {isModalOpen} from '@sentry/scraps/modal/store';
 import {Text} from '@sentry/scraps/text';
 
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';

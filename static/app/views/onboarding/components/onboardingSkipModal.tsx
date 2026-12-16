@@ -2,7 +2,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';

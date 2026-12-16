@@ -6,7 +6,7 @@ import moment from 'moment-timezone';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid, type FlexProps} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';

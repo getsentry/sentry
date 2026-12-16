@@ -1,7 +1,7 @@
 import type {Theme} from '@emotion/react';
 import {css} from '@emotion/react';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {promptsUpdate} from 'sentry/actionCreators/prompts';

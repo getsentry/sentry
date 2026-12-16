@@ -1,7 +1,7 @@
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 
 import {TraceItemDataset} from 'sentry/types/traceItem';
 

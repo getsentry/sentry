@@ -5,7 +5,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';

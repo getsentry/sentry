@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {AutoSaveForm, FieldGroup} from '@sentry/scraps/form';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';

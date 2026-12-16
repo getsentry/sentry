@@ -7,7 +7,7 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import {closeModal, openModal} from '@sentry/scraps/modal';
+import {closeModal, openModal} from '@sentry/scraps/modal/store';
 
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 import type {

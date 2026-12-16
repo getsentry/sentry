@@ -5,7 +5,7 @@ import {IconOpen} from '@sentry/icons/open';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';

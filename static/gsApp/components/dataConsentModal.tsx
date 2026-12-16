@@ -11,7 +11,7 @@ import missionControl from 'getsentry-images/missionControl.jpg';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {updateOrganization} from 'sentry/actionCreators/organizations';

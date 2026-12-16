@@ -11,7 +11,7 @@ import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading} from '@sentry/scraps/text';
 

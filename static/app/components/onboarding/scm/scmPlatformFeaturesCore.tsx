@@ -9,7 +9,7 @@ import {PlatformIcon} from 'platformicons';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {useModal, closeModal} from '@sentry/scraps/modal';
+import {useModal, closeModal} from '@sentry/scraps/modal/store';
 import {createFilter, Select} from '@sentry/scraps/select';
 import {Heading, Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';

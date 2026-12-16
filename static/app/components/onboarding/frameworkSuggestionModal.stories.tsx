@@ -3,7 +3,7 @@ import {Fragment, useState} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 

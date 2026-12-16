@@ -7,7 +7,7 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {DataCategory} from 'sentry/types/core';
 

@@ -27,13 +27,8 @@ import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
-import {
-  closeModal as closeModalAction,
-  modalStore,
-  openModal,
-  selectIsModalOpen,
-} from './state';
-import type {ModalOptions, ModalRenderer, ModalRenderProps} from './types';
+import {closeModal as closeModalAction, modalStore, selectIsModalOpen} from './state';
+import type {ModalRenderer, ModalRenderProps} from './types';
 
 const MotionContainer = motion.create(Container);
 
@@ -294,43 +289,19 @@ function ModalUnderlay({
   );
 }
 
-/**
- * Hook to open and close the global modal.
- *
- * ```tsx
- * const {openModal, closeModal, isOpen} = useModal();
- *
- * openModal(({Header, Body, Footer, closeModal}) => (
- *   <Fragment>
- *     <Header closeButton>Title</Header>
- *     <Body>Content</Body>
- *     <Footer>
- *       <Button onClick={closeModal}>Done</Button>
- *     </Footer>
- *   </Fragment>
- * ));
- * ```
- */
-interface UseModalReturn {
-  closeModal: () => void;
-  isOpen: boolean;
-  openModal: (renderer: ModalRenderer, options?: ModalOptions) => void;
-  /** @deprecated Use `isOpen` instead. */
-  visible: boolean;
-}
-
-export function useModal(): UseModalReturn {
-  const isOpen = useStore(modalStore, selectIsModalOpen);
-  return {openModal, closeModal: closeModalAction, isOpen, visible: isOpen};
-}
-
-export {openModal, closeModal, isModalOpen, subscribeToModalOpen} from './state';
+export {
+  openModal,
+  closeModal,
+  isModalOpen,
+  subscribeToModalOpen,
+  useModal,
+} from './store';
 export type {
   ModalOptions,
   ModalRenderProps,
   ModalRenderer,
   ModalBoundaryProps,
-} from './types';
+} from './store';
 
 /** @internal only used in tests & stories */
 export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';

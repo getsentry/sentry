@@ -9,7 +9,7 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 

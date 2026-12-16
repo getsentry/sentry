@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';

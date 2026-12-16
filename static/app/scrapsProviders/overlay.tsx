@@ -1,7 +1,7 @@
 import type {PropsWithChildren} from 'react';
 import {useMemo} from 'react';
 
-import type {ModalBoundaryProps} from '@sentry/scraps/modal';
+import type {ModalBoundaryProps} from '@sentry/scraps/modal/store';
 import {
   OverlayContextProvider,
   type DrawerWidthStorage,

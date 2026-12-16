@@ -5,7 +5,7 @@ import {
   userEvent,
 } from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {
   SourceMapsDebuggerModal,

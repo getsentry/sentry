@@ -4,7 +4,7 @@ import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
 import NavigationTourSvg from 'sentry-images/spot/stacked-nav-tour.svg';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {
   TourContextProvider,

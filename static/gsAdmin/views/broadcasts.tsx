@@ -2,7 +2,7 @@ import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 

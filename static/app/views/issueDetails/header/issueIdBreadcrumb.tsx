@@ -7,7 +7,7 @@ import type {BreadcrumbTitleItem} from '@sentry/scraps/breadcrumbList';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';

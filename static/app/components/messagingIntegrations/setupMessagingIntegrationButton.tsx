@@ -2,7 +2,7 @@ import {useQueries, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {SCM_MESSAGING_PROVIDER_KEYS} from 'sentry/components/onboarding/scm/messagingProviders';
 import {PluginIcon} from 'sentry/icons/pluginIcon';

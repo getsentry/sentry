@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';

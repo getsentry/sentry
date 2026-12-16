@@ -1,4 +1,4 @@
-import {openModal, type ModalOptions} from '@sentry/scraps/modal';
+import {openModal, type ModalOptions} from '@sentry/scraps/modal/store';
 
 type OpenSudoModalOptions = ModalOptions & {
   accessMode?: 'sudo' | 'superuser' | 'staff';

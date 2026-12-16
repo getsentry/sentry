@@ -1,6 +1,6 @@
 import {useState} from 'react';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import type {IntegrationType} from 'sentry/types/integrations';
 

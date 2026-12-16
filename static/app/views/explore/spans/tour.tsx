@@ -2,7 +2,7 @@ import {createContext, Fragment, useContext, useEffect, useRef} from 'react';
 
 import exploreSpansTourSvg from 'sentry-images/spot/explore-spans-tour.svg';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Text} from '@sentry/scraps/text';
 
 import {StartTourModal, startTourModalCss} from 'sentry/components/tours/startTour';

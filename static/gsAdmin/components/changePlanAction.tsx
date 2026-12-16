@@ -2,7 +2,7 @@ import {useMemo, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {toast} from '@sentry/scraps/toast';
 

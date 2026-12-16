@@ -3,7 +3,7 @@ import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Stack, Grid} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';

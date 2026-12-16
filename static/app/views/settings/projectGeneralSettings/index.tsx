@@ -21,7 +21,7 @@ import {
 } from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {createFilter} from '@sentry/scraps/select';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';

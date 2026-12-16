@@ -2,7 +2,7 @@ import {isValidElement} from 'react';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -10,7 +10,7 @@ import type {Config} from 'sentry/types/system';
 
 import {navigateTo} from './navigation';
 
-jest.mock('@sentry/scraps/modal');
+jest.mock('@sentry/scraps/modal/store');
 
 describe('navigation ActionCreator', () => {
   let navigate: jest.Mock;

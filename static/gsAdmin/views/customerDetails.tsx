@@ -4,7 +4,7 @@ import cloneDeep from 'lodash/cloneDeep';
 import some from 'lodash/some';
 import moment from 'moment-timezone';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';

@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {ExternalLink} from '@sentry/scraps/link';
-import {type ModalRenderProps} from '@sentry/scraps/modal';
+import {type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading, Prose} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 

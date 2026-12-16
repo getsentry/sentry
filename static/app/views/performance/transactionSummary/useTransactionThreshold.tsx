@@ -1,7 +1,7 @@
 import {useCallback, useEffect} from 'react';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';

@@ -2,7 +2,7 @@ import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {SectionHeading} from 'sentry/components/charts/styles';

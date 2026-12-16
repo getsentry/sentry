@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
 
 import {Link} from '@sentry/scraps/link';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';

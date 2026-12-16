@@ -1,7 +1,7 @@
 import {Fragment, useEffect} from 'react';
 import {css, type Theme} from '@emotion/react';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';

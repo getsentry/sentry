@@ -1,7 +1,7 @@
 import {Fragment, useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Heading} from '@sentry/scraps/text';
 

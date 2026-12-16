@@ -10,7 +10,7 @@ import type {
 } from 'echarts';
 
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {isChartHovered} from 'sentry/components/charts/utils';

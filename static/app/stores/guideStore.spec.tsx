@@ -1,7 +1,7 @@
 import {ConfigFixture} from 'sentry-fixture/config';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {openModal, closeModal} from '@sentry/scraps/modal';
+import {openModal, closeModal} from '@sentry/scraps/modal/store';
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 

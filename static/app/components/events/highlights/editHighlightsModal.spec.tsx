@@ -10,7 +10,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import type {DetailedProject} from 'sentry/types/project';
 import * as analytics from 'sentry/utils/analytics';

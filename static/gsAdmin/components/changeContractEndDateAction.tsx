@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 interface ChangeContractEndDateModalProps extends ModalRenderProps {

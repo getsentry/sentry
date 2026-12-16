@@ -1,6 +1,6 @@
 import {createStore} from 'zustand';
 
-import {subscribeToModalOpen} from '@sentry/scraps/modal';
+import {subscribeToModalOpen} from '@sentry/scraps/modal/store';
 
 import {getGuidesContent} from 'sentry/components/assistant/getGuidesContent';
 import type {Guide, GuideStep, GuidesServerData} from 'sentry/components/assistant/types';

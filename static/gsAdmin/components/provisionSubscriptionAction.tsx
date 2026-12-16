@@ -4,8 +4,8 @@ import styled from '@emotion/styled';
 
 import {Input} from '@sentry/scraps/input';
 import {Grid} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {openModal} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Select} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
 import {Heading} from '@sentry/scraps/text';

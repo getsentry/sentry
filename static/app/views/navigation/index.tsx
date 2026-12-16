@@ -6,7 +6,7 @@ import styled from '@emotion/styled';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {HoverOverlayGroupProvider} from '@sentry/scraps/useHoverOverlay';
 
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';

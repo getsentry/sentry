@@ -1,4 +1,4 @@
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 
 import {SavedEntityTable} from 'sentry/components/savedEntityTable';

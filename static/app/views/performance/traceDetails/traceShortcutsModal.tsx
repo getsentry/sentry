@@ -4,7 +4,7 @@ import tracingKeyboardShortcuts from 'sentry-images/spot/tracing-keyboard-shortc
 
 import {Image} from '@sentry/scraps/image';
 import {Grid, Stack} from '@sentry/scraps/layout';
-import {type ModalRenderProps} from '@sentry/scraps/modal';
+import {type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';

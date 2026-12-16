@@ -5,7 +5,7 @@ import {useInfiniteQuery} from '@tanstack/react-query';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Text} from '@sentry/scraps/text';
 
 import {ConnectRepositoryModal} from 'sentry/components/connectRepository/connectRepositoryModal';

@@ -4,8 +4,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import * as modalActions from '@sentry/scraps/modal';
 import {GlobalModal} from '@sentry/scraps/modal';
+import * as modalActions from '@sentry/scraps/modal/store';
 
 import type {Organization} from 'sentry/types/organization';
 

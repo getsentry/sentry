@@ -1,7 +1,7 @@
 import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';

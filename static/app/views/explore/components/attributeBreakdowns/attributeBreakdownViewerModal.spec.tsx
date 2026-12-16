@@ -6,8 +6,8 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {closeModal} from '@sentry/scraps/modal';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 
 import AttributeBreakdownViewerModal from './attributeBreakdownViewerModal';
 
@@ -527,7 +527,7 @@ describe('AttributeBreakdownViewerModal', () => {
   });
 });
 
-jest.mock('@sentry/scraps/modal', () => ({
-  ...jest.requireActual('@sentry/scraps/modal'),
+jest.mock('@sentry/scraps/modal/store', () => ({
+  ...jest.requireActual('@sentry/scraps/modal/store'),
   closeModal: jest.fn(),
 }));

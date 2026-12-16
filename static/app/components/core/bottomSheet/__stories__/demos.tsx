@@ -6,7 +6,7 @@ import {DrawerBody, DrawerHeader, useDrawer} from '@sentry/scraps/drawer';
 import {InfoText} from '@sentry/scraps/info';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Heading, Text} from '@sentry/scraps/text';
 
 export function BasicDemo() {

@@ -1,7 +1,7 @@
 import {useEffect, useRef} from 'react';
 import {useQueryState} from 'nuqs';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {IntegrationSettingsPermissionsModal} from 'sentry/components/events/autofix/autofixGithubAppPermissionsModal';
 import type {

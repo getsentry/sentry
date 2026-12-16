@@ -5,7 +5,7 @@ import {IconCode} from '@sentry/icons/code';
 
 import {Button, LinkButton, type LinkButtonProps} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {CopyFrameLink} from 'sentry/components/stackTrace/frame/copyFrameLink';

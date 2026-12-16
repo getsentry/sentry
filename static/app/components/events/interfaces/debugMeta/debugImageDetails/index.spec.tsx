@@ -5,7 +5,7 @@ import {ImageFixture} from 'sentry-fixture/image';
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {act, renderGlobalModal, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {DebugImageDetails} from 'sentry/components/events/interfaces/debugMeta/debugImageDetails';
 import {ImageStatus} from 'sentry/types/debugImage';

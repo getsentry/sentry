@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DrawerBody, useDrawer} from '@sentry/scraps/drawer';
 import {Link} from '@sentry/scraps/link';
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 import {Pagination} from '@sentry/scraps/pagination';
 import {ScrapsProvider} from '@sentry/scraps/provider';
 import {lightTheme} from '@sentry/scraps/theme';

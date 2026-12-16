@@ -5,7 +5,7 @@ import type {Location} from 'history';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Link} from '@sentry/scraps/link';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Text} from '@sentry/scraps/text';
 
 import {openAddToDashboardModal} from 'sentry/actionCreators/modal';

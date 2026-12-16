@@ -4,7 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
 
-import * as modal from '@sentry/scraps/modal';
+import * as modal from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {handleEnroll} from 'sentry/components/webAuthn/handlers';

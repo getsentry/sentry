@@ -1,7 +1,7 @@
 import {useState} from 'react';
 
 import {LinkButton} from '@sentry/scraps/button';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {
   useDeleteEventAttachmentOptimistic,

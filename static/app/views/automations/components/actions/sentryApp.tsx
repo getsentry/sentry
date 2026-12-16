@@ -2,7 +2,7 @@ import {Fragment} from 'react';
 import {IconSettings} from '@sentry/icons/settings';
 
 import {Button} from '@sentry/scraps/button';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {t, tct} from 'sentry/locale';
 import type {ActionHandler} from 'sentry/types/workflowEngine/actions';

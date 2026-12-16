@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 
 import {useHotkeys} from '@sentry/scraps/hotkey';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {
   PictureInPicturePortal,
   usePictureInPicture,

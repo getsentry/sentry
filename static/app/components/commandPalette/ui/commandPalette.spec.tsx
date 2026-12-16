@@ -32,7 +32,7 @@ import {
   ModalFooter,
   closeModal,
 } from '@sentry/scraps/modal';
-import * as modalActions from '@sentry/scraps/modal';
+import * as modalActions from '@sentry/scraps/modal/store';
 
 import type {CommandPaletteAction} from 'sentry/components/commandPalette/types';
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';

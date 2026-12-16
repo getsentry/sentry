@@ -1,8 +1,8 @@
 import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {openModal} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {StructuredEventData} from 'sentry/components/structuredEventData';

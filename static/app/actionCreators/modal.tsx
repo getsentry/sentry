@@ -3,7 +3,7 @@ import {
   closeModal,
   type ModalOptions,
   type ModalRenderProps,
-} from '@sentry/scraps/modal';
+} from '@sentry/scraps/modal/store';
 import type {Theme} from '@sentry/scraps/theme';
 
 import type {

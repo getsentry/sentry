@@ -11,8 +11,8 @@ import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Switch} from '@sentry/scraps/switch';
 import {Heading, Text} from '@sentry/scraps/text';
 

@@ -3,8 +3,8 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {openModal} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';

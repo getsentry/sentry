@@ -1,7 +1,7 @@
 import {useLocation} from 'react-router';
 import {skipToken, useQuery, useMutation} from '@tanstack/react-query';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';

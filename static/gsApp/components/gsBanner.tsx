@@ -10,8 +10,8 @@ import {Alert, type AlertProps} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {openModal} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 

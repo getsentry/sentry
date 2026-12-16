@@ -1,6 +1,6 @@
 import {act, cleanup, renderGlobalModal, screen} from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {redirectToProject} from 'sentry/actionCreators/redirectToProject';
 import {translateSentryRoute} from 'sentry/router/translateSentryRoute';

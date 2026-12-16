@@ -1,7 +1,7 @@
 import {Fragment, useMemo} from 'react';
 
 import {Alert} from '@sentry/scraps/alert';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {BooleanField} from 'sentry/components/forms/fields/booleanField';

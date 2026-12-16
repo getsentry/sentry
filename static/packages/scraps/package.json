@@ -321,6 +321,10 @@
       "types": "./dist/modal/index.d.ts",
       "import": "./dist/modal/index.js"
     },
+    "./modal/store": {
+      "types": "./dist/modal/store/index.d.ts",
+      "import": "./dist/modal/store/index.js"
+    },
     "./provider": {
       "types": "./dist/provider/index.d.ts",
       "import": "./dist/provider/index.js"

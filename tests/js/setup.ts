@@ -147,9 +147,11 @@ jest.mock('sentry/utils/testableWindowLocation', () => ({
 // The hooks below reset state only when its module is already loaded. Check
 // require.cache to avoid loading the module and its imports into every spec.
 beforeEach(() => {
-  if (require.resolve('@sentry/scraps/modal') in require.cache) {
+  if (require.resolve('@sentry/scraps/modal/state') in require.cache) {
     jest
-      .requireActual<typeof import('@sentry/scraps/modal')>('@sentry/scraps/modal')
+      .requireActual<typeof import('@sentry/scraps/modal/store')>(
+        '@sentry/scraps/modal/store'
+      )
       .closeModal();
   }
 });

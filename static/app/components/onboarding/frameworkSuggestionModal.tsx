@@ -8,7 +8,7 @@ import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Radio} from '@sentry/scraps/radio';
 
 import {COLLAPSE_COUNT, CollapsePanel} from 'sentry/components/collapsePanel';

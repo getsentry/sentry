@@ -2,7 +2,7 @@ import {Fragment, lazy, Suspense, type ReactNode} from 'react';
 import {css, useTheme, type Theme} from '@emotion/react';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';

@@ -7,7 +7,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 

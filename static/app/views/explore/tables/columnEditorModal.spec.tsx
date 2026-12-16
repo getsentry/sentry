@@ -6,7 +6,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import type {TagCollection} from 'sentry/types/group';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields';

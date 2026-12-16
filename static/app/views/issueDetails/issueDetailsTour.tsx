@@ -2,7 +2,7 @@ import {createContext, useContext, useEffect, useRef} from 'react';
 
 import issueDetailsPreview from 'sentry-images/issue_details/issue-details-preview.png';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import type {TourContextType} from 'sentry/components/tours/tourContext';
 import {useAssistant, useMutateAssistant} from 'sentry/components/tours/useAssistant';

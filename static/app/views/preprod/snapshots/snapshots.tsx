@@ -14,7 +14,7 @@ import {useQuery} from '@tanstack/react-query';
 import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {Flex, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
-import {isModalOpen} from '@sentry/scraps/modal';
+import {isModalOpen} from '@sentry/scraps/modal/store';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';

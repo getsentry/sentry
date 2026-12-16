@@ -9,7 +9,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
 
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import * as intercom from 'sentry/utils/intercom';

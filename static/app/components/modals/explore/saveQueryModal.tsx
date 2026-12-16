@@ -5,7 +5,7 @@ import * as Sentry from '@sentry/react';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Container} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Switch} from '@sentry/scraps/switch';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';

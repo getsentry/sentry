@@ -3,7 +3,7 @@ import {IconDelete} from '@sentry/icons/delete';
 
 import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {useDeleteEventAttachmentOptimistic} from 'sentry/actionCreators/events';
 import {hasEveryAccess} from 'sentry/components/acl/access';

@@ -6,7 +6,7 @@ import {skipToken, useMutation, useQueryClient} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Link} from '@sentry/scraps/link';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Select} from '@sentry/scraps/select';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';

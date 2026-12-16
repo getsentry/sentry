@@ -1,4 +1,4 @@
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 export async function redirectToProject(newProjectSlug: string) {
   const {RedirectToProjectModal} =

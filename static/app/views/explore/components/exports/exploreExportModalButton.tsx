@@ -1,7 +1,7 @@
 import {IconDownload} from '@sentry/icons/download';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {t} from 'sentry/locale';
 import {getExportDisabledTooltip} from 'sentry/views/explore/components/getExportDisabledTooltip';

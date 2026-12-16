@@ -1,6 +1,6 @@
 import {renderGlobalModal, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {openModal, closeModal} from '@sentry/scraps/modal';
+import {openModal, closeModal} from '@sentry/scraps/modal/store';
 
 import {SentryAppUpdateModal} from 'admin/components/sentryAppUpdateModal';
 

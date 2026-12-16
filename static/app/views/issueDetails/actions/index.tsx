@@ -16,8 +16,8 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {toast} from '@sentry/scraps/toast';
 

@@ -1,6 +1,6 @@
 import {act, renderGlobalModal, screen} from 'sentry-test/reactTestingLibrary';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {
   CodingAgentHandoffPermissionsModal,

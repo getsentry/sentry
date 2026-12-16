@@ -8,7 +8,7 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {getDuration} from '@sentry/scraps/duration';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
 

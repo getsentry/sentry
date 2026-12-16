@@ -1,7 +1,7 @@
 import type {To} from 'react-router';
 import type {Query} from 'history';
 
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 
 import {ContextPickerModalContainer as ContextPickerModal} from 'sentry/components/contextPickerModal';
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';

@@ -5,7 +5,7 @@ import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {ContextPickerModalContainer as ContextPickerModal} from 'sentry/components/contextPickerModal';

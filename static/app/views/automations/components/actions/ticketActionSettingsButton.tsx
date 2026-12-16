@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import {IconSettings} from '@sentry/icons/settings';
 
 import {Button} from '@sentry/scraps/button';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {TicketRuleModal} from 'sentry/components/externalIssues/ticketRuleModal';
 import {t} from 'sentry/locale';

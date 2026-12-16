@@ -2,7 +2,7 @@ import {useEffect, useRef} from 'react';
 import type {LocationDescriptor, LocationDescriptorObject} from 'history';
 
 import {Container} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {useNavigate} from 'sentry/utils/useNavigate';
 

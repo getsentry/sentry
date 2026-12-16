@@ -35,7 +35,7 @@ jest.mock('@tanstack/react-virtual', () => ({
 }));
 
 import {GlobalModal} from '@sentry/scraps/modal';
-import * as modalActions from '@sentry/scraps/modal';
+import * as modalActions from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {

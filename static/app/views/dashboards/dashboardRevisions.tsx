@@ -5,8 +5,8 @@ import {useMutation} from '@tanstack/react-query';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';

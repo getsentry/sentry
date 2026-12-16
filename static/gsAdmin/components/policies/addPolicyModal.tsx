@@ -1,6 +1,6 @@
 import {useNavigate} from 'react-router';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 
 import {PolicyFormModal} from 'admin/components/policies/policyFormModal';
 

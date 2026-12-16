@@ -4,7 +4,7 @@ import styled from '@emotion/styled';
 
 import {Input} from '@sentry/scraps/input';
 import {Stack} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';

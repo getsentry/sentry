@@ -1,7 +1,7 @@
 import {css, type Theme} from '@emotion/react';
 
 import {Stack} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal} from '@sentry/scraps/modal/store';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {tct} from 'sentry/locale';

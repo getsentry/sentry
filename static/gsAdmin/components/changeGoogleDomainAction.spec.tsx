@@ -1,6 +1,6 @@
 import {renderGlobalModal, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 
 import {triggerGoogleDomainModal} from 'admin/components/changeGoogleDomainAction';
 

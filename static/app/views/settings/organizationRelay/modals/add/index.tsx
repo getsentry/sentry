@@ -1,7 +1,7 @@
 import styled from '@emotion/styled';
 
 import {ExternalLink} from '@sentry/scraps/link';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 
 import {List} from 'sentry/components/list';
 import {t, tct} from 'sentry/locale';

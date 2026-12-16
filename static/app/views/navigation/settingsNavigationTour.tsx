@@ -1,6 +1,6 @@
 import {createContext, useContext, useEffect, type ReactNode} from 'react';
 
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 
 import {
   TourContextProvider,

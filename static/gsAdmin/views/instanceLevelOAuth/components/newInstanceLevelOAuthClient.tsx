@@ -3,8 +3,8 @@ import {z} from 'zod';
 
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 

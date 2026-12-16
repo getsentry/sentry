@@ -12,7 +12,7 @@ import {useTheme} from '@emotion/react';
 import {Button} from '@sentry/scraps/button';
 import type {SelectOption, SelectSection} from '@sentry/scraps/compactSelect';
 import {Stack} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {
   TABLE_HEADER_ROW_HEIGHT,
   Table,

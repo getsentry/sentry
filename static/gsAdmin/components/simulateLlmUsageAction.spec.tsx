@@ -8,7 +8,7 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal} from '@sentry/scraps/modal/store';
 
 import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
 

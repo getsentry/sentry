@@ -4,7 +4,7 @@ import {WidgetFixture} from 'sentry-fixture/widget';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal/store';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';

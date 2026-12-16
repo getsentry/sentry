@@ -4,8 +4,8 @@ import {IconAdd} from '@sentry/icons/add';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {useModal} from '@sentry/scraps/modal';
-import {type ModalRenderProps} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
+import {type ModalRenderProps} from '@sentry/scraps/modal/store';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';

@@ -8,7 +8,7 @@ import type {Location, LocationDescriptor} from 'history';
 
 import {Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {COL_WIDTH_MINIMUM} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';

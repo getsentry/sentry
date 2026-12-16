@@ -7,7 +7,7 @@ import {IconSort} from '@sentry/icons/sort';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
-import {useModal} from '@sentry/scraps/modal';
+import {useModal} from '@sentry/scraps/modal/store';
 import {toast} from '@sentry/scraps/toast';
 
 import {fetchFeatureFlagValues} from 'sentry/actionCreators/tags';
