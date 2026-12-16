@@ -5,14 +5,11 @@ import styled from '@emotion/styled';
 import {Separator, type SeparatorProps} from '@sentry/scraps/separator';
 
 import type {ContainerElement} from './container';
-import {Flex, type FlexProps, type FlexPropsWithRenderFunction} from './flex';
+import {Flex, type FlexProps} from './flex';
 import {useResponsivePropValue} from './styles';
 
 /** Stack accepts the same props as Flex and defaults to a column. */
 export type StackProps<T extends ContainerElement = 'div'> = FlexProps<T>;
-
-export type StackPropsWithRenderFunction<T extends ContainerElement = 'div'> =
-  FlexPropsWithRenderFunction<T>;
 
 const StackComponent = styled(
   ({direction = 'column', ...props}: React.ComponentProps<typeof Flex>) => {
