@@ -3047,7 +3047,7 @@ class MissingOrganizationTestMixin(BasePostProcessGroupMixin):
             patch("sentry.tasks.post_process.metrics.incr") as mock_incr,
         ):
             self.call_post_process_group(True, False, True, event)
-            # The redelivered task stops at the lock, before any organization lookup.
+            # The lock should prevent another lookup on redelivery.
             self.call_post_process_group(True, False, True, event)
 
         assert mock_get_organization.call_args_list == [

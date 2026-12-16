@@ -654,16 +654,13 @@ def post_process_group(
             try:
                 organization = Organization.objects.get_from_cache(id=organization_id)
             except Organization.DoesNotExist:
-                # A cache miss reads the replica where the model cache is configured to,
-                # and the replica can lag behind a live organization. Only the primary
-                # can confirm that the organization is gone.
+                # Retry in case the replica hasn't caught up yet.
                 try:
                     organization = Organization.objects.get_from_cache(
                         id=organization_id, use_replica=False
                     )
                 except Organization.DoesNotExist:
-                    # The organization was deleted while this task sat in the queue, or
-                    # the cached project is stale.
+                    # A cached project can still point to a deleted organization.
                     metrics.incr(
                         "post_process.organization_lookup_miss", tags={"outcome": "missing"}
                     )
