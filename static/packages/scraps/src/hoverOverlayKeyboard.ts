@@ -1,19 +1,19 @@
 import type {KeyboardEvent} from 'react';
-import {getFocusableTreeWalker} from '@react-aria/focus';
+import {getFocusableTreeWalker, isFocusable} from '@react-aria/focus';
 
 import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
 
-function getOverlayKey({defaultPrevented, nativeEvent, shiftKey}: KeyboardEvent) {
-  if (defaultPrevented) {
-    return null;
+function firstTabbable(container: HTMLElement) {
+  const first = getFocusableTreeWalker(container, {tabbable: true}).nextNode();
+  return first instanceof HTMLElement ? first : null;
+}
+
+// A hover can open the overlay before the control inside a wrapper receives focus.
+export function getFocusTarget(trigger: HTMLElement, focused: HTMLElement | null) {
+  if (focused && trigger.contains(focused) && isFocusable(focused)) {
+    return focused;
   }
-  const tab = shiftKey ? 'Shift+Tab' : 'Tab';
-  if (matchesKeyboardEvent(nativeEvent, tab)) {
-    return tab;
-  }
-  return matchesKeyboardEvent(nativeEvent, shiftKey ? 'Shift+Escape' : 'Escape')
-    ? 'Escape'
-    : null;
+  return isFocusable(trigger) ? trigger : firstTabbable(trigger);
 }
 
 function moveFocus(event: KeyboardEvent, destination: HTMLElement) {
@@ -22,55 +22,40 @@ function moveFocus(event: KeyboardEvent, destination: HTMLElement) {
   destination.focus();
 }
 
-export function handleTriggerKeyDown(
-  event: KeyboardEvent<HTMLElement>,
-  overlay: HTMLElement,
-  dismiss?: () => void
-) {
-  const key = getOverlayKey(event);
-  if (!key || key === 'Shift+Tab') {
+export function handleTriggerTab(event: KeyboardEvent, overlay: HTMLElement) {
+  if (event.defaultPrevented || !matchesKeyboardEvent(event.nativeEvent, 'Tab')) {
     return;
   }
-  // Text-only tooltips must leave Tab and Escape to the enclosing control.
-  const first = getFocusableTreeWalker(overlay, {tabbable: true}).nextNode();
-  if (!(first instanceof HTMLElement)) {
-    return;
-  }
-  if (key === 'Tab') {
+  const first = firstTabbable(overlay);
+  if (first) {
     moveFocus(event, first);
-  } else if (dismiss) {
-    event.preventDefault();
-    event.stopPropagation();
-    dismiss();
   }
 }
 
 // Treat the portal as if it followed the trigger. The browser handles Tab
 // between controls inside the overlay.
-export function handleOverlayKeyDown(
+export function handleOverlayTab(
   event: KeyboardEvent<HTMLElement>,
-  trigger: HTMLElement,
+  getTrigger: () => HTMLElement | null,
   dismiss?: () => void
 ) {
-  const key = getOverlayKey(event);
-  if (!key || !(event.target instanceof HTMLElement)) {
+  if (
+    event.defaultPrevented ||
+    !(event.target instanceof HTMLElement) ||
+    !matchesKeyboardEvent(event.nativeEvent, event.shiftKey ? 'Shift+Tab' : 'Tab')
+  ) {
     return;
   }
-  if (key === 'Escape') {
-    if (dismiss) {
-      moveFocus(event, trigger);
-      dismiss();
-    }
-    return;
-  }
-
   const overlay = event.currentTarget;
   const walker = getFocusableTreeWalker(overlay, {tabbable: true, from: event.target});
-  const backwards = key === 'Shift+Tab';
-  if (backwards ? walker.previousNode() : walker.nextNode()) {
+  if (event.shiftKey ? walker.previousNode() : walker.nextNode()) {
     return;
   }
-  if (backwards) {
+  const trigger = getTrigger();
+  if (!trigger) {
+    return;
+  }
+  if (event.shiftKey) {
     moveFocus(event, trigger);
     return;
   }

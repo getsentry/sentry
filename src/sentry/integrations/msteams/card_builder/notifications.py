@@ -12,7 +12,6 @@ from sentry.integrations.msteams.card_builder import MSTEAMS_URL_FORMAT
 from sentry.integrations.msteams.card_builder.base import MSTeamsMessageBuilder
 from sentry.integrations.msteams.card_builder.block import OpenUrlAction
 from sentry.integrations.types import ExternalProviders
-from sentry.notifications.notifications.activity.base import GroupActivityNotification
 from sentry.notifications.notifications.base import BaseNotification
 from sentry.notifications.notifications.rules import AlertRuleNotification
 from sentry.notifications.utils.actions import MessageAction
@@ -124,7 +123,7 @@ class MSTeamsNotificationsMessageBuilder(MSTeamsMessageBuilder):
 class MSTeamsIssueNotificationsMessageBuilder(MSTeamsNotificationsMessageBuilder):
     def __init__(
         self,
-        notification: GroupActivityNotification | AlertRuleNotification,
+        notification: AlertRuleNotification,
         context: Mapping[str, Any],
         recipient: Actor,
     ):

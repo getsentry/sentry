@@ -872,13 +872,9 @@ describe('SpansTabContent', () => {
           screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
           'smooth duration{Enter}'
         );
-        expect(startRequest).toHaveBeenCalledWith(
-          '/organizations/org-slug/search-agent/start/',
-          expect.objectContaining({
-            data: expect.objectContaining({
-              options: expect.objectContaining({code_mode: true}),
-            }),
-          })
+        expect(startRequest).toHaveBeenCalled();
+        expect(startRequest.mock.lastCall?.[1]?.data).not.toHaveProperty(
+          'options.code_mode'
         );
         if (scenario === 'feature disabled' || scenario === 'conflicting intervals') {
           expect(

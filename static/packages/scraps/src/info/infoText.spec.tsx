@@ -30,10 +30,9 @@ describe('InfoText', () => {
 
     const text = screen.getByText('Text content');
     expect(text).toHaveAttribute('tabindex', '0');
-    expect(text).toHaveAttribute('aria-describedby');
 
     await userEvent.hover(text);
-    expect(screen.getByText('Tooltip content')).toBeInTheDocument();
+    expect(text).toHaveAccessibleDescription('Tooltip content');
   });
 
   it('does not show the tooltip when text does not overflow', async () => {

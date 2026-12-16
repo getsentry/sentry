@@ -6,8 +6,8 @@ import {ThemeProvider} from '@emotion/react';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 
-import {InfoText} from '@sentry/scraps/info';
 import {lightTheme} from '@sentry/scraps/theme';
+import {Tooltip} from '@sentry/scraps/tooltip';
 import {HoverOverlayGroupProvider, useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
 
 const OPEN_DELAY = 400;
@@ -33,13 +33,8 @@ function Trigger({
     <Fragment>
       {wrapTrigger(<button type="button">{label}</button>)}
       {isOpen && !snapClosed && (
-        <div
-          role="tooltip"
-          aria-label={label}
-          onMouseEnter={overlayProps.onMouseEnter}
-          onMouseLeave={overlayProps.onMouseLeave}
-        >
-          Overlay
+        <div {...overlayProps} aria-label={label}>
+          Overlay {label}
         </div>
       )}
     </Fragment>
@@ -63,12 +58,10 @@ function DelayedForceVisibleTrigger({
 
 describe('useHoverOverlay timing', () => {
   const originalNodeEnv = process.env.NODE_ENV;
-  let user: ReturnType<typeof userEvent.setup>;
 
   beforeEach(() => {
     process.env.NODE_ENV = 'production';
     jest.useFakeTimers();
-    user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
   });
 
   afterEach(() => {
@@ -84,6 +77,9 @@ describe('useHoverOverlay timing', () => {
     }
   });
 
+  // Each render is scoped to its own <HoverOverlayGroupProvider>, so group
+  // state (warmth, snap-close listeners, pending cool-down timers) is
+  // isolated per test without reaching into module internals.
   function renderInGroup(ui: React.ReactElement) {
     return render(ui, {
       wrapper: ({children}) => (
@@ -106,53 +102,6 @@ describe('useHoverOverlay timing', () => {
     });
   }
 
-  it('lets Tab reach the link without waiting for the hover delay', async () => {
-    renderInGroup(
-      <Fragment>
-        <InfoText title={<a href="/plans/">Compare plans</a>}>90 days</InfoText>
-        <button>Next</button>
-      </Fragment>
-    );
-
-    await user.tab();
-    await user.tab();
-    expect(screen.getByRole('link', {name: 'Compare plans'})).toHaveFocus();
-  });
-
-  it('keeps the last link focused past the close delay and restores focus on Escape', async () => {
-    renderInGroup(
-      <InfoText title={<a href="/plans/">Compare plans</a>}>90 days</InfoText>
-    );
-
-    await user.tab();
-    await user.tab();
-    const link = screen.getByRole('link', {name: 'Compare plans'});
-    expect(link).toHaveFocus();
-    advance(CLOSE_DELAY);
-    expect(link).toHaveFocus();
-
-    await user.keyboard('{Escape}');
-    advance(OPEN_DELAY);
-    expect(screen.getByText('90 days')).toHaveFocus();
-    expect(link).not.toBeInTheDocument();
-  });
-
-  it('keeps the overlay open when the pointer leaves a keyboard-focused trigger', async () => {
-    renderInGroup(<Trigger label="Details" />);
-    const trigger = screen.getByRole('button', {name: 'Details'});
-
-    await user.tab();
-    advance(OPEN_DELAY);
-    hover(trigger);
-    unhover(trigger);
-    advance(CLOSE_DELAY);
-    expect(screen.getByRole('tooltip')).toBeInTheDocument();
-
-    await user.tab();
-    advance(CLOSE_DELAY);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-  });
-
   it('waits OPEN_DELAY before opening on a cold hover', () => {
     renderInGroup(<Trigger label="a" />);
 
@@ -163,6 +112,66 @@ describe('useHoverOverlay timing', () => {
 
     advance(1);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  });
+
+  it('opens without the delay on keyboard focus, so the trigger is described', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(<Trigger label="a" />);
+
+    await user.tab();
+
+    expect(
+      screen.getByRole('button', {name: 'a', description: 'Overlay a'})
+    ).toHaveFocus();
+  });
+
+  it('keeps the tooltip open while its content has focus or is hovered', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(
+      <Fragment>
+        <Tooltip
+          title={
+            <Fragment>
+              <button>Copy</button>
+              <span>Details</span>
+            </Fragment>
+          }
+        >
+          <button>Show details</button>
+        </Tooltip>
+        <Trigger label="Other" />
+      </Fragment>
+    );
+
+    await user.tab();
+    await user.tab();
+    advance(CLOSE_DELAY);
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    expect(copy).toHaveFocus();
+
+    await user.hover(screen.getByRole('button', {name: 'Other'}));
+    expect(copy).toHaveFocus();
+
+    await user.click(screen.getByText('Details'));
+    expect(copy).not.toHaveFocus();
+    advance(CLOSE_DELAY);
+    expect(
+      screen.getByRole('button', {name: 'Show details'})
+    ).toHaveAccessibleDescription();
+  });
+
+  it('keeps the open delay when a pointer focuses the trigger', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(<Trigger label="a" />);
+
+    await user.click(screen.getByRole('button', {name: 'a'}));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'a'})).not.toHaveAccessibleDescription();
+
+    advance(OPEN_DELAY);
+    expect(
+      screen.getByRole('button', {name: 'a', description: 'Overlay a'})
+    ).toBeInTheDocument();
   });
 
   it('stays warm for SKIP_DELAY_WINDOW after a tooltip closes — neighbor opens instantly', () => {
@@ -188,24 +197,6 @@ describe('useHoverOverlay timing', () => {
 
     hover(b);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
-  });
-
-  it('restores the hover delay after the active trigger unmounts', async () => {
-    const {rerender} = renderInGroup(
-      <Fragment>
-        <Trigger label="a" />
-        <Trigger key="b" label="b" />
-      </Fragment>
-    );
-    await user.tab();
-    expect(screen.getByRole('tooltip', {name: 'a'})).toBeInTheDocument();
-
-    rerender(<Trigger key="b" label="b" />);
-    advance(SKIP_DELAY_WINDOW);
-    hover(screen.getByRole('button', {name: 'b'}));
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    advance(OPEN_DELAY);
-    expect(screen.getByRole('tooltip', {name: 'b'})).toBeInTheDocument();
   });
 
   it('goes cold after SKIP_DELAY_WINDOW with no new hover', () => {

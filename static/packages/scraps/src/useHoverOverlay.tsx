@@ -22,6 +22,7 @@ import {isFocusVisible} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
+import {useHotkeys} from '@sentry/scraps/hotkey';
 import type {OverlayAnchor, OverlayPlacement} from '@sentry/scraps/overlayPositioning';
 import {
   anchoredStyles,
@@ -32,7 +33,7 @@ import {
 } from '@sentry/scraps/overlayPositioning';
 import type {Theme} from '@sentry/scraps/theme';
 
-import {handleOverlayKeyDown, handleTriggerKeyDown} from './hoverOverlayKeyboard';
+import {getFocusTarget, handleOverlayTab, handleTriggerTab} from './hoverOverlayKeyboard';
 import {useStableMergeRef} from './useStableMergeRef';
 
 function makeDefaultMiddleware(offset: number, position: OverlayPlacement) {
@@ -71,56 +72,80 @@ const CLOSE_DELAY = 150;
  */
 const SKIP_DELAY_WINDOW = 600;
 
-type TryClose = () => boolean;
+// A delay group tracks whether any overlay inside it is currently (or was
+// recently) open. Reading/writing these fields at hover events is intentional
+// — we don't need (and don't want) React re-renders driven by this state;
+// consumers only read it at the moment of a HOVER transition. Open-listeners
+// exist so siblings can snap-close mid-exit-animation when another overlay
+// takes over.
+type OpenListener = (origin: symbol) => void;
 
-function createDelayGroup() {
-  // Keep the previous overlay through its exit animation so a sibling can
-  // remove it immediately.
-  let tryCloseActive: TryClose | undefined;
-  let warmUntil = 0;
-
-  function close(tryClose: TryClose) {
-    if (tryCloseActive === tryClose && warmUntil === Infinity) {
-      warmUntil = Date.now() + SKIP_DELAY_WINDOW;
-    }
-  }
-
-  return {
-    close,
-    isWarm: () => Date.now() < warmUntil,
-    tryOpen(tryClose: TryClose) {
-      if (tryCloseActive && tryCloseActive !== tryClose && !tryCloseActive()) {
-        return false;
-      }
-      tryCloseActive = tryClose;
-      warmUntil = Infinity;
-      return true;
-    },
-    release(tryClose: TryClose) {
-      if (tryCloseActive === tryClose) {
-        close(tryClose);
-        tryCloseActive = undefined;
-      }
-    },
-  };
+interface DelayGroup {
+  coolDownTimer: number | undefined;
+  isWarm: boolean;
+  openListeners: Set<OpenListener>;
 }
 
-const DelayGroupContext = createContext(createDelayGroup());
+function createDelayGroup(): DelayGroup {
+  return {isWarm: false, coolDownTimer: undefined, openListeners: new Set()};
+}
 
-/** Give a subtree its own hover delay and active overlay. */
+// Default group used when no <HoverOverlayGroupProvider> is present. In
+// production the whole app shares this group — which is what we want, since
+// tooltip delay semantics are naturally global.
+const defaultDelayGroup = createDelayGroup();
+
+const DelayGroupContext = createContext(defaultDelayGroup);
+
+/**
+ * Scopes a delay group to a React subtree. Overlays inside the provider share
+ * warmth and snap-close coordination only with each other. Intended for tests
+ * (each `render()` gets a fresh group automatically) and any future scenario
+ * that needs isolated groups (e.g. a fullscreen modal).
+ */
 export function HoverOverlayGroupProvider({children}: {children: React.ReactNode}) {
   const [group] = useState(createDelayGroup);
+  useEffect(() => {
+    return () => {
+      if (group.coolDownTimer !== undefined) {
+        window.clearTimeout(group.coolDownTimer);
+      }
+    };
+  }, [group]);
   return (
     <DelayGroupContext.Provider value={group}>{children}</DelayGroupContext.Provider>
   );
 }
 
-type OverlayStatus = 'idle' | 'warming' | 'open' | 'cooling' | 'dismissed';
-
-function isVisible(status: OverlayStatus) {
-  return status === 'open' || status === 'cooling';
+function warmUpGroup(group: DelayGroup, origin: symbol) {
+  if (group.coolDownTimer !== undefined) {
+    window.clearTimeout(group.coolDownTimer);
+    group.coolDownTimer = undefined;
+  }
+  group.isWarm = true;
+  for (const listener of group.openListeners) {
+    listener(origin);
+  }
 }
 
+function startGroupCoolDown(group: DelayGroup) {
+  // In test mode the open path bypasses the warm-up delay entirely, so a
+  // cooldown timer would only serve to leak onto the default group (which has
+  // no provider cleaning it up). Match the open-path bypass and no-op here.
+  if (process.env.NODE_ENV === 'test') {
+    group.isWarm = false;
+    return;
+  }
+  if (group.coolDownTimer !== undefined) {
+    window.clearTimeout(group.coolDownTimer);
+  }
+  group.coolDownTimer = window.setTimeout(() => {
+    group.isWarm = false;
+    group.coolDownTimer = undefined;
+  }, SKIP_DELAY_WINDOW);
+}
+
+type OverlayStatus = 'idle' | 'warming' | 'open' | 'cooling';
 type UnderlineColor = 'warning' | 'danger' | 'success' | 'muted' | 'primary';
 
 export interface UseHoverOverlayProps {
@@ -262,37 +287,79 @@ export function useHoverOverlay({
   const theme = useTheme();
   const describeById = useId();
   const group = useContext(DelayGroupContext);
-  const focusedTrigger = useRef<HTMLElement | null>(null);
-  const focusedElement = useRef<HTMLElement | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  // Stable identity for this instance — used by warmUpGroup to tell each
+  // listener whether it's the one that just opened (skip self-close) or a
+  // sibling that should snap shut.
+  const selfTokenRef = useRef(Symbol('hoverOverlay'));
+
   const [status, setStatus] = useState<OverlayStatus>('idle');
   const statusRef = useRef<OverlayStatus>('idle');
-
+  // When another overlay in the group opens while we are closing (or already
+  // closed-but-still-animating-out), we snap-close rather than letting the
+  // exit animation trail alongside the incoming overlay.
+  const [snapClosed, setSnapClosed] = useState(false);
+  // Tracks whether this overlay may currently be on-screen or mid-exit-
+  // animation. Used to skip snap-close bookkeeping for idle overlays that
+  // have never been hovered — in pages with many siblings (tables of
+  // tooltips) this keeps warmUpGroup O(visible) instead of O(N).
+  const mayBeAnimatingOutRef = useRef(false);
   const commitStatus = useCallback((next: OverlayStatus) => {
-    maybeClearRefTimeout(timer);
     statusRef.current = next;
     setStatus(next);
+    if (next === 'open' || next === 'warming') {
+      setSnapClosed(false);
+    }
+    if (next === 'open') {
+      mayBeAnimatingOutRef.current = true;
+    }
   }, []);
 
-  const hasFocus = useCallback(() => focusedElement.current?.matches(':focus'), []);
+  // TODO: Use a ref callback instead of holding the overlay element in state
+  const [overlayElement, setOverlayElement] = useState<HTMLElement | null>(null);
 
-  const tryClose = useCallback(() => {
-    // Closing a focused trigger's overlay is safe. Removing a focused link loses focus.
-    if (focusedElement.current !== focusedTrigger.current && hasFocus()) {
-      return false;
-    }
-    commitStatus('dismissed');
-    return true;
-  }, [commitStatus, hasFocus]);
-
+  // Subscribe to group-open events. Only overlays that are currently visible
+  // or mid-exit-animation need to snap shut — idle overlays that have never
+  // opened have nothing to unmount. When snapping a 'cooling' overlay, also
+  // cancel its pending hide timer so the delayed startGroupCoolDown doesn't
+  // fire against the newly-warm group.
+  //
+  // forceVisible tooltips are explicitly decoupled from hover state — e.g.
+  // form-field validation errors anchored to a warning icon. They must not
+  // be snap-closed when another overlay in the group opens.
   useEffect(() => {
-    return () => {
-      maybeClearRefTimeout(timer);
-      group.release(tryClose);
+    if (forceVisible !== undefined && forceVisible !== false) {
+      return;
+    }
+    const listener: OpenListener = origin => {
+      // Skip the overlay that's itself opening — identify by reference rather
+      // than by status, since rapid hover transitions can leave a sibling in
+      // 'open' before its leave event has been processed.
+      if (origin === selfTokenRef.current) {
+        return;
+      }
+      if (!mayBeAnimatingOutRef.current || overlayElement?.matches(':focus-within')) {
+        return;
+      }
+      maybeClearRefTimeout(openTimerRef);
+      maybeClearRefTimeout(hideTimerRef);
+      if (statusRef.current !== 'idle') {
+        commitStatus('idle');
+      }
+      mayBeAnimatingOutRef.current = false;
+      setSnapClosed(true);
     };
-  }, [group, tryClose]);
+    group.openListeners.add(listener);
+    return () => {
+      group.openListeners.delete(listener);
+    };
+  }, [group, forceVisible, commitStatus, overlayElement]);
 
-  const isOpen = typeof forceVisible === 'boolean' ? forceVisible : isVisible(status);
+  const isOpen =
+    forceVisible === true
+      ? true
+      : forceVisible === false
+        ? false
+        : status === 'open' || status === 'cooling';
 
   // Fire onHover / onBlur on open/close transitions only. Read the callbacks
   // from refs so that a new callback identity on re-render does not retrigger
@@ -320,10 +387,9 @@ export function useHoverOverlay({
 
   // TODO: Use ref callbacks instead of holding the trigger element in state
   const [triggerElement, setTriggerElement] = useState<HTMLElement | null>(null);
+  const focusedTrigger = useRef<HTMLElement | null>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const isOverflowingRef = useRef(false);
-  // TODO: Use a ref callback instead of holding the overlay element in state
-  const [overlayElement, setOverlayElement] = useState<HTMLElement | null>(null);
 
   const onOverflowChangeRef = useRef(onOverflowChange);
   useLayoutEffect(() => {
@@ -392,70 +458,75 @@ export function useHoverOverlay({
     whileElementsMounted: autoUpdate,
   });
 
-  const open = useCallback(() => {
-    // Forced overlays (e.g. validation errors) are independent of siblings.
-    const allowed = forceVisible !== undefined || group.tryOpen(tryClose);
-    commitStatus(allowed ? 'open' : 'idle');
-  }, [commitStatus, forceVisible, group, tryClose]);
+  const openTimerRef = useRef<number | undefined>(undefined);
+  const hideTimerRef = useRef<number | undefined>(undefined);
 
-  const reset = useCallback(() => {
-    group.close(tryClose);
-    commitStatus('idle');
-  }, [commitStatus, group, tryClose]);
-  const dismiss = useCallback(() => {
-    group.release(tryClose);
-    commitStatus('dismissed');
-  }, [commitStatus, group, tryClose]);
-  const onDismiss = forceVisible === true ? undefined : dismiss;
+  useEffect(() => {
+    return () => {
+      maybeClearRefTimeout(openTimerRef);
+      maybeClearRefTimeout(hideTimerRef);
+    };
+  }, []);
 
-  const canOpen = useCallback(
-    () => !showOnlyOnOverflow || !triggerElement || isOverflown(triggerElement),
-    [showOnlyOnOverflow, triggerElement]
+  const handleMouseEnter = useCallback(
+    (immediate?: boolean) => {
+      if (showOnlyOnOverflow && triggerElement && !isOverflown(triggerElement)) {
+        return;
+      }
+
+      maybeClearRefTimeout(openTimerRef);
+      maybeClearRefTimeout(hideTimerRef);
+
+      // Re-entering an already-visible trigger (e.g. during the cooling grace
+      // window, or a nested hover target): keep it open.
+      if (statusRef.current === 'open' || statusRef.current === 'cooling') {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+        return;
+      }
+
+      // Skip the warmup delay if the caller asked for instant open, we're in a
+      // test environment, or the delay-group is already warm from a recently
+      // open overlay.
+      if (immediate || delay === 0 || process.env.NODE_ENV === 'test' || group.isWarm) {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+        return;
+      }
+
+      commitStatus('warming');
+      // oxlint-disable-next-line react/immutability
+      openTimerRef.current = window.setTimeout(() => {
+        commitStatus('open');
+        warmUpGroup(group, selfTokenRef.current);
+      }, delay ?? OPEN_DELAY);
+    },
+    [delay, showOnlyOnOverflow, triggerElement, commitStatus, group]
   );
-
-  const handleMouseEnter = useCallback(() => {
-    if (!canOpen()) {
-      return;
-    }
-    if (
-      delay === 0 ||
-      process.env.NODE_ENV === 'test' ||
-      group.isWarm() ||
-      isVisible(statusRef.current)
-    ) {
-      open();
-      return;
-    }
-    commitStatus('warming');
-    timer.current = window.setTimeout(open, delay ?? OPEN_DELAY);
-  }, [canOpen, delay, group, open, commitStatus]);
 
   const handleMouseLeave = useCallback(() => {
-    if (hasFocus()) {
+    if (overlayElement?.matches(':focus-within')) {
       return;
     }
-    if (!isVisible(statusRef.current)) {
-      reset();
+
+    maybeClearRefTimeout(openTimerRef);
+    maybeClearRefTimeout(hideTimerRef);
+
+    // If we never made it to 'open' (still warming or already idle), cancel
+    // the pending open — no cooldown starts because the group was never warmed
+    // by this instance.
+    if (statusRef.current !== 'open' && statusRef.current !== 'cooling') {
+      commitStatus('idle');
       return;
     }
+
     commitStatus('cooling');
-    timer.current = window.setTimeout(reset, displayTimeout ?? CLOSE_DELAY);
-  }, [displayTimeout, commitStatus, hasFocus, reset]);
-
-  const handleFocus = useCallback(
-    (event: React.FocusEvent<HTMLElement>) => {
-      if (canOpen()) {
-        focusedElement.current = event.target;
-        open();
-      }
-    },
-    [canOpen, open]
-  );
-
-  const handleBlur = useCallback(() => {
-    focusedElement.current = null;
-    handleMouseLeave();
-  }, [handleMouseLeave]);
+    // oxlint-disable-next-line react/immutability
+    hideTimerRef.current = window.setTimeout(() => {
+      commitStatus('idle');
+      startGroupCoolDown(group);
+    }, displayTimeout ?? CLOSE_DELAY);
+  }, [displayTimeout, commitStatus, group, overlayElement]);
 
   const previousForceVisibleRef = useRef<boolean | 'delayed' | undefined>(undefined);
   useEffect(() => {
@@ -479,32 +550,24 @@ export function useHoverOverlay({
    */
   const wrapTrigger = useCallback(
     (triggerChildren: React.ReactNode) => {
-      const shouldInteract =
-        !showOnlyOnOverflow ||
-        isOverflowing ||
-        forceVisible === true ||
-        forceVisible === 'delayed';
       const providedProps = {
         // !!These props are always overridden!!
-        'aria-describedby': shouldInteract ? describeById : undefined,
+        'aria-describedby': isOpen ? describeById : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
+        // Keyboard focus skips the delay so the description exists when a
+        // screen reader reads it, as in React Aria's useTooltipTrigger
         onFocus(event: React.FocusEvent<HTMLElement>) {
-          // The trigger may wrap the control that received focus.
           focusedTrigger.current = event.target;
-          if (isFocusVisible()) {
-            handleFocus(event);
-          } else {
-            handleMouseEnter();
-          }
+          handleMouseEnter(isFocusVisible());
         },
-        onBlur: handleBlur,
-        onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+        onKeyDown(event: React.KeyboardEvent) {
           if (isOpen && overlayElement) {
-            handleTriggerKeyDown(event, overlayElement, onDismiss);
+            handleTriggerTab(event, overlayElement);
           }
         },
-        onPointerEnter: handleMouseEnter,
+        onBlur: handleMouseLeave,
+        onPointerEnter: () => handleMouseEnter(),
         onPointerLeave: handleMouseLeave,
       };
 
@@ -562,25 +625,59 @@ export function useHoverOverlay({
     [
       className,
       containerDisplayMode,
-      handleFocus,
-      handleBlur,
-      isOpen,
-      overlayElement,
-      onDismiss,
       handleMouseEnter,
       handleMouseLeave,
+      isOpen,
+      overlayElement,
       showUnderline,
-      showOnlyOnOverflow,
       skipWrapper,
       describeById,
-      forceVisible,
       style,
       theme,
       underlineColor,
-      isOverflowing,
       setTriggerElementRef,
       mergeTriggerRef,
     ]
+  );
+
+  const reset = useCallback(() => {
+    maybeClearRefTimeout(openTimerRef);
+    maybeClearRefTimeout(hideTimerRef);
+    const wasVisible = statusRef.current === 'open' || statusRef.current === 'cooling';
+    commitStatus('idle');
+    if (wasVisible) {
+      startGroupCoolDown(group);
+    }
+  }, [commitStatus, group]);
+
+  const dismiss = useCallback(() => {
+    reset();
+    // Remove the portal from the tab order before the next key press.
+    setSnapClosed(true);
+  }, [reset]);
+
+  const getTrigger = useCallback(
+    () => triggerElement && getFocusTarget(triggerElement, focusedTrigger.current),
+    [triggerElement]
+  );
+
+  function onEscape() {
+    if (overlayElement?.matches(':focus-within')) {
+      getTrigger()?.focus();
+      dismiss();
+    } else {
+      reset();
+    }
+  }
+
+  // Forced overlays are the caller's to close, and cooling ones are already
+  // leaving, so Escape goes to whatever took focus
+  const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
+  // Capture so an open overlay takes Escape before an enclosing modal or
+  // drawer closes itself.
+  useHotkeys(
+    [{hotkey: 'Escape', callback: onEscape, options: {enabled: isDismissable}}],
+    {capture: true, stopPropagation: true, ignoreInputs: false, preventDefault: false}
   );
 
   useEffect(() => {
@@ -594,17 +691,19 @@ export function useHoverOverlay({
   const overlayProps = useMemo(() => {
     return {
       id: describeById,
+      role: 'tooltip',
       ref: setOverlayElement,
       style: anchoredStyles(floatingStyles, anchor),
-      onFocus: handleFocus,
-      onBlur: handleBlur,
-      onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
-        const trigger = focusedTrigger.current ?? triggerElement;
-        if (isOpen && trigger) {
-          handleOverlayKeyDown(event, trigger, onDismiss);
+      onFocus: () => handleMouseEnter(true),
+      onBlur(event: React.FocusEvent<HTMLElement>) {
+        if (!event.currentTarget.matches(':hover')) {
+          handleMouseLeave();
         }
       },
-      onMouseEnter: handleMouseEnter,
+      onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+        handleOverlayTab(event, getTrigger, isDismissable ? dismiss : undefined);
+      },
+      onMouseEnter: () => handleMouseEnter(),
       onMouseLeave: handleMouseLeave,
     };
   }, [
@@ -612,11 +711,9 @@ export function useHoverOverlay({
     setOverlayElement,
     floatingStyles,
     anchor,
-    handleFocus,
-    handleBlur,
-    isOpen,
-    triggerElement,
-    onDismiss,
+    getTrigger,
+    isDismissable,
+    dismiss,
     handleMouseEnter,
     handleMouseLeave,
   ]);
@@ -636,8 +733,10 @@ export function useHoverOverlay({
   return {
     wrapTrigger,
     isOpen,
-    // Skip the exit animation on keyboard dismissal or sibling takeover.
-    snapClosed: !isOpen && status === 'dismissed',
+    // True when another overlay took over while this one was closing —
+    // consumers should render null (bypassing any exit animation) so the
+    // incoming overlay doesn't trail alongside a fading-out sibling.
+    snapClosed,
     overlayProps,
     arrowProps,
     placement,

@@ -248,6 +248,7 @@ function Graph({
     droppedData,
     annotationCounts,
     pinnedAnnotations,
+    isAnnotationsLoading,
     layerControl,
     onAnnotationClick,
     showConfidence,
@@ -367,6 +368,7 @@ function Graph({
               isDroppedDataLoading={droppedData.isLoading}
               annotationCounts={annotationCounts}
               pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
               onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
             />

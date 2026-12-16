@@ -57,71 +57,87 @@ describe('Tooltip', () => {
     });
   });
 
-  it('keeps focus in the tooltip when the pointer crosses another trigger', async () => {
+  it('describes the trigger with the title when focused with the keyboard', async () => {
     render(
-      <Fragment>
-        <Tooltip title={<a href="/plans/">Compare plans</a>}>
-          <button>Retention</button>
-        </Tooltip>
-        <Tooltip title="Another tooltip">
-          <button>Storage</button>
-        </Tooltip>
-      </Fragment>,
-      {wrapper: ThemeWrapper}
-    );
-
-    await userEvent.tab();
-    await userEvent.tab();
-    const link = screen.getByRole('link', {name: 'Compare plans'});
-    expect(link).toHaveFocus();
-    await userEvent.hover(screen.getByRole('button', {name: 'Storage'}));
-    expect(link).toHaveFocus();
-    expect(screen.queryByText('Another tooltip')).not.toBeInTheDocument();
-
-    await userEvent.tab();
-    expect(screen.getByRole('button', {name: 'Storage'})).toHaveFocus();
-    expect(screen.getByText('Another tooltip')).toBeInTheDocument();
-  });
-
-  it('allows another tooltip to open after Escape leaves focus on the trigger', async () => {
-    render(
-      <Fragment>
-        <Tooltip title={<button>Copy</button>}>
-          <button>Details</button>
-        </Tooltip>
-        <Tooltip title="Another tooltip">
-          <button>Storage</button>
-        </Tooltip>
-      </Fragment>,
-      {wrapper: ThemeWrapper}
-    );
-
-    await userEvent.tab();
-    await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('button', {name: 'Details'})).toHaveFocus();
-    expect(screen.queryByRole('button', {name: 'Copy'})).not.toBeInTheDocument();
-    await userEvent.hover(screen.getByRole('button', {name: 'Storage'}));
-    expect(screen.getByText('Another tooltip')).toBeInTheDocument();
-  });
-
-  it('returns focus to the wrapped button after clicking a tooltip action', async () => {
-    function Trigger() {
-      return <button>Details</button>;
-    }
-
-    render(
-      <Tooltip title={<button>Copy</button>}>
-        <Trigger />
+      <Tooltip title="test">
+        <button>My Button</button>
       </Tooltip>,
       {wrapper: ThemeWrapper}
     );
 
     await userEvent.tab();
-    await userEvent.click(screen.getByRole('button', {name: 'Copy'}));
-    await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('button', {name: 'Details'})).toHaveFocus();
-    expect(screen.queryByRole('button', {name: 'Copy'})).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole('button', {name: 'My Button', description: 'test'})
+    ).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('test');
   });
+
+  it('closes on Escape', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'My Button'}));
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('button', {name: 'My Button'})
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('keeps Escape from the surrounding page while it is open', async () => {
+    const onKeyDown = jest.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Tooltip title="test">
+          <button>My Button</button>
+        </Tooltip>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
+  });
+
+  it.each(['{Escape}', '{Shift>}{Tab}{/Shift}'])(
+    'returns to a wrapped button on %s after opening on hover',
+    async key => {
+      function Trigger() {
+        return <button>Details</button>;
+      }
+
+      render(
+        <Tooltip title={<button>Copy</button>}>
+          <Trigger />
+        </Tooltip>,
+        {wrapper: ThemeWrapper}
+      );
+
+      const trigger = screen.getByRole('button', {name: 'Details'});
+      await userEvent.hover(trigger);
+      const copy = screen.getByRole('button', {name: 'Copy'});
+      await userEvent.click(copy);
+      expect(copy).toHaveFocus();
+      await userEvent.keyboard(key);
+      expect(trigger).toHaveFocus();
+    }
+  );
 
   it('updates title', async () => {
     const {rerender} = render(
