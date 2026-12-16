@@ -539,6 +539,30 @@ describe('IssueListActions', () => {
     }
   );
 
+  it('disables archive when the selection includes a resolved cron issue', async () => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({
+        id: '2',
+        issueCategory: IssueCategory.OUTAGE,
+        issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+        status: GroupStatus.RESOLVED,
+        statusDetails: {},
+      }),
+    ]);
+
+    render(<WrappedComponent selectedIds={['1', '2']} />);
+
+    const archiveButton = await screen.findByRole('button', {name: 'Archive'});
+    expect(archiveButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', {name: 'Archive options'})).toBeDisabled();
+
+    act(() => archiveButton.focus());
+    expect(
+      await screen.findByText(/Your selection includes resolved issues/)
+    ).toBeInTheDocument();
+  });
+
   it('sets the project ID when My Projects is selected', async () => {
     jest
       .spyOn(GroupStore, 'get')

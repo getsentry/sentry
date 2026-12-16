@@ -13,6 +13,7 @@ import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {PageFilters} from 'sentry/types/core';
 import type {BaseGroup} from 'sentry/types/group';
+import {GroupStatus} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
@@ -292,4 +293,9 @@ export function isActionSupported(
   }
 
   return {enabled: true};
+}
+
+export function isStatusLocked(issues: BaseGroup[]) {
+  const resolvedIssues = issues.filter(issue => issue.status === GroupStatus.RESOLVED);
+  return !isActionSupported(resolvedIssues, 'resolve').enabled;
 }

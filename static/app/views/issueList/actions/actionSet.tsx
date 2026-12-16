@@ -20,7 +20,13 @@ import type {IssueUpdateData} from 'sentry/views/issueList/types';
 
 import {CopyActions} from './copyActions';
 import {ResolveActionsContainer as ResolveActions} from './resolveActions';
-import {ConfirmAction, getConfirm, getLabel, isActionSupported} from './utils';
+import {
+  ConfirmAction,
+  getConfirm,
+  getLabel,
+  isActionSupported,
+  isStatusLocked,
+} from './utils';
 
 type Props = {
   allInQuerySelected: boolean;
@@ -133,12 +139,9 @@ export function ActionSet({
     allInQuerySelected || selectedIssues.some(issue => !issue.isBookmarked);
   const canRemoveBookmark =
     allInQuerySelected || selectedIssues.some(issue => issue.isBookmarked);
-  const {enabled: unresolveSupported} = isActionSupported(
-    selectedIssues.filter(issue => issue.status === 'resolved'),
-    'resolve'
-  );
+  const statusLocked = isStatusLocked(selectedIssues);
   const canSetUnresolved =
-    unresolveSupported &&
+    !statusLocked &&
     (allInQuerySelected ||
       selectedIssues.some(
         issue => issue.status === 'resolved' || issue.status === 'ignored'
@@ -263,7 +266,14 @@ export function ActionSet({
         shouldConfirm={onShouldConfirm(ConfirmAction.ARCHIVE)}
         confirmMessage={() => confirm({action: ConfirmAction.ARCHIVE, canBeUndone: true})}
         confirmLabel={label('archive')}
-        disabled={ignoreDisabled}
+        disabled={ignoreDisabled || statusLocked}
+        disabledReason={
+          statusLocked
+            ? t(
+                'Your selection includes resolved issues that reopen on their own, like cron and uptime issues'
+              )
+            : undefined
+        }
       />
       <Button
         size="xs"

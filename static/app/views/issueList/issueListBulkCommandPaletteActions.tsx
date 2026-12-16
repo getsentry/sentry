@@ -26,6 +26,7 @@ import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
   invalidateIssueQueries,
   isActionSupported,
+  isStatusLocked,
   performBulkUpdate as performSharedBulkUpdate,
 } from './actions/utils';
 import {
@@ -239,8 +240,9 @@ function useIssueListBulkCommandPaletteActions({
     (allInQuerySelected ||
       selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED));
   const canArchive =
-    allInQuerySelected ||
-    selectedIssues.some(issue => issue.status !== GroupStatus.IGNORED);
+    !isStatusLocked(selectedIssues) &&
+    (allInQuerySelected ||
+      selectedIssues.some(issue => issue.status !== GroupStatus.IGNORED));
 
   function getSelectedIds(): string[] | undefined {
     return allInQuerySelected
@@ -359,6 +361,7 @@ export function IssueListMarkAllCommandPaletteAction(
     .map(id => GroupStore.get(id))
     .filter(issue => issue !== undefined);
   const canResolveAll = isActionSupported(visibleIssues, 'resolve').enabled;
+  const canArchiveAll = !isStatusLocked(visibleIssues);
 
   const handleUpdateAll = (data: IssueUpdateData) => handleUpdate(data, true);
   const handleBulkUpdateAll = (data: Record<string, unknown>) =>
@@ -399,22 +402,24 @@ export function IssueListMarkAllCommandPaletteAction(
           }
         />
       )}
-      <CMDKAction
-        display={{label: t('Archived'), icon: <IconClock />}}
-        keywords={['archive', 'ignore', 'snooze', 'mute']}
-        onAction={() =>
-          confirmBulkAction(
-            t('archive'),
-            () =>
-              handleUpdateAll({
-                status: GroupStatus.IGNORED,
-                statusDetails: {},
-                substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
-              }),
-            'allInQuery'
-          )
-        }
-      />
+      {canArchiveAll && (
+        <CMDKAction
+          display={{label: t('Archived'), icon: <IconClock />}}
+          keywords={['archive', 'ignore', 'snooze', 'mute']}
+          onAction={() =>
+            confirmBulkAction(
+              t('archive'),
+              () =>
+                handleUpdateAll({
+                  status: GroupStatus.IGNORED,
+                  statusDetails: {},
+                  substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
+                }),
+              'allInQuery'
+            )
+          }
+        />
+      )}
     </CMDKAction>
   );
 }
