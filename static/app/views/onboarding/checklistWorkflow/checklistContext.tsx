@@ -10,13 +10,13 @@ export const CHECKLIST_STEPS = [
   'framework',
   'products',
   'install',
+  'verify',
 ] as const;
 
 export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 /**
- * The stages the user sees. Steps are the finer screens inside them. Verify has
- * no step yet: it waits for the first event, which this flow does not listen for.
+ * The stages the user sees. Steps are the finer screens inside them.
  */
 export const CHECKLIST_STAGES = ['connect-code', 'set-up', 'verify'] as const;
 
@@ -27,6 +27,7 @@ const STAGE_OF_STEP: Record<ChecklistStepId, ChecklistStageId> = {
   framework: 'set-up',
   products: 'set-up',
   install: 'set-up',
+  verify: 'verify',
 };
 
 /**
@@ -64,6 +65,7 @@ export type ChecklistAction =
       products: ChecklistProduct[];
       type: 'submit-products';
     }
+  | {type: 'finish-install'}
   | {type: 'back'};
 
 export const INITIAL_CHECKLIST_STATE: ChecklistState = {
@@ -127,6 +129,8 @@ export function checklistReducer(
           dataCollection: action.dataCollection,
         },
       };
+    case 'finish-install':
+      return {...state, step: 'verify'};
     case 'back':
       return {...state, step: previousStep(state.step)};
     default:
@@ -146,6 +150,7 @@ interface ChecklistStepContextValue {
 }
 
 interface ChecklistSelectionsContextValue {
+  finishInstall: () => void;
   selectPlatform: (platform: PlatformKey) => void;
   selectRepo: (repo: RepoSelection | null) => void;
   selections: ChecklistSelections;
@@ -190,6 +195,7 @@ export function ChecklistProvider({
     selectPlatform: platform => dispatch({type: 'select-platform', platform}),
     submitProducts: (products, dataCollection) =>
       dispatch({type: 'submit-products', products, dataCollection}),
+    finishInstall: () => dispatch({type: 'finish-install'}),
   };
 
   return (

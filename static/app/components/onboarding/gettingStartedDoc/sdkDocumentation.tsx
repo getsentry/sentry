@@ -15,6 +15,7 @@ type SdkDocumentationProps = {
   platform: PlatformIntegration;
   project: Project;
   docsFlow?: DocsFlow;
+  docsPart?: 'setup' | 'verify';
   hideProductSelection?: boolean;
   onProductSelectionSync?: (products: ProductSolution[]) => void;
 };
@@ -26,6 +27,7 @@ export function SdkDocumentation({
   activeProductSelection,
   docsFlow,
   organization,
+  docsPart,
   hideProductSelection,
   onProductSelectionSync,
 }: SdkDocumentationProps) {
@@ -93,6 +95,7 @@ export function SdkDocumentation({
       dsn={dsn}
       activeProductSelection={activeProductSelection}
       docsFlow={docsFlow}
+      docsPart={docsPart}
       hideProductSelection={hideProductSelection}
       platformKey={platform.id}
       project={project}

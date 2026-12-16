@@ -38,6 +38,8 @@ import {
   type Docs,
   type DocsFlow,
   type DocsParams,
+  type OnboardingConfig,
+  type OnboardingStep,
 } from './types';
 import {useSourcePackageRegistries} from './useSourcePackageRegistries';
 
@@ -56,6 +58,12 @@ export type OnboardingLayoutProps = {
   configType?: ConfigType;
   docsFlow?: DocsFlow;
   /**
+   * Renders one part of the docs, for flows that show them on separate
+   * screens. "setup" is the install and configure steps without the optional
+   * ones, "verify" the verify steps and further reading. Omit for all of it.
+   */
+  docsPart?: 'setup' | 'verify';
+  /**
    * For flows that ask for the products before the docs, so the docs do not
    * ask again.
    */
@@ -70,6 +78,28 @@ export type OnboardingLayoutProps = {
 
 const EMPTY_ARRAY: never[] = [];
 
+function getStepsForPart(
+  doc: OnboardingConfig<any>,
+  docParams: DocsParams<any>,
+  docsPart: OnboardingLayoutProps['docsPart']
+): OnboardingStep[] {
+  switch (docsPart) {
+    case 'setup':
+      // Collapsible steps are the optional ones, such as source maps.
+      return [...doc.install(docParams), ...doc.configure(docParams)].filter(
+        step => !step.collapsible
+      );
+    case 'verify':
+      return doc.verify(docParams);
+    default:
+      return [
+        ...doc.install(docParams),
+        ...doc.configure(docParams),
+        ...doc.verify(docParams),
+      ];
+  }
+}
+
 export function OnboardingLayout({
   docsConfig,
   dsn,
@@ -77,6 +107,7 @@ export function OnboardingLayout({
   project,
   activeProductSelection = EMPTY_ARRAY,
   docsFlow,
+  docsPart,
   projectKeyId,
   configType = 'onboarding',
   hideProductSelection = false,
@@ -134,12 +165,8 @@ export function OnboardingLayout({
 
     return {
       introduction: doc.introduction?.(docParams),
-      steps: [
-        ...doc.install(docParams),
-        ...doc.configure(docParams),
-        ...doc.verify(docParams),
-      ],
-      nextSteps: doc.nextSteps?.(docParams) || [],
+      steps: getStepsForPart(doc, docParams, docsPart),
+      nextSteps: docsPart === 'setup' ? [] : doc.nextSteps?.(docParams) || [],
       onPlatformOptionsChange: doc.onPlatformOptionsChange?.(docParams),
       onProductSelectionChange: doc.onProductSelectionChange?.(docParams),
       onProductSelectionLoad: doc.onProductSelectionLoad?.(docParams),
@@ -157,6 +184,7 @@ export function OnboardingLayout({
     registryData,
     selectedOptions,
     configType,
+    docsPart,
     urlPrefix,
     isSelfHosted,
     api,
@@ -164,7 +192,10 @@ export function OnboardingLayout({
   ]);
 
   useEffect(() => {
-    onPageLoad?.();
+    // The verify part follows a setup part that already counted the page load.
+    if (docsPart !== 'verify') {
+      onPageLoad?.();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
@@ -183,24 +214,28 @@ export function OnboardingLayout({
     <AuthTokenGeneratorProvider projectSlug={project.slug}>
       <TabSelectionScope>
         <Wrapper>
-          <Stack gap="xl">
-            {introduction && <Introduction>{introduction}</Introduction>}
-            {configType === 'onboarding' && !hideProductSelection && (
-              <ProductSelectionAvailabilityHook
-                organization={organization}
-                platform={platformKey}
-                onChange={handleProductSelectionChange}
-                onLoad={onProductSelectionLoad}
-              />
-            )}
-            {platformOptions ? (
-              <PlatformOptionsControl
-                platformOptions={platformOptions}
-                onChange={onPlatformOptionsChange}
-              />
-            ) : null}
-          </Stack>
-          <Divider withBottomMargin />
+          {docsPart === 'verify' ? null : (
+            <Fragment>
+              <Stack gap="xl">
+                {introduction && <Introduction>{introduction}</Introduction>}
+                {configType === 'onboarding' && !hideProductSelection && (
+                  <ProductSelectionAvailabilityHook
+                    organization={organization}
+                    platform={platformKey}
+                    onChange={handleProductSelectionChange}
+                    onLoad={onProductSelectionLoad}
+                  />
+                )}
+                {platformOptions ? (
+                  <PlatformOptionsControl
+                    platformOptions={platformOptions}
+                    onChange={onPlatformOptionsChange}
+                  />
+                ) : null}
+              </Stack>
+              <Divider withBottomMargin />
+            </Fragment>
+          )}
           <div>
             {steps.map((step, index) => {
               const showCopy = index === 0 && !hideInstructionsCopy;

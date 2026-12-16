@@ -331,7 +331,7 @@ function useStageTasks(stage: ChecklistStageId): StageTask[] {
       ];
     }
     case 'verify':
-      return [{key: 'event', step: null, content: t('Send your first event')}];
+      return [{key: 'event', step: 'verify', content: t('Send your first event')}];
     default:
       return [];
   }

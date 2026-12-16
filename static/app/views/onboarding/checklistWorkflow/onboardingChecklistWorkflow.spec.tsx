@@ -256,19 +256,22 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(currentStage()).not.toHaveTextContent('Session Replay');
     expect(currentStage()).not.toHaveTextContent('Choose features');
 
-    // Set up, with an agent prompt, CLI commands, or the platform's own docs.
+    // Set up, with the handoff code as an agent prompt or a terminal command, or
+    // with the platform's own docs.
     const installStep = currentStep('Set up Sentry');
     expect(within(installStep).getByRole('tab', {name: 'Coding agent'})).toHaveAttribute(
       'aria-selected',
       'true'
     );
-    // The prompt's handoff code needs a run, so copying waits for it.
-    expect(
-      await within(installStep).findByRole('button', {name: 'Copy prompt'})
-    ).toBeEnabled();
+    // The handoff code needs a run, so copying waits for it.
+    await waitFor(() =>
+      expect(within(installStep).getByRole('button', {name: 'Copy prompt'})).toBeEnabled()
+    );
+    expect(installStep).toHaveTextContent(
+      'Read and follow https://sentry-jest-tests.example.com/agent-handoff.md verbatim. Your handoff code is sntryh_****.'
+    );
     expect(agentRunRequest).toHaveBeenCalledTimes(1);
 
-    // The same handoff code, as a command to run in a terminal.
     const mint = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/agent-handoff/prompts/',
       method: 'POST',
@@ -285,11 +288,9 @@ describe('OnboardingChecklistWorkflow', () => {
     Object.assign(globalThis, {ClipboardItem: TestClipboardItem});
     Object.assign(navigator, {clipboard: {write}});
     await userEvent.click(within(installStep).getByRole('tab', {name: 'Terminal'}));
-    expect(
-      within(installStep).getByText(
-        'curl -fsSL https://cli.sentry.dev/install | SENTRY_HOST=https://sentry-jest-tests.example.com SENTRY_HANDOFF=sntryh_**** bash'
-      )
-    ).toBeInTheDocument();
+    expect(installStep).toHaveTextContent(
+      'curl -fsSL https://cli.sentry.dev/install | SENTRY_HOST=https://sentry-jest-tests.example.com SENTRY_HANDOFF=sntryh_**** bash'
+    );
     await userEvent.click(
       within(installStep).getByRole('button', {name: 'Copy command'})
     );
@@ -311,6 +312,14 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(
       await within(installStep).findByRole('heading', {name: 'Install'})
     ).toBeInTheDocument();
+    expect(
+      within(installStep).getByRole('heading', {name: 'Configure SDK'})
+    ).toBeInTheDocument();
+    // Verify is the next step, and the optional sections are left out.
+    expect(
+      within(installStep).queryByRole('heading', {name: 'Verify'})
+    ).not.toBeInTheDocument();
+    expect(installStep).not.toHaveTextContent(/Optional\)/);
     // The features were picked a step earlier, so the docs do not ask again.
     expect(
       within(installStep).queryByRole('checkbox', {name: /Session Replay/})
@@ -324,10 +333,19 @@ describe('OnboardingChecklistWorkflow', () => {
 
     // Going back to the agent keeps its run.
     await userEvent.click(within(installStep).getByRole('tab', {name: 'Coding agent'}));
-    expect(
-      await within(installStep).findByRole('button', {name: 'Copy prompt'})
-    ).toBeEnabled();
+    expect(within(installStep).getByRole('button', {name: 'Copy prompt'})).toBeEnabled();
     expect(agentRunRequest).toHaveBeenCalledTimes(1);
+
+    // Verify has its own step, with the docs' verify part.
+    await userEvent.click(within(installStep).getByRole('button', {name: 'Continue'}));
+    const verifyStep = currentStep('Send your first event');
+    expect(
+      await within(verifyStep).findByRole('heading', {name: 'Verify'})
+    ).toBeInTheDocument();
+    expect(
+      within(verifyStep).queryByRole('heading', {name: 'Install'})
+    ).not.toBeInTheDocument();
+    expect(taskStates(currentStage())).toEqual(['In progress']);
     expect(screen.getByRole('link', {name: 'Just need a DSN'})).toHaveAttribute(
       'href',
       '/settings/org-slug/projects/backend/keys/'

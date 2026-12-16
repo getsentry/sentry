@@ -2,6 +2,7 @@ import {ConnectCodeStep} from './steps/connectCodeStep';
 import {FrameworkStep} from './steps/frameworkStep';
 import {InstallStep} from './steps/installStep';
 import {ProductsStep} from './steps/productsStep';
+import {VerifyStep} from './steps/verifyStep';
 import {ChecklistProvider, useChecklistStep} from './checklistContext';
 import {ChecklistDataProvider} from './checklistDataContext';
 import {ChecklistLayout} from './checklistLayout';
@@ -34,6 +35,8 @@ function CurrentStep() {
       return <ProductsStep />;
     case 'install':
       return <InstallStep />;
+    case 'verify':
+      return <VerifyStep />;
     default:
       return null;
   }

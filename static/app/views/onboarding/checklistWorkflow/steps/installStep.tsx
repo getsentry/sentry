@@ -1,38 +1,39 @@
-import {useState} from 'react';
+import {useState, type ReactNode} from 'react';
+import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
-import {Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {AgentHandoffPrompt} from 'sentry/components/agentHandoff/agentHandoffPrompt';
-import {getHandoffInstallCommand} from 'sentry/components/agentHandoff/handoffPrompt';
-import {HandoffPromptError} from 'sentry/components/agentHandoff/handoffPromptParts';
+import {
+  formatHandoffInstallCommand,
+  getHandoffInstallCommand,
+} from 'sentry/components/agentHandoff/handoffPrompt';
+import {
+  HandoffPromptBox,
+  HandoffPromptError,
+} from 'sentry/components/agentHandoff/handoffPromptParts';
 import {AgentHandoffFlow} from 'sentry/components/agentHandoff/types';
 import {useAgentHandoff} from 'sentry/components/agentHandoff/useAgentHandoff';
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import type {AgenticRunSession} from 'sentry/components/onboarding/agenticProgress/types';
 import {useAgenticProgressInit} from 'sentry/components/onboarding/agenticProgress/useAgenticProgressInit';
 import {Benefit} from 'sentry/components/onboarding/benefit';
-import {SdkDocumentation} from 'sentry/components/onboarding/gettingStartedDoc/sdkDocumentation';
-import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
-import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
-import {Loading} from 'sentry/views/onboarding/checklistWorkflow/checklistDebug';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
-import {FRAMEWORKS} from 'sentry/views/onboarding/checklistWorkflow/frameworks';
+
+import {ChecklistDocs} from './checklistDocs';
 
 type SetupMethod = 'agent' | 'terminal' | 'manual';
 
-const PRODUCT_SOLUTIONS = new Set<string>(Object.values(ProductSolution));
-const MASKED_HANDOFF_CODE = 'sntryh_****';
-
 export function InstallStep() {
+  const {finishInstall} = useChecklistSelections();
   const [method, setMethod] = useState<SetupMethod>('agent');
   const [agentSession, setAgentSession] = useState<AgenticRunSession>();
   // The agent prompt and the install command both carry a handoff code, and a
@@ -52,6 +53,11 @@ export function InstallStep() {
       description={t(
         'Hand off to a coding agent, run one command, or follow the steps yourself.'
       )}
+      footerEnd={
+        <Button variant="primary" onClick={finishInstall}>
+          {t('Continue')}
+        </Button>
+      }
     >
       {agentRun.isError ? (
         <Alert
@@ -76,10 +82,34 @@ export function InstallStep() {
             </TabList>
             <TabPanels>
               <TabPanels.Item key="agent">
-                <AgentSetup runId={runId} />
+                <HandoffSetup
+                  runId={runId}
+                  intro={t(
+                    'Paste this prompt into Claude Code, Cursor, or any coding agent that can run commands in your repo.'
+                  )}
+                  benefits={[
+                    t('Installs the Sentry CLI and signs you in'),
+                    t('Detects your stack and adds the right SDK'),
+                    t('Sends a test error so you can see it work'),
+                  ]}
+                  copyLabel={t('Copy prompt')}
+                  copiedMessage={t('Agent prompt copied to clipboard')}
+                />
               </TabPanels.Item>
               <TabPanels.Item key="terminal">
-                <TerminalSetup runId={runId} />
+                <HandoffSetup
+                  runId={runId}
+                  intro={t('Run this command in a terminal, in your repo.')}
+                  benefits={[
+                    t('Installs or updates the Sentry CLI'),
+                    t('Signs you in with the one-time code'),
+                    t('Prints the steps to set up the SDK'),
+                  ]}
+                  copyLabel={t('Copy command')}
+                  copiedMessage={t('Command copied to clipboard')}
+                  text={getHandoffInstallCommand}
+                  formatText={formatHandoffInstallCommand}
+                />
               </TabPanels.Item>
               <TabPanels.Item key="manual">
                 <ManualSetup />
@@ -92,79 +122,109 @@ export function InstallStep() {
   );
 }
 
-function AgentSetup({runId}: {runId: string | null}) {
-  return (
-    <Stack gap="xl">
-      <Text variant="muted">
-        {t(
-          'Paste this prompt into Claude Code, Cursor, or any coding agent that can run commands in your repo.'
-        )}
-      </Text>
-      <Stack as="ul" gap="md" margin="0" padding="0">
-        <Benefit>{t('Installs the Sentry CLI and signs you in')}</Benefit>
-        <Benefit>{t('Detects your stack and adds the right SDK')}</Benefit>
-        <Benefit>{t('Sends a test error so you can see it work')}</Benefit>
-      </Stack>
-      <AgentHandoffPrompt
-        context={runId ? {runId} : null}
-        feedbackSource="onboarding-checklist-agent-setup"
-        flow={AgentHandoffFlow.ONBOARDING}
-      />
-    </Stack>
-  );
+interface HandoffSetupProps {
+  benefits: string[];
+  copiedMessage: string;
+  copyLabel: string;
+  intro: string;
+  runId: string | null;
+  /**
+   * Builds the copied text around the minted code. Defaults to the agent prompt.
+   */
+  formatText?: (code: string) => string;
+  /**
+   * Builds the shown text around the masked code. Defaults to the agent prompt.
+   */
+  text?: (code: ReactNode) => ReactNode;
 }
 
-function TerminalSetup({runId}: {runId: string | null}) {
+/**
+ * The two ways to use a handoff code: a prompt for a coding agent, or a
+ * command for a terminal. The code is minted on copy, so the box masks it.
+ */
+function HandoffSetup({
+  benefits,
+  copiedMessage,
+  copyLabel,
+  formatText,
+  intro,
+  runId,
+  text,
+}: HandoffSetupProps) {
   const context = runId ? {runId} : null;
-  const handoff = useAgentHandoff(
-    AgentHandoffFlow.ONBOARDING,
-    context,
-    getHandoffInstallCommand
-  );
+  const handoff = useAgentHandoff(AgentHandoffFlow.ONBOARDING, context, formatText);
 
-  function copyCommand() {
+  function copy() {
     if (handoff.isPending) {
       return;
     }
     void handoff
       .copyPrompt()
-      .then(() => toast.success(t('Command copied to clipboard')))
+      .then(() => toast.success(copiedMessage))
       .catch(() => null);
   }
 
   return (
     <Stack gap="xl">
-      <Text variant="muted">
-        {t(
-          'Run this in your repo. It installs the Sentry CLI, signs you in with a one-time code, and then the CLI walks you through the setup.'
-        )}
-      </Text>
-      {/* The code is minted on copy, so the shown command keeps it masked. */}
-      <CodeBlock language="bash" hideCopyButton>
-        {getHandoffInstallCommand(MASKED_HANDOFF_CODE)}
-      </CodeBlock>
+      <Text variant="muted">{intro}</Text>
+      <Stack as="ul" gap="md" margin="0" padding="0">
+        {benefits.map(benefit => (
+          <Benefit key={benefit}>{benefit}</Benefit>
+        ))}
+      </Stack>
+      <Stack>
+        <HandoffPromptBox
+          attached
+          flow={AgentHandoffFlow.ONBOARDING}
+          context={context}
+          onCopyPrompt={copy}
+          size="md"
+          text={text}
+        />
+        <AttachedButton
+          disabled={context === null}
+          icon={<IconCopy />}
+          variant="primary"
+          onClick={copy}
+        >
+          {copyLabel}
+        </AttachedButton>
+      </Stack>
       <HandoffPromptError
         canRetry={context !== null}
         error={handoff.error}
         isRetrying={handoff.isPending}
-        onRetry={copyCommand}
+        onRetry={copy}
       />
-      <Button
-        disabled={context === null}
-        icon={<IconCopy />}
-        variant="primary"
-        onClick={copyCommand}
-      >
-        {t('Copy command')}
-      </Button>
+      <Flex justify="end">
+        <FeedbackButton
+          size="xs"
+          feedbackOptions={{
+            tags: {'feedback.source': 'onboarding-checklist-agent-setup'},
+          }}
+        >
+          {t('Give feedback')}
+        </FeedbackButton>
+      </Flex>
     </Stack>
   );
 }
 
+// Sits flush under the prompt box, which squares its own bottom corners.
+const AttachedButton = styled(Button)`
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+
+  &::after {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+`;
+
 function ManualSetup() {
   return (
     <Stack gap="3xl">
-      <ManualDocs />
+      <ChecklistDocs part="setup" />
       <Stack as="section" aria-label={t('Sentry CLI')} gap="lg">
         <Stack gap="xs">
           <Heading as="h3" size="lg">
@@ -182,36 +242,5 @@ function ManualSetup() {
         </CodeBlock>
       </Stack>
     </Stack>
-  );
-}
-
-function ManualDocs() {
-  const organization = useOrganization();
-  const {projectPick} = useChecklistData();
-  const {selections} = useChecklistSelections();
-  const framework = FRAMEWORKS.find(p => p.id === selections.platform);
-
-  if (projectPick === null) {
-    return <Loading label={t('Loading projects')} />;
-  }
-  if (projectPick.kind === 'create' || !framework) {
-    return (
-      <Text variant="muted">
-        {t('The setup steps show once there is a project and a framework.')}
-      </Text>
-    );
-  }
-
-  return (
-    <SdkDocumentation
-      organization={organization}
-      platform={framework}
-      project={projectPick.project}
-      // The docs only take the products they have a switch for.
-      activeProductSelection={(selections.products ?? []).filter(
-        (product): product is ProductSolution => PRODUCT_SOLUTIONS.has(product)
-      )}
-      hideProductSelection
-    />
   );
 }
