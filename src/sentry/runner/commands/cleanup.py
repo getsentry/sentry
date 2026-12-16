@@ -879,7 +879,7 @@ def remove_old_replay_recordings(days: int) -> None:
     deletes them. Cloud buckets expire them with lifecycle rules instead. Without a
     replay storage backend, recordings go to the default filestore, so that location is
     pruned. Only paths shaped like `<retention_days>/<project_id>/<replay_id>/<segment>`
-    are touched, so the regular filestore keeps its file blobs.
+    or `.../<segment>.video` are touched, so the regular filestore keeps its file blobs.
     """
     from django.core.files.storage import FileSystemStorage
 
@@ -908,7 +908,11 @@ def remove_old_replay_recordings(days: int) -> None:
         for project in _subdirs(retention.path, _NUMBER):
             for replay in _subdirs(project.path, _REPLAY_ID):
                 for segment in os.scandir(replay.path):
-                    if segment.is_file() and segment.stat().st_mtime < cutoff:
+                    if (
+                        _SEGMENT.fullmatch(segment.name)
+                        and segment.is_file()
+                        and segment.stat().st_mtime < cutoff
+                    ):
                         os.unlink(segment.path)
                 with suppress(OSError):
                     os.rmdir(replay.path)
@@ -916,6 +920,8 @@ def remove_old_replay_recordings(days: int) -> None:
 
 _NUMBER = re.compile(r"[0-9]+")
 _REPLAY_ID = re.compile(r"[0-9a-f]{32}")
+# FileSystemStorage saves a duplicate segment as `<segment>_<7 random chars>`.
+_SEGMENT = re.compile(r"[0-9]+(_[0-9A-Za-z]{7})?(\.video)?")
 
 
 def _subdirs(path: str, pattern: re.Pattern[str]) -> list[os.DirEntry[str]]:

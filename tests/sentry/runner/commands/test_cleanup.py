@@ -976,12 +976,14 @@ class RemoveOldReplayRecordingsTest(TestCase):
     def test_deletes_segments_older_than_days(self) -> None:
         expired = self._write(f"{self.RECORDING}/0", days_old=31)
         expired_video = self._write(f"{self.RECORDING}/0.video", days_old=31)
+        expired_duplicate = self._write(f"{self.RECORDING}/0_Ab3dE9x.video", days_old=31)
         fresh = self._write(f"{self.RECORDING}/1", days_old=1)
 
         self._run()
 
         assert not os.path.exists(expired)
         assert not os.path.exists(expired_video)
+        assert not os.path.exists(expired_duplicate)
         assert os.path.exists(fresh)
 
     def test_removes_replay_directory_once_empty(self) -> None:
@@ -994,11 +996,13 @@ class RemoveOldReplayRecordingsTest(TestCase):
     def test_keeps_files_outside_recording_layout(self) -> None:
         blob = self._write("ab/cdef/0123456789abcdefghijklmnop", days_old=31)
         other = self._write("90/42/not-a-replay-id/0", days_old=31)
+        stray = self._write(f"{self.RECORDING}/notes.txt", days_old=31)
 
         self._run()
 
         assert os.path.exists(blob)
         assert os.path.exists(other)
+        assert os.path.exists(stray)
 
     def test_falls_back_to_default_filestore(self) -> None:
         expired = self._write(f"{self.RECORDING}/0", days_old=31)
