@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -15,10 +16,8 @@ from rest_framework.exceptions import ValidationError
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
     AWS_ACCOUNT_ID_MESSAGE,
-    AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
-    AWS_ROLE_ARN_MESSAGE,
     get_sentry_principal_arn,
 )
 from sentry.integrations.aws.integration import (
@@ -42,8 +41,12 @@ PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
 @override_settings(AWS_SEER_PRINCIPAL_ARN=PRINCIPAL_ARN)
 class AwsApiPipelineTest(APITestCase):
     method = "post"
-    role_arn = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
+    account_id = "123456789012"
     principal_arn = PRINCIPAL_ARN
+
+    @property
+    def role_arn(self) -> str:
+        return f"arn:aws:iam::{self.account_id}:role/sentry-seer/sentry-org-{self.organization.id}"
 
     @property
     def endpoint(self) -> str:
@@ -69,7 +72,7 @@ class AwsApiPipelineTest(APITestCase):
         )
 
     def _submit_role(self, **fields: Any) -> dict[str, Any]:
-        return self._step(roleArn=self.role_arn, region="us-east-1", **fields)
+        return self._step(accountId=self.account_id, region="us-east-1", **fields)
 
     def _org_integration(self) -> OrganizationIntegration:
         return OrganizationIntegration.objects.select_related("integration").get(
@@ -140,6 +143,15 @@ class AwsApiPipelineTest(APITestCase):
         assert self._step(method="get")["data"]["externalId"] == external_id
         # Reinitialization discards the pipeline state, but not the deployed trust policy.
         assert self._initialize()["data"]["externalId"] == external_id
+
+    def test_setup_template_deploys_with_its_own_defaults(self) -> None:
+        # PRINCIPAL_ARN is not a Sentry cell role, as in development: the download must
+        # not carry a constraint that its own default fails.
+        parameters = self._initialize()["data"]["cloudFormationTemplate"]["Parameters"]
+        principal, external_id = parameters["SentryPrincipalArn"], parameters["ExternalId"]
+        assert principal["Default"] == PRINCIPAL_ARN
+        assert "AllowedPattern" not in principal
+        assert re.fullmatch(external_id["AllowedPattern"], external_id["Default"])
 
     def test_setup_external_id_is_organization_bound(self) -> None:
         other_org = self.create_organization(owner=self.user)
@@ -243,34 +255,27 @@ class AwsApiPipelineTest(APITestCase):
 
     def test_setup_derives_the_role_arn_from_the_account_id(self) -> None:
         self._initialize()
-        step = self._step(accountId="123456789012", region="us-east-1")
+        step = self._step(accountId=f" {self.account_id} ", region="us-east-1")
         assert step["step"] == "aws_verification"
         assert step["data"]["roleArn"] == (
             f"arn:aws:iam::123456789012:role/sentry-seer/sentry-org-{self.organization.id}"
         )
 
-    def test_setup_requires_exactly_one_of_account_id_and_role_arn(self) -> None:
-        self._initialize()
-        error = self._step(status_code=400, region="us-east-1")
-        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
-        error = self._step(
-            status_code=400, accountId="123456789012", roleArn=self.role_arn, region="us-east-1"
-        )
-        assert error == {"accountId": [AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE]}
-        error = self._step(status_code=400, accountId="1234", region="us-east-1")
-        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
-        assert not Integration.objects.filter(provider="aws").exists()
-
     def test_rejects_invalid_role_configuration(self) -> None:
         self._initialize()
         for data, field in [
-            ({"roleArn": "arn:aws:iam::123456789012:root", "region": "us-east-1"}, "roleArn"),
-            ({"roleArn": self.role_arn, "region": "us-east-1.example.com"}, "region"),
+            ({"region": "us-east-1"}, "accountId"),
+            ({"roleArn": self.role_arn, "region": "us-east-1"}, "accountId"),
+            ({"accountId": "1234", "region": "us-east-1"}, "accountId"),
+            ({"accountId": "12345678901a", "region": "us-east-1"}, "accountId"),
+            ({"accountId": self.account_id, "region": "us-east-1.example.com"}, "region"),
         ]:
             with self.subTest(data=data):
                 assert list(self._step(status_code=400, **data)) == [field]
-        error = self._step(status_code=400, roleArn="not-an-arn", region="us-east-1")
-        assert error == {"roleArn": [AWS_ROLE_ARN_MESSAGE]}
+        error = self._step(status_code=400, accountId="1234", region="us-east-1")
+        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
+        error = self._step(status_code=400, region="us-east-1")
+        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
         assert not Integration.objects.filter(provider="aws").exists()
 
     def _install_connected(self) -> AwsIntegration:

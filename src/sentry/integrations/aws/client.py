@@ -53,7 +53,6 @@ AWS_ROLE_ARN_MESSAGE = (
 )
 AWS_ACCOUNT_ID_RE = re.compile(r"[0-9]{12}")
 AWS_ACCOUNT_ID_MESSAGE = "Enter your 12-digit AWS account ID."
-AWS_ACCOUNT_ID_OR_ROLE_ARN_MESSAGE = "Enter either your AWS account ID or a role ARN, not both."
 AWS_ROLE_ACCESS_MESSAGE = (
     "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
 )
@@ -207,8 +206,8 @@ def build_cloudformation_template(
 
     With no arguments, the published template, which the Quick Create link opens with
     Sentry's values passed as parameters. With an organization's values, the same
-    template with those values as the parameters' defaults, for setup to offer as a
-    download that deploys without typing anything.
+    template with those values as the parameters' defaults and no principal constraint,
+    for setup to offer as a download that deploys without typing anything.
     """
     if (principal_arn is None) != (external_id is None):
         raise ValueError("Pass both the principal ARN and the external ID, or neither.")
@@ -225,6 +224,11 @@ def build_cloudformation_template(
         "ConstraintDescription": "Must look like sentry-org-123.",
     }
     if principal_arn is not None and external_id is not None:
+        # Sentry generates the download with its own principal, so the principal constraint
+        # only guards the published template against a link naming another principal.
+        # Dropping it lets the download deploy wherever the principal is not a Sentry cell
+        # role, such as development.
+        del sentry_principal["AllowedPattern"], sentry_principal["ConstraintDescription"]
         sentry_principal["Default"] = principal_arn
         external_id_parameter["Default"] = external_id
     return {
@@ -302,12 +306,28 @@ def build_quick_create_url(principal_arn: str, external_id: str, region: str) ->
     """
     template_url = settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL
     if not template_url:
+        # Expected where the template is not published, such as development.
+        logger.info("aws.quick_create.template_url_unset")
         return None
     if not re.fullmatch(AWS_SEER_PRINCIPAL_PATTERN, principal_arn):
+        # The published template would reject this principal: the cell's
+        # `aws-seer.principal-arn` and AWS_SEER_PRINCIPAL_PATTERN disagree.
+        logger.warning(
+            "aws.quick_create.principal_not_accepted",
+            extra={"principal_arn": principal_arn, "pattern": AWS_SEER_PRINCIPAL_PATTERN},
+        )
         return None
     if not re.fullmatch(AWS_SEER_EXTERNAL_ID_PATTERN, external_id):
+        logger.warning(
+            "aws.quick_create.external_id_not_accepted",
+            extra={"external_id": external_id, "pattern": AWS_SEER_EXTERNAL_ID_PATTERN},
+        )
         return None
     if region not in AWS_MCP_REGIONS:
+        logger.warning(
+            "aws.quick_create.unsupported_region",
+            extra={"region": region, "supported_regions": AWS_MCP_REGIONS},
+        )
         return None
     query = urlencode(
         {

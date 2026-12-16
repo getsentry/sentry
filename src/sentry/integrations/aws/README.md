@@ -88,21 +88,18 @@ per organization, not with one fixed name, lets several Sentry organizations con
 the same AWS account. A custom role name requires `CAPABILITY_NAMED_IAM`; any CLI
 command shown to customers must pass it.
 
-Roles created before the role was named have a CloudFormation-generated name. They
-keep working, because the runtime uses the role ARN stored at installation, and setup
-still accepts a full `roleArn` for them. Updating such a stack to the current template
-replaces the role: CloudFormation creates the named role and deletes the old one, so
-the stored ARN stops working until the customer saves the new ARN in settings (or
-reinstalls with the account ID) and verification succeeds again.
-
 There is one template (`build_cloudformation_template`), published as
 `cloudformation/seer-role-v<N>.json`. It takes the Sentry workload role and external ID
-as parameters; the copy setup offers for download has the organization's values as the
-parameters' defaults. Its `AllowedPattern` accepts only Sentry's `seer-aws-mcp-*` cell roles,
-so a development environment whose `aws-seer.principal-arn` is another role cannot
-deploy it; `bin/seer/aws-sandbox-check` relaxes that constraint in its own copy. Setup links to it with a CloudFormation Quick Create URL
-(`build_quick_create_url`) when `SENTRY_AWS_SEER_CLOUDFORMATION_URL` points at the
-published copy. Published versions are immutable: when the template changes, bump
+as parameters. The published template, which Quick Create opens, accepts only Sentry's
+`seer-aws-mcp-*` cell roles as the workload role, so a link naming any other principal
+fails before CloudFormation creates anything. The copy setup offers for download has
+the organization's values as the parameters' defaults and accepts any principal, so it
+also deploys where `aws-seer.principal-arn` is not a Sentry cell role, such as
+development.
+
+Setup links to the published template with a CloudFormation Quick Create URL
+(`build_quick_create_url`) when `SENTRY_AWS_SEER_CLOUDFORMATION_URL` points at it.
+Published versions are immutable: when the template changes, bump
 `AWS_SEER_TEMPLATE_VERSION`, publish the new file, then point the setting at it.
 
 ## Tokens and Permission Boundary
