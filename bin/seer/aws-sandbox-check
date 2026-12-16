@@ -108,6 +108,8 @@ def caller_principal(profile: str) -> str:
 
 def build_template(principal: str) -> str:
     template = sentry_aws.build_cloudformation_template(principal, EXTERNAL_ID)
+    # The role must trust the caller, not a Sentry cell role, so the sandbox can assume it.
+    del template["Parameters"]["SentryPrincipalArn"]["AllowedPattern"]
     # A write the role allows on its own, so there is something for the session policy to block.
     template["Resources"]["SeerRole"]["Properties"]["Policies"].append(
         {
@@ -288,7 +290,8 @@ def run(profile: str, region: str, principal: str, skip_expiry: bool) -> None:
                 )
             stack = find_stack()
         assert stack is not None
-        check(stack["Outputs"][0]["OutputValue"], region, skip_expiry)
+        outputs = {output["OutputKey"]: output["OutputValue"] for output in stack["Outputs"]}
+        check(outputs["RoleArn"], region, skip_expiry)
     finally:
         say("Cleaning up...")
         use_profile(profile, region)  # The exported keys may have expired.
@@ -310,7 +313,7 @@ def check_published(caller: str, sentry_principal: str, template_url: str | None
     source: dict[str, str] = (
         {"TemplateURL": template_url}
         if template_url
-        else {"TemplateBody": orjson.dumps(sentry_aws.build_seer_role_template()).decode()}
+        else {"TemplateBody": orjson.dumps(sentry_aws.build_cloudformation_template()).decode()}
     )
 
     def parameters(principal: str) -> list[dict[str, str]]:
