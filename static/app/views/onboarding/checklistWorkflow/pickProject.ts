@@ -1,15 +1,4 @@
-import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
-
-/**
- * The backend accepts only an empty platform, "other", or a platform with
- * getting-started docs when creating a project, so "other" stands in for an
- * unpicked platform.
- */
-export const NEW_PROJECT_DEFAULTS = {
-  name: 'my-project',
-  platform: 'other',
-} as const satisfies {name: string; platform: PlatformKey};
 
 export function isDefaultPlatform(platform: Project['platform'] | null | undefined) {
   return !platform || platform === 'other';

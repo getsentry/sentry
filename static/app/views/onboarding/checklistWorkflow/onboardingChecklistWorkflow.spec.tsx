@@ -1,3 +1,4 @@
+import {AgenticProgressRunFixture} from 'sentry-fixture/agenticProgressRun';
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -71,6 +72,7 @@ function currentStage() {
 }
 
 describe('OnboardingChecklistWorkflow', () => {
+  let agentRunRequest: jest.Mock;
   let scanRequest: jest.Mock;
 
   beforeEach(() => {
@@ -101,6 +103,12 @@ describe('OnboardingChecklistWorkflow', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/repos/',
       body: [linkedRepo],
+    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/sdks/', body: {}});
+    agentRunRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/onboarding/agent/runs/',
+      method: 'POST',
+      body: AgenticProgressRunFixture(),
     });
     scanRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/repos/42/platforms/',
@@ -247,25 +255,39 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(currentStage()).not.toHaveTextContent('Session Replay');
     expect(currentStage()).not.toHaveTextContent('Choose features');
 
-    // Install, for the project and products picked along the way.
+    // Set up, with an agent prompt, CLI commands, or the platform's own docs.
     const installStep = currentStep('Set up Sentry');
-    expect(within(installStep).getByText(/"userInfo": false/)).toBeInTheDocument();
+    expect(within(installStep).getByRole('tab', {name: 'Coding agent'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    // The prompt's handoff code needs a run, so copying waits for it.
     expect(
-      within(installStep).getByText(
-        'Would use backend and set its platform to javascript-react.'
-      )
-    ).toBeInTheDocument();
-    expect(within(installStep).getByText(/"user-feedback"/)).toBeInTheDocument();
-    expect(within(installStep).queryByText(/"session-replay"/)).not.toBeInTheDocument();
-    expect(within(installStep).getByText(/sntryh_\*\*\*\*/)).toBeInTheDocument();
+      await within(installStep).findByRole('button', {name: 'Copy prompt'})
+    ).toBeEnabled();
+    expect(agentRunRequest).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(within(installStep).getByRole('tab', {name: 'Sentry CLI'}));
     expect(
-      within(installStep).getByText('curl https://cli.sentry.dev/install/[token] | bash')
+      within(installStep).getByText('curl https://cli.sentry.dev/install -fsS | bash')
     ).toBeInTheDocument();
+    expect(within(installStep).getByText('sentry auth login')).toBeInTheDocument();
+
+    await userEvent.click(within(installStep).getByRole('tab', {name: 'Manual setup'}));
     expect(
-      await within(installStep).findByRole('button', {
-        name: /^React docs \(\d+ sections\)$/,
-      })
+      await within(installStep).findByRole('heading', {name: 'Install'})
     ).toBeInTheDocument();
+    // The features were picked a step earlier, so the docs do not ask again.
+    expect(
+      within(installStep).queryByRole('checkbox', {name: /Session Replay/})
+    ).not.toBeInTheDocument();
+
+    // Going back to the agent keeps its run.
+    await userEvent.click(within(installStep).getByRole('tab', {name: 'Coding agent'}));
+    expect(
+      await within(installStep).findByRole('button', {name: 'Copy prompt'})
+    ).toBeEnabled();
+    expect(agentRunRequest).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('link', {name: 'Just need a DSN'})).toHaveAttribute(
       'href',
       '/settings/org-slug/projects/backend/keys/'

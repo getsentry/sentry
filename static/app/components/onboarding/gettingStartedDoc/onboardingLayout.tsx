@@ -56,6 +56,11 @@ export type OnboardingLayoutProps = {
   configType?: ConfigType;
   docsFlow?: DocsFlow;
   /**
+   * For flows that ask for the products before the docs, so the docs do not
+   * ask again.
+   */
+  hideProductSelection?: boolean;
+  /**
    * Fires after every product toggle in addition to the doc's
    * onProductSelectionChange. Used by SCM onboarding to keep its context in
    * sync when the user changes products on the setup-docs step.
@@ -74,6 +79,7 @@ export function OnboardingLayout({
   docsFlow,
   projectKeyId,
   configType = 'onboarding',
+  hideProductSelection = false,
   onProductSelectionSync,
 }: OnboardingLayoutProps) {
   const api = useApi();
@@ -179,7 +185,7 @@ export function OnboardingLayout({
         <Wrapper>
           <Stack gap="xl">
             {introduction && <Introduction>{introduction}</Introduction>}
-            {configType === 'onboarding' && (
+            {configType === 'onboarding' && !hideProductSelection && (
               <ProductSelectionAvailabilityHook
                 organization={organization}
                 platform={platformKey}

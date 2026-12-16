@@ -1,4 +1,3 @@
-import {Disclosure} from '@sentry/scraps/disclosure';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -10,24 +9,5 @@ export function Loading({label}: {label: string}) {
       <Text variant="muted">{label}</Text>
       <LoadingIndicator size={16} />
     </Stack>
-  );
-}
-
-export function Dump({value}: {value: unknown}) {
-  return (
-    <Text as="div" monospace size="sm" wrap="pre-wrap">
-      {JSON.stringify(value, null, 2)}
-    </Text>
-  );
-}
-
-export function DumpDisclosure({title, value}: {title: string; value: unknown}) {
-  return (
-    <Disclosure size="sm">
-      <Disclosure.Title>{title}</Disclosure.Title>
-      <Disclosure.Content>
-        <Dump value={value} />
-      </Disclosure.Content>
-    </Disclosure>
   );
 }

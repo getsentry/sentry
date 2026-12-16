@@ -15,6 +15,7 @@ type SdkDocumentationProps = {
   platform: PlatformIntegration;
   project: Project;
   docsFlow?: DocsFlow;
+  hideProductSelection?: boolean;
   onProductSelectionSync?: (products: ProductSolution[]) => void;
 };
 
@@ -25,6 +26,7 @@ export function SdkDocumentation({
   activeProductSelection,
   docsFlow,
   organization,
+  hideProductSelection,
   onProductSelectionSync,
 }: SdkDocumentationProps) {
   const {isLoading, isError, dsn, docs, refetch, projectKeyId} = useLoadGettingStarted({
@@ -91,6 +93,7 @@ export function SdkDocumentation({
       dsn={dsn}
       activeProductSelection={activeProductSelection}
       docsFlow={docsFlow}
+      hideProductSelection={hideProductSelection}
       platformKey={platform.id}
       project={project}
       projectKeyId={projectKeyId}
