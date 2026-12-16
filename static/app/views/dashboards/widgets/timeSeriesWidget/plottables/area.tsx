@@ -180,16 +180,13 @@ export class Area extends ContinuousTimeSeries implements Plottable {
         range.end,
       ];
 
-      const topEdge = edges.map(x => api.coord([x, interpolateLinearly(tops, x)]));
-      const bottomEdge = edges
-        .map(x => api.coord([x, interpolateLinearly(bottoms, x)]))
-        .reverse();
+      const topEdge = edges.map(x => api.coord([x, edgeY(tops, x)]));
+      const bottomEdge = edges.map(x => api.coord([x, edgeY(bottoms, x)])).reverse();
 
       return {
         type: 'polygon',
         silent: true,
-        // Over the area's fill (0), under its line (10)
-        z2: 5,
+        z2: STRIPES_Z2,
         shape: {points: [...topEdge, ...bottomEdge]},
         style: {
           // A decal only draws over a fill
@@ -209,9 +206,7 @@ export class Area extends ContinuousTimeSeries implements Plottable {
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem,
-      // The same `z` as line series, so `z2` places the stripes between an
-      // area's fill and its line
-      z: 3,
+      z: LINE_SERIES_Z,
       clip: true,
       silent: true,
       animation: false,
@@ -222,5 +217,30 @@ export class Area extends ContinuousTimeSeries implements Plottable {
 }
 
 type Point = [x: number, y: number];
+
+/**
+ * ECharts draws line series, areas included, at this `z`. The stripes share it,
+ * so their `z2` can place them between an area's fill and its line
+ */
+const LINE_SERIES_Z = 3;
+
+/**
+ * Over an area's fill (`z2` 0) and under its line (`z2` 10)
+ */
+const STRIPES_Z2 = 5;
+
+/**
+ * The `y` at `x` on the edge through `points`, which are sorted by `x`. The
+ * stripes' ends usually fall between two data points
+ */
+function edgeY(points: Point[], x: number): number {
+  const afterIndex = points.findIndex(([pointX]) => pointX >= x);
+  const after = points[afterIndex];
+  if (!after) {
+    return points.at(-1)?.[1] ?? 0;
+  }
+
+  return interpolateLinearly(points[afterIndex - 1] ?? after, after, x);
+}
 
 const LOW_CONFIDENCE_STRIPES_SUFFIX = '__low_confidence_stripes';

@@ -839,8 +839,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? {start: earliestTimeStamp, end: latestTimeStamp}
       : undefined;
 
-  // Where the next area up each Y axis's stack starts. Areas draw their own low
-  // confidence stripes, and the stripes need to know where the area starts
+  // Keeping track of the area series stacking manually. We need this for painting
+  // custom area series for hatching. Each custom series needs to be "offset" upward
+  // to account for stacking, and this is how we keep track of that offset.
   const yAxisOffsets: Record<'left' | 'right', YAxisOffsets> = {
     left: new Map(),
     right: new Map(),

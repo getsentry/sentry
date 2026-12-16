@@ -29,6 +29,13 @@ export function findContrastingColorInHue(
   const meetsContrast = (lightness: number) =>
     base.contrast(shade(lightness, chroma, hue)) >= minContrast;
 
+  // There's no formula for the lightness that gives a contrast. Contrast comes
+  // from sRGB luminance, and the path from OKLCH lightness to luminance runs
+  // through a matrix, a cube, a gamma curve, and the gamut fit in `shade`. The
+  // contrast does grow steadily as the shade moves away from the base color's
+  // lightness, though, so a binary search over lightness finds the shade that
+  // just reaches it
+
   const darker = shade(
     bisectBoundary(0, baseLightness, meetsContrast, 'low'),
     chroma,
