@@ -382,6 +382,102 @@ describe('InviteMissingMembersModal', () => {
     expect(screen.getByLabelText('Send Invites')).toBeEnabled();
   });
 
+  it('retries only the invites that failed', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({email: 'hello@sentry.io'})],
+      statusCode: 400,
+      body: {detail: 'Something went wrong'},
+    });
+
+    const rowFor = (email: string) =>
+      screen.getByRole('row', {name: name => name.includes(email)});
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(await screen.findByText(/1 not sent/)).toBeInTheDocument();
+
+    // The sent row is deselected and locked, the failed row stays selected
+    expect(screen.getByLabelText('Select abcd@sentry.io')).not.toBeChecked();
+    expect(screen.getByLabelText('Select abcd@sentry.io')).toBeDisabled();
+    expect(screen.getByLabelText('Select hello@sentry.io')).toBeChecked();
+    expect(screen.getByText('Invite 1 missing member')).toBeInTheDocument();
+
+    const {promise, resolve} = Promise.withResolvers<void>();
+    const retryMock = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+      asyncDelay: promise,
+    });
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(within(rowFor('hello@sentry.io')).getByText('Sending')).toBeInTheDocument();
+    expect(within(rowFor('abcd@sentry.io')).getByText('Sent')).toBeInTheDocument();
+
+    resolve();
+
+    expect(
+      await within(rowFor('hello@sentry.io')).findByText('Sent')
+    ).toBeInTheDocument();
+    expect(within(rowFor('abcd@sentry.io')).getByText('Sent')).toBeInTheDocument();
+    expect(screen.queryByText(/not sent/)).not.toBeInTheDocument();
+
+    expect(retryMock).toHaveBeenCalledTimes(1);
+    expect(retryMock).toHaveBeenCalledWith(
+      `/organizations/${org.slug}/members/`,
+      expect.objectContaining({data: expect.objectContaining({email: 'hello@sentry.io'})})
+    );
+  });
+
+  it('selects all only the rows that were not sent', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(await screen.findByText('1 invite')).toBeInTheDocument();
+    expect(screen.getByText('Invite missing members')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Select All'));
+
+    expect(screen.getByText('Invite all 4 missing members')).toBeInTheDocument();
+    expect(screen.getByLabelText('Select hello@sentry.io')).not.toBeChecked();
+  });
+
   it('shows sending only for rows in the batch being sent', async () => {
     render(
       <InviteMissingMembersModal

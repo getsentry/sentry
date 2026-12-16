@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCommit} from '@sentry/icons/commit';
@@ -79,6 +79,11 @@ interface InviteRowStatusProps {
 }
 
 function InviteRowStatus({pending, status}: InviteRowStatusProps) {
+  // A retried row shows Sending, not its previous result
+  if (pending) {
+    return <Tag variant="muted">{t('Sending')}</Tag>;
+  }
+
   if (status?.sent) {
     return <Tag variant="success">{t('Sent')}</Tag>;
   }
@@ -91,10 +96,6 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
         </InfoText>
       </Tag>
     );
-  }
-
-  if (pending) {
-    return <Tag variant="muted">{t('Sending')}</Tag>;
   }
 
   return <NotAvailable />;
@@ -164,9 +165,12 @@ export function InviteMissingMembersModal({
 }: InviteMissingMembersModalProps) {
   const referrer = 'github_nudge_invite';
 
+  // Results of every send so far. The mutation data only holds the latest batch.
+  const [inviteResults, setInviteResults] = useState<InviteStatus>({});
+
   const {
     mutateAsync: sendInvites,
-    data: inviteStatus = {},
+    data: latestInviteStatus = {},
     variables: sendingBatch,
     isPending: sendingInvites,
     isSuccess: complete,
@@ -222,10 +226,18 @@ export function InviteMissingMembersModal({
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: ({value}) =>
+    onSubmit: ({value, formApi}) =>
       sendInvites(
         value.invites.filter(invite => value.selectedEmails.includes(invite.email))
-      ).catch(() => {}),
+      )
+        .then(statuses => {
+          setInviteResults(results => ({...results, ...statuses}));
+          // Sent rows can't be invited again, so only failed rows stay selected
+          formApi.setFieldValue('selectedEmails', emails =>
+            emails.filter(email => !statuses[email]?.sent)
+          );
+        })
+        .catch(() => {}),
   });
 
   const memberInvites = useStore(form.store, state => state.values.invites);
@@ -235,8 +247,12 @@ export function InviteMissingMembersModal({
     return null;
   }
 
+  const selectableEmails = memberInvites
+    .map(invite => invite.email)
+    .filter(email => !inviteResults[email]?.sent);
   const selectedCount = selectedEmails.length;
-  const selectedAll = memberInvites.length === selectedCount;
+  const selectedAll =
+    selectableEmails.length > 0 && selectableEmails.length === selectedCount;
 
   const inviteButtonLabel = () => {
     return tct('Invite [prefix][memberCount] missing member[isPlural]', {
@@ -266,12 +282,9 @@ export function InviteMissingMembersModal({
                             {...baseProps}
                             aria-label={selectedAll ? t('Deselect All') : t('Select All')}
                             checked={selectedAll}
+                            disabled={selectableEmails.length === 0}
                             onChange={() =>
-                              field.handleChange(
-                                selectedAll
-                                  ? []
-                                  : memberInvites.map(invite => invite.email)
-                              )
+                              field.handleChange(selectedAll ? [] : selectableEmails)
                             }
                           />
                         )}
@@ -305,6 +318,7 @@ export function InviteMissingMembersModal({
                       <Checkbox
                         aria-label={t('Select %s', member.email)}
                         checked={selectedEmails.includes(member.email)}
+                        disabled={!!inviteResults[member.email]?.sent}
                         onChange={e =>
                           form.setFieldValue('selectedEmails', emails =>
                             e.target.checked
@@ -395,7 +409,7 @@ export function InviteMissingMembersModal({
                           sendingInvites &&
                           !!sendingBatch?.some(invite => invite.email === member.email)
                         }
-                        status={inviteStatus[member.email]}
+                        status={inviteResults[member.email]}
                       />
                     </Table.RowCell>
                   </Table.Row>
@@ -406,7 +420,7 @@ export function InviteMissingMembersModal({
           <Container role="status">
             <InviteStatusMessage
               complete={complete}
-              inviteStatus={inviteStatus}
+              inviteStatus={latestInviteStatus}
               sendingInvites={sendingInvites}
             />
           </Container>
