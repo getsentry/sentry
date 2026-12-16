@@ -142,7 +142,7 @@ type SeerWorkflowSlackChannelRequest = {integrationId: string} & (
  * What an automation's investigation runs: the user's prompt or a prompt Seer maintains.
  * Empty for automations whose investigation takes no settings
  */
-export type SeerWorkflowActionSettings = {prompt?: string; skill?: 'agentic_triage'};
+type SeerWorkflowActionSettings = {prompt?: string; skill?: 'agentic_triage'};
 
 export type SeerWorkflowConfigResponse = {
   actionSettings: SeerWorkflowActionSettings;
