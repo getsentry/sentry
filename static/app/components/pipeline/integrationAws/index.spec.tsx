@@ -141,6 +141,18 @@ describe('AWS role setup', () => {
     expect(screen.getByRole('button', {name: 'Continue'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Download template'})).toBeDisabled();
   });
+
+  it('selects the first region once the configuration arrives', async () => {
+    const {rerender} = render(
+      <AwsRoleStep {...makeStepProps({stepData: null, isInitializing: true})} />
+    );
+
+    rerender(<AwsRoleStep {...makeStepProps({stepData})} />);
+
+    expect(
+      await screen.findByRole('button', {name: 'Launch stack in AWS'})
+    ).toHaveAttribute('href', quickCreateUrl('us-east-1'));
+  });
 });
 
 describe('AWS connection verification', () => {
