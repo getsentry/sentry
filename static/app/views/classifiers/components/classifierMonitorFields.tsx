@@ -68,7 +68,7 @@ export const ClassifierMonitorFields = withFieldGroup({
               <field.Select
                 aria-label={t('Alert interval')}
                 value={field.state.value}
-                options={intervalChoices.map(([value, label]) => ({
+                options={intervalChoices.map(({value, label}) => ({
                   value,
                   label: t('in %s', label),
                 }))}
