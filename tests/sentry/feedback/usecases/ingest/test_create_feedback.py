@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import jsonschema
 import pytest
 
+from sentry.analytics.events.first_new_feedback_sent import FirstNewFeedbackSentEvent
 from sentry.feedback.lib.utils import FeedbackCreationSource
 from sentry.feedback.usecases.ingest.create_feedback import (
     create_feedback_issue,
@@ -23,6 +24,7 @@ from sentry.feedback.usecases.label_generation import (
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
 from sentry.signals import first_feedback_received, first_new_feedback_received
+from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.types.group import GroupSubStatus
 from sentry.utils import json
@@ -782,6 +784,33 @@ def test_create_feedback_issue_updates_project_flag(default_project: Project) ->
 
     assert default_project.flags.has_feedbacks
     assert default_project.flags.has_new_feedbacks
+
+
+@django_db_all
+@pytest.mark.parametrize(("source", "is_agent"), [("mcp_agent", True), (None, False)])
+def test_create_feedback_issue_first_new_feedback_is_agent(
+    default_project: Project,
+    mock_produce_occurrence_to_kafka: MagicMock,
+    source: str | None,
+    is_agent: bool,
+) -> None:
+    event = mock_feedback_event(default_project.id)
+    if source is not None:
+        event["contexts"]["feedback"]["source"] = source
+
+    with patch("sentry.analytics.record") as mock_record:
+        create_feedback_issue(event, default_project, FeedbackCreationSource.NEW_FEEDBACK_ENVELOPE)
+
+    assert_any_analytics_event(
+        mock_record,
+        FirstNewFeedbackSentEvent(
+            organization_id=default_project.organization_id,
+            project_id=default_project.id,
+            platform=default_project.platform,
+            is_agent=is_agent,
+        ),
+        exclude_fields=["user_id"],
+    )
 
 
 @django_db_all

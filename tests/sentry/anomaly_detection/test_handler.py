@@ -180,7 +180,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
-                "userOrgContext": {"org_slug": self.organization.slug},
+                "userOrgContext": {
+                    "org_slug": self.organization.slug,
+                    "all_org_projects": [
+                        {"id": self.project.id, "slug": self.project.slug, "repos": []}
+                    ],
+                },
             },
         )
 
@@ -223,6 +228,21 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert self.process(self.decision(MINUTE + timedelta(minutes=1), resolved=True)) == []
         assert self.process(self.decision(MINUTE + timedelta(minutes=2))) == []
         assert self.seer.call_count == 2
+
+    def test_counts_each_open_once_by_urgency(self) -> None:
+        with patch.object(metrics, "incr") as incr:
+            self.open(self.decision(MINUTE))
+            self.process(self.decision(MINUTE + timedelta(minutes=1), urgency=Urgency.HIGH))
+            self.resolve(self.decision(MINUTE + timedelta(minutes=2), resolved=True))
+            self.open(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+            # A retry before the checkpoint commit republishes the same minutes.
+            self.process(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+
+        assert [
+            call.kwargs["tags"]
+            for call in incr.call_args_list
+            if call.args == ("anomaly_detection.anomalies_detected",)
+        ] == [{"urgency": "medium"}, {"urgency": "high"}]
 
     def test_replayed_minute_is_skipped(self) -> None:
         self.open(self.decision(MINUTE))
