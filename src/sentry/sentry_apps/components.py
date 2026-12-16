@@ -50,11 +50,7 @@ class SentryAppComponentPreparer:
             query["projectSlug"] = self.project_slug
 
         schema.update(
-            {
-                "url": build_sentry_app_url(
-                    str(self.install.sentry_app.webhook_url), str(uri), query
-                )
-            }
+            {"url": build_sentry_app_url(str(self.install.sentry_app.webhook_url), str(uri), query)}
         )
 
     def _prepare_issue_link(self) -> None:

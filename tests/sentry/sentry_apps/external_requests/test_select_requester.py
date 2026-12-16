@@ -91,7 +91,6 @@ class TestSelectRequester(TestCase):
             mock_record=mock_record, outcome=EventLifecycleOutcome.SUCCESS, outcome_count=2
         )
 
-
     @responses.activate
     def test_uri_query_params_are_preserved(self) -> None:
         options = [{"label": "An Issue", "value": "123"}]
