@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
@@ -12,14 +13,21 @@ from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
 
 
-def samples_on_destination(
+@dataclass(frozen=True)
+class SnubaCompletion:
+    complete: bool
+    missing_event_ids: list[str] | None = None
+    remaining_source_event_id: str | None = None
+
+
+def check_destination_samples(
     project: Project, destination_id: int, samples: list[dict[str, str]], *, referrer: Referrer
-) -> bool:
+) -> SnubaCompletion:
     event_ids = sorted(sample["event_id"] for sample in samples)
     days = sorted(
         {datetime.fromisoformat(sample["event_day"]).replace(tzinfo=UTC) for sample in samples}
     )
-    found = _count_event_matches(
+    found = _matching_event_ids(
         project,
         destination_id,
         [
@@ -30,28 +38,32 @@ def samples_on_destination(
         distinct=True,
         referrer=referrer,
     )
-    return found == len(event_ids)
-
-
-def unmerge_source_has_events(
-    project: Project, source_id: int, hashes: list[str], cutoff: datetime
-) -> bool:
-    """Check for any selected event still on the source that the historical move should include."""
-    return bool(
-        _count_event_matches(
-            project,
-            source_id,
-            [
-                Condition(Column("primary_hash"), Op.IN, hashes),
-                Condition(Column("received"), Op.LTE, cutoff),
-            ],
-            limit=1,
-            referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
-        )
+    return SnubaCompletion(
+        complete=len(found) == len(event_ids),
+        missing_event_ids=sorted(set(event_ids).difference(found)),
     )
 
 
-def _count_event_matches(
+def check_unmerge_source(
+    project: Project, source_id: int, hashes: list[str], cutoff: datetime
+) -> SnubaCompletion:
+    """Check for any selected event still on the source that the historical move should include."""
+    remaining = _matching_event_ids(
+        project,
+        source_id,
+        [
+            Condition(Column("primary_hash"), Op.IN, hashes),
+            Condition(Column("received"), Op.LTE, cutoff),
+        ],
+        limit=1,
+        referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
+    )
+    return SnubaCompletion(
+        complete=not remaining, remaining_source_event_id=remaining[0] if remaining else None
+    )
+
+
+def _matching_event_ids(
     project: Project,
     group_id: int,
     conditions: list[Condition],
@@ -59,7 +71,7 @@ def _count_event_matches(
     limit: int,
     referrer: Referrer,
     distinct: bool = False,
-) -> int:
+) -> list[str]:
     now = datetime.now(UTC)
     retention_days = quotas.backend.get_event_retention(organization=project.organization)
     start = now - timedelta(days=retention_days) if retention_days else epoch
@@ -85,4 +97,4 @@ def _count_event_matches(
         tenant_ids={"organization_id": project.organization_id},
     )
     result = raw_snql_query(request, referrer=referrer, query_source=QuerySource.SENTRY_BACKEND)
-    return len(result["data"])
+    return [row["event_id"].replace("-", "") for row in result["data"]]

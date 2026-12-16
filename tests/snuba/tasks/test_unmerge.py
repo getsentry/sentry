@@ -714,7 +714,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         for message in ("first", "second"):
             new_event = self.store_group_event({"message": message})
             assert new_event.group_id == operation.destination_group_id
-        assert not operation.check_for_snuba_completion()
+        assert not operation.check_for_snuba_completion().complete
 
     def test_refresh_source_from_remaining_events(self) -> None:
         timestamp = before_now(minutes=5).replace(microsecond=0)
