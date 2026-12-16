@@ -11,7 +11,6 @@ from django.test import override_settings
 from rest_framework.response import Response
 from urllib3.response import HTTPResponse
 
-from sentry.api.client import client
 from sentry.cadence.api import (
     ScheduledTriggerType,
     TriggerFiring,
@@ -21,8 +20,9 @@ from sentry.cadence.api import (
 )
 from sentry.cadence.registry import trigger_type_registry
 from sentry.cadence.tasks import cadence_tick
+from sentry.investigations.services.workflow_client import WorkflowRunStart
 from sentry.models.group import Group, GroupStatus
-from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notifications.models.notificationthread import (
     NotificationThread,
     NotificationThreadObjectType,
@@ -163,9 +163,25 @@ class RecordScheduledAutomationRunTest(TestCase):
             target_ids=[config_id],
         )
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
+    def create_started_run(self, request_id: str) -> Notebook:
+        """The run and notebook Seer's first checkpoint creates before it answers the start."""
+        notebook = self.create_notebook(organization=self.organization)
+        workflow_run = Factories.create_workflow_run(self.organization, self.user)
+        workflow_run.update(
+            request_id=request_id,
+            checkpoint={**workflow_run.checkpoint, "notebook_id": notebook.id},
+        )
+        NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=notebook, run_id=workflow_run.uuid
+        )
+        return notebook
+
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.workflow_start.start_workflow_run")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, start: MagicMock) -> None:
+        issue = TOP_ISSUE | {"project_id": self.project.id}
+        top_issue.return_value = issue
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"skill": "agentic_triage"})
         self.create_project(organization=self.organization)  # Outside the automation's scope.
@@ -174,21 +190,23 @@ class RecordScheduledAutomationRunTest(TestCase):
                 organization=self.organization, project_ids=[self.project.id]
             )
         self.config.update(service_account_id=account.id)
-        notebook = self.create_notebook(organization=self.organization)
         viewer_contexts: list[ViewerContext | None] = []
+        notebooks: list[Notebook] = []
 
-        def start(**kwargs: Any) -> MagicMock:
-            # Seer requests are signed with the viewer context, which a cron run lacks.
+        def start_run(request: WorkflowRunStart) -> Response:
+            # Seer requests are signed with the viewer context, which the outbox runner lacks.
             viewer_contexts.append(get_viewer_context())
-            response = MagicMock()
-            response.data = {"id": str(uuid4()), "notebook": True, "notebookId": str(notebook.id)}
-            return response
+            notebooks.append(self.create_started_run(request["requestId"]))
+            return Response({"id": str(uuid4()), "notebook": True})
 
-        post.side_effect = start
+        start.side_effect = start_run
         assert get_viewer_context() is None
 
-        with self.captureOnCommitCallbacks(execute=True):
-            self.run_task()
+        with outbox_runner():
+            with self.captureOnCommitCallbacks(execute=True):
+                self.run_task()
+            # The outbox runner sends the request, not the task that recorded the run.
+            start.assert_not_called()
 
         assert viewer_contexts == [
             ViewerContext(
@@ -204,55 +222,49 @@ class RecordScheduledAutomationRunTest(TestCase):
         (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
         assert execution.status == SeerWorkflowExecutionStatus.RUNNING
         # The finished workflow run finds the execution through its notebook.
-        assert SeerWorkflowOutputLink.objects.filter(
-            execution=execution, notebook=notebook
-        ).exists()
-        post.assert_called_once()
-        kwargs = post.call_args.kwargs
-        assert kwargs["path"] == (
-            f"/organizations/{self.organization.id}/investigation-workflows/runs/"
-        )
-        assert kwargs["data"]["workflow"] == "autofix"
-        assert kwargs["data"]["input"] == TOP_ISSUE
+        assert SeerWorkflowOutputLink.objects.get(execution=execution).notebook == notebooks[0]
+        start.assert_called_once()
+        (request,) = start.call_args.args
+        assert request["workflow"] == "autofix"
+        assert request["input"] == issue
         # Only the automation's selected projects are searched.
         top_issue.assert_called_once_with(self.organization.id, [self.project])
-        assert kwargs["user"].service_account_id == account.id
-        assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
 
     @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    def test_cron_run_sends_a_signed_start_request_to_seer(self, top_issue: MagicMock) -> None:
+        issue = TOP_ISSUE | {"project_id": self.project.id}
+        top_issue.return_value = issue
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
             )
         self.config.update(service_account_id=account.id)
-        notebook = self.create_notebook(organization=self.organization)
-        # The run Seer's storage request would have created, with the notebook it opened.
-        workflow_run = Factories.create_workflow_run(self.organization, self.user)
-        workflow_run.update(checkpoint={**workflow_run.checkpoint, "notebook_id": notebook.id})
+        notebooks: list[Notebook] = []
+
+        def start(*args: Any, **kwargs: Any) -> HTTPResponse:
+            notebooks.append(self.create_started_run(orjson.loads(kwargs["body"])["requestId"]))
+            return HTTPResponse(
+                body=orjson.dumps({"id": str(uuid4()), "notebook": True}), status=200
+            )
 
         with patch(
             "sentry.investigations.services.workflow_client.seer_autofix_default_connection_pool"
         ) as pool:
             pool.scheme, pool.host, pool.port = "http", "localhost", 9091
-            pool.urlopen.return_value = HTTPResponse(
-                body=orjson.dumps({"id": str(workflow_run.uuid), "notebook": True}), status=200
-            )
-            with self.captureOnCommitCallbacks(execute=True):
+            pool.urlopen.side_effect = start
+            with outbox_runner(), self.captureOnCommitCallbacks(execute=True):
                 self.run_task()
 
         pool.urlopen.assert_called_once()
-        assert orjson.loads(pool.urlopen.call_args.kwargs["body"])["input"] == TOP_ISSUE
+        assert orjson.loads(pool.urlopen.call_args.kwargs["body"])["input"] == issue
         (run,) = self.runs()
         assert run.status == SeerWorkflowRunStatus.RUNNING
         (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
         assert execution.status == SeerWorkflowExecutionStatus.RUNNING
-        assert SeerWorkflowOutputLink.objects.filter(
-            execution=execution, notebook=notebook
-        ).exists()
+        assert SeerWorkflowOutputLink.objects.get(execution=execution).notebook == notebooks[0]
 
     @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-prompt-test-key")
@@ -432,55 +444,61 @@ class RecordScheduledAutomationRunTest(TestCase):
         with workflow.update_config() as update:
             update.set_action_settings(settings)
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
+    @patch("sentry.seer.workflows.workflow_start.start_workflow_run")
+    def test_autofix_workflow_does_not_start_without_service_account(
+        self, start: MagicMock
+    ) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
         execution = self.failed_execution()
         assert execution.extras["error"]["code"] == "service_account_unavailable"
-        post.assert_not_called()
+        start.assert_not_called()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.workflow_start.start_workflow_run")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    def test_autofix_workflow_failed_start(self, top_issue: MagicMock, start: MagicMock) -> None:
+        top_issue.return_value = TOP_ISSUE | {"project_id": self.project.id}
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
             )
         self.config.update(service_account_id=account.id)
-        post.side_effect = client.ApiError(409, {"detail": "Conflicting workflow request."})
+        start.return_value = Response({"detail": "Conflicting workflow request."}, status=409)
 
-        with self.captureOnCommitCallbacks(execute=True):
+        with outbox_runner(), self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
         execution = self.failed_execution()
         assert execution.extras["error"]["code"] == "dispatch_failed"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.workflow_start.start_workflow_run")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_autofix_workflow_fails_without_notebook_id(
-        self, _: MagicMock, post: MagicMock
+        self, top_issue: MagicMock, start: MagicMock
     ) -> None:
+        top_issue.return_value = TOP_ISSUE | {"project_id": self.project.id}
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
             )
         self.config.update(service_account_id=account.id)
-        post.return_value.data = {"id": str(uuid4()), "notebook": False, "notebookId": None}
+        start.return_value = Response({"id": str(uuid4()), "notebook": False})
 
-        with self.captureOnCommitCallbacks(execute=True):
+        with outbox_runner(), self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
         execution = self.failed_execution()
         assert execution.extras["error"]["code"] == "output_unavailable"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.workflow_start.start_workflow_run")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
     def test_autofix_workflow_does_not_start_without_an_issue(
-        self, _: MagicMock, post: MagicMock
+        self, _: MagicMock, start: MagicMock
     ) -> None:
         with outbox_runner():
             account = self.create_service_account(
@@ -493,7 +511,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
         execution = self.failed_execution()
         assert execution.extras["error"]["code"] == "no_issue"
-        post.assert_not_called()
+        start.assert_not_called()
 
     def configure_slack(self, integration_id: int) -> None:
         destination = {

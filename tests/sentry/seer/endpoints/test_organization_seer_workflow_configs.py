@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
 from django.db import connections, router
 from django.test import override_settings
@@ -17,8 +16,10 @@ from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.incidents.grouptype import MetricIssue
 from sentry.integrations.slack.actions.form import SlackNotifyServiceForm
 from sentry.integrations.slack.utils.channel import SlackChannelIdData
+from sentry.investigations.services.workflow_client import WorkflowRunStart
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.project import Project
+from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.seer.endpoints.organization_seer_workflow_configs import (
     OrganizationSeerWorkflowConfigDetailsEndpoint,
     _with_no_access_monitor_ids,
@@ -61,7 +62,13 @@ from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
 from sentry.utils import json
-from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    encode_viewer_context,
+    get_viewer_context,
+)
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
@@ -1729,15 +1736,18 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    @patch("sentry.seer.workflows.scheduled.client.post")
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.workflow_start.start_workflow_run")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
-    def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
+    def test_starts_a_manual_run_as_the_caller(
+        self, top_issue: MagicMock, start: MagicMock
+    ) -> None:
         issue = {
             "group_id": 1,
             "short_id": "P-1",
             "title": "Error",
             "culprit": None,
-            "project_id": 2,
+            "project_id": self.project.id,
         }
         top_issue.return_value = issue
         # Add sva for seer request
@@ -1746,15 +1756,25 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
                 organization=self.organization, project_ids=[self.project.id]
             )
         self.config.update(service_account_id=account.id)
-        notebook = self.create_notebook(organization=self.organization)
-        # Mock seer response
-        post.return_value.data = {
-            "id": str(uuid4()),
-            "notebook": True,
-            "notebookId": str(notebook.id),
-        }
+        viewer_contexts: list[ViewerContext | None] = []
 
-        with self.captureOnCommitCallbacks(execute=True):
+        def start_run(request: WorkflowRunStart) -> Response:
+            viewer_contexts.append(get_viewer_context())
+            # The run and notebook Seer's first checkpoint creates before it answers.
+            notebook = self.create_notebook(organization=self.organization)
+            workflow_run = Factories.create_workflow_run(self.organization, self.user)
+            workflow_run.update(
+                request_id=request["requestId"],
+                checkpoint={**workflow_run.checkpoint, "notebook_id": notebook.id},
+            )
+            NotebookWorkflowRun.objects.create(
+                organization=self.organization, notebook=notebook, run_id=workflow_run.uuid
+            )
+            return Response({"id": str(workflow_run.uuid), "notebook": True})
+
+        start.side_effect = start_run
+
+        with outbox_runner(), self.captureOnCommitCallbacks(execute=True):
             response = self.get_success_response(
                 self.organization.slug, configId=self.config.id, status_code=201
             )
@@ -1766,10 +1786,14 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert run.status == SeerWorkflowRunStatus.RUNNING
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
         # The workflow starts as the automation's service account, not the caller.
-        post.assert_called_once()
-        assert post.call_args.kwargs["data"]["input"] == issue
-        assert post.call_args.kwargs["user"].service_account_id == account.id
-        assert post.call_args.kwargs["auth"].entity_id == account.id
+        start.assert_called_once()
+        assert start.call_args.args[0]["input"] == issue
+        assert viewer_contexts == [
+            ViewerContext(
+                organization_id=self.organization.id,
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+            )
+        ]
 
     @with_feature("organizations:investigations")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
