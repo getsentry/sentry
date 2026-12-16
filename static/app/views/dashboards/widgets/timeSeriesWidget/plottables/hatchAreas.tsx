@@ -114,7 +114,8 @@ export class HatchAreas implements Plottable {
         renderItem: this.renderItem,
         // Below the grid lines (0), so they stay visible over the columns
         z: -1,
-        clip: true,
+        // `renderItem` clips the columns itself, so they can rise above the plot
+        clip: false,
         silent: true,
         animation: false,
         legendHoverLink: false,
@@ -133,13 +134,30 @@ export class HatchAreas implements Plottable {
       return null;
     }
 
-    const {y, height} = params.coordSys as CartesianCoordSys;
+    const {x, y, width, height} = params.coordSys as CartesianCoordSys;
+    const start = Math.max(left, x);
+    const end = Math.min(right, x + width);
+    if (start >= end) {
+      return null;
+    }
 
     return {
       type: 'rect',
       silent: true,
-      shape: {x: left, y, width: right - left, height},
+      shape: {
+        x: start,
+        y: y - OVERHANG_TOP,
+        width: end - start,
+        height: height + OVERHANG_TOP,
+      },
       style: {fill: this.config.fillColor, decal: hatchLinesDecal(this.config.color)},
     };
   };
 }
+
+/**
+ * How far the columns rise above the plot, into the chart's top padding. An
+ * opaque area that reaches the top of the Y axis covers the whole column, so
+ * the overhang keeps a sliver of it visible
+ */
+const OVERHANG_TOP = 8;
