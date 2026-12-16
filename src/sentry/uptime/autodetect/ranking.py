@@ -190,11 +190,12 @@ def set_failed_onboarding_organization(organization_id: int) -> None:
     )
 
 
+def is_failed_onboarding_organization(organization_id: int) -> bool:
+    return get_cluster().exists(get_failed_onboarding_organization_key(organization_id)) == 1
+
+
 def should_autodetect_for_organization(organization: Organization) -> bool:
     if not organization.get_option("sentry:uptime_autodetection", UPTIME_AUTODETECTION):
-        return False
-
-    if get_cluster().exists(get_failed_onboarding_organization_key(organization.id)):
         return False
 
     # Also stops a second onboarding monitor while one is still onboarding

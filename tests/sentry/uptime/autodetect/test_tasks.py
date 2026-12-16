@@ -24,6 +24,7 @@ from sentry.uptime.autodetect.ranking import (
     add_base_url_to_rank,
     get_organization_bucket,
     get_project_base_url_rank_key,
+    set_failed_onboarding_organization,
 )
 from sentry.uptime.autodetect.tasks import (
     LAST_PROCESSED_KEY,
@@ -196,6 +197,18 @@ class ProcessOrganizationUrlRankingTest(UptimeTestCase):
             assert not process_organization_url_ranking(self.organization.id)
             mock_get_candidate_urls_for_project.assert_not_called()
             assert all(not redis.exists(key) for key in keys)
+
+    def test_failed_onboarding_organization(self) -> None:
+        url = make_unique_test_url()
+        add_base_url_to_rank(self.project, url)
+        set_failed_onboarding_organization(self.organization.id)
+
+        with mock.patch(
+            "sentry.uptime.autodetect.tasks.get_candidate_urls_for_project"
+        ) as mock_get_candidate_urls_for_project:
+            process_organization_url_ranking(self.organization.id)
+            mock_get_candidate_urls_for_project.assert_not_called()
+        assert not get_cluster().exists(get_project_base_url_rank_key(self.project))
 
     @with_feature("organizations:uptime")
     def test_onboarding_monitor_blocks_another(self) -> None:

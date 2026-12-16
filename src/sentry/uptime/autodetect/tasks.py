@@ -22,6 +22,7 @@ from sentry.uptime.autodetect.ranking import (
     get_candidate_projects_for_org,
     get_candidate_urls_for_project,
     get_organization_bucket,
+    is_failed_onboarding_organization,
     should_autodetect_for_organization,
     should_autodetect_for_project,
 )
@@ -120,7 +121,11 @@ def process_organization_url_ranking(organization_id: int) -> None:
         "uptime.process_organization",
         extra={"organization_id": org.id},
     )
-    should_autodetect = should_autodetect_for_organization(org)
+    # The failed onboarding pause is checked here rather than in `should_autodetect_for_organization`, which
+    # also runs for every error event in post_process.
+    should_autodetect = should_autodetect_for_organization(
+        org
+    ) and not is_failed_onboarding_organization(org.id)
 
     for project_id, project_count in get_candidate_projects_for_org(org):
         project = Project.objects.get_from_cache(id=project_id)
