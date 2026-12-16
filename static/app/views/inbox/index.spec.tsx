@@ -1265,6 +1265,34 @@ describe('Inbox', () => {
       }
     );
 
+    it('restores the unread inbox after changing the recipient in Archived', async () => {
+      const firstVisit = render(<Inbox />, {
+        organization,
+        initialRouterConfig: INBOX_ROUTER_CONFIG,
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Unread'}));
+      await waitFor(() =>
+        expect(firstVisit.router.location.query).toEqual({status: 'unread'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: 'Archived'}));
+      await userEvent.click(screen.getByRole('option', {name: 'My teams'}));
+      await waitFor(() =>
+        expect(firstVisit.router.location.query).toEqual({
+          archived: 'true',
+          recipient: 'team',
+        })
+      );
+
+      firstVisit.unmount();
+      const {router} = render(<Inbox />, {
+        organization,
+        initialRouterConfig: INBOX_ROUTER_CONFIG,
+      });
+      await waitFor(() => expect(router.location.query).toEqual({status: 'unread'}));
+    });
+
     it('keeps the saved subject filter when opening a link with different filters', async () => {
       localStorage.setItem(
         `universal-inbox-filters:${organization.id}:${UserFixture().id}`,

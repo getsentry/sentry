@@ -109,11 +109,10 @@ export function useInboxFilters() {
     setQueryFilters(queryFilters => {
       const previous = normalizeFilters(queryFilters);
       const changes = typeof update === 'function' ? update(previous) : update;
-      // Opening Archived should preserve the user's saved inbox filters.
-      if (!changes?.archived) {
-        setSavedSearch(
-          changes ? serializeInboxFilters({...previous, ...changes, archived: false}) : ''
-        );
+      const next = changes ? {...previous, ...changes} : null;
+      // Filters in Archived are temporary and shouldn't overwrite inbox preferences.
+      if (!next?.archived) {
+        setSavedSearch(next ? serializeInboxFilters(next) : '');
       }
       return changes;
     }, options);
