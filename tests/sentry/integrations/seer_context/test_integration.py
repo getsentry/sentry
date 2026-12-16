@@ -465,10 +465,26 @@ class PipelineCases(SpecCases, APITestCase):
         self.mock_provider()
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
-        assert "different organization" in response.data["data"]["detail"]
+        assert response.data["data"]["detail"] == self.spec.app.organization_change_error
         integration.refresh_from_db()
         assert integration.metadata == self.metadata
         assert Integration.objects.filter(provider=self.spec.key).count() == 1
+
+    @responses.activate
+    def test_uninstalled_grant_does_not_block_connecting_other_provider_organizations(
+        self,
+    ) -> None:
+        integration = self.create_grant(external_id="existing-org")
+        OrganizationIntegration.objects.get(integration=integration).update(
+            status=ObjectStatus.PENDING_DELETION
+        )
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        response = self.authorize(url, oauth_url)
+        assert response.status_code == 200, response.content
+        assert Integration.objects.filter(
+            provider=self.spec.key, external_id=self.spec.external_id
+        ).exists()
 
     def test_details_do_not_expose_credentials(self) -> None:
         integration = self.create_grant()
@@ -572,7 +588,20 @@ class PlanetScaleProviderTest(ProviderCases):
 
     def test_instructions_leave_out_an_empty_organization_list(self) -> None:
         installation = self.installation_with_metadata(organization_names=[])
-        assert len(self.instructions(installation)) == 1
+        assert not any(line.startswith("Authorized") for line in self.instructions(installation))
+
+    def test_instructions_explain_how_to_change_the_organizations(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["acme"])
+        assert self.instructions(installation)[-1] == (
+            "To change which PlanetScale organizations Seer can read, uninstall this "
+            "integration, then install it again."
+        )
+
+    def test_organization_change_error_explains_how_to_change_the_organizations(self) -> None:
+        assert self.spec.app.organization_change_error == (
+            "To change which PlanetScale organizations Seer can read, uninstall the current "
+            "PlanetScale integration, then install it again."
+        )
 
 
 @control_silo_test

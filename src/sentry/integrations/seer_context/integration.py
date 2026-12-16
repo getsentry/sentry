@@ -195,6 +195,14 @@ class SeerContextIntegration(IntegrationInstallation):
                     ),
                 )
             )
+        if self.app.allows_multiple_organizations:
+            # Reconnecting keeps the same organizations; see `build_integration`.
+            instructions.append(
+                _(
+                    "To change which {name} organizations Seer can read, uninstall this "
+                    "integration, then install it again."
+                ).format(name=self.app.name)
+            )
         return {"configure_integration": {"instructions": instructions}}
 
     def uninstall(self) -> None:
@@ -240,17 +248,18 @@ class SeerContextIntegrationProvider(IntegrationProvider):
             raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
         assert self.pipeline.organization is not None
         integration_external_id = external_id(organizations)
+        # The external id covers the whole set of provider organizations, so a grant for any
+        # other set is a different integration. An uninstalled one waits for its scheduled
+        # deletion, and shouldn't block connecting again.
         if (
             OrganizationIntegration.objects.filter(
                 organization_id=self.pipeline.organization.id, integration__provider=self.key
             )
             .exclude(integration__external_id=integration_external_id)
+            .exclude(status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS))
             .exists()
         ):
-            raise IntegrationConfigurationError(
-                f"Remove the current {self.app.name} connection before connecting a "
-                "different organization."
-            )
+            raise IntegrationConfigurationError(self.app.organization_change_error)
         return {
             "external_id": integration_external_id,
             "name": display_name(self.app, organizations),
