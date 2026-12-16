@@ -8,7 +8,7 @@ export const DATA_TYPE = t('Web Vitals');
 export const DATA_TYPE_PLURAL = t('Web Vitals');
 
 export const MODULE_DOC_LINK =
-  'https://docs.sentry.io/product/insights/frontend/web-vitals/';
+  'https://docs.sentry.io/product/dashboards/sentry-dashboards/frontend/web-vitals/';
 
 export const DEFAULT_QUERY_FILTER =
   'span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""]';

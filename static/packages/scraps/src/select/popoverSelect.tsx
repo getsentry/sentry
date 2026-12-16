@@ -106,7 +106,7 @@ export function PopoverSelect<TValue, TOption extends SelectValue<TValue>>(
       ...getSelectMenuStyle(theme),
       ...(isInline && {position: 'initial'}),
       maxWidth:
-        maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
+        maxMenuWidth === 'trigger' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
     },
     {}
   );

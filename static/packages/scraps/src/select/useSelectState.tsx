@@ -83,7 +83,7 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
   const {
     options,
     ref: selectHandleRef,
-    isLoading,
+    loading,
     isValueEqual,
     multiple = false,
     clearable = multiple,
@@ -98,7 +98,7 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
 
   const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
-    isLoading,
+    loading,
     isValueEqual,
     query,
     values: props.multiple ? props.value : [props.value],

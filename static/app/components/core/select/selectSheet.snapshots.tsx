@@ -73,7 +73,7 @@ describe('Select bottom sheet', () => {
                 : ''
           }
           creatable={state === 'create'}
-          isLoading={state === 'loading'}
+          loading={state === 'loading'}
           onChange={() => {}}
         />
       </Container>

@@ -41,6 +41,7 @@ class NotificationsDjangoAppTest(TestCase):
         assert set(renderer_registry.registrations) == {
             (NotificationProviderKey.DISCORD, NotificationSource.ISSUE),
             (NotificationProviderKey.DISCORD, NotificationSource.METRIC_ALERT),
+            (NotificationProviderKey.EMAIL, NotificationSource.DEPLOY_RELEASE),
             (NotificationProviderKey.MSTEAMS, NotificationSource.ISSUE),
             (NotificationProviderKey.MSTEAMS, NotificationSource.METRIC_ALERT),
             (NotificationProviderKey.SLACK, NotificationSource.ISSUE),

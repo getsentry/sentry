@@ -26,6 +26,7 @@ from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
     from sentry.inbox.response_types import InboxSubjectResponse
+    from sentry.notifications.platform.threading import ThreadKey
     from sentry.notifications.platform.types import NotificationData, NotificationTarget
 
 
@@ -102,6 +103,11 @@ class InboxItemType[SubjectT](ABC):
     @abstractmethod
     def filter_recipients(self, *, subject: SubjectT, user_ids: Sequence[int]) -> list[int]:
         """The given users who are allowed to see the subject."""
+
+    @classmethod
+    def get_thread_key(cls, *, subject: SubjectT) -> ThreadKey | None:
+        """Threads each recipient's email and Slack notifications about the subject, unless None."""
+        return None
 
 
 class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):

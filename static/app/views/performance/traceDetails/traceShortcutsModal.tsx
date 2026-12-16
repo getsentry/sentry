@@ -25,7 +25,7 @@ export function TraceShortcutsModal({Header, Body}: ModalRenderProps) {
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h2">{t('Shortcuts')}</Heading>
+        <Heading as="h4">{t('Shortcuts')}</Heading>
       </Header>
       <Body>
         <Grid columns="1fr 38%" gap="xl">

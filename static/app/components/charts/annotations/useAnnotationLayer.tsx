@@ -33,7 +33,7 @@ export function useAnnotationLayer({
     enabled &&
     defined(DATASET_SCOPES[dataset]) &&
     organization.features.includes('timeseries-annotations');
-  const {stats} = useAnnotationStats({dataset, interval, enabled: isEnabled});
+  const {stats, isLoading} = useAnnotationStats({dataset, interval, enabled: isEnabled});
 
   const countedCategories = new Set(stats?.counts.map(({category}) => category));
   const hasReleases = countedCategories.has('release');
@@ -55,6 +55,7 @@ export function useAnnotationLayer({
 
   return {
     isEnabled,
+    isLoading: isShown && isLoading,
     annotationKinds,
     annotationCounts: isShown ? stats?.counts : undefined,
     pinnedAnnotations: isShown && stats?.pinned.length ? stats.pinned : undefined,

@@ -223,9 +223,7 @@ function EditAccessModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h3" size="xl">
-          {t('View Permissions')}
-        </Heading>
+        <Heading as="h4">{t('View Permissions')}</Heading>
       </Header>
       <Body>
         <Stack gap="md">
@@ -355,25 +353,19 @@ function EditAccessModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            variant="primary"
-            onClick={handleApply}
-            disabled={!userCanEditDashboardPermissions || !isDirty}
-            tooltipProps={
-              userCanEditDashboardPermissions
-                ? undefined
-                : {
-                    title: t(
-                      'Only the creator of this dashboard can manage editor access'
-                    ),
-                  }
-            }
-          >
-            {t('Apply')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          variant="primary"
+          onClick={handleApply}
+          disabled={!userCanEditDashboardPermissions || !isDirty}
+          tooltipProps={
+            userCanEditDashboardPermissions
+              ? undefined
+              : {title: t('Only the creator of this dashboard can manage editor access')}
+          }
+        >
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );

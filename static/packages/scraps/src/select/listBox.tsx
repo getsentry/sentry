@@ -99,7 +99,7 @@ export function SelectListBox<TValue, TOption extends SelectValue<TValue>>({
       </ul>
       {isEmpty && (
         <EmptyMessage
-          isLoading={props.isLoading}
+          loading={props.loading}
           loadingMessage={props.loadingMessage}
           noOptionsMessage={props.noOptionsMessage}
           onMouseDown={keepFocusOnMouseDown}
@@ -117,7 +117,7 @@ export function SelectListBox<TValue, TOption extends SelectValue<TValue>>({
 }
 
 function EmptyMessage({
-  isLoading,
+  loading,
   loadingMessage,
   noOptionsMessage,
   onMouseDown,
@@ -127,12 +127,12 @@ function EmptyMessage({
   onMouseDown: React.MouseEventHandler<HTMLDivElement>;
   query: string;
   style: CSSObject;
-  isLoading?: boolean;
+  loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
 }) {
   const {t} = useTranslation();
-  const message = isLoading
+  const message = loading
     ? loadingMessage
       ? loadingMessage()
       : t('Loading...')

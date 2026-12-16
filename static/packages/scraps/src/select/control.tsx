@@ -166,7 +166,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>({
         </div>
         <SelectIndicators
           dropdownIndicator={props.dropdownIndicator}
-          isLoading={props.isLoading}
+          loading={props.loading}
           isOpen={select.isOpen}
           onClear={select.clear}
           selectStyles={selectStyles}
