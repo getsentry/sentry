@@ -2724,15 +2724,9 @@
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/issueDetails/groupEventDetails/breadcrumbs/breadcrumbsDataSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/issueDetails/groupEventDetails/eventReplay/replayInlineOnboardingPanel.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/issueDetails/groupEventDetails/gpuCrashReport.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 2}
   },
   "views/issueDetails/groupEventDetails/groupEventDetailsLoading.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -2743,14 +2737,6 @@
   },
   "views/issueDetails/groupEventDetails/groupingInfo/groupingInfo.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/issueDetails/groupEventDetails/highlights/editHighlightsModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 7}
-  },
-  "views/issueDetails/groupEventDetails/highlights/highlightsDataSection.tsx": {
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
   },
   "views/issueDetails/groupEventDetails/ourlogs/ourlogsSection.tsx": {
     "@sentry/scraps/no-manual-table": {"count": 1}

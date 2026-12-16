@@ -8,10 +8,9 @@ import {IconWarning} from '@sentry/icons/warning';
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {getDuration} from '@sentry/scraps/duration';
-import {InfoTip} from '@sentry/scraps/info';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {
   FaultCategory,
@@ -285,35 +284,36 @@ function StageTag({crash, stage}: {crash: GPUCrashContext; stage: Stage}) {
     .join(' · ');
 
   return (
-    <Tooltip
-      title={
-        <Stack gap="xs">
-          <Text bold>{t('%s (%s)', stage.name, stage.code)}</Text>
-          <Text size="sm" variant="muted">
-            {stage.role}
-          </Text>
-          {faulting ? (
-            <Fragment>
-              <Text size="sm" bold variant="danger">
-                {t('Faulted in this stage')}
-              </Text>
-              {detail ? (
-                <Text size="xs" monospace variant="muted">
-                  {detail}
-                </Text>
-              ) : null}
-            </Fragment>
-          ) : null}
-        </Stack>
-      }
+    <Tag
+      variant={faulting ? 'danger' : 'muted'}
+      icon={faulting ? <IconFire size="xs" /> : undefined}
     >
-      <Tag
-        variant={faulting ? 'danger' : 'muted'}
-        icon={faulting ? <IconFire size="xs" /> : undefined}
+      <InfoText
+        variant="inherit"
+        title={
+          <Stack gap="xs">
+            <Text bold>{t('%s (%s)', stage.name, stage.code)}</Text>
+            <Text size="sm" variant="muted">
+              {stage.role}
+            </Text>
+            {faulting ? (
+              <Fragment>
+                <Text size="sm" bold variant="danger">
+                  {t('Faulted in this stage')}
+                </Text>
+                {detail ? (
+                  <Text size="xs" monospace variant="muted">
+                    {detail}
+                  </Text>
+                ) : null}
+              </Fragment>
+            ) : null}
+          </Stack>
+        }
       >
         {stage.code}
-      </Tag>
-    </Tooltip>
+      </InfoText>
+    </Tag>
   );
 }
 
@@ -374,11 +374,11 @@ function Flow({steps}: {steps: FlowStep[]}) {
         {steps.map((step, i) => (
           <Fragment key={step.label}>
             {i > 0 ? <IconChevron direction="right" size="xs" /> : null}
-            <Tooltip title={step.detail}>
-              <Tag variant={step.variant} icon={step.icon}>
+            <Tag variant={step.variant} icon={step.icon}>
+              <InfoText variant="inherit" title={step.detail}>
                 {step.label}
-              </Tag>
-            </Tooltip>
+              </InfoText>
+            </Tag>
           </Fragment>
         ))}
       </Flex>
