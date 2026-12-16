@@ -23,18 +23,16 @@ interface MergeIssueModalProps extends Pick<
   onMerge: (otherId: string) => void;
 }
 
-type LookupResult = {error?: string; loading?: boolean; match?: BaseGroup};
+type LookupResult =
+  | {error?: never; loading?: true; match?: never}
+  | {error: string; loading?: never; match?: never}
+  | {match: BaseGroup; error?: never; loading?: never};
 
 function parseIssueId(value: string) {
-  if (/^(?:\d+|[\w-]+-[a-zA-Z0-9]+)$/.test(value)) {
-    return value;
-  }
-
-  if (/^https?:\/\//i.test(value) && URL.canParse(value)) {
-    return new URL(value).pathname.match(/\/issues\/(\d+)(?:\/|$)/)?.[1];
-  }
-
-  return null;
+  const id = /^(?:https?:\/\/|\/)/i.test(value)
+    ? URL.parse(value, window.location.origin)?.pathname.match(/\/issues\/([^/]+)/)?.[1]
+    : value;
+  return id && /^(?:\d+|[\w-]+-[a-zA-Z0-9]+)$/.test(id) ? id : null;
 }
 
 function IssuePreview({issue}: {issue: BaseGroup}) {
@@ -61,7 +59,8 @@ function IssuePreview({issue}: {issue: BaseGroup}) {
 function useMergeIssueLookup(issue: BaseGroup, value: string): LookupResult {
   const organization = useOrganization();
   const [debouncedValue] = useDebouncedValue(value, {wait: 250});
-  const issueId = value === debouncedValue ? parseIssueId(value) : undefined;
+  const search = value === debouncedValue ? value : '';
+  const issueId = parseIssueId(search);
   const {data, isFetching, isError} = useQuery({
     ...apiOptions.as<ShortIdResponse>()(
       '/organizations/$organizationIdOrSlug/shortids/$issueId/',
@@ -73,7 +72,7 @@ function useMergeIssueLookup(issue: BaseGroup, value: string): LookupResult {
     retry: false,
   });
 
-  if (!value || value !== debouncedValue) {
+  if (!search) {
     return {};
   }
   if (!issueId) {
@@ -88,42 +87,33 @@ function useMergeIssueLookup(issue: BaseGroup, value: string): LookupResult {
     };
   }
   const match = data.group;
+  const error = getMergeError(issue, match);
+  return error ? {error} : {match};
+}
+
+function getMergeError(issue: BaseGroup, match: BaseGroup) {
   if (match.id === issue.id) {
-    return {error: t('Choose a different issue.')};
+    return t('Choose a different issue.');
   }
   if (match.project.id !== issue.project.id) {
-    return {error: t('Only issues in the same project can be merged.')};
+    return t('Only issues in the same project can be merged.');
   }
   if (match.issueCategory !== IssueCategory.ERROR) {
-    return {error: t('Only error issues can be merged.')};
+    return t('Only error issues can be merged.');
   }
-  return {match};
+  return null;
 }
 
-export function MergeIssueModal(props: MergeIssueModalProps) {
-  const [input, setInput] = useState('');
-  const result = useMergeIssueLookup(props.issue, input.trim());
-
-  return (
-    <MergeIssueDialog {...props} input={input} onChange={setInput} result={result} />
-  );
-}
-
-export function MergeIssueDialog({
+export function MergeIssueModal({
   issue,
   onMerge,
   Header,
   Body,
   Footer,
   closeModal,
-  input,
-  onChange,
-  result: {match, error, loading},
-}: MergeIssueModalProps & {
-  input: string;
-  onChange: (value: string) => void;
-  result: LookupResult;
-}) {
+}: MergeIssueModalProps) {
+  const [input, setInput] = useState('');
+  const {match, error, loading} = useMergeIssueLookup(issue, input.trim());
   const inputId = useId();
   return (
     <Fragment>
@@ -142,7 +132,7 @@ export function MergeIssueDialog({
               autoFocus
               placeholder={t('Issue ID or URL')}
               value={input}
-              onChange={event => onChange(event.target.value)}
+              onChange={event => setInput(event.target.value)}
               aria-invalid={!!error}
               aria-describedby={inputId + '-result'}
             />

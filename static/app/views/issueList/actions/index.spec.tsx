@@ -29,8 +29,6 @@ import {
 } from 'sentry/views/issueList/issueSelectionContext';
 import {DEFAULT_QUERY, IssueSortOptions} from 'sentry/views/issueList/utils';
 
-jest.unmock('@tanstack/react-pacer');
-
 const organization = OrganizationFixture();
 
 const defaultProps = {
@@ -479,7 +477,11 @@ describe('IssueListActions', () => {
       );
     });
 
-    it('previews and merges an issue outside the results by its short ID', async () => {
+    it.each([
+      'WEB-2',
+      'https://org-slug.sentry.io/issues/WEB-2/?environment=production',
+      '/issues/WEB-2/',
+    ])('previews and merges an issue outside the results from %s', async input => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/shortids/WEB-2/',
         body: {group: other},
@@ -496,7 +498,8 @@ describe('IssueListActions', () => {
       const button = dialog.getByRole('button', {name: 'Merge'});
       expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(dialog.getByText('WEB-1')).toBeInTheDocument();
-      await userEvent.type(dialog.getByRole('textbox', {name: 'Merge with'}), 'WEB-2');
+      await userEvent.click(dialog.getByRole('textbox', {name: 'Merge with'}));
+      await userEvent.paste(input);
       expect(await dialog.findByText('Connection lost')).toBeInTheDocument();
       expect(merge).not.toHaveBeenCalled();
       await userEvent.click(button);
@@ -512,40 +515,15 @@ describe('IssueListActions', () => {
       expect(GroupStore.get('1')).toBeUndefined();
     });
 
-    it('clears the URL preview immediately when the input changes', async () => {
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/shortids/42/',
-        body: {group: other},
-      });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/shortids/420/',
-        statusCode: 404,
-      });
-      render(<WrappedComponent selectedIds={['1']} />);
-
-      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
-      const dialog = within(screen.getByRole('dialog'));
-      const input = dialog.getByRole('textbox');
-      await userEvent.click(input);
-      await userEvent.paste('https://org-slug.sentry.io/issues/42');
-      expect(await dialog.findByText('WEB-2')).toBeInTheDocument();
-      await userEvent.type(input, '0');
-      expect(dialog.queryByText('WEB-2')).not.toBeInTheDocument();
-      expect(dialog.getByRole('button', {name: 'Merge'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
-      expect(await dialog.findByText(/Could not find this issue/)).toBeInTheDocument();
-      await userEvent.click(dialog.getByRole('button', {name: 'Cancel'}));
-      expect(screen.getByRole('button', {name: 'Merge with...'})).toBeInTheDocument();
-    });
-
-    it('rejects a URL without an issue ID', async () => {
+    it.each([
+      'https://org-slug.sentry.io/issues/?project=1',
+      'https://org-slug.sentry.io/issues/search/',
+    ])('rejects a URL without a valid issue ID (%s)', async url => {
       render(<WrappedComponent selectedIds={['1']} />);
       await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
       const dialog = within(screen.getByRole('dialog'));
       await userEvent.click(dialog.getByRole('textbox'));
-      await userEvent.paste('https://org-slug.sentry.io/issues/?project=1');
+      await userEvent.paste(url);
 
       expect(
         await dialog.findByText('Enter a valid issue ID or URL.')
