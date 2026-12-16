@@ -263,26 +263,24 @@ def parse_chart_time(chart_time: str) -> float:
     return parse_datetime_string(chart_time).timestamp()
 
 
-def ensure_viewer_context_scope(
-    subscription: QuerySubscription,
-) -> AbstractContextManager[None]:
-    if get_viewer_context() is not None:
-        return nullcontext()
-
-    return viewer_context_scope(
-        ViewerContext(
-            actor=Actor(type=ActorType.SYSTEM),
-            organization_id=subscription.project.organization_id,
-            project_id=subscription.project_id,
-        )
-    )
-
-
 def fetch_anomaly_thresholds(
     subscription: QuerySubscription, time_period: Mapping[str, str]
 ) -> list[AnomalyThresholdDataPoint]:
     try:
-        with ensure_viewer_context_scope(subscription):
+        # It is possible we already have a context here so only set to SYSTEM
+        # if the viewer context is explicitly None
+        scope: AbstractContextManager[None] = nullcontext()
+
+        if get_viewer_context() is None:
+            scope = viewer_context_scope(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SYSTEM),
+                    organization_id=subscription.project.organization_id,
+                    project_id=subscription.project_id,
+                )
+            )
+
+        with scope:
             anomaly_thresholds = get_anomaly_threshold_data_from_seer(
                 subscription=subscription,
                 start=parse_chart_time(time_period["start"]),
