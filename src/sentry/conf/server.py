@@ -2049,6 +2049,7 @@ SENTRY_SCOPES = {
     "membership:admin",
     "release:read",
     "release:write",
+    "release:admin",
     "replay:read",
     "replay:write",
     "saved_query:read",
@@ -2137,8 +2138,9 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     # Explicit by design: holding write does not grant read.
     "attachment:write": {"attachment:write"},
     "release:read": {"release:read"},
-    # Explicit by design: holding write does not grant read.
+    # Explicit by design: write does not grant read, and admin does not grant either.
     "release:write": {"release:write"},
+    "release:admin": {"release:admin"},
     "replay:read": {"replay:read"},
     # Explicit by design: holding write does not grant read.
     "replay:write": {"replay:write"},
@@ -2192,6 +2194,7 @@ GRANULAR_SCOPES = frozenset(
         "telemetry:read",
         "release:read",
         "release:write",
+        "release:admin",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2350,6 +2353,7 @@ SENTRY_SCOPE_SETS = (
     ),
     (("project:releases", "Read, write, and admin access to project releases."),),
     (
+        ("release:admin", "Admin access to releases, such as deleting them."),
         (
             "release:write",
             "Write access to releases and deploys, such as creating releases and setting their commits.",
@@ -2497,6 +2501,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
         },
     },
     {
@@ -2551,6 +2556,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
         },
         "is_retired": True,
     },
@@ -2600,6 +2606,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
             "service_account:read",
             "service_account:write",
         },
@@ -2660,6 +2667,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
             "service_account:read",
             "service_account:write",
         },
@@ -2759,6 +2767,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
         },
     },
     {
@@ -2813,6 +2822,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
         },
         "is_retired": True,
     },
@@ -2862,6 +2872,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
             "service_account:read",
             "service_account:write",
         },
@@ -2922,6 +2933,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "release:admin",
             "service_account:read",
             "service_account:write",
         },

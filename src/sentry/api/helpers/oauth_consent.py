@@ -176,10 +176,11 @@ _PERMISSION_RESOURCES = (
     OAuthPermissionResource(
         "release_details",
         "Release details",
-        ("release:read", "release:write"),
+        ("release:read", "release:write", "release:admin"),
         access_descriptions={
             "read": "View releases, their commits and deploys, and release threshold statuses. Doesn't include release files, source maps, or debug files.",
-            "write": "Create and update releases, set their commits, and create deploys. Doesn't include uploading files or deleting releases.",
+            "write": "Create and update releases, set their commits, and create deploys. Doesn't include uploading files.",
+            "admin": "Delete releases.",
         },
     ),
     OAuthPermissionResource(
@@ -332,6 +333,7 @@ _PERMISSION_ACTIONS = {
     "dashboard:write": ("write",),
     "inbox:write": ("write",),
     "release:write": ("write",),
+    "release:admin": ("admin",),
     "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),

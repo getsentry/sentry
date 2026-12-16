@@ -135,12 +135,16 @@ class ScopesTest(TestCase):
             assert granted == {"member", "admin", "manager", "owner"}
 
     def test_release_scopes_granted_where_roles_had_access(self) -> None:
-        # A role holds release:read or release:write only when it could already read or write
+        # A role holds each release scope only when it could already read, write or delete
         # release details, so no member gains access.
         from sentry.api.bases.organization import OrganizationReleaseDetailsPermission
 
         scope_map = OrganizationReleaseDetailsPermission.scope_map
-        for scope, method in (("release:read", "GET"), ("release:write", "POST")):
+        for scope, method in (
+            ("release:read", "GET"),
+            ("release:write", "POST"),
+            ("release:admin", "DELETE"),
+        ):
             other_scopes = set(scope_map[method]) - {scope}
             for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
                 granted = {role["id"] for role in roles if scope in role["scopes"]}

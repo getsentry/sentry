@@ -657,6 +657,11 @@ class OrganizationReleaseDetailsPermissionTest(TestCase):
         assert not self.has_perm(["release:write"], "GET")
         assert not self.has_perm(["release:write"], "DELETE")
 
+    def test_release_admin_only_deletes(self) -> None:
+        assert self.has_perm(["release:admin"], "DELETE")
+        for method in ("GET", "POST", "PUT"):
+            assert not self.has_perm(["release:admin"], method), method
+
     def test_release_write_does_not_upload_files(self) -> None:
         assert not self.has_perm(
             ["release:write"], "POST", permission_cls=OrganizationReleasePermission

@@ -51,7 +51,7 @@ class ApiScopes(Sequence[str]):
         ("membership:invite"),
     )
 
-    release = (("release:read"), ("release:write"))
+    release = (("release:read"), ("release:write"), ("release:admin"))
 
     replay = (("replay:read"), ("replay:write"))
 

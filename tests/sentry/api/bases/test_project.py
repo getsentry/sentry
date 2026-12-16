@@ -169,6 +169,11 @@ class ProjectReleaseDetailsPermissionTest(ProjectPermissionBase):
         assert not self.has_token_perm(["release:write"], "GET")
         assert not self.has_token_perm(["release:write"], "DELETE")
 
+    def test_release_admin_only_deletes(self) -> None:
+        assert self.has_token_perm(["release:admin"], "DELETE")
+        for method in ("GET", "POST", "PUT"):
+            assert not self.has_token_perm(["release:admin"], method), method
+
     def test_release_write_does_not_upload_files(self) -> None:
         self.permission_cls = ProjectReleasePermission
         assert not self.has_token_perm(["release:write"], "POST")
