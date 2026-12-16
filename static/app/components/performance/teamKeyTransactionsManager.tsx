@@ -1,4 +1,11 @@
-import {createContext, useCallback, useContext, useEffect, useState} from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from 'react';
 
 import type {TeamKeyTransactions} from 'sentry/actionCreators/performance';
 import {
@@ -44,17 +51,15 @@ type Props = {
   selectedProjects?: string[];
 };
 
-type State = Omit<
-  TeamKeyTransactionManagerChildrenProps,
-  'teams' | 'counts' | 'getKeyedTeams' | 'handleToggleKeyTransaction'
-> & {keyFetchID: symbol | null | undefined; teamKeyTransactions: TeamKeyTransactions};
-
-const initialState = {
-  keyFetchID: null,
-  isLoading: true,
-  error: null,
-  teamKeyTransactions: [],
+type State = Pick<TeamKeyTransactionManagerChildrenProps, 'error'> & {
+  /**
+   * The refetch key of the last fetch that finished
+   */
+  loadedKey: string | null;
+  teamKeyTransactions: TeamKeyTransactions;
 };
+
+const initialState: State = {loadedKey: null, error: null, teamKeyTransactions: []};
 
 export function Provider({
   children,
@@ -66,39 +71,42 @@ export function Provider({
   const api = useApi();
 
   const [state, setState] = useState<State>(initialState);
-  const refetchKey = JSON.stringify({selectedTeams, selectedProjects});
+  // Callers pass referentially new selectedTeams and selectedProjects on many
+  // renders, so refetch only when their contents change
+  const refetchKey = JSON.stringify({
+    organization: organization.slug,
+    selectedTeams,
+    selectedProjects,
+  });
 
-  const fetchData = useCallback(async () => {
-    const keyFetchID = Symbol('keyFetchID');
-
-    setState(previousState => ({...previousState, isLoading: true, keyFetchID}));
-
-    let teamKeyTransactions: TeamKeyTransactions = [];
-    let error: string | null = null;
-
-    try {
-      teamKeyTransactions = await fetchTeamKeyTransactions(
-        api,
-        organization.slug,
-        selectedTeams,
-        // oxlint-disable-next-line react/memo-dependencies
-        selectedProjects
-      );
-    } catch (err: any) {
-      error = err.responseJSON?.detail ?? t('Error fetching team key transactions');
-    }
-
-    setState({isLoading: false, keyFetchID: undefined, error, teamKeyTransactions});
-    // This component receives referentially new selectedTeams and selectedProjects
-    // on many renders. Ideally fetchTeamKeyTransactions should be refactored to use
-    // `useQuery` or `useMutation` with `fetchDataQuery` and `fetchMutation`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, organization.slug, refetchKey]);
+  const fetchSelectedTeamKeyTransactions = useEffectEvent(() =>
+    fetchTeamKeyTransactions(api, organization.slug, selectedTeams, selectedProjects)
+  );
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect
-    fetchData();
-  }, [fetchData]);
+    let ignore = false;
+
+    fetchSelectedTeamKeyTransactions().then(
+      teamKeyTransactions => {
+        if (!ignore) {
+          setState({loadedKey: refetchKey, error: null, teamKeyTransactions});
+        }
+      },
+      (err: any) => {
+        if (!ignore) {
+          setState({
+            loadedKey: refetchKey,
+            error: err.responseJSON?.detail ?? t('Error fetching team key transactions'),
+            teamKeyTransactions: [],
+          });
+        }
+      }
+    );
+
+    return () => {
+      ignore = true;
+    };
+  }, [refetchKey]);
 
   function getCounts(teamKeyTransactions: TeamKeyTransactions) {
     const counts = new Map<string, number>();
@@ -186,7 +194,7 @@ export function Provider({
 
   const childrenProps: TeamKeyTransactionManagerChildrenProps = {
     teams,
-    isLoading: state.isLoading,
+    isLoading: state.loadedKey !== refetchKey,
     error: state.error,
     counts: getCounts(state.teamKeyTransactions),
     getKeyedTeams,

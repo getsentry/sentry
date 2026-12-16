@@ -42,6 +42,14 @@ type State = {
    */
   lastSearch: null | string;
   /**
+   * The slugs, joined by commas, of the last slug fetch that finished
+   */
+  loadedSlugsKey: null | string;
+  /**
+   * Whether the last user teams fetch failed
+   */
+  userTeamsFetchFailed: boolean;
+  /**
    * Pagination
    */
   nextCursor?: null | string;
@@ -178,6 +186,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
     [slugs, storeSlugs]
   );
   const shouldLoadByQuery = slugsToLoad.length > 0;
+  const slugsToLoadKey = slugsToLoad.join(',');
   const shouldLoadUserTeams = provideUserTeams && !store.loadedUserTeams;
 
   // If we don't need to make a request either for slugs or user teams, set
@@ -189,66 +198,11 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
     fetching: false,
     hasMore: store.hasMore,
     lastSearch: null,
+    loadedSlugsKey: null,
     nextCursor: store.cursor,
     fetchError: null,
+    userTeamsFetchFailed: false,
   });
-
-  const loadUserTeams = useCallback(async () => {
-    if (orgId === undefined) {
-      return;
-    }
-
-    setState(prev => ({...prev, fetching: true}));
-    try {
-      await fetchUserTeams(api, {orgId});
-
-      setState(prev => ({...prev, fetching: false, initiallyLoaded: true}));
-    } catch (err) {
-      Sentry.logger.error('Failed to fetch user teams', getErrorLogAttributes(err));
-
-      setState(prev => ({
-        ...prev,
-        fetching: false,
-        initiallyLoaded: true,
-        fetchError: err as RequestError,
-      }));
-    }
-  }, [api, orgId]);
-
-  const loadTeamsByQuery = useCallback(async () => {
-    if (orgId === undefined) {
-      return;
-    }
-
-    setState(prev => ({...prev, fetching: true}));
-    try {
-      const {results, hasMore, nextCursor} = await fetchTeams(api, orgId, {
-        slugs: slugsToLoad,
-        limit,
-      });
-
-      // Unique by `id` to avoid duplicates due to renames and state store data
-      const fetchedTeams = uniqBy<Team>([...results, ...store.teams], ({id}) => id);
-      TeamStore.loadInitialData(fetchedTeams);
-
-      setState(prev => ({
-        ...prev,
-        hasMore,
-        fetching: false,
-        initiallyLoaded: true,
-        nextCursor,
-      }));
-    } catch (err) {
-      Sentry.logger.error('Failed to fetch teams by slug', getErrorLogAttributes(err));
-
-      setState(prev => ({
-        ...prev,
-        fetching: false,
-        initiallyLoaded: true,
-        fetchError: err as RequestError,
-      }));
-    }
-  }, [api, limit, orgId, slugsToLoad, store.teams]);
 
   const handleFetchAdditionalTeams = useCallback(
     async (search?: string) => {
@@ -340,18 +294,69 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
 
   // Load specified team slugs
   useEffect(() => {
-    if (shouldLoadByQuery) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      loadTeamsByQuery();
+    if (orgId === undefined || slugsToLoadKey === '') {
+      return;
     }
-  }, [shouldLoadByQuery, loadTeamsByQuery]);
+
+    fetchTeams(api, orgId, {slugs: slugsToLoadKey.split(','), limit}).then(
+      ({results, hasMore, nextCursor}) => {
+        // Unique by `id` to avoid duplicates due to renames and state store data
+        const fetchedTeams = uniqBy<Team>(
+          [...results, ...TeamStore.getState().teams],
+          ({id}) => id
+        );
+        TeamStore.loadInitialData(fetchedTeams);
+
+        setState(prev => ({
+          ...prev,
+          hasMore,
+          fetching: false,
+          initiallyLoaded: true,
+          loadedSlugsKey: slugsToLoadKey,
+          nextCursor,
+        }));
+      },
+      err => {
+        Sentry.logger.error('Failed to fetch teams by slug', getErrorLogAttributes(err));
+
+        setState(prev => ({
+          ...prev,
+          fetching: false,
+          initiallyLoaded: true,
+          loadedSlugsKey: slugsToLoadKey,
+          fetchError: err as RequestError,
+        }));
+      }
+    );
+  }, [api, limit, orgId, slugsToLoadKey]);
 
   useEffect(() => {
-    if (shouldLoadUserTeams) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      loadUserTeams();
+    if (orgId === undefined || !shouldLoadUserTeams) {
+      return;
     }
-  }, [shouldLoadUserTeams, loadUserTeams]);
+
+    fetchUserTeams(api, {orgId}).then(
+      () => {
+        setState(prev => ({...prev, fetching: false, initiallyLoaded: true}));
+      },
+      err => {
+        Sentry.logger.error('Failed to fetch user teams', getErrorLogAttributes(err));
+
+        setState(prev => ({
+          ...prev,
+          fetching: false,
+          initiallyLoaded: true,
+          fetchError: err as RequestError,
+          userTeamsFetchFailed: true,
+        }));
+      }
+    );
+  }, [api, orgId, shouldLoadUserTeams]);
+
+  const fetchingSlugs =
+    orgId !== undefined && shouldLoadByQuery && state.loadedSlugsKey !== slugsToLoadKey;
+  const fetchingUserTeams =
+    orgId !== undefined && shouldLoadUserTeams && !state.userTeamsFetchFailed;
 
   const isSuperuser = isActiveSuperuser();
 
@@ -365,7 +370,7 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
 
   const result: Result = {
     teams: filteredTeams,
-    fetching: state.fetching || store.loading,
+    fetching: state.fetching || fetchingSlugs || fetchingUserTeams || store.loading,
     initiallyLoaded: state.initiallyLoaded,
     fetchError: state.fetchError,
     hasMore: state.hasMore ?? store.hasMore,

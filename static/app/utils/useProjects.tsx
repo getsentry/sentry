@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import * as Sentry from '@sentry/react';
 import {useStore} from 'zustand';
 
@@ -39,6 +39,10 @@ type State = {
    * The last query we searched. Used to validate the cursor
    */
   lastSearch: null | string;
+  /**
+   * The sorted, comma-joined slugs of the last slug fetch that finished
+   */
+  loadedSlugsKey: null | string;
   /**
    * Pagination
    */
@@ -169,32 +173,25 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
   const slugsToLoad = slugs?.filter(slug => !storeSlugs.has(slug)) ?? [];
   const shouldLoadSlugs = slugsToLoad.length > 0;
 
+  // Compares requested slugs as a set, so callers can pass a new array every render
+  const slugsKey = slugs === undefined ? null : [...new Set(slugs)].sort().join(',');
+
   const [state, setState] = useState<State>({
     initiallyLoaded: !store.loading && !shouldLoadSlugs,
-    fetching: shouldLoadSlugs,
+    fetching: false,
     hasMore: null,
     lastSearch: null,
+    loadedSlugsKey: null,
     nextCursor: null,
     fetchError: null,
   });
 
-  const slugsRef = useRef<Set<string> | null>(null);
-
-  // Only initialize slugsRef.current once and modify it when we receive new
-  // slugs determined through set equality
-  if (slugs !== undefined) {
-    if (slugsRef.current === null) {
-      slugsRef.current = new Set(slugs);
-    }
-
-    if (
-      // oxlint-disable-next-line react/refs
-      slugs.length !== slugsRef.current.size ||
-      // oxlint-disable-next-line react/refs
-      slugs.some(slug => !slugsRef.current?.has(slug))
-    ) {
-      // oxlint-disable-next-line react/refs
-      slugsRef.current = new Set(slugs);
+  // Update initiallyLoaded when we finish loading within the projectStore
+  const [prevStoreLoading, setPrevStoreLoading] = useState(store.loading);
+  if (prevStoreLoading !== store.loading) {
+    setPrevStoreLoading(store.loading);
+    if (!shouldLoadSlugs && state.initiallyLoaded === store.loading) {
+      setState(prev => ({...prev, initiallyLoaded: !store.loading}));
     }
   }
 
@@ -221,6 +218,7 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         hasMore,
         fetching: false,
         initiallyLoaded: true,
+        loadedSlugsKey: slugsKey,
         nextCursor,
       }));
     } catch (err) {
@@ -230,6 +228,7 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         ...prev,
         fetching: false,
         initiallyLoaded: !store.loading,
+        loadedSlugsKey: slugsKey,
         fetchError: err as RequestError,
       }));
     }
@@ -283,33 +282,54 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
   }
 
   useEffect(() => {
-    // Load specified team slugs
-    if (shouldLoadSlugs) {
-      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
-      loadProjectsBySlug();
-      return;
-    }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies, react/refs
-  }, [slugsRef.current]);
-
-  // Update initiallyLoaded when we finish loading within the projectStore
-  useEffect(() => {
-    const storeLoaded = !store.loading;
-
-    if (state.initiallyLoaded === storeLoaded) {
+    const knownSlugs = new Set(ProjectsStore.getState().projects.map(t => t.slug));
+    const requestedSlugs = slugsKey ? slugsKey.split(',') : [];
+    const missingSlugs = requestedSlugs.filter(slug => !knownSlugs.has(slug));
+    if (slugsKey === null || missingSlugs.length === 0) {
       return;
     }
 
-    if (shouldLoadSlugs) {
+    if (orgId === undefined) {
+      Sentry.logger.error(
+        'Cannot use useProjects({slugs}) without an organization in context'
+      );
       return;
     }
 
-    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
-    setState(prev => ({...prev, initiallyLoaded: storeLoaded}));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
-  }, [store.loading]);
+    fetchProjects(api, orgId, {slugs: missingSlugs, limit}).then(
+      ({results, hasMore, nextCursor}) => {
+        // Freshly fetched projects replace any cached copies
+        ProjectsStore.mergeProjects(results);
 
-  const {initiallyLoaded, fetching, fetchError, hasMore} = state;
+        setState(prev => ({
+          ...prev,
+          hasMore,
+          fetching: false,
+          initiallyLoaded: true,
+          loadedSlugsKey: slugsKey,
+          nextCursor,
+        }));
+      },
+      err => {
+        Sentry.logger.error(
+          'Failed to fetch projects by slug',
+          getErrorLogAttributes(err)
+        );
+
+        setState(prev => ({
+          ...prev,
+          fetching: false,
+          initiallyLoaded: !ProjectsStore.getState().loading,
+          loadedSlugsKey: slugsKey,
+          fetchError: err as RequestError,
+        }));
+      }
+    );
+  }, [api, limit, orgId, slugsKey]);
+
+  const {initiallyLoaded, fetchError, hasMore} = state;
+  const fetching =
+    state.fetching || (shouldLoadSlugs && state.loadedSlugsKey !== slugsKey);
 
   const filteredProjects = slugs
     ? store.projects.filter(t => slugs.includes(t.slug))
