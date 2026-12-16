@@ -76,7 +76,16 @@ jobs:
         run: pnpm run typecheck
 
       - id: typecheck-mdx
+        env:
+          NODE_OPTIONS: '--max-old-space-size=5120 --report-uncaught-exception --report-on-fatalerror --report-directory=/tmp/node-reports'
         run: pnpm run typecheck:mdx
+
+      # TEMP: diagnose content mapper init failures with a cached node_modules
+      - if: failure() && steps.typecheck-mdx.outcome == 'failure'
+        run: cat /tmp/node-reports/*.json
+
+      - if: failure() && steps.typecheck-mdx.outcome == 'failure'
+        run: node node_modules/@mdx-js/content-mapper/lib/server.js < /dev/null
 
   oxlint:
     if: needs.files-changed.outputs.frontend_lint == 'true'
