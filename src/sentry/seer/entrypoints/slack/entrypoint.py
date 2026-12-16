@@ -764,6 +764,7 @@ class SlackAgentEntrypoint(
         # The operator's per-run lock makes this read-then-write safe.
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
 
+        reply_failed = False
         while next_reply := _next_agent_reply(
             cache_payload=cache_payload, state=state, replies=replies
         ):
@@ -788,6 +789,7 @@ class SlackAgentEntrypoint(
                         "reply_key": key,
                     },
                 )
+                reply_failed = True
                 break
 
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
@@ -798,9 +800,11 @@ class SlackAgentEntrypoint(
             if _is_pr_out_of_credits(pr)
             and (key := f"pr_out_of_credits:{pr.repo_name}:{pr.idempotency_key}") not in replies
         ]
-        if pr_keys:
+        if pr_keys and not reply_failed:
             # A turn gets one notice in total, shared by its failed PRs and the run itself.
-            turn_key = _out_of_credits_key(state.get_turns())
+            turns = state.get_turns()
+            has_queued_turn_started = state.status == "processing" and len(turns) > 1
+            turn_key = _out_of_credits_key(turns[:-1] if has_queued_turn_started else turns)
             notice = replies.get(turn_key)
             message_ts = (
                 notice["message_ts"]
