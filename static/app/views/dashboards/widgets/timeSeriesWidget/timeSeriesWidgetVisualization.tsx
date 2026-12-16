@@ -77,14 +77,14 @@ import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
-import {HatchAreas} from './plottables/hatchAreas';
+import {HatchAreas, lowConfidenceAreaColors} from './plottables/hatchAreas';
 import {Line} from './plottables/line';
 import type {Plottable} from './plottables/plottable';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
 import {generateTimezoneAlignedTicks} from './generateTimezoneAlignedTicks';
-import {FALLBACK_TYPE} from './settings';
+import {DENSE_INTERVAL_COUNT, FALLBACK_TYPE} from './settings';
 import {
   areaSeparatorsSeries,
   barSeparatorsSeries,
@@ -760,16 +760,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          // Muted graphics stand out over the dark theme's column, so the
-          // column there sits a step lighter and the lines a step above it
-          color:
-            theme.type === 'dark'
-              ? theme.tokens.background.primary
-              : theme.tokens.graphics.neutral.muted,
-          fillColor:
-            theme.type === 'dark'
-              ? theme.tokens.background.secondary
-              : theme.tokens.background.tertiary,
+          ...lowConfidenceAreaColors(theme),
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -1136,11 +1127,6 @@ function getBandBuckets(plottables: Plottable[]): BandBucket[] {
 }
 
 export const LOW_CONFIDENCE_AREAS_NAME = '__low_confidence__';
-
-/**
- * A chart with more intervals than this is dense
- */
-const DENSE_INTERVAL_COUNT = 200;
 
 // Hide every part of the axis so ECharts will remove those elements and also
 const X_AXIS_SPLIT_NUMBER = 10;
