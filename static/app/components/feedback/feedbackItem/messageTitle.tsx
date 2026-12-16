@@ -1,7 +1,10 @@
+import {Fragment} from 'react';
+
 import {Tag} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {RelativeTime, RELATIVE_TIME_MAX_WIDTH} from '@sentry/scraps/relativeTime';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
@@ -10,6 +13,7 @@ import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrga
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
+import {GroupActivityType, GroupStatus} from 'sentry/types/group';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 
 import {FeedbackItemUsername} from './feedbackItemUsername';
@@ -22,6 +26,12 @@ interface Props {
 export function MessageTitle({feedbackItem, eventData}: Props) {
   const isSpam = eventData?.occurrence?.evidenceData.isSpam;
 
+  const resolvedAt =
+    feedbackItem.status === GroupStatus.RESOLVED
+      ? feedbackItem.activity.find(
+          activity => activity.type === GroupActivityType.SET_RESOLVED
+        )?.dateCreated
+      : undefined;
   const {summary} = feedbackItem.metadata;
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
 
@@ -29,7 +39,9 @@ export function MessageTitle({feedbackItem, eventData}: Props) {
     <Stack as="header" gap="sm">
       {areAiFeaturesAllowed && summary ? (
         <Heading as="h2" size="xl" wordBreak="break-word">
-          <AiPrivacyTooltip>{summary}</AiPrivacyTooltip>
+          <Flex as="span">
+            <AiPrivacyTooltip>{summary}</AiPrivacyTooltip>
+          </Flex>
         </Heading>
       ) : null}
       <Flex align="baseline" gap="md" minWidth={0}>
@@ -39,8 +51,19 @@ export function MessageTitle({feedbackItem, eventData}: Props) {
               <TimeSince
                 {...textProps}
                 date={feedbackItem.firstSeen}
-                tooltipPrefix={t('Submitted')}
-                tooltipShowSeconds
+                maxWidth={RELATIVE_TIME_MAX_WIDTH}
+                tooltipBody={
+                  <Fragment>
+                    <RelativeTime
+                      date={feedbackItem.firstSeen}
+                      label={t('Submitted')}
+                      showSeconds
+                    />
+                    {resolvedAt && (
+                      <RelativeTime date={resolvedAt} label={t('Resolved')} showSeconds />
+                    )}
+                  </Fragment>
+                }
               />
             )}
           </Text>
