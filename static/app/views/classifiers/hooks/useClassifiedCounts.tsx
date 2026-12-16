@@ -10,7 +10,7 @@ import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
 import {useClassifierOutput} from './useClassifierOutput';
 import {useClassifierPageFilters} from './useClassifierPageFilters';
 
-const CONVERSATION_COUNT_FIELD = 'count_unique(gen_ai.conversation.id)';
+export const CONVERSATION_COUNT_FIELD = 'count_unique(gen_ai.conversation.id)';
 const USER_COUNT_FIELD = 'count_unique(user)';
 
 export function useClassifiedCounts(classifier: TelemetryClassifier) {
