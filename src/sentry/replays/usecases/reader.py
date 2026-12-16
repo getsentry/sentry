@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from itertools import islice
 from typing import Any, TypedDict
 
+import sentry_sdk
 from django.conf import settings
 from django.db.models import Prefetch
 from sentry_sdk import traces
@@ -34,7 +35,6 @@ from sentry.models.organization import Organization
 from sentry.replays.lib.storage import RecordingSegmentStorageMeta, filestore, storage
 from sentry.replays.models import ReplayRecordingSegment
 from sentry.replays.usecases.pack import unpack
-from sentry.utils import metrics
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.snuba import raw_snql_query
 
@@ -304,10 +304,11 @@ def iter_segment_data(
             yield item
     finally:
         rrweb_segments.close()
-        metrics.timing(
+        sentry_sdk.metrics.distribution(
             "replays.reader.iter_segment_data.wait",
             waited,
-            tags={"bounded": str(bounded).lower()},
+            unit="second",
+            attributes={"bounded": bounded},
         )
 
 
@@ -399,6 +400,6 @@ def decompress(buffer: bytes, *, bounded: bool) -> bytes | None:
 
     # `eof` is false for truncated or invalid streams, matching `zlib.decompress` raising.
     if len(decompressed) > max_size or not decompressor.eof:
-        metrics.incr("replays.reader.segment_dropped")
+        sentry_sdk.metrics.count("replays.reader.segment_dropped", 1)
         return None
     return decompressed

@@ -104,15 +104,16 @@ def test_iter_segment_data_reports_wait_by_reader(bounded: bool) -> None:
     segments = [_meta(i) for i in range(3)]
     with (
         mock.patch.object(reader, "_download_segment", side_effect=_fake_download),
-        mock.patch("sentry.replays.usecases.reader.metrics.timing") as timing,
+        mock.patch("sentry_sdk.metrics.distribution") as distribution,
     ):
         results = [
             (i, bytes(data)) for i, data in reader.iter_segment_data(segments, bounded=bounded)
         ]
 
     assert results == [(0, b"0"), (1, b"[]"), (2, b"2")]
-    timing.assert_any_call(
+    distribution.assert_called_once_with(
         "replays.reader.iter_segment_data.wait",
         mock.ANY,
-        tags={"bounded": str(bounded).lower()},
+        unit="second",
+        attributes={"bounded": bounded},
     )
