@@ -78,6 +78,21 @@ def _anomaly(evidence: dict[str, Any], environment: str) -> WorkflowAnomaly:
             "production",
             "Investigating errors new failure on issue 12345 (production)",
         ),
+        (
+            {
+                "signal": Signal.AI_CALLS,
+                "change_type": ChangeType.SPIKE,
+                "started_at": "2025-01-01T11:57:00",
+                "metric": Metric.COST,
+                "series": {
+                    "dataset": "spans",
+                    "aggregate": "sum(gen_ai.cost.total_tokens)",
+                    "query": "",
+                },
+            },
+            "production",
+            "Investigating cost spike (production)",
+        ),
     ],
 )
 def test_anomaly_title_names_what_moved(
