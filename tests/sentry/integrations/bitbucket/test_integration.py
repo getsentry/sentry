@@ -69,11 +69,15 @@ class BitbucketIntegrationTest(APITestCase):
         self.login_as(self.user)
         self.integration.add_organization(self.organization, self.user)
 
-    def add_repo_pages(self, pages: dict[int, list[str]], total: int) -> None:
-        """Add sorted repo pages, where `pages` maps a page number to its repo names."""
+    def add_repo_pages(self, pages: dict[int, list[str]]) -> None:
+        """Add sorted repo pages of one repo each, where `pages` maps a page number to its repo."""
+        patcher = patch("scm.providers.bitbucket.provider.MAX_PAGE_SIZE", 1)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
+        total = len(pages)
         for page, names in pages.items():
-            params = {"pagelen": "100", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS}
+            params = {"pagelen": "1", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS}
             body: dict[str, Any] = {
                 "values": [bitbucket_repo(f"sentryuser/{name}", f"{{{name}}}") for name in names]
             }
@@ -83,7 +87,7 @@ class BitbucketIntegrationTest(APITestCase):
             else:
                 params["page"] = str(page)
             if page < max(pages):
-                body["next"] = f"{base_url}?pagelen=100&page={page + 1}"
+                body["next"] = f"{base_url}?pagelen=1&page={page + 1}"
             responses.add(
                 responses.GET,
                 base_url,
@@ -98,7 +102,7 @@ class BitbucketIntegrationTest(APITestCase):
 
     @responses.activate
     def test_get_repositories_reads_every_page(self) -> None:
-        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]}, total=250)
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]})
 
         installation = self.integration.get_installation(self.organization.id)
         assert isinstance(installation, BitbucketIntegration)
@@ -112,7 +116,7 @@ class BitbucketIntegrationTest(APITestCase):
 
     @responses.activate
     def test_get_repositories_keeps_the_newest_pages_at_the_page_limit(self) -> None:
-        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]}, total=300)
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]})
 
         assert self.get_repositories(page_number_limit=2) == ["{r1}", "{r3}"]
         assert self.get_repositories(page_number_limit=0) == ["{r1}"]
@@ -122,7 +126,7 @@ class BitbucketIntegrationTest(APITestCase):
 
     @responses.activate
     def test_get_repositories_no_raise_when_the_last_page_is_at_the_limit(self) -> None:
-        self.add_repo_pages({1: ["r1"], 2: ["r2"]}, total=200)
+        self.add_repo_pages({1: ["r1"], 2: ["r2"]})
 
         assert self.get_repositories(page_number_limit=2, raise_on_page_limit=True) == [
             "{r1}",
@@ -131,7 +135,7 @@ class BitbucketIntegrationTest(APITestCase):
 
     @responses.activate
     def test_get_repositories_raises_at_the_time_limit(self) -> None:
-        self.add_repo_pages({1: ["r1"], 2: ["r2"]}, total=200)
+        self.add_repo_pages({1: ["r1"], 2: ["r2"]})
 
         with (
             patch(
@@ -146,7 +150,7 @@ class BitbucketIntegrationTest(APITestCase):
 
     @responses.activate
     def test_get_repositories_picker_uses_smaller_limits(self) -> None:
-        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]}, total=300)
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]})
 
         with patch.object(BitbucketApiClient, "page_number_limit", 2):
             assert self.get_repositories() == ["{r1}", "{r3}"]
