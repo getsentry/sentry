@@ -774,6 +774,33 @@ class InstallationRepositoriesEventWebhookTest(APITestCase):
     @patch(
         "sentry.integrations.github.tasks.sync_repos_on_install_change.sync_repos_on_install_change.apply_async"
     )
+    def test_handler_stores_changed_repository_selection(self, mock_apply_async: MagicMock) -> None:
+        integration = self.create_integration(
+            name="octocat",
+            organization=self.organization,
+            external_id="2",
+            provider="github",
+            metadata={"access_token": "1234", "repository_selection": "selected"},
+        )
+
+        InstallationRepositoriesEventWebhook()(
+            event={
+                "installation": {"id": 2},
+                "action": "added",
+                "repositories_added": [],
+                "repositories_removed": [],
+                "repository_selection": "all",
+                "sender": {"id": 1, "login": "octocat"},
+            }
+        )
+
+        integration.refresh_from_db()
+        assert integration.metadata == {"access_token": "1234", "repository_selection": "all"}
+        mock_apply_async.assert_not_called()
+
+    @patch(
+        "sentry.integrations.github.tasks.sync_repos_on_install_change.sync_repos_on_install_change.apply_async"
+    )
     def test_handler_skips_when_malformed_event(self, mock_apply_async: MagicMock) -> None:
         """Malformed event missing required keys — handler returns early."""
         handler = InstallationRepositoriesEventWebhook()
