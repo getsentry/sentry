@@ -1,6 +1,6 @@
 import type {Path} from 'react-router';
-import pick from 'lodash/pick';
 
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -134,6 +134,9 @@ export function createIssueLink({
     organization.features.includes('issue-details-feed-time-range') &&
     'issueCategory' in data &&
     data.issueCategory === IssueCategory.ERROR;
+  const {statsPeriod, start, end, utc} = carryTimeRange
+    ? normalizeDateTimeParams(pageQuery, {allowEmptyPeriod: true})
+    : {};
 
   return {
     pathname: normalizeUrl(
@@ -153,7 +156,10 @@ export function createIssueLink({
       ...(pageQuery.sort === undefined ? {} : {sort: pageQuery.sort}),
       // Page filters only write the time range to the URL when the user picked or
       // pinned one, so issue details keeps its "since first seen" default otherwise.
-      ...(carryTimeRange ? pick(pageQuery, ['statsPeriod', 'start', 'end', 'utc']) : {}),
+      statsPeriod,
+      start,
+      end,
+      utc,
       // This appends _allp to the URL parameters if they have no
       // project selected ("all" projects included in results). This is
       // so that when we enter the issue details page and lock them to

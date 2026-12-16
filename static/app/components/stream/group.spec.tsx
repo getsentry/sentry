@@ -154,9 +154,7 @@ describe('StreamGroup', () => {
 
       await userEvent.click(screen.getByTestId('group'));
 
-      expect(router.location.query).toEqual(
-        expect.objectContaining({statsPeriod: '7d', utc: 'true'})
-      );
+      expect(router.location.query).toEqual(expect.objectContaining({statsPeriod: '7d'}));
     });
 
     it('carries an absolute time range to an error issue', async () => {
@@ -167,7 +165,11 @@ describe('StreamGroup', () => {
           initialRouterConfig: {
             location: {
               pathname: '/organizations/org-slug/issues/',
-              query: {start: '2026-11-01T00:00:00', end: '2026-11-02T00:00:00'},
+              query: {
+                start: '2026-11-01T00:00:00',
+                end: '2026-11-02T00:00:00',
+                utc: 'true',
+              },
             },
           },
         }
@@ -177,8 +179,9 @@ describe('StreamGroup', () => {
 
       expect(router.location.query).toEqual(
         expect.objectContaining({
-          start: '2026-11-01T00:00:00',
-          end: '2026-11-02T00:00:00',
+          start: '2026-11-01T00:00:00.000',
+          end: '2026-11-02T00:00:00.000',
+          utc: 'true',
         })
       );
       expect(router.location.query).not.toHaveProperty('statsPeriod');
