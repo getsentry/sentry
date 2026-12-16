@@ -3,6 +3,8 @@ import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
+import {WidgetFixture} from 'sentry-fixture/widget';
+import {WidgetQueryFixture} from 'sentry-fixture/widgetQuery';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
@@ -686,44 +688,56 @@ describe('Dashboards > WidgetCard', () => {
     expect(ReleaseWidgetQueries).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the widget viewer modal when a widget has no id', async () => {
-    const widget: Widget = {
-      title: 'Widget',
-      interval: '5m',
-      displayType: DisplayType.LINE,
-      widgetType: WidgetType.ERRORS,
-      queries: [
+  it.each([
+    [DisplayType.LINE, 'event.type'],
+    [DisplayType.TABLE, '-count()'],
+  ] as const)(
+    'opens an unsaved %s widget without carrying the dashboard snapshot',
+    async (displayType, expectedSort) => {
+      const widget = WidgetFixture({
+        displayType,
+        widgetType: WidgetType.ERRORS,
+        queries: [WidgetQueryFixture({orderby: '-count()'})],
+      });
+      const dashboard = DashboardFixture([widget]);
+
+      const {router} = render(
+        <WidgetCard
+          widget={widget}
+          selection={selection}
+          onDelete={() => {}}
+          onEdit={() => {}}
+          onDuplicate={() => {}}
+          showContextMenu
+          widgetLimitReached={false}
+          index="10"
+          isPreview
+          widgetLegendState={widgetLegendState}
+        />,
         {
-          conditions: '',
-          fields: ['count()'],
-          columns: [],
-          aggregates: ['count()'],
-          name: '',
-          orderby: '',
-        },
-      ],
-    };
+          organization,
+          initialRouterConfig: {
+            route: '/organizations/:orgId/dashboard/:dashboardId/',
+            location: {
+              pathname: '/organizations/org-slug/dashboard/42/',
+              query: {project: ['1', '2'], sort: 'event.type'},
+              state: {dashboard},
+            },
+          },
+        }
+      );
 
-    const {router} = renderWithProviders(
-      <WidgetCard
-        widget={widget}
-        selection={selection}
-        onDelete={() => {}}
-        onEdit={() => {}}
-        onDuplicate={() => {}}
-        showContextMenu
-        widgetLimitReached={false}
-        index="10"
-        isPreview
-        widgetLegendState={widgetLegendState}
-      />
-    );
+      await userEvent.click(await screen.findByLabelText('Open Full-Screen View'));
+      expect(router.location.pathname).toBe(
+        '/organizations/org-slug/dashboard/42/widget/10/'
+      );
+      expect(router.location.query).toEqual({project: ['1', '2'], sort: expectedSort});
+      expect(router.location.state).toBeNull();
 
-    await userEvent.click(await screen.findByLabelText('Open Full-Screen View'));
-    expect(router.location.pathname).toBe(
-      '/organizations/org-slug/dashboard/42/widget/10/'
-    );
-  });
+      router.navigate(-1);
+      expect(router.location.state).toEqual({dashboard});
+    }
+  );
 
   it('removes only widget viewer params when the viewer modal closes without a dashboard', async () => {
     const openWidgetViewerModal = jest

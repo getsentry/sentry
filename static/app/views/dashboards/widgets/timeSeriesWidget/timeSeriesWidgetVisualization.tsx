@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
@@ -54,8 +55,7 @@ import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
 import {getAxisRange, type AxisRange} from 'sentry/views/dashboards/utils/axisRange';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
@@ -666,13 +666,12 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             theme,
             props.releases,
             function onReleaseClick(release: Release) {
-              navigate(
-                makeReleaseDrawerPathname({
-                  query: location.query,
-                  release: release.version,
-                  source: 'time-series-widget',
-                })
-              );
+              const {query} = makeReleaseDrawerPathname({
+                query: qs.parse(location.search),
+                release: release.version,
+                source: 'time-series-widget',
+              });
+              navigate({search: qs.stringifySearch(query)});
             },
             utc ?? false
           )
