@@ -180,6 +180,8 @@ export function useMetricQueryChart({
 
   const metricTimestamps = useMetricTimestamps(series);
 
+  const chartMetricTimestamps = useMetricTimestamps(chartSeries);
+
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
     useMetricDetectorThresholdSeries({
       aggregate,
@@ -192,8 +194,9 @@ export function useMetricQueryChart({
     detectorId: detector?.id ?? '',
     detectionType,
     startTimestamp: metricTimestamps.start,
-    endTimestamp: metricTimestamps.end,
-    series,
+    endTimestamp: chartMetricTimestamps.end,
+    series: chartSeries,
+    bucketEndIntervalSeconds: snubaQuery.timeWindow,
   });
 
   const filteredAnomalyThresholdSeries = useFilteredAnomalyThresholdSeries({
