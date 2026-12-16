@@ -108,8 +108,6 @@ def caller_principal(profile: str) -> str:
 
 def build_template(principal: str) -> str:
     template = sentry_aws.build_cloudformation_template(principal, EXTERNAL_ID)
-    # The role must trust the caller, not a Sentry cell role, so the sandbox can assume it.
-    del template["Parameters"]["SentryPrincipalArn"]["AllowedPattern"]
     # A write the role allows on its own, so there is something for the session policy to block.
     template["Resources"]["SeerRole"]["Properties"]["Policies"].append(
         {
