@@ -225,7 +225,6 @@ def _drop_the_connection_from_the_server(alias: str = "default") -> None:
     assert connection.connection is not None
     backend_pid = connection.connection.info.backend_pid
 
-    # A second raw connection, so the kill doesn't go through the one being killed
     killer = connection.get_new_connection(connection.get_connection_params())
     try:
         killer.autocommit = True
@@ -278,7 +277,7 @@ class DroppedConnectionTest(TransactionTestCase):
 
     def test_atomic_on_another_alias_reconnects_inside_an_open_atomic(self) -> None:
         with transaction.atomic(using="default"):
-            # Tests forbid using a second db while a transaction is open on another; here that's the point.
+            # Using a second db inside another db's transaction is what this test is about.
             with in_test_hide_transaction_boundary():
                 dead_connection = self._drop_and_fail_one_query("secondary")
 

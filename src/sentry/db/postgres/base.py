@@ -167,9 +167,8 @@ class DatabaseWrapper(DjangoDatabaseWrapper):
         return cursor
 
     def ensure_connection(self) -> None:
-        # Django only reconnects when self.connection is None, so after the server drops a persistent connection
-        # every later use fails with "connection already closed". Reading .closed issues no query.
-        # Inside an atomic block the server already rolled the transaction back, so reconnecting would commit half of it.
+        # Django only reconnects when self.connection is None. Never reconnect mid-transaction:
+        # the server already rolled it back, and a new connection would commit the rest.
         if self.connection is not None and self.connection.closed and not self.in_atomic_block:
             self.close()
         super().ensure_connection()
