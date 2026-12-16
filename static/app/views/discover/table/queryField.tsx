@@ -230,7 +230,7 @@ class _QueryField extends Component<Props> {
     this.triggerChange(newColumn);
   };
 
-  handleFieldParameterChange = ({value}: any) => {
+  handleFieldParameterChange = ({value}: FieldValueOption) => {
     const newColumn = cloneDeep(this.props.fieldValue);
     if (newColumn.kind === 'function') {
       newColumn.function[1] = value.meta.name;
