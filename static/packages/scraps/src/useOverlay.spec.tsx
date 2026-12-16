@@ -1,4 +1,11 @@
-import {autoUpdate, useFloating} from '@floating-ui/react-dom';
+import {
+  autoUpdate,
+  computePosition,
+  offset,
+  platform,
+  useFloating,
+  type Middleware,
+} from '@floating-ui/react-dom';
 import {render, renderHook, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 
@@ -78,4 +85,57 @@ describe('useOverlay', () => {
     expect(onLinkClick).toHaveBeenCalled();
     expect(screen.queryByText('Overlay')).not.toBeInTheDocument();
   });
+
+  it.each([
+    {
+      placement: 'bottom',
+      offset: 8,
+      reference: {x: 600, y: 200},
+      expected: {width: 968, height: 176},
+    },
+    {
+      placement: 'top',
+      offset: -4,
+      reference: {x: 600, y: 40},
+      expected: {width: 968, height: 208},
+    },
+    {
+      placement: 'right',
+      offset: 8,
+      reference: {x: 600, y: 200},
+      expected: {width: 576, height: 268},
+    },
+    {
+      placement: 'left',
+      offset: -4,
+      reference: {x: 200, y: 200},
+      expected: {width: 688, height: 268},
+    },
+  ] as const)(
+    'sizes the overlay to the room past the trigger when it fits on neither side of a $placement trigger with offset $offset',
+    async ({placement, offset: mainAxis, reference, expected}) => {
+      renderHook(() => useOverlay());
+      const maxSize = mockUseFloating.mock.lastCall?.[0]?.middleware?.find(
+        (middleware): middleware is Middleware =>
+          !!middleware && middleware.name === 'maxSize'
+      );
+      const fakePlatform = {
+        ...platform,
+        getElementRects: () => ({
+          reference: {...reference, width: 100, height: 40},
+          floating: {x: 0, y: 0, width: 500, height: 500},
+        }),
+        getClippingRect: () => ({x: 0, y: 0, width: 1000, height: 300}),
+        getDimensions: () => ({width: 500, height: 500}),
+      };
+
+      const {middlewareData} = await computePosition(
+        document.createElement('button'),
+        document.createElement('div'),
+        {placement, middleware: [offset(mainAxis), maxSize], platform: fakePlatform}
+      );
+
+      expect(middlewareData.maxSize).toEqual(expected);
+    }
+  );
 });

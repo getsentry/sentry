@@ -40,6 +40,7 @@ class BitbucketAPIPath:
     username - username or UUID
     """
 
+    workspace = "/2.0/workspaces/{workspace}"
     workspace_hooks = "/2.0/workspaces/{workspace}/hooks"
 
 
@@ -114,6 +115,9 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
 
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:
         return self.auth(prepared_request)
+
+    def get_workspace(self, workspace: str) -> MappingApiResponse:
+        return self.get_mapping(BitbucketAPIPath.workspace.format(workspace=workspace))
 
     def get_workspace_hooks(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace_hooks.format(workspace=workspace))
