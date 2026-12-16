@@ -115,6 +115,19 @@ class SeerContextOAuthApp(ABC):
         return self.permissions_error
 
     @property
+    def organization_change_error(self) -> str:
+        """The error when a Sentry organization that already has a grant authorizes other
+        provider organizations."""
+        if self.allows_multiple_organizations:
+            return (
+                f"To change which {self.name} organizations Seer can read, uninstall the current "
+                f"{self.name} integration, then install it again."
+            )
+        return (
+            f"Remove the current {self.name} connection before connecting a different organization."
+        )
+
+    @property
     def client_id(self) -> str:
         return getattr(settings, self.client_id_setting)
 
