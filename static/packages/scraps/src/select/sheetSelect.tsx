@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import {useId, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {useObjectRef} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
@@ -146,9 +146,21 @@ function SheetContent<TValue, TOption extends SelectValue<TValue>>({
   const {t} = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState<number>();
-  const {delegate, state} = select;
+  const {delegate, listRef, state} = select;
   const {selectionManager} = state;
   const searchLabel = t('Search options');
+
+  // Keep the search field steady as results shrink. Include the part of the
+  // list below the scroll area so new results can still expand the sheet.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const list = listRef.current;
+    if (props.searchable === false || state.collection.size === 0 || !content || !list) {
+      return;
+    }
+    const fullHeight = content.offsetHeight + (list.scrollHeight - list.clientHeight);
+    setContentHeight(previous => Math.max(previous ?? 0, fullHeight));
+  }, [listRef, props.searchable, state.collection.size]);
 
   function onSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     props.onKeyDown?.(event);
@@ -166,7 +178,7 @@ function SheetContent<TValue, TOption extends SelectValue<TValue>>({
     }
     if (event.key === 'ArrowDown') {
       selectionManager.setFocusedKey(key);
-      select.listRef.current?.focus();
+      listRef.current?.focus();
     } else {
       select.choose(key);
     }
@@ -190,13 +202,6 @@ function SheetContent<TValue, TOption extends SelectValue<TValue>>({
               value={select.query}
               onChange={event => select.changeQuery(event.currentTarget.value)}
               onKeyDown={onSearchKeyDown}
-              onFocus={() => {
-                // Keep the search field in place as results shrink. The sheet can
-                // still shrink to fit the visible viewport when the keyboard opens.
-                if (contentHeight === undefined && contentRef.current) {
-                  setContentHeight(contentRef.current.offsetHeight);
-                }
-              }}
               css={css`
                 font-size: 16px;
               `}
