@@ -65,8 +65,7 @@ class ViewValidator(serializers.Serializer):
         help_text=(
             "The issue search query. Issue search does not support the `AND`/`OR` boolean "
             "operators or parenthesized boolean groups. To match any of several values, use "
-            "the list form instead: `issue:[PROJ-AB1, PROJ-CD2]`, `issue.priority:[high, medium]`. "
-            "`issue.priority` accepts only `high`, `medium`, and `low`."
+            "the list form instead: `issue:[PROJ-AB1, PROJ-CD2]`, `issue.priority:[high, medium]`."
         ),
     )
     querySort = serializers.ChoiceField(

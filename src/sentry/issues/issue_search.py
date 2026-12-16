@@ -326,19 +326,22 @@ value_converters: Mapping[str, ValueConverter] = {
 
 # Keys whose converters check values against a fixed set of choices and need no
 # database or request state, so a stored query can be checked when it is saved.
-_FIXED_CHOICE_KEYS = frozenset(
-    {
-        "status",
-        "substatus",
-        "issue.category",
-        "issue.priority",
-        "issue.type",
-        "device.class",
-        "issue.seer_actionability",
-        "issue.progress",
-        "issue.autofix_state",
-    }
-)
+# Keys whose converters accept a fixed set of values and need no database or
+# request state, mapped to those values. A rejected value gets the valid ones in
+# its error, so the caller can correct the query on the next try.
+_FIXED_CHOICES: Mapping[str, Callable[[], Iterable[str]]] = {
+    "status": lambda: STATUS_QUERY_CHOICES.keys(),
+    "substatus": lambda: SUBSTATUS_UPDATE_CHOICES.keys(),
+    "issue.category": lambda: (category.name.lower() for category in GroupCategory),
+    "issue.priority": lambda: (level.name.lower() for level in PriorityLevel),
+    "issue.type": lambda: (group_type.slug for group_type in GROUP_TYPE_REGISTRY.all()),
+    "device.class": lambda: DEVICE_CLASS.keys(),
+    "issue.seer_actionability": lambda: (
+        threshold.name.lower() for threshold in FixabilityScoreThresholds
+    ),
+    "issue.progress": lambda: (state.value for state in IssueProgressState),
+    "issue.autofix_state": lambda: AUTOFIX_STATE_VALUES,
+}
 
 
 def validate_issue_search_query(query: str, params: ParamsType | None = None) -> None:
@@ -349,9 +352,18 @@ def validate_issue_search_query(query: str, params: ParamsType | None = None) ->
     releases, are not checked.
     """
     for search_filter in parse_search_query(query, params=params):
-        if isinstance(search_filter, SearchFilter) and search_filter.key.name in _FIXED_CHOICE_KEYS:
-            raw_value = cast(str | list[str], search_filter.value.raw_value)
-            value_converters[search_filter.key.name](to_list(raw_value), [], None, None)
+        if not isinstance(search_filter, SearchFilter):
+            continue
+        key = search_filter.key.name
+        choices = _FIXED_CHOICES.get(key)
+        if choices is None:
+            continue
+        raw_value = cast(str | list[str], search_filter.value.raw_value)
+        try:
+            value_converters[key](to_list(raw_value), [], None, None)
+        except InvalidSearchQuery as e:
+            valid = ", ".join(sorted(choices()))
+            raise InvalidSearchQuery(f"{e}. Valid `{key}` values: {valid}") from e
 
 
 # makes testing easier for the common case

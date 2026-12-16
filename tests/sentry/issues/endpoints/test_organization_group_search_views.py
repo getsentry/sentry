@@ -566,7 +566,8 @@ class OrganizationGroupSearchViewsPostTest(APITestCase):
 
         response = self.get_error_response(self.organization.slug, **data)
         assert str(response.data["query"][0]) == (
-            "Invalid issue search query: Invalid priority value of 'critical'"
+            "Invalid issue search query: Invalid priority value of 'critical'. "
+            "Valid `issue.priority` values: high, low, medium"
         )
         assert not GroupSearchView.objects.filter(
             organization=self.organization, name="Unknown Priority View"

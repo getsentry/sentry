@@ -528,7 +528,8 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
         )
         assert response.status_code == 400, response.data
         assert response.data["queries"][0]["conditions"] == [
-            "Invalid conditions: Invalid priority value of 'critical'"
+            "Invalid conditions: Invalid priority value of 'critical'. "
+            "Valid `issue.priority` values: high, low, medium"
         ], response.data
 
     @pytest.mark.skip("Flaky - utc bug")

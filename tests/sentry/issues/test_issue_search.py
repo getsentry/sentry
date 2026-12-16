@@ -179,6 +179,20 @@ class ValidateIssueSearchQueryTest(unittest.TestCase):
             with pytest.raises(InvalidSearchQuery, match=message):
                 validate_issue_search_query(query)
 
+    def test_error_lists_valid_values(self) -> None:
+        cases = {
+            "issue.priority:critical": "Valid `issue.priority` values: high, low, medium",
+            "device.class:x": "Valid `device.class` values: high, low, medium",
+            "issue.progress:x": (
+                "Valid `issue.progress` values: assigned, diagnosed, fix_applied, "
+                "fix_proposed, identified"
+            ),
+        }
+        for query, valid in cases.items():
+            with pytest.raises(InvalidSearchQuery) as excinfo:
+                validate_issue_search_query(query)
+            assert str(excinfo.value).endswith(valid)
+
     def test_database_backed_values_not_checked(self) -> None:
         validate_issue_search_query("assigned:nobody@example.com release:1.0.0")
 
