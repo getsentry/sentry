@@ -256,21 +256,37 @@ def renew_artifact_bundle(artifact_bundle_id: int, threshold_date: datetime, now
     if bundle is None:
         return
 
-    # Do network I/O before the transaction. Only advance the database timestamp after
-    # Objectstore has extended the expiry, so a failed request is retried on the next access.
-    if bundle.storage_path is not None:
-        try:
-            # Use `at` to align the deadline with the `date_added` we write below.
-            # A retried `from_now` would push it further out.
-            bundle.get_objectstore_session().extend_expiry(
-                bundle.storage_path, at=now + artifact_bundle_retention()
-            )
-        except ObjectNotFound:
+    if bundle.storage_path is None:
+        if _update_bundle_dates(bundle, threshold_date, now):
             return
-        except Exception:
-            logger.exception("artifact_bundle.objectstore_renewal_failed")
+        # Migration may have published an object since the initial read. Renew that
+        # object before advancing date_added, even if a replica still shows the File.
+        bundle = query.using(router.db_for_write(ArtifactBundle)).get_or_none(
+            storage_path__isnull=False
+        )
+        if bundle is None:
             return
 
+    # Do network I/O before the transaction. Only advance the database timestamp after
+    # Objectstore has extended the expiry, so a failed request is retried on the next access.
+    assert bundle.storage_path is not None
+    try:
+        # Use `at` to align the deadline with the `date_added` we write below.
+        # A retried `from_now` would push it further out.
+        bundle.get_objectstore_session().extend_expiry(
+            bundle.storage_path, at=now + artifact_bundle_retention()
+        )
+    except ObjectNotFound:
+        return
+    except Exception:
+        logger.exception("artifact_bundle.objectstore_renewal_failed")
+        return
+
+    _update_bundle_dates(bundle, threshold_date, now)
+
+
+def _update_bundle_dates(bundle: ArtifactBundle, threshold_date: datetime, now: datetime) -> bool:
+    artifact_bundle_id = bundle.id
     # We want to use a transaction, in order to keep the `date_added` consistent across multiple tables.
     with atomic_transaction(
         using=(
@@ -282,7 +298,9 @@ def renew_artifact_bundle(artifact_bundle_id: int, threshold_date: datetime, now
         )
     ):
         # Assembly and other renewals refresh date_added, so recheck the age on update.
-        updated_rows_count = query.update(date_added=now)
+        updated_rows_count = ArtifactBundle.objects.filter(
+            id=artifact_bundle_id, date_added__lte=threshold_date, storage_path=bundle.storage_path
+        ).update(date_added=now)
         # We want to make cascading queries only if there were actual changes in the db. Nothing reads `date_added`
         # from the rows linked to the bundle, so with `date-only-on-bundle` they aren't renewed, which spares
         # rewriting every URL index and debug-ID row of the bundle.
@@ -305,6 +323,7 @@ def renew_artifact_bundle(artifact_bundle_id: int, threshold_date: datetime, now
     # If the transaction succeeded, and we did actually modify some rows, we want to track the metric.
     if updated_rows_count > 0:
         metrics.incr("artifact_bundle_renewal.were_renewed")
+    return updated_rows_count > 0
 
 
 # ===== Querying of Artifact Bundles =====

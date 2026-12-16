@@ -29,6 +29,7 @@ from sentry.models.artifactbundle import (
     DebugIdArtifactBundle,
     ProjectArtifactBundle,
     ReleaseArtifactBundle,
+    artifact_bundle_retention,
 )
 from sentry.models.files.fileblob import FileBlob
 from sentry.models.project import Project
@@ -1218,6 +1219,28 @@ class RenewArtifactBundleTest(TestCase):
 
         assert ArtifactBundle.objects.get(id=self.artifact_bundle.id).date_added == now
         assert self.linked_dates() == {self.old_date}
+
+    def test_migration_after_renewal_read_extends_new_object(self) -> None:
+        self.create_old_bundle()
+        stale = ArtifactBundle.objects.get(id=self.artifact_bundle.id)
+        self.artifact_bundle.update(file_id=None, storage_path="migrated")
+        session = MagicMock()
+        with (
+            patch.object(
+                type(ArtifactBundle.objects.all()),
+                "get_or_none",
+                side_effect=[stale, self.artifact_bundle],
+            ),
+            patch.object(ArtifactBundle, "get_objectstore_session", return_value=session),
+        ):
+            now = self.renew()
+
+        session.extend_expiry.assert_called_once_with(
+            "migrated", at=now + artifact_bundle_retention()
+        )
+        self.artifact_bundle.refresh_from_db()
+        assert self.artifact_bundle.date_added == now
+        assert self.linked_dates() == {now}
 
     @requires_objectstore
     def test_failed_renewal_retries_on_next_access(self) -> None:

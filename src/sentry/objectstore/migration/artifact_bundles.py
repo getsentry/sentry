@@ -1,12 +1,19 @@
 from __future__ import annotations
 
 import logging
+import math
 import random
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from uuid import uuid4
 
+from django.conf import settings
 from django.db import router, transaction
+from django.utils import timezone
+from objectstore_client import TimeToLive
 
-from sentry.models.artifactbundle import ArtifactBundle
+from sentry.conf.types.sentry_config import SentryMode
+from sentry.models.artifactbundle import ArtifactBundle, artifact_bundle_retention
 from sentry.models.files.file import File
 from sentry.objectstore.migration.utils import (
     FilestoreIntegrityError,
@@ -34,8 +41,14 @@ def migrate_artifact_bundle(bundle: ArtifactBundle, delete_corrupt: bool = False
         if source_file_id is None or bundle.storage_path is not None:
             return
 
+        # Self-hosted cleanup can use an installation-specific retention period.
+        source_date = bundle.date_added if settings.SENTRY_MODE == SentryMode.SAAS else None
+        expires_at = source_date + artifact_bundle_retention() if source_date is not None else None
+        if expires_at is not None and expires_at <= timezone.now():
+            return  # Leave expired bundles for normal cleanup.
+
         try:
-            metadata = upload_and_verify(bundle)
+            metadata = upload_and_verify(bundle, expires_at=expires_at)
         except FilestoreIntegrityError as error:
             deleted = (
                 delete_corrupt_artifact_bundle(bundle.id, source_file_id=source_file_id)
@@ -55,7 +68,27 @@ def migrate_artifact_bundle(bundle: ArtifactBundle, delete_corrupt: bool = False
                 },
             )
             return
-        commit(bundle.id, metadata, source_file_id=source_file_id)
+        if metadata is None:
+            return
+
+        # A lookup can renew the File-backed bundle while we copy it. Extend the verified
+        # object outside the transaction before publishing it against the newer date.
+        while not commit(
+            bundle.id, metadata, source_file_id=source_file_id, source_date=source_date
+        ):
+            renewed = ArtifactBundle.objects.using(router.db_for_write(ArtifactBundle)).get_or_none(
+                id=bundle.id, file_id=source_file_id, storage_path__isnull=True
+            )
+            if renewed is None:
+                logger.warning(
+                    "artifact_bundles.objectstore_migration.cutover_skipped",
+                    extra={"artifact_bundle_id": bundle.id, "file_id": source_file_id},
+                )
+                return
+            source_date = renewed.date_added
+            renewed.get_objectstore_session().extend_expiry(
+                metadata.storage_path, at=source_date + artifact_bundle_retention()
+            )
 
     base_delay = exponential_delay(2)
     policy = ConditionalRetryPolicy(
@@ -72,8 +105,12 @@ class PostMigrationMetadata:
     file_size: int
 
 
-def upload_and_verify(bundle: ArtifactBundle) -> PostMigrationMetadata:
+def upload_and_verify(
+    bundle: ArtifactBundle, *, expires_at: datetime | None
+) -> PostMigrationMetadata | None:
     """Read the File, write it to Objectstore, and verify the stored object.
+
+    Return None if the bundle is already due for cleanup.
 
     Raises:
         FilestoreIntegrityError: The downloaded payload doesn't match the File record.
@@ -95,11 +132,22 @@ def upload_and_verify(bundle: ArtifactBundle) -> PostMigrationMetadata:
     expected_size = recorded_size if recorded_size is not None else local_size
 
     try:
+        expiration_policy = None
+        key = f"legacy.{bundle.id}.{file.id}"
+        if expires_at is not None:
+            # A fixed TTL keeps the verification GET from renewing the bundle. Compute it
+            # after spooling and round up because the client sends whole seconds.
+            remaining = expires_at - timezone.now()
+            if remaining <= timedelta(0):
+                return None
+            expiration_policy = TimeToLive(timedelta(seconds=math.ceil(remaining.total_seconds())))
+            # A late retry must not overwrite an already migrated and renewed object.
+            key = f"{key}.{uuid4().hex}"
+
         storage_path = session.put(
             tmp,
-            # Retries overwrite the same object. The File ID keeps the key distinct from the one of
-            # a previous payload, which is deleted when a re-upload replaces it.
-            key=f"legacy.{bundle.id}.{file.id}",
+            key=key,
+            expiration_policy=expiration_policy,
             content_type="application/octet-stream",
         )
     finally:
@@ -128,31 +176,37 @@ def upload_and_verify(bundle: ArtifactBundle) -> PostMigrationMetadata:
     )
 
 
-def commit(bundle_id: int, metadata: PostMigrationMetadata, *, source_file_id: int) -> None:
+def commit(
+    bundle_id: int,
+    metadata: PostMigrationMetadata,
+    *,
+    source_file_id: int,
+    source_date: datetime | None = None,
+) -> bool:
     """Point the bundle to its Objectstore payload, and delete the legacy File once committed.
 
-    Does nothing if the bundle's payload changed since it was read, as a re-upload replaces it.
+    Return False if the payload or the date used to calculate expiry has changed.
     """
     database = router.db_for_write(ArtifactBundle)
     with atomic_transaction(using=database):
-        updated = ArtifactBundle.objects.filter(
+        source = ArtifactBundle.objects.filter(
             id=bundle_id,
             file_id=source_file_id,
             storage_path__isnull=True,
-        ).update(
+        )
+        if source_date is not None:
+            source = source.filter(date_added=source_date)
+        updated = source.update(
             storage_path=metadata.storage_path,
             checksum=metadata.checksum,
             file_size=metadata.file_size,
             file_id=None,
         )
         if not updated:
-            logger.warning(
-                "artifact_bundles.objectstore_migration.cutover_skipped",
-                extra={"artifact_bundle_id": bundle_id, "file_id": source_file_id},
-            )
-            return
+            return False
 
         transaction.on_commit(lambda: delete_legacy_file(source_file_id), using=database)
+        return True
 
 
 def delete_corrupt_artifact_bundle(bundle_id: int, *, source_file_id: int) -> bool:
