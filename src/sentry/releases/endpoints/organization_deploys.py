@@ -1,5 +1,6 @@
 from django.db.models import Exists, F, Model, OuterRef, QuerySet
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -43,6 +44,22 @@ class DeployPaginator(DateTimePaginator):
         return queryset.order_by(*queryset.query.order_by, "id" if self._is_asc(is_prev) else "-id")
 
 
+class OrganizationDeploysQuerySerializer(serializers.Serializer[dict[str, str]]):
+    # The value is matched as sent, so surrounding whitespace is kept.
+    excludeUserAgentPrefix = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        help_text=(
+            "Leave out deploys whose `userAgent` starts with this value, for example "
+            "`sentry-cli/` to leave out the deploys that `sentry-cli` created. The match is "
+            "case-sensitive and is made against the stored `userAgent`, which is cut to 256 "
+            "characters. Deploys whose `userAgent` is empty or `null` are still returned. An "
+            "empty value is ignored."
+        ),
+    )
+
+
 @extend_schema(tags=["Releases"])
 @cell_silo_endpoint
 class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
@@ -83,6 +100,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             GlobalParams.ENVIRONMENT,
+            OrganizationDeploysQuerySerializer,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -110,12 +128,18 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         environment, so redeploys and rollbacks are visible. To list the latest deploy of a
         single release per environment, use "List a Release's Deploys" instead.
 
+        Filter by `excludeUserAgentPrefix` to leave out the deploys that one client created,
+        which answers whether anything else is creating deploys.
+
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
         deploy was created for only some of its release's projects. A `project` that does not
         exist, or that the requesting user cannot access, returns a 403. An `environment` that
         does not exist returns a 404.
         """
+        query = OrganizationDeploysQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
+        exclude_user_agent_prefix = query.validated_data.get("excludeUserAgentPrefix")
         try:
             filter_params = self.get_filter_params(request, organization)
         except NoProjects:
@@ -134,6 +158,9 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             date_finished__gte=filter_params["start"],
             date_finished__lt=filter_params["end"],
         )
+        if exclude_user_agent_prefix:
+            # `exclude` keeps the rows with no user agent, which a plain `NOT LIKE` would drop.
+            queryset = queryset.exclude(user_agent__startswith=exclude_user_agent_prefix)
         if "environment_objects" in filter_params:
             queryset = queryset.filter(
                 environment_id__in=[
