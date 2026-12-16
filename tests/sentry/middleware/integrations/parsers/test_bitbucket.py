@@ -15,6 +15,7 @@ from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
 )
+from sentry.integrations.middleware.hybrid_cloud.parser import SHED_INBOUND_KILLSWITCH
 from sentry.integrations.models.integration import Integration
 from sentry.middleware.integrations.parsers.bitbucket import BitbucketRequestParser
 from sentry.models.organizationmapping import OrganizationMapping
@@ -22,6 +23,7 @@ from sentry.silo.base import SiloMode
 from sentry.silo.util import WEBHOOK_DELIVERY_SIGNATURE_HEADER, verify_webhook_delivery_signature
 from sentry.testutils.cases import TestCase
 from sentry.testutils.cell import override_cells
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import assert_no_webhook_payloads, assert_webhook_payloads_for_mailbox
 from sentry.testutils.silo import control_silo_test
 from sentry.types.cell import Cell
@@ -173,6 +175,18 @@ class BitbucketForgePushParserTest(TestCase):
             headers[WEBHOOK_DELIVERY_SIGNATURE_HEADER],
         )
         assert "X-Forge-OAuth-System" not in headers
+
+    @override_options({SHED_INBOUND_KILLSWITCH: [{"provider": "bitbucket"}]})
+    def test_shed_answers_202_so_forge_does_not_retry(self, mock_verify: MagicMock) -> None:
+        assert self.post(mock_verify).status_code == 202
+        mock_verify.assert_not_called()
+        assert_no_webhook_payloads()
+
+    def test_shed_for_one_integration_answers_202(self, mock_verify: MagicMock) -> None:
+        shed = [{"provider": "bitbucket", "integration_id": str(self.integration.id)}]
+        with override_options({SHED_INBOUND_KILLSWITCH: shed}):
+            assert self.post(mock_verify).status_code == 202
+        assert_no_webhook_payloads()
 
     @override_settings(SENTRY_SUBNET_SECRET="")
     def test_asks_forge_to_retry_when_it_cannot_sign(self, mock_verify: MagicMock) -> None:

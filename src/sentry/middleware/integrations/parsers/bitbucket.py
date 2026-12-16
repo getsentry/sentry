@@ -77,9 +77,10 @@ class BitbucketRequestParser(BaseRequestParser):
         event is signed for the cells and queued before replying. The Forge OAuth tokens
         are dropped so they aren't stored with it.
         """
-        # Checked first, since verifying the token is the expensive part.
-        if shed_response := self.get_shed_response():
-            return shed_response
+        # Checked first, since verifying the token is the expensive part. Answered with a
+        # 202, since Forge retries any other status, multiplying a flood.
+        if self.get_shed_response() is not None:
+            return HttpResponse(status=202)
 
         try:
             invocation = authenticate_bitbucket_forge_request(
@@ -99,6 +100,9 @@ class BitbucketRequestParser(BaseRequestParser):
         )
         # Only the installation that owns the integration may send it pushes.
         if integration is None or forge_installation_id(integration) != invocation.installation_id:
+            return HttpResponse(status=202)
+        # A shed aimed at this integration would otherwise get a 429 from the base class.
+        if self.get_shed_response(integration_id=integration.id) is not None:
             return HttpResponse(status=202)
 
         organizations = self.get_organizations_from_integration(integration)
