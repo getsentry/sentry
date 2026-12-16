@@ -1,0 +1,17 @@
+{
+  "sha256": {
+    "linux-arm64": {
+      "chrome": "9e37000e3ee2731e45e475a6a2eac587d3c0ee5f8aef7cab5211ecd52cf3fb7b",
+      "chromedriver": "5fe7ab694afa8258bb1b403facdf19c35de5ef30ec8a815aa01575f8c6d14ab6"
+    },
+    "linux64": {
+      "chrome": "e6c94490f0b6b337225aeb2d2a5034858516b7017356980ba94f5176d8774a50",
+      "chromedriver": "2a5024610c53f340a1aaa5d9a3e2a4fa448be7d71cca5238bd8c3c7f16181df4"
+    },
+    "mac-arm64": {
+      "chrome": "ad7f2b49a4dc679af286b1b1b386670d93ca7868079f69012d21ba0ac8293df3",
+      "chromedriver": "f42d25b984e2185ee48a628f0e76d49fcdf2fa83f20f7c286880dddeb4a28cc9"
+    }
+  },
+  "version": "156.0.8078.47"
+}

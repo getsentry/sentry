@@ -14,6 +14,7 @@ from sentry.hybridcloud.outbox.category import WebhookProviderIdentifier
 from sentry.integrations.atlassian_forge.invocation_token import ForgeRequestError
 from sentry.integrations.jira.endpoints import JiraDescriptorEndpoint, JiraSearchEndpoint
 from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
+from sentry.integrations.jira.forge.rollout import in_forge_rollout
 from sentry.integrations.jira.views import (
     JiraConfigureRedirectView,
     JiraSentryInstallationView,
@@ -61,8 +62,10 @@ def forge_applies_issue_changes(integration: RpcIntegration | Integration) -> bo
     if not integration.metadata.get("shared_secret"):
         return True
     forge = integration.metadata.get("forge") or {}
-    return integration.id in options.get(
-        "jira.forge.issue-events-integration-ids"
+    return in_forge_rollout(
+        integration.id,
+        "jira.forge.issue-events-integration-ids",
+        "jira.forge.issue-events-rollout-rate",
     ) and integration.external_id == forge.get("cloud_id")
 
 

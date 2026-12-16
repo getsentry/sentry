@@ -6,7 +6,7 @@ export const NotificationDefaultsFixture = () => ({
     deploy: 'committed_only',
     inbox: 'always',
     inboxAssignments: 'always',
-    inboxCompletionStatus: 'always',
+    inboxInvestigations: 'always',
     inboxMentions: 'always',
     inboxPullRequestsReady: 'always',
     inboxTeamAssignments: 'never',

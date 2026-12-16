@@ -7,7 +7,7 @@ from typing import Any
 
 import sentry_sdk
 from django.core.exceptions import ValidationError
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry import features, options
@@ -88,12 +88,16 @@ EVIDENCE_SPAN_DATA_KEYS = frozenset(
         "code.filepath",
         "code.function",
         "code.lineno",
-        "http.query",
         "http.request.request_start",
         "http.request.response_start",
-        "http.response_content_length",
+        "http.response.body.size",
         "sentry.category",
         "sentry.group",
+        "url.full",
+        "url.query",
+        # Deprecated keys sent by older SDKs
+        "http.query",
+        "http.response_content_length",
         "url",
     )
 )
@@ -158,9 +162,9 @@ def _process_segment(
     _add_segment_name(segment_span, spans)
     _compute_breakdowns(segment_span, spans, project)
 
-    environment_name = attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT)
-    release_name = attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_RELEASE)
-    dist_name = attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_DIST)
+    environment_name = attribute_value(segment_span, ATTRIBUTE.SENTRY_ENVIRONMENT)
+    release_name = attribute_value(segment_span, ATTRIBUTE.SENTRY_RELEASE)
+    dist_name = attribute_value(segment_span, ATTRIBUTE.SENTRY_DIST)
     date = to_datetime(segment_span["end_timestamp"])
 
     cache_key = f"{project.id}:{_to_string(environment_name)}:{_to_string(release_name)}:{_to_string(dist_name)}"
@@ -272,9 +276,9 @@ def _add_segment_name(segment: CompatibleSpan, spans: Sequence[CompatibleSpan]) 
         return
 
     for span in spans:
-        if not attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME):
+        if not attribute_value(span, ATTRIBUTE.SENTRY_SEGMENT_NAME):
             span["attributes"] = span.get("attributes") or {}
-            span["attributes"][ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME] = {  # type: ignore[index]
+            span["attributes"][ATTRIBUTE.SENTRY_SEGMENT_NAME] = {  # type: ignore[index]
                 "type": "string",
                 "value": segment_name,
             }
@@ -727,9 +731,9 @@ def _record_signals(
 ) -> None:
     record_generic_event_processed(
         project,
-        platform=attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_PLATFORM),
-        release=attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_RELEASE),
-        environment=attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT),
+        platform=attribute_value(segment_span, ATTRIBUTE.SENTRY_PLATFORM),
+        release=attribute_value(segment_span, ATTRIBUTE.SENTRY_RELEASE),
+        environment=attribute_value(segment_span, ATTRIBUTE.SENTRY_ENVIRONMENT),
     )
 
     # signal expects an event like object with a datetime attribute
@@ -756,7 +760,7 @@ def _record_signals(
             first_insight_span_received,
             module=module,
         )
-    if any(attribute_value(span, ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID) for span in spans):
+    if any(attribute_value(span, ATTRIBUTE.GEN_AI_CONVERSATION_ID) for span in spans):
         set_project_flag_and_signal(project, "has_ai_conversations", first_ai_conversation_received)
 
 

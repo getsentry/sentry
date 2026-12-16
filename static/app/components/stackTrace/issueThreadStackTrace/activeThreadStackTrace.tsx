@@ -7,7 +7,6 @@ import {
   ExceptionDescription,
   ExceptionHeader,
 } from 'sentry/components/stackTrace/exceptionHeader';
-import {StacktraceBanners} from 'sentry/components/stackTrace/issueStackTrace/banners/stacktraceBanners';
 import {
   IssueExceptionStackTrace,
   IssueStackTraceFrameList,
@@ -76,11 +75,6 @@ export function ActiveThreadStackTrace() {
   return (
     <Stack gap="lg">
       <ExceptionDetails exception={activeException} />
-      {activeException?.stacktrace && !isShared ? (
-        <ErrorBoundary customComponent={null}>
-          <StacktraceBanners event={event} stacktrace={activeException.stacktrace} />
-        </ErrorBoundary>
-      ) : null}
       {showAppleCrashReport ? (
         <NativeAppleCrashReportContent
           key={activeThread?.id}
