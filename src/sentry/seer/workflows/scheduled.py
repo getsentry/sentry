@@ -9,7 +9,7 @@ while the execution flag is off.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -309,32 +309,32 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
         request_id = uuid4()
-        start: Callable[[], object] | WorkflowRunError
         match settings or None:
             case {"prompt": str(prompt)}:
-                start = _prompt_start(config, run, execution, request_id, prompt)
+                start = partial(_start_prompt_workflow, config, run, execution, request_id, prompt)
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
                 start = partial(_start_autofix_workflow, run, execution, request_id)
             case _:
-                start = WorkflowRunError(
-                    code="dispatch_failed", message="Unsupported scheduled automation action."
+                run.complete_execution(
+                    execution.id,
+                    error=WorkflowRunError(
+                        code="dispatch_failed", message="Unsupported scheduled automation action."
+                    ),
                 )
-        if isinstance(start, WorkflowRunError):
-            run.complete_execution(execution.id, error=start)
-            return
+                return
 
         # The caller holds the config's lock in a transaction, so the workflow starts once the
         # execution has committed.
         transaction.on_commit(start, using=router.db_for_write(SeerWorkflowRunExecution))
 
 
-def _prompt_start(
-    config: LockedConfig,
+def _start_prompt_workflow(
+    config: SeerWorkflowConfig,
     run: SeerWorkflowRunLifecycle,
     execution: SeerWorkflowRunExecution,
     request_id: UUID,
     prompt: str,
-) -> Callable[[], object] | WorkflowRunError:
+) -> None:
     snapshot = run.extras.snapshot
     if config.service_account_id is None:
         error = WorkflowRunError(
@@ -346,8 +346,7 @@ def _prompt_start(
             code="no_projects", message="The automation has no active projects selected."
         )
     else:
-        return partial(
-            start_automation_prompt.delay,
+        start_automation_prompt.delay(
             organization_id=run.organization_id,
             run_id=run.run_id,
             execution_id=execution.id,
@@ -360,6 +359,7 @@ def _prompt_start(
             prompt=prompt,
             project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
         )
+        return
     _record_prompt_start(
         error,
         organization_id=run.organization_id,
@@ -367,7 +367,7 @@ def _prompt_start(
         execution_id=execution.id,
         request_id=str(request_id),
     )
-    return error
+    run.complete_execution(execution.id, error=error)
 
 
 def _record_prompt_start(error: WorkflowRunError | None, **log_extra: object) -> None:
