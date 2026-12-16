@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectEndpoint, ProjectReleaseDetailsPermission
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.parameters import GlobalParams
@@ -37,7 +37,7 @@ class ProjectReleaseSetupCompletionEndpoint(ProjectEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectReleaseDetailsPermission,)
 
     @extend_schema(
         operation_id="getProjectReleaseSetupCompletion",

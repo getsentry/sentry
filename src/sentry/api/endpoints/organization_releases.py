@@ -21,7 +21,10 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ReleaseAnalyticsMixin, cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.exceptions import BadRequest, ConflictError, InvalidRepository
 from sentry.api.paginator import (
     MAX_LIMIT,
@@ -356,6 +359,7 @@ def debounce_update_release_health_data(organization: Organization, project_ids:
 @cell_silo_endpoint
 class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnalyticsMixin):
     owner = ApiOwner.COMMUNITY
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
@@ -1018,6 +1022,7 @@ class OrganizationReleaseTimeseriesData(TypedDict):
 @cell_silo_endpoint
 class OrganizationReleasesStatsEndpoint(OrganizationReleasesBaseEndpoint):
     owner = ApiOwner.COMMUNITY
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }

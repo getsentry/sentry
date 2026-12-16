@@ -10,7 +10,11 @@ from sentry.analytics.events.release_get_previous_commits import ReleaseGetPrevi
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
-from sentry.api.bases.organization import NoProjects, OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    NoProjects,
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.api.serializers.types import ReleaseSerializerResponse
@@ -40,6 +44,7 @@ class OrganizationReleasePreviousCommitsEndpoint(OrganizationReleasesBaseEndpoin
         "GET": ApiPublishStatus.PUBLIC,
     }
     owner = ApiOwner.ISSUES
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     rate_limits = RateLimitConfig(group="CLI")
 

@@ -9,7 +9,10 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers.models.release import expose_version_info
 from sentry.models.commitfilechange import CommitFileChange
@@ -34,6 +37,7 @@ class _ProjectDict(TypedDict):
 @cell_silo_endpoint
 class OrganizationReleaseMetaEndpoint(OrganizationReleasesBaseEndpoint):
     owner = ApiOwner.COMMUNITY
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }

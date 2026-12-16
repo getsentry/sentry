@@ -27,6 +27,8 @@ from sentry.api.bases.organization import (
     OrganizationAndStaffPermission,
     OrganizationEndpoint,
     OrganizationPermission,
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasePermission,
     OrganizationReleasesBaseEndpoint,
     OrganizationTelemetryPermission,
     OrganizationTraceItemPermission,
@@ -616,6 +618,38 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert self.has_perm(["telemetry:read"])
         assert self.has_perm(["org:read"])
         assert not self.has_perm(["event:read"])
+
+
+class OrganizationReleaseDetailsPermissionTest(TestCase):
+    def has_perm(
+        self,
+        scope_list: list[str],
+        method: str = "GET",
+        permission_cls: type[OrganizationPermission] = OrganizationReleaseDetailsPermission,
+    ) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method=method)
+        )
+        permission = permission_cls()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_release_read_reads_release_details(self) -> None:
+        assert self.has_perm(["release:read"])
+        assert self.has_perm(["project:read"])
+        assert self.has_perm(["project:releases"])
+        assert not self.has_perm(["org:read"])
+
+    def test_release_read_does_not_write(self) -> None:
+        for method in ("POST", "PUT", "DELETE"):
+            assert not self.has_perm(["release:read"], method), method
+            assert self.has_perm(["project:releases"], method), method
+
+    def test_release_read_does_not_read_release_files(self) -> None:
+        assert not self.has_perm(["release:read"], permission_cls=OrganizationReleasePermission)
 
 
 TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())

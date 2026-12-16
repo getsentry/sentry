@@ -11,6 +11,8 @@ from sentry.api.bases.project import (
     ProjectDoesNotExist,
     ProjectEndpoint,
     ProjectPermission,
+    ProjectReleaseDetailsPermission,
+    ProjectReleasePermission,
     ProjectTraceItemPermission,
 )
 from sentry.auth.access import from_request
@@ -135,6 +137,31 @@ class ProjectTraceItemPermissionWithoutGranularScopesTest(TestCase):
         assert not self.has_perm(["attachment:read"], "attachments")
         for item_type in ("spans", "replays", "attachments"):
             assert self.has_perm(["project:read"], item_type), item_type
+
+
+class ProjectReleaseDetailsPermissionTest(ProjectPermissionBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.permission_cls = ProjectReleaseDetailsPermission
+
+    def has_token_perm(self, scope_list: list[str], method: str = "GET") -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        return self.has_object_perm(method, self.project, auth=token, user=self.user)
+
+    def test_release_read_reads_release_details(self) -> None:
+        assert self.has_token_perm(["release:read"])
+        assert self.has_token_perm(["project:read"])
+        assert not self.has_token_perm(["event:read"])
+
+    def test_release_read_does_not_write(self) -> None:
+        for method in ("POST", "PUT", "DELETE"):
+            assert not self.has_token_perm(["release:read"], method), method
+
+    def test_release_read_does_not_read_release_files(self) -> None:
+        self.permission_cls = ProjectReleasePermission
+        assert not self.has_token_perm(["release:read"])
+        assert self.has_token_perm(["project:read"])
 
 
 class ProjectEndpointViewerContextTest(TestCase):

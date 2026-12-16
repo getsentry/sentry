@@ -7,7 +7,10 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.paginator import ChainPaginator, DateTimePaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.deploy import (
@@ -47,6 +50,7 @@ class DeployPaginator(DateTimePaginator):
 @cell_silo_endpoint
 class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
     owner = ApiOwner.CODING_WORKFLOWS
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }

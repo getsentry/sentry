@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectEndpoint, ProjectReleaseDetailsPermission
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.models.commit import Commit
@@ -18,7 +18,7 @@ class ProjectCommitsEndpoint(ProjectEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
     }
 
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectReleaseDetailsPermission,)
 
     def get(self, request: Request, project: Project) -> Response:
         """

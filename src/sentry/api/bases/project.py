@@ -138,6 +138,17 @@ class ProjectReleasePermission(ProjectPermission):
     }
 
 
+class ProjectReleaseDetailsPermission(ProjectReleasePermission):
+    """For release endpoints that return release, commit and deploy details. release:read
+    reads them. Release files, debug files, source maps and artifact bundles keep
+    ProjectReleasePermission, since they return source code and build artifacts."""
+
+    scope_map = {
+        **ProjectReleasePermission.scope_map,
+        "GET": [*ProjectReleasePermission.scope_map["GET"], "release:read"],
+    }
+
+
 class ProjectDistributionPermission(ProjectPermission):
     scope_map = {
         "GET": ["project:distribution"],

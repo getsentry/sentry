@@ -134,6 +134,19 @@ class ScopesTest(TestCase):
             granted = {role["id"] for role in roles if "telemetry:read" in role["scopes"]}
             assert granted == {"member", "admin", "manager", "owner"}
 
+    def test_release_read_granted_where_roles_read_releases(self) -> None:
+        # A role holds release:read exactly when it could already read release details, so no
+        # member gains access.
+        from sentry.api.bases.organization import OrganizationReleaseDetailsPermission
+
+        other_scopes = set(OrganizationReleaseDetailsPermission.scope_map["GET"]) - {"release:read"}
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            granted = {role["id"] for role in roles if "release:read" in role["scopes"]}
+            assert granted == {"member", "admin", "manager", "owner"}
+            for role in roles:
+                if "release:read" in role["scopes"]:
+                    assert other_scopes & role["scopes"], role["id"]
+
     def test_integration_scopes_granted_where_roles_had_access(self) -> None:
         # A role holds the integration scope of a method exactly when it already held another
         # scope that the method accepts, so no role gains or loses access.

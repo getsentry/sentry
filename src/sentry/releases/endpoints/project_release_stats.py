@@ -9,7 +9,11 @@ from sentry import release_health
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectEventsError, ProjectReleasePermission
+from sentry.api.bases.project import (
+    ProjectEndpoint,
+    ProjectEventsError,
+    ProjectReleaseDetailsPermission,
+)
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.apidocs.constants import (
@@ -78,7 +82,7 @@ class ProjectReleaseStatsEndpoint(ProjectEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectReleaseDetailsPermission,)
 
     @extend_schema(
         operation_id="Retrieve a Project Release's Health Stats",

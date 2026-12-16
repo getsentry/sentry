@@ -15,7 +15,10 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.endpoints.release_thresholds.constants import CRASH_SESSIONS_DISPLAY
 from sentry.api.endpoints.release_thresholds.health_checks import (
     is_crash_free_rate_healthy_check,
@@ -114,6 +117,7 @@ class ReleaseThresholdStatusIndexSerializer(
 @extend_schema(tags=["Releases"])
 class ReleaseThresholdStatusIndexEndpoint(OrganizationReleasesBaseEndpoint):
     owner: ApiOwner = ApiOwner.REPLAY
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }

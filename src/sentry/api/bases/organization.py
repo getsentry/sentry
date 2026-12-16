@@ -368,6 +368,17 @@ class OrganizationReleasePermission(OrganizationPermission):
     }
 
 
+class OrganizationReleaseDetailsPermission(OrganizationReleasePermission):
+    """For release endpoints that return release, commit and deploy details. release:read
+    reads them. Release files, artifact bundles and uploads keep OrganizationReleasePermission,
+    since they return source code and build artifacts."""
+
+    scope_map = {
+        **OrganizationReleasePermission.scope_map,
+        "GET": [*OrganizationReleasePermission.scope_map["GET"], "release:read"],
+    }
+
+
 class OrganizationIntegrationsPermission(OrganizationPermission):
     """For installed integrations, such as GitHub, Jira and Slack."""
 

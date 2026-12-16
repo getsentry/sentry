@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectEndpoint, ProjectReleaseDetailsPermission
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.commit import CommitSerializerResponseWithReleases
@@ -27,7 +27,7 @@ class ProjectReleaseCommitsEndpoint(ProjectEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectReleaseDetailsPermission,)
 
     @extend_schema(
         operation_id="listProjectReleaseCommits",

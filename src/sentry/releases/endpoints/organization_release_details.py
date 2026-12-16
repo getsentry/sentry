@@ -13,7 +13,11 @@ from sentry import release_health
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ReleaseAnalyticsMixin, cell_silo_endpoint
-from sentry.api.bases.organization import FilterParamsDateNotNull, OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    FilterParamsDateNotNull,
+    OrganizationReleaseDetailsPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.endpoints.organization_releases import (
     _release_suffix,
     add_environment_to_queryset,
@@ -346,6 +350,7 @@ class OrganizationReleaseDetailsEndpoint(
     OrganizationReleaseDetailsPaginationMixin,
 ):
     owner = ApiOwner.COMMUNITY
+    permission_classes = (OrganizationReleaseDetailsPermission,)
     publish_status = {
         "DELETE": ApiPublishStatus.PUBLIC,
         "GET": ApiPublishStatus.PUBLIC,

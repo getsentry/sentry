@@ -174,6 +174,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "release_details",
+        "Release details",
+        ("release:read",),
+        access_descriptions={
+            "read": "View releases, their commits and deploys, and release threshold statuses. Doesn't include release files, source maps, or debug files.",
+        },
+    ),
+    OAuthPermissionResource(
         "distribution",
         "App distribution",
         ("project:distribution",),
