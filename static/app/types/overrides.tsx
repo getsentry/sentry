@@ -12,6 +12,7 @@ import type {DateRange} from 'sentry/components/timeRangeSelector/dateRange';
 import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorItems';
 import type {SentryRouteObject} from 'sentry/router/types';
 import type {UseReplayForCriticalFlowOptions} from 'sentry/utils/replays/useReplayForCriticalFlow';
+import type {ReplaySampleRates} from 'sentry/utils/replays/useReplaySampleRates';
 import type {UseExperimentOptions, UseExperimentResult} from 'sentry/utils/useExperiment';
 import type {
   useDefaultMaxPickableDays,
@@ -323,6 +324,7 @@ type ReactHookOverrides = {
   'react-hook:use-replay-for-critical-flow': (
     options: UseReplayForCriticalFlowOptions
   ) => void;
+  'react-hook:use-replay-sample-rates': () => ReplaySampleRates;
   'react-hook:use-scm-feature-meta': () => UseScmFeatureMetaResult;
 };
 

@@ -4,7 +4,10 @@ import type {
   DocsParams,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
-import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
+import {
+  getReplayConfigOptions,
+  getReplaySampleRatesConfig,
+} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 
 const getDynamicParts = (params: DocsParams): string[] => {
   const dynamicParts: string[] = [];
@@ -19,12 +22,7 @@ const getDynamicParts = (params: DocsParams): string[] => {
   }
 
   if (params.isReplaySelected) {
-    dynamicParts.push(`
-      // Session Replay
-      // Capture 10% of all sessions, plus 100% of sessions with an error.
-      // You may want to capture 100% of sessions while in development.
-      replaysSessionSampleRate: 0.1,
-      replaysOnErrorSampleRate: 1.0`);
+    dynamicParts.push(getReplaySampleRatesConfig(params));
   }
 
   if (params.isProfilingSelected) {

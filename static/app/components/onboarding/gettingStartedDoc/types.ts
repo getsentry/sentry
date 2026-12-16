@@ -4,6 +4,7 @@ import type {Client} from 'sentry/api';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project, ProjectKey} from 'sentry/types/project';
+import type {ReplaySampleRates} from 'sentry/utils/replays/useReplaySampleRates';
 
 import type {ContentBlock} from './contentBlocks/types';
 import type {ReleaseRegistrySdk} from './useSourcePackageRegistries';
@@ -135,6 +136,10 @@ export interface DocsParams<
   feedbackOptions?: {email?: boolean; name?: boolean; screenshot?: boolean};
   profilingOptions?: {defaultProfilingMode?: 'transaction' | 'continuous'};
   replayOptions?: {block?: boolean; mask?: boolean};
+  /**
+   * Sample rates for Session Replay snippets. Defaults to DEFAULT_REPLAY_SAMPLE_RATES.
+   */
+  replaySampleRates?: ReplaySampleRates;
 }
 
 interface NextStep {

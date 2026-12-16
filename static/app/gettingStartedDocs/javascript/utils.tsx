@@ -21,7 +21,11 @@ import {
   getUploadSourceMapsStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/utils';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
-import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
+import {
+  getReplayConfigOptions,
+  getReplaySampleRates,
+  getReplaySampleRatesConfig,
+} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 
@@ -88,10 +92,7 @@ const getDynamicParts = (params: Params): string[] => {
   }
 
   if (params.isReplaySelected) {
-    dynamicParts.push(`
-      // Session Replay
-      replaysSessionSampleRate: 0.1, // This sets the sample rate at 10%. You may want to change it to 100% while in development and then sample at a lower rate in production.
-      replaysOnErrorSampleRate: 1.0 // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.`);
+    dynamicParts.push(getReplaySampleRatesConfig(params));
   }
 
   if (params.isProfilingSelected) {
@@ -205,6 +206,15 @@ export const loaderScriptOnboarding: OnboardingConfig<PlatformOptions> = {
               'For Session Replay, the default rates are [code:replaysSessionSampleRate: 0.1] and [code:replaysOnErrorSampleRate: 1]. This captures 10% of regular sessions and 100% of sessions with an error.',
               {code: <code />}
             ),
+            ...(params.isReplaySelected &&
+            getReplaySampleRates(params).sessionSampleRate === 0
+              ? [
+                  tct(
+                    'Your plan has only its included replays. To use them on sessions with an error, set [code:replaysSessionSampleRate: 0.0] in the optional SDK configuration below.',
+                    {code: <code />}
+                  ),
+                ]
+              : []),
           ],
         },
         {
@@ -256,10 +266,7 @@ export const loaderScriptOnboarding: OnboardingConfig<PlatformOptions> = {
         : ''
     }${
       params.isReplaySelected
-        ? `
-      // Session Replay
-      replaysSessionSampleRate: 0.1, // This sets the sample rate at 10%. You may want to change it to 100% while in development and then sample at a lower rate in production.
-      replaysOnErrorSampleRate: 1.0, // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.`
+        ? getReplaySampleRatesConfig(params, {trailingComma: true})
         : ''
     }
     });

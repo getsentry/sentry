@@ -77,6 +77,7 @@ import {useDashboardDatasetRetentionLimit} from 'getsentry/overrides/useDashboar
 import {useExperiment} from 'getsentry/overrides/useExperiment';
 import {useMetricDetectorLimit} from 'getsentry/overrides/useMetricDetectorLimit';
 import {useReplayForCriticalFlow} from 'getsentry/overrides/useReplayForCriticalFlow';
+import {useReplaySampleRates} from 'getsentry/overrides/useReplaySampleRates';
 import {useScmFeatureMeta} from 'getsentry/overrides/useScmFeatureMeta';
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import SeerAutomationTrial from 'getsentry/views/seerAutomation/trial';
@@ -252,6 +253,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'react-hook:use-dashboard-dataset-retention-limit': useDashboardDatasetRetentionLimit,
   'react-hook:use-experiment': useExperiment,
   'react-hook:use-replay-for-critical-flow': useReplayForCriticalFlow,
+  'react-hook:use-replay-sample-rates': useReplaySampleRates,
   'react-hook:use-scm-feature-meta': useScmFeatureMeta,
   'component:partnership-agreement': p => (
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
