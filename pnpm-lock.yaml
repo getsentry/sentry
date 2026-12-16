@@ -171,7 +171,7 @@ overrides:
 packageExtensionsChecksum: sha256-6PS6R18fJ3norQM6zPf1GwKmYhVhDpKxYHExT1Wjj6M=
 
 patchedDependencies:
-  '@mdx-js/content-mapper@0.1.0': e1aef2486e79b3936b5abcb110200e0c0d868b1f09b1c998d27681037deb6775
+  '@mdx-js/content-mapper@0.1.0': 19b70dd420259e0bf193a81687e12c8bd05e9fd548f56cc64df53203b9e8a76d
   css-tree@3.2.1: ec4e8a1e54e91be1bbca26a0c6047f0832c2fd45d01795becd6cc0144334a489
   jest-resolve@30.5.1: f2282b64ef6129c114392d79cc5894368f2712b69b366cc01b8f5fe8e683773f
   jest-runtime@30.5.1: 36dce404d135697664f0f47961ef7b7df4963b97984d55155c6719f3e2c5205b
@@ -286,7 +286,7 @@ importers:
         version: 0.8.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0)
       '@mdx-js/content-mapper':
         specifier: 0.1.0
-        version: 0.1.0(patch_hash=e1aef2486e79b3936b5abcb110200e0c0d868b1f09b1c998d27681037deb6775)(supports-color@8.1.1)
+        version: 0.1.0(patch_hash=19b70dd420259e0bf193a81687e12c8bd05e9fd548f56cc64df53203b9e8a76d)(supports-color@8.1.1)
       '@mdx-js/mdx':
         specifier: 3.1.1
         version: 3.1.1(supports-color@8.1.1)
@@ -10557,7 +10557,7 @@ snapshots:
 
   '@lukeed/ms@2.0.2': {}
 
-  '@mdx-js/content-mapper@0.1.0(patch_hash=e1aef2486e79b3936b5abcb110200e0c0d868b1f09b1c998d27681037deb6775)(supports-color@8.1.1)':
+  '@mdx-js/content-mapper@0.1.0(patch_hash=19b70dd420259e0bf193a81687e12c8bd05e9fd548f56cc64df53203b9e8a76d)(supports-color@8.1.1)':
     dependencies:
       acorn: 8.18.0
       acorn-jsx: 5.3.2(acorn@8.18.0)
