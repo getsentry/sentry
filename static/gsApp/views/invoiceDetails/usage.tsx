@@ -30,6 +30,11 @@ type InvoiceUsageCategory = {
   label: string;
   /** The accepted usage, in base units: bytes, milliseconds or a count. */
   usage: number;
+  /**
+   * The part of the accepted usage that trials and gifts covered, in the same
+   * units. Responses from before the API sent it have none.
+   */
+  free?: number;
 };
 
 /**
@@ -126,11 +131,12 @@ export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
 const USAGE_COLUMNS: TableColumnConfig[] = [
   {key: 'category', width: '1fr'},
   {key: 'accepted', width: 'max-content'},
+  {key: 'free', width: 'max-content'},
 ];
 
 /**
  * The billed period, and the accepted usage of each category of the receipt's
- * usage CSV.
+ * usage CSV, with the part of it that trials and gifts covered.
  */
 export function InvoiceUsagePeriod({usage}: {usage: InvoiceUsage}) {
   return (
@@ -144,19 +150,25 @@ export function InvoiceUsagePeriod({usage}: {usage: InvoiceUsage}) {
           <Table.HeaderRow>
             <Table.HeaderCell>{t('Category')}</Table.HeaderCell>
             <Table.HeaderCell align="right">{t('Accepted')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Free')}</Table.HeaderCell>
           </Table.HeaderRow>
         }
       >
-        {usage.categories.map(row => (
-          <Table.Row key={row.category}>
-            <Table.RowCell>{row.label}</Table.RowCell>
-            <Table.RowCell justify="end">
-              {formatUsageWithUnits(row.usage, row.category as DataCategory, {
-                useUnitScaling: row.category === DataCategory.ATTACHMENTS,
-              })}
-            </Table.RowCell>
-          </Table.Row>
-        ))}
+        {usage.categories.map(row => {
+          const format = (quantity: number) =>
+            formatUsageWithUnits(quantity, row.category as DataCategory, {
+              useUnitScaling: row.category === DataCategory.ATTACHMENTS,
+            });
+          return (
+            <Table.Row key={row.category}>
+              <Table.RowCell>{row.label}</Table.RowCell>
+              <Table.RowCell justify="end">{format(row.usage)}</Table.RowCell>
+              <Table.RowCell justify="end">
+                {row.free === undefined ? '\u2014' : format(row.free)}
+              </Table.RowCell>
+            </Table.Row>
+          );
+        })}
       </Table>
     </UsageSection>
   );
