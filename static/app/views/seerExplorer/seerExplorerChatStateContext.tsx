@@ -32,6 +32,8 @@ type SeerExplorerChatState = {
   /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
   chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
+  /** Text for the next composer on screen to show, unsent. Never persisted. */
+  draftQuery: string | null;
   newChatId: string;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
@@ -44,6 +46,7 @@ type ChatStateAction =
   /** The unsaved chat on screen was created on the server; it's the same conversation. */
   | {newChatId: string; payload: SeerExplorerRunId; type: 'set created run id'}
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
+  | {payload: string | null; type: 'set draft query'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
   | {payload: ChatPrompt; type: 'restore chat prompt'};
@@ -68,6 +71,7 @@ function initState(): StoredChatState {
     runId: readRunIdFromStorage(),
     newChatId: uniqueId(),
     chatPrompt: null,
+    draftQuery: null,
     pendingRestart: null,
   };
 }
@@ -103,6 +107,12 @@ function chatStateReducer(
       }
       return {...state, chatPrompt: action.payload};
     }
+    case 'set draft query': {
+      if (state.draftQuery === action.payload) {
+        return state;
+      }
+      return {...state, draftQuery: action.payload};
+    }
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
     }
@@ -123,6 +133,7 @@ export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>
   newChatId: '',
   chatPrompt: null,
   chatStates: {},
+  draftQuery: null,
   pendingRestart: null,
 });
 export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateAction>>(

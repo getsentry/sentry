@@ -741,4 +741,56 @@ describe('SeerExplorerSidebarLayout', () => {
       expect(router.location.query.explorerRunId).toBe('99');
     });
   });
+
+  describe('explorerPrompt param', () => {
+    it('opens a new chat with the prompt in the composer, unsent', async () => {
+      const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+      MockApiClient.addMockResponse({
+        url: `/organizations/${orgWithSidebar.slug}/seer/explorer-chat/99/`,
+        method: 'GET',
+        body: {session: {blocks: []}},
+      });
+      // An earlier chat is open; the prompt must not go into it.
+      sessionStorageWrapper.setItem('seer-explorer-run-id', JSON.stringify(99));
+      const {router} = renderSidebar(orgWithSidebar, undefined, {
+        explorerPrompt: 'Why is checkout\u202E slow?',
+        query: 'is:unresolved',
+      });
+
+      expect(await screen.findByTestId('seer-explorer-input')).toHaveTextContent(
+        'Why is checkout slow?'
+      );
+      expect(defaultHookReturn.sendMessage).not.toHaveBeenCalled();
+      expect(sessionStorageWrapper.getItem('seer-explorer-run-id')).toBeNull();
+      await waitFor(() => expect(router.location.query.explorerPrompt).toBeUndefined());
+      expect(router.location.query.query).toBe('is:unresolved');
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'seer.explorer.prompt_deep_link.opened',
+        expect.objectContaining({prompt_length: 21})
+      );
+    });
+
+    it('only removes an unusable prompt', async () => {
+      const {router} = renderSidebar(orgWithSidebar, undefined, {
+        explorerPrompt: '\u200B',
+      });
+
+      await waitFor(() => expect(router.location.query.explorerPrompt).toBeUndefined());
+      expect(screen.queryByTestId('seer-explorer-input')).not.toBeInTheDocument();
+    });
+
+    it('only removes the prompt when Seer Explorer is disabled', async () => {
+      const orgWithoutExplorer = OrganizationFixture({
+        openMembership: true,
+        hideAiFeatures: false,
+        features: [],
+      });
+      const {router} = renderSidebar(orgWithoutExplorer, undefined, {
+        explorerPrompt: 'Why is checkout slow?',
+      });
+
+      await waitFor(() => expect(router.location.query.explorerPrompt).toBeUndefined());
+      expect(screen.queryByTestId('seer-explorer-input')).not.toBeInTheDocument();
+    });
+  });
 });

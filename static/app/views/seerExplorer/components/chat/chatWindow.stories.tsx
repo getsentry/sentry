@@ -157,6 +157,7 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
               newChatId: 'story-chat',
               chatPrompt: null,
               chatStates: {},
+              draftQuery: null,
               pendingRestart: null,
             }}
           >

@@ -29,6 +29,7 @@ import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer'
 import {useIsSeerChatBusy} from './hooks/useIsSeerChatBusy';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
+import {useSeerExplorerPromptDeepLink} from './promptDeepLink';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -198,6 +199,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
           dispatch({type: 'set run id', payload: null});
         }
         dispatch({type: 'set chat prompt', payload: drawerOptions.chatPrompt});
+      }
+      // Always a new chat, so the text can't be sent into an unrelated conversation.
+      if (drawerOptions?.draftQuery) {
+        dispatch({type: 'set run id', payload: null});
+        dispatch({type: 'set draft query', payload: drawerOptions.draftQuery});
       }
       if (pipWindow) {
         pipWindow.focus();
@@ -464,6 +470,19 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   );
 
   useSeerExplorerDeepLink({callback: deepLinkCallback, enabled: !isOpen && !isPoppedOut});
+
+  const promptDeepLinkCallback = useCallback(
+    (prompt: string) => {
+      openSeerExplorer({draftQuery: prompt});
+      trackAnalytics('seer.explorer.prompt_deep_link.opened', {
+        organization,
+        prompt_length: prompt.length,
+      });
+    },
+    [openSeerExplorer, organization]
+  );
+
+  useSeerExplorerPromptDeepLink({onPrompt: promptDeepLinkCallback});
 
   // Links opened with `explorerRunId` keep it in the URL and follow session switches.
   useSyncSeerExplorerRunIdToUrl(runId);

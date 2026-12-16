@@ -290,8 +290,18 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart} = useSeerExplorerChatState();
+  const {chatPrompt, pendingRestart, draftQuery} = useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
+
+  // Show forwarded text in the new chat's composer for the user to review and send.
+  useEffect(() => {
+    if (draftQuery === null || runId !== null) {
+      return;
+    }
+    setInputValue({text: draftQuery, mentions: []});
+    chatDispatch({type: 'set draft query', payload: null});
+    focusInput();
+  }, [draftQuery, runId, setInputValue, chatDispatch, focusInput]);
 
   // Put back the question a failed reply answered, on every failure. The error only exists
   // for the run on screen, and this panel only exists while Explorer is showing.
