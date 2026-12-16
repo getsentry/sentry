@@ -103,7 +103,7 @@ export function ProfileChunkAttachmentsButton() {
           {t('Download')}
         </OverlayTrigger.Button>
       )}
-      isDisabled={!hasAttachmentRole}
+      disabled={!hasAttachmentRole}
       position="bottom-end"
       items={attachments.map(attachment => ({
         key: attachment.id,
