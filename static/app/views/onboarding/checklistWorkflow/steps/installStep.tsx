@@ -56,6 +56,18 @@ export function InstallStep() {
       description={t(
         'Hand off to a coding agent, run one command, or follow the steps yourself.'
       )}
+      footerStart={
+        method === 'manual' ? null : (
+          <FeedbackButton
+            size="xs"
+            feedbackOptions={{
+              tags: {'feedback.source': 'onboarding-checklist-agent-setup'},
+            }}
+          >
+            {t('Give feedback')}
+          </FeedbackButton>
+        )
+      }
       footerEnd={
         <Button variant="primary" onClick={finishInstall}>
           {t('Continue')}
@@ -235,16 +247,6 @@ function HandoffSetup({
         isRetrying={handoff.isPending}
         onRetry={copy}
       />
-      <Flex justify="end">
-        <FeedbackButton
-          size="xs"
-          feedbackOptions={{
-            tags: {'feedback.source': 'onboarding-checklist-agent-setup'},
-          }}
-        >
-          {t('Give feedback')}
-        </FeedbackButton>
-      </Flex>
     </Stack>
   );
 }
