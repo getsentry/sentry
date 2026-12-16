@@ -735,7 +735,7 @@ function ProvisionSubscriptionModal({
                   disabled={!state.data.plan}
                   value={state.data.billingInterval}
                   onChange={({value: billingInterval}) => {
-                    setState(prev => ({...prev, data: {...state.data, billingInterval}}));
+                    setState(prev => ({...prev, data: {...prev.data, billingInterval}}));
                   }}
                 />
               </SelectFieldWrapper>
