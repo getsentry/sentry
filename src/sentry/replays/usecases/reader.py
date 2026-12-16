@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import functools
-import time
 import uuid
 import zlib
 from collections import deque
@@ -287,29 +286,9 @@ def download_segments(
 def iter_segment_data(
     segments: list[RecordingSegmentStorageMeta], *, bounded: bool
 ) -> Generator[tuple[int, memoryview]]:
-    rrweb_segments = (
-        _iter_segment_data_windowed(segments) if bounded else _iter_segment_data_all(segments)
-    )
-
-    # Only time spent waiting on the reader counts, not time the consumer spends between
-    # segments, so the two readers can be compared across endpoints with different consumers.
-    waited = 0.0
-    try:
-        while True:
-            start = time.monotonic()
-            item = next(rrweb_segments, None)
-            waited += time.monotonic() - start
-            if item is None:
-                return
-            yield item
-    finally:
-        rrweb_segments.close()
-        sentry_sdk.metrics.distribution(
-            "replays.reader.iter_segment_data.wait",
-            waited,
-            unit="second",
-            attributes={"bounded": bounded},
-        )
+    if bounded:
+        return _iter_segment_data_windowed(segments)
+    return _iter_segment_data_all(segments)
 
 
 def _iter_segment_data_all(
@@ -365,16 +344,20 @@ def download_video(segment: RecordingSegmentStorageMeta, *, bounded: bool) -> by
 def _download_segment(
     segment: RecordingSegmentStorageMeta, *, bounded: bool
 ) -> tuple[memoryview | None, memoryview] | None:
-    driver = filestore if segment.file_id else storage
+    with traces.start_span(
+        name="replays.reader.download_segment",
+        attributes={"sentry.op": "replays.download_segment", "replay.reader.bounded": bounded},
+    ):
+        driver = filestore if segment.file_id else storage
 
-    result = driver.get(segment)
-    if result is None:
-        return None
+        result = driver.get(segment)
+        if result is None:
+            return None
 
-    decompressed = decompress(result, bounded=bounded)
-    if decompressed is None:
-        return None
-    return unpack(decompressed)
+        decompressed = decompress(result, bounded=bounded)
+        if decompressed is None:
+            return None
+        return unpack(decompressed)
 
 
 @traces.trace

@@ -100,20 +100,25 @@ def test_decompress_unbounded_reader_has_no_cap() -> None:
 
 
 @pytest.mark.parametrize("bounded", [True, False])
-def test_iter_segment_data_reports_wait_by_reader(bounded: bool) -> None:
+def test_iter_segment_data_is_ordered_for_both_readers(bounded: bool) -> None:
     segments = [_meta(i) for i in range(3)]
-    with (
-        mock.patch.object(reader, "_download_segment", side_effect=_fake_download),
-        mock.patch("sentry_sdk.metrics.distribution") as distribution,
-    ):
+    with mock.patch.object(reader, "_download_segment", side_effect=_fake_download):
         results = [
             (i, bytes(data)) for i, data in reader.iter_segment_data(segments, bounded=bounded)
         ]
 
     assert results == [(0, b"0"), (1, b"[]"), (2, b"2")]
-    distribution.assert_called_once_with(
-        "replays.reader.iter_segment_data.wait",
-        mock.ANY,
-        unit="second",
-        attributes={"bounded": bounded},
+
+
+@pytest.mark.parametrize("bounded", [True, False])
+def test_download_segment_span_records_reader(bounded: bool) -> None:
+    with (
+        mock.patch("sentry.replays.usecases.reader.storage.get", return_value=None),
+        mock.patch("sentry.replays.usecases.reader.traces.start_span") as start_span,
+    ):
+        reader.download_segment(_meta(0), span=None, bounded=bounded)
+
+    start_span.assert_called_once_with(
+        name="replays.reader.download_segment",
+        attributes={"sentry.op": "replays.download_segment", "replay.reader.bounded": bounded},
     )
