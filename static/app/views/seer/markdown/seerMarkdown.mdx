@@ -8,7 +8,12 @@ resources:
 
 import * as Storybook from 'sentry/stories';
 
-import {BasicDemo, LinkifyDemo, StreamingEmbedExamples} from './__stories__/components';
+import {
+  BasicDemo,
+  DiffDemo,
+  LinkifyDemo,
+  StreamingEmbedExamples,
+} from './__stories__/components';
 import {AlertEmbedStory} from './__stories__/alertEmbedStory';
 import {ConversationEmbedStory} from './__stories__/conversationEmbedStory';
 import {DashboardEmbedStory} from './__stories__/dashboardEmbedStory';
@@ -49,6 +54,14 @@ Renders standard markdown with Seer's component overrides and opinionated embeds
 ```jsx
 <SeerMarkdown raw={markdownString} />
 ```
+
+## Diffs
+
+A code block tagged `diff` or `patch` renders each file in the diff viewer. Line numbers are left out when the diff doesn't give them, e.g. when Seer replaced some lines with `...`.
+
+<Storybook.Demo>
+  <DiffDemo />
+</Storybook.Demo>
 
 ## Embeds
 
