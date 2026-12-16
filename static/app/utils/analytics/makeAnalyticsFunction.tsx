@@ -33,7 +33,12 @@ type Options = Parameters<Overrides['analytics:raw-track-event']>[1];
  * Each function can only handle the event types specified by the
  * generic for EventParameters and the events in eventKeyToNameMap.
  * Can make orgnization required with the second generic.
+ *
+ * Marked free of side effects so a tracker that a chunk imports but never
+ * calls is still dropped: registering its event map is only for the X-ray
+ * overlay, which has no use for a tracker that cannot fire.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function makeAnalyticsFunction<
   EventParameters extends Record<string, Record<string, any>>,
   // This is used to provide a nice curried type for consumers.

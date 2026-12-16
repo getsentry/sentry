@@ -23,6 +23,9 @@ const MAX_CAPTURED_EVENTS = 100;
 type EventMap = Record<string, string | null>;
 
 const registeredEventMaps: EventMap[] = [];
+// The overlay reads this on every render and every scan; it only changes when
+// a lazily loaded chunk registers another tracker.
+let knownEvents: ReadonlyMap<string, string | null> | null = null;
 
 /**
  * Called once per analytics function factory. Keeping a reference is O(1) at
@@ -30,20 +33,24 @@ const registeredEventMaps: EventMap[] = [];
  */
 export function registerAnalyticsEventMap(eventMap: EventMap) {
   registeredEventMaps.push(eventMap);
+  knownEvents = null;
 }
 
 /**
  * Every event key that a `makeAnalyticsFunction` tracker knows, mapped to its
  * Amplitude name (`null` when the event goes to Reload only).
  */
-export function getKnownAnalyticsEvents(): Map<string, string | null> {
-  const known = new Map<string, string | null>();
-  for (const eventMap of registeredEventMaps) {
-    for (const [key, name] of Object.entries(eventMap)) {
-      known.set(key, name);
+export function getKnownAnalyticsEvents(): ReadonlyMap<string, string | null> {
+  if (!knownEvents) {
+    const known = new Map<string, string | null>();
+    for (const eventMap of registeredEventMaps) {
+      for (const [key, name] of Object.entries(eventMap)) {
+        known.set(key, name);
+      }
     }
+    knownEvents = known;
   }
-  return known;
+  return knownEvents;
 }
 
 export interface CapturedAnalyticsEvent {

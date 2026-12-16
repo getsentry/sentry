@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import styled from '@emotion/styled';
 
@@ -81,6 +81,19 @@ function groupFlashes(events: CapturedAnalyticsEvent[]) {
   return Array.from(byElement, ([el, keys]) => ({el, keys}));
 }
 
+/**
+ * The innermost marked control that contains `target`, so a nested control
+ * wins over the control that wraps it.
+ */
+function closestMarked(target: Element | null, marked: Set<Element>): Element | null {
+  for (let el = target; el; el = el.parentElement) {
+    if (marked.has(el)) {
+      return el;
+    }
+  }
+  return null;
+}
+
 // Room for one line of label text above an outline.
 const LABEL_HEIGHT = 18;
 
@@ -98,16 +111,18 @@ export function AnalyticsXRayOverlay({
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [areas, setAreas] = useState<AreaRegion[]>([]);
   const [buttons, setButtons] = useState<TrackedButton[]>([]);
-  const [hovered, setHovered] = useState<Element | null>(null);
+  // Hover state holds the control under the pointer, not the raw target, so
+  // moving within one control (or across unmarked elements) does not re-render
+  // every badge.
+  const [hoveredMarkerEl, setHoveredMarkerEl] = useState<Element | null>(null);
+  const [hoveredButtonEl, setHoveredButtonEl] = useState<Element | null>(null);
+  const pointerTargetRef = useRef<Element | null>(null);
+  const markedRef = useRef<Set<Element>>(new Set());
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     function runScan() {
-      setScan(
-        showAreas
-          ? scanInteractiveElements(new Set(getKnownAnalyticsEvents().keys()))
-          : []
-      );
+      setScan(showAreas ? scanInteractiveElements(getKnownAnalyticsEvents()) : []);
       setNow(Date.now());
     }
     runScan();
@@ -149,35 +164,36 @@ export function AnalyticsXRayOverlay({
   }, [scan, showAreas, showButtons]);
 
   useEffect(() => {
+    // A control can gain a badge while the pointer rests on it.
+    markedRef.current = new Set(markers.map(marker => marker.el));
+    setHoveredMarkerEl(closestMarked(pointerTargetRef.current, markedRef.current));
+  }, [markers]);
+
+  useEffect(() => {
     // The layer ignores the pointer, so hover is read from the page itself.
     function onPointerOver(event: PointerEvent) {
       const target = event.target instanceof Element ? event.target : null;
-      setHovered(target);
+      pointerTargetRef.current = target;
+      setHoveredMarkerEl(closestMarked(target, markedRef.current));
+      setHoveredButtonEl(target?.closest('[data-analytics-click-type]') ?? null);
     }
     document.addEventListener('pointerover', onPointerOver, true);
     return () => document.removeEventListener('pointerover', onPointerOver, true);
   }, []);
 
-  const trackedTarget = hovered?.closest('[data-analytics-click-type]');
-  const hoveredButton = trackedTarget
-    ? buttons.find(button => button.element === trackedTarget)
+  const hoveredButton = hoveredButtonEl
+    ? buttons.find(button => button.element === hoveredButtonEl)
     : undefined;
-
+  const hoveredMarker = hoveredMarkerEl
+    ? markers.find(marker => marker.el === hoveredMarkerEl)
+    : undefined;
   const knownEvents = getKnownAnalyticsEvents();
-  // Markers are in document order, so the last one that contains the pointer
-  // is the innermost: a nested control wins over the control that wraps it.
-  const hoveredMarker = hovered
-    ? markers.findLast(marker => marker.el.contains(hovered))
-    : undefined;
-  const flashes = groupFlashes(
-    events.filter(
-      event => event.target?.isConnected && now - event.time < FLASH_DURATION_MS
-    )
-  );
 
-  return createPortal(
-    <Layer data-test-id="analytics-xray-overlay">
-      {areas.map((area, index) => (
+  // Hundreds of badges and areas are common; keep the same elements between
+  // renders so a hover or a flash only reconciles what changed.
+  const areaOutlines = useMemo(
+    () =>
+      areas.map((area, index) => (
         <AreaOutline
           key={`${area.name}-${index}`}
           style={{
@@ -189,13 +205,29 @@ export function AnalyticsXRayOverlay({
         >
           <AreaLabel>{t('area: %s', area.name)}</AreaLabel>
         </AreaOutline>
-      ))}
-      {markers.map((marker, index) => (
+      )),
+    [areas]
+  );
+  const badges = useMemo(
+    () =>
+      markers.map((marker, index) => (
         <Badge
           key={index}
           style={{top: marker.rect.top - 4, left: marker.rect.right - 4}}
         />
-      ))}
+      )),
+    [markers]
+  );
+  const flashes = groupFlashes(
+    events.filter(
+      event => event.target?.isConnected && now - event.time < FLASH_DURATION_MS
+    )
+  );
+
+  return createPortal(
+    <Layer data-test-id="analytics-xray-overlay">
+      {areaOutlines}
+      {badges}
       {hoveredMarker && (
         <Outline
           kind="badge"

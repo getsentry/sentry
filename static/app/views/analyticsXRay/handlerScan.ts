@@ -31,9 +31,12 @@ const MAX_HOPS = 25;
 const INTERACTIVE =
   'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"]';
 
+// A Set of keys, or the known-events Map itself, so a scan needs no copy.
+type KnownEventKeys = Pick<ReadonlySet<string>, 'has'>;
+
 const sourceKeysCache = new WeakMap<WeakKey, string[]>();
 
-function keysInFunction(fn: WeakKey, known: Set<string>): string[] {
+function keysInFunction(fn: WeakKey, known: KnownEventKeys): string[] {
   const cached = sourceKeysCache.get(fn);
   if (cached) {
     return cached;
@@ -58,7 +61,12 @@ function keysInFunction(fn: WeakKey, known: Set<string>): string[] {
  * Props can hold handlers a few levels down, such as menu `items` with an
  * `onAction` each, so the scan looks into plain objects and arrays too.
  */
-function collectKeys(value: unknown, known: Set<string>, into: Set<string>, depth = 0) {
+function collectKeys(
+  value: unknown,
+  known: KnownEventKeys,
+  into: Set<string>,
+  depth = 0
+) {
   try {
     if (typeof value === 'function') {
       for (const key of keysInFunction(value, known)) {
@@ -122,7 +130,7 @@ export interface ScanResult {
  * that wraps this element and nothing else, so a key found there belongs to
  * this element.
  */
-export function scanInteractiveElements(known: Set<string>): ScanResult[] {
+export function scanInteractiveElements(known: KnownEventKeys): ScanResult[] {
   const results: ScanResult[] = [];
   // While a modal is open (the command palette is one), only its own controls
   // get badges, so badges from the page behind the backdrop do not cover it.
