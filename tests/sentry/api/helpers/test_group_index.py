@@ -954,39 +954,50 @@ class UpdateGroupsDeletedGroupTest(TransactionTestCase):
     def _archive_request(self, **extra: Any) -> Request:
         http_request = self.make_request(user=self.user, method="PUT")
         force_authenticate(http_request, user=self.user)
-        return _wrap_request(
-            http_request,
-            data={"status": "ignored", "substatus": "archived_until_escalating", **extra},
-        )
+        return _wrap_request(http_request, data={"status": "ignored", **extra})
 
     def test_bulk_archive_skips_group_deleted_after_status_update(self) -> None:
+        self._assert_bulk_archive_skips_deleted_group(
+            self._archive_request(substatus="archived_until_escalating"),
+            GroupSubStatus.UNTIL_ESCALATING,
+            GroupHistoryStatus.ARCHIVED_UNTIL_ESCALATING,
+        )
+
+    def test_bulk_archive_with_top_level_ignore_duration_skips_deleted_group(self) -> None:
+        self._assert_bulk_archive_skips_deleted_group(
+            self._archive_request(ignoreDuration=30),
+            GroupSubStatus.UNTIL_CONDITION_MET,
+            GroupHistoryStatus.ARCHIVED_UNTIL_CONDITION_MET,
+        )
+
+    def test_bulk_archive_with_null_snooze_duration_skips_deleted_group(self) -> None:
+        self._assert_bulk_archive_skips_deleted_group(
+            self._archive_request(snoozeDuration=None),
+            GroupSubStatus.FOREVER,
+            GroupHistoryStatus.ARCHIVED_FOREVER,
+        )
+
+    def _assert_bulk_archive_skips_deleted_group(
+        self, request: Request, expected_substatus: int, expected_history_status: int
+    ) -> None:
         deleted_group = self.create_group(status=GroupStatus.UNRESOLVED)
         surviving_group = self.create_group(status=GroupStatus.UNRESOLVED)
         deleted_group_id = deleted_group.id
 
         # The deleted group comes first, so the survivor is only reached after it.
         with self._delete_on_issue_ignored(deleted_group_id) as send_robust:
-            update_groups(self._archive_request(), [deleted_group, surviving_group])
+            response = update_groups(request, [deleted_group, surviving_group])
 
+        assert response.status_code == 200
         assert send_robust.call_count == 1
         assert not Activity.objects.filter(group_id=deleted_group_id).exists()
         assert not GroupHistory.objects.filter(group_id=deleted_group_id).exists()
 
         surviving_group.refresh_from_db()
         assert surviving_group.status == GroupStatus.IGNORED
-        assert surviving_group.substatus == GroupSubStatus.UNTIL_ESCALATING
-        assert (
-            Activity.objects.filter(
-                group=surviving_group, type=ActivityType.SET_IGNORED.value
-            ).count()
-            == 1
-        )
-        assert (
-            GroupHistory.objects.filter(
-                group=surviving_group, status=GroupHistoryStatus.ARCHIVED_UNTIL_ESCALATING
-            ).count()
-            == 1
-        )
+        assert surviving_group.substatus == expected_substatus
+        assert Activity.objects.get(group=surviving_group).type == ActivityType.SET_IGNORED.value
+        assert GroupHistory.objects.get(group=surviving_group).status == expected_history_status
 
     def test_bulk_archive_with_every_group_deleted(self) -> None:
         first_group = self.create_group(status=GroupStatus.UNRESOLVED)

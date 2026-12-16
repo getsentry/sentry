@@ -40,6 +40,7 @@ from sentry.issues.action_log.request import resolve_action_actor, resolve_actio
 from sentry.issues.action_log.types import MergeIntoOtherAction
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.ignored import (
+    IGNORED_CONDITION_FIELDS,
     handle_archived_until_escalating,
     handle_ignored,
     prepare_ignored,
@@ -85,8 +86,8 @@ from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERRO
 
 logger = logging.getLogger(__name__)
 
-# Request fields that only describe a status change.
-STATUS_ONLY_FIELDS = frozenset({"status", "substatus", "statusDetails"})
+# Clients can send archive conditions at the top level or inside statusDetails.
+STATUS_ONLY_FIELDS = frozenset({"status", "substatus", "statusDetails", *IGNORED_CONDITION_FIELDS})
 
 
 class MultipleProjectsError(Exception):
