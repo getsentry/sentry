@@ -8,14 +8,20 @@ export type ListItemBase = object & {showToggleAllButton?: boolean};
 export type SelectKey = string | number;
 
 /**
- * Caps the menu's width. A number is in pixels and a string is a CSS length.
- * `'trigger'` keeps the menu no wider than its trigger. Percentages are left
- * out on purpose: `'100%'` used to mean the trigger's width.
+ * A menu width. A number is in pixels and a string is a CSS length.
+ * Percentages are left out on purpose: `'100%'` used to mean the trigger's width.
  */
-export type MaxMenuWidth =
-  | number
-  | 'trigger'
-  | `${number}${'px' | 'rem' | 'em' | 'ch' | 'vw'}`;
+export type MinMenuWidth = number | `${number}${'px' | 'rem' | 'em' | 'ch' | 'vw'}`;
+
+/**
+ * Caps the menu's width. `'trigger'` keeps the menu no wider than its trigger.
+ */
+export type MaxMenuWidth = MinMenuWidth | 'trigger';
+
+/**
+ * Caps the menu's height. A number is in pixels and a string is a CSS length.
+ */
+export type MaxMenuHeight = number | `${number}${'px' | 'rem' | 'em' | 'vh'}`;
 
 export interface SelectOption<Value extends SelectKey> extends SelectValue<Value> {
   /**

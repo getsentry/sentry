@@ -13,7 +13,15 @@ import {Badge} from '@sentry/scraps/badge';
 import {useBoundaryContext} from '@sentry/scraps/boundaryContext';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {Footer, Header, Search, Title, ControlContext} from '@sentry/scraps/menu';
+import {
+  ControlContext,
+  Footer,
+  Header,
+  type MaxMenuHeight,
+  type MinMenuWidth,
+  Search,
+  Title,
+} from '@sentry/scraps/menu';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
 import {Spinner} from '@sentry/scraps/spinner';
@@ -91,7 +99,7 @@ export interface ControlProps
    * If true, there will be a loading indicator in the menu header.
    */
   loading?: boolean;
-  maxMenuHeight?: number | string;
+  maxMenuHeight?: MaxMenuHeight;
   /**
    * Optional content to display below the menu's header and above the options.
    */
@@ -121,7 +129,7 @@ export interface ControlProps
    * the trigger's width (overlay default). When set, this value is used instead —
    * useful when the trigger is intentionally narrow but the options need more room.
    */
-  minMenuWidth?: number | string;
+  minMenuWidth?: MinMenuWidth;
   /**
    * Controls the selection widget type.
    *

@@ -5,7 +5,13 @@ import styled from '@emotion/styled';
 import {useButton} from '@react-aria/button';
 import {useMenuTrigger} from '@react-aria/menu';
 
-import {ControlContext, DropdownButton, type MaxMenuWidth} from '@sentry/scraps/menu';
+import {
+  ControlContext,
+  DropdownButton,
+  type MaxMenuHeight,
+  type MaxMenuWidth,
+  type MinMenuWidth,
+} from '@sentry/scraps/menu';
 import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
@@ -63,7 +69,7 @@ interface BaseDropdownMenuProps
   /**
    * Maximum menu height. The menu never grows past the space available to it.
    */
-  maxMenuHeight?: number | string;
+  maxMenuHeight?: MaxMenuHeight;
   maxMenuWidth?: MaxMenuWidth;
   /**
    * Title for the current menu.
@@ -72,7 +78,7 @@ interface BaseDropdownMenuProps
   /**
    * Minimum menu width
    */
-  minMenuWidth?: number | string;
+  minMenuWidth?: MinMenuWidth;
   /**
    * Reference to the container element that the portal should be rendered into.
    */
