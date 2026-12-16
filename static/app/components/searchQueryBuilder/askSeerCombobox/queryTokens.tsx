@@ -1,7 +1,7 @@
 import {Chip} from '@sentry/scraps/chip';
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/context';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
@@ -270,12 +270,12 @@ function ExploreParamTitle({children}: {children: React.ReactNode}) {
 
 function QueryParamChip({value}: {value: string}) {
   return (
-    <Tooltip title={value} showOnlyOnOverflow>
-      <Chip.Root readonly size="sm">
-        <Chip.Value ellipsis variant="primary">
+    <Chip.Root readonly size="sm">
+      <Chip.Value ellipsis variant="primary">
+        <InfoText mode="overflowOnly" title={value} variant="inherit">
           {value}
-        </Chip.Value>
-      </Chip.Root>
-    </Tooltip>
+        </InfoText>
+      </Chip.Value>
+    </Chip.Root>
   );
 }
