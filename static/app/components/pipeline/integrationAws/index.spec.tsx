@@ -51,6 +51,9 @@ describe('AWS role setup', () => {
         /You need permission to create CloudFormation stacks and IAM roles/
       )
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Uploading the template file also needs permission to create S3/)
+    ).toBeInTheDocument();
   });
 
   it('launches the stack in the selected region', async () => {
@@ -152,6 +155,37 @@ describe('AWS role setup', () => {
     expect(
       await screen.findByRole('button', {name: 'Launch stack in AWS'})
     ).toHaveAttribute('href', quickCreateUrl('us-east-1'));
+  });
+
+  it('selects the first region even if the account ID is entered during initialization', async () => {
+    const advance = jest.fn();
+    const {rerender} = render(
+      <AwsRoleStep {...makeStepProps({stepData: null, isInitializing: true})} />
+    );
+
+    // The user enters their account ID before the configuration arrives.
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'AWS Account ID'}),
+      '123456789012'
+    );
+
+    rerender(<AwsRoleStep {...makeStepProps({stepData, advance})} />);
+
+    expect(screen.getByRole('textbox', {name: 'AWS Account ID'})).toHaveValue(
+      '123456789012'
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Launch stack in AWS'})
+    ).toHaveAttribute('href', quickCreateUrl('us-east-1'));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    await waitFor(() =>
+      expect(advance).toHaveBeenCalledWith({
+        accountId: '123456789012',
+        region: 'us-east-1',
+      })
+    );
   });
 });
 
