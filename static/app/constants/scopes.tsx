@@ -37,6 +37,8 @@ export const API_ACCESS_SCOPE_DETAILS = {
 export const ALLOWED_SCOPES = [
   'alerts:read',
   'alerts:write',
+  'attachment:read',
+  'attachment:write',
   'event:admin',
   'event:read',
   'event:write',

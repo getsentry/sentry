@@ -258,7 +258,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
     /**
      * Whether polling is active.
      */
-    isPolling: isPolling(sessionData, waitingForResponse),
+    isPolling: !pollError && isPolling(sessionData, waitingForResponse),
     /**
      * Whether we're waiting for a response (initial load or polling).
      */

@@ -258,6 +258,7 @@ def find_subscriptions_with_stale_regions(limit: int) -> list[int]:
 @instrumented_task(
     name="sentry.uptime.tasks.sync_stale_subscription_regions",
     namespace=uptime_tasks,
+    processing_deadline_duration=120,
 )
 def sync_stale_subscription_regions(**kwargs: object) -> None:
     """
