@@ -1,3 +1,5 @@
+import type * as React from 'react';
+
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
@@ -11,47 +13,27 @@ const shortLocalityLabels: Partial<Record<string, string>> = {
 };
 
 interface SignupLocalityCardsProps {
-  'aria-label': string;
-  invalid: boolean;
-  name: string;
-  onBlur: () => void;
-  onChange: (locality: string) => void;
-  value: string | null;
+  /**
+   * The `Card` component from the `field.RadioGroup` render callback.
+   */
+  Card: (props: {
+    children: React.ReactNode;
+    value: string;
+    padding?: 'md';
+  }) => React.JSX.Element;
 }
 
 /**
  * Shows the signup localities as side-by-side radio cards, so both options are
  * visible without opening a menu. They stack when the container is too narrow
- * for both labels.
+ * for both labels. Render it inside a `field.RadioGroup`.
  */
-export function SignupLocalityCards({
-  'aria-label': ariaLabel,
-  invalid,
-  name,
-  onBlur,
-  onChange,
-  value,
-}: SignupLocalityCardsProps) {
+export function SignupLocalityCards({Card}: SignupLocalityCardsProps) {
   return (
     <Container containerType="inline-size">
-      <Grid
-        role="radiogroup"
-        aria-label={ariaLabel}
-        columns={{zero: 'minmax(0, 1fr)', xs: 'repeat(2, minmax(0, 1fr))'}}
-        gap="md"
-      >
+      <Grid columns={{zero: 'minmax(0, 1fr)', xs: 'repeat(2, minmax(0, 1fr))'}} gap="md">
         {getSignupLocalities().map(locality => (
-          <ToggleCard
-            key={locality.value}
-            variant="radio"
-            padding="md"
-            name={name}
-            value={locality.value}
-            checked={value === locality.value}
-            aria-invalid={invalid}
-            onChange={() => onChange(locality.value)}
-            onBlur={onBlur}
-          >
+          <Card key={locality.value} value={locality.value} padding="md">
             <Flex align="center" gap="sm">
               <ToggleCard.Indicator />
               {typeof locality.leadingItems === 'function' ? null : locality.leadingItems}
@@ -59,7 +41,7 @@ export function SignupLocalityCards({
                 {shortLocalityLabels[locality.value.toUpperCase()] ?? locality.label}
               </Text>
             </Flex>
-          </ToggleCard>
+          </Card>
         ))}
       </Grid>
     </Container>

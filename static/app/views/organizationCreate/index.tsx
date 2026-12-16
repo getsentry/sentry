@@ -188,30 +188,24 @@ export default function OrganizationCreate() {
                     onDynamic: z.string(t('Please select a data storage location')),
                   }}
                 >
-                  {/* eslint-disable-next-line @sentry/scraps/require-field-component -- field.RadioGroup and field.Base render the error status beside the control, which shrinks the cards. */}
                   {field => (
-                    <Stack gap="md">
-                      <Flex align="center" justify="between" gap="md">
-                        <field.Meta.Label required>
-                          {t('Data Storage Location')}
-                        </field.Meta.Label>
-                        <field.Meta.Status />
-                      </Flex>
-                      <SignupLocalityCards
-                        aria-label={t('Data Storage Location')}
-                        name={field.name}
-                        value={field.state.value}
-                        invalid={!field.state.meta.isValid}
-                        onChange={field.handleChange}
-                        onBlur={field.handleBlur}
-                      />
-                      <field.Meta.HintText>
-                        {tct(
-                          "Choose where to store your organization's data. Please note, you won't be able to change locations once your organization has been created. [learnMore:Learn More]",
-                          {learnMore: <ExternalLink href={DATA_STORAGE_DOCS_LINK} />}
-                        )}
-                      </field.Meta.HintText>
-                    </Stack>
+                    <field.RadioGroup
+                      value={field.state.value ?? ''}
+                      onChange={field.handleChange}
+                    >
+                      {({Card}) => (
+                        <field.Layout.Stack
+                          label={t('Data Storage Location')}
+                          hintText={tct(
+                            "Choose where to store your organization's data. Please note, you won't be able to change locations once your organization has been created. [learnMore:Learn More]",
+                            {learnMore: <ExternalLink href={DATA_STORAGE_DOCS_LINK} />}
+                          )}
+                          required
+                        >
+                          <SignupLocalityCards Card={Card} />
+                        </field.Layout.Stack>
+                      )}
+                    </field.RadioGroup>
                   )}
                 </form.AppField>
               )}
