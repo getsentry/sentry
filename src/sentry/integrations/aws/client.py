@@ -244,6 +244,8 @@ def build_cloudformation_template(
 # key, and point the setting at it whenever the template changes; never overwrite a
 # published version.
 AWS_SEER_TEMPLATE_VERSION = 1
+# Stack names are unique per AWS account and region, so each organization's stack is
+# named after its external ID, like its role: several organizations can share an account.
 AWS_SEER_STACK_NAME = "Sentry-Seer"
 # The template trusts only Sentry's own cell workload roles (getsentry/ops,
 # role_seer_aws_mcp.tf). A link that names any other principal fails the parameter
@@ -307,7 +309,7 @@ def build_quick_create_url(principal_arn: str, external_id: str, region: str) ->
     query = urlencode(
         {
             "templateURL": template_url,
-            "stackName": AWS_SEER_STACK_NAME,
+            "stackName": f"{AWS_SEER_STACK_NAME}-{external_id}",
             "param_SentryPrincipalArn": principal_arn,
             "param_ExternalId": external_id,
         }

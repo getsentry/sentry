@@ -684,7 +684,7 @@ def test_quick_create_url_for_sentry_principals(principal_arn: str) -> None:
     assert path == "/stacks/create/review"
     assert parse_qs(query) == {
         "templateURL": [AWS_SEER_TEST_TEMPLATE_URL],
-        "stackName": ["Sentry-Seer"],
+        "stackName": ["Sentry-Seer-sentry-org-42"],
         "param_SentryPrincipalArn": [principal_arn],
         "param_ExternalId": ["sentry-org-42"],
     }
