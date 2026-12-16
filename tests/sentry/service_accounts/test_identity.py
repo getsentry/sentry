@@ -2,6 +2,8 @@ from collections.abc import Mapping
 from typing import Any
 from unittest.mock import patch
 
+from sentry.api.serializers.creator import serialize_creators
+from sentry.models.dashboard import Dashboard
 from sentry.service_accounts.identity import (
     SERVICE_ACCOUNT_USER_ID_OFFSET,
     public_user_id,
@@ -136,6 +138,42 @@ class CreatedByTest(APITestCase):
         assert data["id"] == public_user_id(self.service_account.id)
         assert data["kind"] == "service_account"
         assert data["name"] == "Claude via MCP"
+
+    def test_mixed_creators(self) -> None:
+        human = Dashboard(id=1, created_by_id=self.user.id)
+        account = Dashboard(id=2, created_by_service_account_id=self.service_account.id)
+        token = Dashboard(id=3, created_by_org_auth_token_id=1)
+        unowned = Dashboard(id=4)
+
+        creators = serialize_creators([human, account, token, unowned], as_user=self.user)
+
+        person = creators[human]
+        assert person is not None
+        assert person["kind"] == "user"
+        assert person["id"] == str(self.user.id)
+        agent = creators[account]
+        assert agent is not None
+        self.assert_is_account(agent)
+        assert creators[token] is None
+        assert creators[unowned] is None
+
+    def test_service_account_creators_skip_user_rpc(self) -> None:
+        dashboard = Dashboard(id=1, created_by_service_account_id=self.service_account.id)
+        with patch("sentry.api.serializers.creator.user_service") as service:
+            creator = serialize_creators([dashboard])[dashboard]
+        service.serialize_many.assert_not_called()
+        assert creator is not None
+        self.assert_is_account(creator)
+
+    def test_human_creators_skip_replica_query(self) -> None:
+        dashboard = Dashboard(id=1, created_by_id=self.user.id)
+        with patch(
+            "sentry.service_accounts.identity.ServiceAccountReplica.objects.filter"
+        ) as lookup:
+            creator = serialize_creators([dashboard])[dashboard]
+        lookup.assert_not_called()
+        assert creator is not None
+        assert creator["id"] == str(self.user.id)
 
     def test_dashboard(self) -> None:
         path = f"/api/0/organizations/{self.organization.slug}/dashboards/"

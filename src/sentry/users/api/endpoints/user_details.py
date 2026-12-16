@@ -47,7 +47,6 @@ from sentry.organizations.services.organization.model import RpcOrganizationDele
 from sentry.security.utils import capture_security_activity
 from sentry.seer import agent_token
 from sentry.service_accounts.identity import (
-    serialize_service_account_as_detailed_self,
     service_account_id_from_user_id,
     viewer_service_account_id,
 )
@@ -66,6 +65,7 @@ from sentry.users.api.serializers.user import (
     DetailedSelfUserSerializer,
     DetailedSelfUserSerializerResponse,
 )
+from sentry.users.api.serializers.user_identity import UserIdentity
 from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.services.user.model import RpcUser
@@ -409,12 +409,7 @@ class UserDetailsEndpoint(UserEndpoint):
         account's user ID. Org auth tokens and integration tokens have no user and can't
         call it.
         """
-        if isinstance(user, ServiceAccount):
-            return Response(serialize_service_account_as_detailed_self(user))
-        body: DetailedSelfUserSerializerResponse = serialize(
-            user, request.user, DetailedSelfUserSerializer()
-        )
-        return Response(body)
+        return Response(UserIdentity(user, viewer=request.user).serialize_details())
 
     def put(self, request: Request, user: User) -> Response:
         """

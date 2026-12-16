@@ -6,6 +6,7 @@ from typing import Annotated, TypedDict, cast
 from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer, register
+from sentry.api.serializers.creator import serialize_creators
 from sentry.api.serializers.models.exploresavedquery import (
     ExploreSavedQueryChangedReasonType,
     ExploreSavedQueryDatasetType,
@@ -22,11 +23,9 @@ from sentry.discover.models import (
     DiscoverSavedQueryTypes,
 )
 from sentry.explore.models import ExploreSavedQuery, ExploreSavedQueryDataset
-from sentry.service_accounts.identity import serialize_service_account_creators
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
-from sentry.users.services.user.service import user_service
 from sentry.utils.dates import outside_retention_with_modified_start, parse_timestamp
 
 DATASET_SOURCES = dict(DatasetSourcesTypes.as_choices())
@@ -209,20 +208,7 @@ class DiscoverSavedQueryModelSerializer(Serializer[DiscoverSavedQueryResponse]):
                 ).values_list("discover_saved_query_id", "last_visited")
             )
 
-        service_serialized = user_service.serialize_many(
-            filter={
-                "user_ids": [
-                    discover_saved_query.created_by_id
-                    for discover_saved_query in item_list
-                    if discover_saved_query.created_by_id
-                ]
-            },
-            as_user=user if has_user(user) else None,
-        )
-        serialized_users = {user["id"]: user for user in service_serialized}
-        service_account_creators = serialize_service_account_creators(
-            query.created_by_service_account_id for query in item_list
-        )
+        creators = serialize_creators(item_list, as_user=user)
 
         # Batch fetch and serialize explore queries
         explore_query_ids = [
@@ -242,9 +228,7 @@ class DiscoverSavedQueryModelSerializer(Serializer[DiscoverSavedQueryResponse]):
             serialized_explore_queries = {}
 
         for discover_saved_query in item_list:
-            result[discover_saved_query]["created_by"] = serialized_users.get(
-                str(discover_saved_query.created_by_id)
-            ) or service_account_creators.get(discover_saved_query.created_by_service_account_id)
+            result[discover_saved_query]["created_by"] = creators[discover_saved_query]
             if discover_saved_query.explore_query_id in serialized_explore_queries:
                 result[discover_saved_query]["explore_query"] = serialized_explore_queries.get(
                     discover_saved_query.explore_query_id

@@ -23,7 +23,6 @@ from sentry.api.authentication import (
 )
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.exceptions import SsoRequired
-from sentry.api.serializers import serialize
 from sentry.api.validators import AuthVerifyValidator
 from sentry.api.validators.auth import MISSING_PASSWORD_OR_U2F_CODE
 from sentry.auth.authenticators.u2f import U2fInterface
@@ -39,12 +38,8 @@ from sentry.auth.superuser import SUPERUSER_ORG_ID, SuperuserAccessSerializer
 from sentry.demo_mode.utils import is_demo_user
 from sentry.organizations.services.organization import organization_service
 from sentry.ratelimits.config import RateLimitConfig
-from sentry.service_accounts.identity import (
-    serialize_service_account_as_detailed_self,
-    viewer_service_account,
-)
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
-from sentry.users.api.serializers.user import DetailedSelfUserSerializer
+from sentry.users.api.serializers.user_identity import UserIdentity
 from sentry.users.models.authenticator import Authenticator
 from sentry.utils import auth, json, metrics
 from sentry.utils.auth import DISABLE_SSO_CHECK_FOR_LOCAL_DEV, has_completed_sso, initiate_login
@@ -69,15 +64,10 @@ class BaseAuthIndexEndpoint(Endpoint):
     permission_classes = ()
 
     def get(self, request: Request) -> Response:
-        if not request.user.is_authenticated:
+        identity = UserIdentity.current(request)
+        if identity is None:
             return Response(status=status.HTTP_400_BAD_REQUEST)
-
-        account = viewer_service_account()
-        if account is not None:
-            return Response(serialize_service_account_as_detailed_self(account))
-
-        user = promote_request_rpc_user(request)
-        return Response(serialize(user, user, DetailedSelfUserSerializer()))
+        return Response(identity.serialize_details())
 
     @staticmethod
     def _reauthenticate_with_sso(request: Request, org_id: int) -> None:
