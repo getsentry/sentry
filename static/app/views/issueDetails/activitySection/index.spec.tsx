@@ -392,6 +392,7 @@ describe('ActivitySection', () => {
     await userEvent.hover(screen.getByRole('img', {name: 'Claude via MCP'}));
     expect(await screen.findByText('Claude via MCP')).toBeInTheDocument();
     expect(screen.getByText(user.name)).toBeInTheDocument();
+    expect(screen.getByText(user.email)).toBeInTheDocument();
   });
 
   it('renders messaging integration activity sources', async () => {
@@ -449,6 +450,7 @@ describe('ActivitySection', () => {
     await userEvent.hover(screen.getByRole('img', {name: 'via Slack'}));
     expect(await screen.findByText('via Slack')).toBeInTheDocument();
     expect(screen.getByText(user.name)).toBeInTheDocument();
+    expect(screen.getByText(user.email)).toBeInTheDocument();
   });
 
   it('renders Seer as the actor for Slack-sourced Seer activity without a user', async () => {

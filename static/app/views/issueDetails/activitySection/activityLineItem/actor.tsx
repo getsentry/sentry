@@ -93,11 +93,17 @@ function UserWithSource({user, source}: {source: ActivitySource; user: User}) {
           <Text size="sm" bold>
             {userDisplayName(user, false)}
           </Text>
+          {user.email && user.email !== user.name ? (
+            <Text size="sm" variant="muted">
+              {user.email}
+            </Text>
+          ) : null}
           <Text size="sm" variant="muted">
             {source.description}
           </Text>
         </Stack>
       }
+      maxWidth={320}
       skipWrapper
     >
       <Flex
