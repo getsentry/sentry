@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import type {PaymentIntentResult, Stripe} from '@stripe/stripe-js';
 import {useMutation} from '@tanstack/react-query';
@@ -14,15 +15,13 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import type {Reservations} from 'getsentry/components/upgradeNowModal/types';
-import {THREE_DS_REFERRER, MONTHLY, RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
+import {THREE_DS_REFERRER, MONTHLY} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import {AddOnCategory, ReservedBudgetCategoryType} from 'getsentry/types';
 import type {
   BillingDetails,
-  CheckoutAddOns,
   EventBucket,
   Invoice,
   InvoiceItemType,
@@ -32,7 +31,6 @@ import type {
   Subscription,
 } from 'getsentry/types';
 import {
-  getReservedBudgetCategoryForAddOn,
   getSlot,
   hasPartnerMigrationFeature,
   hasSomeBillingDetails,
@@ -89,43 +87,12 @@ export function getBucket({
   throw new Error('Invalid data category for plan');
 }
 
-type ReservedTotalProps = {
-  plan: Plan;
-  reserved: Partial<Record<DataCategory, number>>;
-  addOns?: CheckoutAddOns;
-};
-
-/**
- * Returns the price for a reserved budget category (ie. Seer) in cents.
- */
-function getReservedPriceForReservedBudgetCategory({
-  plan,
-  reservedBudgetCategory,
-}: {
-  plan: Plan;
-  reservedBudgetCategory: ReservedBudgetCategoryType;
-}): number {
-  const budgetTypeInfo = plan.availableReservedBudgetTypes[reservedBudgetCategory];
-  if (!budgetTypeInfo) {
-    return 0;
-  }
-  return budgetTypeInfo.dataCategories.reduce((acc, dataCategory) => {
-    const bucket = getBucket({
-      events: RESERVED_BUDGET_QUOTA,
-      buckets: plan.planCategories[dataCategory],
-    });
-    return acc + bucket.price;
-  }, 0);
-}
+type ReservedTotalProps = {plan: Plan; reserved: Partial<Record<DataCategory, number>>};
 
 /**
  * Returns the total plan price (including prices for reserved categories) in cents.
  */
-export function getReservedPriceCents({
-  plan,
-  reserved,
-  addOns,
-}: ReservedTotalProps): number {
+export function getReservedPriceCents({plan, reserved}: ReservedTotalProps): number {
   let reservedCents = plan.basePrice;
 
   Object.entries(reserved).forEach(
@@ -135,15 +102,6 @@ export function getReservedPriceCents({
         buckets: plan.planCategories[category as DataCategory],
       }).price)
   );
-
-  Object.entries(addOns ?? {}).forEach(([apiName, {enabled}]) => {
-    if (enabled) {
-      reservedCents += getPrepaidPriceForAddOn({
-        plan,
-        addOnCategory: apiName as AddOnCategory,
-      });
-    }
-  });
 
   return reservedCents;
 }
@@ -181,10 +139,6 @@ function recordAnalytics(
 ) {
   trackMarketingEvent('Upgrade');
   const currentData: CheckoutData = {plan: data.plan};
-
-  const productSelectAnalyticsData: Partial<
-    Record<AddOnCategory, {enabled: boolean; previously_enabled: boolean}>
-  > = {};
 
   const previousData: PreviousData = {previous_plan: subscription.plan};
 
@@ -228,15 +182,6 @@ function recordAnalytics(
         categories[targetKey].reserved = value;
       }
     }
-    if (key.startsWith('addOn')) {
-      const targetKey = (key.charAt(5).toLowerCase() + key.slice(6)) as AddOnCategory;
-      const previouslyEnabled = subscription.addOns?.[targetKey]?.enabled ?? false;
-      productSelectAnalyticsData[targetKey] = {
-        enabled: data[key as keyof CheckoutAPIData] as boolean,
-        // don't count trial addons
-        previously_enabled: !subscription.onTrialPlan && previouslyEnabled,
-      };
-    }
   });
 
   // Filter out categories where both values are undefined
@@ -253,12 +198,6 @@ function recordAnalytics(
     ...previousData,
     ...currentData,
     categories: filteredCategories, // Add new nested structure
-  });
-
-  trackGetsentryAnalytics('checkout.product_select', {
-    organization,
-    subscription,
-    ...productSelectAnalyticsData,
   });
 
   let {onDemandBudget} = data;
@@ -352,13 +291,6 @@ export function getCheckoutAPIData({
     ? (formData.onDemandMaxSpend ?? 0)
     : undefined;
 
-  const addOnData = Object.fromEntries(
-    Object.entries(formData.addOns ?? {}).map(([addOnName, {enabled}]) => [
-      `addOn${toTitleCase(addOnName, {allowInnerUpperCase: true})}`,
-      enabled,
-    ])
-  ) satisfies Partial<Record<`addOn${Capitalize<AddOnCategory>}`, boolean>>;
-
   let data: CheckoutAPIData = {
     ...reservedData,
     onDemandBudget,
@@ -367,7 +299,6 @@ export function getCheckoutAPIData({
     referrer: referrer || 'billing',
     ...(previewToken && {previewToken}),
     ...(paymentIntent && {paymentIntent}),
-    ...addOnData,
   };
 
   if (formData.applyNow) {
@@ -484,13 +415,6 @@ export function useSubmitCheckout({
         isMigratingPartnerAccount
       );
 
-      // seer automation alert
-      const alreadyHasSeer =
-        !subscription.onTrialPlan &&
-        (subscription.addOns?.seer?.enabled || subscription.addOns?.legacySeer?.enabled);
-      const justBoughtSeer =
-        (_variables.data.addOnLegacySeer || _variables.data.addOnSeer) && !alreadyHasSeer;
-
       // refresh org and subscription state
       fetchOrganizationDetails(new Client(), organization.slug);
       SubscriptionStore.loadData(organization.slug);
@@ -503,19 +427,16 @@ export function useSubmitCheckout({
       // Deliberately not the checkout success screen: nothing is paid yet, and
       // showing a receipt would say otherwise.
       if (response.paymentRequiresAction && response.invoiceGuid) {
-        navigate(
-          normalizeUrl(
-            `/settings/${organization.slug}/billing/receipts/${response.invoiceGuid}/?referrer=${THREE_DS_REFERRER}`
-          )
-        );
+        navigate({
+          pathname: normalizeUrl(
+            `/settings/${organization.slug}/billing/receipts/${response.invoiceGuid}/`
+          ),
+          search: qs.stringifySearch({referrer: THREE_DS_REFERRER}),
+        });
         return;
       }
 
-      const nextQueryParams = [referrer];
-      if (justBoughtSeer) {
-        nextQueryParams.push('showSeerAutomationAlert=true');
-      }
-      onSuccess({isSubmitted: true, invoice, nextQueryParams, previewData});
+      onSuccess({isSubmitted: true, invoice, nextQueryParams: [referrer], previewData});
     },
     onError: (error: RequestError, _variables) => {
       const body = error.responseJSON;
@@ -571,7 +492,6 @@ export function getContentForPlan(plan: Plan): PlanContent {
       description: t('For teams that need more powerful debugging'),
       features: {
         discover: t('Advanced analytics with Discover'),
-        enhanced_priority_alerts: t('Enhanced issue priority and alerting'),
         dashboard: t('Unlimited custom dashboards'),
         ...(plan.categories.includes(DataCategory.SPANS) && {
           application_insights: t('Application Insights'),
@@ -620,19 +540,6 @@ export function invoiceItemTypeToDataCategory(
   ) as DataCategory;
 }
 
-export function reservedInvoiceItemTypeToAddOn(
-  type: InvoiceItemType
-): AddOnCategory | null {
-  switch (type) {
-    case 'reserved_seer_budget':
-      return AddOnCategory.LEGACY_SEER;
-    case 'reserved_seer_users':
-      return AddOnCategory.SEER;
-    default:
-      return null;
-  }
-}
-
 /**
  * Returns true if the subscription has either a payment source or some billing details set.
  */
@@ -649,23 +556,4 @@ export function hasBillingInfo(
     return !!subscription.paymentSource && hasSomeBillingDetails(billingDetails);
   }
   return !!subscription.paymentSource || hasSomeBillingDetails(billingDetails);
-}
-
-/**
- * Get the prepaid price for an add-on
- */
-export function getPrepaidPriceForAddOn({
-  addOnCategory,
-  plan,
-}: {
-  addOnCategory: AddOnCategory;
-  plan: Plan;
-}) {
-  const reservedBudgetCategory = getReservedBudgetCategoryForAddOn(addOnCategory);
-  if (reservedBudgetCategory) {
-    return getReservedPriceForReservedBudgetCategory({plan, reservedBudgetCategory});
-  }
-
-  // if it's not a reserved budget add on, we assume it's a PAYG only add on (costs $0)
-  return 0;
 }

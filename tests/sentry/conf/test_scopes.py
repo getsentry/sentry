@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping, Sequence
 
 from django.conf import settings
 
@@ -15,11 +16,18 @@ from sentry.testutils.cases import TestCase
 
 SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
-EXPLICIT_SCOPE_RESOURCES = {"replay", "service_account", "user_preference"}
+EXPLICIT_SCOPE_RESOURCES = {
+    "attachment",
+    "inbox",
+    "replay",
+    "saved_query",
+    "service_account",
+    "user_preference",
+}
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.
-SCOPE_ACTIONS = {"read", "write", "admin", "create", "invite"}
+SCOPE_ACTIONS = {"read", "write", "admin", "create", "invite", "publish"}
 SCOPE_RESOURCE_RE = re.compile(r"[a-z]+(_[a-z]+)*")
 BUNDLE_NAME_RE = re.compile(r"bundle:[a-z]+(_[a-z]+)*")
 # OIDC requires these exact names.
@@ -121,7 +129,93 @@ class ScopesTest(TestCase):
         assert team_readers == {"contributor", "admin"}
         assert team_writers == {"admin"}
 
+    def test_telemetry_read_granted_to_org_readers(self) -> None:
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            granted = {role["id"] for role in roles if "telemetry:read" in role["scopes"]}
+            assert granted == {"member", "admin", "manager", "owner"}
+
+    def test_integration_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds the integration scope of a method exactly when it already held another
+        # scope that the method accepts, so no role gains or loses access.
+        from sentry.api.bases.organization import OrganizationIntegrationsPermission
+
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            for role in roles:
+                for method, scopes in OrganizationIntegrationsPermission.scope_map.items():
+                    integration_scopes = {s for s in scopes if s.startswith("integration:")}
+                    other_scopes = set(scopes) - integration_scopes
+                    assert bool(integration_scopes & role["scopes"]) == bool(
+                        other_scopes & role["scopes"]
+                    ), (role["id"], method)
+
+    def test_sentry_app_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds the sentry_app scope of a method exactly when it already held another
+        # scope that the method accepts, so no role gains or loses access.
+        from sentry.sentry_apps.api.bases.sentryapps import (
+            SentryAppPermission,
+            SentryAppsPermission,
+            SentryAppStatsPermission,
+            SentryAppWebhookRequestsPermission,
+            SentryInternalAppTokenPermission,
+        )
+        from sentry.sentry_apps.api.endpoints.organization_sentry_apps import (
+            OrganizationSentryAppsPermission,
+        )
+        from sentry.sentry_apps.api.endpoints.sentry_app_rotate_secret import (
+            SentryAppRotateSecretPermission,
+        )
+
+        scope_maps: list[Mapping[str, Sequence[str]]] = [
+            SentryAppsPermission.scope_map,
+            SentryAppPermission.unpublished_scope_map,
+            SentryAppPermission.published_scope_map,
+            SentryInternalAppTokenPermission.scope_map,
+            SentryAppStatsPermission.scope_map,
+            SentryAppWebhookRequestsPermission.scope_map,
+            SentryAppRotateSecretPermission.scope_map,
+            OrganizationSentryAppsPermission.scope_map,
+        ]
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            for role in roles:
+                for scope_map in scope_maps:
+                    for method, scopes in scope_map.items():
+                        sentry_app_scopes = {s for s in scopes if s.startswith("sentry_app:")}
+                        other_scopes = set(scopes) - sentry_app_scopes
+                        assert sentry_app_scopes
+                        assert bool(sentry_app_scopes & role["scopes"]) == bool(
+                            other_scopes & role["scopes"]
+                        ), (role["id"], method)
+
+    def test_attachment_read_granted_to_org_roles(self) -> None:
+        # Organization.get_scopes withdraws it from roles below sentry:attachments_role.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            readers = {role["id"] for role in roles if "attachment:read" in role["scopes"]}
+            assert readers == {"member", "admin", "manager", "owner"}
+
+        # The attachments role is an organization role, so team roles don't grant the scope.
+        assert not any("attachment:read" in r["scopes"] for r in settings.SENTRY_TEAM_ROLES)
+
+    def test_attachment_write_granted_to_roles(self) -> None:
+        # attachment:write matches project:admin, which deleting an attachment required before it.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            writers = {role["id"] for role in roles if "attachment:write" in role["scopes"]}
+            assert writers == {"admin", "manager", "owner"}
+
+        team_writers = {
+            r["id"] for r in settings.SENTRY_TEAM_ROLES if "attachment:write" in r["scopes"]
+        }
+        assert team_writers == {"admin"}
+
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(GRANTABLE_SCOPES)
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(ApiScopes())
+
+    def test_inbox_scopes_are_granted_to_member_roles(self) -> None:
+        inbox_scopes = {"inbox:read", "inbox:write"}
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            assert all(
+                inbox_scopes <= role["scopes"] for role in roles if "org:read" in role["scopes"]
+            )
+        assert inbox_scopes.isdisjoint(GRANTABLE_SCOPES)
+        assert inbox_scopes.isdisjoint(ApiScopes())

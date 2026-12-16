@@ -23,8 +23,8 @@ V4_ARCHS = {"x86_64": "x64", "amd64": "x64", "x64": "x64", "aarch64": "arm64", "
 
 UNSUPPORTED_PLATFORM_MESSAGE = """\
 error: Sentry CLI v4 has no build for this platform and architecture.
-To install the last sentry-cli v3 release instead, run:
-  curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3.8.2 sh
+To install the newest sentry-cli v3 release instead, run:
+  curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3 sh
 """
 
 # Served as a POSIX sh script, not a redirect to the v4 installer: people pipe it to
@@ -34,8 +34,8 @@ SCRIPT = r"""#!/bin/sh
 #
 #   curl -sL https://sentry.io/get-cli/ | sh
 #
-# This installs Sentry CLI v4 (`sentry`) with https://cli.sentry.dev/install,
-# which needs bash. A SENTRY_CLI_VERSION below 4 installs the legacy
+# This installs Sentry CLI v4 (`sentry`) with https://cli.sentry.dev/install.
+# A SENTRY_CLI_VERSION below 4 installs the legacy
 # `sentry-cli` binary instead, so pinned installs keep working.
 #
 # Environment variables:
@@ -72,11 +72,6 @@ require_curl() {
 }
 
 install_v4() {
-  if ! command -v bash >/dev/null 2>&1; then
-    echo "error: the Sentry CLI installer needs bash. Install bash, or run: npm install -g sentry" >&2
-    exit 1
-  fi
-
   # The v4 installer reads its version from SENTRY_VERSION, which Sentry's own
   # Docker images set to the Sentry release, so pass only the requested version.
   if [ "$1" = "latest" ]; then
@@ -105,7 +100,7 @@ install_v4() {
   trap 'rm -f "$installer"' EXIT
   trap 'exit 1' INT TERM
   curl -fsSL --retry 3 --max-time 60 "$V4_INSTALLER_URL" -o "$installer"
-  bash "$installer"
+  sh "$installer"
 
   echo "The Sentry CLI now runs as 'sentry' and replaces 'sentry-cli'."
   echo "To update scripts that call sentry-cli, see https://cli.sentry.dev/migrating-from-v3/"

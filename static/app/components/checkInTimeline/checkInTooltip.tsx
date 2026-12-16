@@ -67,12 +67,12 @@ export function CheckInTooltip<Status extends string>({
           </Fragment>
         )}
       </Flex>
-      <StatusCountTable columns={COLUMNS}>
+      <StatusCountTable columns={COLUMNS} customSections density="comfortable">
         <VisuallyHiddenHead>
           <Table.Row>
-            <Table.HeadCell>{t('Status')}</Table.HeadCell>
-            <Table.HeadCell>{t('Count')}</Table.HeadCell>
-            <Table.HeadCell>{t('Unit')}</Table.HeadCell>
+            <Table.CustomHeaderCell>{t('Status')}</Table.CustomHeaderCell>
+            <Table.CustomHeaderCell>{t('Count')}</Table.CustomHeaderCell>
+            <Table.CustomHeaderCell>{t('Unit')}</Table.CustomHeaderCell>
           </Table.Row>
         </VisuallyHiddenHead>
         <Table.Body>
@@ -80,20 +80,25 @@ export function CheckInTooltip<Status extends string>({
             ([status, count]) =>
               count > 0 && (
                 <Table.Row key={status}>
-                  <Table.Cell
+                  <Table.RowCell
+                    padding="0"
                     style={{
                       color:
                         labelColors[status]?.labelColor ?? theme.tokens.content.disabled,
                     }}
                   >
                     {statusLabel[status]}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Text tabular>{count}</Text>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Text variant="muted">{makeUnit(count)}</Text>
-                  </Table.Cell>
+                  </Table.RowCell>
+                  <Table.RowCell padding="0">
+                    <Text tabular trim={false}>
+                      {count}
+                    </Text>
+                  </Table.RowCell>
+                  <Table.RowCell padding="0">
+                    <Text trim={false} variant="muted">
+                      {makeUnit(count)}
+                    </Text>
+                  </Table.RowCell>
                 </Table.Row>
               )
           )}
@@ -110,8 +115,12 @@ export function CheckInTooltip<Status extends string>({
 }
 
 const StatusCountTable = styled(Table)`
+  background: none;
+  border: 0;
+  border-radius: 0;
   column-gap: ${p => p.theme.space.md};
   text-align: left;
+  width: auto;
 `;
 
 const VisuallyHiddenHead = styled(Table.Head)`

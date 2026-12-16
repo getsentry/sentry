@@ -10,6 +10,7 @@ from sentry_sdk import traces
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors, update_snuba_params_with_timestamp
 from sentry.apidocs.constants import (
@@ -119,6 +120,7 @@ SORTABLE_COLUMNS = [
 class OrganizationTraceLogsEndpoint(OrganizationEventsEndpointBase):
     """Replaces a call to events that isn't possible for team plans because of projects restrictions"""
 
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }

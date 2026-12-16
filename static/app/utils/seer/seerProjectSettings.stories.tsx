@@ -11,7 +11,7 @@ import {parseAsArrayOf, parseAsString, useQueryState} from 'nuqs';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {AutoSaveForm, FieldGroup} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {InfiniteTable} from 'sentry/components/infiniteTable/infiniteTable';
@@ -20,7 +20,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {PreferredAgentDropdownMenu} from 'sentry/components/seer/preferredAgentDropdownMenu';
 import {StoppingPointDropdownMenu} from 'sentry/components/seer/stoppingPointDropdownMenu';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import * as Storybook from 'sentry/stories';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
@@ -109,30 +108,30 @@ export default Storybook.story('SeerProjectSettings', story => {
             />
           </Flex>
 
-          <SimpleTable
+          <Table
             style={{gridTemplateColumns: '2fr max-content repeat(2, 1fr)'}}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Repos')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Agent')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Stopping Point')}</SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Repos')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Agent')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Stopping Point')}</Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
-            <SimpleTable.Row>
-              <SimpleTable.RowCell>
+            <Table.Row>
+              <Table.RowCell>
                 <Text bold>{data.projectSlug}</Text>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>
                 <Text>{data.reposCount}</Text>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>
                 <Text>
                   {showFormatted ? <PreferredAgentLabel settings={data} /> : data.agent}
                 </Text>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>
                 <Text>
                   {showFormatted ? (
                     <StoppingPointLabel
@@ -143,9 +142,9 @@ export default Storybook.story('SeerProjectSettings', story => {
                     data.stoppingPoint
                   )}
                 </Text>
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
-          </SimpleTable>
+              </Table.RowCell>
+            </Table.Row>
+          </Table>
         </Stack>
       );
     }
@@ -346,7 +345,7 @@ export default Storybook.story('SeerProjectSettings', story => {
                 <LoadingError message={error?.message} />
               </InfiniteTable.Status>
             ) : data.length === 0 ? (
-              <InfiniteTable.Empty>{t('No projects found')}</InfiniteTable.Empty>
+              <InfiniteTable.Status>{t('No projects found')}</InfiniteTable.Status>
             ) : (
               <Fragment>
                 <InfiniteTable.Body

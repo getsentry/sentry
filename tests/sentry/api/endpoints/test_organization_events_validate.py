@@ -276,6 +276,48 @@ class OrganizationEventsValidateEndpointTest(
             {"error": None, "name": column, "valid": True, "attrType": "array"}
         ]
 
+    def test_cross_attribute_query(self) -> None:
+        with self.feature("organizations:ourlogs-cross-attribute-searches"):
+            response = self.do_request(
+                {
+                    "project": [self.project.id],
+                    "dataset": "logs",
+                    "field": ["message"],
+                    "query": "*:*timeout* severity:error",
+                }
+            )
+
+        assert response.status_code == 200, response.content
+        assert response.data["valid"]
+        assert response.data["query"] == {
+            "valid": True,
+            "error": None,
+            "fields": [
+                {"error": None, "name": "severity", "valid": True, "attrType": "string"},
+                {"error": None, "name": "*", "valid": True, "attrType": "string"},
+            ],
+        }
+
+    def test_cross_attribute_query_is_free_text_without_the_feature(self) -> None:
+        response = self.do_request(
+            {
+                "project": [self.project.id],
+                "dataset": "logs",
+                "field": ["message"],
+                "query": "*:*timeout*",
+            }
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["valid"]
+        assert response.data["query"] == {
+            "valid": True,
+            "error": None,
+            "fields": [
+                {"error": None, "name": "message", "valid": True, "attrType": "string"},
+            ],
+        }
+
     def test_mix_of_validity(self) -> None:
         self.store_spans(
             [

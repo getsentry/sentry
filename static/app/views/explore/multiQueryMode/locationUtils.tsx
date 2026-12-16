@@ -10,7 +10,7 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {
   applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
+  loadQueryParams,
 } from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -235,7 +235,7 @@ export function useReadQueriesFromLocation(): ReadableExploreQueryParts[] {
   const ignoreCaseByDefault = hasIgnoreCaseDefault(organization);
 
   return useMemo(() => {
-    const rawQueries = loadQueryParamsFromLocation(MULTI_QUERY_PARSERS, location).queries;
+    const rawQueries = loadQueryParams(MULTI_QUERY_PARSERS, location.query).queries;
     const queries =
       rawQueries.length === 0 ? [DEFAULT_QUERY] : rawQueries.map(parseQuery);
     return ignoreCaseByDefault ? queries.map(withCaseInsensitiveDefault) : queries;

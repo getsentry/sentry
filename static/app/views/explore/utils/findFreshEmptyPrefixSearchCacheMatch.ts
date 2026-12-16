@@ -26,7 +26,10 @@ export function findFreshEmptyPrefixSearchCacheMatch({
   }
 
   for (const query of client.getQueryCache().getAll()) {
-    if (query.isStale()) {
+    // Only empty responses can match. Skip the rest before parsing and
+    // serializing query keys across the entire cache on each search.
+    const data = query.state.data as ApiResponse<unknown[]> | undefined;
+    if (!Array.isArray(data?.json) || data.json.length !== 0 || query.isStale()) {
       continue;
     }
     const cachedSearch = getPrefixSearchCacheKey(query.queryKey);
@@ -43,10 +46,7 @@ export function findFreshEmptyPrefixSearchCacheMatch({
       continue;
     }
 
-    const data = query.state.data as ApiResponse<unknown[]> | undefined;
-    if (data !== undefined && Array.isArray(data.json) && data.json.length === 0) {
-      return data as ApiResponse<never[]>;
-    }
+    return data as ApiResponse<never[]>;
   }
 
   return undefined;

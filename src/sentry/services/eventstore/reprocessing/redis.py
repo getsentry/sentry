@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import redis
 from django.conf import settings
 

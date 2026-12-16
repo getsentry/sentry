@@ -9,6 +9,7 @@ from sentry.search.eap.columns import (
     AggregateDefinition,
     AttributeArgumentDefinition,
     NumericArgumentDefinition,
+    OrderedAggregationDefinition,
     ValueArgumentDefinition,
     count_argument_resolver_optimized,
 )
@@ -57,6 +58,15 @@ ENRICHMENT_AGGREGATE_DEFINITIONS = {
     "p99": NumericDefinition(internal_function=Function.FUNCTION_P99),
     "max": NumericDefinition(internal_function=Function.FUNCTION_MAX),
     "min": NumericDefinition(internal_function=Function.FUNCTION_MIN),
+    "last": OrderedAggregationDefinition(
+        internal_function=Function.FUNCTION_LAST,
+        default_search_type="string",
+        private=True,
+        arguments=[
+            AttributeArgumentDefinition(),
+            AttributeArgumentDefinition(),
+        ],
+    ),
 }
 
 

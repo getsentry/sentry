@@ -5,9 +5,7 @@ from sentry.notebooks.endpoints.serializers.notebook import (
     NotebookOrchestrationSerializerResponse,
 )
 
-# The orchestration projection's nested shapes mirror the contract serializers in
-# `sentry.investigations.contracts`, which validate every projection Seer sends.
-# Each is relaxed, so a projection may carry fields Seer added after these.
+# Stored old-engine projections may carry fields Seer added after these shapes.
 
 
 class InvestigationProjectionErrorResponse(TypedDict):
@@ -209,19 +207,6 @@ class InvestigationOrchestrationResponse(TypedDict):
     investigatorScheduling: NotRequired[InvestigationSchedulingResponse | None]
     cancellationIntents: NotRequired[list[InvestigationCancellationIntentResponse]]
     steeringIntents: NotRequired[list[InvestigationSteeringIntentResponse]]
-
-
-class InvestigationCommandResponse(TypedDict):
-    """Command acceptance, not completion. Projection is the current Seer workflow state; runId may be null before dispatch."""
-
-    runId: str | None
-    requestId: str
-    accepted: bool
-    duplicate: bool
-    workflowVersion: int
-    commandStatus: str
-    commandError: dict[str, Any] | None
-    projection: dict[str, Any]
 
 
 class InvestigationCandidateResponse(TypedDict):

@@ -69,7 +69,7 @@ describe('Select', () => {
         ]}
         value="member"
         isOpen
-        maxMenuWidth="100%"
+        maxMenuWidth="trigger"
         styles={{menu: base => ({...base, position: 'initial'})}}
         onChange={() => {}}
       />
@@ -85,7 +85,7 @@ describe('Select', () => {
           options={[]}
           value={null}
           isOpen
-          isLoading={state === 'loading'}
+          loading={state === 'loading'}
           styles={{menu: base => ({...base, position: 'initial'})}}
           onChange={() => {}}
         />
@@ -138,7 +138,7 @@ describe('Select', () => {
           options={[]}
           value={null}
           size={size}
-          isLoading
+          loading
           onChange={() => {}}
         />
       </Stack>

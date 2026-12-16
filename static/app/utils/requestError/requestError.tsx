@@ -96,6 +96,18 @@ export class RequestError extends Error {
   }
 }
 
+/**
+ * Thrown before sending a request whose path has a `.` or `..` segment. It
+ * fails the same way on every attempt, so it is never retried.
+ */
+export class RelativePathSegmentError extends Error {
+  constructor() {
+    super('API path contains a relative path segment');
+    Object.setPrototypeOf(this, RelativePathSegmentError.prototype);
+    this.name = 'RelativePathSegmentError';
+  }
+}
+
 export interface RateLimitError extends RequestError {
   status: 429;
 }

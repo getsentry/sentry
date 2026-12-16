@@ -7,9 +7,9 @@ import {IconStack} from '@sentry/icons/stack';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {EditAdminOptionModal} from 'admin/components/editAdminOptionModal';
 import {PageHeader} from 'admin/components/pageHeader';
@@ -46,7 +46,7 @@ function EditableOption({
 
   return (
     <Fragment>
-      <SimpleTable.RowCell key="name">
+      <Table.RowCell key="name">
         {row.groupingInfo ? (
           <Flex as="span" align="center" gap="md">
             {row.groupingInfo.name} <IconStack size="xs" />
@@ -54,8 +54,8 @@ function EditableOption({
         ) : (
           row.name
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell key="value" justify="end">
+      </Table.RowCell>
+      <Table.RowCell key="value" justify="end">
         {row.groupingInfo ? null : (
           <Flex align="center" gap="md">
             {row.fieldType === 'rate' && isNum(row.value) ? (
@@ -64,8 +64,8 @@ function EditableOption({
             <span>{JSON.stringify(row.value)}</span>
           </Flex>
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell key="edit">
+      </Table.RowCell>
+      <Table.RowCell key="edit">
         <Button
           variant="transparent"
           icon={<IconEdit size="xs" />}
@@ -85,7 +85,7 @@ function EditableOption({
             )
           }
         />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </Fragment>
   );
 }

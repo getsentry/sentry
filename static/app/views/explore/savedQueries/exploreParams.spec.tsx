@@ -49,6 +49,31 @@ describe('ExploreParams', () => {
     ).toBeInTheDocument();
   });
 
+  it('should render cross-attribute filters as filters when cross-attribute search is allowed', async () => {
+    jest
+      .spyOn(useDimensions, 'useDimensions')
+      .mockReturnValue({ref: jest.fn(), width: 900, height: 100});
+    render(
+      <ExploreParams
+        allowCrossAttribute
+        query='*:"*foo bar*"'
+        visualizes={[]}
+        groupBys={[]}
+      />
+    );
+    expect(
+      await screen.findByText(textWithMarkupMatcher('* is *foo bar*'))
+    ).toBeInTheDocument();
+  });
+
+  it('should render cross-attribute filters as plain text when cross-attribute search is not allowed', () => {
+    jest
+      .spyOn(useDimensions, 'useDimensions')
+      .mockReturnValue({ref: jest.fn(), width: 900, height: 100});
+    render(<ExploreParams query="*:*foo*" visualizes={[]} groupBys={[]} />);
+    expect(screen.getByText('*:*foo*')).toBeInTheDocument();
+  });
+
   it('should render the errors only filter', () => {
     jest
       .spyOn(useDimensions, 'useDimensions')

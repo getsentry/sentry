@@ -3,7 +3,7 @@ import {useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -18,6 +18,7 @@ type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'closeModal'> & {
   reloadInvoice: () => void;
 };
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InvoiceDetailsPaymentForm({
   Header,
   Body,
@@ -30,7 +31,9 @@ export default function InvoiceDetailsPaymentForm({
 
   return (
     <Fragment>
-      <Header>{t('Pay Bill')}</Header>
+      <Header>
+        <Heading as="h4">{t('Pay Bill')}</Heading>
+      </Header>
       <Body>
         <Stack gap="sm">
           <Text as="p">

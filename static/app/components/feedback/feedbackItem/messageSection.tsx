@@ -6,7 +6,7 @@ import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {AiPrivacyTooltip} from 'sentry/components/aiPrivacyTooltip';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {TimeSince} from 'sentry/components/timeSince';
@@ -26,7 +26,7 @@ interface Props {
 
 export function MessageSection({eventData, feedbackItem}: Props) {
   const organization = useOrganization();
-  const {hasRole} = useRole({role: 'attachmentsRole'});
+  const hasRole = hasEveryAccess(['attachment:read'], {organization});
   const project = feedbackItem.project;
   const {message, summary} = feedbackItem.metadata;
 

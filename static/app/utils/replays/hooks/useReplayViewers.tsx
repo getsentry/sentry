@@ -1,10 +1,10 @@
 import {skipToken, useQuery} from '@tanstack/react-query';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {useReplayProjectSlug} from './useReplayProjectSlug';
 

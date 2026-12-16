@@ -268,20 +268,33 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
         ]
 
     def test_type_open_for_put_is_updated(self) -> None:
-        self.workflow.update(type=WorkflowType.INBOX)
+        self.workflow.update(type=WorkflowType.INBOX, config={"frequency": 10})
 
         with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
             self.get_success_response(
                 self.organization.slug,
                 self.workflow.id,
-                raw_data={**self.valid_workflow, "name": "Updated Workflow"},
+                raw_data={"name": "Updated Workflow"},
             )
 
         self.workflow.refresh_from_db()
 
         assert self.workflow.name == "Updated Workflow"
-
+        assert self.workflow.config == {"frequency": 10}
         assert self.workflow.type == WorkflowType.INBOX
+
+    def test_config_update_preserves_managed_workflow_identity(self) -> None:
+        self.workflow.update(type=WorkflowType.INBOX, config={"default_key": "inbox_default"})
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            self.get_success_response(
+                self.organization.slug,
+                self.workflow.id,
+                raw_data={"name": "Updated Workflow", "config": {"frequency": 10}},
+            )
+
+        self.workflow.refresh_from_db()
+        assert self.workflow.config == {"frequency": 10, "default_key": "inbox_default"}
 
     def test_type_closed_for_put_is_not_found(self) -> None:
         with override_workflow_api_availability(
@@ -763,6 +776,7 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
             status_code=400,
         )
         assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
         assert self.workflow.when_condition_group is not None
         assert not self.workflow.when_condition_group.conditions.filter(
             type=Condition.GREATER
@@ -958,8 +972,9 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
                 actor=self.user,
             )
             assert audit_entries.count() == 2
-            assert audit_entries[0].target_object == detector_workflows[0].id
-            assert audit_entries[1].target_object == detector_workflows[1].id
+            assert {entry.target_object for entry in audit_entries} == {
+                dw.id for dw in detector_workflows
+            }
 
     def test_update_detectors_replace_detectors(self) -> None:
         """Test replacing existing detectors with new ones"""

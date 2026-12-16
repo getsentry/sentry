@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import {createRef, Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -14,6 +14,9 @@ import {
 import {GlobalModal, closeModal, openModal} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
+
+import {addBrowserExtensionNode} from '../../test/browserExtension';
+import {isInert} from '../../test/inert';
 
 const wrapper = ({children}: {children: React.ReactNode}) => (
   <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>
@@ -75,13 +78,13 @@ describe('GlobalDrawer', () => {
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
     expect(await screen.findByText('Details content')).toBeInTheDocument();
-    expect(document.body).toHaveStyle({position: 'fixed'});
+    expect(document.documentElement).toHaveStyle({overflow: 'hidden'});
     await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
     await waitFor(() =>
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     );
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(document.body).not.toHaveStyle({position: 'fixed'});
+    expect(document.documentElement).not.toHaveStyle({overflow: 'hidden'});
   });
 
   it('keeps keyboard focus in a blocking drawer and returns it on close', async () => {
@@ -114,16 +117,9 @@ describe('GlobalDrawer', () => {
   });
 
   it('keeps focus in a modal opened from the drawer until the modal closes', async () => {
-    // jsdom has no layout. Give the modal's focus trap a visible rectangle for its controls.
-    const rect = new DOMRect(0, 0, 20, 20);
-    jest
-      .spyOn(HTMLElement.prototype, 'getClientRects')
-      .mockReturnValue(
-        Object.assign([rect], {item: (index: number) => [rect][index] ?? null})
-      );
-
+    const app = document.body.appendChild(document.createElement('main'));
     render(
-      <Fragment>
+      <OverlayContextProvider value={{getAppElement: () => app}}>
         <GlobalDrawer>
           <DrawerControl>
             <button
@@ -141,8 +137,8 @@ describe('GlobalDrawer', () => {
           </DrawerControl>
         </GlobalDrawer>
         <GlobalModal />
-      </Fragment>,
-      {wrapper}
+      </OverlayContextProvider>,
+      {wrapper, container: app}
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
@@ -160,6 +156,42 @@ describe('GlobalDrawer', () => {
     await waitFor(() => expect(modalTrigger).toHaveFocus());
     await userEvent.tab();
     expect(screen.getByRole('button', {name: 'Close Drawer'})).toHaveFocus();
+  });
+
+  it('keeps focus in an open modal when a drawer opens behind it', async () => {
+    function OpenModal() {
+      const {openDrawer} = useDrawer();
+      return (
+        <button
+          onClick={() =>
+            openModal(() => (
+              <button
+                onClick={() => openDrawer(() => <DrawerHeader />, {ariaLabel: 'Details'})}
+              >
+                Open drawer
+              </button>
+            ))
+          }
+        >
+          Open modal
+        </button>
+      );
+    }
+
+    render(
+      <GlobalDrawer>
+        <OpenModal />
+        <GlobalModal />
+      </GlobalDrawer>,
+      {wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open modal'}));
+    const drawerTrigger = await screen.findByRole('button', {name: 'Open drawer'});
+    await userEvent.click(drawerTrigger);
+    await screen.findByRole('button', {name: 'Close Drawer', hidden: true});
+
+    expect(drawerTrigger).toHaveFocus();
   });
 
   it('keeps open state scoped to the hook caller', async () => {
@@ -191,62 +223,24 @@ describe('GlobalDrawer', () => {
     );
   });
 
-  it('closes on an outside click', async () => {
+  it('closes on a backdrop click', async () => {
+    const onClose = jest.fn();
     render(
       <GlobalDrawer>
-        <DrawerControl />
-        <button>Outside</button>
+        <DrawerControl options={{onClose}} />
       </GlobalDrawer>,
       {wrapper}
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
     expect(await screen.findByText('Details content')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Outside'}));
+    await userEvent.click(screen.getByTestId('drawer-backdrop'));
     await waitFor(() =>
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
     );
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('closes on an outside mousedown whose target is a text node', async () => {
-    const shouldCloseOnInteractOutside = jest.fn(() => true);
-    render(
-      <GlobalDrawer>
-        <DrawerControl options={{shouldCloseOnInteractOutside}} />
-      </GlobalDrawer>,
-      {wrapper}
-    );
-    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
-    expect(await screen.findByText('Details content')).toBeInTheDocument();
-
-    const textNode = document.createTextNode('Outside text');
-    document.body.append(textNode);
-    fireEvent.mouseDown(textNode);
-    textNode.remove();
-
-    expect(shouldCloseOnInteractOutside).toHaveBeenCalledWith(document.body);
-    await waitFor(() =>
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
-    );
-  });
-
-  it('closes on an outside mousedown whose target is the document', async () => {
-    render(
-      <GlobalDrawer>
-        <DrawerControl />
-      </GlobalDrawer>,
-      {wrapper}
-    );
-    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
-    expect(await screen.findByText('Details content')).toBeInTheDocument();
-
-    fireEvent.mouseDown(document);
-
-    await waitFor(() =>
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
-    );
-  });
-
-  it('respects shouldCloseOnInteractOutside for a document mousedown', async () => {
+  it('respects shouldCloseOnInteractOutside for a backdrop click', async () => {
     const shouldCloseOnInteractOutside = jest.fn(() => false);
     render(
       <GlobalDrawer>
@@ -257,26 +251,131 @@ describe('GlobalDrawer', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
     expect(await screen.findByText('Details content')).toBeInTheDocument();
 
-    fireEvent.mouseDown(document);
+    const backdrop = screen.getByTestId('drawer-backdrop');
+    await userEvent.click(backdrop);
 
-    expect(shouldCloseOnInteractOutside).toHaveBeenCalledWith(document.documentElement);
+    expect(shouldCloseOnInteractOutside).toHaveBeenCalledWith(backdrop);
+    expect(shouldCloseOnInteractOutside).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('complementary', {name: 'Details'})
+      ).not.toBeInTheDocument()
+    );
   });
 
-  it('keeps passive drawers open during outside interaction and navigation', async () => {
-    const {rerender} = render(
-      <OverlayContextProvider value={{location: {pathname: '/first', query: {}}}}>
-        <GlobalDrawer>
-          <DrawerControl options={{mode: 'passive'}} />
-          <button>Outside</button>
-        </GlobalDrawer>
-      </OverlayContextProvider>,
+  it('stays open and lets the press through on a browser extension node', async () => {
+    const onClose = jest.fn();
+    const onExtensionClick = jest.fn();
+    render(
+      <GlobalDrawer>
+        <DrawerControl options={{onClose}} />
+      </GlobalDrawer>,
       {wrapper}
     );
     await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
     expect(await screen.findByText('Details content')).toBeInTheDocument();
-    expect(document.body).not.toHaveStyle({position: 'fixed'});
-    await userEvent.click(screen.getByRole('button', {name: 'Outside'}));
+
+    const extension = await addBrowserExtensionNode();
+    extension.addEventListener('click', onExtensionClick);
+    try {
+      await userEvent.click(extension);
+
+      expect(onExtensionClick).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
+    } finally {
+      extension.remove();
+    }
+  });
+
+  describe('with an app element', () => {
+    it('makes the app inert while a blocking drawer is open', async () => {
+      const app = document.body.appendChild(document.createElement('main'));
+      render(
+        <OverlayContextProvider value={{getAppElement: () => app}}>
+          <GlobalDrawer>
+            <DrawerControl />
+            <button>Page action</button>
+          </GlobalDrawer>
+        </OverlayContextProvider>,
+        {wrapper, container: app}
+      );
+      const pageAction = screen.getByRole('button', {name: 'Page action'});
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+      expect(await screen.findByText('Details content')).toBeInTheDocument();
+      expect(isInert(pageAction)).toBe(true);
+      expect(isInert(screen.getByRole('button', {name: 'Close Drawer'}))).toBe(false);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
+      await waitFor(() => expect(isInert(pageAction)).toBe(false));
+    });
+
+    it('leaves the app usable while a passive drawer is open', async () => {
+      const app = document.body.appendChild(document.createElement('main'));
+      render(
+        <OverlayContextProvider value={{getAppElement: () => app}}>
+          <GlobalDrawer>
+            <DrawerControl options={{mode: 'passive'}} />
+            <button>Page action</button>
+          </GlobalDrawer>
+        </OverlayContextProvider>,
+        {wrapper, container: app}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+      expect(await screen.findByText('Details content')).toBeInTheDocument();
+      expect(isInert(screen.getByRole('button', {name: 'Page action'}))).toBe(false);
+    });
+
+    it('leaves a browser extension node usable', async () => {
+      const app = document.body.appendChild(document.createElement('main'));
+      render(
+        <OverlayContextProvider value={{getAppElement: () => app}}>
+          <GlobalDrawer>
+            <DrawerControl />
+          </GlobalDrawer>
+        </OverlayContextProvider>,
+        {wrapper, container: app}
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+      expect(await screen.findByText('Details content')).toBeInTheDocument();
+
+      const extension = await addBrowserExtensionNode();
+      try {
+        expect(extension).not.toHaveAttribute('inert');
+        expect(extension).not.toHaveAttribute('aria-hidden');
+      } finally {
+        extension.remove();
+      }
+    });
+  });
+
+  it('keeps passive drawers open during outside interaction and navigation', async () => {
+    const onOutsideClick = jest.fn();
+    const {rerender} = render(
+      <OverlayContextProvider value={{location: {pathname: '/first', query: {}}}}>
+        <GlobalDrawer>
+          <DrawerControl options={{mode: 'passive'}} />
+          <button onClick={onOutsideClick}>Outside</button>
+        </GlobalDrawer>
+      </OverlayContextProvider>,
+      {wrapper}
+    );
+    const trigger = screen.getByRole('button', {name: 'Open Details'});
+    await userEvent.click(trigger);
+    expect(await screen.findByText('Details content')).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveStyle({overflow: 'hidden'});
+    expect(trigger).toHaveFocus();
+    const outside = screen.getByRole('button', {name: 'Outside'});
+    await userEvent.tab();
+    expect(outside).toHaveFocus();
+    await userEvent.click(outside);
+    expect(onOutsideClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
     rerender(
       <OverlayContextProvider value={{location: {pathname: '/second', query: {}}}}>
         <GlobalDrawer>
@@ -286,6 +385,12 @@ describe('GlobalDrawer', () => {
       </OverlayContextProvider>
     );
     expect(screen.getByRole('complementary', {name: 'Details'})).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('complementary', {name: 'Details'})
+      ).not.toBeInTheDocument()
+    );
   });
 
   it('uses supplied navigation data without calling onClose', async () => {

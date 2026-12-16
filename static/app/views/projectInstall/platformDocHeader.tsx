@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useEffectEvent} from 'react';
-import {useBlocker} from 'react-router';
+import {useNavigate, useBlocker} from 'react-router';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -14,10 +14,10 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import type {ProjectCreationVariant} from 'sentry/utils/analytics/projectCreationAnalyticsEvents';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {isFromProjectCreation} from './gettingStartedLocationState';
 
@@ -93,8 +93,13 @@ export function PlatformDocHeader({
     }
 
     navigate(
-      makeProjectsPathname({path: '/new/', organization}) +
-        `?referrer=getting-started&project=${recentCreatedProject.id}`,
+      {
+        pathname: makeProjectsPathname({path: '/new/', organization}),
+        search: qs.stringifySearch({
+          referrer: 'getting-started',
+          project: recentCreatedProject.id,
+        }),
+      },
       {replace: true}
     );
   }, [

@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
+import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Item, Section} from '@react-stately/collections';
 import type {DistributedOmit} from 'type-fest';
 
@@ -17,11 +17,14 @@ import type {
   SelectOption,
   SelectOptionOrSection,
   SelectOptionOrSectionWithKey,
+} from './types';
+export type {
+  SelectOption,
+  SelectOptionOrSection,
   SelectSection,
+  SelectKey,
 } from './types';
 import {getDuplicateOptionKeysInfo, getItemsWithKeys, shouldCloseOnSelect} from './utils';
-
-export type {SelectOption, SelectOptionOrSection, SelectSection, SelectKey};
 
 interface BaseSelectProps<Value extends SelectKey> extends Omit<
   ControlProps,
@@ -102,31 +105,19 @@ export function CompactSelect<Value extends SelectKey>({
     return {clearable, multiple, value, onChange, closeOnSelect, mode};
   }, [multiple, clearable, value, onChange, closeOnSelect, mode]);
 
+  // Options can arrive after the menu opens. Measure once when the list first
+  // virtualizes so scrolling different labels into view can't resize the menu.
+  const virtualized = shouldVirtualize(options, virtualizeThreshold);
   const [measuredMenuWidth, setMeasuredMenuWidth] = useState<number>();
-  const [hasMeasured, setHasMeasured] = useState(false);
-  const needsMeasuring =
-    !menuWidth && !hasMeasured && shouldVirtualize(options, virtualizeThreshold);
-
-  const menuRef = useCallback(
-    (element: HTMLDivElement | null) => {
-      if (element && needsMeasuring) {
-        setMeasuredMenuWidth(element.offsetWidth + 1);
-      }
-      // we only measure once, even if the width isn't saved
-      // this ensures the menu isn't measured when more options come in that put us over the threshold
-      setHasMeasured(true);
-    },
-    [needsMeasuring]
-  );
+  const width = menuWidth ?? measuredMenuWidth;
+  const needsMeasuring = virtualized && width == null;
 
   const controlDisabled = disabled ?? options?.length === 0;
   const allItemsWithKey = useMemo(() => getItemsWithKeys(options), [options]);
 
-  const longestOptionItemsWithKey = useMemo(
-    () => (needsMeasuring ? getItemsWithKeys(getLongestOptionItems(options)) : []),
-    [needsMeasuring, options]
-  );
-  const itemsWithKey = needsMeasuring ? longestOptionItemsWithKey : allItemsWithKey;
+  const itemsWithKey = needsMeasuring
+    ? getItemsWithKeys(getLongestOptionItems(options))
+    : allItemsWithKey;
 
   const componentTitle = useMemo(
     () =>
@@ -162,7 +153,7 @@ export function CompactSelect<Value extends SelectKey>({
   return (
     <Control
       {...controlProps}
-      menuWidth={menuWidth ?? measuredMenuWidth}
+      menuWidth={width}
       // decrease height to 1px during measuring so that scrollbars are shown & measured
       menuHeight={needsMeasuring ? '1px' : undefined}
       triggerId={triggerId}
@@ -185,7 +176,7 @@ export function CompactSelect<Value extends SelectKey>({
           }
         }
       }}
-      menuRef={menuRef}
+      onMeasureMenuWidth={needsMeasuring ? setMeasuredMenuWidth : undefined}
     >
       <List
         {...listProps}
@@ -194,7 +185,7 @@ export function CompactSelect<Value extends SelectKey>({
         size={size}
         sizeLimit={sizeLimit}
         sizeLimitMessage={sizeLimitMessage}
-        virtualized={shouldVirtualize(itemsWithKey, virtualizeThreshold)}
+        virtualized={virtualized && !needsMeasuring}
         aria-labelledby={triggerId}
       >
         {(item: SelectOptionOrSectionWithKey<Value>) => {

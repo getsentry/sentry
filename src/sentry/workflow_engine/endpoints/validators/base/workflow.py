@@ -1,10 +1,11 @@
 import builtins
 from typing import Any, NotRequired, TypedDict, TypeVar
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import router, transaction
 from rest_framework import serializers
 
-from sentry import audit_log, features, options
+from sentry import audit_log
 from sentry.api.fields.actor import OwnerActorField
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
@@ -13,6 +14,9 @@ from sentry.auth.principal import has_user
 from sentry.db import models
 from sentry.models.organization import Organization
 from sentry.utils.audit import create_audit_entry
+from sentry.workflow_engine.endpoints.utils.workflow_creation_limit import (
+    get_workflow_creation_limit,
+)
 from sentry.workflow_engine.endpoints.utils.workflow_filters import get_excluded_workflow_types
 from sentry.workflow_engine.endpoints.validators.api_docs_help_text import (
     ACTION_FILTERS_HELP_TEXT,
@@ -40,8 +44,10 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition, get_internal_condition_types
+from sentry.workflow_engine.registry import workflow_settings_registry
 from sentry.workflow_engine.types import (
     DataConditionHandler,
+    NoWorkflowCreationLimit,
     WorkflowEngineAPIOperation,
     WorkflowType,
 )
@@ -82,8 +88,10 @@ class WorkflowInput(TypedDict):
 
 class WorkflowTypeField(serializers.CharField):
     """
-    If a type is omitted, we MUST default to `alert` or it will break
+    If a type is omitted on create, we MUST default to `alert` or it will break
     callers prior to this field being supported
+
+    If a type is omitted on update, the workflow keeps its existing type
     """
 
     def get_default(self) -> str:
@@ -146,10 +154,28 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
 
         return actions, action_filter
 
-    def validate_config[T](self, value: T) -> T:
-        schema = Workflow.config_schema
-        validate_json_schema(value, schema)
-        return value
+    def _validate_config(self, attrs: InputData) -> None:
+        workflow: Workflow | None = self.context.get("workflow")
+        if workflow is not None and "config" not in attrs:
+            return
+
+        config = attrs.get("config", {})
+        if isinstance(config, dict):
+            # Only the server can assign a managed workflow's identity.
+            if "default_key" in config:
+                raise serializers.ValidationError({"config": "defaultKey is read-only."})
+            if workflow is not None and "default_key" in workflow.config:
+                config = {**config, "default_key": workflow.config["default_key"]}
+
+        settings = (
+            workflow.settings
+            if workflow is not None
+            else workflow_settings_registry.get(attrs["type"])
+        )
+        try:
+            attrs["config"] = validate_json_schema(config, settings.config_schema)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"config": exc.messages}) from exc
 
     def validate_type(self, value: str) -> str:
         workflow: Workflow | None = self.context.get("workflow")
@@ -226,6 +252,8 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         from sentry.notifications.notification_action.activity_registry.base import (
             get_supported_action_types,
         )
+
+        self._validate_config(attrs)
 
         has_activity_trigger = self.has_seer_activity_trigger(triggers=attrs.get("triggers"))
         if not has_activity_trigger:
@@ -463,32 +491,35 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
             instance.save()
             return instance
 
-    def _validate_workflow_limits(self) -> None:
+    def _validate_workflow_limits(self, workflow_type: str) -> None:
         """
-        Validate that the organization has not exceeded the maximum number of workflows.
+        Validate that the organization has not exceeded the limit for this type of workflow.
         Raise a validation error if the limit is exceeded.
         """
-        org = self.context["organization"]
-        assert isinstance(org, Organization)
+        organization = self.context["organization"]
+
+        assert isinstance(organization, Organization)
+
+        workflow_creation_limit = get_workflow_creation_limit(workflow_type, organization)
+
+        if isinstance(workflow_creation_limit, NoWorkflowCreationLimit):
+            return
 
         workflow_count = Workflow.objects.filter(
-            organization_id=org.id, type=WorkflowType.ALERT
+            organization_id=organization.id, type=workflow_type
         ).count()
 
-        if features.has("organizations:more-workflows", org):
-            max_workflows = options.get("workflow_engine.max_more_workflows_per_org")
-        else:
-            max_workflows = options.get("workflow_engine.max_workflows_per_org")
-
-        if workflow_count >= max_workflows:
+        if workflow_count >= workflow_creation_limit:
             request = self.context["request"]
+
             log_alerting_quota_hit(
                 object_type="workflow",
-                organization=org,
+                organization=organization,
                 actor=request.user if has_user(request.user) else None,
             )
+
             raise serializers.ValidationError(
-                f"You may not exceed {max_workflows} workflows per organization."
+                f"You may not exceed {workflow_creation_limit} {workflow_type} workflows per organization."
             )
 
     def create(self, validated_value: InputData) -> Workflow:
@@ -497,7 +528,7 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         organization = self.context["organization"]
         request = self.context["request"]
 
-        self._validate_workflow_limits()
+        self._validate_workflow_limits(validated_value["type"])
 
         with transaction.atomic(router.db_for_write(Workflow)):
             when_condition_group = condition_group_validator.create(

@@ -2044,6 +2044,84 @@ class E(Endpoint):
     assert _run_input(src, SHAPED) == []
 
 
+def test_S026_discarded_pop_of_a_field_the_serializer_validates_is_silent() -> None:
+    # the serializer is defined after the endpoint, so it's only known once the file is read
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data
+        if "model" in data:
+            data = data.copy()
+            data.pop("model")
+        ChatSerializer(data=data)
+
+
+class ChatSerializer(serializers.Serializer):
+    model = serializers.CharField(required=False)
+"""
+    assert _run_input(src, SHAPED) == []
+
+
+def test_S026_discarded_pop_of_a_field_the_serializer_lacks_is_still_reported() -> None:
+    src = """\
+class ChatSerializer(serializers.Serializer):
+    prompt = serializers.CharField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data.copy()
+        data.pop("model")
+        ChatSerializer(data=data)
+"""
+    errors = _run_input(src, SHAPED)
+    assert len(errors) == 1
+    assert "'model' is read straight off the request body" in errors[0]
+
+
+def test_S026_pop_whose_value_is_used_is_still_reported() -> None:
+    src = """\
+class ChatSerializer(serializers.Serializer):
+    model = serializers.CharField(required=False)
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data.copy()
+        model = data.pop("model")
+        ChatSerializer(data=data)
+        return model
+"""
+    errors = _run_input(src, SHAPED)
+    assert len(errors) == 1
+    assert "'model' is read straight off the request body" in errors[0]
+
+
+def test_S026_discarded_pop_before_a_serializer_from_another_file_is_still_reported() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=ChatSerializer)
+    def post(self, request) -> Response[X]:
+        data = request.data.copy()
+        data.pop("model")
+        ChatSerializer(data=data)
+"""
+    errors = _run_input(src, SHAPED)
+    assert len(errors) == 1
+    assert "'model' is read straight off the request body" in errors[0]
+
+
 def test_S026_experimental_method_is_skipped() -> None:
     src = """\
 class E(Endpoint):
@@ -3932,7 +4010,7 @@ class S(serializers.Serializer):
 
 def test_S023_deprecate_needs_a_reason_too() -> None:
     src = """\
-@sentry_schema_serializer(deprecate={"name": "   "})
+@sentry_schema_serializer(deprecate={"name": DeprecatedField("   ", replacement="name")})
 class S(serializers.Serializer):
     name = serializers.CharField()
 """
@@ -3943,7 +4021,7 @@ class S(serializers.Serializer):
 
 def test_S023_deprecate_reports_a_ghost() -> None:
     src = """\
-@sentry_schema_serializer(deprecate={"gone": "Use slug."})
+@sentry_schema_serializer(deprecate={"gone": DeprecatedField("Use name.", replacement="name")})
 class S(serializers.Serializer):
     name = serializers.CharField()
 """
