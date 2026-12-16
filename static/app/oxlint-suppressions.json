@@ -1500,7 +1500,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "utils/discover/fieldRenderers.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1},
     "@sentry/scraps/no-direct-tooltip": {"count": 9},
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-legacy-colors": {"count": 1}
@@ -1643,7 +1642,6 @@
   "views/dashboards/datasetConfig/events.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
-  "views/dashboards/detail.tsx": {"@sentry/prefer-nuqs": {"count": 1}},
   "views/dashboards/filtersBar.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "views/dashboards/globalFilter/filterSelector.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
@@ -1664,7 +1662,6 @@
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "views/dashboards/modals/dataWidgetViewerModal.tsx": {
-    "@sentry/prefer-nuqs": {"count": 4},
     "@sentry/scraps/no-direct-tooltip": {"count": 3}
   },
   "views/dashboards/releasesSelectControl.spec.tsx": {
@@ -1676,7 +1673,6 @@
   "views/dashboards/sortableReleasesSelect.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
-  "views/dashboards/utils.tsx": {"@sentry/prefer-nuqs": {"count": 1}},
   "views/dashboards/widgetBuilder/buildSteps/groupByStep/groupBySelector.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 1},
@@ -2940,7 +2936,6 @@
   "views/performance/eap/segmentSpansTable.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/performance/landing/utils.tsx": {"@sentry/prefer-nuqs": {"count": 1}},
   "views/performance/landing/widgets/components/accordion.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -3463,7 +3458,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/settings/account/notifications/notificationSettingsByEntity.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-manual-table": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -3473,7 +3467,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/settings/account/notifications/weeklyReportProjectExclusions.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },

@@ -1,5 +1,5 @@
 import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
-import {useNavigationType} from 'react-router';
+import {useNavigate, useNavigationType, type NavigateFunction} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
@@ -22,6 +22,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
+import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import type {PageFilterDatetime, PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -50,9 +51,8 @@ import {
   decodeScalar,
   decodeSorts,
 } from 'sentry/utils/queryString';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
@@ -503,11 +503,11 @@ export function DataWidgetViewerModal(props: Props) {
     setZoom({...modalSelection.datetime, start: newStart, end: newEnd, period: null});
     navigate({
       pathname: location.pathname,
-      query: {
+      search: qs.stringifySearch({
         ...location.query,
         [WidgetViewerQueryField.START]: newStart,
         [WidgetViewerQueryField.END]: newEnd,
-      },
+      }),
     });
     trackAnalytics('dashboards_views.widget_viewer.zoom', {
       organization,
@@ -607,12 +607,12 @@ export function DataWidgetViewerModal(props: Props) {
               navigate(
                 {
                   pathname: location.pathname,
-                  query: {
+                  search: qs.stringifySearch({
                     ...location.query,
                     [WidgetViewerQueryField.QUERY]: option.value,
                     [WidgetViewerQueryField.PAGE]: undefined,
                     [WidgetViewerQueryField.CURSOR]: undefined,
-                  },
+                  }),
                 },
                 {replace: true}
               );
@@ -897,7 +897,7 @@ interface ViewerTableV2Props {
   loading: boolean;
   location: Location;
   modalSelection: PageFilters;
-  navigate: ReactRouter3Navigate;
+  navigate: NavigateFunction;
   organization: Organization;
   projects: Project[];
   selectedQueryIndex: number;
@@ -982,11 +982,12 @@ function ViewerTableV2({
 
     navigate(
       {
-        ...location,
-        query: {
+        pathname: location.pathname,
+        hash: location.hash,
+        search: qs.stringifySearch({
           ...location.query,
           sort: `${newSort.kind === 'desc' ? '-' : ''}${newSort.field}`,
-        },
+        }),
       },
       {replace: true, preventScrollReset: true}
     );
@@ -1073,7 +1074,7 @@ function ViewerTableV2({
           );
           const exploreUrl = getExploreUrl(dataRow);
           if (exploreUrl) {
-            navigate(exploreUrl);
+            navigate(legacyLocationDescriptorToTo(exploreUrl));
           }
         }
       }}
@@ -1112,11 +1113,11 @@ function ViewerTableV2({
               navigate(
                 {
                   pathname: location.pathname,
-                  query: {
+                  search: qs.stringifySearch({
                     ...location.query,
                     [WidgetViewerQueryField.CURSOR]: newCursor,
                     [WidgetViewerQueryField.PAGE]: nextPage,
-                  },
+                  }),
                 },
                 {replace: true, preventScrollReset: true}
               );

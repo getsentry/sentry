@@ -1,4 +1,5 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 
 import {DrawerBody, DrawerHeader, useDrawer} from '@sentry/scraps/drawer';
 import {Text} from '@sentry/scraps/text';
@@ -6,19 +7,17 @@ import {Text} from '@sentry/scraps/text';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {ProjectDefaultsForm} from 'sentry/components/seer/projectDefaults/projectDefaultsForm';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export default function ProjectDefaultsDrawer() {
-  const {query} = useLocation();
+  const {search} = useLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
   const {openDrawer} = useDrawer();
 
-  const queryRef = useRef(query);
-  // oxlint-disable-next-line react/refs
-  queryRef.current = query;
+  const returnToList = useEffectEvent(() => {
+    navigate({pathname: `/settings/${organization.slug}/seer/projects/`, search});
+  });
 
   useEffect(() => {
     openDrawer(
@@ -36,15 +35,10 @@ export default function ProjectDefaultsDrawer() {
         ariaLabel: t('Default Automations for New Projects'),
         drawerKey: 'project-defaults-drawer',
         resizable: true,
-        onClose: () => {
-          navigate({
-            pathname: `/settings/${organization.slug}/seer/projects/`,
-            query: queryRef.current,
-          });
-        },
+        onClose: () => returnToList(),
       }
     );
-  }, [openDrawer, organization, navigate]);
+  }, [openDrawer, organization]);
 
   return null;
 }

@@ -1,8 +1,8 @@
+import {useLocation, useNavigate} from 'react-router';
+
 import {Container} from '@sentry/scraps/layout';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AMCheckout} from 'getsentry/views/amCheckout';
