@@ -20,6 +20,7 @@ import {useListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
 import {Flex} from '@sentry/scraps/layout';
+import type {MaxMenuWidth} from '@sentry/scraps/menu';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
@@ -87,8 +88,7 @@ export type BaseSelectProps<
   loading?: boolean;
   loadingMessage?: () => React.ReactNode;
   maxMenuHeight?: number;
-  /** Maximum menu width in pixels, or '100%' to use the control width. */
-  maxMenuWidth?: number | '100%';
+  maxMenuWidth?: MaxMenuWidth;
   /** Align the menu with the start or end edge of the control. Defaults to start. */
   menuAlign?: 'start' | 'end';
   minMenuHeight?: number;
@@ -426,7 +426,8 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const baseMenuStyle: CSSObject = {
     ...selectStyles.menu,
     ...(isInline && {position: 'initial'}),
-    maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
+    maxWidth:
+      maxMenuWidth === 'trigger' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
   };
   const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});
   const shouldLockMenuWidth = isOpen && virtualized && menuStyle.width === 'max-content';

@@ -69,7 +69,7 @@ describe('Select', () => {
         ]}
         value="member"
         isOpen
-        maxMenuWidth="100%"
+        maxMenuWidth="trigger"
         styles={{menu: base => ({...base, position: 'initial'})}}
         onChange={() => {}}
       />

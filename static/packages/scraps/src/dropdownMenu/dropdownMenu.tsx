@@ -5,7 +5,7 @@ import styled from '@emotion/styled';
 import {useButton} from '@react-aria/button';
 import {useMenuTrigger} from '@react-aria/menu';
 
-import {ControlContext, DropdownButton} from '@sentry/scraps/menu';
+import {ControlContext, DropdownButton, type MaxMenuWidth} from '@sentry/scraps/menu';
 import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
@@ -29,6 +29,7 @@ interface BaseDropdownMenuProps
       | 'children'
       | 'menuTitle'
       | 'maxHeight'
+      | 'maxWidth'
     >,
     Pick<
       UseOverlayProps,
@@ -63,6 +64,7 @@ interface BaseDropdownMenuProps
    * Maximum menu height. The menu never grows past the space available to it.
    */
   maxMenuHeight?: number | string;
+  maxMenuWidth?: MaxMenuWidth;
   /**
    * Title for the current menu.
    */
@@ -151,6 +153,7 @@ export function DropdownMenu({
   shouldApplyMinWidth,
   minMenuWidth,
   maxMenuHeight,
+  maxMenuWidth,
   // This prop is from Floating UI and is an alternative to portals. Use this with components like modals where portalling to document body doesn't work well.
   strategy,
   ...props
@@ -208,6 +211,9 @@ export function DropdownMenu({
         size={size}
         disabledKeys={disabledKeys}
         maxHeight={maxMenuHeight}
+        maxWidth={
+          maxMenuWidth === 'trigger' ? overlayProps.style?.minWidth : maxMenuWidth
+        }
         overlayPositionProps={{
           ...overlayProps,
           style: {

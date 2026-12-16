@@ -7,6 +7,12 @@ import type {SelectValue} from './selectValue';
 export type ListItemBase = object & {showToggleAllButton?: boolean};
 export type SelectKey = string | number;
 
+/**
+ * Caps the menu's width. A number is in pixels and any other string is a CSS
+ * length. `'trigger'` keeps the menu no wider than its trigger.
+ */
+export type MaxMenuWidth = number | 'trigger' | (string & {});
+
 export interface SelectOption<Value extends SelectKey> extends SelectValue<Value> {
   /**
    * Whether to hide the checkbox/checkmark. Available for backward compatibility only.
