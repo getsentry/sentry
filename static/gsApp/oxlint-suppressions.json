@@ -1,4 +1,7 @@
 {
+  "components/ai/aiConfigureSeerQuotaSidebar.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
+  },
   "components/ai/AiSetupDataConsent.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 4}
   },
@@ -41,6 +44,9 @@
   "components/memberInviteModalCustomization.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
+  "components/metricAlertQuotaMessage.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
+  },
   "components/navBillingStatus.tsx": {"@sentry/scraps/prefer-primitives": {"count": 3}},
   "components/productTrial/productTrialAlert.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -56,6 +62,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/superuser/superuserWarning.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/trialEndingModal.tsx": {
@@ -106,6 +113,9 @@
   "overrides/disabledCustomSymbolSources.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
+  "overrides/disabledMemberTooltip.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
+  },
   "overrides/disabledMemberView.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -126,6 +136,9 @@
   "overrides/useRouteActivatedHook.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 9}
   },
+  "views/amCheckout/components/cart.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
+  },
   "views/amCheckout/components/cartDiff.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-legacy-colors": {"count": 4},
@@ -135,6 +148,9 @@
   "views/amCheckout/components/checkoutSuccess.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-legacy-colors": {"count": 4}
+  },
+  "views/amCheckout/components/planFeatures.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
   "views/amCheckout/components/unitTypeItem.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1},
@@ -159,11 +175,15 @@
   "views/legalAndCompliance/policyRow.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
+  "views/legalAndCompliance/policyStatus.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
+  },
   "views/seerAutomation/onboarding/onboardingLegacy.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/spendAllocations/components/allocationForm.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 3},
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
@@ -198,6 +218,9 @@
   "views/subscriptionPage/headerCards/paygCard.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 3}
   },
+  "views/subscriptionPage/headerCards/seerWalletCard.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
+  },
   "views/subscriptionPage/pendingChanges.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
@@ -231,6 +254,7 @@
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
   "views/subscriptionPage/usageOverview/components/productTrialRibbon.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
