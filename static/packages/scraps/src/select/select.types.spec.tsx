@@ -48,6 +48,20 @@ it('allows a menu footer only when the menu renders inline', () => {
 });
 
 describe('selection types', () => {
+  it('rejects mismatched values and callbacks across all overloads', () => {
+    const isValueEqual = (a: string, b: number) => a === String(b);
+    const invalid = (
+      <Fragment>
+        {/* @ts-expect-error The options have string values. */}
+        <Select options={options} value={1} disabled />
+        {/* @ts-expect-error Both arguments must have the same value type. */}
+        <Select options={[]} value={null} isValueEqual={isValueEqual} disabled />
+      </Fragment>
+    );
+
+    expect(invalid).toBeDefined();
+  });
+
   it('checks option types and required props for content components', () => {
     type Option = (typeof options)[number];
     type ValueComponent = NonNullable<SelectComponents<Option>['Value']>;

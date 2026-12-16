@@ -215,8 +215,18 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
   props: CreatableSelectCallProps<TValue, TOption>
 ): React.JSX.Element;
+// Wrappers can forward either variant without expanding the menu union.
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
-  props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
+  props:
+    | StandardSelectCallProps<TValue, TOption>
+    | CreatableSelectCallProps<TValue, TOption>
+): React.JSX.Element;
+// Parameters<typeof Select> needs the full union in the last overload.
+// The overloads above already infer the option object from the caller.
+export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
+  props:
+    | ControlProps<TValue, NoInfer<TOption>>
+    | CreatableControlProps<TValue, NoInfer<TOption>>
 ): React.JSX.Element;
 export function Select<TValue, TOption extends SelectValue<TValue>>(
   props: NoInfer<MenuProps> &
