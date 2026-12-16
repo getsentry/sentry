@@ -237,6 +237,17 @@ class ScheduleAutoResolutionTest(TestCase):
 
 
 class AutoResolutionBatchTest(TestCase):
+    def test_reuses_project_across_resolutions(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        for _ in range(2):
+            self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with patch("sentry.tasks.auto_resolve_issues.issue_resolved") as signal:
+            auto_resolve_project_issues(self.project.id)
+
+        first, second = signal.send_robust.call_args_list
+        assert first.kwargs["group"].project is second.kwargs["group"].project
+
     @freeze_time("2026-12-15T12:00:00Z")
     def test_deadline_continues_a_short_page_with_the_original_cutoff(self) -> None:
         self.project.update_option("sentry:resolve_age", 1)

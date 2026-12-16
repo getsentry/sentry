@@ -99,25 +99,22 @@ def auto_resolve_project_issues(
     else:
         cutoff_dt = django_timezone.now() - timedelta(hours=int(age))
 
-    filter_conditions: dict[str, Any] = {
-        "project": project,
-        "last_seen__lte": cutoff_dt,
-        "status": GroupStatus.UNRESOLVED,
-    }
-
     enabled_auto_resolve_types = [
         group_type.type_id
         for group_type in grouptype.registry.all()
         if group_type.enable_auto_resolve
     ]
-    filter_conditions["type__in"] = enabled_auto_resolve_types
-
     recently_reopened = Exists(
         Activity.objects.get_recent_unresolved_activities(project.id, cutoff_dt).filter(
             group_id=OuterRef("id")
         )
     )
-    eligible = Group.objects.filter(**filter_conditions).exclude(recently_reopened)
+    # The reverse manager populates group.project for history and signal handlers.
+    eligible = project.group_set.filter(
+        last_seen__lte=cutoff_dt,
+        status=GroupStatus.UNRESOLVED,
+        type__in=enabled_auto_resolve_types,
+    ).exclude(recently_reopened)
     queryset = list(eligible[:chunk_size])
 
     might_have_more = len(queryset) == chunk_size
