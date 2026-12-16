@@ -113,7 +113,7 @@ class NotificationSettingEnum(ValueEqualityEnum):
     INBOX_TEAM_ASSIGNMENTS = "inboxTeamAssignments"
     INBOX_MENTIONS = "inboxMentions"
     INBOX_PULL_REQUESTS_READY = "inboxPullRequestsReady"
-    INBOX_COMPLETION_STATUS = "inboxCompletionStatus"
+    INBOX_INVESTIGATIONS = "inboxInvestigations"
 
 
 INBOX_NOTIFICATION_SETTINGS = frozenset(
@@ -123,7 +123,7 @@ INBOX_NOTIFICATION_SETTINGS = frozenset(
         NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
         NotificationSettingEnum.INBOX_MENTIONS,
         NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-        NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+        NotificationSettingEnum.INBOX_INVESTIGATIONS,
     }
 )
 

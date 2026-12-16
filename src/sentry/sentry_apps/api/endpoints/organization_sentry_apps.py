@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.api.bases.organization import ControlSiloOrganizationEndpoint
+from sentry.api.bases.organization import ControlSiloOrganizationEndpoint, OrganizationPermission
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.apidocs.examples.sentry_app_examples import SentryAppExamples
@@ -22,6 +22,10 @@ from sentry.sentry_apps.api.serializers.sentry_app import SentryAppSerializerRes
 from sentry.sentry_apps.models.sentry_app import SentryApp
 
 
+class OrganizationSentryAppsPermission(OrganizationPermission):
+    scope_map = {"GET": ["org:read", "org:write", "org:admin", "sentry_app:read"]}
+
+
 @extend_schema(tags=["Integration"])
 @control_silo_endpoint
 class OrganizationSentryAppsEndpoint(ControlSiloOrganizationEndpoint):
@@ -29,6 +33,7 @@ class OrganizationSentryAppsEndpoint(ControlSiloOrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (OrganizationSentryAppsPermission,)
     project_scope = {"GET": "org-metadata"}
 
     @extend_schema(

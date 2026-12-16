@@ -434,7 +434,12 @@ class SeerAgentClient:
         if bool(artifact_schema) != bool(artifact_key):
             raise ValueError("artifact_key and artifact_schema must be provided together")
 
-        user_org_context = collect_user_org_context(self.user, self.organization, request=request)
+        user_org_context = collect_user_org_context(
+            self.user,
+            self.organization,
+            request=request,
+            include_scm_providers=self.enable_scm_connect_prompt,
+        )
 
         agent_run_options: dict[str, Any] = {
             "enable_coding": self.enable_coding,
@@ -999,12 +1004,12 @@ class SeerAgentClient:
             return None
         return self.get_run(run_state_id)
 
-    def get_repos(self, run_id: int) -> BaseHTTPResponse:
+    def get_repos(self, run_id: int, timeout: int | float | None = None) -> BaseHTTPResponse:
         body = AgentReposRequest(
             run_id=run_id,
             organization_id=self.organization.id,
         )
-        return make_agent_repos_request(body, viewer_context=self.viewer_context)
+        return make_agent_repos_request(body, viewer_context=self.viewer_context, timeout=timeout)
 
     def push_changes(
         self,
