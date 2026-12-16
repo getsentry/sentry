@@ -9,6 +9,7 @@ import responses
 from django.urls import reverse
 
 from sentry.constants import ObjectStatus
+from sentry.integrations.bitbucket.client import BitbucketApiClient
 from sentry.integrations.bitbucket.integration import (
     BitbucketIntegration,
     BitbucketIntegrationProvider,
@@ -68,17 +69,25 @@ class BitbucketIntegrationTest(APITestCase):
         self.login_as(self.user)
         self.integration.add_organization(self.organization, self.user)
 
-    def add_scm_pages(self, page_count: int) -> None:
+    def add_repo_pages(self, pages: dict[int, list[str]]) -> None:
+        """Add sorted repo pages of one repo each, where `pages` maps a page number to its repo."""
+        patcher = patch("scm.providers.bitbucket.provider.MAX_PAGE_SIZE", 1)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
-        for page in range(1, page_count + 1):
-            params = {"pagelen": "100", "fields": REPOSITORY_LIST_FIELDS}
-            if page > 1:
-                params["page"] = str(page)
+        total = len(pages)
+        for page, names in pages.items():
+            params = {"pagelen": "1", "sort": "created_on", "fields": REPOSITORY_LIST_FIELDS}
             body: dict[str, Any] = {
-                "values": [bitbucket_repo(f"sentryuser/repo-{page}", f"{{r{page}}}")]
+                "values": [bitbucket_repo(f"sentryuser/{name}", f"{{{name}}}") for name in names]
             }
-            if page < page_count:
-                body["next"] = f"{base_url}?pagelen=100&page={page + 1}"
+            if page == 1:
+                params["fields"] = f"size,{REPOSITORY_LIST_FIELDS}"
+                body["size"] = total
+            else:
+                params["page"] = str(page)
+            if page < max(pages):
+                body["next"] = f"{base_url}?pagelen=1&page={page + 1}"
             responses.add(
                 responses.GET,
                 base_url,
@@ -86,58 +95,71 @@ class BitbucketIntegrationTest(APITestCase):
                 json=body,
             )
 
+    def get_repositories(self, **kwargs: Any) -> list[str]:
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        return [repo["external_id"] for repo in installation.get_repositories(**kwargs)]
+
     @responses.activate
-    def test_get_repositories_follows_every_page(self) -> None:
-        self.add_scm_pages(3)
+    def test_get_repositories_reads_every_page(self) -> None:
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]})
 
         installation = self.integration.get_installation(self.organization.id)
         assert isinstance(installation, BitbucketIntegration)
-        result = installation.get_repositories()
+        result = installation.get_repositories(raise_on_page_limit=True)
 
         assert result == [
-            {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
-            {"identifier": "sentryuser/repo-2", "name": "sentryuser/repo-2", "external_id": "{r2}"},
-            {"identifier": "sentryuser/repo-3", "name": "sentryuser/repo-3", "external_id": "{r3}"},
+            {"identifier": "sentryuser/r1", "name": "sentryuser/r1", "external_id": "{r1}"},
+            {"identifier": "sentryuser/r2", "name": "sentryuser/r2", "external_id": "{r2}"},
+            {"identifier": "sentryuser/r3", "name": "sentryuser/r3", "external_id": "{r3}"},
         ]
 
     @responses.activate
-    def test_get_repositories_stops_at_the_page_limit(self) -> None:
-        self.add_scm_pages(3)
+    def test_get_repositories_keeps_the_newest_pages_at_the_page_limit(self) -> None:
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]})
 
-        installation = self.integration.get_installation(self.organization.id)
-        assert isinstance(installation, BitbucketIntegration)
-
-        assert [
-            repo["external_id"] for repo in installation.get_repositories(page_number_limit=2)
-        ] == [
-            "{r1}",
-            "{r2}",
-        ]
-        assert [
-            repo["external_id"] for repo in installation.get_repositories(page_number_limit=0)
-        ] == ["{r1}"]
-        assert len(responses.calls) == 3
-
-    @responses.activate
-    def test_get_repositories_raises_when_the_page_limit_cuts_off_pages(self) -> None:
-        self.add_scm_pages(3)
-
-        installation = self.integration.get_installation(self.organization.id)
-        assert isinstance(installation, BitbucketIntegration)
+        assert self.get_repositories(page_number_limit=2) == ["{r1}", "{r3}"]
+        assert self.get_repositories(page_number_limit=0) == ["{r1}"]
         with pytest.raises(ApiPaginationTruncated) as exc_info:
-            installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
-
-        assert [repo["external_id"] for repo in exc_info.value.partial_data] == ["{r1}", "{r2}"]
+            self.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+        assert [repo["external_id"] for repo in exc_info.value.partial_data] == ["{r1}", "{r3}"]
 
     @responses.activate
     def test_get_repositories_no_raise_when_the_last_page_is_at_the_limit(self) -> None:
-        self.add_scm_pages(2)
+        self.add_repo_pages({1: ["r1"], 2: ["r2"]})
 
-        installation = self.integration.get_installation(self.organization.id)
-        assert isinstance(installation, BitbucketIntegration)
-        result = installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+        assert self.get_repositories(page_number_limit=2, raise_on_page_limit=True) == [
+            "{r1}",
+            "{r2}",
+        ]
 
-        assert [repo["external_id"] for repo in result] == ["{r1}", "{r2}"]
+    @responses.activate
+    def test_get_repositories_raises_at_the_time_limit(self) -> None:
+        self.add_repo_pages({1: ["r1"], 2: ["r2"]})
+
+        with (
+            patch(
+                "sentry.integrations.bitbucket.integration.REPOSITORY_LIST_TIME_LIMIT_SECONDS", 0
+            ),
+            pytest.raises(ApiPaginationTruncated) as exc_info,
+        ):
+            self.get_repositories(raise_on_page_limit=True)
+
+        assert [repo["external_id"] for repo in exc_info.value.partial_data] == ["{r1}"]
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_get_repositories_picker_uses_smaller_limits(self) -> None:
+        self.add_repo_pages({1: ["r1"], 2: ["r2"], 3: ["r3"]})
+
+        with patch.object(BitbucketApiClient, "page_number_limit", 2):
+            assert self.get_repositories() == ["{r1}", "{r3}"]
+            assert self.get_repositories(raise_on_page_limit=True) == ["{r1}", "{r2}", "{r3}"]
+
+        responses.calls.reset()
+        with patch("sentry.integrations.bitbucket.integration.PICKER_LIST_TIME_LIMIT_SECONDS", 0):
+            assert self.get_repositories() == ["{r1}"]
+        assert len(responses.calls) == 1
 
     @responses.activate
     def test_get_repositories_with_uuid(self) -> None:
