@@ -27,7 +27,9 @@ from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
+    ConversationClassifier,
     ConversationProject,
+    fetch_conversation_classifiers,
     get_aggregated_first_input,
     get_aggregated_last_output,
     get_conversation_url,
@@ -102,6 +104,12 @@ class AIConversationResponse(AIConversationData):
         list[ConversationProject], ApiDescription("Projects the conversation's spans belong to")
     ]
     webUrl: Annotated[Url, ApiDescription("URL of the conversation in Sentry")]
+
+
+class AIConversationWithClassifiersResponse(AIConversationResponse):
+    """Returned with the classifiers-ui feature. Not in the public API docs yet."""
+
+    classifiers: list[ConversationClassifier]
 
 
 AI_CONVERSATIONS_QUERY_PARAM = OpenApiParameter(
@@ -256,10 +264,14 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         user_query = validated_data.get("query", "")
         direct_id_lookup = is_conversation_id_lookup(user_query)
 
+        has_classifiers = features.has(
+            "organizations:classifiers-ui", organization, actor=request.user
+        )
+
         with handle_query_errors():
             resolver = Spans.get_resolver(snuba_params, CONVERSATION_RESOLVER_CONFIG)
             additional_queries: AdditionalQueries | None = None
-            if features.has("organizations:classifiers-ui", organization, actor=request.user):
+            if has_classifiers:
                 user_query, classifier_filters = split_classifier_filters(user_query, resolver)
                 additional_queries = AdditionalQueries(enrichment=classifier_filters)
             query_string = compile_conversation_query(user_query, resolver)
@@ -275,10 +287,24 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     additional_queries=additional_queries,
                 )
 
+            def on_results(
+                conversations: list[AIConversationResponse],
+            ) -> Sequence[AIConversationResponse]:
+                if not has_classifiers:
+                    return conversations
+                classifiers = fetch_conversation_classifiers(
+                    snuba_params, [row["conversationId"] for row in conversations]
+                )
+                with_classifiers: list[AIConversationWithClassifiersResponse] = [
+                    {**row, "classifiers": classifiers.get(row["conversationId"], [])}
+                    for row in conversations
+                ]
+                return with_classifiers
+
             response = self.paginate(
                 request=request,
                 paginator=GenericOffsetPaginator(data_fn=data_fn),
-                on_results=lambda results: results,
+                on_results=on_results,
                 default_per_page=10,
                 max_per_page=100,
             )

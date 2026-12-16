@@ -2156,6 +2156,43 @@ class OrganizationAIConversationsEndpointTest(
         assert response.data[0]["title"] is None
         assert mock_fetch_conversation_titles.call_count == 1
 
+    def test_returns_classifiers(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        refused = self.create_telemetry_classifier(name="Refused", result_attribute="refused")
+        self.create_telemetry_classifier(result_attribute="without_result")
+        for conversation_id in ("classified", "unclassified"):
+            self.store_ai_span(conversation_id, now, operation_type="ai_client")
+        for minutes, attributes in [
+            (0, {"sentry.enrichment.refused": 0.1}),
+            (1, {"sentry.enrichment.refused": 0.9}),
+            (2, {"sentry.enrichment.deleted_classifier": 0.1}),
+        ]:
+            result = self.create_enrichment_attributes(
+                attributes,
+                timestamp=now + timedelta(minutes=minutes),
+                conversation_id="classified",
+            )
+            self.store_eap_items([result])
+        params = {"project": [self.project.id], "sort": "conversation.conversationId"}
+
+        with self.feature("organizations:classifiers-ui"):
+            response = self.do_request(params)
+
+        assert response.status_code == 200, response.data
+        assert [row["classifiers"] for row in response.data] == [
+            [
+                {
+                    "classifierId": str(refused.id),
+                    "name": "Refused",
+                    "resultAttribute": "refused",
+                    "outputType": "binary",
+                    "label": "true",
+                }
+            ],
+            [],
+        ]
+        assert "classifiers" not in self.do_request(params).data[0]
+
     def test_classifier_filters(self) -> None:
         now = before_now(hours=1).replace(microsecond=0)
         self.create_telemetry_classifier(result_attribute="refused")

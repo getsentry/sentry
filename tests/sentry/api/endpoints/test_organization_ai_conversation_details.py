@@ -18,6 +18,7 @@ from sentry.models.project import Project
 from sentry.search.events.types import SnubaParams
 from sentry.services.eventstore.models import Event
 from sentry.snuba.spans_rpc import Spans
+from sentry.testutils.cases import EnrichmentAttributesTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 from sentry.utils import json
@@ -382,7 +383,9 @@ def test_parent_repair_stops_on_missing_parents_and_cycles() -> None:
     mock_distribution.assert_not_called()
 
 
-class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase):
+class OrganizationAIConversationDetailsEndpointTest(
+    BaseAIConversationsTestCase, EnrichmentAttributesTestCase
+):
     view = "sentry-api-0-organization-ai-conversation-details"
 
     def test_agents_conversation_details_url(self) -> None:
@@ -1591,6 +1594,21 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
             {"id": self.project.id, "name": self.project.name, "slug": self.project.slug}
         ]
         assert len(response.data["spans"]) == 1
+
+    def test_returns_classifiers(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        self.create_telemetry_classifier(result_attribute="refused")
+        self._store_conversation_span("conversation", now)
+        result = self.create_enrichment_attributes(
+            {"sentry.enrichment.refused": 0.1}, timestamp=now, conversation_id="conversation"
+        )
+        self.store_eap_items([result])
+
+        with self.feature("organizations:classifiers-ui"):
+            response = self.do_request("conversation", {"project": [self.project.id]})
+
+        assert response.status_code == 200, response.data
+        assert [c["label"] for c in response.data["classifiers"]] == ["false"]
 
     def test_returns_stored_title(self) -> None:
         now = before_now(days=5).replace(microsecond=0)
