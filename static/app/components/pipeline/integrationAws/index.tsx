@@ -91,7 +91,7 @@ function AwsRoleStep({
         </Text>
         <Alert variant="info">
           {t(
-            'You need permission to create CloudFormation stacks and IAM roles in the AWS account you connect, such as the AdministratorAccess policy, or IAMFullAccess with AWSCloudFormationFullAccess. PowerUserAccess isn’t enough. Uploading the template file also needs permission to create S3 buckets and write to them.'
+            'You need permission to create CloudFormation stacks and IAM roles in the AWS account you connect, such as the AdministratorAccess policy, or IAMFullAccess with AWSCloudFormationFullAccess. PowerUserAccess isn’t enough.'
           )}
         </Alert>
         <Stack as="ol" gap="lg">
@@ -141,7 +141,7 @@ function AwsRoleStep({
                   <Stack gap="sm">
                     <Text>
                       {t(
-                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish.'
+                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish. Uploading the template file also needs permission to create S3 buckets and write to them.'
                       )}
                     </Text>
                     <Flex gap="md">

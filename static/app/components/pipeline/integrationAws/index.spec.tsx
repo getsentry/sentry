@@ -51,9 +51,6 @@ describe('AWS role setup', () => {
         /You need permission to create CloudFormation stacks and IAM roles/
       )
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Uploading the template file also needs permission to create S3/)
-    ).toBeInTheDocument();
   });
 
   it('launches the stack in the selected region', async () => {
@@ -64,6 +61,7 @@ describe('AWS role setup', () => {
       quickCreateUrl('us-east-1')
     );
     expect(screen.getByText(/Tick the box acknowledging/)).toBeInTheDocument();
+    expect(screen.queryByText(/permission to create S3/)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {name: 'Download template instead'})
     ).toBeInTheDocument();
@@ -87,6 +85,9 @@ describe('AWS role setup', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Download template'})).toBeEnabled();
     expect(screen.getByText(/Its parameters are pre-filled/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Uploading the template file also needs permission to create S3/)
+    ).toBeInTheDocument();
 
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'AWS MCP Region'}),
