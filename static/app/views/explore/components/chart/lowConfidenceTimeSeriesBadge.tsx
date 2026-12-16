@@ -10,14 +10,13 @@ import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTime
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ContinuousTimeSeries} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/continuousTimeSeries';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
-
-const MOSTLY_LOW_CONFIDENCE_THRESHOLD = 0.95;
+import {MOSTLY_LOW_CONFIDENCE_THRESHOLD} from 'sentry/views/explore/settings';
 
 /**
  * Title badge for a chart whose data is almost all low confidence, so people
  * see the warning without scanning the chart for hatched areas.
  */
-export function LowConfidenceBadge() {
+export function LowConfidenceTimeSeriesBadge() {
   return (
     <Tooltip
       skipWrapper
@@ -42,19 +41,19 @@ export function LowConfidenceBadge() {
   );
 }
 
-interface UseShowLowConfidenceBadgeParams {
+interface UseShowLowConfidenceTimeSeriesBadgeParams {
   plottables: Plottable[];
   enabled?: boolean;
 }
 
 /**
- * Whether a chart should show `LowConfidenceBadge`. Gated by the same flag as
+ * Whether a chart should show `LowConfidenceTimeSeriesBadge`. Gated by the same flag as
  * the Confidence layer.
  */
-export function useShowLowConfidenceBadge({
+export function useShowLowConfidenceTimeSeriesBadge({
   plottables,
   enabled = true,
-}: UseShowLowConfidenceBadgeParams): boolean {
+}: UseShowLowConfidenceTimeSeriesBadgeParams): boolean {
   const organization = useOrganization();
 
   return (
@@ -65,8 +64,8 @@ export function useShowLowConfidenceBadge({
 }
 
 /**
- * Whether low confidence buckets of any plottable cover more than 95% of the
- * time the chart has complete data for.
+ * Whether low confidence buckets of any plottable cover more than
+ * `MOSTLY_LOW_CONFIDENCE_THRESHOLD` of the time the chart has complete data for.
  */
 export function isMostlyLowConfidence(plottables: Plottable[]): boolean {
   const timeSeries = plottables.filter(

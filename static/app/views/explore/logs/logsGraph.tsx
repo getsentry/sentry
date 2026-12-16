@@ -47,9 +47,9 @@ import {
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {
-  LowConfidenceBadge,
-  useShowLowConfidenceBadge,
-} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -264,7 +264,7 @@ function Graph({
     hidden: tableIsEmpty || tableIsPending,
   });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
-  const showLowConfidenceBadge = useShowLowConfidenceBadge({
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
     plottables,
     enabled: !tableIsEmpty && !tableIsPending,
   });
@@ -291,12 +291,12 @@ function Graph({
     chartInfo.dataScanned
   );
   const TitleBadges =
-    samplingWarningReason || showLowConfidenceBadge ? (
+    samplingWarningReason || showLowConfidenceTimeSeriesBadge ? (
       <Fragment>
         {samplingWarningReason ? (
           <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
         ) : null}
-        {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+        {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
       </Fragment>
     ) : null;
 

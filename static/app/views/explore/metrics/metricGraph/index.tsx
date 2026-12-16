@@ -23,9 +23,9 @@ import {
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {
-  LowConfidenceBadge,
-  useShowLowConfidenceBadge,
-} from 'sentry/views/explore/components/chart/lowConfidenceBadge';
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
 import {ConfidenceFooter} from 'sentry/views/explore/metrics/confidenceFooter';
@@ -286,7 +286,7 @@ function Graph({
     source: 'explore',
     enabled: showChart,
   });
-  const showLowConfidenceBadge = useShowLowConfidenceBadge({
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
     plottables,
     enabled: showChart,
   });
@@ -304,7 +304,7 @@ function Graph({
       <Widget
         Title={<Widget.WidgetTitle title={chartTitle} />}
         TitleBadges={
-          samplingWarning || showLowConfidenceBadge ? (
+          samplingWarning || showLowConfidenceTimeSeriesBadge ? (
             <Fragment>
               {samplingWarning ? (
                 <SamplingWarning
@@ -312,7 +312,7 @@ function Graph({
                   reason={samplingWarning.reason}
                 />
               ) : null}
-              {showLowConfidenceBadge ? <LowConfidenceBadge /> : null}
+              {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
             </Fragment>
           ) : null
         }

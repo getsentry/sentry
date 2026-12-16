@@ -14,9 +14,9 @@ import {Thresholds} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plott
 
 import {
   isMostlyLowConfidence,
-  LowConfidenceBadge,
-  useShowLowConfidenceBadge,
-} from './lowConfidenceBadge';
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from './lowConfidenceTimeSeriesBadge';
 
 const interval = 1_000;
 
@@ -78,9 +78,9 @@ describe('isMostlyLowConfidence', () => {
   });
 });
 
-describe('LowConfidenceBadge', () => {
+describe('LowConfidenceTimeSeriesBadge', () => {
   it('explains the warning on hover', async () => {
-    render(<LowConfidenceBadge />);
+    render(<LowConfidenceTimeSeriesBadge />);
 
     await userEvent.hover(screen.getByText('Low confidence'));
 
@@ -90,7 +90,7 @@ describe('LowConfidenceBadge', () => {
   });
 });
 
-describe('useShowLowConfidenceBadge', () => {
+describe('useShowLowConfidenceTimeSeriesBadge', () => {
   const organization = OrganizationFixture({
     features: ['data-browsing-time-series-confidence'],
   });
@@ -98,7 +98,7 @@ describe('useShowLowConfidenceBadge', () => {
 
   it('is true when almost all data is low confidence', () => {
     const {result} = renderHookWithProviders(
-      () => useShowLowConfidenceBadge({plottables: mostlyLowConfidence}),
+      () => useShowLowConfidenceTimeSeriesBadge({plottables: mostlyLowConfidence}),
       {organization}
     );
 
@@ -107,7 +107,11 @@ describe('useShowLowConfidenceBadge', () => {
 
   it('is false when disabled', () => {
     const {result} = renderHookWithProviders(
-      () => useShowLowConfidenceBadge({plottables: mostlyLowConfidence, enabled: false}),
+      () =>
+        useShowLowConfidenceTimeSeriesBadge({
+          plottables: mostlyLowConfidence,
+          enabled: false,
+        }),
       {organization}
     );
 
@@ -116,7 +120,7 @@ describe('useShowLowConfidenceBadge', () => {
 
   it('is false without the confidence flag', () => {
     const {result} = renderHookWithProviders(
-      () => useShowLowConfidenceBadge({plottables: mostlyLowConfidence}),
+      () => useShowLowConfidenceTimeSeriesBadge({plottables: mostlyLowConfidence}),
       {organization: OrganizationFixture()}
     );
 
