@@ -11,18 +11,30 @@ export interface DetectedPlatform {
   language: string;
   platform: PlatformKey;
   priority: number;
+  /**
+   * Repo-relative folders where the framework was found, "" for the repo root.
+   * Absent from scans that predate folder detection.
+   */
+  paths?: string[];
 }
 
 interface PlatformDetectionResponse {
   platforms: DetectedPlatform[];
 }
 
-const SUPPORTED_PROVIDERS = ['integrations:github', 'integrations:cursor_origin'];
+// Detection reads repo contents through the provider API, which only these
+// providers support.
+export const PLATFORM_DETECTION_PROVIDERS = [
+  'integrations:github',
+  'integrations:cursor_origin',
+];
 
 export function useScmPlatformDetection(repository: Repository | undefined) {
   const organization = useOrganization();
   const repoId = repository?.id;
-  const isSupported = SUPPORTED_PROVIDERS.includes(repository?.provider.id ?? '');
+  const isSupported = PLATFORM_DETECTION_PROVIDERS.includes(
+    repository?.provider.id ?? ''
+  );
   // Empty id means we have an optimistic repo from useScmRepoSelection;
   // the resolved repo with a real id arrives via a subsequent onSelect
   // call. The query can only fetch once we have a real id.

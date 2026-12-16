@@ -9,11 +9,11 @@ import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
+import type {DetectedPlatform} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {Placeholder} from 'sentry/components/placeholder';
 import {platforms} from 'sentry/data/platforms';
 import {t, tct, tn} from 'sentry/locale';
 import type {PlatformKey} from 'sentry/types/platform';
-import type {DetectedPlatform} from 'sentry/views/onboarding/checklistWorkflow/useChecklistScmData';
 
 import {onActivateKey, ProviderHeaderCell, RowToggle} from './repoPickerTable';
 
