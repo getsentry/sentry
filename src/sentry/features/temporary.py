@@ -30,19 +30,15 @@ def register_temporary_features(manager: FeatureManager) -> None:
     # You won't be able to control system feature flags with flagpole, as flagpole only handles
     # organization or project scoped features. You would need to use an option instead.
 
+    # Advertise CIMD capability in the public authorization server metadata.
+    manager.add("authorization-cimd-metadata", SystemFeature, FeatureHandlerStrategy.INTERNAL)
     # Enable creating organizations within sentry (if SENTRY_SINGLE_ORGANIZATION is not enabled).
     manager.add("organizations:create", SystemFeature, FeatureHandlerStrategy.INTERNAL, default=True)
     # Controls whether or not the relocation endpoints can be used.
     manager.add("relocation:enabled", SystemFeature, FeatureHandlerStrategy.INTERNAL)
 
-    # Advertise CIMD capability in the public authorization server metadata.
-    manager.add("authorization-cimd-metadata", SystemFeature, FeatureHandlerStrategy.INTERNAL)
-
     # Organization scoped features that are in development or in customer trials. #
     ###############################################################################
-
-    # Restrict CIMD authorization and token issuance to eligible organizations.
-    manager.add("organizations:authorization-cimd", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE)
 
     # Enable the agent handoff prompt in the traces empty state
     manager.add("organizations:agent-handoff-empty-states-tracing", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
@@ -64,6 +60,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:attachments-quota-exceeded-notice", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Enable the Settings > Attributes browser & editor page
     manager.add("organizations:attribute-management", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    # Restrict CIMD authorization and token issuance to eligible organizations.
+    manager.add("organizations:authorization-cimd", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE)
     # Enable the Auth V2 toggle
     manager.add("organizations:authv2-enable-toggle", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Expose the per-project toggle for auto-creating releases from ingested telemetry
