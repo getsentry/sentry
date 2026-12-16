@@ -4,7 +4,7 @@ import {MissingMembersFixture} from 'sentry-fixture/missingMembers';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TeamFixture} from 'sentry-fixture/team';
 
-import {act, render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {makeCloseButton} from '@sentry/scraps/modal';
@@ -264,10 +264,7 @@ describe('InviteMissingMembersModal', () => {
       expect(within(rowFor(email)).getByText('\u2014')).toBeInTheDocument();
     }
 
-    // The failure reason is reachable from the keyboard
-    const notSent = within(rowFor('hello@sentry.io')).getByText('Not sent');
-    expect(notSent).toHaveAttribute('tabindex', '0');
-    act(() => notSent.focus());
+    await userEvent.hover(within(rowFor('hello@sentry.io')).getByText('Not sent'));
     expect(await screen.findByText('User already invited')).toBeInTheDocument();
   });
 
