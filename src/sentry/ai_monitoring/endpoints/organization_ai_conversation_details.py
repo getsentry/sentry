@@ -454,8 +454,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 project_ids = [
                     value for span in spans if isinstance(value := span.get("project.id"), int)
                 ]
-                # Titles are stored per project, so a later page with spans from other projects
-                # can report a different title.
                 titles = fetch_conversation_titles(
                     [(conversation_id, value) for value in project_ids]
                 )

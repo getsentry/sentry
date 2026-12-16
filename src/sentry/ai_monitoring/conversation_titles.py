@@ -46,8 +46,6 @@ def fetch_conversation_titles(
 
     Only requested pairs are considered (ids are unique per project). Among those,
     earliest ``title_source_timestamp`` wins; ``project_id`` breaks ties.
-
-    A failed lookup is logged and returns no titles, so responses still succeed without them.
     """
     if not conversation_project_pairs:
         return {}

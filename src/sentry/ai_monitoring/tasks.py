@@ -100,7 +100,6 @@ def generate_ai_conversation_title(
     )
     if created:
         metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "created"})
-    # The row existed, or another task just created it: replace its title only if ours is earlier.
     elif qs.filter(_is_earliest(source_ts)).update(title=title, title_source_timestamp=source_ts):
         metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "updated"})
     else:
@@ -115,7 +114,6 @@ def spawn_conversation_title_generation(
     if organization.get_option("sentry:hide_ai_features"):
         return
 
-    # conversation id -> (start timestamp, user message)
     earliest_by_conversation: dict[str, tuple[float, str]] = {}
 
     for span in spans:
