@@ -30,11 +30,12 @@ export const BAND_STACK_PADDING_BOTTOM = 3;
 export const BAND_Z = 4;
 
 /**
- * Annotation markers draw at `BAND_Z - 1`, the same `z` as line and area
- * series. This `z2` puts them over everything those series draw, including
- * symbols (`z2` 100) and end labels (`z2` 200).
+ * ECharts stacks elements by their series' `z`, then by each element's `z2`.
+ * The annotation marker series shares its `z` with line and area series, so
+ * its elements need a `z2` above everything those series draw, such as
+ * symbols (100) and end labels (200).
  */
-export const ANNOTATION_MARKER_Z2 = 1001;
+export const ANNOTATION_MARKER_Z2 = 1000;
 
 const HIGHLIGHT_DIM_OPACITY = 0.6;
 const HIGHLIGHT_WASH_OPACITY = 0.1;
