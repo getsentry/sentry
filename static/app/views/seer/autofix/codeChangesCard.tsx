@@ -3,8 +3,9 @@ import {IconCode} from '@sentry/icons/code';
 import {IconRefresh} from '@sentry/icons/refresh';
 import {useQueryState} from 'nuqs';
 
+import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -23,6 +24,7 @@ import {
   type AutofixSection,
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
+import {Placeholder} from 'sentry/components/placeholder';
 import {
   getStoppedPRIterationMessage,
   getStoppedStepMessage,
@@ -30,9 +32,15 @@ import {
 import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOfCreditsRetry';
 import {t, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
+import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {
+  PullRequestFiles,
+  toPullRequestFiles,
+} from 'sentry/views/seer/markdown/embeds/components/pullRequestDiff/pullRequestDiffBlock';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
+import {parseRepositoryFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
 
 import {ArtifactCard} from './artifactCard';
 import {ArtifactDetails} from './artifactDetails';
@@ -44,6 +52,7 @@ import {
   PR_ITERATION_PAUSED_TOOLTIP,
   PrIterationFeedbackForm,
 } from './prIterationFeedbackForm';
+import {usePullRequestDiffs} from './usePullRequestDiffs';
 import {useResetAutofixStep} from './useResetAutofixStep';
 import {useRethinkInChat} from './useRethinkInChat';
 import {useRerunSingleRun} from './useToggleSingleRunChat';
@@ -69,6 +78,45 @@ function getFinalExplanation(section: AutofixSection): string | null {
     }
   }
   return null;
+}
+
+function PullRequestRepoDiff({
+  files,
+  isPending,
+  pullRequest,
+}: ReturnType<typeof usePullRequestDiffs>[string]) {
+  const pullRequestFiles = useMemo(() => toPullRequestFiles(files), [files]);
+  const url = pullRequest.pr_url;
+
+  if (isPending) {
+    return <Placeholder height="4rem" />;
+  }
+  if (!files.length) {
+    return (
+      <Alert variant="warning">
+        <Stack gap="md" align="start">
+          {t("We couldn't load the pull request's changes.")}
+          {url && isValidUrl(url) && (
+            <LinkButton external href={url} size="xs">
+              {t('View Pull Request')}
+            </LinkButton>
+          )}
+        </Stack>
+      </Alert>
+    );
+  }
+  return (
+    <Fragment>
+      {pullRequest.pr_creation_status === 'error' && (
+        <Alert variant="warning">
+          {t(
+            "We couldn't push the latest changes. This is the pull request's diff without them."
+          )}
+        </Alert>
+      )}
+      <PullRequestFiles files={pullRequestFiles} />
+    </Fragment>
+  );
 }
 
 export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProps) {
@@ -122,8 +170,6 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
     return isCodeChangesArtifact(sectionArtifact) ? sectionArtifact : null;
   }, [section]);
 
-  // A step that stopped for credits keeps the diff it got to, which is not
-  // the finished artifact, so it can't be copied or turned into a PR.
   const partialArtifact = useMemo(
     () =>
       isOutOfCredits ? (section.artifacts.findLast(isCodeChangesArtifact) ?? null) : null,
@@ -137,10 +183,6 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       section.status === 'error' &&
       (!isOutOfCredits || hasOutOfCreditsRetry),
   });
-  const markdown = useMemo(
-    () => (artifact ? artifactToMarkdown(artifact) : null),
-    [artifact]
-  );
 
   const hasPRs = Object.keys(autofix.runState?.repo_pr_states ?? {}).length > 0;
   const hasFailedOnlyPRs =
@@ -187,16 +229,43 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
     setSeerDrawerAction(null);
   }, [seerDrawerAction, setSeerDrawerAction, shouldShowReset]);
 
-  const patchesByRepo = useMemo(
-    () => collectPatches(artifact ?? partialArtifact ?? []),
-    [artifact, partialArtifact]
+  const pullRequestDiffs = usePullRequestDiffs(
+    autofix.runState,
+    section.status === 'completed' || isOutOfCredits
   );
+  const isMissingDiff = Object.values(pullRequestDiffs).some(({files}) => !files.length);
+
+  const patchesByRepo = useMemo(() => {
+    const patches = collectPatches(artifact ?? partialArtifact ?? []);
+    for (const [repo_name, {files}] of Object.entries(pullRequestDiffs)) {
+      patches.set(
+        repo_name,
+        files.map(file => ({
+          repo_name,
+          diff: [
+            `--- ${file.status === 'added' ? '/dev/null' : `a/${file.previousPath ?? file.path}`}`,
+            `+++ ${file.status === 'removed' ? '/dev/null' : `b/${file.path}`}`,
+            file.patch ?? '',
+          ].join('\n'),
+          patch: parseRepositoryFilePatch(file),
+        }))
+      );
+    }
+    return patches;
+  }, [artifact, partialArtifact, pullRequestDiffs]);
+
+  const markdown = useMemo(() => {
+    const patches = Object.keys(pullRequestDiffs).length
+      ? Array.from(patchesByRepo.values()).flat()
+      : artifact;
+    return patches && !isMissingDiff ? artifactToMarkdown(patches) : null;
+  }, [artifact, isMissingDiff, patchesByRepo, pullRequestDiffs]);
 
   const shouldExpandDiffs = useMemo(() => {
     let lineCount = 0;
 
-    for (const patches of patchesByRepo.values()) {
-      for (const patch of patches) {
+    for (const [repo, patches] of patchesByRepo) {
+      for (const patch of pullRequestDiffs[repo] ? [] : patches) {
         for (const hunk of patch.patch.hunks) {
           lineCount += hunk.lines.length;
         }
@@ -204,9 +273,12 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
     }
 
     return lineCount <= MAX_AUTO_EXPANDED_DIFF_LINES;
-  }, [patchesByRepo]);
+  }, [patchesByRepo, pullRequestDiffs]);
 
   const explanation = useMemo(() => getFinalExplanation(section), [section]);
+  const latestStepHasEdits = section.blocks
+    .slice(currentStepStart)
+    .some(block => block.merged_file_patches?.length);
 
   const summary = useMemo(() => {
     const reposChanged = patchesByRepo.size;
@@ -282,25 +354,31 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
 
   const diffDetails = (
     <Fragment>
-      <ArtifactDetails>
-        <Text>{summary}</Text>
-      </ArtifactDetails>
+      {!isMissingDiff && (
+        <ArtifactDetails>
+          <Text>{summary}</Text>
+        </ArtifactDetails>
+      )}
       {Array.from(patchesByRepo.entries(), ([repo, patches]) => (
         <ArtifactDetails key={repo}>
           <Flex gap="lg">
             <Text bold>{t('Repository:')}</Text>
             <Text>{repo}</Text>
           </Flex>
-          {patches.map((patch, index) => (
-            <FileDiffViewer
-              key={index}
-              patch={patch.patch}
-              fileUrl={patch.code_url}
-              showBorder
-              collapsible
-              defaultExpanded={shouldExpandDiffs}
-            />
-          ))}
+          {pullRequestDiffs[repo] ? (
+            <PullRequestRepoDiff {...pullRequestDiffs[repo]} />
+          ) : (
+            patches.map((patch, index) => (
+              <FileDiffViewer
+                key={index}
+                patch={patch.patch}
+                fileUrl={patch.code_url}
+                showBorder
+                collapsible
+                defaultExpanded={shouldExpandDiffs}
+              />
+            ))
+          )}
         </ArtifactDetails>
       ))}
     </Fragment>
@@ -321,12 +399,17 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
         />
       </Fragment>
     );
-  } else if (section.status === 'completed' && artifact && patchesByRepo.size) {
+  } else if (section.status === 'completed' && patchesByRepo.size) {
     content = (
       <Fragment>
         {resetPrompt(
           t('How can this code change be improved?'),
           t('Give Seer additional context to improve this code change.')
+        )}
+        {explanation && isLatestStepPrIteration && !latestStepHasEdits && (
+          <ArtifactDetails>
+            <SeerMarkdown raw={explanation} />
+          </ArtifactDetails>
         )}
         {diffDetails}
       </Fragment>

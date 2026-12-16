@@ -1,0 +1,47 @@
+import {useQueries} from '@tanstack/react-query';
+
+import type {ExplorerAutofixState} from 'sentry/components/events/autofix/useExplorerAutofix';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {pullRequestFilesApiOptions} from 'sentry/views/seer/markdown/embeds/components/pullRequestDiff/pullRequestDiffBlock';
+import type {RepositoryPullRequestFilesResponse} from 'sentry/views/seerWorkflows/overview/types';
+
+const PUSH_RECHECK_INTERVAL_MS = 5_000;
+const PUSH_RECHECK_WINDOW_MS = 2 * 60_000;
+
+export function usePullRequestDiffs(
+  runState: ExplorerAutofixState | null,
+  enabled: boolean
+) {
+  const {slug} = useOrganization();
+  const pullRequests = Object.values(runState?.repo_pr_states ?? {}).filter(
+    pullRequest => enabled && pullRequest.pr_number
+  );
+
+  return useQueries({
+    queries: pullRequests.map(
+      ({repo_name, pr_number, commit_sha, pr_creation_status}) => ({
+        ...pullRequestFilesApiOptions(slug, repo_name, pr_number),
+        refetchInterval: (query: {
+          state: {data?: {json: RepositoryPullRequestFilesResponse}};
+        }) =>
+          pr_creation_status === 'completed' &&
+          query.state.data &&
+          query.state.data.json.headSha !== commit_sha &&
+          Math.abs(Date.now() - Date.parse(runState?.updated_at ?? '')) <
+            PUSH_RECHECK_WINDOW_MS
+            ? PUSH_RECHECK_INTERVAL_MS
+            : false,
+      })
+    ),
+    combine: results =>
+      Object.fromEntries(
+        results.map(({data, isPending}, index) => {
+          const pullRequest = pullRequests[index]!;
+          return [
+            pullRequest.repo_name,
+            {files: data?.files ?? [], isPending, pullRequest},
+          ];
+        })
+      ),
+  });
+}

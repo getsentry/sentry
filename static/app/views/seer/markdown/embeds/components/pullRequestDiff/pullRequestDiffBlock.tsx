@@ -35,7 +35,9 @@ interface PullRequestFile {
   previousPath: string | null;
 }
 
-function toPullRequestFiles(files: RepositoryPullRequestFile[]): PullRequestFile[] {
+export function toPullRequestFiles(
+  files: RepositoryPullRequestFile[]
+): PullRequestFile[] {
   let remainingLines = MAX_EXPANDED_LINES;
   return files.map(file => {
     const patch = {
@@ -68,7 +70,7 @@ function FileWithoutLines({patch, previousPath}: PullRequestFile) {
   );
 }
 
-function PullRequestFiles({files}: {files: PullRequestFile[]}) {
+export function PullRequestFiles({files}: {files: PullRequestFile[]}) {
   const [showAll, setShowAll] = useState(false);
   const hiddenCount = showAll ? 0 : Math.max(0, files.length - INITIAL_FILE_COUNT);
 
@@ -110,6 +112,17 @@ function getErrorMessage(error: Error, repo: string): string {
   return t("Couldn't load the diff of this pull request. Reload the page to try again.");
 }
 
+export function pullRequestFilesApiOptions(
+  orgSlug: string,
+  repo: string,
+  number: string | number | null
+) {
+  return apiOptions.as<RepositoryPullRequestFilesResponse>()(
+    '/organizations/$organizationIdOrSlug/repos/pull-request-files/',
+    {path: {organizationIdOrSlug: orgSlug}, query: {repo, number}, staleTime: 60_000}
+  );
+}
+
 export function PullRequestDiffBlock({
   repo,
   number,
@@ -117,14 +130,7 @@ export function PullRequestDiffBlock({
 }: EmbedOutput<'pullRequestDiff'>) {
   const organization = useOrganization();
   const {data, error, isPending} = useQuery(
-    apiOptions.as<RepositoryPullRequestFilesResponse>()(
-      '/organizations/$organizationIdOrSlug/repos/pull-request-files/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {repo, number},
-        staleTime: 60_000,
-      }
-    )
+    pullRequestFilesApiOptions(organization.slug, repo, number)
   );
   const files = useMemo(() => toPullRequestFiles(data?.files ?? []), [data]);
   const link = url
