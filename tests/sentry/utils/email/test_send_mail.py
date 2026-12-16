@@ -144,9 +144,25 @@ class SendMessagesSenderRegionCellTest(TestCase):
         assert _smtpapi(message)["unique_args"]["sender_region"] == "us"
 
     @patch("sentry.utils.email.send.get_connection")
+    def test_tags_customer_id_without_local_cell(self, get_connection: MagicMock) -> None:
+        get_connection.return_value.send_messages.return_value = 1
+        message = _message()
+        with self.settings(SENTRY_LOCAL_CELL=None, CUSTOMER_ID="example-customer"):
+            send_messages([message])
+        assert _smtpapi(message)["unique_args"]["sender_region"] == "example-customer"
+
+    @patch("sentry.utils.email.send.get_connection")
+    def test_prefers_local_cell_over_customer_id(self, get_connection: MagicMock) -> None:
+        get_connection.return_value.send_messages.return_value = 1
+        message = _message()
+        with self.settings(SENTRY_LOCAL_CELL="us", CUSTOMER_ID="example-customer"):
+            send_messages([message])
+        assert _smtpapi(message)["unique_args"]["sender_region"] == "us"
+
+    @patch("sentry.utils.email.send.get_connection")
     def test_tags_unknown_without_local_cell(self, get_connection: MagicMock) -> None:
         get_connection.return_value.send_messages.return_value = 1
         message = _message()
-        with self.settings(SENTRY_LOCAL_CELL=None):
+        with self.settings(SENTRY_LOCAL_CELL=None, CUSTOMER_ID=None):
             send_messages([message])
         assert _smtpapi(message)["unique_args"]["sender_region"] == "unknown"

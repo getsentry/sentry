@@ -26,14 +26,15 @@ env:
 permissions: {}
 
 jobs:
-  # Builds this PR's public spec and RPC schema, and fetches the ones on master
-  # where the PR branched off, for the jobs below to compare.
+  # Builds this PR's public spec and RPC schema, and the ones at its merge base,
+  # for the jobs below to compare.
   build:
     name: Build the API schemas to compare
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     permissions:
-      # Artifacts of the openapi workflow on master hold the baselines.
+      # Artifacts of the openapi workflow on master hold the baselines when the
+      # merge base doesn't build.
       actions: read
       contents: read
       pull-requests: read
@@ -79,12 +80,13 @@ jobs:
           sparse-checkout: .github/workflows/scripts
           persist-credentials: false
 
-      - name: Fetch the merge-base's schemas
+      - name: Build the merge-base's schemas
         if: steps.changes.outputs.api_docs == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BUILD_BASELINE: '1'
         run: |
           "$MERGE_SCRIPTS/.github/workflows/scripts/openapi-diff.sh" baseline "$BASELINE_DIR"
 
@@ -174,7 +176,8 @@ jobs:
         with:
           name: ${{ env.DIFF_ARTIFACT }}
 
-      # Report-only so a failure shows in the comment instead of blocking the PR
+      # Report-only so a failure shows in the comment instead of blocking the PR. It also fails
+      # when the baseline wasn't built from the merge base, since only that spec is exact
       - name: Diff the public spec for removed response fields
         id: schema-diff
         continue-on-error: true
@@ -205,8 +208,9 @@ jobs:
     uses: $/.github/workflows/api-findings-comment.yml
     with:
       tool: schema-diff
-      # a build that fails before its paths filter runs leaves `api_docs`
-      # empty, which would otherwise read as nothing to diff
+      # a build that fails before its paths filter runs leaves `api_docs` empty, which would
+      # otherwise read as nothing to diff. A merge base that didn't build fails the diff step
+      # too, see api-breaking, so the author knows to re-run it
       check-failed: ${{ needs.build.result == 'failure' || needs.api-breaking.result == 'failure' || needs.api-breaking.outputs.outcome == 'failure' }}
 
   # Labels the PR when it changes what @sentry/api ships, so Craft puts it in

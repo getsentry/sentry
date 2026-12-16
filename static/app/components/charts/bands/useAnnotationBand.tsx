@@ -11,7 +11,10 @@ import {
   annotationCategoriesIn,
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
-import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationClickHandler,
+  AnnotationCount,
+} from 'sentry/components/charts/annotations/types';
 
 import {groupBars} from './annotationBucketSize';
 import {
@@ -129,7 +132,7 @@ interface UseAnnotationBandParams {
   barsPerBucket?: number;
   counts?: readonly AnnotationCount[];
   isLoading?: boolean;
-  onClick?: (range: BandBucket) => void;
+  onClick?: AnnotationClickHandler;
 }
 
 /**
@@ -185,7 +188,14 @@ export function useAnnotationBand({
       onClick: start => {
         const bucket = bucketsByStart.get(start);
         if (bucket) {
-          onClick?.({start: bucket.start, end: bucket.end});
+          onClick?.(
+            {start: bucket.start, end: bucket.end},
+            {
+              element: 'band',
+              categories: annotationCategoriesIn(bucket.items),
+              count: totalAnnotationCount(bucket.items),
+            }
+          );
         }
       },
       tooltipSection: hovered => {

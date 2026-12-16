@@ -95,7 +95,7 @@ export function CopyActions({
       <DropdownMenu
         size="sm"
         position="bottom-end"
-        isDisabled={disabled}
+        disabled={disabled}
         trigger={(triggerProps, isOpen) => (
           <OverlayTrigger.IconButton
             {...triggerProps}

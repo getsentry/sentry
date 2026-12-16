@@ -19,10 +19,16 @@ UNKNOWN_SENDER_REGION = "unknown"
 
 
 def get_sender_region() -> str:
-    """Name of the region sending mail from this instance, or "unknown" if it has none."""
+    """
+    Name of the region sending mail from this instance.
+
+    Control returns "control" and cells return their local cell. Single-tenant
+    instances have no local cell, so they return their customer ID. Anything
+    else returns "unknown".
+    """
     if SiloMode.get_current_mode() == SiloMode.CONTROL:
         return "control"
-    return settings.SENTRY_LOCAL_CELL or UNKNOWN_SENDER_REGION
+    return settings.SENTRY_LOCAL_CELL or settings.CUSTOMER_ID or UNKNOWN_SENDER_REGION
 
 
 def tag_sender_region(message: EmailMultiAlternatives, region: str) -> None:
