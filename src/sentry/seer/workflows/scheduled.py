@@ -334,42 +334,41 @@ def _start_prompt_workflow(
     request_id: UUID,
     prompt: str,
 ) -> None:
-    snapshot = run.extras.snapshot
-    if config.service_account_id is None:
-        error = WorkflowRunError(
-            code="service_account_unavailable", message="The automation has no service account."
-        )
-    # An investigation reads an empty project list as every project, never as no projects.
-    elif not snapshot.filters.all_projects and not snapshot.project_ids:
-        error = WorkflowRunError(
-            code="no_projects", message="The automation has no active projects selected."
-        )
-    else:
-        start_automation_prompt.delay(
+    def fail(code: str, message: str) -> None:
+        error = WorkflowRunError(code=code, message=message)
+        _record_prompt_start_outcome(
+            error,
             organization_id=run.organization_id,
             run_id=run.run_id,
             execution_id=execution.id,
-            automation_id=config.id,
-            service_account_id=config.service_account_id,
             request_id=str(request_id),
-            title=config.backing_workflow.name
-            if config.backing_workflow
-            else "Scheduled investigation",
-            prompt=prompt,
-            project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
         )
+        run.complete_execution(execution.id, error=error)
+
+    if config.service_account_id is None:
+        fail("service_account_unavailable", "The automation has no service account.")
         return
-    _record_prompt_start(
-        error,
+    snapshot = run.extras.snapshot
+    # An investigation reads an empty project list as every project, never as no projects.
+    if not snapshot.filters.all_projects and not snapshot.project_ids:
+        fail("no_projects", "The automation has no active projects selected.")
+        return
+    start_automation_prompt.delay(
         organization_id=run.organization_id,
         run_id=run.run_id,
         execution_id=execution.id,
+        automation_id=config.id,
+        service_account_id=config.service_account_id,
         request_id=str(request_id),
+        title=config.backing_workflow.name
+        if config.backing_workflow
+        else "Scheduled investigation",
+        prompt=prompt,
+        project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
     )
-    run.complete_execution(execution.id, error=error)
 
 
-def _record_prompt_start(error: WorkflowRunError | None, **log_extra: object) -> None:
+def _record_prompt_start_outcome(error: WorkflowRunError | None, **log_extra: object) -> None:
     metrics.incr(
         "seer.workflow.prompt_start",
         tags={"outcome": error.code if error else "started"},
@@ -441,7 +440,7 @@ def start_automation_prompt(
         error = WorkflowRunError(
             code="dispatch_failed", message="Could not reach Seer to start the automation prompt."
         )
-    _record_prompt_start(
+    _record_prompt_start_outcome(
         error,
         organization_id=organization_id,
         run_id=run_id,
