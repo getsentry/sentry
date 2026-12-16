@@ -1,0 +1,16 @@
+export enum DisplayType {
+  AREA = 'area',
+  BAR = 'bar',
+  LINE = 'line',
+  TABLE = 'table',
+  BIG_NUMBER = 'big_number',
+  DETAILS = 'details',
+  SERVER_TREE = 'server_tree',
+  RAGE_AND_DEAD_CLICKS = 'rage_and_dead_clicks',
+  TOP_N = 'top_n',
+  WHEEL = 'wheel',
+  CATEGORICAL_BAR = 'categorical_bar',
+  AGENTS_TRACES_TABLE = 'agents_traces_table',
+  TEXT = 'text',
+  HEATMAP = 'heatmap',
+}

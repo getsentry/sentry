@@ -26,10 +26,9 @@ import type {Event} from 'sentry/types/event';
 import type {IssueOwnership} from 'sentry/types/group';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
-import {trackAnalytics} from 'sentry/utils/analytics';
+import {DisplayType} from 'sentry/views/dashboards/displayType';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
 import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';
-import {DisplayType} from 'sentry/views/dashboards/types';
 import type {AttributeBreakdownViewerModalOptions} from 'sentry/views/explore/components/attributeBreakdowns/attributeBreakdownViewerModal';
 
 type ModalRenderPropKeys = keyof ModalRenderProps;
@@ -139,8 +138,10 @@ export async function toggleCommandPalette(
   source: 'button' | 'keyboard',
   openSeerExplorer?: (options?: {initialQuery?: string}) => void
 ) {
-  const {CommandPalette: Modal, modalCss} =
-    await import('sentry/components/commandPalette/ui/commandPalette');
+  const [{CommandPalette: Modal, modalCss}, {trackAnalytics}] = await Promise.all([
+    import('sentry/components/commandPalette/ui/commandPalette'),
+    import('sentry/utils/analytics'),
+  ]);
 
   function closeCommandPaletteModal() {
     dispatch({type: 'toggle modal'});

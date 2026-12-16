@@ -10,6 +10,7 @@ import type {AxisRange} from './utils/axisRange';
 import type {PrebuiltDashboardId} from './utils/prebuiltConfigs';
 import type {ThresholdsConfig} from './widgetBuilder/buildSteps/thresholdsStep/thresholds';
 import type {TimeSeriesMeta} from './widgets/common/types';
+import {DisplayType} from './displayType';
 
 export enum DashboardFilter {
   ONLY_FAVORITES = 'onlyFavorites',
@@ -39,22 +40,7 @@ export const DEFAULT_WIDGET_NAME = t('Custom Widget');
 export const PREBUILT_DASHBOARD_LABEL = t('Sentry Built');
 export const CUSTOM_DASHBOARD_LABEL = t('Custom Dashboards');
 
-export enum DisplayType {
-  AREA = 'area',
-  BAR = 'bar',
-  LINE = 'line',
-  TABLE = 'table',
-  BIG_NUMBER = 'big_number',
-  DETAILS = 'details',
-  SERVER_TREE = 'server_tree',
-  RAGE_AND_DEAD_CLICKS = 'rage_and_dead_clicks',
-  TOP_N = 'top_n',
-  WHEEL = 'wheel',
-  CATEGORICAL_BAR = 'categorical_bar',
-  AGENTS_TRACES_TABLE = 'agents_traces_table',
-  TEXT = 'text',
-  HEATMAP = 'heatmap',
-}
+export {DisplayType} from './displayType';
 
 export enum WidgetType {
   /**
