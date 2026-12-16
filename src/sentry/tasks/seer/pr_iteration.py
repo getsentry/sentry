@@ -72,7 +72,10 @@ from sentry.seer.autofix.pr_iteration.feedback import (
     feedback_kind,
     feedback_text,
 )
-from sentry.seer.autofix.pr_iteration.feedback_reactions import track_feedback
+from sentry.seer.autofix.pr_iteration.feedback_reactions import (
+    sync_feedback_reactions,
+    track_feedback,
+)
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import (
     ConsumeTask,
     ConsumeTriggerSource,
@@ -759,6 +762,7 @@ def _drain_queued_autofix_feedback(
             # Something else already did it, e.g. Retry PR in the UI. Work resumed, so the
             # next credit stop gets its own comment.
             clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+            sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     if stranded_action is not None and not all_changes_pushed:
         from sentry.seer.autofix.pr_iteration.completion import redo_stranded_action
 
@@ -767,6 +771,7 @@ def _drain_queued_autofix_feedback(
         # credit stop gets its own comment.
         if get_out_of_credits(run_id=run_id, organization_id=organization_id) is None:
             clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+            sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
         log_ctx.info(
             "autofix.pr_iteration.consume_feedback.drain",
             outcome="redo_stranded_action",
@@ -1061,6 +1066,7 @@ def _drain_queued_autofix_feedback(
 
     # Work resumed, so the next credit stop gets its own comment.
     clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     log_ctx.info(
         "autofix.pr_iteration.consume_feedback.trigger_agent",
         outcome="started",

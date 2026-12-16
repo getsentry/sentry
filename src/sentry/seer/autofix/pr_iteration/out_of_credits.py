@@ -172,5 +172,4 @@ def take_out_of_credits(*, run_id: int, organization_id: int) -> OutOfCreditsMar
             marker = extras.pop(OUT_OF_CREDITS_EXTRA, None)
     except SeerRun.DoesNotExist:
         return None
-    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     return _parse(marker)

@@ -204,6 +204,9 @@ class FeedbackReactionsTest(TestCase):
 
         with self.tasks():
             take_out_of_credits(run_id=RUN_ID, organization_id=self.organization.id)
+        assert self.github.shown("comment", 1) == ["confused"]
+
+        self.sync()
         assert self.github.shown("comment", 1) == ["eyes"]
         assert self.github.shown("review-comment", 2) == ["eyes"]
         assert self.github.shown("review", 3) == ["eyes"]
