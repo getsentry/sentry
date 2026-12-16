@@ -74,9 +74,22 @@ class SlackProviderThreadingContext(ProviderThreadingContext):
     thread_ts: str | None = None
 
 
-# Keys in the provider_data of a thread a Slack notification started.
-SLACK_THREAD_CHANNEL_ID = "channel_id"
-SLACK_THREAD_WORK_OBJECT_URL = "work_object_url"
+class SlackThreadData(TypedDict):
+    """
+    The provider_data of a thread a Slack notification started: what later edits of the
+    thread's first message need, which only Slack's response to that message tells us.
+    """
+
+    channel_id: str
+    """
+    The channel the message landed in. A direct message is addressed to the user, but Slack
+    posts it in a channel of its own, and chat.update only accepts that channel.
+    """
+    work_object_url: str | None
+    """
+    The link of the message's Work Object, or None without one. A renderer can give the card a
+    tracked link for that notification, which an edit of the card should keep.
+    """
 
 
 class SlackRenderable(TypedDict):
@@ -345,12 +358,7 @@ class SlackNotificationProvider(NotificationProvider[SlackRenderable]):
     @staticmethod
     def _get_thread_provider_data(
         response: dict[str, Any], renderable: SlackRenderable
-    ) -> dict[str, Any] | None:
-        """
-        What a thread's first message needs to be edited later. A direct message is addressed to
-        the user, but Slack posts it in a channel of its own, and edits need that channel. A Work
-        Object's link can carry tracking parameters for this send, so an edited card keeps it.
-        """
+    ) -> SlackThreadData | None:
         channel_id = response.get("channel")
         if not channel_id:
             return None
@@ -361,10 +369,7 @@ class SlackNotificationProvider(NotificationProvider[SlackRenderable]):
             work_object_url = entities[0].url
         elif entities and isinstance(entities[0], dict):
             work_object_url = entities[0].get("url")
-        return {
-            SLACK_THREAD_CHANNEL_ID: channel_id,
-            SLACK_THREAD_WORK_OBJECT_URL: work_object_url,
-        }
+        return SlackThreadData(channel_id=channel_id, work_object_url=work_object_url)
 
 
 @provider_registry.register(NotificationProviderKey.SLACK_STAGING)

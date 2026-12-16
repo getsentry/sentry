@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Set
+from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import Any, Protocol
@@ -56,7 +56,7 @@ class SendSuccessResult:
     thread_identifier: str | None = None
     """The existing thread's root identifier when sent as a reply, None for a new message."""
 
-    thread_provider_data: dict[str, Any] | None = None
+    thread_provider_data: Mapping[str, object] | None = None
     """
     Provider-specific data to keep on the thread this send starts, such as the Slack channel a
     direct message landed in. Ignored for replies.
