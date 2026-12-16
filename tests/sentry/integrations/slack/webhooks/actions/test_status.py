@@ -864,15 +864,16 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
         self.group.refresh_from_db()
         assert self.group.status == GroupStatus.UNRESOLVED
 
-    def test_cannot_unresolve_cron_issue(self) -> None:
+    def test_cannot_change_status_of_resolved_cron_issue(self) -> None:
         self.group.update(
             type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
         )
-        resp = self.post_webhook_block_kit(
-            action_data=[self.get_mark_ongoing_action()],
-            original_message=self.get_original_message(self.group.id),
-        )
-        assert resp.data["text"] == NOT_MANUALLY_RESOLVABLE_MESSAGE
+        for status_action in (self.get_mark_ongoing_action(), self.get_archive_status_action()):
+            resp = self.post_webhook_block_kit(
+                action_data=[status_action],
+                original_message=self.get_original_message(self.group.id),
+            )
+            assert resp.data["text"] == NOT_MANUALLY_RESOLVABLE_MESSAGE
         self.group.refresh_from_db()
         assert self.group.status == GroupStatus.RESOLVED
 

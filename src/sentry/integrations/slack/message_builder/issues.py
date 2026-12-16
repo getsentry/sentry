@@ -297,6 +297,8 @@ def build_actions(
     def _ignore_button() -> MessageAction | None:
         if group.issue_category == GroupCategory.FEEDBACK:
             return None
+        if status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution:
+            return None
         if status == GroupStatus.IGNORED:
             return MessageAction(
                 name="status",

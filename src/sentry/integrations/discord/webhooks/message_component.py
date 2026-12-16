@@ -48,7 +48,9 @@ RESOLVE_DIALOG_OPTIONS = [
 RESOLVED = "The issue has been resolved."
 RESOLVED_IN_NEXT_RELEASE = "The issue will be resolved in the next release."
 RESOLVED_IN_CURRENT_RELEASE = "The issue will be resolved in the current release."
-NOT_MANUALLY_RESOLVABLE = "You can't resolve or unresolve this issue. Its monitor does that."
+NOT_MANUALLY_RESOLVABLE = (
+    "You can't do that, because this issue's monitor decides when it resolves and reopens."
+)
 UNRESOLVED = "The issue has been unresolved."
 MARKED_ONGOING = "The issue has been marked as ongoing."
 ARCHIVE_UNTIL_ESCALATES = "The issue will be archived until it escalates."
@@ -259,6 +261,13 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(UNRESOLVED)
 
     def archive(self) -> Response:
+        if (
+            self.group
+            and self.group.status == GroupStatus.RESOLVED
+            and not self.group.issue_type.enable_user_resolution
+        ):
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         self.update_group(
             {
                 "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.IGNORED],

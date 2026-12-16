@@ -286,16 +286,16 @@ class IssueMSTeamsRendererTest(TestCase):
     def test_render_omits_resolve_actions_for_cron_issue(self) -> None:
         data, _, group = self._create_data()
 
-        for status in (GroupStatus.UNRESOLVED, GroupStatus.RESOLVED):
+        for status, expected_actions in (
+            (GroupStatus.UNRESOLVED, [IssueConstants.ARCHIVE, IssueConstants.ASSIGN]),
+            (GroupStatus.RESOLVED, [IssueConstants.ASSIGN]),
+        ):
             group.update(type=MonitorIncidentType.type_id, status=status)
             result = render_issue(
                 data=data,
                 rendered_template=NotificationRenderedTemplate(subject="Issue Alert", body=[]),
             )
-            assert [action["title"] for action in self._card_actions(result)] == [
-                IssueConstants.ARCHIVE,
-                IssueConstants.ASSIGN,
-            ]
+            assert [action["title"] for action in self._card_actions(result)] == expected_actions
 
     def test_render_offers_unassign_for_assigned_issue(self) -> None:
         data, _, group = self._create_data()

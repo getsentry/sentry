@@ -20,7 +20,7 @@ COMMIT_NOT_FOUND = "commit_not_found"
 NOT_MANUALLY_RESOLVABLE = "issue_not_manually_resolvable"
 """One of the issues has a type that only resolves on its own."""
 
-NOT_MANUALLY_UNRESOLVABLE = "issue_not_manually_unresolvable"
+RESOLVED_STATUS_LOCKED = "issue_resolved_status_locked"
 """One of the issues is resolved and has a type that only reopens on its own."""
 
 STATUS_DETAILS_ERROR_CODES = frozenset(

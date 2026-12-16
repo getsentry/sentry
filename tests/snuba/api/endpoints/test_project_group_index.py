@@ -38,7 +38,7 @@ from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
-from sentry.types.group import GroupSubStatus, PriorityLevel
+from sentry.types.group import PriorityLevel
 from sentry.uptime.grouptype import UptimeDomainCheckFailure
 from sentry.users.models.user_option import UserOption
 from sentry.utils import json
@@ -548,29 +548,33 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         group.refresh_from_db()
         assert group.priority == PriorityLevel.HIGH
 
-    def test_cannot_unresolve_cron_or_uptime_issue(self) -> None:
+    def test_cannot_change_status_of_resolved_cron_or_uptime_issue(self) -> None:
         self.login_as(user=self.user)
 
         for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
             group = self.create_group(
                 type=group_type.type_id, status=GroupStatus.RESOLVED, substatus=None
             )
-            response = self.client.put(
-                f"{self.path}?id={group.id}", data={"status": "unresolved"}, format="json"
-            )
-            assert response.status_code == 400, response.data
-            assert response.data["code"] == "issue_not_manually_unresolvable"
+            for status in ("unresolved", "ignored"):
+                response = self.client.put(
+                    f"{self.path}?id={group.id}", data={"status": status}, format="json"
+                )
+                assert response.status_code == 400, response.data
+                assert response.data["code"] == "issue_resolved_status_locked"
 
             group.refresh_from_db()
             assert group.status == GroupStatus.RESOLVED
 
-    def test_can_unarchive_cron_issue(self) -> None:
+    def test_can_archive_and_unarchive_open_cron_issue(self) -> None:
         self.login_as(user=self.user)
-        group = self.create_group(
-            type=MonitorIncidentType.type_id,
-            status=GroupStatus.IGNORED,
-            substatus=GroupSubStatus.FOREVER,
+        group = self.create_group(type=MonitorIncidentType.type_id)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}", data={"status": "ignored"}, format="json"
         )
+        assert response.status_code == 200, response.data
+        group.refresh_from_db()
+        assert group.status == GroupStatus.IGNORED
 
         response = self.client.put(
             f"{self.path}?id={group.id}", data={"status": "unresolved"}, format="json"

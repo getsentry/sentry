@@ -175,8 +175,10 @@ def build_components(
             label="Mark as Ongoing",
         )
 
-    buttons = [archive_button, assign_button]
+    buttons = [assign_button]
     if group.issue_type.enable_user_resolution:
-        buttons.insert(0, resolve_button)
+        buttons = [resolve_button, archive_button, assign_button]
+    elif status != GroupStatus.RESOLVED:
+        buttons = [archive_button, assign_button]
 
     return [DiscordActionRow(components=buttons)]

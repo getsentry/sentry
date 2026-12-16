@@ -100,7 +100,7 @@ UNLINK_IDENTITY_MESSAGE = (
 NO_ACCESS_MESSAGE = "You do not have access to the organization for the invitation."
 NO_PROJECT_ACCESS_MESSAGE = "You do not have access to this project."
 NOT_MANUALLY_RESOLVABLE_MESSAGE = (
-    "You can't resolve or unresolve this issue. Its monitor does that."
+    "You can't do that, because this issue's monitor decides when it resolves and reopens."
 )
 NO_PERMISSION_MESSAGE = "You do not have permission to approve member invitations."
 NO_IDENTITY_MESSAGE = "Identity not linked for user."
@@ -134,15 +134,16 @@ def has_project_write_access(user: RpcUser, group: Group) -> bool:
 
 
 def is_blocked_status_change(group: Group, action: MessageAction | BlockKitMessageAction) -> bool:
-    """Whether the action resolves or unresolves an issue that only its monitor can."""
+    """Whether the action changes a status that only the issue's monitor can change."""
     if group.issue_type.enable_user_resolution:
         return False
     if action.name == "resolve_dialog":
         return True
-    if action.name not in ("status", "unresolved:ongoing"):
+    if action.name not in ("status", "unresolved:ongoing", "archive_dialog"):
         return False
-    status = (action.value or "").split(":", 1)[0]
-    return status == "resolved" or (status == "unresolved" and group.status == GroupStatus.RESOLVED)
+    return (
+        group.status == GroupStatus.RESOLVED or (action.value or "").split(":", 1)[0] == "resolved"
+    )
 
 
 def update_group(

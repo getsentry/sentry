@@ -83,7 +83,7 @@ from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
 from .validators.error_codes import (
     NOT_MANUALLY_RESOLVABLE,
-    NOT_MANUALLY_UNRESOLVABLE,
+    RESOLVED_STATUS_LOCKED,
     STATUS_DETAILS_ERROR_CODES,
 )
 
@@ -288,14 +288,14 @@ def update_groups(
                     status=HTTPStatus.BAD_REQUEST,
                 )
 
-        if status == "unresolved" and any(
+        if status and any(
             group.status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution
             for group in groups
         ):
             return Response(
                 {
-                    "detail": "Cannot manually unresolve one or more issues.",
-                    "code": NOT_MANUALLY_UNRESOLVABLE,
+                    "detail": "Cannot manually change the status of one or more resolved issues.",
+                    "code": RESOLVED_STATUS_LOCKED,
                 },
                 status=HTTPStatus.BAD_REQUEST,
             )
