@@ -400,7 +400,6 @@ export function InviteMissingMembersModal({
       </Body>
       <Footer>
         <Button
-          size="sm"
           onClick={() => {
             closeModal();
           }}
@@ -408,7 +407,6 @@ export function InviteMissingMembersModal({
           {t('Cancel')}
         </Button>
         <form.SubmitButton
-          size="sm"
           aria-label={t('Send Invites')}
           analyticsEventName="Github Invite Modal: Invite"
           analyticsEventKey="github_invite_modal.invite"
