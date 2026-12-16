@@ -12,10 +12,12 @@ const LINE_GAP = 5;
 const LINE_ROTATION = Math.PI / 4;
 
 /**
- * WCAG contrast between a mark and its lines. Enough to read as a hatch, but
- * the tooltip also flags low confidence, so the hatch isn't the only signal
+ * WCAG contrast between a mark and its lines. Enough to read as a hatch at a
+ * glance, short of 4.5:1, where the darkest shade of the blurple mark can't
+ * reach and its lines would turn light. The tooltip also flags low
+ * confidence, so the hatch isn't the only signal
  */
-const LINE_CONTRAST = 3;
+const LINE_CONTRAST = 4;
 
 /**
  * Chroma boost for the line color, so the lines read as the same color as the
