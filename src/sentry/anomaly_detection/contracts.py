@@ -106,6 +106,10 @@ class Signal(StrEnum):
     OUTBOUND_HTTP = "outbound_http"
     # A new error issue, sliced by its first group ID. Never a measured series.
     NEW_ISSUE = "new_issue"
+    # Collected from spans of AI calls (totals, and by model) and of tool calls (by tool).
+    AI_CALLS = "ai_calls"
+    AI_MODELS = "ai_models"
+    AI_TOOLS = "ai_tools"
 
 
 class Metric(StrEnum):
@@ -117,6 +121,7 @@ class Metric(StrEnum):
     COUNT_UNIQUE_USER = "users"
     P95_DURATION = "p95"
     FAILURE_RATE = "failure_rate"  # A share of the slice's sampled spans.
+    COST = "cost"  # US dollars spent on AI calls.
     # Derived rates (see evaluation.series).
     ERRORS_PER_REQUEST = "errors/req"
     FAILED_PER_REQUEST = "failed/req"
@@ -135,7 +140,8 @@ class SeriesSlice(NamedTuple):
     project_id: int  # Scoped to the current organization.
     env: str  # "" holds events with no environment (null or empty); never "all environments".
     signal: Signal
-    # Endpoint, database, domain, release or issue; empty means a project/environment total.
+    # Endpoint, database, domain, release, issue, AI model or tool; empty means a
+    # project/environment total.
     dim_value: str = ""
 
     def series(self, metric: Metric) -> "SeriesKey":
@@ -149,7 +155,8 @@ class SeriesKey(NamedTuple):
     env: str  # "" holds events with no environment (null or empty); never "all environments".
     signal: Signal
     metric: Metric
-    # Endpoint, database, domain, release or issue; empty means a project/environment total.
+    # Endpoint, database, domain, release, issue, AI model or tool; empty means a
+    # project/environment total.
     dim_value: str = ""
 
     @property

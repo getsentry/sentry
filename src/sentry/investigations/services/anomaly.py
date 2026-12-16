@@ -179,6 +179,8 @@ def _anomaly_subject(signal: Signal, metric: Metric) -> str:
             return "error rate"
         case Metric.COUNT_UNIQUE_USER:
             return "affected users"
+        case Metric.COST:
+            return "cost"
         case Metric.COUNT | Metric.COUNT_SAMPLE:
             pass
         case _:
@@ -194,6 +196,10 @@ def _anomaly_subject(signal: Signal, metric: Metric) -> str:
             return "queries"
         case Signal.OUTBOUND_HTTP:
             return "outbound requests"
+        case Signal.AI_CALLS | Signal.AI_MODELS:
+            return "AI calls"
+        case Signal.AI_TOOLS:
+            return "tool calls"
         case _:
             assert_never(signal)
 

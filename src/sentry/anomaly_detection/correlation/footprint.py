@@ -46,8 +46,12 @@ SIGNAL_LAYERS: Final[Mapping[Signal, ServiceLayer]] = {
     Signal.ENDPOINTS: ServiceLayer.ENDPOINT,
     Signal.OUTBOUND_DB: ServiceLayer.DEPENDENCY,
     Signal.OUTBOUND_HTTP: ServiceLayer.DEPENDENCY,
+    Signal.AI_MODELS: ServiceLayer.DEPENDENCY,
+    Signal.AI_TOOLS: ServiceLayer.DEPENDENCY,
 }
-DEPENDENCY_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
+DEPENDENCY_SIGNALS = frozenset(
+    {Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP, Signal.AI_MODELS, Signal.AI_TOOLS}
+)
 ERROR_SIGNALS = frozenset({Signal.ERRORS, Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.NEW_ISSUE})
 
 
@@ -65,8 +69,9 @@ class ServiceSlice(NamedTuple):
     """
 
     service: Service
-    signal: Signal | None  # ENDPOINTS, OUTBOUND_DB or OUTBOUND_HTTP; None for the whole service.
-    dim_value: str  # The endpoint, database or domain name; "" for the whole service.
+    # ENDPOINTS or one of DEPENDENCY_SIGNALS; None for the whole service.
+    signal: Signal | None
+    dim_value: str  # The endpoint or dependency name; "" for the whole service.
 
 
 class CallEdge(NamedTuple):

@@ -40,8 +40,8 @@ class DependencySlice(NamedTuple):
     """
 
     service: Service  # The calling service.
-    signal: Signal  # OUTBOUND_DB or OUTBOUND_HTTP.
-    dim_value: str  # The database or domain name.
+    signal: Signal  # One of DEPENDENCY_SIGNALS.
+    dim_value: str  # The database, domain, AI model or tool name.
 
 
 @dataclass
