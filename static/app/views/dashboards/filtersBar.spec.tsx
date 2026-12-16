@@ -329,6 +329,58 @@ describe('FiltersBar', () => {
       await screen.findByRole('button', {name: /browser\.name.*Chrome/i})
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /os\.name.*Windows/i})).toBeInTheDocument();
+
+    router.navigate(-1);
+    expect(screen.getByRole('button', {name: /os\.name.*Windows/i})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: /browser\.name.*Chrome/i})
+    ).not.toBeInTheDocument();
+  });
+
+  it('restores prebuilt filters and explicitly cleared selections on Back and Forward', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/transaction/values/',
+      body: [],
+    });
+    const {router} = render(
+      <FiltersBar
+        filters={{}}
+        prebuiltDashboardId={PrebuiltDashboardId.BACKEND_OVERVIEW}
+        hasUnsavedChanges={false}
+        isEditingDashboard={false}
+        isPreview={false}
+        onDashboardFilterChange={jest.fn()}
+      />,
+      {
+        organization,
+        initialRouterConfig: {location: {pathname: '/', query: {statsPeriod: '7d'}}},
+      }
+    );
+    const all = /transaction contains All/i;
+    const selected = /transaction.*no value/i;
+    expect(await screen.findByRole('button', {name: all})).toBeInTheDocument();
+
+    const filter: GlobalFilter = {
+      dataset: WidgetType.SPANS,
+      tag: {key: 'transaction', name: 'transaction', kind: FieldKind.TAG},
+      value: '!has:transaction',
+    };
+    router.navigate({
+      search: new URLSearchParams({globalFilter: JSON.stringify(filter)}).toString(),
+    });
+    expect(await screen.findByRole('button', {name: selected})).toBeInTheDocument();
+
+    router.navigate(-1);
+    expect(await screen.findByRole('button', {name: all})).toBeInTheDocument();
+    router.navigate(1);
+    expect(await screen.findByRole('button', {name: selected})).toBeInTheDocument();
+
+    router.navigate('?globalFilter=');
+    expect(screen.queryByRole('button', {name: /transaction/i})).not.toBeInTheDocument();
+    router.navigate(-1);
+    expect(await screen.findByRole('button', {name: selected})).toBeInTheDocument();
+    router.navigate(1);
+    expect(screen.queryByRole('button', {name: /transaction/i})).not.toBeInTheDocument();
   });
 
   it('should not sync filters to URL when no saved filters to merge', async () => {

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {useLocation} from 'react-router';
+import {useLocation, useNavigationType} from 'react-router';
 import {css} from '@emotion/react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconTimer} from '@sentry/icons/timer';
@@ -41,7 +41,6 @@ import {GenericFilterSelector} from './globalFilter/genericFilterSelector';
 import {
   getTagKeysInMultipleDatasets,
   globalFilterKeysAreEqual,
-  globalFiltersAreEqual,
   mergeGlobalFilters,
 } from './globalFilter/utils';
 import {useDashboardChartInterval} from './hooks/useDashboardChartInterval';
@@ -106,7 +105,8 @@ export function FiltersBar({
   prebuiltDashboardId,
   storageNamespace,
 }: FiltersBarProps) {
-  const {search} = useLocation();
+  const {key, search} = useLocation();
+  const navigationType = useNavigationType();
   const organization = useOrganization();
   const currentUser = useUser();
   const {teams: userTeams} = useUserTeams();
@@ -147,34 +147,39 @@ export function FiltersBar({
     filters?.[DashboardFilterKeys.RELEASE] ??
     [];
 
+  const savedFilters = filters?.[DashboardFilterKeys.GLOBAL_FILTER];
+  const defaultFilters = savedFilters?.length ? savedFilters : prebuiltDashboardFilters;
+  const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
   const [activeGlobalFilters, setActiveGlobalFilters] = useState<GlobalFilter[]>(() => {
-    const savedFilters = filters?.[DashboardFilterKeys.GLOBAL_FILTER] ?? [];
-    const initialFilters =
-      savedFilters.length > 0 ? savedFilters : prebuiltDashboardFilters;
-    const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
-
-    if (!urlFilters) {
-      return initialFilters;
+    if (!urlFilters?.length) {
+      return urlFilters ?? defaultFilters;
     }
 
-    // Empty array means user explicitly cleared all filters — respect that
-    if (urlFilters.length === 0) {
-      return urlFilters;
-    }
-
-    const nonOverlapping = initialFilters.filter(
+    const nonOverlapping = defaultFilters.filter(
       saved => !urlFilters.some(url => globalFilterKeysAreEqual(saved, url))
     );
-
     return [...nonOverlapping, ...urlFilters];
   });
+
+  const [previousLocationKey, setPreviousLocationKey] = useState(key);
+  if (previousLocationKey !== key) {
+    setPreviousLocationKey(key);
+    if (navigationType === 'POP') {
+      // History entries are complete selections. A missing key restores the
+      // dashboard defaults, while an explicitly empty key clears them.
+      setActiveGlobalFilters(urlFilters ?? defaultFilters);
+    } else if (urlFilters) {
+      // Other components can push a partial set of overrides.
+      setActiveGlobalFilters(
+        urlFilters.length ? mergeGlobalFilters(activeGlobalFilters, urlFilters) : []
+      );
+    }
+  }
 
   // Sync merged filters to the URL on mount so widgets see the same filters
   // as the filter bar. Without this, the filter bar shows merged [saved + URL]
   // filters but widgets only query with raw URL filters.
   useEffect(() => {
-    const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
-
     // Only sync if URL has non-empty filters AND saved filters were merged in
     if (
       urlFilters &&
@@ -188,20 +193,6 @@ export function FiltersBar({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
-
-  useEffect(() => {
-    // this ensures that when the global filters url is updated from external
-    // components, the global filter selector displays the correct filter values
-    const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
-    if (urlFilters && urlFilters.length > 0) {
-      for (const filter of urlFilters) {
-        if (!activeGlobalFilters.some(f => globalFiltersAreEqual(f, filter))) {
-          // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
-          setActiveGlobalFilters(mergeGlobalFilters(activeGlobalFilters, urlFilters));
-        }
-      }
-    }
-  }, [activeGlobalFilters, dashboardFiltersFromURL]);
 
   const updateGlobalFilters = (newGlobalFilters: GlobalFilter[]) => {
     setActiveGlobalFilters(newGlobalFilters);
@@ -423,12 +414,7 @@ export function FiltersBar({
                 data-test-id="filter-bar-cancel"
                 onClick={() => {
                   onCancel?.();
-                  // Reset local display state, falling back to prebuilt
-                  // defaults when no saved filters exist
-                  const displayFilters = filters.globalFilter?.length
-                    ? filters.globalFilter
-                    : prebuiltDashboardFilters;
-                  setActiveGlobalFilters(displayFilters);
+                  setActiveGlobalFilters(defaultFilters);
                   // Push saved filters (not display fallback) to avoid a
                   // URL/DB mismatch that re-triggers hasUnsavedFilterChanges
                   onDashboardFilterChange(filters);
