@@ -707,7 +707,7 @@ def test_quick_create_url_rejects_other_principals(
     assert [record.message for record in caplog.records] == [
         "aws.quick_create.principal_not_accepted"
     ]
-    assert caplog.records[0].principal_arn == principal_arn
+    assert vars(caplog.records[0])["principal_arn"] == principal_arn
 
 
 @override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL="")
@@ -727,7 +727,7 @@ def test_quick_create_url_rejects_unsupported_regions(
     with caplog.at_level(logging.WARNING, logger=aws_client.__name__):
         assert build_quick_create_url(principal_arn, "sentry-org-42", region) is None
     assert [record.message for record in caplog.records] == ["aws.quick_create.unsupported_region"]
-    assert caplog.records[0].region == region
+    assert vars(caplog.records[0])["region"] == region
 
 
 @override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
