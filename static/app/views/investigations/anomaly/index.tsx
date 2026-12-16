@@ -1,4 +1,4 @@
-import {skipToken, useQueries, useQuery} from '@tanstack/react-query';
+import {queryOptions, skipToken, useQueries, useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
@@ -25,7 +25,7 @@ function evaluationOptions(
   anomaly: Anomaly,
   series: Series | null
 ) {
-  return {
+  return queryOptions({
     ...apiOptions.as<Evaluation>()(
       '/organizations/$organizationIdOrSlug/anomaly-detection/series/evaluate/',
       {
@@ -34,13 +34,22 @@ function evaluationOptions(
           ...series,
           projectId: anomaly.projectId,
           detectedAt: anomaly.detectedAt ?? undefined,
+          startedAt: anomaly.evidence.startedAt ?? undefined,
         },
         staleTime: 150_000,
       }
     ),
-    // A retry re-collects up to 150 minutes of measurements for the whole project.
+    // Each replay scans the project. Stop refreshing once the fixed window is full.
+    refetchInterval: ({state}) => {
+      const replay = state.data?.json;
+      return !state.error &&
+        replay &&
+        Date.parse(replay.replayedTo) < Date.parse(replay.displayEnd)
+        ? 150_000
+        : false;
+    },
     retry: false,
-  };
+  });
 }
 
 function replayRetry(result: {error: Error | null; refetch: () => void}) {
@@ -59,24 +68,21 @@ function replayRetry(result: {error: Error | null; refetch: () => void}) {
 function nearbyChanges(replay: Evaluation, onset: string): EpisodeOpen[] {
   const root = replay.series;
   const time = Date.parse(onset);
-  const sameSeries = (a: Series, b: Series) =>
-    a.signal === b.signal &&
-    a.metric === b.metric &&
-    a.dimensionValue === b.dimensionValue;
+  const seriesKey = ({signal, metric, dimensionValue}: Series) =>
+    `${signal}:${metric}:${dimensionValue}`;
+  const seen = new Set([seriesKey(root)]);
   const changes: EpisodeOpen[] = [];
   for (const open of replay.opens) {
     if (
       open.series.environment !== root.environment ||
-      sameSeries(root, open.series) ||
       Math.abs(Date.parse(open.startedAt) - time) > 5 * 60_000
     ) {
       continue;
     }
-    if (!changes.some(other => sameSeries(open.series, other.series))) {
+    const key = seriesKey(open.series);
+    if (!seen.has(key)) {
+      seen.add(key);
       changes.push(open);
-    }
-    if (changes.length === 2) {
-      break;
     }
   }
   return changes;
@@ -95,8 +101,10 @@ function AnomalyPage({anomaly}: {anomaly: Anomaly}) {
   const replay = useQuery(evaluationOptions(slug, anomaly, series));
   const nearby =
     replay.data && detectedAt ? nearbyChanges(replay.data, startedAt ?? detectedAt) : [];
+  // All opens inform the dependency tree. Only comparisons need another project scan.
+  const comparisons = nearby.slice(0, 2);
   const results = useQueries({
-    queries: nearby.map(open => evaluationOptions(slug, anomaly, open.series)),
+    queries: comparisons.map(open => evaluationOptions(slug, anomaly, open.series)),
   });
   const title = t('Anomaly #%s', anomaly.investigationId);
 
@@ -112,13 +120,17 @@ function AnomalyPage({anomaly}: {anomaly: Anomaly}) {
       <AnomalyDetails
         anomaly={anomaly}
         project={project}
+        series={series}
+        refreshFailed={replay.isRefetchError}
         evaluation={replay.data}
         loading={replay.isLoading}
         retry={replayRetry(replay)}
-        nearby={nearby.map((open, i) => ({
+        additionalOpens={nearby.slice(comparisons.length)}
+        nearby={comparisons.map((open, i) => ({
           open,
           evaluation: results[i]?.data,
           loading: results[i]?.isLoading ?? false,
+          refreshFailed: results[i]?.isRefetchError,
           retry: results[i] && replayRetry(results[i]),
         }))}
         issues={<AnomalyIssues anomaly={anomaly} />}

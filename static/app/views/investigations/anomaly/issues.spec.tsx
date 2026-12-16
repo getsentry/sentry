@@ -2,7 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {AnomalyIssues} from './issues';
+import {AffectedUsers, AnomalyIssues} from './issues';
 import type {Anomaly} from './types';
 
 const organization = OrganizationFixture();
@@ -36,6 +36,37 @@ const issue = {
 };
 
 describe('AnomalyIssues', () => {
+  it('never queries an invalid lead ID and scopes user counts to the empty environment', async () => {
+    const stats = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-stats/`,
+      match: [
+        MockApiClient.matchQuery({
+          query: 'issue.id:123 AND (!has:environment OR environment:"")',
+          yAxis: 'count_unique(user)',
+          project: '42',
+        }),
+      ],
+      body: {data: []},
+    });
+    const evidence = {...anomaly.evidence, signal: 'new_issue', dimensionValue: '123'};
+    const {rerender} = render(
+      <AffectedUsers
+        anomaly={{...anomaly, evidence: {...evidence, dimensionValue: '123 OR 456'}}}
+      />,
+      {organization}
+    );
+    expect(
+      screen.queryByRole('heading', {name: 'Affected users'})
+    ).not.toBeInTheDocument();
+    expect(stats).not.toHaveBeenCalled();
+    rerender(<AffectedUsers anomaly={{...anomaly, evidence, environment: ''}} />);
+    expect(
+      await screen.findByText(
+        'No user counts available for the lead issue in this window.'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('compares the same issues by ID across equal windows including the firing minute', async () => {
     const scope = {project: '42', environment: 'production', dataset: 'errors'};
     MockApiClient.addMockResponse({

@@ -15,6 +15,7 @@ export default Storybook.story('Investigations — Anomaly', story => {
         <AnomalyDetails
           anomaly={{...anomalyFixture, investigationId: 'example'}}
           evaluation={evaluation}
+          series={evaluation.series}
           loading={false}
           nearby={evaluation.opens
             .slice(1)

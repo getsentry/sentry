@@ -45,6 +45,7 @@ export function evaluationFixture(
   return {
     series,
     displayStart: minute(-9),
+    displayEnd: minute(33),
     replayedTo: minute(31),
     shapesAvailable: true,
     quorumRequired: 3,

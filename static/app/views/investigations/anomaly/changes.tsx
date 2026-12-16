@@ -1,6 +1,7 @@
 import {Fragment, useState} from 'react';
 
 import {Tag} from '@sentry/scraps/badge';
+import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {InfoTip} from '@sentry/scraps/info';
@@ -13,8 +14,9 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {Timeline} from 'sentry/components/timeline';
 import {t} from 'sentry/locale';
 
-import {ChartLegend, ReplayChart} from './replayChart';
-import type {Anomaly, Evaluation} from './types';
+import {ChartLegend, LiveChart, ReplayChart} from './replayChart';
+import {ServiceMesh} from './serviceMesh';
+import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
 export type Change = {
   detectedAt: string | null;
@@ -24,104 +26,138 @@ export type Change = {
   loading: boolean;
   name: string;
   signal: string | null;
+  refreshFailed?: boolean;
   retry?: () => void;
 };
 
-export function Spread({changes, service}: {changes: Change[]; service: string}) {
-  // Only outbound spans establish a call. A simultaneous endpoint change is not an edge.
-  const calls = changes.filter(
-    change =>
-      change.dimension &&
-      (change.signal === 'outbound_http' || change.signal === 'outbound_db')
-  );
-  if (!calls.length) {
-    return null;
+export function Spread({
+  anomaly,
+  changes,
+  service,
+  additionalOpens = [],
+}: {
+  anomaly: Anomaly;
+  changes: Change[];
+  service: string;
+  additionalOpens?: EpisodeOpen[];
+}) {
+  // Only outbound spans establish a call. Multiple metrics can flag the same dependency.
+  const calls = new Map<string, {dimension: string; label: string; origin: boolean}>();
+  function addCall(
+    signal: string | null,
+    dimension: string | null,
+    label: string,
+    origin: boolean
+  ) {
+    if (!dimension || (signal !== 'outbound_http' && signal !== 'outbound_db')) {
+      return;
+    }
+    const key = `${signal}:${dimension}`;
+    if (!calls.has(key)) {
+      calls.set(key, {dimension, label, origin});
+    }
+  }
+  for (const change of changes) {
+    addCall(change.signal, change.dimension, change.label, change === changes[0]);
+  }
+  for (const {series} of additionalOpens) {
+    addCall(
+      series.signal,
+      series.dimensionValue,
+      series.metric === 'p95' ? t('Latency increased') : t('Failure rate increased'),
+      false
+    );
   }
   return (
-    <Stack gap="lg">
-      <Heading as="h3" size="md">
-        {t('Outbound dependencies')}
-      </Heading>
-      <Grid
-        columns={{
-          zero: 'minmax(0, 1fr) 32px minmax(0, 1.25fr)',
-          sm: 'minmax(0, 1fr) minmax(32px, 0.8fr) minmax(0, 1fr)',
-        }}
-        align="center"
-      >
-        <Stack
-          gap="2xs"
-          borderColor="primary"
-          radius="md"
-          background="secondary"
-          padding="sm md"
-          minWidth={0}
-          row="1"
-        >
-          <Text bold size="sm" wordBreak="break-word">
-            {service}
-          </Text>
-          <Text variant="muted" size="xs">
-            {t('Outbound calls')}
-          </Text>
+    <ServiceMesh anomaly={anomaly}>
+      {calls.size > 0 && (
+        <Stack gap="lg">
+          <Heading as="h3" size="md">
+            {t('Outbound dependencies')}
+          </Heading>
+          <Grid
+            columns={{
+              zero: 'minmax(0, 1fr) 32px minmax(0, 1.25fr)',
+              sm: 'minmax(0, 1fr) minmax(32px, 0.8fr) minmax(0, 1fr)',
+            }}
+            align="center"
+          >
+            <Stack
+              gap="2xs"
+              borderColor="primary"
+              radius="md"
+              background="secondary"
+              padding="sm md"
+              minWidth={0}
+              row="1"
+            >
+              <Text bold size="sm" wordBreak="break-word">
+                {service}
+              </Text>
+              <Text variant="muted" size="xs">
+                {t('Outbound calls')}
+              </Text>
+            </Stack>
+            {Array.from(calls, ([key, {dimension, label, origin}], index) => {
+              return (
+                <Fragment key={key}>
+                  <Grid
+                    column="2"
+                    row={String(index + 1)}
+                    columns="1fr 1fr"
+                    alignSelf="stretch"
+                    rows="1fr 1fr"
+                  >
+                    {index === 0 && (
+                      <Container row="2" column="1" borderTopColor="primary" />
+                    )}
+                    <Container
+                      row="1"
+                      column="2"
+                      borderLeftColor={index > 0 ? 'primary' : 'none'}
+                      borderBottomColor="primary"
+                    />
+                    {index < calls.size - 1 && (
+                      <Container row="2" column="2" borderLeftColor="primary" />
+                    )}
+                  </Grid>
+                  <Container column="3" row={String(index + 1)} padding="sm 0">
+                    <Flex
+                      align="center"
+                      justify="between"
+                      wrap="wrap"
+                      gap="xs"
+                      radius="md"
+                      padding="sm md"
+                      borderColor={origin ? 'warning.vibrant' : 'primary'}
+                      background={origin ? 'transparent.warning.muted' : 'secondary'}
+                    >
+                      <Stack minWidth={0} gap="2xs">
+                        <Text bold size="sm" wordBreak="break-word">
+                          {dimension}
+                        </Text>
+                        <Text size="xs" variant="muted">
+                          {label}
+                        </Text>
+                      </Stack>
+                      <Tag variant={origin ? 'warning' : 'muted'}>
+                        {origin ? t('Trigger') : t('Concurrent')}
+                      </Tag>
+                    </Flex>
+                  </Container>
+                </Fragment>
+              );
+            })}
+          </Grid>
+          <Flex align="center" gap="sm">
+            <Container width="16px" borderTopColor="primary" />
+            <Text size="sm" variant="muted">
+              {t('Calls')}
+            </Text>
+          </Flex>
         </Stack>
-        {calls.map((change, index) => {
-          const origin = change === changes[0];
-          return (
-            <Fragment key={`${change.signal}:${change.name}:${change.detectedAt}`}>
-              <Grid
-                column="2"
-                row={String(index + 1)}
-                columns="1fr 1fr"
-                alignSelf="stretch"
-                rows="1fr 1fr"
-              >
-                {index === 0 && <Container row="2" column="1" borderTopColor="primary" />}
-                <Container
-                  row="1"
-                  column="2"
-                  borderLeftColor={index > 0 ? 'primary' : 'none'}
-                  borderBottomColor="primary"
-                />
-                {index < calls.length - 1 && (
-                  <Container row="2" column="2" borderLeftColor="primary" />
-                )}
-              </Grid>
-              <Container column="3" row={String(index + 1)} padding="sm 0">
-                <Flex
-                  align="center"
-                  justify="between"
-                  wrap="wrap"
-                  gap="xs"
-                  radius="md"
-                  padding="sm md"
-                  borderColor={origin ? 'warning.vibrant' : 'primary'}
-                  background={origin ? 'transparent.warning.muted' : 'secondary'}
-                >
-                  <Stack minWidth={0} gap="2xs">
-                    <Text bold size="sm" wordBreak="break-word">
-                      {change.dimension}
-                    </Text>
-                    <Text size="xs" variant="muted">
-                      {change.label}
-                    </Text>
-                  </Stack>
-                  <Tag variant={origin ? 'warning' : 'muted'}>
-                    {origin ? t('Trigger') : t('Concurrent')}
-                  </Tag>
-                </Flex>
-              </Container>
-            </Fragment>
-          );
-        })}
-      </Grid>
-      <Flex align="center" gap="sm">
-        <Container width="16px" borderTopColor="primary" />
-        <Text size="sm" variant="muted">
-          {t('Calls')}
-        </Text>
-      </Flex>
-    </Stack>
+      )}
+    </ServiceMesh>
   );
 }
 
@@ -129,7 +165,7 @@ function Chart({change}: {change: Change}) {
   if (change.loading) {
     return <Placeholder height="150px" />;
   }
-  if (change.retry) {
+  if (change.retry && !change.evaluation) {
     return (
       <LoadingError message={t('Could not load the replay.')} onRetry={change.retry} />
     );
@@ -142,10 +178,35 @@ function Chart({change}: {change: Change}) {
       <Text variant="muted">{t('No measurements available for this time range.')}</Text>
     );
   }
-  return <ReplayChart evaluation={change.evaluation} detectedAt={change.detectedAt} />;
+  return (
+    <Fragment>
+      {change.refreshFailed && (
+        <Flex align="center" gap="sm" wrap="wrap">
+          <Text size="sm" variant="warning">
+            {t('Could not refresh the replay. Showing the last available data.')}
+          </Text>
+          {change.retry && (
+            <Button size="xs" onClick={change.retry}>
+              {t('Retry')}
+            </Button>
+          )}
+        </Flex>
+      )}
+      <ReplayChart evaluation={change.evaluation} detectedAt={change.detectedAt} />
+    </Fragment>
+  );
 }
 
-export function Changes({changes}: {changes: Change[]}) {
+export function Changes({
+  changes,
+  projectId,
+  series,
+}: {
+  changes: Change[];
+  projectId: string;
+  series: Series | null;
+}) {
+  const [showLive, setShowLive] = useState(false);
   const replay = changes[0]?.evaluation;
   return (
     <Stack gap="lg">
@@ -160,11 +221,26 @@ export function Changes({changes}: {changes: Change[]}) {
         />
         {replay && (
           <Text size="sm" variant="muted">
-            {t('Replay snapshot')} · <DateTime date={replay.displayStart} /> –{' '}
-            <DateTime date={replay.replayedTo} />
+            {t('Replay window')} · <DateTime date={replay.displayStart} /> –{' '}
+            <DateTime date={replay.displayEnd} />
           </Text>
         )}
+        {series && (
+          <Button
+            size="xs"
+            aria-expanded={showLive}
+            onClick={() => setShowLive(!showLive)}
+          >
+            {showLive ? t('Hide live chart') : t('View live')}
+          </Button>
+        )}
       </Flex>
+      {series && showLive && <LiveChart projectId={projectId} series={series} />}
+      {replay && Date.parse(replay.replayedTo) < Date.parse(replay.displayEnd) && (
+        <Text size="sm" variant="muted">
+          {t('Replayed up to')} <DateTime date={replay.replayedTo} />
+        </Text>
+      )}
       <Grid
         columns={{zero: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))'}}
         gap="2xl lg"

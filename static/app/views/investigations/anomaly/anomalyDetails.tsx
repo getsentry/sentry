@@ -13,26 +13,37 @@ import type {Project} from 'sentry/types/project';
 import {Assessment, NextSteps} from './assessment';
 import {Changes, InvestigationTimeline, Spread, type Change} from './changes';
 import {changeLabel, comparison, seriesName} from './format';
-import type {Anomaly, EpisodeOpen, Evaluation} from './types';
+import {AffectedUsers} from './issues';
+import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
 interface Props {
   anomaly: Anomaly;
   issues: ReactNode;
   loading: boolean;
-  nearby: Array<Pick<Change, 'evaluation' | 'loading' | 'retry'> & {open: EpisodeOpen}>;
+  nearby: Array<
+    Pick<Change, 'evaluation' | 'loading' | 'retry' | 'refreshFailed'> & {
+      open: EpisodeOpen;
+    }
+  >;
+  series: Series | null;
+  additionalOpens?: EpisodeOpen[];
   evaluation?: Evaluation;
   project?: Project;
+  refreshFailed?: boolean;
   retry?: () => void;
 }
 
 export function AnomalyDetails({
+  additionalOpens = [],
   anomaly,
   evaluation,
   issues,
   loading,
   nearby,
   project,
+  refreshFailed,
   retry,
+  series,
 }: Props) {
   const {evidence, urgency, environment, isOpen, detectedAt} = anomaly;
   const startedAt = evidence.startedAt;
@@ -55,13 +66,20 @@ export function AnomalyDetails({
       label,
       evaluation,
       loading,
+      refreshFailed,
       retry,
       detectedAt,
       signal: evidence.signal,
       dimension: evidence.dimensionValue,
     },
   ];
-  for (const {open, evaluation: other, loading: pending, retry: retryOther} of nearby) {
+  for (const {
+    open,
+    evaluation: other,
+    loading: pending,
+    retry: retryOther,
+    refreshFailed: failed,
+  } of nearby) {
     const minute = other?.minutes.find(
       point => Date.parse(point.timestamp) === Date.parse(open.timestamp)
     );
@@ -75,6 +93,7 @@ export function AnomalyDetails({
       }),
       evaluation: other,
       loading: pending,
+      refreshFailed: failed,
       retry: retryOther,
       detectedAt: open.timestamp,
       signal: open.series.signal,
@@ -181,13 +200,27 @@ export function AnomalyDetails({
               {nearby.length > 0 &&
                 tn(
                   'One other metric changed within five minutes in the replay. The changes may be unrelated.',
-                  'Showing %s other metrics that changed within five minutes in the replay. The changes may be unrelated.',
-                  nearby.length
+                  '%s other metrics changed within five minutes in the replay. The changes may be unrelated.',
+                  nearby.length + additionalOpens.length
                 )}
             </Text>
           </Stack>
-          <Spread changes={changes} service={service} />
-          {evidence.signal !== 'new_issue' && <Changes changes={changes} />}
+          <Spread
+            anomaly={anomaly}
+            changes={changes}
+            service={service}
+            additionalOpens={additionalOpens}
+          />
+          {evidence.signal === 'new_issue' ? (
+            <AffectedUsers anomaly={anomaly} />
+          ) : (
+            <Changes
+              key={anomaly.investigationId}
+              changes={changes}
+              projectId={anomaly.projectId}
+              series={series}
+            />
+          )}
           <InvestigationTimeline changes={changes} anomaly={anomaly} service={service} />
         </Stack>
         <Stack gap="3xl" minWidth={0} area="actions">

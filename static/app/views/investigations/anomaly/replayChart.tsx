@@ -1,15 +1,23 @@
-import {formatDateTime} from '@sentry/scraps/dateTime';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {useQuery} from '@tanstack/react-query';
+
+import {DateTime, formatDateTime} from '@sentry/scraps/dateTime';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {markLine} from 'sentry/components/charts/components/markLine';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
+import {LoadingError} from 'sentry/components/loadingError';
+import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {MINUTE} from 'sentry/utils/formatters';
+import {RequestError} from 'sentry/utils/requestError/requestError';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {formatValue, seriesName} from './format';
-import type {Evaluation} from './types';
+import type {Evaluation, Series} from './types';
 
 const RANGE_OPACITY = 0.25;
 const CHANGE_OPACITY = 0.1;
@@ -49,6 +57,89 @@ export function ChartLegend({hasEpisode}: {hasEpisode: boolean}) {
   );
 }
 
+type CurrentSeries = {
+  evaluatedTo: string;
+  minutes: Array<{actual: number | null; timestamp: string}>;
+};
+
+export function LiveChart({projectId, series}: {projectId: string; series: Series}) {
+  const {slug} = useOrganization();
+  const theme = useResolvedTheme();
+  const {data, isPending, error, refetch} = useQuery({
+    ...apiOptions.as<CurrentSeries>()(
+      '/organizations/$organizationIdOrSlug/anomaly-detection/series/current/',
+      {
+        path: {organizationIdOrSlug: slug},
+        query: {projectId, ...series},
+        staleTime: MINUTE,
+      }
+    ),
+    refetchInterval: MINUTE,
+    retry: false,
+  });
+  if (isPending) {
+    return <Placeholder height="150px" />;
+  }
+  if (error && !(error instanceof RequestError && error.status === 404)) {
+    return (
+      <LoadingError message={t('Could not load live measurements.')} onRetry={refetch} />
+    );
+  }
+  if (error || !data.minutes.some(point => point.actual !== null)) {
+    return <Text variant="muted">{t('No live measurements available.')}</Text>;
+  }
+  const points: Array<[number, number]> = [];
+  for (const point of data.minutes) {
+    const time = Date.parse(point.timestamp);
+    const previous = points.at(-1);
+    if (previous && time > previous[0] + MINUTE) {
+      points.push([previous[0] + MINUTE, NaN]);
+    }
+    points.push([time, point.actual ?? NaN]);
+  }
+  const title = t('Live: %s', seriesName(series));
+  return (
+    <Stack gap="xs" borderColor="primary" radius="md" padding="md" minWidth={0}>
+      <Flex gap="sm" align="center" wrap="wrap">
+        <Text bold size="sm">
+          {title}
+        </Text>
+        <Text size="sm" variant="muted">
+          {t('Evaluated up to')} <DateTime date={data.evaluatedTo} />
+        </Text>
+      </Flex>
+      <BaseChart
+        height={150}
+        animation={false}
+        isGroupedByDate
+        showTimeInTooltip
+        start={new Date(data.minutes[0]!.timestamp)}
+        end={new Date(data.evaluatedTo)}
+        grid={{top: 8, bottom: 4, right: 8}}
+        yAxis={{
+          splitNumber: 3,
+          axisLabel: {
+            formatter: (value: number) => formatValue(series.metric, value),
+            fontSize: 11,
+          },
+        }}
+        tooltip={{
+          trigger: 'axis',
+          valueFormatter: value =>
+            Number.isFinite(value) ? formatValue(series.metric, value) : '—',
+        }}
+        series={[
+          createLineSeries({
+            name: title,
+            data: points,
+            color: theme.tokens.content.accent,
+          }),
+        ]}
+      />
+    </Stack>
+  );
+}
+
 export function ReplayChart({
   evaluation,
   detectedAt,
@@ -58,9 +149,9 @@ export function ReplayChart({
 }) {
   const theme = useResolvedTheme();
   const {neutral, bad} = theme.tokens.dataviz.semantic;
-  const {minutes, displayStart, replayedTo, series} = evaluation;
+  const {minutes, displayStart, displayEnd, replayedTo, series} = evaluation;
   const start = Date.parse(displayStart);
-  const end = Date.parse(replayedTo);
+  const end = Date.parse(displayEnd);
   const detected = Date.parse(detectedAt);
   const episodes: Array<[{xAxis: number}, {xAxis: number}]> = [];
   let openSince: number | null = null;
@@ -95,7 +186,8 @@ export function ReplayChart({
   }
 
   if (openSince !== null) {
-    episodes.push([{xAxis: openSince}, {xAxis: end}]);
+    // An open episode is only known through the last settled bucket.
+    episodes.push([{xAxis: openSince}, {xAxis: Date.parse(replayedTo)}]);
   }
   const format = (value: number) => formatValue(series.metric, value);
   // The invisible lower bound and stacked band width aren't user-facing series.

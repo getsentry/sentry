@@ -1,6 +1,8 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, cleanup, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {formatDateTime} from '@sentry/scraps/dateTime';
 
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
@@ -47,6 +49,11 @@ describe('Anomaly detail', () => {
       db!,
       db!,
       endpoint!,
+      ...['inventory', 'delivery', 'tax'].map(name => ({
+        ...root!,
+        series: {...rootSeries, dimensionValue: `${name}.example.com`},
+      })),
+      {...root!, series: {...rootSeries, metric: 'failure_rate'}},
     ];
     const replay = MockApiClient.addMockResponse({
       url: `${base}series/evaluate/`,
@@ -55,6 +62,7 @@ describe('Anomaly detail', () => {
           ...rootSeries,
           projectId: '7',
           detectedAt: anomalyFixture.detectedAt,
+          startedAt: anomalyFixture.evidence.startedAt,
         }),
       ],
       body: evaluation,
@@ -79,6 +87,14 @@ describe('Anomaly detail', () => {
       })
     ).toBeInTheDocument();
     expect(screen.queryByText(/staging-db|earlier-db/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/6 other metrics changed within five minutes/)
+    ).toBeInTheDocument();
+    expect(screen.getByText('inventory.example.com')).toBeInTheDocument();
+    expect(screen.getByText('delivery.example.com')).toBeInTheDocument();
+    expect(screen.getByText('tax.example.com')).toBeInTheDocument();
+    expect(screen.getAllByText('payments.example.com')).toHaveLength(1);
+    expect(screen.getAllByText('Concurrent')).toHaveLength(4);
     expect(replay).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', {name: 'Open investigation'})).toHaveAttribute(
       'href',
@@ -90,6 +106,117 @@ describe('Anomaly detail', () => {
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
       expect.stringMatching(/^claude:\/\/code\/new\?q=.*payments.example.com/)
     );
+  });
+
+  it('keeps the same replay window when more minutes settle and live data is opened', async () => {
+    mockEvidence(anomalyFixture);
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: []},
+    });
+    const evaluation = evaluationFixture();
+    const partial = {
+      ...evaluation,
+      opens: [],
+      minutes: evaluation.minutes.slice(0, 14),
+      replayedTo: evaluation.minutes[14]!.timestamp,
+    };
+    MockApiClient.addMockResponse({url: `${base}series/evaluate/`, body: partial});
+    const current = MockApiClient.addMockResponse({
+      url: `${base}series/current/`,
+      match: [MockApiClient.matchQuery({...rootSeries, projectId: '7'})],
+      body: {minutes: evaluation.minutes, evaluatedTo: evaluation.replayedTo},
+    });
+    const windowLabel = `from ${formatDateTime(Date.parse(evaluation.displayStart))} to ${formatDateTime(Date.parse(evaluation.displayEnd))}`;
+    const first = render(<AnomalyView />, options);
+    expect(
+      await screen.findByRole('img', {name: /Calls to payments/})
+    ).toHaveAccessibleName(expect.stringContaining(windowLabel));
+    expect(screen.getByText(/Replayed up to/)).toBeInTheDocument();
+    expect(current).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', {name: 'View live'}));
+    expect(
+      await screen.findByText('Live: Calls to payments.example.com')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {name: /Calls to payments.*At detection/})
+    ).toHaveAccessibleName(expect.stringContaining(windowLabel));
+    await userEvent.click(screen.getByRole('button', {name: 'Hide live chart'}));
+    expect(screen.queryByText(/Live: Calls/)).not.toBeInTheDocument();
+    first.unmount();
+
+    MockApiClient.addMockResponse({
+      url: `${base}series/evaluate/`,
+      body: {...evaluation, opens: [], replayedTo: evaluation.displayEnd},
+    });
+    render(<AnomalyView />, options);
+    expect(
+      await screen.findByRole('img', {name: /Calls to payments/})
+    ).toHaveAccessibleName(expect.stringContaining(windowLabel));
+    expect(screen.queryByText(/Replayed up to/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'View live'})).toBeInTheDocument();
+  });
+
+  describe('refreshing measurements', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockEvidence({...anomalyFixture, isOpen: false});
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events/',
+        body: {data: []},
+      });
+    });
+
+    afterEach(async () => {
+      try {
+        cleanup();
+        await act(() => jest.runOnlyPendingTimersAsync());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('shows current measurements without a replay and clears them when the series disappears', async () => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      MockApiClient.addMockResponse({url: `${base}series/evaluate/`, statusCode: 404});
+      const {minutes, replayedTo} = evaluationFixture();
+      MockApiClient.addMockResponse({
+        url: `${base}series/current/`,
+        body: {minutes, evaluatedTo: replayedTo},
+      });
+      render(<AnomalyView />, options);
+      expect(
+        await screen.findByText('No measurements available for this time range.')
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', {name: 'View live'}));
+      expect(await screen.findByText(/Live: Calls to payments/)).toBeInTheDocument();
+      MockApiClient.addMockResponse({url: `${base}series/current/`, statusCode: 404});
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      expect(
+        await screen.findByText('No live measurements available.')
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Live: Calls to payments/)).not.toBeInTheDocument();
+    });
+
+    it('retains the last replay and stops polling after a terminal refresh failure', async () => {
+      MockApiClient.addMockResponse({
+        url: `${base}series/evaluate/`,
+        body: {...evaluationFixture(), opens: []},
+      });
+      render(<AnomalyView />, options);
+      expect(await screen.findByText(/Replayed up to/)).toBeInTheDocument();
+      const missing = MockApiClient.addMockResponse({
+        url: `${base}series/evaluate/`,
+        statusCode: 404,
+      });
+      await act(() => jest.advanceTimersByTimeAsync(150_000));
+      expect(await screen.findByText(/Could not refresh the replay/)).toBeInTheDocument();
+      expect(
+        screen.getByRole('img', {name: /Calls to payments.*At detection/})
+      ).toBeInTheDocument();
+      await act(() => jest.advanceTimersByTimeAsync(300_000));
+      expect(missing).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('does not infer a verdict or duration from a reopened change point', async () => {
@@ -196,8 +323,10 @@ describe('Anomaly detail', () => {
     mockEvidence({
       ...anomalyFixture,
       isOpen: false,
+      detectedAt: '2000-12-08T09:33:00Z',
       evidence: {
         ...anomalyFixture.evidence,
+        startedAt: '2000-12-08T09:30:00Z',
         metric: 'users',
         signal: 'new_issue',
         changeType: 'new_failure_mode',
@@ -210,7 +339,38 @@ describe('Anomaly detail', () => {
       url: '/organizations/org-slug/events/',
       body: {data: []},
     });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      match: [
+        MockApiClient.matchQuery({
+          dataset: 'errors',
+          project: '7',
+          environment: 'production',
+          query: 'issue.id:123',
+          start: '2000-12-08T09:00:00.000Z',
+          end: '2000-12-08T10:03:00.000Z',
+          interval: '1m',
+          yAxis: 'count_unique(user)',
+        }),
+      ],
+      body: {
+        data: [
+          [Date.parse('2000-12-08T09:30:00Z') / 1000, [{count: 4}]],
+          [Date.parse('2000-12-08T09:31:00Z') / 1000, [{count: 3}]],
+        ],
+      },
+    });
     render(<AnomalyView />, options);
+    expect(
+      await screen.findByText('Unique users per minute · Peak: 4')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {name: /Unique users per minute/})
+    ).toHaveAccessibleName(
+      expect.stringContaining(
+        `Peak: 4 at ${formatDateTime(Date.parse('2000-12-08T09:30:00Z'))}`
+      )
+    );
     expect(await screen.findByText('Resolved')).toBeInTheDocument();
     expect(screen.getByText('(5 affected users vs 0 threshold)')).toBeInTheDocument();
     expect(

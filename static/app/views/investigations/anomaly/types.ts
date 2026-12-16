@@ -36,6 +36,7 @@ export type EpisodeOpen = {
 };
 
 export type Evaluation = {
+  displayEnd: string;
   displayStart: string;
   minutes: Array<{
     actual: number | null;
