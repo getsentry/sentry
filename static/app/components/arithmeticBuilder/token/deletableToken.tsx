@@ -23,10 +23,26 @@ export function DeletableToken({
   state,
   token,
 }: DeletableTokenProps) {
+  const onDelete = useDeleteToken({item, state, token});
+
+  return (
+    <GenericDeletableToken item={item} label={label} state={state} onDelete={onDelete}>
+      {children}
+    </GenericDeletableToken>
+  );
+}
+
+interface UseDeleteTokenOptions {
+  item: Node<Token>;
+  state: ListState<Token>;
+  token: Token;
+}
+
+export function useDeleteToken({item, state, token}: UseDeleteTokenOptions) {
   const {dispatch} = useArithmeticBuilder();
 
-  const onDelete = useCallback(
-    (evt: KeyboardEvent<HTMLDivElement> | MouseEvent<HTMLButtonElement>) => {
+  return useCallback(
+    (evt: KeyboardEvent<HTMLElement> | MouseEvent<HTMLElement>) => {
       evt.preventDefault();
       evt.stopPropagation();
       const itemKey = state.collection.getKeyBefore(item.key);
@@ -37,11 +53,5 @@ export function DeletableToken({
       });
     },
     [dispatch, token, state, item]
-  );
-
-  return (
-    <GenericDeletableToken item={item} label={label} state={state} onDelete={onDelete}>
-      {children}
-    </GenericDeletableToken>
   );
 }
