@@ -14,12 +14,10 @@ from sentry.integrations.types import ExternalProviderEnum
 
 class NotificationCategory(StrEnum):
     """
-    The category of notification to be sent.
-    These categories are the broad groupings that users can manage in their settings.
-    The exception is the `DEBUG` category, which is used for testing and development.
+    A broad grouping of notification sources, used to tag send metrics and analytics and to group
+    templates in internal tooling. `DEBUG` is for testing and development.
     """
 
-    # TODO(ecosystem): Connect this to NotificationSettingEnum
     DEBUG = "debug"
     DATA_EXPORT = "data-export"
     REPOSITORY = "repository"
@@ -29,6 +27,7 @@ class NotificationCategory(StrEnum):
     SENTRY_APP = "sentry-app"
     ACTIVITY = "activity"
     DEPLOY = "deploy"
+    NOTEBOOK = "notebook"
 
     def get_sources(self) -> list[NotificationSource]:
         return NOTIFICATION_SOURCE_MAP[self]
@@ -108,6 +107,10 @@ class NotificationSource(StrEnum):
     ACTIVITY_ASSIGNED = "activity-assigned"
     ACTIVITY_UNASSIGNED = "activity-unassigned"
 
+    # NOTEBOOK
+    NOTEBOOK_MENTIONED = "notebook-mentioned"
+    NOTEBOOK_PARTICIPANT_ADDED = "notebook-participant-added"
+
 
 NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = {
     NotificationCategory.DEBUG: [
@@ -177,6 +180,10 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.ACTIVITY_NOTE,
         NotificationSource.ACTIVITY_ASSIGNED,
         NotificationSource.ACTIVITY_UNASSIGNED,
+    ],
+    NotificationCategory.NOTEBOOK: [
+        NotificationSource.NOTEBOOK_MENTIONED,
+        NotificationSource.NOTEBOOK_PARTICIPANT_ADDED,
     ],
 }
 
