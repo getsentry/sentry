@@ -23,6 +23,7 @@ from scm.types import (
     Reaction,
 )
 from taskbroker_client.retry import Retry
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.locks import locks
 from sentry.models.repository import Repository
@@ -136,7 +137,7 @@ def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunSt
     name="sentry.tasks.autofix.sync_feedback_reactions",
     namespace=seer_tasks,
     processing_deadline_duration=SYNC_SECONDS,
-    retry=Retry(times=3, delay=RETRY_SECONDS, on=(Exception,)),
+    retry=Retry(times=3, delay=RETRY_SECONDS, on=(Exception, ProcessingDeadlineExceeded)),
 )
 def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) -> None:
     lock = locks.get(
