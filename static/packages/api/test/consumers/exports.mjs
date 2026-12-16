@@ -5,7 +5,9 @@
  *
  * A breaking change releases as a major, which may remove exports, so the
  * removals are listed but allowed when the run's GitHub event marks one: the
- * PR title, or the merged commit's message (see breaking-change.mjs).
+ * PR title, or the merged commit's message (see breaking-change.mjs). They are
+ * also allowed when a breaking change already on the base branch makes the
+ * next release a major, so the changes after it don't fail until it ships.
  *
  *   node test/consumers/exports.mjs path/to/sentry-api-x.y.z.tgz
  */
@@ -14,7 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import ts from "typescript";
-import { changeMessage, isBreakingChange } from "./breaking-change.mjs";
+import { baseCommit, changeMessage, isBreakingChange, pendingBreakingChanges } from "./breaking-change.mjs";
 
 const [tarball] = process.argv.slice(2);
 if (!tarball) throw new Error("Usage: exports.mjs <packed @sentry/api tarball>");
@@ -61,13 +63,29 @@ try {
     for (const name of names) if (!now.has(name)) missing.push(`${name} from "${subpath}"`);
   }
   const report = `Compared with @sentry/api ${version}, this package no longer exports:\n${missing.map(item => `  ${item}`).join("\n")}`;
-  if (missing.length > 0 && isBreakingChange(changeMessage(event))) {
-    console.log(`${report}\nThis is a breaking change, so it releases as a major and may remove them.`);
-  } else if (missing.length > 0) {
-    console.error(`${report}\nMark the change breaking (\`type(scope)!:\`) if it should release as a major.`);
-    process.exitCode = 1;
-  } else {
+  if (missing.length === 0) {
     console.log(`Every entry point and export of @sentry/api ${version} is still there.`);
+  } else if (isBreakingChange(changeMessage(event))) {
+    console.log(`${report}\nThis is a breaking change, so it releases as a major and may remove them.`);
+    // An annotation shows on the PR, so the author sees this before merging.
+    console.log(`::warning title=@sentry/api major release::This change removes ${missing.length} export(s) of @sentry/api ${version}, so @sentry/api's next release is a major. See the "api client" job log for the list.`);
+  } else {
+    const base = baseCommit(event);
+    const pending = base
+      ? await pendingBreakingChanges({
+          repository: process.env.GITHUB_REPOSITORY ?? "getsentry/sentry",
+          tag: `api@${version}`,
+          head: base,
+          token: process.env.GITHUB_TOKEN,
+        })
+      : [];
+    if (pending.length > 0) {
+      const commits = pending.map(({ sha, subject }) => `  ${sha.slice(0, 10)} ${subject}`).join("\n");
+      console.log(`${report}\nThese breaking changes since ${version} already make the next release a major, so it may remove them:\n${commits}`);
+    } else {
+      console.error(`${report}\nMark the change breaking (\`type(scope)!:\`) if it should release as a major.`);
+      process.exitCode = 1;
+    }
   }
 } finally {
   rmSync(work, { recursive: true, force: true });
