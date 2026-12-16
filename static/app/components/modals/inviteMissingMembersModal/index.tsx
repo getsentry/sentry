@@ -10,12 +10,11 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
-import {InfoTip} from '@sentry/scraps/info';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/types';
@@ -57,14 +56,21 @@ const schema = z.object({
 type MissingMemberInvite = z.infer<typeof inviteSchema>;
 
 function getInviteErrorMessage(error: unknown): string {
-  // Use the email error message if available. This inconsistently is
-  // returned as either a list of errors for the field, or a single error.
-  const email = error instanceof RequestError ? error.responseJSON?.email : undefined;
-  const emailError = Array.isArray(email) ? email[0] : email;
+  if (!(error instanceof RequestError) || !error.responseJSON) {
+    return t('Could not invite user');
+  }
 
-  return typeof emailError === 'string' && emailError
-    ? emailError
-    : t('Could not invite user');
+  // Prefer the email error, then the request-level detail, then any other
+  // field error. Field errors come back as either a list or a single string.
+  const {email, detail, ...otherFields} = error.responseJSON;
+  for (const value of [email, detail, ...Object.values(otherFields)]) {
+    const message = Array.isArray(value) ? value[0] : value;
+    if (typeof message === 'string' && message) {
+      return message;
+    }
+  }
+
+  return t('Could not invite user');
 }
 
 interface InviteRowStatusProps {
@@ -79,9 +85,11 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
 
   if (status?.error) {
     return (
-      <Tooltip title={status.error}>
-        <Tag variant="danger">{t('Not sent')}</Tag>
-      </Tooltip>
+      <Tag variant="danger">
+        <InfoText variant="danger" title={status.error}>
+          {t('Not sent')}
+        </InfoText>
+      </Tag>
     );
   }
 
@@ -125,7 +133,7 @@ function InviteStatusMessage({
         <IconCheckmark size="sm" />
         <span>
           {errorCount > 0
-            ? tct('Sent [invites], [failed] failed to send.', tctComponents)
+            ? tct('Sent [invites], [failed] not sent.', tctComponents)
             : tct('Sent [invites]', tctComponents)}
         </span>
       </Flex>
@@ -159,6 +167,7 @@ export function InviteMissingMembersModal({
   const {
     mutateAsync: sendInvites,
     data: inviteStatus = {},
+    variables: sendingBatch,
     isPending: sendingInvites,
     isSuccess: complete,
   } = useMutation({
@@ -382,7 +391,10 @@ export function InviteMissingMembersModal({
                     </Table.RowCell>
                     <Table.RowCell>
                       <InviteRowStatus
-                        pending={sendingInvites && selectedEmails.includes(member.email)}
+                        pending={
+                          sendingInvites &&
+                          !!sendingBatch?.some(invite => invite.email === member.email)
+                        }
                         status={inviteStatus[member.email]}
                       />
                     </Table.RowCell>
@@ -391,11 +403,13 @@ export function InviteMissingMembersModal({
               })}
             </Table.Body>
           </Table>
-          <InviteStatusMessage
-            complete={complete}
-            inviteStatus={inviteStatus}
-            sendingInvites={sendingInvites}
-          />
+          <Container role="status">
+            <InviteStatusMessage
+              complete={complete}
+              inviteStatus={inviteStatus}
+              sendingInvites={sendingInvites}
+            />
+          </Container>
         </Stack>
       </Body>
       <Footer>
