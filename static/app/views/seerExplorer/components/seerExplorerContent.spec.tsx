@@ -83,7 +83,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   sessionData: null,
   hasLoadedSession: true,
   featureId: null,
-  billingFeature: null,
+  billingFeature: 1,
   ownerOnly: true,
   isBusy: false,
   isError: false,
@@ -1001,6 +1001,7 @@ describe('SeerExplorerContent', () => {
         url: `/organizations/${organization.slug}/seer/explorer-chat/999/`,
         method: 'GET',
         body: {
+          billing_feature: 1,
           session: {
             blocks: [
               {

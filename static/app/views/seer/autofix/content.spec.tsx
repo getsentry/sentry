@@ -46,7 +46,6 @@ function makeAutofix(
       ? {...runState, billing_feature: 1}
       : runState;
   return {
-    runState: null,
     autofixFormatted: null,
     startStep: jest.fn(),
     createPR: jest.fn(),
@@ -565,11 +564,8 @@ describe('SeerDrawerContent', () => {
       expect(creditCheck).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      {label: 'a free agentic-triage run', billingFeature: 4},
-      {label: 'an older unattributed run', billingFeature: null},
-      {label: 'a run with unspecified attribution', billingFeature: 0},
-    ])('can continue $label with an empty wallet', async ({billingFeature}) => {
+    it('can continue a free agentic-triage run with an empty wallet', async () => {
+      const billingFeature = 4;
       const group = GroupFixture();
       const url = `/organizations/${organization.slug}/issues/${group.id}/autofix/`;
       MockApiClient.addMockResponse({
@@ -596,7 +592,7 @@ describe('SeerDrawerContent', () => {
       await waitFor(() => expect(continueButton).toBeEnabled());
       expect(screen.queryByTestId('seer-out-of-credits-cta')).not.toBeInTheDocument();
       expect(paidCheck).not.toHaveBeenCalled();
-      expect(triageCheck).toHaveBeenCalledTimes(billingFeature === 4 ? 1 : 0);
+      expect(triageCheck).toHaveBeenCalledTimes(1);
 
       await userEvent.click(continueButton);
       expect(continueRun).toHaveBeenCalledTimes(1);

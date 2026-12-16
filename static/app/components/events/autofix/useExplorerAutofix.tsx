@@ -74,7 +74,7 @@ export interface RootCauseArtifact {
 }
 
 export function isLegacyAutofixRun(runState: ExplorerAutofixState | null): boolean {
-  return runState !== null && !runState.billing_feature;
+  return runState?.billing_feature === null || runState?.billing_feature === 0;
 }
 
 export function isRootCauseArtifact(
@@ -1026,7 +1026,7 @@ export function useExplorerAutofix(
         defined(startStepOptions?.runId) &&
         refuseLegacyContinuation(startStepOptions.runId)
       ) {
-        return undefined;
+        return;
       }
       setWaitingForResponse(true);
 
