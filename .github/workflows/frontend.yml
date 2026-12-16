@@ -75,8 +75,7 @@ jobs:
         id: typecheck
         run: pnpm run typecheck
 
-      - name: Type check MDX with tsrs
-        id: typecheck-mdx
+      - id: typecheck-mdx
         run: pnpm run typecheck:mdx
 
   oxlint:
