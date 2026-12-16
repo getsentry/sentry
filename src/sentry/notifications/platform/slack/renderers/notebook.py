@@ -82,8 +82,9 @@ class NotebookSlackRenderer(NotificationRenderer[SlackRenderable]):
         if can_post_work_object(organization=notebook.organization, integration=integration):
             return {
                 **cls._message(lead, fallback),
+                # The card links to the inbox event, like the rest of the notification.
                 "metadata": build_investigation_metadata(
-                    investigation=notebook, integration=integration
+                    investigation=notebook, integration=integration, url=url
                 ),
             }
 

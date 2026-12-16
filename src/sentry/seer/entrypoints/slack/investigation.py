@@ -23,7 +23,7 @@ from sentry.notifications.platform.registry import provider_registry, template_r
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.slack.provider import (
     SLACK_THREAD_CHANNEL_ID,
-    SLACK_THREAD_HAS_WORK_OBJECT,
+    SLACK_THREAD_WORK_OBJECT_URL,
 )
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
@@ -664,13 +664,15 @@ def can_post_work_object(
 
 
 def build_investigation_metadata(
-    *, investigation: Notebook, integration: Integration | RpcIntegration
+    *, investigation: Notebook, integration: Integration | RpcIntegration, url: str
 ) -> EventAndEntityMetadata:
-    """Message metadata that shows the investigation's Work Object card."""
+    """Message metadata that shows the investigation's Work Object card, linking to `url`."""
     from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
 
     return EventAndEntityMetadata(
-        entities=[build_investigation_entity(notebook=investigation, integration=integration)]
+        entities=[
+            build_investigation_entity(notebook=investigation, integration=integration, url=url)
+        ]
     )
 
 
@@ -720,7 +722,7 @@ def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
             object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
         )
         if INBOX_NOTEBOOK_THREAD_KEY in thread.key_data
-        and thread.provider_data.get(SLACK_THREAD_HAS_WORK_OBJECT)
+        and thread.provider_data.get(SLACK_THREAD_WORK_OBJECT_URL)
         and thread.integration_id is not None
     ]
     for thread in threads:
@@ -752,8 +754,11 @@ def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
             renderable: SlackRenderable = {
                 "blocks": messages[0].get("blocks") or [],
                 "text": messages[0].get("text") or "",
+                # The card keeps the link it was sent with, which tracks the original send.
                 "metadata": build_investigation_metadata(
-                    investigation=investigation, integration=install.model
+                    investigation=investigation,
+                    integration=install.model,
+                    url=thread.provider_data[SLACK_THREAD_WORK_OBJECT_URL],
                 ),
             }
             try:
