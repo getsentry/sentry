@@ -458,7 +458,7 @@ export type Aggregate =
   | (typeof COUNTER_AGGREGATES)[number]
   | (typeof DISTRIBUTION_AGGREGATES)[number];
 
-type ConditionalAggregate =
+type CounterConditionalAggregate =
   | SpanFunction.SUM_IF
   | SpanFunction.AVG_IF
   | SpanFunction.COUNT_IF
@@ -466,7 +466,9 @@ type ConditionalAggregate =
   | SpanFunction.P75_IF
   | SpanFunction.P90_IF
   | SpanFunction.P95_IF
-  | SpanFunction.P99_IF
+  | SpanFunction.P99_IF;
+
+type ConditionalAggregate =
   | SpanFunction.DIVISION_IF
   | SpanFunction.COUNT_OP
   | SpanFunction.FAILURE_RATE_IF
@@ -563,6 +565,8 @@ type SpanResponseRaw = {
     // `${string}` already matches comma-separated arguments, so separate
     // patterns for each arity add type instantiations without narrowing the type.
     [Property in ConditionalAggregate as `${Property}(${string})`]: number;
+  } & {
+    [Property in CounterConditionalAggregate as `${Property}(${string})`]: number;
     // TODO: We should allow a nicer way to define functions with multiple arguments and different arg types
     // Subset of SpanNumberFields that are actually used in division() queries.
     // Previously this was Record<`division(${SpanNumberFields},${SpanNumberFields})`, number>
