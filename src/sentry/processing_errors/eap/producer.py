@@ -97,11 +97,17 @@ def produce_processing_errors_to_eap(
             if "symbolicator_type" in error:
                 attributes["symbolicator_type"] = error["symbolicator_type"]
 
-            # Each platform names the file that failed in its own way: native
-            # errors have the image, ProGuard errors the mapping and JavaScript
-            # errors the URL, the source map or the source. Readers get one pair
-            # of attributes. A source map without sources content names its
-            # source too, but the source map is the file to fix.
+            # A symbolication error names the file that Sentry could not find or
+            # use. The key depends on which symbolication produced the error:
+            #   native: `image_path` and `image_uuid` of the debug image
+            #   JavaScript: `url`, `sourcemap` or `source`
+            #   JVM: `mapping_uuid` of the ProGuard mapping
+            # Other processing errors, such as schema errors from Relay, have none
+            # of these keys and get neither attribute.
+            #
+            # `js_missing_sources_content` has `sourcemap` and `source`: the source
+            # map does not contain the content of that source file. `sourcemap`
+            # goes first, because the user fixes the error with a new source map.
             file_name = (
                 error.get("image_path")
                 or error.get("url")
