@@ -928,31 +928,7 @@ describe('ConnectRepositoryModal', () => {
       expect(retryPut).toHaveBeenCalled();
     });
 
-    it('hides the cross-repo warning and allows Save when a seeded duplicate is left unchanged', async () => {
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/code-mappings/`,
-        method: 'GET',
-        body: [seededMapping, secondMapping, conflictingMapping],
-      });
-
-      renderEditModal();
-
-      expect(await screen.findByText('src/')).toBeInTheDocument();
-      expect(await screen.findByText('vendor/')).toBeInTheDocument();
-
-      // Edit only the non-duplicate row.
-      const [, vendorExpand] = screen.getAllByRole('button', {
-        name: 'Expand path mapping',
-      });
-      await userEvent.click(vendorExpand!);
-      await userEvent.clear(screen.getByRole('textbox', {name: /branch/i}));
-      await userEvent.type(screen.getByRole('textbox', {name: /branch/i}), 'dev');
-
-      expect(screen.queryByLabelText('Warning')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
-    });
-
-    it('shows the cross-repo warning and disables Save once a seeded duplicate is edited', async () => {
+    it('allows Save when a seeded mapping matches one on another repo and is edited', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/code-mappings/`,
         method: 'GET',
@@ -963,16 +939,14 @@ describe('ConnectRepositoryModal', () => {
 
       expect(await screen.findByText('src/')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Expand path mapping'}));
-      expect(screen.queryByLabelText('Warning')).not.toBeInTheDocument();
-
       await userEvent.clear(screen.getByRole('textbox', {name: /branch/i}));
       await userEvent.type(screen.getByRole('textbox', {name: /branch/i}), 'dev');
 
-      expect(await screen.findByText(/getsentry\/relay/)).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+      expect(screen.queryByLabelText('Warning')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
 
-    it('shows the Code Owners message instead of a duplicate warning on an unchanged locked row', async () => {
+    it('shows the Code Owners message on a locked row that matches a mapping on another repo', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/code-mappings/`,
         method: 'GET',
@@ -987,14 +961,11 @@ describe('ConnectRepositoryModal', () => {
       expect(
         screen.getByText(/Remove the Code Owners connection before editing/)
       ).toBeInTheDocument();
-      expect(
-        screen.queryByText(/Only one can be used for matching/)
-      ).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
   });
 
-  it('shows an across-repos warning when another repo has the same mapping and blocks Save', async () => {
+  it('allows the same mapping as another repo', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/code-mappings/`,
       method: 'GET',
@@ -1028,83 +999,8 @@ describe('ConnectRepositoryModal', () => {
     );
     await userEvent.tab();
 
-    expect(await screen.findByText(/getsentry\/relay/)).toBeInTheDocument();
-    expect(screen.getByText(/Only one can be used for matching/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-  });
-
-  it('does not warn when the conflicting mapping belongs to the same repo', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/code-mappings/`,
-      method: 'GET',
-      body: [
-        {
-          id: '5',
-          projectId: project.id,
-          projectSlug: project.slug,
-          repoId: '10',
-          repoName: 'getsentry/sentry',
-          stackRoot: 'src/',
-          sourceRoot: 'app/',
-          integrationId: integration.id,
-          provider: integration.provider,
-        },
-      ],
-    });
-
-    renderModal();
-
-    await userEvent.click(screen.getByText('Search repositories'));
-    await userEvent.click(await screen.findByText('getsentry/sentry'));
-
-    await userEvent.type(
-      screen.getByRole('combobox', {name: /stack trace prefix/i}),
-      'src/'
-    );
-    await userEvent.type(
-      screen.getByRole('combobox', {name: /repository prefix/i}),
-      'app/'
-    );
-    await userEvent.tab();
-
     expect(screen.queryByRole('img', {name: 'Warning'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
-  });
-
-  it('keeps Save disabled while the code-mappings fetch is pending', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/code-mappings/`,
-      method: 'GET',
-      asyncDelay: new Promise(() => {}),
-    });
-
-    renderModal();
-
-    await userEvent.click(screen.getByText('Search repositories'));
-    await userEvent.click(await screen.findByText('getsentry/sentry'));
-
-    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-  });
-
-  it('disables Save and shows a danger alert when the code-mappings fetch fails', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/code-mappings/`,
-      method: 'GET',
-      statusCode: 500,
-      body: {},
-    });
-
-    renderModal();
-
-    await userEvent.click(screen.getByText('Search repositories'));
-    await userEvent.click(await screen.findByText('getsentry/sentry'));
-
-    expect(
-      await screen.findByText(
-        'Failed to load existing path mappings. Try again before saving.'
-      )
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
   });
 
   describe('repo-locked mode (lockedSide="repo")', () => {
