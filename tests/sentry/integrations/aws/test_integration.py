@@ -129,10 +129,9 @@ class AwsApiPipelineTest(APITestCase):
         setup = step["data"]
         external_id = setup["externalId"]
         assert external_id == f"sentry-org-{self.organization.id}"
-        trust = setup["cloudFormationTemplate"]["Resources"]["SeerRole"]["Properties"][
-            "AssumeRolePolicyDocument"
-        ]
-        assert trust["Statement"][0]["Condition"]["StringEquals"]["sts:ExternalId"] == external_id
+        parameters = setup["cloudFormationTemplate"]["Parameters"]
+        assert parameters["ExternalId"]["Default"] == external_id
+        assert parameters["SentryPrincipalArn"]["Default"] == setup["principalArn"]
 
         assert self._step(method="get")["data"]["externalId"] == external_id
         # Reinitialization discards the pipeline state, but not the deployed trust policy.
