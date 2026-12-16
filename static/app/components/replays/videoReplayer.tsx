@@ -670,8 +670,7 @@ export class VideoReplayer {
         this.showVideo(nextVideo);
       }
     } else {
-      // eslint-disable-next-line no-console
-      console.error(new Error('Loading invalid video'));
+      Sentry.logger.error('Loading invalid video');
       return -1;
     }
 
