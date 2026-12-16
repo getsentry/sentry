@@ -35,6 +35,7 @@ import {FeedbackItemSection} from './feedbackItemSection';
 import {FeedbackReplay} from './feedbackReplay';
 import {FeedbackUrl} from './feedbackUrl';
 import {MessageSection} from './messageSection';
+import {MessageTitle} from './messageTitle';
 import {getReportedTool} from './toolCallQueries';
 import {ToolCallsSection} from './toolCallsSection';
 
@@ -74,7 +75,10 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
           onBackToList={onBackToList}
         />
         <OverflowPanelItem ref={overflowRef}>
-          <MessageSection eventData={eventData} feedbackItem={feedbackItem} />
+          <FeedbackItemSection sectionKey="message">
+            <MessageTitle eventData={eventData} feedbackItem={feedbackItem} />
+            <MessageSection eventData={eventData} feedbackItem={feedbackItem} />
+          </FeedbackItemSection>
 
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
 

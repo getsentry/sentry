@@ -5,10 +5,10 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {FeedbackItemUsername} from './feedbackItemUsername';
-import {MessageSection} from './messageSection';
+import {MessageTitle} from './messageTitle';
 
 describe('FeedbackItemUsername', () => {
-  let seerSetupMock: any;
+  let seerSetupMock: ReturnType<typeof mockSeerSetup>;
 
   const mockSeerSetup = () => {
     return MockApiClient.addMockResponse({
@@ -114,8 +114,6 @@ describe('FeedbackItemUsername', () => {
     });
 
     it('uses the available summary as the card title and email subject', async () => {
-      seerSetupMock = mockSeerSetup();
-
       const issue = FeedbackIssueFixture({
         metadata: {
           name: 'Foo Bar',
@@ -124,7 +122,7 @@ describe('FeedbackItemUsername', () => {
         },
       });
 
-      render(<MessageSection feedbackItem={issue} eventData={undefined} />);
+      render(<MessageTitle feedbackItem={issue} eventData={undefined} />);
 
       await waitFor(() => {
         expect(seerSetupMock).toHaveBeenCalled();
@@ -158,13 +156,11 @@ describe('FeedbackItemUsername', () => {
       'should not display summary or include it in email subject when $description',
       async ({isSelfHosted, summary}) => {
         ConfigStore.set('isSelfHosted', isSelfHosted);
-        seerSetupMock = mockSeerSetup();
-
         const issue = FeedbackIssueFixture({
           metadata: {name: 'Foo Bar', contact_email: 'foo@bar.com', summary},
         });
 
-        render(<MessageSection feedbackItem={issue} eventData={undefined} />);
+        render(<MessageTitle feedbackItem={issue} eventData={undefined} />);
 
         await waitFor(() => {
           expect(seerSetupMock).toHaveBeenCalled();
