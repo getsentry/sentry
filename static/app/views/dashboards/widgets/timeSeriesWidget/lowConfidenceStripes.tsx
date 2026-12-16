@@ -3,8 +3,7 @@ import color from 'color';
 
 /**
  * Low confidence data is hatched with thin diagonal lines. Lines on bars and
- * areas are a contrasting shade of the mark's color, and lines under a line's
- * low confidence stretches are the line's own color. Canvas patterns are
+ * areas are a contrasting shade of the mark's color. Canvas patterns are
  * anchored to the chart's origin, so the lines line up across marks.
  */
 const LINE_WIDTH = 1;
@@ -26,7 +25,13 @@ const LINE_CONTRAST = 4;
 const LINE_CHROMA_BOOST = 1.15;
 
 /**
- * Hatch lines for a low confidence mark, drawn over its fill, or under a line
+ * Share of the text color in a line's low confidence stretches where several
+ * lines share the chart: darker in the light theme and lighter in the dark one
+ */
+const STRETCH_TEXT_SHARE = 0.4;
+
+/**
+ * Hatch lines for a low confidence mark, drawn over its fill
  */
 export function hatchLinesDecal(lineColor: string) {
   return {
@@ -63,7 +68,33 @@ export function markLineColor(markColor: string): string {
   return color.rgb(line.map(channel => Math.round(channel * 255))).hex();
 }
 
+/**
+ * The color of a line's low confidence stretches where several lines share
+ * the chart: the line's color mixed with the text color in OKLCH, keeping the
+ * line's hue, as browsers mix a color with a near gray in
+ * `color-mix(in oklch, …)`
+ */
+export function lowConfidenceLineColor(lineColor: string, textColor: string): string {
+  const [lineLightness, lineChroma, hue] = oklchOf(lineColor);
+  const [textLightness, textChroma] = oklchOf(textColor);
+  const mix = (from: number, to: number) => from + (to - from) * STRETCH_TEXT_SHARE;
+
+  const stretch = oklchToRgb(
+    mix(lineLightness, textLightness),
+    mix(lineChroma, textChroma),
+    hue
+  );
+
+  return color.rgb(stretch.map(channel => Math.round(channel * 255))).hex();
+}
+
 type RGB = [red: number, green: number, blue: number];
+
+function oklchOf(css: string): [number, number, number] {
+  const [red = 0, green = 0, blue = 0] = color(css).rgb().array();
+
+  return rgbToOklch([red / 255, green / 255, blue / 255]);
+}
 
 /**
  * Bisects for the edge of the range where `meets` holds. `side` says whether

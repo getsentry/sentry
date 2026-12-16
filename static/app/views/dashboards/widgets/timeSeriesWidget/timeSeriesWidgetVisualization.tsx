@@ -799,9 +799,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const lowConfidenceStripes = props.showConfidence;
 
-  // Where several lines share the chart, stripes under a line's low confidence
-  // stretches tell whose they are. A lone line's are told by the hatch behind it
-  const lineStripes =
+  // Where several lines share the chart, a line's low confidence stretches are
+  // drawn thicker and darker, to tell whose they are. A lone line's are told by
+  // the hatch behind it
+  const lineStretches =
     lowConfidenceStripes &&
     plottables.filter(
       plottable => plottable instanceof Line && isShownInLegend(plottable)
@@ -857,11 +858,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       lowConfidenceStripes:
-        plottable instanceof Line
-          ? lineStripes
-          : lowConfidenceStripes && !(plottable instanceof Bars && tintedBars),
+        lowConfidenceStripes && !(plottable instanceof Bars && tintedBars),
+      lowConfidenceStretches: plottable instanceof Line && lineStretches,
       lowConfidenceTint: plottable instanceof Bars && tintedBars,
       backgroundColor: theme.tokens.background.primary,
+      textColor: theme.tokens.content.primary,
       stackedOn,
     });
 

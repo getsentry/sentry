@@ -896,10 +896,11 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
           Data points with <code>confidence: 'low'</code> are estimated from too few
           samples to be reliable. With <code>showConfidence</code>,{' '}
           <code>TimeSeriesWidgetVisualization</code> hatches a light column behind any
-          stretch of time where a visible series has low confidence data. Bars and
-          areas are striped in a darker shade of their color, lines stay solid, with
-          stripes in their own color under them where several share the chart, and
-          the tooltip labels them.
+          stretch of time where a visible series has low confidence data. Bars and areas
+          are striped in a darker shade of their color, at 4:1 contrast. Lines stay solid,
+          and where several share the chart, each line's low confidence stretches are
+          drawn half a pixel thicker and 40% of the way to the text color, darker in the
+          light theme and lighter in the dark one. The tooltip labels them.
         </p>
 
         <Heading as="h3" size="md">

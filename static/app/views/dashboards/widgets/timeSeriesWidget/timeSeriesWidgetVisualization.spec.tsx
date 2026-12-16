@@ -231,15 +231,14 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
     });
 
-    function plottedStripes() {
+    function plottedCustom(suffix: string) {
       const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
       return series?.filter(
-        item =>
-          item.type === 'custom' && String(item.id).endsWith('__low_confidence_stripes')
+        item => item.type === 'custom' && String(item.id).endsWith(suffix)
       );
     }
 
-    it('keeps a lone line solid without stripes under it', () => {
+    it('keeps a lone line solid without marks over or under it', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={lowConfidencePlottables}
@@ -247,10 +246,11 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      expect(plottedStripes()).toEqual([]);
+      expect(plottedCustom('__low_confidence_stripes')).toEqual([]);
+      expect(plottedCustom('__low_confidence_stretches')).toEqual([]);
     });
 
-    it('keeps lines solid and stripes under their low-confidence stretches', () => {
+    it('keeps lines solid and thickens their low-confidence stretches', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={[
@@ -274,8 +274,10 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(lines.map(item => item.lineStyle?.opacity)).toEqual([undefined, undefined]);
       expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([false, false]);
 
-      const stripes = plottedStripes() ?? [];
-      expect(stripes.map(item => (item.data as unknown[]).length)).toEqual([1, 0]);
+      expect(plottedCustom('__low_confidence_stripes')).toEqual([]);
+
+      const stretches = plottedCustom('__low_confidence_stretches') ?? [];
+      expect(stretches.map(item => (item.data as unknown[]).length)).toEqual([1, 0]);
     });
 
     function denseBars(count: number, yAxis?: string, stack?: string) {

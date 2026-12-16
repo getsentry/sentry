@@ -1,4 +1,10 @@
-import type {CustomSeriesOption, CustomSeriesRenderItem, SeriesOption} from 'echarts';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItem,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemReturn,
+  SeriesOption,
+} from 'echarts';
 
 import {defined} from 'sentry/utils/defined';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
@@ -65,9 +71,13 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   backgroundColor?: string;
   /**
-   * Hatches the plottable's low confidence marks. Bars and areas get lines in
-   * a contrasting shade of their color, and lines get lines in their own color
-   * under them, down to zero
+   * Draws a line's low confidence stretches again over it, thicker and in its
+   * color mixed toward `textColor`, for lines that share a chart
+   */
+  lowConfidenceStretches?: boolean;
+  /**
+   * Hatches the plottable's low confidence bars and areas with lines in a
+   * contrasting shade of their color
    */
   lowConfidenceStripes?: boolean;
   /**
@@ -76,6 +86,10 @@ export type ContinuousTimeSeriesPlottingOptions = {
    * solid line of the color along their tops
    */
   lowConfidenceTint?: boolean;
+  /**
+   * Color of the chart's text
+   */
+  textColor?: string;
   /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
@@ -218,21 +232,14 @@ export abstract class ContinuousTimeSeries<
   }
 
   /**
-   * Stripes over the low confidence stretches, between the series and
-   * `stackedOn`, so the series stays one series rather than being split into
-   * segments. The stretches' edges can fall between data points, so the
-   * band's edges are interpolated there
+   * The low confidence stretches, clipped to the data, each with its top along
+   * the series and its bottom along `stackedOn`. A stretch's ends can fall
+   * between data points, so its edges are interpolated there
    */
-  protected lowConfidenceStripesSeries(
-    {
-      unit,
-      yAxisPosition,
-      stackedOn = new Map(),
-    }: Pick<ContinuousTimeSeriesPlottingOptions, 'unit' | 'yAxisPosition'> & {
-      stackedOn?: ReadonlyMap<number, number>;
-    },
-    stripeColor: string
-  ): CustomSeriesOption {
+  protected lowConfidenceStretches(
+    unit: TimeSeriesValueUnit,
+    stackedOn: ReadonlyMap<number, number> = new Map()
+  ): LowConfidenceStretch[] {
     const points = scaleTimeSeriesData(this.timeSeries, unit).values.filter(
       item => item.value !== null
     );
@@ -248,61 +255,92 @@ export abstract class ContinuousTimeSeries<
 
     const first = timestamps.at(0);
     const last = timestamps.at(-1);
-    const ranges: TimeRange[] =
-      defined(first) && defined(last)
-        ? this.lowConfidenceRanges
-            .map(({start, end}) => ({
-              start: Math.max(start, first),
-              end: Math.min(end, last),
-            }))
-            .filter(({start, end}) => start < end)
-        : [];
+    if (!defined(first) || !defined(last)) {
+      return [];
+    }
 
-    const renderItem: CustomSeriesRenderItem = (params, api) => {
-      const range = ranges[params.dataIndex];
-      if (!range) {
-        return null;
-      }
+    return this.lowConfidenceRanges
+      .map(({start, end}) => ({start: Math.max(start, first), end: Math.min(end, last)}))
+      .filter(({start, end}) => start < end)
+      .map(({start, end}) => {
+        const edges = [
+          start,
+          ...timestamps.filter(timestamp => timestamp > start && timestamp < end),
+          end,
+        ];
 
-      const edges = [
-        range.start,
-        ...timestamps.filter(
-          timestamp => timestamp > range.start && timestamp < range.end
-        ),
-        range.end,
-      ];
+        return {
+          start,
+          end,
+          top: edges.map((x): Point => [x, interpolate(tops, x)]),
+          bottom: edges.map((x): Point => [x, interpolate(bottoms, x)]),
+        };
+      });
+  }
 
-      const topEdge = edges.map(x => api.coord([x, interpolate(tops, x)]));
-      const bottomEdge = edges
-        .map(x => api.coord([x, interpolate(bottoms, x)]))
-        .reverse();
-
-      return {
+  /**
+   * Stripes over the low confidence stretches, between the series and
+   * `stackedOn`, so the series stays one series rather than being split into
+   * segments
+   */
+  protected lowConfidenceStripesSeries(
+    {
+      unit,
+      yAxisPosition,
+      stackedOn,
+    }: Pick<ContinuousTimeSeriesPlottingOptions, 'unit' | 'yAxisPosition'> & {
+      stackedOn?: ReadonlyMap<number, number>;
+    },
+    stripeColor: string
+  ): CustomSeriesOption {
+    return this.lowConfidenceSeries(
+      LOW_CONFIDENCE_STRIPES_SUFFIX,
+      yAxisPosition,
+      this.lowConfidenceStretches(unit, stackedOn),
+      ({top, bottom}, api) => ({
         type: 'polygon',
         silent: true,
         // Over an area's fill (0), under a line (10)
         z2: 5,
-        shape: {points: [...topEdge, ...bottomEdge]},
+        shape: {points: [...top, ...bottom.toReversed()].map(point => api.coord(point))},
         style: {
           // A decal only draws over a fill
           fill: 'transparent',
           decal: hatchLinesDecal(stripeColor),
         },
-      };
+      })
+    );
+  }
+
+  /**
+   * A custom series drawing each low confidence stretch with `render`. It takes
+   * the series' own name, so hiding the series from the legend hides it too
+   */
+  protected lowConfidenceSeries(
+    idSuffix: string,
+    yAxisPosition: ContinuousTimeSeriesPlottingOptions['yAxisPosition'],
+    stretches: LowConfidenceStretch[],
+    render: (
+      stretch: LowConfidenceStretch,
+      api: CustomSeriesRenderItemAPI
+    ) => CustomSeriesRenderItemReturn
+  ): CustomSeriesOption {
+    const renderItem: CustomSeriesRenderItem = (params, api) => {
+      const stretch = stretches[params.dataIndex];
+      return stretch ? render(stretch, api) : null;
     };
 
     return {
-      id: `${this.name}${LOW_CONFIDENCE_STRIPES_SUFFIX}`,
-      // The series' own name, so hiding the series from the legend hides its stripes
+      id: `${this.name}${idSuffix}`,
       name: this.name,
       type: 'custom',
       yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: ranges.map(({start, end}) => [start, end]),
+      data: stretches.map(({start, end}) => [start, end]),
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem,
-      // The same `z` as line series, so `z2` places the stripes between an
-      // area's fill and its line
+      // The same `z` as line series, so `z2` places the stretch's shapes among
+      // an area's fill and its line
       z: 3,
       clip: true,
       silent: true,
@@ -348,6 +386,11 @@ function getConfidence(
 }
 
 type Point = [x: number, y: number];
+
+type LowConfidenceStretch = TimeRange & {
+  bottom: Point[];
+  top: Point[];
+};
 
 /**
  * Linear interpolation of a line through `points` at `x`, clamped to its ends.

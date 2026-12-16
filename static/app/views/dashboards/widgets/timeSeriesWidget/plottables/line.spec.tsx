@@ -1,4 +1,10 @@
-import type {CustomSeriesOption, LineSeriesOption} from 'echarts';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItem,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+  LineSeriesOption,
+} from 'echarts';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {defined} from 'sentry/utils/defined';
@@ -71,18 +77,46 @@ describe('Line', () => {
     expect(series[1]?.emphasis?.lineStyle?.color).toBe('#D6CBFF');
   });
 
-  it('stripes under low confidence stretches in its own color', () => {
+  it('draws low confidence stretches over the line, thicker and darker', () => {
     const series = new Line(timeSeries).toSeries({
       ...plottingOptions,
-      lowConfidenceStripes: true,
+      lowConfidenceStretches: true,
+      textColor: '#302E36',
     });
 
     const lines = series.filter(s => s.type === 'line') as LineSeriesOption[];
     expect(lines.map(s => s.lineStyle?.opacity)).toEqual([undefined, undefined]);
 
-    const stripes = series.find(s => s.type === 'custom') as CustomSeriesOption;
-    expect(stripes).toEqual(expect.objectContaining({z: 3, encode: {x: [0, 1]}}));
-    expect(stripes.data).toHaveLength(1);
+    const stretches = series.find(s => s.type === 'custom') as CustomSeriesOption;
+    expect(stretches).toEqual(
+      expect.objectContaining({
+        id: expect.stringMatching(/__low_confidence_stretches$/),
+        z: 3,
+        encode: {x: [0, 1]},
+      })
+    );
+    expect(stretches.data).toHaveLength(1);
+
+    const renderItem = stretches.renderItem as CustomSeriesRenderItem;
+    const stretch = renderItem(
+      {dataIndex: 0} as CustomSeriesRenderItemParams,
+      {coord: (point: number[]) => point} as unknown as CustomSeriesRenderItemAPI
+    );
+    expect(stretch).toEqual(
+      expect.objectContaining({
+        type: 'polyline',
+        style: expect.objectContaining({stroke: '#5649AA', lineWidth: 2.5}),
+      })
+    );
+  });
+
+  it('leaves low confidence stretches unmarked without a text color', () => {
+    const series = new Line(timeSeries).toSeries({
+      ...plottingOptions,
+      lowConfidenceStretches: true,
+    });
+
+    expect(series.filter(s => s.type === 'custom')).toEqual([]);
   });
 
   it.each([
