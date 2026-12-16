@@ -758,6 +758,28 @@ def test_transitions_are_logged_when_a_write_after_the_save_fails(
     )
 
 
+def test_a_failed_lead_up_read_still_saves_the_outage(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    write_window(client, "stripe", W0, healthy=140, failing=60)
+    start_at(client, W0)
+
+    with (
+        caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"),
+        mock.patch.object(ClassDetector, "log_lead_up", side_effect=TimeoutError),
+        mock.patch("sentry.outage_detector.detector.metrics.incr") as incr,
+    ):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    assert states(client) == {"stripe": Status.SUSPECTED}
+    assert cursor(client) == W0
+    messages = [r.message for r in caplog.records]
+    assert "outage_detector.transition" in messages
+    assert "outage_detector.detector.lead_up_failed" in messages
+    incr.assert_any_call("outage_detector.detector.lead_up_failed", tags={"class": "backend"})
+
+
 def test_counts_a_run_that_finds_no_saved_states(client: Client) -> None:
     write_window(client, "openai", W0, healthy=200, failing=0)
     write_window(client, "openai", W0 + WINDOW, healthy=200, failing=0)
