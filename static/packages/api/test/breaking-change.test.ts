@@ -46,7 +46,7 @@ describe("baseCommit", () => {
 describe("pendingBreakingChanges", () => {
   /** Answers the GitHub API paths in `responses`, and fails on any other. */
   function fakeGitHub(responses: Record<string, unknown>) {
-    return vi.fn(async (url: URL) => {
+    return vi.fn(async (url: URL, _init?: RequestInit) => {
       const path = `${url.pathname.replace("/repos/getsentry/sentry/", "")}${url.search}`;
       if (!(path in responses)) throw new Error(`Unexpected request for ${path}`);
       return new Response(JSON.stringify(responses[path]));
@@ -83,7 +83,7 @@ describe("pendingBreakingChanges", () => {
       { sha: "c", subject: "ref(api)!: Rename a helper" },
       { sha: "e", subject: "fix(api): Read a header" },
     ]);
-    expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { Authorization: "Bearer t" } });
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ headers: { Authorization: "Bearer t" } });
   });
 
   it("reads every page of the range", async () => {
