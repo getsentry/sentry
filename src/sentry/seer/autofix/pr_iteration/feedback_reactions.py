@@ -136,7 +136,7 @@ def record_finished_feedback(run_id: int, organization_id: int, state: SeerRunSt
     name="sentry.tasks.autofix.sync_feedback_reactions",
     namespace=seer_tasks,
     processing_deadline_duration=SYNC_SECONDS,
-    retry=Retry(times=1 + SYNC_SECONDS // RETRY_SECONDS, delay=RETRY_SECONDS, on=(Exception,)),
+    retry=Retry(times=3, delay=RETRY_SECONDS, on=(Exception,)),
 )
 def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) -> None:
     lock = locks.get(
