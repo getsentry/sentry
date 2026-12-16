@@ -74,11 +74,18 @@ class SlackProviderThreadingContext(ProviderThreadingContext):
     thread_ts: str | None = None
 
 
+# Keys in the provider_data of a thread a Slack notification started.
+SLACK_THREAD_CHANNEL_ID = "channel_id"
+SLACK_THREAD_HAS_WORK_OBJECT = "has_work_object"
+
+
 class SlackRenderable(TypedDict):
     blocks: list[Block]
     attachments: NotRequired[list[dict[str, Any]]]
     text: str
     metadata: NotRequired[EventAndEntityMetadata]
+    unfurl_links: NotRequired[bool]
+    """Whether Slack previews links in the message, such as a link to another Slack message."""
 
 
 class SlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -330,9 +337,26 @@ class SlackNotificationProvider(NotificationProvider[SlackRenderable]):
                 provider_message_id=response.get("ts"),
                 is_threaded=True,
                 thread_identifier=provider_threading_ctx.thread_ts,
+                thread_provider_data=cls._get_thread_provider_data(response, renderable),
             )
         except IntegrationError as e:
             return integration_error_result(e, is_threaded=True)
+
+    @staticmethod
+    def _get_thread_provider_data(
+        response: dict[str, Any], renderable: SlackRenderable
+    ) -> dict[str, Any] | None:
+        """
+        What a thread's first message needs to be edited later. A direct message is addressed to
+        the user, but Slack posts it in a channel of its own, and edits need that channel.
+        """
+        channel_id = response.get("channel")
+        if not channel_id:
+            return None
+        return {
+            SLACK_THREAD_CHANNEL_ID: channel_id,
+            SLACK_THREAD_HAS_WORK_OBJECT: "metadata" in renderable,
+        }
 
 
 @provider_registry.register(NotificationProviderKey.SLACK_STAGING)

@@ -56,6 +56,12 @@ class SendSuccessResult:
     thread_identifier: str | None = None
     """The existing thread's root identifier when sent as a reply, None for a new message."""
 
+    thread_provider_data: dict[str, Any] | None = None
+    """
+    Provider-specific data to keep on the thread this send starts, such as the Slack channel a
+    direct message landed in. Ignored for replies.
+    """
+
 
 @dataclass(frozen=True)
 class SendFailure:
