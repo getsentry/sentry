@@ -3459,7 +3459,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/settings/account/notifications/notificationSettingsByEntity.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-manual-table": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -3469,7 +3468,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/settings/account/notifications/weeklyReportProjectExclusions.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },

@@ -1,4 +1,5 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 
 import {DrawerBody, DrawerHeader, useDrawer} from '@sentry/scraps/drawer';
 import {Flex} from '@sentry/scraps/layout';
@@ -10,13 +11,11 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SeerProjectDetails} from 'sentry/components/seer/projectDetails';
 import {t, tct} from 'sentry/locale';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
 export default function SeerProjectFlyout() {
-  const {query} = useLocation();
+  const {search} = useLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
   const {projectSlug} = useParams<{projectSlug: string}>();
@@ -26,9 +25,9 @@ export default function SeerProjectFlyout() {
   });
   const {openDrawer} = useDrawer();
 
-  const queryRef = useRef(query);
-  // oxlint-disable-next-line react/refs
-  queryRef.current = query;
+  const returnToList = useEffectEvent(() => {
+    navigate({pathname: `/settings/${organization.slug}/seer/projects/`, search});
+  });
 
   useEffect(() => {
     openDrawer(
@@ -58,17 +57,12 @@ export default function SeerProjectFlyout() {
         ariaLabel: t('Project Details'),
         drawerKey: 'project-details-drawer',
         resizable: true,
-        onClose: () => {
-          navigate({
-            pathname: `/settings/${organization.slug}/seer/projects/`,
-            query: queryRef.current,
-          });
-        },
+        onClose: () => returnToList(),
         shouldCloseOnLocationChange: nextLocation =>
           !nextLocation.pathname.endsWith(`/seer/projects/${projectSlug}/`),
       }
     );
-  }, [fetching, navigate, openDrawer, organization, project, projectSlug]);
+  }, [fetching, openDrawer, project, projectSlug]);
 
   return null;
 }

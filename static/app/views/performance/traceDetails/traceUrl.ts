@@ -58,7 +58,7 @@ export function getTraceDetailsUrl({
   view,
   tab,
 }: {
-  location: Location;
+  location: Pick<Location, 'pathname' | 'query'>;
   organization: Organization;
   traceSlug: string;
   dateSelection?: ReturnType<typeof normalizeDateTimeParams>;

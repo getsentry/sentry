@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -6,7 +7,6 @@ import {t} from 'sentry/locale';
 import type {ProjectKey} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {RouteError} from 'sentry/views/routeError';
