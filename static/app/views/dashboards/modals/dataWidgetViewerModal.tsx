@@ -376,7 +376,8 @@ export function DataWidgetViewerModal(props: Props) {
     limit: isTableWidget ? undefined : widget.limit,
   };
   const {aggregates, columns} = tableWidget.queries[0]!;
-  const {orderby} = widget.queries[0]!;
+  const selectedQuery = widget.queries[selectedQueryIndex]!;
+  const {orderby} = selectedQuery;
   const rawOrderby = orderby.replace(/^-+/, '');
 
   const fields =
@@ -413,7 +414,7 @@ export function DataWidgetViewerModal(props: Props) {
   }
 
   // Default table columns for visualizations that don't have a group by set
-  const hasGroupBy = (widget.queries[0]?.columns.length ?? 0) > 0;
+  const hasGroupBy = selectedQuery.columns.length > 0;
   const shouldReplaceTableColumns =
     [
       DisplayType.AREA,
@@ -955,10 +956,11 @@ function ViewerTableV2({
     width: widths[index] ? parseInt(widths[index], 10) || -1 : -1,
   }));
   const datasetConfig = getDatasetConfig(widget.widgetType);
+  const tableQuery = tableWidget.queries[0]!;
   const aliases = decodeColumnAliases(
     tableColumns,
-    tableWidget.queries[selectedQueryIndex]?.fieldAliases ?? [],
-    datasetConfig?.getFieldHeaderMap?.(tableWidget.queries[selectedQueryIndex]) ?? {}
+    tableQuery.fieldAliases ?? [],
+    datasetConfig?.getFieldHeaderMap?.(tableQuery) ?? {}
   );
 
   for (const column of tableColumns) {
@@ -969,7 +971,7 @@ function ViewerTableV2({
     }
   }
 
-  const tableSort = decodeSorts(tableWidget.queries[0]?.orderby)[0];
+  const tableSort = decodeSorts(tableQuery.orderby)[0];
   const data = convertTableDataToTabularData(tableResults?.[0]);
 
   function onChangeSort(newSort: Sort) {
@@ -1092,7 +1094,7 @@ function ViewerTableV2({
       </Stack>
       {!loading &&
         !(
-          tableWidget.queries[0]!.orderby.match(/^-?release$/) &&
+          tableQuery.orderby.match(/^-?release$/) &&
           tableWidget.widgetType === WidgetType.RELEASE
         ) &&
         (links?.previous?.results || links?.next?.results) && (

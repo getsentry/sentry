@@ -583,6 +583,28 @@ describe('Modals -> DataWidgetViewerModal', () => {
         expect(await screen.findByText('Another Query Name')).toBeInTheDocument();
       });
 
+      it('shows the column names of the selected query', async () => {
+        mockEvents();
+        const firstQuery = {...mockQuery, orderby: '-timestamp'};
+        const secondQuery = {
+          ...additionalMockQuery,
+          columns: ['title'],
+          fields: ['title', 'count()'],
+          fieldAliases: ['Error title', 'Occurrences'],
+        };
+        await renderModal({
+          initialData,
+          widget: {...mockWidget, queries: [firstQuery, secondQuery]},
+        });
+
+        await userEvent.click(screen.getByText('Query Name'));
+        await userEvent.click(screen.getByText('Another Query Name'));
+
+        expect(
+          await screen.findByRole('columnheader', {name: 'Occurrences'})
+        ).toBeInTheDocument();
+      });
+
       it('renders the first query if the query index is invalid', async () => {
         mockEvents();
         const initialRouterConfig = {
