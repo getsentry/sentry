@@ -8,7 +8,9 @@ import type {ContainerElement} from './container';
 import {Flex, type FlexProps} from './flex';
 import {useResponsivePropValue} from './styles';
 
-/** Stack accepts the same props as Flex and defaults to a column. */
+/**
+ * Stack accepts the same props as Flex and defaults to a column.
+ */
 export type StackProps<T extends ContainerElement = 'div'> = FlexProps<T>;
 
 const StackComponent = styled(
