@@ -811,7 +811,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("my_custom_attr")
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_deletes_context_for_several_datasets(self) -> None:
@@ -827,7 +827,20 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("my_custom_attr", dataset=["spans", "logs"])
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
+        assert response.data == {"deletedDatasets": ["logs", "spans"], "missingDatasets": []}
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_lists_datasets_without_context(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+
+        response = self.do_delete("my_custom_attr", dataset=["spans", "logs"])
+
+        assert response.status_code == 200, response.data
+        assert response.data == {"deletedDatasets": ["spans"], "missingDatasets": ["logs"]}
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_deletes_context_only_for_the_requested_dataset_and_type(self) -> None:
@@ -847,7 +860,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         response = self.do_delete("my_custom_attr", dataset="spans")
 
         assert wrong_type_response.status_code == 404, wrong_type_response.data
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
         assert context.item_type == TraceItemTypes.get_id_for_type_name("logs")
 
@@ -862,7 +875,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("my_custom_attr")
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
         assert context.project_id is None
         assert context.brief == "Org-wide brief"
@@ -878,7 +891,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("my_custom_attr", project=-1)
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
         assert context.project_id == self.project.id
 
@@ -894,7 +907,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("my_custom_attr")
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_delete_canonicalizes_typed_tag_syntax(self) -> None:
@@ -905,7 +918,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("tags[my_custom_attr,string]")
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_delete_rejects_array_attribute_type(self) -> None:
@@ -1026,7 +1039,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         response = self.do_delete("my_custom_attr")
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 200, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_delete_requires_event_write(self) -> None:
