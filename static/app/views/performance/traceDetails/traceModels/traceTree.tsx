@@ -173,6 +173,12 @@ export declare namespace TraceTree {
     transaction: string;
     transaction_id: string;
     additional_attributes?: Record<string, number | string>;
+    links?: Array<{
+      itemId: string;
+      traceId: string;
+      attributes?: Array<{name: string; value: unknown}>;
+      sampled?: boolean;
+    }>;
     browser_web_vital?: Record<string, number>;
     description?: string;
     measurements?: Record<string, number>;

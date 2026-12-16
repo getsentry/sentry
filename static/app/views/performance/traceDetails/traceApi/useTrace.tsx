@@ -203,6 +203,7 @@ export function useTrace(options: UseTraceOptions): TraceQueryResult {
           ...queryParams,
           project: -1,
           additional_attributes: options.additionalAttributes,
+          include_links: 1,
           referrer: options.referrer,
         },
         staleTime: Infinity,
@@ -226,6 +227,7 @@ export function useTrace(options: UseTraceOptions): TraceQueryResult {
           ...fallbackQueryParams,
           project: -1,
           additional_attributes: options.additionalAttributes,
+          include_links: 1,
         },
         staleTime: Infinity,
       }

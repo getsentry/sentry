@@ -6,11 +6,12 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 
 /**
- * The SDK mirrors the `server_trace` span link of the pageload's `browser.request` span into
- * this attribute as `<traceId>-<spanId>-<sampled>`, because the trace endpoint does not return
- * span links and EAP cannot filter links by type yet (same as `sentry.previous_trace`).
+ * Fallback for SDK builds that only mirror the link into this attribute as
+ * `<traceId>-<spanId>-<sampled>`. The real source is the span's `server_trace` link, which the
+ * trace endpoint returns with `include_links=1`.
  */
 export const SERVER_TRACE_ATTRIBUTE = 'sentry.server_trace';
+const SERVER_TRACE_LINK_TYPE = 'server_trace';
 
 export interface ServerTraceLink {
   sampled: boolean;
@@ -24,10 +25,27 @@ export type LinkedTraceResult =
 
 export type LinkedTraces = Map<string, LinkedTraceResult>;
 
+interface TraceEndpointLink {
+  itemId: string;
+  traceId: string;
+  attributes?: Array<{name: string; value: unknown}>;
+  sampled?: boolean;
+}
+
 export function getServerTraceLink(span: {
   additional_attributes?: Record<string, number | string>;
+  links?: TraceEndpointLink[];
   op?: string;
 }): ServerTraceLink | null {
+  const link = span.links?.find(l =>
+    l.attributes?.some(
+      a => a.name === 'sentry.link.type' && a.value === SERVER_TRACE_LINK_TYPE
+    )
+  );
+  if (link) {
+    return {traceId: link.traceId, spanId: link.itemId, sampled: link.sampled !== false};
+  }
+
   const value = span.additional_attributes?.[SERVER_TRACE_ATTRIBUTE];
   if (typeof value !== 'string') {
     return null;
