@@ -10,7 +10,6 @@ import {Table} from '@sentry/scraps/table';
 
 import {bulkDelete, mergeGroups} from 'sentry/actionCreators/group';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
-import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
 import {
   STREAM_GROUP_HEADER_LABELS,
   StreamGroupHeaderCell,
@@ -40,16 +39,16 @@ import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
 import {ActionSet} from './actionSet';
 import {BULK_LIMIT, BULK_LIMIT_STR} from './constants';
 import {TrendHeader} from './headers';
-import {ConfirmAction, invalidateIssueQueries, performBulkUpdate} from './utils';
+import {
+  ConfirmAction,
+  hasIssueTypeFilter,
+  invalidateIssueQueries,
+  performBulkUpdate,
+} from './utils';
 
 function getBulkDeleteQuery(query: string): string {
   // Adding a category filter would otherwise include feedback hidden by default.
-  const hasTypeFilter = parseSearch(query)?.some(
-    token =>
-      token.type === Token.FILTER &&
-      (token.key.text === 'issue.category' || token.key.text === 'issue.type')
-  );
-  const categories = hasTypeFilter
+  const categories = hasIssueTypeFilter(query)
     ? BULK_DELETE_CATEGORIES
     : BULK_DELETE_CATEGORIES.filter(category => category !== IssueCategory.FEEDBACK);
 

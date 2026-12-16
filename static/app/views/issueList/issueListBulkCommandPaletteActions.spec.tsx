@@ -25,6 +25,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {Group} from 'sentry/types/group';
 import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
+import {UNRESOLVABLE_ISSUE_TYPES} from 'sentry/utils/issueTypeConfig';
 
 import {IssueListBulkCommandPaletteActions} from './issueListBulkCommandPaletteActions';
 import {IssueListCommandPaletteActions} from './issueListCommandPaletteActions';
@@ -219,7 +220,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
       `/organizations/${organization.slug}/issues/`,
       expect.objectContaining({
         query: {
-          query: '',
+          query: `!issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}] !issue.category:feedback`,
           project: [1],
           environment: ['production'],
           statsPeriod: '24h',
@@ -230,9 +231,8 @@ describe('IssueListBulkCommandPaletteActions', () => {
     );
   });
 
-  it('hides resolve when the selection includes a cron issue', async () => {
+  it('hides resolve when only cron issues are visible', async () => {
     GroupStore.add([
-      GroupFixture({id: '1'}),
       GroupFixture({
         id: '2',
         issueCategory: IssueCategory.OUTAGE,
@@ -243,14 +243,14 @@ describe('IssueListBulkCommandPaletteActions', () => {
 
     render(
       <CommandPaletteProvider>
-        <IssueSelectionProvider visibleGroupIds={['1', '2']}>
+        <IssueSelectionProvider visibleGroupIds={['2']}>
           <SelectionInitializer />
           <IssueListBulkCommandPaletteActions
-            groupIds={['1', '2']}
+            groupIds={['2']}
             sort={IssueSortOptions.DATE}
             onActionTaken={jest.fn()}
             query=""
-            queryCount={2}
+            queryCount={100}
             selection={{
               projects: [1],
               environments: [],
@@ -280,8 +280,8 @@ describe('IssueListBulkCommandPaletteActions', () => {
   });
 
   it.each([
-    [GroupStatus.UNRESOLVED, ['Assigned to', 'Archived']],
-    [GroupStatus.RESOLVED, ['Assigned to']],
+    [GroupStatus.UNRESOLVED, ['Assigned to', 'Resolved', 'Archived']],
+    [GroupStatus.RESOLVED, ['Assigned to', 'Resolved']],
   ])(
     'limits mark all options when the page includes an %s cron issue',
     async (status, expectedLabels) => {
@@ -399,7 +399,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
     expect(toast.loading).not.toHaveBeenCalled();
     expect(
       await screen.findByText(
-        'You are about to resolve all 10 issues matching this search. Are you sure?'
+        'You are about to resolve all 10 issues matching this search. Are you sure? Issues that resolve on their own, like cron and uptime issues, will be skipped.'
       )
     ).toBeInTheDocument();
 
@@ -410,7 +410,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
       `/organizations/${organization.slug}/issues/`,
       expect.objectContaining({
         query: {
-          query: '',
+          query: `!issue.type:[${UNRESOLVABLE_ISSUE_TYPES.join(',')}] !issue.category:feedback`,
           project: [1],
           environment: ['production'],
           statsPeriod: '24h',

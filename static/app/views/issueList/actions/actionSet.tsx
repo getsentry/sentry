@@ -25,6 +25,7 @@ import {
   getConfirm,
   getLabel,
   isActionSupported,
+  isResolveSupported,
   isStatusLocked,
 } from './utils';
 
@@ -118,7 +119,7 @@ export function ActionSet({
   const {enabled: mergeSupported, disabledReason: mergeDisabledReason} =
     isActionSupported(selectedIssues, 'merge');
 
-  const {enabled: resolveSupported} = isActionSupported(selectedIssues, 'resolve');
+  const resolveSupported = isResolveSupported(selectedIssues, allInQuerySelected);
 
   // Members may or may not have access to delete events based on organization settings
   const hasDeleteAccess = organization.access.includes('event:admin');

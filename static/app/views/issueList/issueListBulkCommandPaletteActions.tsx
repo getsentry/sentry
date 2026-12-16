@@ -24,8 +24,9 @@ import {useUser} from 'sentry/utils/useUser';
 
 import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
+  getBulkResolveSkipMessage,
   invalidateIssueQueries,
-  isActionSupported,
+  isResolveSupported,
   isStatusLocked,
   performBulkUpdate as performSharedBulkUpdate,
 } from './actions/utils';
@@ -236,7 +237,7 @@ function useIssueListBulkCommandPaletteActions({
   );
 
   const canResolve =
-    isActionSupported(selectedIssues, 'resolve').enabled &&
+    isResolveSupported(selectedIssues, allInQuerySelected) &&
     (allInQuerySelected ||
       selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED));
   const canArchive =
@@ -311,7 +312,8 @@ function useIssueListBulkCommandPaletteActions({
   function confirmBulkAction(
     actionLabel: string,
     onConfirm: () => void,
-    scope: BulkActionConfirmScope = 'selection'
+    scope: BulkActionConfirmScope = 'selection',
+    allInQueryNote?: string
   ) {
     const isAllInQuery = scope === 'allInQuery' || allInQuerySelected;
     const message = isAllInQuery
@@ -333,7 +335,11 @@ function useIssueListBulkCommandPaletteActions({
           numIssues === 1 ? '' : 's'
         );
 
-    openConfirmModal({message, confirmText: t('Confirm'), onConfirm});
+    openConfirmModal({
+      message: isAllInQuery && allInQueryNote ? `${message} ${allInQueryNote}` : message,
+      confirmText: t('Confirm'),
+      onConfirm,
+    });
   }
 
   return {
@@ -360,7 +366,7 @@ export function IssueListMarkAllCommandPaletteAction(
   const visibleIssues = props.groupIds
     .map(id => GroupStore.get(id))
     .filter(issue => issue !== undefined);
-  const canResolveAll = isActionSupported(visibleIssues, 'resolve').enabled;
+  const canResolveAll = isResolveSupported(visibleIssues, true);
   const canArchiveAll = !isStatusLocked(visibleIssues);
 
   const handleUpdateAll = (data: IssueUpdateData) => handleUpdate(data, true);
@@ -397,7 +403,8 @@ export function IssueListMarkAllCommandPaletteAction(
                   statusDetails: {},
                   substatus: null,
                 }),
-              'allInQuery'
+              'allInQuery',
+              getBulkResolveSkipMessage()
             )
           }
         />
@@ -449,12 +456,16 @@ export function IssueListBulkCommandPaletteActions(
             display={{label: t('Resolve'), icon: <IconCheckmark />}}
             keywords={['resolve', 'fix', 'done', 'close']}
             onAction={() =>
-              confirmBulkAction(t('resolve'), () =>
-                handleUpdate({
-                  status: GroupStatus.RESOLVED,
-                  statusDetails: {},
-                  substatus: null,
-                })
+              confirmBulkAction(
+                t('resolve'),
+                () =>
+                  handleUpdate({
+                    status: GroupStatus.RESOLVED,
+                    statusDetails: {},
+                    substatus: null,
+                  }),
+                'selection',
+                getBulkResolveSkipMessage()
               )
             }
           />
