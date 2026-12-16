@@ -18,6 +18,7 @@ import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesW
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
 
@@ -90,6 +91,13 @@ export abstract class ContinuousTimeSeries<
 
   get label(): string {
     return this.config?.alias ?? formatTimeSeriesLabel(this.timeSeries);
+  }
+
+  /**
+   * Name of the aggregate function this series plots, e.g. `p95` for `p95(span.duration)`. Conditional aggregates report their base aggregate, so `count_unique_if(...)` is `count_unique`. `null` if the `yAxis` isn't an aggregate.
+   */
+  get aggregate(): string | null {
+    return parseConditionalAggregate(this.timeSeries.yAxis)?.name ?? null;
   }
 
   get labelSuffix(): string {

@@ -5,10 +5,8 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {tct} from 'sentry/locale';
-import {ContinuousTimeSeries} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/continuousTimeSeries';
+import {plottablesSampledSensitiveAggregates} from 'sentry/views/dashboards/widgets/plottablesSampledSensitiveAggregates';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
-import {isSamplingSensitiveAggregate} from 'sentry/views/explore/utils';
-import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 import {WarningIcon} from './placeholder';
 
@@ -29,7 +27,7 @@ export function ExtrapolationConfidenceFooter({
     return null;
   }
 
-  const aggregateNames = getSampledSensitiveAggregateNames(plottables);
+  const aggregateNames = plottablesSampledSensitiveAggregates(plottables);
   const link = <ExternalLink href={DATA_CONFIDENCE_DOCS_URL} />;
 
   return (
@@ -61,30 +59,6 @@ export function hasLowConfidencePlottables(plottables: Plottable[]): boolean {
   return (
     plottables.some(
       plottable => plottable.confidence === 'low' || plottable.confidence === 'mixed'
-    ) || getSampledSensitiveAggregateNames(plottables).length > 0
+    ) || plottablesSampledSensitiveAggregates(plottables).length > 0
   );
-}
-
-/**
- * Names of aggregates like `max` or `count_unique` that are plotted from sampled data. Sentry can't extrapolate them or estimate their confidence, so any sampling makes them unreliable.
- */
-function getSampledSensitiveAggregateNames(plottables: Plottable[]): string[] {
-  const names = new Set<string>();
-
-  for (const plottable of plottables) {
-    if (
-      !(plottable instanceof ContinuousTimeSeries) ||
-      plottable.confidence === 'full' ||
-      !isSamplingSensitiveAggregate(plottable.timeSeries.yAxis)
-    ) {
-      continue;
-    }
-
-    const name = parseConditionalAggregate(plottable.timeSeries.yAxis)?.name;
-    if (name) {
-      names.add(name);
-    }
-  }
-
-  return [...names];
 }
