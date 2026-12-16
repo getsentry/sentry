@@ -167,8 +167,13 @@ export function List<Value extends SelectKey>({
   closeOnSelect,
   ...props
 }: SingleListProps<Value> | MultipleListProps<Value>) {
-  const {overlayState, search, searchable, overlayIsOpen, searchMatcher} =
-    useContext(ControlContext);
+  const {
+    overlayState,
+    search = '',
+    searchable,
+    overlayIsOpen,
+    searchMatcher,
+  } = useContext(ControlContext);
 
   const hasSections = useMemo(() => items.some(item => 'options' in item), [items]);
   // Searchable flat menus can build their initial React Aria collection from only the

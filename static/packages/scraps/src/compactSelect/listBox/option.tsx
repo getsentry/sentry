@@ -61,7 +61,7 @@ export function ListBoxOption({
   const {optionProps, labelProps, isSelected, isFocused, isDisabled, isPressed} =
     useOption({key: item.key, 'aria-label': item['aria-label']}, listState, ref);
 
-  const {search, highlightSearch} = useContext(ControlContext);
+  const {search = '', highlightSearch} = useContext(ControlContext);
   const onDetailsHoverChange = useContext(ListBoxDetailsHoverContext);
   const renderedLabel =
     highlightSearch && search && typeof label === 'string' ? (

@@ -244,13 +244,7 @@ export function DropdownMenu({
   }
 
   const controlContextValue = useMemo(
-    () => ({
-      overlayIsOpen: isOpen,
-      disabled: isDisabled,
-      size: explicitSize,
-      search: '',
-      searchable: false,
-    }),
+    () => ({overlayIsOpen: isOpen, disabled: isDisabled, size: explicitSize}),
     [isOpen, explicitSize, isDisabled]
   );
 

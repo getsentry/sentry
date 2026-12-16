@@ -22,7 +22,7 @@ type PopoverName =
        * Heading rendered at the top of the popover. Names the dialog through
        * `aria-labelledby`.
        */
-      title: React.ReactNode;
+      title: string;
       'aria-label'?: never;
     }
   | {
@@ -97,7 +97,7 @@ export function Popover({
   const {id, ...positionProps} = overlayProps;
 
   return (
-    <ControlContext value={{overlayIsOpen: isOpen, search: '', searchable: false}}>
+    <ControlContext value={{overlayIsOpen: isOpen}}>
       {trigger(triggerProps as TriggerProps, isOpen)}
       {isOpen && (
         <PositionWrapper zIndex={theme.zIndex.dropdown} {...positionProps}>
@@ -124,7 +124,7 @@ interface PopoverDialogProps {
   maxWidth: number;
   'aria-label'?: string;
   id?: string;
-  title?: React.ReactNode;
+  title?: string;
 }
 
 /**

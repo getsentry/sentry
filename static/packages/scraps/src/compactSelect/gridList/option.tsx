@@ -59,7 +59,7 @@ export function GridListOption<T extends ListItemBase>({
   const {rowProps, gridCellProps, isSelected, isDisabled, isPressed, isFocused} =
     useGridListItem({node, shouldSelectOnPressUp: true}, listState, ref);
 
-  const {search, highlightSearch} = useContext(ControlContext);
+  const {search = '', highlightSearch} = useContext(ControlContext);
   const renderedLabel =
     highlightSearch && search && typeof label === 'string' ? (
       <HighlightText text={label} query={search} />
