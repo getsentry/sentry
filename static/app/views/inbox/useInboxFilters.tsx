@@ -4,6 +4,7 @@ import {
   createLoader,
   createMultiParser,
   createSerializer,
+  parseAsBoolean,
   parseAsNativeArrayOf,
   parseAsStringLiteral,
   useQueryStates,
@@ -37,6 +38,7 @@ function parseAsSelection<T extends string>(choices: readonly T[]) {
 }
 
 const inboxFilterParsers = {
+  archived: parseAsBoolean.withDefault(false),
   subjectType: parseAsSelection(INBOX_SUBJECT_TYPES),
   eventType: parseAsSelection(INBOX_EVENT_TYPES),
   recipient: createMultiParser<(typeof INBOX_RECIPIENTS)[number] | 'all'>({
@@ -58,6 +60,13 @@ const serializeInboxFilters = createSerializer(inboxFilterParsers);
 
 export type InboxFilters = inferParserType<typeof inboxFilterParsers>;
 export type SetInboxFilters = SetValues<typeof inboxFilterParsers>;
+
+// If a link contains both filters, Archived takes precedence over Unread.
+function normalizeFilters(filters: InboxFilters): InboxFilters {
+  return filters.archived && filters.status === 'unread'
+    ? {...filters, status: 'all'}
+    : filters;
+}
 
 export function useInboxFilterSearch(filters: InboxFilters) {
   const {search} = useLocation();
@@ -97,11 +106,17 @@ export function useInboxFilters() {
   // Only an edit to the filters should change the preference. Opening a shared
   // link can temporarily show a different set of filters.
   const setFilters: SetInboxFilters = (update, options) =>
-    setQueryFilters(previous => {
+    setQueryFilters(queryFilters => {
+      const previous = normalizeFilters(queryFilters);
       const changes = typeof update === 'function' ? update(previous) : update;
-      setSavedSearch(changes ? serializeInboxFilters({...previous, ...changes}) : '');
+      // Opening Archived should preserve the user's saved inbox filters.
+      if (!changes?.archived) {
+        setSavedSearch(
+          changes ? serializeInboxFilters({...previous, ...changes, archived: false}) : ''
+        );
+      }
       return changes;
     }, options);
 
-  return {filters, setFilters, restoreLocation};
+  return {filters: normalizeFilters(filters), setFilters, restoreLocation};
 }
