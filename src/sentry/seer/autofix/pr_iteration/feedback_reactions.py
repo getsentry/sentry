@@ -35,6 +35,7 @@ from sentry.seer.autofix.pr_iteration.run_markers import get_seer_run
 from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
+from sentry.utils import metrics
 
 SYNC_SECONDS = 60
 RETRY_SECONDS = 10
@@ -143,10 +144,14 @@ def sync_feedback_reactions(run_id: int, organization_id: int, **kwargs: Any) ->
             try:
                 scm = make_scm(organization_id, row.repository_id, referrer="seer")
                 _replace_reaction(scm, row, wanted, remove_replaced)
+                result: str = wanted or "removed"
             except PERMANENT_ERRORS:
                 row.delete()
+                result = "gone"
             except Exception as error:
                 failures.append(error)
+                result = "failed"
+            metrics.incr("autofix.pr_iteration.feedback_reaction", tags={"outcome": result})
     if failures:
         raise failures[0]
 
