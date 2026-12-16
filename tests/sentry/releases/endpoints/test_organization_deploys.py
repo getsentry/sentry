@@ -340,6 +340,36 @@ class OrganizationDeploysTest(APITestCase):
         )
         assert "excludeUserAgentPrefix" in response.data
 
+    def test_exclude_user_agent_prefix_is_limited_to_the_stored_length(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        # A user agent is stored cut to 256 characters.
+        self.create_deploy(release, self.production, before_now(hours=1), user_agent="a" * 256)
+
+        response = self.get_success_response(
+            self.organization.slug, excludeUserAgentPrefix="a" * 256
+        )
+        assert response.data == []
+
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, excludeUserAgentPrefix="a" * 257
+        )
+        assert "excludeUserAgentPrefix" in response.data
+
+    def test_exclude_user_agent_prefix_keeps_a_shared_releases_deploys(self) -> None:
+        # A deploy belongs to a release, so a deploy that another client created for one
+        # project of a shared release is also returned for the release's other projects.
+        shared = self.create_release_for("monorepo@1.0.0", self.backend, self.frontend)
+        deploy = self.create_deploy(
+            shared, self.production, before_now(hours=1), user_agent="sentry-cli/2.58.2"
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            project=self.frontend.slug,
+            excludeUserAgentPrefix="sentry_vercel/",
+        )
+        assert [d["id"] for d in response.data] == [str(deploy.id)]
+
     def test_filter_by_project(self) -> None:
         backend_release = self.create_release_for("backend@1.0.0", self.backend)
         frontend_release = self.create_release_for("frontend@1.0.0", self.frontend)

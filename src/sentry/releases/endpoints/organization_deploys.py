@@ -50,12 +50,14 @@ class OrganizationDeploysQuerySerializer(serializers.Serializer[dict[str, str]])
         required=False,
         allow_blank=True,
         trim_whitespace=False,
+        # A stored user agent is cut to this length, so a longer prefix could never match.
+        max_length=256,
         help_text=(
             "Leave out deploys whose `userAgent` starts with this value, for example "
             "`sentry-cli/` to leave out the deploys that `sentry-cli` created. The match is "
             "case-sensitive and is made against the stored `userAgent`, which is cut to 256 "
-            "characters. Deploys whose `userAgent` is empty or `null` are still returned. An "
-            "empty value is ignored."
+            "characters, so the value can be at most 256 characters. Deploys whose `userAgent` "
+            "is empty or `null` are still returned. An empty value is ignored."
         ),
     )
 
@@ -128,8 +130,10 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         environment, so redeploys and rollbacks are visible. To list the latest deploy of a
         single release per environment, use "List a Release's Deploys" instead.
 
-        Filter by `excludeUserAgentPrefix` to leave out the deploys that one client created,
-        which answers whether anything else is creating deploys.
+        Filter by `excludeUserAgentPrefix` to leave out the deploys that one client created.
+        The deploys that are left are not all known to come from another client, and with a
+        `project` filter not all were created for that project: a deploy with no recorded user
+        agent is kept, and so is a deploy of a release that the project shares with others.
 
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
