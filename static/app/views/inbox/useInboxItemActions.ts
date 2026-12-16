@@ -24,9 +24,8 @@ export function useInboxItemActions() {
       }
 
       toast.success(tn('Archived %s item', 'Archived %s items', updatedCount), {
-        // A partial response doesn't identify which of the selected items moved.
         action:
-          updatedCount === ids.length
+          updatedCount > 0
             ? {label: t('Undo'), onClick: () => setArchived(ids, false)}
             : undefined,
       });

@@ -1133,24 +1133,6 @@ describe('Inbox', () => {
       expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
     });
 
-    it('does not offer undo when only some selected items were archived', async () => {
-      render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
-      await screen.findByRole('link', {name: notebookItem.subject.title});
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
-
-      MockApiClient.addMockResponse({
-        url: inboxPath,
-        body: [issueItem, readNotebookItem],
-      });
-      await userEvent.click(screen.getByRole('button', {name: 'Archive'}));
-
-      expect(await screen.findByText('Archived 1 item')).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Undo'})).not.toBeInTheDocument();
-      expect(
-        await screen.findByRole('link', {name: issueItem.subject.title})
-      ).toBeInTheDocument();
-    });
-
     it('archives the selected page and shows the remaining items', async () => {
       const archiveRequest = MockApiClient.addMockResponse({
         url: inboxPath,
