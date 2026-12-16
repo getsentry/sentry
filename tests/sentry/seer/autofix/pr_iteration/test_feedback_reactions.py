@@ -19,6 +19,7 @@ from sentry.seer.autofix.pr_iteration.feedback_reactions import (
     record_finished_feedback,
     sync_feedback_reactions,
     track_feedback,
+    track_started_turn,
     wanted_reaction,
 )
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
@@ -28,6 +29,7 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     GithubPrReviewCommentFeedbackSource,
     GithubPullRequestReviewComment,
 )
+from sentry.seer.autofix.pr_iteration.feedback_sources.user_ui import UserUIFeedbackSource
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
     mark_out_of_credits,
     take_out_of_credits,
@@ -258,6 +260,23 @@ class FeedbackReactionsTest(TestCase):
         assert self.github.shown("review-comment", 1) == ["hooray"]
         assert self.github.shown("review-comment", 2) == []
         assert self.github.shown("review", 3) == []
+
+    def test_feedback_nobody_tracked_gets_eyes_when_its_turn_starts(self) -> None:
+        from_the_ui = Feedback(
+            source=UserUIFeedbackSource(user_id=1, user_feedback="tidy up", source_id="3")
+        )
+        turn = [review_comment(1), review_body(2), from_the_ui]
+
+        with self.tasks():
+            track_started_turn(RUN_ID, self.organization.id, pushed_turns(turn), turn)
+        assert self.github.shown("review-comment", 1) == ["eyes"]
+        assert self.github.shown("review", 2) == ["eyes"]
+        assert self.github.calls == 2
+
+        with self.tasks():
+            record_finished_feedback(RUN_ID, self.organization.id, pushed_turns(turn))
+        assert self.github.shown("review-comment", 1) == ["hooray"]
+        assert self.github.shown("review", 2) == ["hooray"]
 
     def test_syncing_again_calls_github_no_more(self) -> None:
         self.track(comment(1), review_body(3))

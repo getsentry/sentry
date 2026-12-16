@@ -75,6 +75,7 @@ from sentry.seer.autofix.pr_iteration.feedback import (
 from sentry.seer.autofix.pr_iteration.feedback_reactions import (
     sync_feedback_reactions,
     track_feedback,
+    track_started_turn,
 )
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import (
     ConsumeTask,
@@ -1066,7 +1067,7 @@ def _drain_queued_autofix_feedback(
 
     # Work resumed, so the next credit stop gets its own comment.
     clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
-    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
+    track_started_turn(run_id, organization_id, state, feedback_items)
     log_ctx.info(
         "autofix.pr_iteration.consume_feedback.trigger_agent",
         outcome="started",

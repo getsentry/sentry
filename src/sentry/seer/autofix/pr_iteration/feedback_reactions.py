@@ -51,6 +51,7 @@ SYNC_SECONDS = 60
 RETRY_SECONDS = 10
 PUSHED = "pushed"
 UNCHANGED = "unchanged"
+COMMENT_TYPES = ("github-pr-comment", "github-pr-review-comment", "github-pr-review-body")
 PERMANENT_ERRORS = (
     ProviderNotFound,
     RepositoryInactive,
@@ -91,14 +92,33 @@ def track_feedback(
     if seer_run is None:
         return
     for item in items:
-        has_github_id = item.feedback_id.isdigit()
-        if has_github_id:
+        is_github_comment = item.source.type in COMMENT_TYPES and item.feedback_id.isdigit()
+        if is_github_comment:
             SeerRunFeedbackReaction.objects.get_or_create(
                 seer_run=seer_run,
                 source_type=item.source.type,
                 source_id=item.feedback_id,
                 defaults={"repository_id": repository_id, "pr_number": pr_number},
             )
+    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
+
+
+def track_started_turn(
+    run_id: int, organization_id: int, state: SeerRunState, items: Iterable[Feedback]
+) -> None:
+    pull_requests = [
+        (pull_request.repo_name, pull_request.pr_number)
+        for pull_request in state.repo_pr_states.values()
+        if pull_request.pr_number is not None
+    ]
+    if len(pull_requests) == 1:
+        repository_name, pr_number = pull_requests[0]
+        repository, _ = Repository.objects.resolve_active(
+            organization_id=organization_id, name=repository_name, normalized_provider=None
+        )
+        if repository is not None:
+            track_feedback(run_id, organization_id, repository.id, pr_number, items)
+            return
     sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
 
 
