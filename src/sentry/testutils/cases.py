@@ -8,7 +8,7 @@ import time
 import uuid
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict, cast
@@ -2482,10 +2482,21 @@ class TestMigrations(TransactionTestCase):
     # Every test method reruns the whole migration, so set this only when the cases can't
     # share one run.
     allow_multiple_tests = False
+    # The last day the test runs. It only matters until the migration has run in production.
+    run_until: date | None = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         tests = TestLoader().getTestCaseNames(cls)
+        if tests and cls.run_until is None:
+            until = date.today() + timedelta(days=14)
+            raise TypeError(
+                f"{cls.__name__} needs run_until, the last day it runs. Set it two weeks out: "
+                f"run_until = date({until.year}, {until.month}, {until.day})"
+            )
+        if cls.run_until is not None and date.today() > cls.run_until:
+            cls.__unittest_skip__ = True
+            cls.__unittest_skip_why__ = f"Its migration has shipped; run_until was {cls.run_until}"
         if len(tests) > 1 and not cls.allow_multiple_tests:
             raise TypeError(
                 f"{cls.__name__} has {len(tests)} test methods, and each one reruns the migration. "
