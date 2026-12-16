@@ -235,7 +235,7 @@ export function ScheduledInvestigationForm(
     }
     const config = await updateConfig.mutateAsync({
       ...fields,
-      // Changing what a run does needs access to every project, so only send an edit
+      // The API denies actionSettings without access to every project, even unchanged
       ...(form.getFieldMeta('prompt')?.isDirty
         ? {actionSettings: value.prompt ? {prompt: value.prompt} : {skill: DEFAULT_SKILL}}
         : {}),
