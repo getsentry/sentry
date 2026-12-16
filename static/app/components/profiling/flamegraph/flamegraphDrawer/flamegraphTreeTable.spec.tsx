@@ -1,12 +1,5 @@
 import {makeFlamegraph} from 'sentry-test/profiling/utils';
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {CanvasPoolManager, CanvasScheduler} from 'sentry/utils/profiling/canvasScheduler';
 
@@ -138,39 +131,20 @@ describe('FlamegraphTreeTable', () => {
     expect(getRow('root')).toHaveFocus();
   });
 
-  it('focuses the last row once it is scrolled into view when Cmd and the down arrow jump to it', async () => {
+  it('scrolls to and focuses the last or first row when Cmd and an arrow key jump out of the rendered rows', async () => {
     renderTreeTable(longFlamegraph);
+    const table = screen.getByRole('treegrid', {name: 'Call tree'});
     await userEvent.click(getRow('frame-0'));
+
     await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
-    expect(screen.queryByRole('row', {name: /frame-19/})).not.toBeInTheDocument();
+    expect(table.scrollTop).toBe(480);
+    expect(getRow('frame-19')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('frame-19')).toHaveFocus();
 
-    fireEvent.scroll(screen.getByRole('treegrid'), {target: {scrollTop: 480}});
-
-    expect(await screen.findByRole('row', {name: /frame-19/})).toHaveFocus();
-  });
-
-  it('keeps a newer selection when the row that Cmd and the down arrow jumped to is scrolled into view', async () => {
-    renderTreeTable(longFlamegraph);
-    await userEvent.click(getRow('frame-0'));
-    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
-    await userEvent.click(getRow('frame-2'));
-
-    fireEvent.scroll(screen.getByRole('treegrid'), {target: {scrollTop: 480}});
-
-    expect(await screen.findByRole('row', {name: /frame-19/})).not.toHaveFocus();
-    expect(getRow('frame-19')).toHaveAttribute('aria-selected', 'false');
-  });
-
-  it('leaves focus outside of the table when the row that Cmd and the down arrow jumped to is scrolled into view', async () => {
-    renderTreeTable(longFlamegraph);
-    await userEvent.click(getRow('frame-0'));
-    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
-    render(<input aria-label="outside" autoFocus />);
-
-    fireEvent.scroll(screen.getByRole('treegrid'), {target: {scrollTop: 480}});
-
-    expect(await screen.findByRole('row', {name: /frame-19/})).toBeInTheDocument();
-    expect(screen.getByRole('textbox', {name: 'outside'})).toHaveFocus();
+    await userEvent.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(table.scrollTop).toBe(0);
+    expect(getRow('frame-0')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('frame-0')).toHaveFocus();
   });
 
   it('selects the first row when it is tabbed to without a selection', async () => {

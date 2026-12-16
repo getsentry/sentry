@@ -265,6 +265,38 @@ describe('useVirtualizedTree', () => {
     ]);
   });
 
+  it('reveals a node when its parent and then the root were collapsed', () => {
+    const scrollContainer = document.createElement('div');
+    scrollContainer.scrollTo = jest.fn();
+
+    const {result} = renderHook(useVirtualizedTree, {
+      initialProps: {
+        expanded: true,
+        rowHeight: 10,
+        scrollContainer,
+        overscroll: 0,
+        tree: [chain('child', 4)],
+      },
+    });
+    for (const index of [2, 0]) {
+      act(() => {
+        result.current.handleExpandTreeNode(result.current.tree.flattened[index]!, false);
+      });
+    }
+
+    act(() => {
+      result.current.handleScrollTo(node => node.id === 'child-3');
+    });
+
+    expect(result.current.tree.flattened.map(({node}) => node.id)).toEqual([
+      'child-0',
+      'child-1',
+      'child-2',
+      'child-3',
+    ]);
+    expect(result.current.selectedNodeIndex).toBe(3);
+  });
+
   it('selects and focuses the row beside a click in the scroll container', () => {
     const scrollContainer = document.createElement('div');
     const row = document.createElement('button');
