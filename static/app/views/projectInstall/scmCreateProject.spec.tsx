@@ -3,6 +3,7 @@ import {AgenticProgressRunFixture} from 'sentry-fixture/agenticProgressRun';
 import {AutomationFixture} from 'sentry-fixture/automations';
 import {DetectedPlatformFixture} from 'sentry-fixture/detectedPlatform';
 import {IssueStreamDetectorFixture} from 'sentry-fixture/detectors';
+import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -23,6 +24,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import type {RequestOptions} from 'sentry/api';
+import {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import type {AgenticProgressRun} from 'sentry/components/onboarding/agenticProgress/types';
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import type {ProjectDetailsFormState} from 'sentry/components/onboarding/scm/scmProjectDetailsTypes';
@@ -31,6 +33,7 @@ import {TeamStore} from 'sentry/stores/teamStore';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {PlatformKey} from 'sentry/types/platform';
 import * as analytics from 'sentry/utils/analytics';
+import * as integrationUtil from 'sentry/utils/integrationUtil';
 import {RouteAnalyticsContext} from 'sentry/views/routeAnalyticsContextProvider';
 
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
@@ -1281,6 +1284,335 @@ describe('ScmCreateProject', () => {
     });
     expect(createRequest).toHaveBeenCalled();
   });
+  describe('project details', () => {
+    const otherSlackIntegration = OrganizationIntegrationsFixture({
+      id: 'other-slack-integration-id',
+      name: 'Other Workspace',
+      provider: slackIntegration.provider,
+    });
+    const discordIntegration = OrganizationIntegrationsFixture({
+      id: 'discord-integration-id',
+      name: 'Sentry Server',
+      provider: {...slackIntegration.provider, key: 'discord', slug: 'discord'},
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    async function selectDjango() {
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+    }
+
+    async function openAlertFrequency() {
+      await userEvent.click(await screen.findByRole('button', {name: 'Alert frequency'}));
+    }
+
+    // Two Slack workspaces and a Discord server, each with one channel.
+    function mockMessagingIntegrations() {
+      const integrations = [slackIntegration, otherSlackIntegration, discordIntegration];
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/integrations/`,
+        body: integrations,
+        match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+      });
+      for (const integration of integrations) {
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/integrations/${integration.id}/channels/`,
+          body: {
+            results: [{id: 'C123', name: 'alerts', display: '#alerts', type: 'text'}],
+          },
+        });
+      }
+    }
+
+    async function enableIntegrationAlerts() {
+      await openAlertFrequency();
+      await userEvent.click(
+        await screen.findByRole('checkbox', {
+          name: 'Integration (Slack, Discord, MS Teams, etc.)',
+        })
+      );
+    }
+
+    it('slugifies a typed project name and creates the project with it', async () => {
+      const {createRequest} = mockProjectCreation('python-django', 'python-django');
+      render(<ScmCreateProject />, {organization});
+      await selectDjango();
+
+      const projectName = screen.getByRole('textbox', {name: 'Project name'});
+      expect(projectName).toHaveValue('python-django');
+      await userEvent.clear(projectName);
+      await userEvent.type(projectName, 'My API');
+      expect(projectName).toHaveValue('my-api');
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+      await waitFor(() =>
+        expect(createRequest).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({data: expect.objectContaining({name: 'my-api'})})
+        )
+      );
+    });
+
+    it('requires a team when there is no admin team to default to', async () => {
+      const readOnlyTeam = TeamFixture({id: '3', slug: 'read-only', access: []});
+      TeamStore.reset();
+      TeamStore.loadInitialData([readOnlyTeam]);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/user-teams/`,
+        body: [readOnlyTeam],
+      });
+      const {createRequest} = mockProjectCreation('python-django', 'python-django');
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/teams/`,
+        body: [readOnlyTeam],
+      });
+      render(<ScmCreateProject />, {organization});
+      await selectDjango();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+
+      expect(await screen.findByText('Please select a team')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', {name: 'Team'})).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      );
+      expect(createRequest).not.toHaveBeenCalled();
+    });
+
+    it('hides the team selector for a member without an admin team', async () => {
+      TeamStore.reset();
+      TeamStore.loadInitialData([]);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/user-teams/`,
+        body: [],
+      });
+      const memberOrganization = OrganizationFixture({
+        access: ['org:read', 'project:read', 'team:read'],
+        allowMemberProjectCreation: true,
+      });
+      render(<ScmCreateProject />, {organization: memberOrganization});
+
+      expect(
+        await screen.findByRole('textbox', {name: 'Project name'})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', {name: 'Team'})).not.toBeInTheDocument();
+    });
+
+    it('starts the alert section collapsed', async () => {
+      render(<ScmCreateProject />, {organization});
+
+      const toggle = await screen.findByRole('button', {name: 'Alert frequency'});
+      expect(
+        screen.queryByRole('radiogroup', {name: 'Alert frequency'})
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(toggle);
+      expect(
+        screen.getByRole('radiogroup', {name: 'Alert frequency'})
+      ).toBeInTheDocument();
+    });
+
+    it('hides the notification options when alerts are set up later', async () => {
+      render(<ScmCreateProject />, {organization});
+      await openAlertFrequency();
+      expect(screen.getByRole('group', {name: 'Notify via'})).toBeInTheDocument();
+
+      await userEvent.click(
+        screen.getByRole('radio', {name: "I'll set up alerts later"})
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByRole('group', {name: 'Notify via'})).not.toBeInTheDocument()
+      );
+    });
+
+    it('tracks alert setting and threshold edits', async () => {
+      const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
+      render(<ScmCreateProject />, {organization});
+      await openAlertFrequency();
+
+      await userEvent.click(screen.getByRole('radio', {name: 'Custom threshold'}));
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'Alert threshold'}),
+        '5'
+      );
+
+      expect(screen.getByRole('spinbutton', {name: 'Alert threshold'})).toHaveValue(105);
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'project_creation.project_details_alert_selected',
+        expect.objectContaining({option: 'custom', variant: 'scm'})
+      );
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'project_creation.alert_threshold_edited',
+        expect.objectContaining({field: 'threshold', variant: 'scm'})
+      );
+    });
+
+    it('shows the messaging rule when the Integration checkbox is checked', async () => {
+      mockMessagingIntegrations();
+      const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
+      render(<ScmCreateProject />, {organization});
+      await openAlertFrequency();
+      expect(screen.queryByLabelText('channel')).not.toBeInTheDocument();
+
+      await userEvent.click(
+        await screen.findByRole('checkbox', {
+          name: 'Integration (Slack, Discord, MS Teams, etc.)',
+        })
+      );
+
+      expect(await screen.findByLabelText('channel')).toBeInTheDocument();
+      expect(screen.getByLabelText('provider')).toBeInTheDocument();
+      expect(screen.getByLabelText('integration')).toBeInTheDocument();
+      // The provider sentence's fragments are direct text nodes of one column,
+      // so they read as one string around the three pickers.
+      expect(
+        screen.getByText('Send notification to the workspace to')
+      ).toBeInTheDocument();
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'project_creation.notify_integration_toggled',
+        expect.objectContaining({enabled: true, variant: 'scm'})
+      );
+    });
+
+    it('disables the Integration checkbox when the plan lacks alert-rule integrations', async () => {
+      jest
+        .spyOn(integrationUtil, 'getIntegrationFeatureGate')
+        .mockReturnValue({
+          IntegrationFeatures: p =>
+            p.children({
+              disabled: true,
+              disabledReason: 'Requires Team Plan or above',
+              ungatedFeatures: [],
+              gatedFeatureGroups: [],
+            }),
+          FeatureList: () => null,
+        });
+      mockMessagingIntegrations();
+      render(<ScmCreateProject />, {organization});
+      await openAlertFrequency();
+
+      const checkbox = await screen.findByRole('checkbox', {
+        name: 'Integration (Slack, Discord, MS Teams, etc.)',
+      });
+      expect(checkbox).toBeDisabled();
+      await userEvent.hover(checkbox.parentElement!);
+      expect(await screen.findByText('Requires Team Plan or above')).toBeInTheDocument();
+    });
+
+    it('attributes messaging installs to project creation', async () => {
+      for (const providerKey of ['slack', 'discord', 'msteams']) {
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/config/integrations/`,
+          body: {providers: [GitHubIntegrationProviderFixture({key: providerKey})]},
+          match: [MockApiClient.matchQuery({provider_key: providerKey})],
+        });
+      }
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
+        method: 'POST',
+        body: {},
+      });
+      const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
+      renderGlobalModal();
+      render(<ScmCreateProject />, {organization});
+      await openAlertFrequency();
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: /connect to messaging/i})
+      );
+      const addButtons = await screen.findAllByRole('button', {name: /add integration/i});
+      await userEvent.click(addButtons[0]!);
+
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'integrations.installation_start',
+        expect.objectContaining({
+          view: MessagingIntegrationAnalyticsView.PROJECT_CREATION,
+          variant: 'scm',
+        })
+      );
+    });
+
+    it('shows the validation error for a typed channel that does not exist', async () => {
+      mockMessagingIntegrations();
+      const validateRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/integrations/${slackIntegration.id}/channel-validate/`,
+        body: {valid: false, detail: 'Channel not found'},
+      });
+      render(<ScmCreateProject />, {organization});
+      await enableIntegrationAlerts();
+
+      await userEvent.type(await screen.findByLabelText('channel'), '#missing{Enter}');
+
+      expect(await screen.findByText('Channel not found')).toBeInTheDocument();
+      expect(validateRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({query: {channel: '#missing'}})
+      );
+      expect(screen.getByLabelText('channel')).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('does not validate a channel picked from the list', async () => {
+      mockMessagingIntegrations();
+      const validateRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/integrations/${slackIntegration.id}/channel-validate/`,
+        body: {valid: true},
+      });
+      render(<ScmCreateProject />, {organization});
+      await enableIntegrationAlerts();
+
+      await selectEvent.select(await screen.findByLabelText('channel'), '#alerts');
+
+      expect(validateRequest).not.toHaveBeenCalled();
+    });
+
+    it('clears the channel when the integration changes', async () => {
+      mockMessagingIntegrations();
+      render(<ScmCreateProject />, {organization});
+      await enableIntegrationAlerts();
+      await selectEvent.select(await screen.findByLabelText('channel'), '#alerts');
+      expect(screen.getByText('#alerts')).toBeInTheDocument();
+
+      await selectEvent.select(
+        screen.getByLabelText('integration'),
+        otherSlackIntegration.name
+      );
+
+      expect(screen.queryByText('#alerts')).not.toBeInTheDocument();
+    });
+
+    it('tracks provider, integration and channel changes', async () => {
+      mockMessagingIntegrations();
+      const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
+      render(<ScmCreateProject />, {organization});
+      await enableIntegrationAlerts();
+
+      await selectEvent.select(await screen.findByLabelText('channel'), '#alerts');
+      await selectEvent.select(
+        screen.getByLabelText('integration'),
+        otherSlackIntegration.name
+      );
+      await selectEvent.select(screen.getByLabelText('provider'), 'Discord');
+
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'project_creation.notify_channel_changed',
+        expect.objectContaining({variant: 'scm'})
+      );
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'project_creation.notify_integration_changed',
+        expect.objectContaining({variant: 'scm'})
+      );
+      expect(trackAnalyticsSpy).toHaveBeenCalledWith(
+        'project_creation.notify_provider_changed',
+        expect.objectContaining({provider: 'discord', variant: 'scm'})
+      );
+    });
+  });
+
   describe('agent setup', () => {
     const agentOrganization = OrganizationFixture({
       features: [...organization.features, 'onboarding-agentic-setup'],
