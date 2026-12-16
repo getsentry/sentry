@@ -4,7 +4,8 @@ import styled from '@emotion/styled';
 import {openStackingPage} from 'sentry-test/snapshots/stacking';
 
 import {Layer, type LayerElevation} from '@sentry/scraps/layer';
-import {Surface as ScrapsSurface} from '@sentry/scraps/layout';
+import {Stack, Surface as ScrapsSurface} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 const MAX_Z_INDEX = 2147483647;
 
@@ -586,28 +587,8 @@ describe('Past z-index bugs', () => {
     );
   });
 
-  // #133399
-  it('dims the page again for each stacked modal', async () => {
-    await withStackingPage(
-      <div>
-        <style>{'dialog::backdrop { background: rgb(0 0 0 / 0.3); }'}</style>
-        <Modal name="modal" />
-        <Modal name="sheet" at={50} />
-      </div>,
-      async ({page}) => {
-        const outside = {x: 300, y: 250, width: 1, height: 1};
-        await showModal(page, 'modal');
-        const dimmedOnce = await page.screenshot({clip: outside});
-        await showModal(page, 'sheet');
-        const dimmedTwice = await page.screenshot({clip: outside});
-
-        expect(dimmedTwice.equals(dimmedOnce)).toBe(false);
-      }
-    );
-  });
-
   // appendToBody chart tooltips, such as the one #84107 moved above the widget
-  // builder, and react-select menus with menuPortalTarget={document.body}
+  // builder, and anything else portaled to document.body
   it('leaves an overlay portaled to the body under an open modal', async () => {
     await withStackingPage(
       <div>
@@ -629,5 +610,59 @@ describe('Past z-index bugs', () => {
         expect(await stackAt(75, 75)).toEqual(['widget-viewer']);
       }
     );
+  });
+});
+
+const BackdropDialog = styled('dialog')<{at: number}>`
+  position: fixed;
+  inset: auto;
+  left: ${p => p.at}px;
+  top: ${p => p.at}px;
+  width: 200px;
+  height: 120px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+
+  &::backdrop {
+    background: ${p => p.theme.tokens.background.backdrop};
+  }
+`;
+
+function StackedModalsPage() {
+  return (
+    <Stack gap="md" padding="xl" style={{height: 300}}>
+      {['Issues', 'Traces', 'Dashboards', 'Releases'].map(page => (
+        <Text key={page}>{page}</Text>
+      ))}
+      <BackdropDialog id="modal" at={40}>
+        <ScrapsSurface variant="overlay" padding="lg" height="100%">
+          <Text>Modal</Text>
+        </ScrapsSurface>
+      </BackdropDialog>
+      <BackdropDialog id="sheet" at={140}>
+        <ScrapsSurface variant="overlay" padding="lg" height="100%">
+          <Text>Opened from the modal</Text>
+        </ScrapsSurface>
+      </BackdropDialog>
+    </Stack>
+  );
+}
+
+// #133399 dims the page once however many overlays are open. Every modal
+// <dialog> paints its own ::backdrop, so the <dialog> move has to keep that.
+describe('Modal backdrops', () => {
+  const viewport = {width: 400, height: 300};
+
+  it.snapshot('one modal', () => <StackedModalsPage />, {
+    viewport,
+    interaction: {open: ['#modal']},
+  });
+
+  it.snapshot('modal opened from a modal', () => <StackedModalsPage />, {
+    viewport,
+    interaction: {open: ['#modal', '#sheet']},
   });
 });

@@ -152,14 +152,21 @@ interface TakeSnapshotOptions {
 }
 
 /**
- * A pointer interaction to perform before capturing, so snapshots can cover
- * `:hover` / `:active` states. Each value is a CSS selector; the first match is
- * used. `:focus-visible` is intentionally unsupported — Chromium only applies it
- * to keyboard-driven focus, so it cannot be forced reliably from a screenshot.
+ * An interaction to perform before capturing, so snapshots can cover
+ * `:hover` / `:active` states and open overlays. Each value is a CSS selector;
+ * the first match is used. `:focus-visible` is intentionally unsupported —
+ * Chromium only applies it to keyboard-driven focus, so it cannot be forced
+ * reliably from a screenshot.
  */
 export interface SnapshotInteraction {
   active?: string;
   hover?: string;
+  /**
+   * `<dialog>` and `popover` elements to open, in order. Dialogs open as modals.
+   * Snapshot pages run no app JavaScript, so this is how a snapshot shows the
+   * top layer.
+   */
+  open?: string[];
 }
 
 export async function takeSnapshot({
@@ -178,8 +185,20 @@ export async function takeSnapshot({
   const {context, page} = await openSnapshotPage(fullHTML, {theme, viewport});
 
   try {
-    // Drive pointer states (:hover / :active) before capturing, if requested.
+    // Open overlays and drive pointer states (:hover / :active) before capturing, if requested.
     let releaseActive: (() => Promise<void>) | undefined;
+    for (const selector of interaction?.open ?? []) {
+      await page
+        .locator(selector)
+        .first()
+        .evaluate(el => {
+          if (el instanceof HTMLDialogElement) {
+            el.showModal();
+          } else if (el instanceof HTMLElement) {
+            el.showPopover();
+          }
+        });
+    }
     if (interaction?.hover) {
       await page.locator(interaction.hover).first().hover();
     }
