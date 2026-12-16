@@ -7,6 +7,7 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Tabs} from '@sentry/scraps/tabs';
 
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {PlatformKey} from 'sentry/types/platform';
@@ -148,6 +149,7 @@ describe('Performance > Transaction Summary Header', () => {
 
   it('disables the star action until the viewer teams have finished loading', async () => {
     const data = initializeData();
+    OrganizationStore.onUpdate(data.organization, {replace: true});
     // TeamStore is global and already holds teams here, but `hasMore` leaves
     // `loadedUserTeams` false — so the list is not yet known to be complete.
     // Holding the response open pins that state.

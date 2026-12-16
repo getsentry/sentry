@@ -31,10 +31,7 @@ interface UseTeamsResult {
 }
 
 function teamsApiOptions(orgSlug: string, property: 'id' | 'slug', values: string[]) {
-  const query =
-    property === 'id'
-      ? values.map(id => `id:${id}`).join(' ')
-      : `slug:${values.join(',')}`;
+  const query = values.map(value => `${property}:${value}`).join(' ');
 
   return apiOptions.as<Team[]>()('/organizations/$organizationIdOrSlug/teams/', {
     path: {organizationIdOrSlug: orgSlug},

@@ -17,10 +17,11 @@ import type {PageFilters} from 'sentry/types/core';
 import {GroupStatus, GroupSubstatus, PriorityLevel} from 'sentry/types/group';
 import type {Member} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useTeams} from 'sentry/utils/useTeams';
 import {useUser} from 'sentry/utils/useUser';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
@@ -69,11 +70,14 @@ function AssignActionItems({
   onConfirmBulkUpdate?: (actionLabel: string, onConfirm: () => void) => void;
 }) {
   const user = useUser();
-  const {teams} = useTeams({provideUserTeams: true});
+  const {teams} = useUserTeams();
   const {data: members = []} = useOrgMembers();
 
   const sortedTeams = useMemo(
-    () => teams.toSorted((a, b) => a.slug.localeCompare(b.slug)),
+    () =>
+      (isActiveSuperuser() ? teams : teams.filter(team => team.isMember)).toSorted(
+        (a, b) => a.slug.localeCompare(b.slug)
+      ),
     [teams]
   );
 
