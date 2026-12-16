@@ -71,9 +71,17 @@ function Popover({
   );
 }
 
-function Modal({name, children}: {name: string; children?: React.ReactNode}) {
+function Modal({
+  name,
+  at = 0,
+  children,
+}: {
+  name: string;
+  at?: number;
+  children?: React.ReactNode;
+}) {
   return (
-    <dialog id={name} data-stack={name} style={overlayBox(0)}>
+    <dialog id={name} data-stack={name} style={overlayBox(at)}>
       {children}
     </dialog>
   );
@@ -421,6 +429,204 @@ describe('Nested overlays', () => {
 
         await page.mouse.click(180, 180);
         expect(await openOverlays()).toEqual(['modal']);
+      }
+    );
+  });
+});
+
+/**
+ * Each test reduces z-index bugs fixed by hand in the past, listed by PR, to
+ * the stacking that caused them, and checks the Layer and top-layer model
+ * handles it without a z-index.
+ */
+describe('Past z-index bugs', () => {
+  // #127980, #127198, #124414, #124474, #128355, #122754, #134581, #90102, #71679
+  it('paints a menu above later siblings of its z-indexed wrapper', async () => {
+    const order = await stackingOrder(
+      <Root>
+        <div style={{position: 'relative', zIndex: 1}}>
+          <Item id="trigger" />
+          <Popover name="menu" at={20} />
+        </div>
+        <LegacyBox name="card" zIndex={2} />
+        <Surface name="sticky-header" elevation="high" />
+      </Root>,
+      page => showPopover(page, 'menu', 'trigger')
+    );
+
+    expect(order).toEqual(['menu', 'sticky-header', 'card']);
+  });
+
+  // #131068, #114604, #86826, #86893, EXP-1466, DE-1856
+  it('shows a menu outside the scroll container and transformed row around it', async () => {
+    await withStackingPage(
+      <div
+        data-stack="table"
+        style={{position: 'relative', overflow: 'auto', width: 100, height: 100}}
+      >
+        <div style={{position: 'relative', transform: 'translateX(0)'}}>
+          <Item id="row-action" />
+          <div
+            data-stack="inline-menu"
+            style={{
+              position: 'fixed',
+              left: 50,
+              top: 50,
+              width: 150,
+              height: 150,
+              zIndex: MAX_Z_INDEX,
+            }}
+          />
+          <Popover name="menu" at={50} />
+        </div>
+      </div>,
+      async ({page, stackAt}) => {
+        await showPopover(page, 'menu', 'row-action');
+        expect(await stackAt(180, 180)).toEqual(['menu']);
+      }
+    );
+  });
+
+  // #121370, #120414, #132341, #118460
+  it('keeps positioned row content under an elevated sticky header', async () => {
+    await withStackingPage(
+      <div id="scroller" style={{overflow: 'auto', width: 200, height: 200}}>
+        <Layer elevation="low">
+          {props => <StickyHeader {...props} data-stack="header" style={{height: 40}} />}
+        </Layer>
+        <Layer>
+          {props => (
+            <div {...props} data-stack="row" style={{height: 400}}>
+              <button
+                data-stack="button"
+                style={{display: 'block', width: 100, height: 100}}
+              />
+              <div
+                data-stack="label"
+                style={{position: 'relative', zIndex: 5, height: 100}}
+              />
+            </div>
+          )}
+        </Layer>
+      </div>,
+      async ({page, stackAt}) => {
+        const scrollTo = (top: number) =>
+          page.locator('#scroller').evaluate((el, y) => el.scrollTo(0, y), top);
+
+        await scrollTo(60);
+        expect(await stackAt(20, 20)).toEqual(['header', 'button', 'row']);
+        await scrollTo(160);
+        expect(await stackAt(20, 20)).toEqual(['header', 'label', 'row']);
+      }
+    );
+  });
+
+  // #133406, #133397, #129148, #133468
+  it('keeps overlays from an isolated app region above the shell when they use the top layer', async () => {
+    const order = await stackingOrder(
+      <Root>
+        <Surface name="content">
+          <div
+            data-stack="inline-panel"
+            style={{position: 'fixed', inset: 0, width: 150, height: 150, zIndex: 9999}}
+          />
+          <Popover name="panel" mode="manual" />
+        </Surface>
+        <Surface name="header" elevation="low" />
+      </Root>,
+      page => showPopover(page, 'panel')
+    );
+
+    expect(order).toEqual(['panel', 'header', 'inline-panel', 'content']);
+  });
+
+  // #92265
+  it('opens a drawer from a modal above it and keeps both open', async () => {
+    await withStackingPage(
+      <div>
+        <Modal name="modal">
+          <Item id="open-drawer" />
+        </Modal>
+        <Modal name="drawer" at={50} />
+      </div>,
+      async ({page, stackAt, openOverlays}) => {
+        await showModal(page, 'modal');
+        await showModal(page, 'drawer');
+        expect(await stackAt(100, 100)).toEqual(['drawer']);
+
+        await page.mouse.click(180, 180);
+        expect(await openOverlays()).toEqual(['modal', 'drawer']);
+        await page.keyboard.press('Escape');
+        expect(await openOverlays()).toEqual(['modal']);
+      }
+    );
+  });
+
+  // #114488, #114574, #59136
+  it('keeps a passive drawer open under the tooltips and modals opened after it', async () => {
+    await withStackingPage(
+      <div>
+        <Popover name="drawer" mode="manual" at={50} />
+        <button
+          id="nav-item"
+          style={{position: 'fixed', left: 0, top: 0, width: 40, height: 40}}
+        />
+        <Popover name="tooltip" mode="hint" at={100} />
+        <Modal name="command-palette" />
+      </div>,
+      async ({page, stackAt, openOverlays}) => {
+        await showPopover(page, 'drawer');
+        await showPopover(page, 'tooltip', 'nav-item');
+        expect(await stackAt(120, 120)).toEqual(['tooltip', 'drawer']);
+
+        await showModal(page, 'command-palette');
+        expect(await openOverlays()).toEqual(['drawer', 'command-palette']);
+        expect(await stackAt(100, 100)).toEqual(['command-palette']);
+      }
+    );
+  });
+
+  // #133399
+  it('dims the page again for each stacked modal', async () => {
+    await withStackingPage(
+      <div>
+        <style>{'dialog::backdrop { background: rgb(0 0 0 / 0.3); }'}</style>
+        <Modal name="modal" />
+        <Modal name="sheet" at={50} />
+      </div>,
+      async ({page}) => {
+        const outside = {x: 300, y: 250, width: 1, height: 1};
+        await showModal(page, 'modal');
+        const dimmedOnce = await page.screenshot({clip: outside});
+        await showModal(page, 'sheet');
+        const dimmedTwice = await page.screenshot({clip: outside});
+
+        expect(dimmedTwice.equals(dimmedOnce)).toBe(false);
+      }
+    );
+  });
+
+  // appendToBody chart tooltips, such as the one #84107 moved above the widget
+  // builder, and react-select menus with menuPortalTarget={document.body}
+  it('leaves an overlay portaled to the body under an open modal', async () => {
+    await withStackingPage(
+      <div>
+        <Modal name="widget-viewer" />
+        <div
+          data-stack="chart-tooltip"
+          style={{
+            position: 'fixed',
+            left: 50,
+            top: 50,
+            width: 50,
+            height: 50,
+            zIndex: MAX_Z_INDEX,
+          }}
+        />
+      </div>,
+      async ({page, stackAt}) => {
+        await showModal(page, 'widget-viewer');
+        expect(await stackAt(75, 75)).toEqual(['widget-viewer']);
       }
     );
   });
