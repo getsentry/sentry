@@ -157,4 +157,20 @@ describe('useProjects', () => {
 
     expect(result.current.fetching).toBe(false);
   });
+  it('finishes loading when a slug fetch fails while the store is loading', async () => {
+    act(() => ProjectsStore.reset());
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/projects/`,
+      statusCode: 500,
+      body: {},
+    });
+
+    const {result} = renderHookWithProviders(useProjects, {
+      organization: org,
+      initialProps: {slugs: ['missing']},
+    });
+
+    await waitFor(() => expect(result.current.fetchError).not.toBeNull());
+    expect(result.current.initiallyLoaded).toBe(true);
+  });
 });

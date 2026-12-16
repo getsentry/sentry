@@ -227,7 +227,7 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
       setState(prev => ({
         ...prev,
         fetching: false,
-        initiallyLoaded: !store.loading,
+        initiallyLoaded: true,
         loadedSlugsKey: slugsKey,
         fetchError: err as RequestError,
       }));
@@ -328,7 +328,7 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         setState(prev => ({
           ...prev,
           fetching: false,
-          initiallyLoaded: !ProjectsStore.getState().loading,
+          initiallyLoaded: true,
           loadedSlugsKey: slugsKey,
           fetchError: err as RequestError,
         }));
@@ -339,7 +339,9 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
     };
   }, [api, limit, orgId, slugsKey]);
 
-  const {initiallyLoaded, fetchError, hasMore} = state;
+  const {fetchError, hasMore} = state;
+  // Projects that another loader put in the store need no request of their own
+  const initiallyLoaded = state.initiallyLoaded || (!store.loading && !shouldLoadSlugs);
   const fetching =
     state.fetching ||
     (orgId !== undefined && shouldLoadSlugs && state.loadedSlugsKey !== slugsKey);

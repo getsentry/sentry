@@ -383,7 +383,8 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
   const result: Result = {
     teams: filteredTeams,
     fetching: state.fetching || fetchingSlugs || fetchingUserTeams || store.loading,
-    initiallyLoaded: state.initiallyLoaded,
+    // Teams that another loader put in the store need no request of their own
+    initiallyLoaded: state.initiallyLoaded || initiallyLoaded,
     fetchError: state.fetchError,
     hasMore: state.hasMore ?? store.hasMore,
     onSearch: handleSearch,

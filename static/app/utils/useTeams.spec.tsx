@@ -114,4 +114,28 @@ describe('useTeams', () => {
 
     expect(result.current.hasMore).toBe(false);
   });
+  it('finishes loading when another loader adds the requested team', async () => {
+    TeamStore.loadInitialData(mockTeams);
+    const teamFoo = TeamFixture({id: '3', slug: 'foo'});
+
+    let resolveSlugFetch!: () => void;
+    const slugFetchDone = new Promise<void>(r => (resolveSlugFetch = r));
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/teams/`,
+      body: [teamFoo],
+      asyncDelay: slugFetchDone,
+    });
+
+    const {result} = renderHook(useTeams, {initialProps: {slugs: ['foo']}});
+    expect(result.current.initiallyLoaded).toBe(false);
+
+    act(() => TeamStore.loadInitialData([...mockTeams, teamFoo]));
+    await act(async () => {
+      resolveSlugFetch();
+      await slugFetchDone;
+    });
+
+    expect(result.current.initiallyLoaded).toBe(true);
+    expect(result.current.teams).toEqual([teamFoo]);
+  });
 });
