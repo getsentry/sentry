@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from sentry.models.group import GroupStatus
 from sentry.models.pullrequest import PullRequest, PullRequestLifecycleState
 from sentry.testutils.cases import APITestCase, SnubaTestCase
@@ -168,3 +170,88 @@ class OrganizationComposerReferencesTest(APITestCase, SnubaTestCase):
         )
 
         assert response.data["detail"] == '"replay" is not a valid choice.'
+
+    def test_context_project_ranks_search_results_first(self) -> None:
+        billing = self.create_project(organization=self.organization, slug="billing")
+        now = before_now(minutes=1)
+        checkout_group = self.store_event(
+            data={"message": "timeout", "timestamp": (now - timedelta(minutes=4)).isoformat()},
+            project_id=self.project.id,
+        ).group
+        billing_group = self.store_event(
+            data={"message": "timeout", "timestamp": now.isoformat()},
+            project_id=billing.id,
+        ).group
+        assert checkout_group is not None and billing_group is not None
+        checkout_monitor = self.create_detector(
+            project=self.project, type=DetectorType.METRIC_ISSUE, name="Latency"
+        )
+        billing_monitor = self.create_detector(
+            project=billing, type=DetectorType.METRIC_ISSUE, name="Latency"
+        )
+        other_org_project = self.create_project(organization=self.create_organization())
+
+        without_context = self.get_success_response(self.organization.slug, query="")
+        with_context = self.get_success_response(
+            self.organization.slug,
+            query="",
+            contextProject=[self.project.id, other_org_project.id],
+        )
+
+        assert [i["id"] for i in without_context.data["issues"]] == [
+            str(billing_group.id),
+            str(checkout_group.id),
+        ]
+        assert [i["id"] for i in with_context.data["issues"]] == [
+            str(checkout_group.id),
+            str(billing_group.id),
+        ]
+        assert [m["id"] for m in without_context.data["monitors"]] == [
+            str(billing_monitor.id),
+            str(checkout_monitor.id),
+        ]
+        assert [m["id"] for m in with_context.data["monitors"]] == [
+            str(checkout_monitor.id),
+            str(billing_monitor.id),
+        ]
+        assert [p["slug"] for p in with_context.data["projects"]][0] == "checkout"
+
+    def test_context_ref_ranks_first_and_its_project_is_boosted(self) -> None:
+        billing = self.create_project(organization=self.organization, slug="billing")
+        older = self.create_dashboard(organization=self.organization, title="Checkout health")
+        newer = self.create_dashboard(organization=self.organization, title="Checkout errors")
+        unrelated = self.create_dashboard(organization=self.organization, title="Billing")
+        checkout_monitor = self.create_detector(
+            project=self.project, type=DetectorType.METRIC_ISSUE, name="Latency"
+        )
+        billing_monitor = self.create_detector(
+            project=billing, type=DetectorType.METRIC_ISSUE, name="Latency"
+        )
+        group = self.create_group(project=self.project)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            query="",
+            type=["dashboard", "monitor"],
+            contextRef=[f"dashboard:{older.id}", f"issue:{group.id}"],
+        )
+
+        assert [d["id"] for d in response.data["dashboards"]] == [
+            str(older.id),
+            str(unrelated.id),
+            str(newer.id),
+        ]
+        assert [m["id"] for m in response.data["monitors"]] == [
+            str(checkout_monitor.id),
+            str(billing_monitor.id),
+        ]
+        assert response.data["issues"] == []
+
+        filtered = self.get_success_response(
+            self.organization.slug,
+            query="checkout",
+            type=["dashboard"],
+            contextRef=[f"dashboard:{unrelated.id}"],
+        )
+
+        assert [d["id"] for d in filtered.data["dashboards"]] == [str(newer.id), str(older.id)]

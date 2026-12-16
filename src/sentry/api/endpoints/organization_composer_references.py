@@ -7,7 +7,7 @@ from functools import reduce
 from operator import or_
 from typing import TypedDict
 
-from django.db.models import Q, QuerySet
+from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -99,11 +99,14 @@ class ComposerPullRequest(TypedDict):
     url: str | None
 
 
-class ComposerReferencesResponse(TypedDict):
+class ResolvedRefs(TypedDict):
     issues: list[ComposerIssue]
     projects: list[ComposerProject]
     dashboards: list[ComposerDashboard]
     monitors: list[ComposerMonitor]
+
+
+class ComposerReferencesResponse(ResolvedRefs):
     pullRequests: list[ComposerPullRequest]
 
 
@@ -180,7 +183,27 @@ class ComposerReferencesQuerySerializer(serializers.Serializer[dict[str, object]
         ),
     )
 
+    contextRef = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        max_length=MAX_REFS,
+        help_text=(
+            "References from the conversation or page, in the same format as `ref`. "
+            "Search results that match them, or that are in their projects, rank first."
+        ),
+    )
+    # Not `project`: OrganizationEndpoint.get_projects reads that as a filter.
+    contextProject = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=I64_MAX),
+        required=False,
+        max_length=MAX_REFS,
+        help_text="Project IDs from the page. Search results in these projects rank first.",
+    )
+
     def validate_ref(self, value: list[str]) -> ParsedRefs:
+        return parse_refs(value)
+
+    def validate_contextRef(self, value: list[str]) -> ParsedRefs:
         return parse_refs(value)
 
 
@@ -222,6 +245,11 @@ def serialize_monitor(detector: Detector, projects_by_id: dict[int, Project]) ->
     }
 
 
+def matches(query: str, *values: str | None) -> bool:
+    needle = query.lower()
+    return any(needle in value.lower() for value in values if value)
+
+
 def merge_unique[T: Mapping[str, object]](first: list[T], second: list[T], key: str) -> list[T]:
     merged: dict[object, T] = {}
     for item in first + second:
@@ -253,41 +281,85 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
         refs: ParsedRefs = params.get("ref") or ParsedRefs()
         projects = self.get_projects(request, organization, include_all_accessible=True)
         projects_by_id = {project.id: project for project in projects}
-
+        resolved_refs = self.resolve_refs(organization, projects_by_id, refs)
         result: ComposerReferencesResponse = {
+            **resolved_refs,
+            "pullRequests": self.resolve_pull_requests(organization, refs.pull_requests),
+        }
+
+        if query is None:
+            return Response(result)
+
+        query = query.strip()
+        context = self.resolve_refs(
+            organization, projects_by_id, params.get("contextRef") or ParsedRefs()
+        )
+        context_project_ids = {
+            project_id
+            for project_id in params.get("contextProject", [])
+            if project_id in projects_by_id
+        }
+        context_project_ids.update(int(project["id"]) for project in context["projects"])
+        context_project_ids.update(int(issue["project"]["id"]) for issue in context["issues"])
+        context_project_ids.update(
+            int(monitor["project"]["id"]) for monitor in context["monitors"] if monitor["project"]
+        )
+
+        # Context only reorders matches; it never adds results that don't match the query.
+        if "issue" in types:
+            issue_matches = merge_unique(
+                [i for i in context["issues"] if matches(query, i["title"], i["shortId"])],
+                self.search_issues(
+                    request, organization, projects_by_id, context_project_ids, query
+                ),
+                "id",
+            )
+            result["issues"] = merge_unique(
+                result["issues"], issue_matches[:RESULTS_PER_TYPE], "id"
+            )
+        if "project" in types:
+            project_matches = merge_unique(
+                [p for p in context["projects"] if matches(query, p["slug"], p["name"])],
+                self.search_projects(projects, context_project_ids, query),
+                "id",
+            )
+            result["projects"] = merge_unique(
+                result["projects"], project_matches[:RESULTS_PER_TYPE], "id"
+            )
+        if "dashboard" in types:
+            dashboard_matches = merge_unique(
+                [d for d in context["dashboards"] if matches(query, d["title"])],
+                self.search_dashboards(organization, query),
+                "id",
+            )
+            result["dashboards"] = merge_unique(
+                result["dashboards"], dashboard_matches[:RESULTS_PER_TYPE], "id"
+            )
+        if "monitor" in types:
+            monitor_matches = merge_unique(
+                [m for m in context["monitors"] if matches(query, m["name"])],
+                self.search_monitors(projects_by_id, context_project_ids, query),
+                "id",
+            )
+            result["monitors"] = merge_unique(
+                result["monitors"], monitor_matches[:RESULTS_PER_TYPE], "id"
+            )
+
+        return Response(result)
+
+    def resolve_refs(
+        self, organization: Organization, projects_by_id: dict[int, Project], refs: ParsedRefs
+    ) -> ResolvedRefs:
+        return {
             "issues": self.resolve_issues(organization, projects_by_id, refs),
             "projects": [
                 serialize_project(project)
-                for project in projects
+                for project in projects_by_id.values()
                 if project.slug in refs.project_slugs
             ],
             "dashboards": self.resolve_dashboards(organization, refs.dashboard_ids),
             "monitors": self.resolve_monitors(projects_by_id, refs.monitor_ids),
-            "pullRequests": self.resolve_pull_requests(organization, refs.pull_requests),
         }
-
-        if query is not None:
-            query = query.strip()
-            if "issue" in types:
-                result["issues"] = merge_unique(
-                    result["issues"],
-                    self.search_issues(request, organization, projects_by_id, query),
-                    "id",
-                )
-            if "project" in types:
-                result["projects"] = merge_unique(
-                    result["projects"], self.search_projects(projects, query), "id"
-                )
-            if "dashboard" in types:
-                result["dashboards"] = merge_unique(
-                    result["dashboards"], self.search_dashboards(organization, query), "id"
-                )
-            if "monitor" in types:
-                result["monitors"] = merge_unique(
-                    result["monitors"], self.search_monitors(projects_by_id, query), "id"
-                )
-
-        return Response(result)
 
     def resolve_issues(
         self,
@@ -320,6 +392,7 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
         request: Request,
         organization: Organization,
         projects_by_id: dict[int, Project],
+        context_project_ids: set[int],
         query: str,
     ) -> list[ComposerIssue]:
         projects = list(projects_by_id.values())
@@ -332,6 +405,26 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
                 organization, projects_by_id, ParsedRefs(issue_short_ids={query})
             )
 
+        boosted: list[ComposerIssue] = []
+        context_projects = [
+            projects_by_id[project_id] for project_id in sorted(context_project_ids)
+        ]
+        # Every project in context means the second query would return the same issues.
+        if context_projects and len(context_projects) < len(projects):
+            boosted = self.query_issues(
+                request, organization, projects_by_id, context_projects, query
+            )
+        found = self.query_issues(request, organization, projects_by_id, projects, query)
+        return merge_unique(merge_unique(exact, boosted, "id"), found, "id")[:RESULTS_PER_TYPE]
+
+    def query_issues(
+        self,
+        request: Request,
+        organization: Organization,
+        projects_by_id: dict[int, Project],
+        projects: list[Project],
+        query: str,
+    ) -> list[ComposerIssue]:
         search_filters: list[SearchFilter] | None = None
         if query:
             # Quote the text so `#foo:bar` searches for that text rather than a tag.
@@ -351,20 +444,21 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
             actor=request.user,
             referrer=Referrer.SEARCH_COMPOSER_REFERENCES,
         )
-        found = [serialize_issue(group, projects_by_id) for group in groups]
-        return merge_unique(exact, found, "id")[:RESULTS_PER_TYPE]
+        return [serialize_issue(group, projects_by_id) for group in groups]
 
-    def search_projects(self, projects: Sequence[Project], query: str) -> list[ComposerProject]:
+    def search_projects(
+        self, projects: Sequence[Project], context_project_ids: set[int], query: str
+    ) -> list[ComposerProject]:
         needle = query.lower()
-        matches = [
-            project
-            for project in projects
-            if needle in project.slug.lower() or needle in project.name.lower()
-        ]
-        matches.sort(
-            key=lambda project: (not project.slug.lower().startswith(needle), project.slug)
+        found = [project for project in projects if matches(query, project.slug, project.name)]
+        found.sort(
+            key=lambda project: (
+                project.id not in context_project_ids,
+                not project.slug.lower().startswith(needle),
+                project.slug,
+            )
         )
-        return [serialize_project(project) for project in matches[:RESULTS_PER_TYPE]]
+        return [serialize_project(project) for project in found[:RESULTS_PER_TYPE]]
 
     def resolve_dashboards(
         self, organization: Organization, dashboard_ids: set[int]
@@ -399,12 +493,22 @@ class OrganizationComposerReferencesEndpoint(OrganizationEndpoint):
         return [serialize_monitor(detector, projects_by_id) for detector in detectors]
 
     def search_monitors(
-        self, projects_by_id: dict[int, Project], query: str
+        self, projects_by_id: dict[int, Project], context_project_ids: set[int], query: str
     ) -> list[ComposerMonitor]:
         detectors = self.monitor_queryset(projects_by_id)
         if query:
             detectors = detectors.filter(name__icontains=query)
-        detectors = detectors.order_by("-date_updated", "-id")[:RESULTS_PER_TYPE]
+        if context_project_ids:
+            detectors = detectors.annotate(
+                outside_context=Case(
+                    When(project_id__in=context_project_ids, then=Value(0)),
+                    default=Value(1),
+                    output_field=IntegerField(),
+                )
+            ).order_by("outside_context", "-date_updated", "-id")
+        else:
+            detectors = detectors.order_by("-date_updated", "-id")
+        detectors = detectors[:RESULTS_PER_TYPE]
         return [serialize_monitor(detector, projects_by_id) for detector in detectors]
 
     def resolve_pull_requests(
