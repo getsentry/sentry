@@ -11,6 +11,7 @@ export type Permissions = {
   Attachment?: PermissionValue;
   Distribution?: PermissionValue;
   Inbox?: PermissionValue;
+  SavedQuery?: PermissionValue;
   Seer?: PermissionValue;
   ServiceAccount?: PermissionValue;
   UserPreference?: PermissionValue;
