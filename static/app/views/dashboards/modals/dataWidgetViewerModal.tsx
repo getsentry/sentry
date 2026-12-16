@@ -1,6 +1,6 @@
 import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
 import {useNavigationType} from 'react-router';
-import {css, useTheme} from '@emotion/react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
@@ -133,8 +133,6 @@ type Props = ModalRenderProps & DataWidgetViewerModalOptions;
 
 const FULL_TABLE_ITEM_LIMIT = 20;
 const HALF_TABLE_ITEM_LIMIT = 10;
-const HALF_CONTAINER_HEIGHT = 300;
-const BIG_NUMBER_HEIGHT = 160;
 const EMPTY_QUERY_NAME = '(Empty Query Condition)';
 
 const shouldWidgetCardChartMemo = (prevProps: any, props: any) => {
@@ -603,15 +601,17 @@ export function DataWidgetViewerModal(props: Props) {
     widget.displayType !== DisplayType.SERVER_TREE;
 
   const widgetViewer = (
-    <Fragment>
+    <Stack height="100%" overflowY="auto">
       {hasSessionDuration && SESSION_DURATION_ALERT}
       {shouldRenderChartVisualization && (
-        <ChartContainer
+        <Stack
+          position="relative"
+          paddingBottom="2xl"
+          flexGrow={shouldRenderTable ? 0 : 1}
           height={
-            widget.displayType === DisplayType.BIG_NUMBER
-              ? BIG_NUMBER_HEIGHT
-              : HALF_CONTAINER_HEIGHT
+            widget.displayType === DisplayType.BIG_NUMBER ? '160px' : 'min(300px, 50%)'
           }
+          minHeight="min(160px, 30%)"
         >
           {canUseTimeseriesVisualization ? (
             <VisualizationWidget
@@ -649,7 +649,7 @@ export function DataWidgetViewerModal(props: Props) {
               widgetInterval={widgetInterval}
             />
           )}
-        </ChartContainer>
+        </Stack>
       )}
       {widget.queries.length > 1 && (
         <Alert.Container>
@@ -708,19 +708,22 @@ export function DataWidgetViewerModal(props: Props) {
         </Container>
       )}
       {shouldRenderTable && (
-        <WidgetViewerTable
-          cursor={cursor}
-          dashboardFilters={dashboardFilters}
-          modalSelection={modalSelection}
-          onIssuesDataFetched={onIssuesDataFetched}
-          renderIssuesTable={renderIssuesTable}
-          renderTable={renderTable}
-          tableWidget={tableWidget}
-          widget={widget}
-          widgetInterval={widgetInterval}
-        />
+        // Keep room for the column headers, a row and pagination on short screens.
+        <Stack flex="1" minHeight="160px">
+          <WidgetViewerTable
+            cursor={cursor}
+            dashboardFilters={dashboardFilters}
+            modalSelection={modalSelection}
+            onIssuesDataFetched={onIssuesDataFetched}
+            renderIssuesTable={renderIssuesTable}
+            renderTable={renderTable}
+            tableWidget={tableWidget}
+            widget={widget}
+            widgetInterval={widgetInterval}
+          />
+        </Stack>
       )}
-    </Fragment>
+    </Stack>
   );
 
   return (
@@ -1031,6 +1034,7 @@ function ViewerTableV2({
   return (
     <Fragment>
       <TableWidgetVisualization
+        scrollable
         tableData={data}
         columns={tableColumns}
         aliases={aliases}
@@ -1143,19 +1147,6 @@ function ViewerTableV2({
     </Fragment>
   );
 }
-
-export const modalCss = css`
-  width: 100%;
-  max-width: 1200px;
-`;
-
-const ChartContainer = styled('div')<{height?: number | null}>`
-  display: flex;
-  flex-direction: column;
-  height: ${p => (p.height ? `${p.height}px` : 'auto')};
-  position: relative;
-  padding-bottom: ${p => p.theme.space['2xl']};
-`;
 
 const HighlightContainer = styled('span')<{display?: 'block' | 'flex'}>`
   display: ${p => p.display};

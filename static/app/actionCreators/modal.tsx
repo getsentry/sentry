@@ -29,6 +29,7 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
 import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';
+import {widgetViewerModalCss} from 'sentry/views/dashboards/modals/widgetViewerModal/styles';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import type {AttributeBreakdownViewerModalOptions} from 'sentry/views/explore/components/attributeBreakdowns/attributeBreakdownViewerModal';
 
@@ -265,25 +266,18 @@ export async function openWidgetViewerModal({
   onClose,
   ...options
 }: DataWidgetViewerModalOptions & {onClose?: () => void}) {
-  if (options.widget.displayType === DisplayType.TEXT) {
-    const {TextWidgetViewerModal: Modal, modalCss} =
-      await import('sentry/views/dashboards/modals/textWidgetViewerModal');
-    openModal(deps => <Modal {...deps} {...options} />, {
-      closeEvents: 'none',
-      modalCss,
-      backdrop: {zIndex: 'widgetBuilderDrawer'},
-      onClose,
-    });
-  } else {
-    const {DataWidgetViewerModal: Modal, modalCss} =
-      await import('sentry/views/dashboards/modals/dataWidgetViewerModal');
-    openModal(deps => <Modal {...deps} {...options} />, {
-      closeEvents: 'none',
-      modalCss,
-      backdrop: {zIndex: 'widgetBuilderDrawer'},
-      onClose,
-    });
-  }
+  const Modal =
+    options.widget.displayType === DisplayType.TEXT
+      ? (await import('sentry/views/dashboards/modals/textWidgetViewerModal'))
+          .TextWidgetViewerModal
+      : (await import('sentry/views/dashboards/modals/dataWidgetViewerModal'))
+          .DataWidgetViewerModal;
+
+  openModal(deps => <Modal {...deps} {...options} />, {
+    closeEvents: 'none',
+    modalCss: widgetViewerModalCss,
+    onClose,
+  });
 }
 
 export async function openCreateNewIntegrationModal() {
