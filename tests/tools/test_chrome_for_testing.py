@@ -23,6 +23,7 @@ from tools.chrome_for_testing import (
     bump,
     host_platform,
     install,
+    install_root,
     installed,
     load_pin,
     platform_for,
@@ -161,18 +162,54 @@ def test_unsafe_archive_member_is_rejected(tmp_path: Path) -> None:
     assert os.listdir(root) == []
 
 
-def test_a_new_pin_replaces_the_old_build(tmp_path: Path) -> None:
+def test_a_new_pin_keeps_the_old_build(tmp_path: Path) -> None:
     builds = _builds()
     root = tmp_path / "install"
-    install(_pin(VERSION, builds), "linux64", root, _serve(tmp_path, VERSION, builds))
+    old = install(_pin(VERSION, builds), "linux64", root, _serve(tmp_path, VERSION, builds))
 
     new_version = "157.0.8100.1"
-    paths = install(
-        _pin(new_version, builds), "linux64", root, _serve(tmp_path, new_version, builds)
-    )
+    new = install(_pin(new_version, builds), "linux64", root, _serve(tmp_path, new_version, builds))
 
-    assert os.access(paths.chromedriver, os.X_OK)
-    assert sorted(os.listdir(root)) == [new_version]
+    assert os.access(old.chromedriver, os.X_OK) and os.access(new.chromedriver, os.X_OK)
+    assert sorted(os.listdir(root)) == [VERSION, new_version]
+
+
+def test_losing_a_concurrent_install_keeps_the_winners_build(tmp_path: Path) -> None:
+    builds = _builds()
+    base_url = _serve(tmp_path, VERSION, builds)
+    root = tmp_path / "install"
+    pin = _pin(VERSION, builds)
+    real_extract = chrome_for_testing.extract
+    winner: list[chrome_for_testing.Install] = []
+    raced = False
+
+    def extract_after_another_install_wins(archive: Path, dest: Path) -> None:
+        nonlocal raced
+        if not raced:
+            raced = True
+            winner.append(install(pin, "linux64", root, base_url))
+        real_extract(archive, dest)
+
+    with mock.patch.object(chrome_for_testing, "extract", extract_after_another_install_wins):
+        loser = install(pin, "linux64", root, base_url)
+
+    assert loser == winner[0] == chrome_for_testing.binaries(root / VERSION / "linux64", "linux64")
+    assert os.access(loser.chrome, os.X_OK) and os.access(loser.chromedriver, os.X_OK)
+    assert os.listdir(root) == [VERSION]
+    assert os.listdir(root / VERSION) == ["linux64"]
+
+
+@pytest.mark.parametrize(
+    ("xdg_cache_home", "expected"),
+    [
+        ("/xdg", "/xdg/sentry/chrome-for-testing"),
+        (None, "/home/me/.cache/sentry/chrome-for-testing"),
+        ("", "/home/me/.cache/sentry/chrome-for-testing"),
+        ("relative", "/home/me/.cache/sentry/chrome-for-testing"),
+    ],
+)
+def test_install_root(xdg_cache_home: str | None, expected: str) -> None:
+    assert install_root(xdg_cache_home, Path("/home/me")) == Path(expected)
 
 
 def test_bump_pins_the_sha256_of_each_download(tmp_path: Path) -> None:

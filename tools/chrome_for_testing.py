@@ -3,10 +3,15 @@
 Selenium tests run this build, never a system Chrome. The pin and the sha256
 of each download live in chrome_for_testing.json.
 
+Builds live in ${XDG_CACHE_HOME:-~/.cache}/sentry/chrome-for-testing/<version>/<platform>
+and every checkout and worktree shares them. Nothing deletes old versions,
+because another checkout may still pin one. To reclaim the space, delete the
+<version> directories that no checkout pins, and any .tmp-* directory that a
+killed install left behind.
+
     python3 tools/chrome_for_testing.py install
-        Download, verify, and extract the pinned build for this machine into
-        .devenv/chrome-for-testing/<version>/<platform>. Does nothing when it
-        is already there.
+        Download, verify, and extract the pinned build for this machine. Does
+        nothing when it is already there.
     python3 tools/chrome_for_testing.py path {chrome,chromedriver}
         Print the path of the installed binary.
     python3 tools/chrome_for_testing.py bump [VERSION]
@@ -41,7 +46,6 @@ PLATFORMS: tuple[Platform, ...] = ("mac-arm64", "linux64", "linux-arm64")
 ARTIFACTS: tuple[Artifact, ...] = ("chrome", "chromedriver")
 
 PIN_FILE = Path(__file__).with_name("chrome_for_testing.json")
-INSTALL_ROOT = Path(__file__).resolve().parents[1] / ".devenv" / "chrome-for-testing"
 DOWNLOADS_URL = "https://storage.googleapis.com/chrome-for-testing-public"
 CHANNELS_URL = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json"
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+\.\d+")
@@ -57,6 +61,19 @@ CHROME_BINARY: Mapping[Platform, str] = {
 
 class Error(Exception):
     pass
+
+
+def install_root(xdg_cache_home: str | None, home: Path) -> Path:
+    # The XDG Base Directory spec says to ignore an unset, empty, or relative
+    # XDG_CACHE_HOME.
+    if xdg_cache_home and os.path.isabs(xdg_cache_home):
+        cache = Path(xdg_cache_home)
+    else:
+        cache = home / ".cache"
+    return cache / "sentry" / "chrome-for-testing"
+
+
+INSTALL_ROOT = install_root(os.environ.get("XDG_CACHE_HOME"), Path.home())
 
 
 class Pin(NamedTuple):
@@ -169,7 +186,8 @@ def install(pin: Pin, platform: Platform, root: Path, base_url: str = DOWNLOADS_
     The build is staged in a temporary directory under root and renamed into
     place only after both downloads match their sha256 and both binaries are
     executable, so a failed or interrupted install leaves no partial build.
-    Other versions under root are removed once the new one is in place.
+    Checkouts share root, so installs can race. A complete build only ever
+    appears by that rename, so the loser keeps the winner's build.
     """
     dest = root / pin.version / platform
     if dest.is_dir():
@@ -202,9 +220,6 @@ def install(pin: Pin, platform: Platform, root: Path, base_url: str = DOWNLOADS_
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    for entry in root.iterdir():
-        if entry.name != pin.version:
-            shutil.rmtree(entry, ignore_errors=True)
     print(f"✅ Chrome for Testing {pin.version} ({platform})", flush=True)
     return binaries(dest, platform)
 

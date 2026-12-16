@@ -161,12 +161,14 @@ failed command (code {p.returncode}):
 
 
 def sync_chrome_for_testing(reporoot: str) -> int:
-    # Legacy: sync_chromedriver installed an unpinned chromedriver here. Remove
-    # this once every checkout has synced past it.
+    # Legacy: an older sync installed an unpinned chromedriver and an
+    # in-checkout Chrome for Testing here. Remove this once every checkout
+    # has synced past it.
     try:
         os.remove(f"{reporoot}/.devenv/bin/chromedriver")
     except FileNotFoundError:
         pass
+    shutil.rmtree(f"{reporoot}/.devenv/chrome-for-testing", ignore_errors=True)
     return subprocess.call((sys.executable, f"{reporoot}/tools/chrome_for_testing.py", "install"))
 
 
