@@ -12,6 +12,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesRow,
     Service,
     Signal,
+    as_minute,
 )
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs import new_failures
@@ -268,6 +269,47 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         assert series[
             SeriesKey(project, "worker", Signal.OUTBOUND_HTTP, Metric.P95_DURATION, "Other")
         ] == {bucket: 250.0}
+
+    def test_collect_ai_call_failure_rate_by_model(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        end = start + timedelta(minutes=1)
+        timestamp = start + timedelta(seconds=15)
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "sentry_tags": {
+                            "environment": "production",
+                            "op": "gen_ai.chat",
+                            "status": status,
+                        },
+                        "data": {
+                            "gen_ai.operation.type": "ai_client",
+                            "gen_ai.response.model": model,
+                        },
+                    },
+                    start_ts=timestamp,
+                )
+                for model, status in (
+                    ("model-a", "ok"),
+                    ("model-a", "internal_error"),
+                    ("model-b", "ok"),
+                )
+            ]
+        )
+
+        series = build(collect(self.organization, [self.project], start, end, "1m"))
+
+        project = self.project.id
+        failure_rate = Metric.FAILURE_RATE
+        assert {
+            key.dim_value: values[as_minute(start)]
+            for key, values in series.items()
+            if key.signal == Signal.AI_MODELS and key.metric == failure_rate
+        } == {"model-a": 0.5, "model-b": 0.0}
+        assert series[
+            SeriesKey(project, "production", Signal.AI_MODELS, Metric.COUNT, "model-a")
+        ] == {start: 2.0}
 
     def test_unnamed_database_spans_do_not_consume_slice_slots(self) -> None:
         start = before_now(minutes=20).replace(second=0, microsecond=0)

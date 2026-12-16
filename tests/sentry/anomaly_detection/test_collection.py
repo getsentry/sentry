@@ -137,6 +137,7 @@ class TestCollection(TestCase):
             "transaction": "GET /foo,*",
             "db.name": "primary",
             "span.domain": "example.com",
+            "gen_ai.response.model": "model-a",
         }
         moment = Timestamp(seconds=int(START.timestamp()))
         next_minute = Timestamp(seconds=moment.seconds + 60)
@@ -156,7 +157,7 @@ class TestCollection(TestCase):
             group = {request.group_by[0].name: env}
             if len(request.group_by) == 2:
                 labels = [expr.label for expr in request.expressions]
-                # This fixture gives all three dimensions unique values; use the
+                # This fixture gives every dimension a unique value; use the
                 # structured filter rather than concatenating group labels.
                 for dimension, value in dimensions.items():
                     if value in str(request.filter):
@@ -201,8 +202,9 @@ class TestCollection(TestCase):
             "is_transaction:true",
             "span.category:db",
             "span.op:http.client",
+            "gen_ai.operation.type:ai_client",
         }
-        assert table.call_count == 6
+        assert table.call_count == 8
         # Environment discovery for outbound slices only counts spans that name the slice.
         named = {measurements.REQUEST_QUERY: ""} | {
             signal.query: signal.dimension
@@ -231,7 +233,7 @@ class TestCollection(TestCase):
             assert request.meta.organization_id == self.organization.id
             assert list(request.meta.project_ids) == [self.project.id]
             assert request.granularity_secs == 60
-        assert len(rpc.call_args_list) == 5
+        assert len(rpc.call_args_list) == 6
         project = self.project.id
         requests, failed = Signal.REQUESTS, Signal.FAILED_REQUESTS
         assert SeriesRow(START, SeriesKey(project, env, requests, Metric.COUNT), 1000.0) in rows
@@ -589,7 +591,7 @@ class TestTraceLookup(TestCase):
         assert footprint.slices[ServiceSlice(service, None, "")].trace_share == 0.5
         assert footprint.edges == {CallEdge(service, "backend", service): 1}
         # One sample, then the slices and both sides of the call join in one batch.
-        assert len(footprint_queries) == 6
+        assert len(footprint_queries) == 7
         assert sample.resolver.config.filters == (
             ("environment", ("prod",)),
             ("transaction", ("GET /x",)),
@@ -631,7 +633,7 @@ class TestTraceLookup(TestCase):
         assert snql.where[-1].lhs == Column("group_id")
         assert snql.where[-1].rhs == [11, 12]
         (queries,) = spans.call_args.args
-        assert len(queries) == 6
+        assert len(queries) == 7
         assert all(query.resolver.params.end == detected for query in queries)
         assert all(query.resolver.config.filters == (("trace", (trace,)),) for query in queries)
 

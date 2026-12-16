@@ -472,6 +472,12 @@ SPAN_SLICES = (
         "span.domain",
         (*SPAN_LATENCY, Metric.FAILURE_RATE),
     ),
+    SpanSignal(
+        Signal.AI_MODELS,
+        "gen_ai.operation.type:ai_client",
+        "gen_ai.response.model",
+        (*SPAN_COUNTS, Metric.FAILURE_RATE),
+    ),
 )
 
 

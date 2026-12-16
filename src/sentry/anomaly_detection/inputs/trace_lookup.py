@@ -93,8 +93,8 @@ _ERROR_SIGNALS = frozenset(
     {Signal.ERRORS, Signal.ERROR_RATE, Signal.ERRORS_BY_RELEASE, Signal.NEW_ISSUE}
 )
 _SLICED_SPAN_SIGNALS = {span_signal.name: span_signal for span_signal in SPAN_SLICES}
-# One summary query per entry: whole services (REQUESTS), then endpoints, databases
-# and HTTP domains.
+# One summary query per entry: whole services (REQUESTS), then endpoints, databases,
+# HTTP domains and AI models.
 _SUMMARY_SIGNALS = (REQUESTS, *SPAN_SLICES)
 
 # Span filters as (attribute, allowed values) pairs.
