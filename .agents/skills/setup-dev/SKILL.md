@@ -167,7 +167,7 @@ Or if devenv is on PATH:
 devenv sync
 ```
 
-No shell activation is needed afterward. Commands that need the environment from `mise.toml`, such as `devservices serve`, run through `mise exec --`; Node tools also run through mise's shims.
+No shell activation is needed afterward. `mise run serve` starts the dev server with the environment from `mise.toml`. Other commands that need that environment run through `mise exec --`; Node tools also run through mise's shims.
 
 ### If devenv sync fails
 
@@ -230,7 +230,7 @@ This runs all Django migrations AND creates default data (organizations, roles, 
 ## Step 7: Start the Dev Server
 
 ```bash
-mise exec -- uv run devservices serve
+mise run serve
 ```
 
 Or directly:
@@ -269,7 +269,7 @@ After initial setup, the daily workflow is:
 ```bash
 cd ~/Projects/sentry    # (or wherever the repo lives)
 mise exec -- uv run devservices up           # start background services (~30s)
-mise exec -- uv run devservices serve        # start dev server
+mise run serve                               # start dev server
 # → http://dev.sentry.localhost:8000
 ```
 

@@ -49,3 +49,7 @@ run = [
   { task = "setup:migrations" },
   { task = "setup:getsentry" },
 ]
+
+[tasks.serve]
+description = "Run the development server with devservices and the environment from mise.toml"
+run = "uv run --no-sync devservices serve"
