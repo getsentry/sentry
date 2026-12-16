@@ -83,4 +83,15 @@ describe('FileDiffViewer', () => {
 
     expect(screen.getByText('new_line()')).toBeInTheDocument();
   });
+
+  it('hides the line numbers and hunk headers', () => {
+    const {rerender} = render(<FileDiffViewer patch={patch} />);
+    expect(screen.getByText(/^@@ -40,1 \+40,1 @@/)).toBeInTheDocument();
+    expect(screen.getAllByText('40')).toHaveLength(2);
+
+    rerender(<FileDiffViewer patch={patch} hideLineNumbers />);
+    expect(screen.queryByText(/^@@/)).not.toBeInTheDocument();
+    expect(screen.queryByText('40')).not.toBeInTheDocument();
+    expect(screen.getByText(/new_line/)).toBeInTheDocument();
+  });
 });

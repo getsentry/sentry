@@ -74,7 +74,7 @@ function autoFocusSelect(select: SelectHandle | null) {
 
 const selectStyles: StylesConfig = {
   menu: provided => ({...provided, boxShadow: 'none', marginBottom: 0}),
-  option: (provided, state: any) => ({
+  option: (provided, state) => ({
     ...provided,
     opacity: state.isDisabled ? 0.6 : 1,
     cursor: state.isDisabled ? 'not-allowed' : 'pointer',
@@ -274,7 +274,7 @@ function ContextPickerContent({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h5">{getHeaderText()}</Heading>
+        <Heading as="h4">{getHeaderText()}</Heading>
       </Header>
       <Body>
         <Stack gap="md">

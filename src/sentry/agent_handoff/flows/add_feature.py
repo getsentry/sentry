@@ -68,6 +68,6 @@ class AddFeatureFlow(Flow[AddFeatureContext]):
         if project is None:
             raise InvalidHandoffContext("Project is unavailable")
         return MARKDOWN_JINJA_ENV.get_template("sentry/agent_handoff/add_feature.md").render(
-            product=parsed.product,
+            product=parsed.product.label,
             project_slug=escape_label(project.slug),
         )
