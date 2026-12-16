@@ -275,6 +275,19 @@ class AutoResolutionBatchTest(TestCase):
         recent.refresh_from_db()
         assert recent.status == GroupStatus.UNRESOLVED
 
+    @freeze_time("2026-12-15T12:00:00.500000Z")
+    def test_continuation_preserves_fractional_cutoff(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        cutoff = timezone.now() - timedelta(hours=1)
+        self.create_group(last_seen=cutoff - timedelta(minutes=1))
+        boundary = self.create_group(last_seen=cutoff)
+
+        with self.tasks():
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+
+        boundary.refresh_from_db()
+        assert boundary.status == GroupStatus.RESOLVED
+
     def test_exact_page_does_not_schedule_empty_task(self) -> None:
         self.project.update_option("sentry:resolve_age", 1)
         self.create_group(last_seen=timezone.now() - timedelta(days=1))

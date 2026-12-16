@@ -79,7 +79,7 @@ def schedule_auto_resolution() -> None:
 )
 def auto_resolve_project_issues(
     project_id: int,
-    cutoff: int | None = None,
+    cutoff: float | None = None,
     chunk_size: int = 1000,
     **kwargs: Any,
 ) -> None:
@@ -144,7 +144,7 @@ def auto_resolve_project_issues(
     if resolved and reason != "complete":
         auto_resolve_project_issues.apply_async(
             args=[project_id],
-            kwargs={"cutoff": int(cutoff_dt.strftime("%s")), "chunk_size": chunk_size},
+            kwargs={"cutoff": cutoff_dt.timestamp(), "chunk_size": chunk_size},
             expires=TEN_MINUTES,
             headers={"sentry-propagate-traces": False},
         )
