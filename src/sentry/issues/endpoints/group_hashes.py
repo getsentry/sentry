@@ -135,8 +135,9 @@ class GroupHashesPaginator(GenericOffsetPaginator):
                 batch.reverse()
                 has_more = len(batch) == batch_size and offset > batch_size
             else:
-                # On the last query, look ahead one raw row so a short page can still
-                # link to the first unread fingerprint.
+                # On the last query, ask for one extra row to tell whether Snuba has
+                # more fingerprints after this batch. If we process the whole batch,
+                # the next cursor points to that extra row.
                 snuba_limit = (
                     batch_size + 1 if query_number == self.MAX_SNUBA_QUERIES else batch_size
                 )
