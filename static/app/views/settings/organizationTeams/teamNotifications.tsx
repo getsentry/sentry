@@ -4,7 +4,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
-import {DisplayField} from '@sentry/scraps/form';
+import {DisplayField, FieldGroup} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -15,9 +15,6 @@ import {hasEveryAccess} from 'sentry/components/acl/access';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Panel} from 'sentry/components/panels/panel';
-import {PanelBody} from 'sentry/components/panels/panelBody';
-import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {ExternalTeam, Integration} from 'sentry/types/integrations';
@@ -85,41 +82,38 @@ function TeamNotificationSettingsPanel({
   const hasWriteAccess = hasEveryAccess(['team:write'], {organization, team});
 
   return (
-    <Stack>
-      {linkedTeams.map(({externalTeam, integration}, index) => (
-        <Fragment key={externalTeam.id}>
-          {index > 0 && <Stack.Separator borderColor="secondary" />}
-          <DisplayField.Row
-            padding="xl"
-            label={`${toTitleCase(externalTeam.provider)}:${integration.name}`}
-            hintText={tct('Unlink this channel in Slack with [code]. [link].', {
-              code: <code>/sentry unlink team</code>,
-              link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
-            })}
-          >
-            <Flex align="center" justify="between" gap="xl">
-              <Text>{externalTeam.externalName}</Text>
-              <Tooltip
-                title={t(
-                  'You must be an organization owner, manager or admin to remove a Slack team link'
-                )}
-                disabled={hasWriteAccess}
+    <Fragment>
+      {linkedTeams.map(({externalTeam, integration}) => (
+        <DisplayField.Row
+          key={externalTeam.id}
+          label={`${toTitleCase(externalTeam.provider)}:${integration.name}`}
+          hintText={tct('Unlink this channel in Slack with [code]. [link].', {
+            code: <code>/sentry unlink team</code>,
+            link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
+          })}
+        >
+          <Flex align="center" justify="between" gap="xl">
+            <Text>{externalTeam.externalName}</Text>
+            <Tooltip
+              title={t(
+                'You must be an organization owner, manager or admin to remove a Slack team link'
+              )}
+              disabled={hasWriteAccess}
+            >
+              <Confirm
+                disabled={!hasWriteAccess}
+                onConfirm={() => onDelete(externalTeam)}
+                message={t('Are you sure you want to remove this Slack team link?')}
               >
-                <Confirm
-                  disabled={!hasWriteAccess}
-                  onConfirm={() => onDelete(externalTeam)}
-                  message={t('Are you sure you want to remove this Slack team link?')}
-                >
-                  <Button icon={<IconDelete />} disabled={!hasWriteAccess}>
-                    {t('Unlink')}
-                  </Button>
-                </Confirm>
-              </Tooltip>
-            </Flex>
-          </DisplayField.Row>
-        </Fragment>
+                <Button icon={<IconDelete />} disabled={!hasWriteAccess}>
+                  {t('Unlink')}
+                </Button>
+              </Confirm>
+            </Tooltip>
+          </Flex>
+        </DisplayField.Row>
       ))}
-    </Stack>
+    </Fragment>
   );
 }
 
@@ -215,16 +209,13 @@ export default function TeamNotificationSettings() {
         title={t('%s Team Notification Settings', `#${params.teamId}`)}
       />
       <ProjectPermissionAlert access={['team:write']} team={team} />
-      <Panel>
-        <PanelHeader>{t('Notifications')}</PanelHeader>
-        <PanelBody>
-          <TeamNotificationSettingsPanel
-            team={team}
-            integrations={integrations}
-            onDelete={handleDelete}
-          />
-        </PanelBody>
-      </Panel>
+      <FieldGroup title={t('Notifications')}>
+        <TeamNotificationSettingsPanel
+          team={team}
+          integrations={integrations}
+          onDelete={handleDelete}
+        />
+      </FieldGroup>
     </Fragment>
   );
 }
