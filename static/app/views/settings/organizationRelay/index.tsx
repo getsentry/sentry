@@ -1,7 +1,5 @@
 import {RelayWrapper} from './relayWrapper';
 
-function OrganizationRelay() {
+export default function OrganizationRelay() {
   return <RelayWrapper />;
 }
-
-export default OrganizationRelay;

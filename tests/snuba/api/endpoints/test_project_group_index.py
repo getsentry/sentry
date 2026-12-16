@@ -511,6 +511,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         )
         assert response.status_code == 400, response.data
         assert response.data["detail"] == "Cannot manually resolve one or more issues."
+        assert response.data["code"] == "issue_not_manually_resolvable"
 
     @patch("sentry.integrations.example.integration.ExampleIntegration.sync_status_outbound")
     def test_resolve_with_integration(self, mock_sync_status_outbound: MagicMock) -> None:

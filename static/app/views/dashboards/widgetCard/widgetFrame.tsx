@@ -80,7 +80,9 @@ export function WidgetFrame(props: WidgetFrameProps) {
               <Flex flexShrink={0}>{props.titleSummary}</Flex>
             </Flex>
           ) : (
-            <Widget.WidgetTitle title={props.title} />
+            <Container minWidth="0">
+              <Widget.WidgetTitle title={props.title} />
+            </Container>
           )}
 
           {props.badgeProps &&
@@ -140,7 +142,7 @@ export function WidgetFrame(props: WidgetFrameProps) {
               {actions.length > 1 ? (
                 <DropdownMenu
                   items={actions}
-                  isDisabled={props.actionsDisabled}
+                  disabled={props.actionsDisabled}
                   trigger={triggerProps => (
                     <OverlayTrigger.IconButton
                       {...triggerProps}

@@ -5,7 +5,7 @@ import {EventList} from './eventList';
 import {useGroupId} from './groupIdContext';
 import {useGroup} from './useGroup';
 
-function IssueEventsList() {
+export default function IssueEventsList() {
   const groupId = useGroupId();
   const {
     data: group,
@@ -24,5 +24,3 @@ function IssueEventsList() {
 
   return <EventList group={group} />;
 }
-
-export default IssueEventsList;

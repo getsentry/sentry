@@ -2,11 +2,10 @@ import type {ReactNode} from 'react';
 import {IconInfo} from '@sentry/icons/info';
 
 import {Flex} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 import {getSizeBuildPath} from 'sentry/views/preprod/utils/buildLinkUtils';
 import {
@@ -43,21 +42,21 @@ export function PreprodBuildsSizeTable({
   const rows = builds.map(build => {
     const linkUrl = getSizeBuildPath({organizationSlug, baseArtifactId: build.id}) ?? '';
     return (
-      <SimpleTable.Row key={build.id}>
+      <Table.Row key={build.id}>
         <PreprodBuildsRowCells
           build={build}
           rowLink={{to: linkUrl, onClick: () => onRowClick?.(build)}}
           showInteraction
           showProjectColumn={showProjectColumn}
         />
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Text>{formattedPrimaryMetricInstallSize(build.size_info)}</Text>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Text>{formattedPrimaryMetricDownloadSize(build.size_info)}</Text>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
         <PreprodBuildsCreatedRowCell build={build} />
-      </SimpleTable.Row>
+      </Table.Row>
     );
   });
 
@@ -65,9 +64,9 @@ export function PreprodBuildsSizeTable({
     <BuildsTableGrid
       columns={buildsTableColumns(sizeTableColumns, showProjectColumn)}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           <PreprodBuildsHeaderCells showProjectColumn={showProjectColumn} />
-          <SimpleTable.HeaderCell>
+          <Table.HeaderCell>
             {labels.installSizeLabelTooltip ? (
               <Tooltip title={labels.installSizeLabelTooltip}>
                 <Flex align="center" gap="xs">
@@ -80,10 +79,10 @@ export function PreprodBuildsSizeTable({
             ) : (
               labels.installSizeLabel
             )}
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{labels.downloadSizeLabel}</SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>{labels.downloadSizeLabel}</Table.HeaderCell>
           <PreprodBuildsCreatedHeaderCell />
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {content ?? rows}

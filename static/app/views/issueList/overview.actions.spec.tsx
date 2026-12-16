@@ -24,7 +24,7 @@ import {PriorityLevel} from 'sentry/types/group';
 import {IssueViewQueryCount} from 'sentry/views/navigation/secondary/sections/issues/issueViews/issueViewQueryCount';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
-import IssueListOverview from './overview';
+import {IssueListOverview} from './overview';
 import {IssueSortOptions} from './utils';
 
 const DEFAULT_LINKS_HEADER =

@@ -16,7 +16,7 @@ A user in an org with no projects goes through `/onboarding/<org>/`: welcome, co
 
 - Create an org, which redirects to `/onboarding/<org>/welcome/`.
 - Open `/onboarding/<org>/` directly; it redirects to `welcome/`.
-- Steps by URL: `welcome/`, `scm-connect/`, `scm-platform-features/`, `scm-messaging/` (only with `--flags …,messaging`), `setup-docs/`.
+- Steps by URL: `welcome/`, `scm-connect/`, `scm-platform-features/`, `setup-docs/`.
 
 ## Driving it with agent-browser
 

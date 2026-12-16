@@ -1,4 +1,5 @@
 import type {AvatarUser} from 'sentry/types/user';
+import type {SnubaQuery} from 'sentry/types/workflowEngine/detectors';
 import type {ToolResult} from 'sentry/views/seerExplorer/types';
 
 import type {
@@ -183,6 +184,7 @@ export type WorkflowReport = {
   elapsedSeconds?: number | null;
   error?: string | null;
   nextStepStatus?: string | null;
+  participants?: Array<{name: string; email?: string}>;
   pendingInputs?: Array<{inputId: string; nodeId: string; questions: string[]}>;
   phase?: InvestigationOrchestrationPhase;
   primaryHypothesisId?: string | null;
@@ -198,6 +200,16 @@ export type WorkflowReport = {
   titlePreview?: string | null;
 };
 
+export type InvestigationHighlightQuery = {
+  end: string;
+  projectId: string;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
+  start: string;
+  title: string;
+  monitorId?: string;
+  requestsQuery?: Omit<SnubaQuery, 'id'>;
+};
+
 export type InvestigationDetail = InvestigationListItem & {
   actionRequests?: InvestigationActionRequest[];
   blocks?: InvestigationBlock[];
@@ -208,6 +220,7 @@ export type InvestigationDetail = InvestigationListItem & {
     ref: Record<string, unknown>;
     revision: number | null;
     type: string;
+    highlightQuery?: InvestigationHighlightQuery;
     snapshot?: Record<string, unknown>;
   };
   workflowLaunch?: {detail: string; status: 'starting' | 'unconfirmed' | 'failed'};
@@ -535,40 +548,4 @@ export type InvestigationOrchestration = {
     >;
     targetId: string | null;
   }>;
-};
-
-/**
- * A viewer-issued instruction to a running workflow, from `COMMAND_VALIDATORS`.
- * Only `provide_input` is sent from here; the others are left out until
- * something sends them. The inner payload stays camelCase because the server
- * only case-converts the envelope keys.
- */
-export type InvestigationOrchestrationCommand = {
-  type: 'provide_input';
-  prompt?: string;
-  timeRange?: {end: string; start: string};
-};
-
-export type InvestigationOrchestrationCommandVariables = {
-  command: InvestigationOrchestrationCommand;
-  /**
-   * The version the caller believes it is acting on. The server rejects the
-   * command with a 409 if the workflow has moved on, so pass the version from
-   * the projection this command was composed against.
-   */
-  expectedWorkflowVersion: number;
-  /**
-   * Idempotency key. A repeat of the same id is accepted and reported back as a
-   * duplicate rather than applied twice.
-   */
-  requestId: string;
-};
-
-export type InvestigationOrchestrationCommandResponse = {
-  accepted: boolean;
-  duplicate: boolean;
-  projection: InvestigationOrchestration;
-  requestId: string;
-  runId: string | null;
-  workflowVersion: number;
 };

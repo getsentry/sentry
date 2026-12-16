@@ -93,16 +93,13 @@ describe('mobile navigation', () => {
     document.getElementById('main')?.remove();
   });
 
-  describe('settings v3', () => {
-    const settingsV3 = {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']};
-
+  describe('settings', () => {
     it('uses the settings scope rail', async () => {
       const {router} = render(
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -134,7 +131,7 @@ describe('mobile navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: {features: [...settingsV3.features, 'universal-inbox']},
+          organization: {features: [...ALL_AVAILABLE_FEATURES, 'universal-inbox']},
           initialRouterConfig: {location: {pathname: '/organizations/org-slug/inbox/'}},
         })
       );
@@ -158,7 +155,7 @@ describe('mobile navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'Open main menu'}));
@@ -308,9 +305,7 @@ describe('mobile navigation', () => {
 
     // The org dropdown menu is portaled to document.body, so clicking it
     // triggers click-outside on the nav panel. The nav should stay open.
-    await userEvent.click(
-      await screen.findByRole('menuitemradio', {name: 'Organization Settings'})
-    );
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Settings'}));
 
     expect(
       screen.getByRole('navigation', {name: 'Primary Navigation'})

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from types import TracebackType
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from requests import Response
 from requests.exceptions import RequestException
 

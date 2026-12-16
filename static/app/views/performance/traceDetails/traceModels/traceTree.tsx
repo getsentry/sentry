@@ -5,11 +5,11 @@ import type {Location} from 'history';
 import type {Client} from 'sentry/api';
 import type {Level, Measurement} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import * as qs from 'sentry/utils/url/qs';
 import type {OurLogsResponseItem} from 'sentry/views/explore/logs/types';
 import type {ReplayTrace} from 'sentry/views/explore/replays/detail/trace/useReplayTraces';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   getServerRenderingType,
   getStaticPart,
@@ -23,6 +23,7 @@ import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceAp
 import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
+  isCollapsedNode,
   isEAPError,
   isEAPSpan,
   isEAPSpanNode,
@@ -32,7 +33,7 @@ import {
   isTraceError,
   isUptimeCheck,
 } from 'sentry/views/performance/traceDetails/traceGuards';
-import type {TracePreferencesState} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
+import type {TraceTreePreferences} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 
 import type {BaseNode} from './traceTreeNode/baseNode';
 import {EapSpanNode} from './traceTreeNode/eapSpanNode';
@@ -45,6 +46,12 @@ import {SiblingAutogroupNode} from './traceTreeNode/siblingAutogroupNode';
 import {TraceNode} from './traceTreeNode/traceNode';
 import {UptimeCheckNode} from './traceTreeNode/uptimeCheckNode';
 import {traceChronologicalSort} from './traceTreeNode/utils';
+import {
+  applyClockDriftCorrection,
+  getRecordedSubtreeSpace,
+  hasClockDriftCorrectionFeature,
+  removeClockDriftCorrection,
+} from './clockDriftCorrection';
 import {makeExampleTraceData} from './makeExampleTraceData';
 import {
   collectTraceMeasurements,
@@ -327,6 +334,10 @@ function fetchTrace(
 export class TraceTree extends TraceTreeEventDispatcher {
   collapsed_nodes = 0;
   eap_spans_count = 0;
+  /**
+   * The number of server spans moved to correct for clock drift, along with their subtrees.
+   */
+  clock_drift_correction_count = 0;
   projects = new Map<number, TraceTree.Project>();
 
   type: 'loading' | 'empty' | 'error' | 'trace' = 'trace';
@@ -339,6 +350,18 @@ export class TraceTree extends TraceTreeEventDispatcher {
   indicators: TraceTree.Indicator[] = [];
 
   list: BaseNode[] = [];
+
+  /**
+   * The start and end of the replay the trace belongs to, in milliseconds. The trace space always
+   * covers it.
+   */
+  replay_bounds: [start: number, end: number] | null = null;
+
+  /**
+   * The range the spans of the trace were recorded in. Clock drift correction can move spans out
+   * of it, so the root space no longer covers them. Query data stored with the spans by this range.
+   */
+  recorded_space: [start: number, duration: number] = [0, 0];
 
   static MISSING_INSTRUMENTATION_THRESHOLD_MS = 100;
 
@@ -370,10 +393,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
   static ApplyPreferences(
     root: BaseNode,
-    options: {
-      organization: Organization;
-      preferences?: Pick<TracePreferencesState, 'autogroup' | 'missing_instrumentation'>;
-    }
+    options: {organization: Organization; preferences?: TraceTreePreferences}
   ): void {
     if (options?.preferences?.missing_instrumentation) {
       TraceTree.DetectMissingInstrumentation(root);
@@ -393,7 +413,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
     options: {
       organization: Organization;
       replay: HydratedReplayRecord | null;
-      preferences?: Pick<TracePreferencesState, 'autogroup' | 'missing_instrumentation'>;
+      preferences?: TraceTreePreferences;
       // This is used to track the traceslug associated with a trace in a replay.
       // This is necessary because a replay has multiple traces and the current ui requires
       // us to merge them into one trace. We still need to keep track of the original traceSlug
@@ -431,10 +451,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new EapSpanNode(
+          parent,
+          value,
+          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
+          'append'
+        );
 
         tree.eap_spans_count++;
 
@@ -462,6 +484,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
         for (const child of node.value.children) {
           visit(node, child);
         }
+        // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
+        if (node.children.length > 1) {
+          node.children.sort(traceChronologicalSort);
+        }
       }
     }
 
@@ -470,15 +496,35 @@ export class TraceTree extends TraceTreeEventDispatcher {
       visit(traceNode, item);
     }
 
-    // At this point, the tree is built, we need  iterate over it again to collect all of the
-    // measurements, web vitals, errors and perf issues as well as calculate the min and max space
-    // the trace should take up.
-    const traceSpaceBounds = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-
+    // Moves the pageload of a server rendered page above the server handler that rendered it.
     traceNode.forEachChild(c => {
-      traceSpaceBounds[0] = Math.min(traceSpaceBounds[0]!, c.space[0]);
-      traceSpaceBounds[1] = Math.max(traceSpaceBounds[1]!, c.space[0] + c.space[1]);
+      if (
+        c.parent &&
+        c.op === 'pageload' &&
+        c.parent.op === 'http.server' &&
+        c.parent.directVisibleChildren.filter(child => child.op === 'pageload').length ===
+          1
+      ) {
+        // The swap can occur at a later point when new transactions are fetched,
+        // which means we need to invalidate the tree and re-render the UI.
+        const parent = c.parent.parent;
+        TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
+        parent!.invalidateSubtreeVisibleState();
+      }
+    });
 
+    // Runs before we compute the trace space, so it does not stretch to where the misaligned
+    // spans were recorded, and after the pageload swap, so it sees the same tree as a later toggle.
+    if (
+      options.preferences?.clock_drift_correction &&
+      hasClockDriftCorrectionFeature(options.organization)
+    ) {
+      tree.clock_drift_correction_count = applyClockDriftCorrection(tree.root);
+    }
+
+    // At this point, the tree is built, we need  iterate over it again to collect all of the
+    // measurements, web vitals, errors and perf issues.
+    traceNode.forEachChild(c => {
       for (const error of c.errors) {
         traceNode.errors.add(error);
       }
@@ -502,32 +548,15 @@ export class TraceTree extends TraceTreeEventDispatcher {
           )
         );
       }
-
-      if (
-        c.parent &&
-        c.op === 'pageload' &&
-        c.parent.op === 'http.server' &&
-        c.parent.directVisibleChildren.filter(child => child.op === 'pageload').length ===
-          1
-      ) {
-        //   // The swap can occur at a later point when new transactions are fetched,
-        //   // which means we need to invalidate the tree and re-render the UI.
-        const parent = c.parent.parent;
-        TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
-        parent!.invalidate();
-        parent!.forEachChild(child => {
-          child.invalidate();
-        });
-      }
     });
 
     if (options.webVitalMetrics?.length) {
-      collectWebVitalMetrics(
-        tree,
-        traceNode,
-        options.webVitalMetrics,
-        traceSpaceBounds[0]!
-      );
+      // The trace space is computed after this, as the web vital markers can extend it
+      let traceStart = Number.POSITIVE_INFINITY;
+      traceNode.forEachChild(c => {
+        traceStart = Math.min(traceStart, c.space[0]);
+      });
+      collectWebVitalMetrics(tree, traceNode, options.webVitalMetrics, traceStart);
     }
 
     // The sum of all durations of traces that exist under a replay is not always
@@ -535,36 +564,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
     // to ensure that we can see the max of the replay duration and the sum(trace durations). This way, we
     // can ensure that the replay timestamp indicators are always visible in the traceview along with all spans from the traces.
     if (options.replay) {
-      const replayStart = options.replay.started_at.getTime();
-      const replayEnd = options.replay.finished_at.getTime();
-
-      traceSpaceBounds[0] = Math.min(traceSpaceBounds[0]!, replayStart);
-      traceSpaceBounds[1] = Math.max(traceSpaceBounds[1]!, replayEnd);
+      tree.replay_bounds = [
+        options.replay.started_at.getTime(),
+        options.replay.finished_at.getTime(),
+      ];
     }
 
-    for (const indicator of tree.indicators) {
-      // If any indicator starts after the trace ends, set end to the indicator start
-      if (indicator.start > traceSpaceBounds[1]!) {
-        traceSpaceBounds[1] = indicator.start;
-      }
-      // If an indicator starts before the trace start, set start to the indicator start
-      if (indicator.start < traceSpaceBounds[0]!) {
-        traceSpaceBounds[0] = indicator.start;
-      }
-    }
-
-    // Space needs a start and end, if we don't have one we can't construct a timeline.
-    if (!Number.isFinite(traceSpaceBounds[0])) {
-      traceSpaceBounds[0] = 0;
-    }
-    if (!Number.isFinite(traceSpaceBounds[1])) {
-      traceSpaceBounds[1] = 0;
-    }
-
-    const space = [traceSpaceBounds[0]!, traceSpaceBounds[1]! - traceSpaceBounds[0]!];
-
-    tree.root.space = [space[0]!, space[1]!];
-    traceNode.space = [space[0]!, space[1]!];
+    tree.refreshTraceSpace();
 
     tree.indicators.sort((a, b) => a.start - b.start);
 
@@ -572,7 +578,95 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
     TraceTree.ApplyPreferences(tree.root, options);
 
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidateSubtreeVisibleState();
+
     return tree;
+  }
+
+  /**
+   * Computes the trace space from its nodes, indicators and replay, e.g. again after clock drift
+   * correction moved some of the nodes.
+   */
+  refreshTraceSpace(): void {
+    let start = Number.POSITIVE_INFINITY;
+    let end = Number.NEGATIVE_INFINITY;
+
+    const include = (node: BaseNode) => {
+      start = Math.min(start, node.space[0]);
+      end = Math.max(end, node.space[0] + node.space[1]);
+    };
+    for (const traceNode of this.root.children) {
+      traceNode.forEachChild(include);
+    }
+
+    for (const indicator of this.indicators) {
+      start = Math.min(start, indicator.start);
+      end = Math.max(end, indicator.start);
+    }
+
+    if (this.replay_bounds) {
+      start = Math.min(start, this.replay_bounds[0]);
+      end = Math.max(end, this.replay_bounds[1]);
+    }
+
+    // Space needs a start and end, if we don't have one we can't construct a timeline.
+    if (!Number.isFinite(start)) {
+      start = 0;
+    }
+    if (!Number.isFinite(end)) {
+      end = 0;
+    }
+
+    const changed = this.root.space[0] !== start || this.root.space[1] !== end - start;
+
+    this.root.space = [start, end - start];
+    for (const traceNode of this.root.children) {
+      traceNode.space = [start, end - start];
+    }
+    this.recorded_space =
+      this.clock_drift_correction_count > 0
+        ? getRecordedSubtreeSpace(this.root)
+        : [start, end - start];
+
+    if (changed) {
+      this.dispatch('trace timeline change', this.root.space);
+    }
+  }
+
+  /**
+   * Applies or removes clock drift correction. Autogroups and missing instrumentation spans derive
+   * their spaces from the spans it moves, so they are taken out and added back once the spans are
+   * in place. Returns the number of corrected spans.
+   */
+  setClockDriftCorrection(
+    enabled: boolean,
+    options: {organization: Organization; preferences: TraceTreePreferences}
+  ): number {
+    const {autogroup, missing_instrumentation} = options.preferences;
+
+    if (autogroup.sibling) {
+      TraceTree.RemoveSiblingAutogroupNodes(this.root);
+    }
+    if (autogroup.parent) {
+      TraceTree.RemoveDirectChildrenAutogroupNodes(this.root);
+    }
+    if (missing_instrumentation) {
+      TraceTree.RemoveMissingInstrumentationNodes(this.root);
+    }
+
+    // Always start from the recorded spaces, so enabling the correction twice, e.g. when the
+    // preference has not updated yet, does not correct already corrected spans
+    removeClockDriftCorrection(this.root);
+    this.clock_drift_correction_count = enabled
+      ? applyClockDriftCorrection(this.root)
+      : 0;
+
+    TraceTree.ApplyPreferences(this.root, options);
+
+    this.refreshTraceSpace();
+
+    return this.clock_drift_correction_count;
   }
 
   appendTree(tree: TraceTree) {
@@ -600,6 +694,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
       this.profiled_events.add(profiledEvent);
     }
 
+    this.clock_drift_correction_count += tree.clock_drift_correction_count;
+
     for (const [node, vitals] of tree.vitals) {
       this.vitals.set(node, vitals);
     }
@@ -624,13 +720,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     }
 
-    // We need to invalidate the data in the last node of the tree
-    // so that the connectors are updated and pointing to the sibling nodes
+    // Appending siblings changes connector paths throughout the last trace subtree.
     const last = this.root.children[this.root.children.length - 1]!;
-    last.invalidate();
-    last.forEachChild(c => {
-      c.invalidate();
-    });
+    last.invalidateSubtreeVisibleState();
 
     const previousStart = this.root.space[0];
     const previousDuration = this.root.space[1];
@@ -646,6 +738,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
     if (previousStart !== this.root.space[0] || previousDuration !== this.root.space[1]) {
       this.dispatch('trace timeline change', this.root.space);
     }
+
+    const recordedStart = Math.min(this.recorded_space[0], tree.recorded_space[0]);
+    const recordedEnd = Math.max(
+      this.recorded_space[0] + this.recorded_space[1],
+      tree.recorded_space[0] + tree.recorded_space[1]
+    );
+    this.recorded_space = [recordedStart, recordedEnd - recordedStart];
 
     for (const child of tree.root.children) {
       this.list = this.list.concat(child.visibleChildren);
@@ -839,6 +938,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
         tail
       );
 
+      // An expanded group shows the chain and a collapsed one shows the tail's
+      // children, so a span collapsed before grouping would drop rows.
+      for (let chainNode = head; chainNode !== tail; chainNode = chainNode.children[0]!) {
+        chainNode.expanded = true;
+      }
+      tail.expanded = true;
+
       autogroupCount++;
       children[index] = autoGroupedNode;
 
@@ -855,6 +961,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
       end = Math.max(end, tail.space[0] + tail.space[1]);
 
       autoGroupedNode.space = [start, end - start];
+      autoGroupedNode.clockDriftOffsetMs = head.clockDriftOffsetMs;
       autoGroupedNode.errors = new Set(errors);
       autoGroupedNode.occurrences = new Set(occurrences);
 
@@ -995,6 +1102,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
           }
 
           autoGroupedNode.space = [start_timestamp, timestamp - start_timestamp];
+          autoGroupedNode.clockDriftOffsetMs = current.clockDriftOffsetMs;
 
           node.children.splice(start, matchCount + 1, autoGroupedNode);
           index = start + 1;
@@ -1071,6 +1179,23 @@ export class TraceTree extends TraceTreeEventDispatcher {
     }
 
     return index;
+  }
+
+  /**
+   * Expands every node. Autogroups keep their state because grouping is
+   * controlled by its own preference. Returns whether any node changed.
+   */
+  static ExpandAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, true);
+  }
+
+  /**
+   * Collapses every node, including hidden ones, so only the trace roots stay
+   * visible and expanding a node later reveals a single level. Autogroups keep
+   * their state. Returns whether any node changed.
+   */
+  static CollapseAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, false);
   }
 
   static ExpandToEventID(
@@ -1175,8 +1300,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
   }
 
   rebuild() {
-    this.root.invalidate();
-    this.root.forEachChild(node => node.invalidate());
+    this.root.invalidateSubtreeVisibleState();
     this.list = this.toList();
     return this;
   }
@@ -1304,15 +1428,14 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
   fetchAdditionalTraces(options: {
     api: Client;
-    filters: any;
     organization: Organization;
     replayTraces: ReplayTrace[];
     rerender: () => void;
     urlParams: Location['query'];
-    preferences?: Pick<TracePreferencesState, 'autogroup' | 'missing_instrumentation'>;
+    preferences?: TraceTreePreferences;
   }): () => void {
     let cancelled = false;
-    const {organization, api, urlParams, filters, rerender, replayTraces} = options;
+    const {organization, api, urlParams, rerender, replayTraces} = options;
     const clonedTraceIds = [...replayTraces];
 
     const root = this.root.children[0];
@@ -1330,9 +1453,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
             return fetchTrace(api, {
               orgSlug: organization.slug,
               query: qs.stringify(
-                getTraceQueryParams(urlParams, filters.selection, {
-                  timestamp: batchTraceData.timestamp,
-                })
+                getTraceQueryParams(urlParams, {timestamp: batchTraceData.timestamp})
               ),
               traceId: batchTraceData.traceSlug,
             });
@@ -1453,4 +1574,40 @@ function isJavascriptSDKEvent(value: TraceTree.NodeValue): boolean {
 function isRootEvent(value: TraceTree.NodeValue): boolean {
   // Root events has no parent_span_id
   return !!value && 'parent_span_id' in value && value.parent_span_id === null;
+}
+
+// Sets the state of every node in one pass and rebuilds the list once.
+// Toggling nodes one by one splices the list for each node, which is quadratic
+// on large traces.
+function setAllExpanded(tree: TraceTree, expanding: boolean): boolean {
+  let changed = false;
+  // The spans from head to tail of a parent autogroup stay expanded either way:
+  // an expanded group shows the chain and a collapsed one shows the tail's
+  // children, so a collapsed span in the chain drops rows when the group is toggled.
+  const autogroupChains = new Set<BaseNode>();
+
+  // forEachChild visits a node before its children, and reads the children
+  // after the callback, which sees any reparenting that setExpanded does.
+  tree.root.forEachChild(node => {
+    if (isParentAutogroupedNode(node)) {
+      let chainNode: BaseNode | undefined = node.head;
+      while (chainNode) {
+        autogroupChains.add(chainNode);
+        chainNode = chainNode === node.tail ? undefined : chainNode.children[0];
+      }
+    } else if (autogroupChains.has(node)) {
+      changed = node.setExpanded(true) || changed;
+    } else if (
+      node.children.length > 0 &&
+      !isSiblingAutogroupedNode(node) &&
+      !isCollapsedNode(node)
+    ) {
+      changed = node.setExpanded(expanding) || changed;
+    }
+  });
+
+  if (changed) {
+    tree.rebuild();
+  }
+  return changed;
 }

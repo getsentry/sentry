@@ -14,6 +14,16 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_BROWNOUT_KEY,
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+    LEGACY_DATASETS_GONE_RESPONSE,
+    legacy_dataset_metric_attributes,
+    requests_legacy_dataset,
+)
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.error_upsampling import (
     is_errors_query_for_error_upsampled_projects,
     transform_query_columns_for_error_upsampling,
@@ -45,7 +55,8 @@ from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer, resolve_client_referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace_metrics import TraceMetrics
-from sentry.snuba.utils import LEGACY_METRICS_DATASET_LABELS, RPC_DATASETS
+from sentry.snuba.utils import DATASET_LABELS, LEGACY_METRICS_DATASET_LABELS, RPC_DATASETS
+from sentry.utils.sdk import sdk_logger
 from sentry.utils.snuba import SnubaError, SnubaTSResult
 
 SENTRY_BACKEND_REFERRERS = [
@@ -62,6 +73,7 @@ logger = logging.getLogger(__name__)
 
 @cell_silo_endpoint
 class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.EXPERIMENTAL,
     }
@@ -98,7 +110,15 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                 StatsTimeSeriesResult | dict[str, StatsTimeSeriesResult],
             ),
             400: RESPONSE_BAD_REQUEST,
+            410: LEGACY_DATASETS_GONE_RESPONSE,
         },
+    )
+    @deprecated(
+        LEGACY_DATASETS_DEPRECATION_DATE,
+        key=LEGACY_DATASETS_BROWNOUT_KEY,
+        applies_to=requests_legacy_dataset,
+        gone_message=LEGACY_DATASETS_GONE_MESSAGE,
+        metric_attributes=legacy_dataset_metric_attributes,
     )
     def get(self, request: Request, organization: Organization) -> Response:
         query_source = self.get_request_source(request)
@@ -179,10 +199,32 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                     else discover
                 )
 
+            # We are going to start ratcheting usage of this endpoint for legacy
+            # datasets. For now, log all external usage but still permit the
+            # request. Logging allowlisted (unblocked) orgs too lets us see who
+            # still relies on these datasets before shrinking the allowlist.
+            is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
+            is_legacy_dataset = dataset in {transactions, discover}
+            is_blocked = features.has(
+                "organizations:events-endpoint-transactions-discover-blocked",
+                organization,
+                actor=request.user,
+            )
+            if is_external_api_request and is_legacy_dataset:
+                sdk_logger.warning(
+                    "events endpoint called with legacy dataset",
+                    attributes={
+                        "org_id": organization.id,
+                        "org_slug": organization.slug,
+                        "is_blocked": is_blocked,
+                        "effective_dataset": DATASET_LABELS.get(dataset, ""),
+                        "requested_dataset": request.GET.get("dataset", ""),
+                        "endpoint_name": "organization-events-stats",
+                    },
+                )
+
             # Older dashboard clients use these labels to request dataset splitting.
             legacy_metrics_request = request.GET.get("dataset") in LEGACY_METRICS_DATASET_LABELS
-
-            allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
 
         use_rpc = dataset in RPC_DATASETS
         transform_alias_to_input_format = (
@@ -298,7 +340,6 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                     include_other=include_other,
                     query_source=query_source,
                     transform_alias_to_input_format=transform_alias_to_input_format,
-                    fallback_to_transactions=True,
                 )
                 return top_events_result
 
@@ -331,10 +372,7 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                 referrer=referrer,
                 zerofill_results=zerofill_results,
                 comparison_delta=comparison_delta,
-                allow_metric_aggregates=allow_metric_aggregates,
-                has_metrics=True,
                 query_source=query_source,
-                fallback_to_transactions=True,
                 transform_alias_to_input_format=transform_alias_to_input_format,
             )
             return timeseries

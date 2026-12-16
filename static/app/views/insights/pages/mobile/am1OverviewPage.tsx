@@ -1,5 +1,6 @@
-import styled from '@emotion/styled';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
+
+import {Container} from '@sentry/scraps/layout';
 
 import * as Layout from 'sentry/components/layouts/thirds';
 import {
@@ -180,7 +181,7 @@ export function Am1MobileOverviewPage({datePageFilterProps}: Am1MobileOverviewPa
     );
   }
 
-  const derivedQuery = getTransactionSearchQuery(location, eventView.query);
+  const derivedQuery = getTransactionSearchQuery(location.query.query, eventView.query);
 
   return (
     <Layout.Body>
@@ -194,14 +195,19 @@ export function Am1MobileOverviewPage({datePageFilterProps}: Am1MobileOverviewPa
                 <DatePageFilter {...datePageFilterProps} />
               </PageFilterBar>
               {!showOnboarding && (
-                <StyledTransactionNameSearchBar
-                  organization={organization}
-                  eventView={searchBarEventView}
-                  onSearch={(query: string) => {
-                    handleSearch(query);
-                  }}
-                  query={getFreeTextFromQuery(derivedQuery) ?? ''}
-                />
+                <Container flex="2">
+                  {props => (
+                    <TransactionNameSearchBar
+                      {...props}
+                      organization={organization}
+                      eventView={searchBarEventView}
+                      onSearch={(query: string) => {
+                        handleSearch(query);
+                      }}
+                      query={getFreeTextFromQuery(derivedQuery) ?? ''}
+                    />
+                  )}
+                </Container>
               )}
             </ToolRibbon>
           </ModuleLayout.Full>
@@ -240,7 +246,3 @@ export function Am1MobileOverviewPage({datePageFilterProps}: Am1MobileOverviewPa
     </Layout.Body>
   );
 }
-
-const StyledTransactionNameSearchBar = styled(TransactionNameSearchBar)`
-  flex: 2;
-`;

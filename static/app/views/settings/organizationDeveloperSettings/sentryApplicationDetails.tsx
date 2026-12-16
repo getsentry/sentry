@@ -1,4 +1,5 @@
 import {createElement, Fragment, useEffect, useState, type MouseEvent} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
@@ -13,7 +14,8 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Table} from '@sentry/scraps/table';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -26,7 +28,6 @@ import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
 import {
   ALLOWED_SCOPES,
@@ -49,9 +50,8 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {selectText} from 'sentry/utils/selectText';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
@@ -379,7 +379,6 @@ function useSaveSentryApp({
     onSuccess: data => {
       const type = isInternal ? 'internal' : 'public';
       const baseUrl = `/settings/${organization.slug}/developer-settings/`;
-      const url = app ? `${baseUrl}?type=${type}` : `${baseUrl}${data.slug}/`;
 
       if (app) {
         toast.success(t('%s successfully saved.', data.name));
@@ -402,7 +401,10 @@ function useSaveSentryApp({
         toast.success(t('%s successfully created.', data.name));
       }
 
-      navigate(normalizeUrl(url));
+      navigate({
+        pathname: normalizeUrl(app ? baseUrl : `${baseUrl}${data.slug}/`),
+        search: app ? qs.stringifySearch({type}) : '',
+      });
     },
   });
 
@@ -858,9 +860,10 @@ function SentryAppEditForm({
         old => old && {...old, json: old.json.filter(item => item.slug !== app.slug)}
       );
       const type = isInternal ? 'internal' : 'public';
-      navigate(
-        normalizeUrl(`/settings/${organization.slug}/developer-settings/?type=${type}`)
-      );
+      navigate({
+        pathname: normalizeUrl(`/settings/${organization.slug}/developer-settings/`),
+        search: qs.stringifySearch({type}),
+      });
     },
     onError: () => {
       toast.error(t('Unable to remove %s integration', app.slug));
@@ -922,17 +925,15 @@ function SentryAppEditForm({
   const renderTokens = () => {
     if (!hasTokenAccess()) {
       return (
-        <SimpleTable.Empty>
-          {t('You do not have access to view these tokens.')}
-        </SimpleTable.Empty>
+        <Table.Empty>{t('You do not have access to view these tokens.')}</Table.Empty>
       );
     }
 
     if (tokens.length < 1 && newTokens.length < 1) {
       return (
-        <SimpleTable.Empty>
+        <Table.Empty>
           {t("You haven't created any authentication tokens yet.")}
-        </SimpleTable.Empty>
+        </Table.Empty>
       );
     }
 
@@ -952,7 +953,9 @@ function SentryAppEditForm({
     requestAnimationFrame(() => {
       openModal(({Body, Header}) => (
         <Fragment>
-          <Header>{t('Your new Client Secret')}</Header>
+          <Header>
+            <Heading as="h4">{t('Your new Client Secret')}</Heading>
+          </Header>
           <Body>
             <Alert.Container>
               <Alert variant="info">
@@ -1088,15 +1091,15 @@ function SentryAppEditForm({
 
       <Stack gap="xl">
         {isInternal && (
-          <SimpleTable
+          <Table
             scrollable
             columns={API_TOKEN_COLUMNS}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Created On')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Scopes')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell align="right">
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Created On')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Scopes')}</Table.HeaderCell>
+                <Table.HeaderCell align="right">
                   <Tooltip
                     disabled={hasTokenAccess()}
                     title={t(
@@ -1113,12 +1116,12 @@ function SentryAppEditForm({
                       {t('New Token')}
                     </Button>
                   </Tooltip>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
             {renderTokens()}
-          </SimpleTable>
+          </Table>
         )}
 
         <form.FieldGroup title={t('Credentials')}>

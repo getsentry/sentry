@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -20,7 +21,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
@@ -78,12 +78,10 @@ function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps)
         ]}
       />
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="danger" onClick={handleRemove}>
-            {deleteType === 'delete' ? t('Permanently Delete User') : t('Disable User')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button variant="danger" onClick={handleRemove}>
+          {deleteType === 'delete' ? t('Permanently Delete User') : t('Disable User')}
+        </Button>
       </Footer>
     </Fragment>
   );
@@ -261,7 +259,7 @@ function AdminUserEditForm({
   );
 }
 
-function AdminUserEdit() {
+export default function AdminUserEdit() {
   const {id} = useParams<{id: string}>();
   const userEndpoint = getApiUrl('/users/$userId/', {path: {userId: id}});
   const queryClient = useQueryClient();
@@ -305,5 +303,3 @@ function AdminUserEdit() {
     </Fragment>
   );
 }
-
-export default AdminUserEdit;

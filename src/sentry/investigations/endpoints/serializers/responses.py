@@ -211,19 +211,6 @@ class InvestigationOrchestrationResponse(TypedDict):
     steeringIntents: NotRequired[list[InvestigationSteeringIntentResponse]]
 
 
-class InvestigationCommandResponse(TypedDict):
-    """Command acceptance, not completion. Projection is the current Seer workflow state; runId may be null before dispatch."""
-
-    runId: str | None
-    requestId: str
-    accepted: bool
-    duplicate: bool
-    workflowVersion: int
-    commandStatus: str
-    commandError: dict[str, Any] | None
-    projection: dict[str, Any]
-
-
 class InvestigationCandidateResponse(TypedDict):
     workflowInvestigationId: NotRequired[str]
     status: str

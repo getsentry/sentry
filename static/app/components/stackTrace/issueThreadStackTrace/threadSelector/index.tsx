@@ -4,8 +4,8 @@ import styled from '@emotion/styled';
 import {CompactSelect, type SelectOptionOrSection} from '@sentry/scraps/compactSelect';
 import {Container} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Table} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {SortDirection} from 'sentry/components/tables/sortableHeaderCell';
 import {t} from 'sentry/locale';
 import type {Event, ExceptionType, Frame, Thread} from 'sentry/types/event';
@@ -159,11 +159,11 @@ export function ThreadSelector({
             customSections
             density="compressed"
           >
-            <SimpleTable.Head>
+            <Table.Head>
               <HeaderRow>
-                <SimpleTable.HeaderCell />
+                <Table.HeaderCell />
                 {sortableColumns.map(({attribute, label}) => (
-                  <SimpleTable.HeaderCell
+                  <Table.HeaderCell
                     key={attribute}
                     divider={attribute !== SortAttribute.ID}
                     sort={sortAttribute === attribute ? sortDirection : undefined}
@@ -175,10 +175,10 @@ export function ThreadSelector({
                     }}
                   >
                     {label}
-                  </SimpleTable.HeaderCell>
+                  </Table.HeaderCell>
                 ))}
               </HeaderRow>
-            </SimpleTable.Head>
+            </Table.Head>
           </HeaderTable>
         </Container>
       }
@@ -222,7 +222,7 @@ const ActiveThreadName = styled('span')`
   text-overflow: ellipsis;
 `;
 
-const HeaderTable = styled(SimpleTable)`
+const HeaderTable = styled(Table)`
   padding: 0 calc(${p => p.theme.space.xs} + ${p => p.theme.space.sm}) 0
     calc(
       ${p => p.theme.space.xs} + ${p => p.theme.space.md} + ${p => p.theme.space['2xl']} +
@@ -230,11 +230,11 @@ const HeaderTable = styled(SimpleTable)`
     );
   scrollbar-gutter: stable;
   background: ${p => p.theme.tokens.background.secondary};
-  border-width: 1px 0;
+  border-width: ${p => p.theme.border.md} 0;
   border-radius: 0;
 `;
 
-const HeaderRow = styled(SimpleTable.HeaderRow)`
+const HeaderRow = styled(Table.HeaderRow)`
   border-bottom: none;
   border-radius: 0;
 `;

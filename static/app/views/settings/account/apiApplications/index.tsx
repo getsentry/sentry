@@ -1,26 +1,25 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {ApiApplication} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {Row} from './row';
@@ -109,26 +108,26 @@ export default function ApiApplications() {
     <SentryDocumentTitle title={t('API Applications')}>
       <SettingsPageHeader title="API Applications" action={action} />
 
-      <SimpleTable
+      <Table
         columns={APPLICATION_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Application Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Age')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Application Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Age')}</Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {isEmpty ? (
-          <SimpleTable.Empty data-test-id="empty-message">
+          <Table.Empty data-test-id="empty-message">
             {t("You haven't created any applications yet.")}
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           appList.map(app => (
             <Row key={app.id} app={app} onRemove={handleRemoveApplication} />
           ))
         )}
-      </SimpleTable>
+      </Table>
     </SentryDocumentTitle>
   );
 }
@@ -164,7 +163,7 @@ function CreateApplicationModal({
       }}
     >
       <Header closeButton>
-        <h4>{t('Create New Application')}</h4>
+        <Heading as="h4">{t('Create New Application')}</Heading>
       </Header>
       <Body>
         <p>
@@ -195,12 +194,10 @@ function CreateApplicationModal({
         />
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="sm">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="primary" type="submit">
-            {t('Create Application')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button variant="primary" type="submit">
+          {t('Create Application')}
+        </Button>
       </Footer>
     </form>
   );

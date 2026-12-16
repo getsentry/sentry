@@ -4,10 +4,7 @@ import {useQuery, type UseQueryOptions} from '@tanstack/react-query';
 import type {Series} from 'sentry/types/echarts';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {
-  type AggregationOutputType,
-  getAggregateAlias,
-} from 'sentry/utils/discover/fields';
+import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
@@ -17,6 +14,7 @@ import type {
 } from 'sentry/views/alerts/rules/metric/types';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
+import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 
 interface UseMetricDetectorSeriesProps {
   aggregate: string;
@@ -31,17 +29,9 @@ interface UseMetricDetectorSeriesProps {
   end?: string | null;
   extrapolationMode?: ExtrapolationMode;
   options?: {enabled?: boolean};
+  refetchPartialScans?: boolean;
   start?: string | null;
   statsPeriod?: string | null;
-}
-
-interface UseMetricDetectorSeriesResult {
-  comparisonSeries: Series[];
-  error: Error | null;
-  isLoading: boolean;
-  outputType: AggregationOutputType | undefined;
-  series: Series[];
-  unit: string | null;
 }
 
 function applySharedSeriesOptions(series: Series[]): Series[] {
@@ -50,6 +40,26 @@ function applySharedSeriesOptions(series: Series[]): Series[] {
     // Disable mouse hover emphasis effect on series points
     emphasis: {disabled: true},
   }));
+}
+
+function retry(failureCount: number, err: Error) {
+  if (err instanceof RequestError && err.status === 400) {
+    return false;
+  }
+
+  return failureCount < 2;
+}
+
+function isPartialScan(data: unknown) {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'meta' in data &&
+    typeof data.meta === 'object' &&
+    data.meta !== null &&
+    'dataScanned' in data.meta &&
+    data.meta.dataScanned === 'partial'
+  );
 }
 
 /**
@@ -70,13 +80,14 @@ export function useMetricDetectorSeries({
   comparisonDelta,
   options,
   extrapolationMode,
-}: UseMetricDetectorSeriesProps): UseMetricDetectorSeriesResult {
+  refetchPartialScans,
+}: UseMetricDetectorSeriesProps) {
   const organization = useOrganization();
   const datasetConfig = useMemo(
     () => getDatasetConfig(detectorDataset),
     [detectorDataset]
   );
-  const seriesQueryOptions = datasetConfig.getSeriesQueryOptions({
+  const baseQueryOptions = {
     organization,
     aggregate,
     interval,
@@ -90,28 +101,41 @@ export function useMetricDetectorSeries({
     end,
     comparisonDelta,
     extrapolationMode,
-  });
+  };
 
   type SeriesData = Parameters<typeof datasetConfig.transformSeriesQueryData>[0];
-  const {data, isLoading, error} = useQuery({
-    ...(seriesQueryOptions as UseQueryOptions<
-      ApiResponse<SeriesData>,
-      Error,
-      SeriesData,
-      ApiQueryKey
-    >),
-    retry: (failureCount, err) => {
-      // Disable retries for 400 status code
-      if (err instanceof RequestError && err.status === 400) {
-        return false;
-      }
+  type SeriesQueryOptions = UseQueryOptions<
+    ApiResponse<SeriesData>,
+    Error,
+    SeriesData,
+    ApiQueryKey
+  >;
 
-      return failureCount < 2;
-    },
+  const {
+    data: initialData,
+    isLoading,
+    error,
+  } = useQuery({
+    ...(datasetConfig.getSeriesQueryOptions(baseQueryOptions) as SeriesQueryOptions),
+    retry,
     ...options,
   });
 
-  const {series, comparisonSeries} = useMemo(() => {
+  const isInitialScanPartial = isPartialScan(initialData);
+
+  const fullAccuracy = useQuery({
+    ...(datasetConfig.getSeriesQueryOptions({
+      ...baseQueryOptions,
+      samplingMode: SAMPLING_MODE.HIGH_ACCURACY,
+    }) as SeriesQueryOptions),
+    retry,
+    enabled:
+      Boolean(refetchPartialScans) && options?.enabled !== false && isInitialScanPartial,
+  });
+
+  const data = (refetchPartialScans ? fullAccuracy.data : undefined) ?? initialData;
+
+  const chartSeries = useMemo(() => {
     // TypeScript can't infer that each dataset config expects its own specific response type
     const transformedSeries = datasetConfig.transformSeriesQueryData(
       data as any,
@@ -130,16 +154,16 @@ export function useMetricDetectorSeries({
     };
   }, [datasetConfig, data, aggregate, comparisonDelta]);
 
-  // Extract unit and type metadata from the API response meta field
-  if (data && 'meta' in data) {
-    const unit =
-      data.meta?.units?.[aggregate] ??
-      data.meta?.units?.[getAggregateAlias(aggregate)] ??
-      null;
-    const outputType =
-      data.meta?.fields?.[aggregate] ?? data.meta?.fields?.[getAggregateAlias(aggregate)];
-    return {series, comparisonSeries, isLoading, error, unit, outputType};
-  }
-
-  return {series, comparisonSeries, isLoading, error, unit: null, outputType: undefined};
+  const meta = data && 'meta' in data ? data.meta : undefined;
+  const alias = getAggregateAlias(aggregate);
+  return {
+    ...chartSeries,
+    eventStats: data && 'data' in data ? data.data : undefined,
+    isLoading,
+    error,
+    isLoadingFullAccuracy: fullAccuracy.isLoading,
+    isSampled: isPartialScan(data),
+    unit: meta?.units?.[aggregate] ?? meta?.units?.[alias] ?? null,
+    outputType: meta?.fields?.[aggregate] ?? meta?.fields?.[alias],
+  };
 }

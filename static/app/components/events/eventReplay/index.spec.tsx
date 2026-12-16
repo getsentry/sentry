@@ -175,8 +175,7 @@ describe('EventReplay', () => {
   it('should not render replay when user does not have granular replay permissions', () => {
     const orgWithGranularPermissions = OrganizationFixture({
       features: ['session-replay'],
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999], // User ID 1 is not in this list
+      access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
     });
 
     MockApiClient.addMockResponse({
