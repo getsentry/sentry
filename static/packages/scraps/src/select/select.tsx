@@ -32,10 +32,9 @@ import {
 } from '@sentry/scraps/useVirtualCollection';
 
 import {SelectChips} from './chips';
-import {scoreOption} from './filter';
 import {SelectIndicators} from './indicators';
 import {MENU_GAP, SelectMenu} from './menu';
-import {CREATE_KEY, useOptionIndex, type OptionEntry, type OptionRow} from './options';
+import {CREATE_KEY, useOptionIndex} from './options';
 import {getSelectStyles} from './styles';
 import {applyStyleSlot} from './types';
 import type {
@@ -167,22 +166,6 @@ export type CreatableControlProps<
     creatable: boolean | undefined;
   };
 
-function rankEntries<TOption>(
-  entries: Array<OptionEntry<TOption>>,
-  scores: Map<string, number>
-): Array<OptionEntry<TOption>> {
-  const rankRows = (rows: Array<OptionRow<TOption>>) =>
-    rows.toSorted((a, b) => (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0));
-
-  if (entries.every((entry): entry is OptionRow<TOption> => !('rows' in entry))) {
-    return rankRows(entries);
-  }
-
-  return entries.map(entry =>
-    'rows' in entry ? {...entry, rows: rankRows(entry.rows)} : entry
-  );
-}
-
 function optionText(option: SelectValue<unknown>) {
   return (
     option.textValue ??
@@ -299,8 +282,9 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     },
   });
 
-  const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
+  const {visibleEntries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
+    filterOption: props.filterOption,
     loading,
     isValueEqual,
     query,
@@ -372,39 +356,21 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     inputRef.current?.focus();
   }
 
-  const scores =
-    query && props.filterOption === undefined
-      ? new Map(rows.map(row => [row.key, scoreOption(row.option, query)]))
-      : null;
-
-  const matches = (row: OptionRow<TOption>) =>
-    scores
-      ? (scores.get(row.key) ?? 0) > 0
-      : (props.filterOption?.(row.option, query) ?? true);
-
-  const rankedEntries = scores ? rankEntries(entries, scores) : entries;
-
-  const collection = rankedEntries
-    .map((entry, index) => {
-      if (!('rows' in entry)) {
-        return matches(entry) ? (
-          <Item key={entry.key} textValue={optionText(entry.option)}>
-            {entry.option.label}
+  const collection = visibleEntries.map(entry =>
+    'rows' in entry ? (
+      <Section key={entry.key} title={entry.label}>
+        {entry.rows.map(({key, option}) => (
+          <Item key={key} textValue={optionText(option)}>
+            {option.label}
           </Item>
-        ) : null;
-      }
-      const children = entry.rows.filter(matches).map(({key, option}) => (
-        <Item key={key} textValue={optionText(option)}>
-          {option.label}
-        </Item>
-      ));
-      return children.length > 0 ? (
-        <Section key={`section:${index}`} title={entry.label}>
-          {children}
-        </Section>
-      ) : null;
-    })
-    .filter(child => child !== null);
+        ))}
+      </Section>
+    ) : (
+      <Item key={entry.key} textValue={optionText(entry.option)}>
+        {entry.option.label}
+      </Item>
+    )
+  );
   if (canCreate) {
     collection.push(
       <Item key={CREATE_KEY} textValue={query}>

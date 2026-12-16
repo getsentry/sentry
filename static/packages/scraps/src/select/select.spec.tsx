@@ -617,6 +617,52 @@ it('ranks closer matches first when searching options', async () => {
   ]);
 });
 
+it('ranks exact matches first when labels and values repeat the query', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: 'my-project', label: 'my-project'},
+        {value: 'project', label: 'project'},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+    'my-project',
+  ]);
+});
+
+it('ranks closer matches first among ungrouped options beside sections', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: 'prefix.object', label: 'prefix.object'},
+        {value: 'project', label: 'project'},
+        {label: 'Tags', options: [{value: 'project.id', label: 'project.id'}]},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+    'prefix.object',
+    'project.id',
+  ]);
+});
+
 it('ranks closer matches first within each section when searching options', async () => {
   render(
     <Select

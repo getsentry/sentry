@@ -11,11 +11,11 @@ export function scoreOption<TOption extends SelectValue<unknown>>(
   input: string,
   stringify?: (option: TOption) => string
 ) {
-  const text =
-    stringify?.(option) ??
-    option.textValue ??
-    [option.label, option.value].filter(isPrimitiveText).join(' ');
-  return getSearchScore(text, input.trim());
+  const text = stringify?.(option) ?? option.textValue;
+  const texts =
+    text === undefined ? [option.label, option.value].filter(isPrimitiveText) : [text];
+  const search = input.trim();
+  return Math.max(0, ...texts.map(part => getSearchScore(String(part), search)));
 }
 
 export function createFilter<
