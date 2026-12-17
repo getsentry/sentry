@@ -19,6 +19,7 @@ from sentry_sdk import traces
 
 from sentry import features, nodestore, options, projectoptions
 from sentry.constants import ObjectStatus
+from sentry.ingest_health.counts import ERRORS_STORED
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.issue_occurrence import IssueOccurrence
@@ -1734,6 +1735,20 @@ def count_dependency_errors(job: PostProcessJob) -> None:
     count_error_event(job["event"])
 
 
+def count_error_for_ingest_health(job: PostProcessJob) -> None:
+    """Count the error towards the minute Relay received it.
+
+    An error stuck earlier in the pipeline hasn't reached this step, so its minute's count stays
+    low until it does. That shortfall is how ingest_health notices a delay upstream.
+    """
+    # Reprocessing keeps the original received time, so the event was already counted.
+    if job["is_reprocessed"]:
+        return
+    received = job["event"].data.get("received")
+    if received is not None:
+        ERRORS_STORED.count([received])
+
+
 GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
     GroupCategory, list[Callable[[PostProcessJob], None]]
 ] = {
@@ -1741,6 +1756,7 @@ GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
         _capture_group_stats,
         # Run this early so a step that stops the pipeline doesn't skip it.
         count_dependency_errors,
+        count_error_for_ingest_health,
         process_snoozes,
         process_issue_regression,
         process_malicious_issue_detection,
