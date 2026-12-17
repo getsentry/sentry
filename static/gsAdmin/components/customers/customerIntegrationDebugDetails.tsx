@@ -50,7 +50,7 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
 
   const resetIntegrations = () => {
     openAdminConfirmModal({
-      header: <h4>Reset Integrations</h4>,
+      header: 'Reset Integrations',
       confirmText: 'Reset Integrations',
       variant: 'danger',
       modalSpecificContent:

@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
@@ -15,9 +14,7 @@ export function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Heads up')}</Heading>
-      </Header>
+      <Header title={t('Heads up')} />
       <Body>
         <p data-test-id="external-link-warning">
           {t(

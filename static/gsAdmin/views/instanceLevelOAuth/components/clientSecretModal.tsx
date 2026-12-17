@@ -3,7 +3,7 @@ import {Fragment} from 'react';
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 interface ClientDetails {
   clientID: string;
@@ -19,9 +19,7 @@ export function ClientSecretModal({
 }: ModalRenderProps & ClientDetails) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">Client Secret Details (ONE-TIME ONLY)</Heading>
-      </Header>
+      <Header title="Client Secret Details (ONE-TIME ONLY)" />
       <Body>
         <Stack gap="lg">
           <Text as="p">

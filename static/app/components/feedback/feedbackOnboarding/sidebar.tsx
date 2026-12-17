@@ -25,13 +25,12 @@ import {pickPlatformOptions} from 'sentry/components/replaysOnboarding/pickPlatf
 import {replayJsFrameworkOptions} from 'sentry/components/replaysOnboarding/utils';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {
+  feedbackBackendWidgetPlatforms,
   feedbackCrashApiPlatforms,
   feedbackNpmPlatforms,
   feedbackOnboardingPlatforms,
   feedbackWebApiPlatforms,
   feedbackWidgetPlatforms,
-  replayBackendPlatforms,
-  replayJsLoaderInstructionsPlatformList,
 } from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
@@ -78,7 +77,7 @@ export function FeedbackOnboardingSidebar() {
       .map(project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
             <IdBadge
               maxWidth="100%"
@@ -159,7 +158,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     ? (platforms.find(p => p.id === currentProject.platform) ?? otherPlatform)
     : otherPlatform;
 
-  const webBackendPlatform = replayBackendPlatforms.includes(currentPlatform.id);
+  const webBackendPlatform = feedbackBackendWidgetPlatforms.includes(currentPlatform.id);
   const showJsFrameworkInstructions = webBackendPlatform && setupMode === 'npm';
 
   const crashApiPlatform = feedbackCrashApiPlatforms.includes(currentPlatform.id);
@@ -171,8 +170,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     .includes(currentPlatform.id);
 
   const showRadioButtons =
-    replayJsLoaderInstructionsPlatformList.includes(currentPlatform.id) &&
-    !crashReportOnboarding;
+    (currentPlatform.id === 'javascript' || webBackendPlatform) && !crashReportOnboarding;
 
   const jsFrameworkPlatform =
     replayJsFrameworkOptions().find(p => p.id === jsFramework.value) ??

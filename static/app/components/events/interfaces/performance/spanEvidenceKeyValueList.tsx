@@ -18,7 +18,7 @@ import {getKeyValueListData as getRegressionIssueKeyValueList} from 'sentry/comp
 import type {
   ProcessedSpanType,
   RawSpanType,
-  TraceContextSpanProxy,
+  TraceContextType,
 } from 'sentry/components/events/interfaces/spans/types';
 import {
   getSpanSubTimings,
@@ -66,7 +66,8 @@ import {getSpanHash, getSpanInfoFromTransactionEvent} from './utils';
 
 const formatter = new SQLishFormatter();
 
-type Span = (RawSpanType | TraceContextSpanProxy) & {
+type Span = (RawSpanType | TraceContextType) & {
+  span_id: string;
   data?: any;
   start_timestamp?: number;
   timestamp?: number;

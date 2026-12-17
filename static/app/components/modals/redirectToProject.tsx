@@ -4,7 +4,7 @@ import {createPath, useLocation} from 'react-router';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
@@ -40,9 +40,7 @@ export function RedirectToProjectModal({slug, Header, Body}: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">{t('Redirecting to New Project...')}</Heading>
-      </Header>
+      <Header title={t('Redirecting to New Project...')} />
 
       <Body>
         <Stack gap="lg">

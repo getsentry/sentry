@@ -116,8 +116,13 @@ jobs:
     name: api client
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # The openapi workflow's artifacts on master hold the base commit's API spec.
+      actions: read
     env:
       SENTRY_API_TARBALL: ${{ github.workspace }}/.artifacts/sentry-api.tgz
+      SENTRY_API_BASELINE_TARBALL: ${{ github.workspace }}/.artifacts/sentry-api-baseline.tgz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,8 +158,19 @@ jobs:
       - name: Pack
         run: pnpm --filter @sentry/api pack --out "$SENTRY_API_TARBALL"
 
-      - name: Check for exports removed since the latest release
-        run: node static/packages/api/test/consumers/exports.mjs "$SENTRY_API_TARBALL"
+      - name: Pack the base commit's package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The PR's checkout is its merge into the base branch, so compare with the base
+          # branch's commit, not the older commit the PR branched from.
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: .github/workflows/scripts/pack-api-baseline.sh "$SENTRY_API_BASELINE_TARBALL"
+
+      - name: Check for exports removed since the base commit
+        run: |
+          baseline=()
+          if [[ -f "$SENTRY_API_BASELINE_TARBALL" ]]; then baseline=("$SENTRY_API_BASELINE_TARBALL"); fi
+          node static/packages/api/test/consumers/exports.mjs "$SENTRY_API_TARBALL" "${baseline[@]}"
 
       - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
         with:

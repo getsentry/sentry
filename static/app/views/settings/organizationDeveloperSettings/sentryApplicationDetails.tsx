@@ -15,7 +15,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -953,9 +953,7 @@ function SentryAppEditForm({
     requestAnimationFrame(() => {
       openModal(({Body, Header}) => (
         <Fragment>
-          <Header>
-            <Heading as="h4">{t('Your new Client Secret')}</Heading>
-          </Header>
+          <Header title={t('Your new Client Secret')} />
           <Body>
             <Alert.Container>
               <Alert variant="info">

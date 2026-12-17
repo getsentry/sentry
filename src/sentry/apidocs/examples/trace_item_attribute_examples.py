@@ -8,6 +8,7 @@ from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeValidateResponse,
 )
 from sentry.api.serializers.models.trace_item_attribute_context import (
+    TraceItemAttributeContextDeleteResponse,
     TraceItemAttributeContextListResponse,
     TraceItemAttributeContextResponse,
 )
@@ -47,6 +48,10 @@ PAYMENT_PROVIDER_CONTEXTS: TraceItemAttributeContextListResponse = {
         PAYMENT_PROVIDER_CONTEXT,
         {**PAYMENT_PROVIDER_CONTEXT, "id": "43", "dataset": "logs"},
     ]
+}
+
+DELETED_PAYMENT_PROVIDER_CONTEXTS: TraceItemAttributeContextDeleteResponse = {
+    "missingDatasets": ["logs"],
 }
 
 CHECKOUT_DURATION_CONTEXT: TraceItemAttributeValueContextResponse = {
@@ -147,6 +152,15 @@ class TraceItemAttributeExamples:
             response_only=True,
             status_codes=["200", "201"],
         ),
+    ]
+
+    DELETE_TRACE_ITEM_ATTRIBUTE_CONTEXT = [
+        OpenApiExample(
+            "Delete context for a custom attribute that some requested datasets lack",
+            value=DELETED_PAYMENT_PROVIDER_CONTEXTS,
+            response_only=True,
+            status_codes=["200"],
+        )
     ]
 
     UPDATE_TRACE_ITEM_METRIC_CONTEXT = [

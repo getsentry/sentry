@@ -64,50 +64,41 @@ describe('useMetricTimeseries', () => {
     jest.clearAllMocks();
   });
 
-  it.each([true, false])(
-    'forwards metric transformations with the feature enabled=%s',
-    async featureEnabled => {
-      const request = MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/events-timeseries/',
-        body: {timeSeries: []},
-      });
-      const visualizes = [
-        new VisualizeFunction('p50(value,test_metric,distribution,none)'),
-        new VisualizeEquation('equation|1 + 2', {transformations: ['fill(zero)']}),
-        new VisualizeFunction('p50(value,test_metric,distribution,none)', {
-          transformations: ['smooth(sma,5)'],
-        }),
-      ];
-      renderHookWithProviders(useMetricTimeseries, {
-        organization: OrganizationFixture({
-          features: featureEnabled ? ['explore-interpolation-and-smoothing'] : [],
-        }),
-        initialProps: {
-          traceMetric: {name: 'test_metric', type: 'distribution'},
-          enabled: true,
-        },
-        additionalWrapper: ({children}) => (
-          <MockMetricQueryParamsContextWithMultiVisualize visualizes={visualizes}>
-            {children}
-          </MockMetricQueryParamsContextWithMultiVisualize>
-        ),
-      });
+  it('forwards metric transformations', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+    const visualizes = [
+      new VisualizeFunction('p50(value,test_metric,distribution,none)'),
+      new VisualizeEquation('equation|1 + 2', {transformations: ['fill(zero)']}),
+      new VisualizeFunction('p50(value,test_metric,distribution,none)', {
+        transformations: ['smooth(sma,5)'],
+      }),
+    ];
+    renderHookWithProviders(useMetricTimeseries, {
+      organization: OrganizationFixture(),
+      initialProps: {
+        traceMetric: {name: 'test_metric', type: 'distribution'},
+        enabled: true,
+      },
+      additionalWrapper: ({children}) => (
+        <MockMetricQueryParamsContextWithMultiVisualize visualizes={visualizes}>
+          {children}
+        </MockMetricQueryParamsContextWithMultiVisualize>
+      ),
+    });
 
-      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
-      const query = request.mock.lastCall![1].query;
-      expect(query.yAxis).toEqual([
-        'p50(value,test_metric,distribution,none)',
-        'equation|1 + 2',
-        'p50(value,test_metric,distribution,none)',
-      ]);
-      expect(query['transformations[1]']).toEqual(
-        featureEnabled ? ['fill(zero)'] : undefined
-      );
-      expect(query['transformations[2]']).toEqual(
-        featureEnabled ? ['smooth(sma,5)'] : undefined
-      );
-    }
-  );
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    const query = request.mock.lastCall![1].query;
+    expect(query.yAxis).toEqual([
+      'p50(value,test_metric,distribution,none)',
+      'equation|1 + 2',
+      'p50(value,test_metric,distribution,none)',
+    ]);
+    expect(query['transformations[1]']).toEqual(['fill(zero)']);
+    expect(query['transformations[2]']).toEqual(['smooth(sma,5)']);
+  });
 
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockTimeSeries = TimeSeriesFixture();

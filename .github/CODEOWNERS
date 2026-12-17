@@ -288,7 +288,6 @@ pnpm-lock.yaml                                           @getsentry/owners-js-de
 /src/sentry/organizations/                               @getsentry/hybrid-cloud
 /tests/sentry/hybridcloud/                               @getsentry/hybrid-cloud
 /tests/sentry/silo/                                      @getsentry/hybrid-cloud
-/tests/sentry/models/test_projectkeymapping.py           @getsentry/hybrid-cloud
 /.agents/skills/hybrid-cloud-*                           @getsentry/hybrid-cloud
 /src/apigw/                                              @getsentry/hybrid-cloud @gi0baro
 /tests/apigw/                                            @getsentry/hybrid-cloud @gi0baro
@@ -1008,7 +1007,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/models/commitcomparison.py                 @getsentry/emerge-tools
 /static/app/views/preprod/                             @getsentry/emerge-tools
 /tests/sentry/preprod/                                 @getsentry/emerge-tools
-/static/app/components/events/eventInsightDiff.tsx     @getsentry/emerge-tools
+/static/app/views/issueDetails/groupEventDetails/eventInsightDiff.tsx @getsentry/emerge-tools
 /bin/preprod/                                          @getsentry/emerge-tools
 # End of preprod
 
