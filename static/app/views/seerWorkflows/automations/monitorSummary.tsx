@@ -2,7 +2,7 @@ import {getDuration} from '@sentry/scraps/duration';
 import {Text} from '@sentry/scraps/text';
 
 import {TitleCell} from 'sentry/components/workflowEngine/gridCell/titleCell';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {
   DataConditionType,
   DetectorPriorityLevel,
@@ -10,10 +10,16 @@ import {
 import type {
   MetricCondition,
   MetricDetector,
+  SnubaQuery,
 } from 'sentry/types/workflowEngine/detectors';
+import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
+import {aggregateOutputType, parseFunction} from 'sentry/utils/discover/fields';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
+import {formatPercentage} from 'sentry/utils/number/formatPercentage';
+import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {AlertRuleThresholdType, Dataset} from 'sentry/views/alerts/rules/metric/types';
+import {AlertRuleThresholdType} from 'sentry/views/alerts/rules/metric/types';
 import {getDetectorDataset} from 'sentry/views/detectors/datasetConfig/getDetectorDataset';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
@@ -21,97 +27,276 @@ import {isAnomalyDetectionComparison} from 'sentry/views/detectors/utils/anomaly
 import {isSessionPercentageOperation} from 'sentry/views/detectors/utils/metricDetectorSuffix';
 import {percentThresholdAbsoluteToDelta} from 'sentry/views/detectors/utils/percentThreshold';
 
-type Metric =
-  | {kind: 'count'; noun: string}
-  | {format: (value: number) => string; kind: 'value'; label: string};
+// `title` starts a sentence, `name` sits inside one
+type Subject =
+  | {kind: 'count'; name: string; quantity: (count: number) => string; title: string}
+  | {kind: 'measure'; name: string; title: string};
 
-const PERCENTILES: Record<string, string> = {
-  p50: 'p50',
-  p75: 'p75',
-  p90: 'p90',
-  p95: 'p95',
-  p99: 'p99',
-  p100: 'max',
-  avg: 'average',
-  max: 'max',
-  min: 'min',
+type CountSubject = Extract<Subject, {kind: 'count'}>;
+
+const COUNTED: Record<DetectorDataset, () => CountSubject> = {
+  [DetectorDataset.ERRORS]: () => ({
+    kind: 'count',
+    title: t('Errors'),
+    name: t('errors'),
+    quantity: count => tn('%s error', '%s errors', count),
+  }),
+  [DetectorDataset.TRANSACTIONS]: () => ({
+    kind: 'count',
+    title: t('Transactions'),
+    name: t('transactions'),
+    quantity: count => tn('%s transaction', '%s transactions', count),
+  }),
+  [DetectorDataset.SPANS]: () => ({
+    kind: 'count',
+    title: t('Spans'),
+    name: t('spans'),
+    quantity: count => tn('%s span', '%s spans', count),
+  }),
+  [DetectorDataset.LOGS]: () => ({
+    kind: 'count',
+    title: t('Logs'),
+    name: t('logs'),
+    quantity: count => tn('%s log', '%s logs', count),
+  }),
+  [DetectorDataset.METRICS]: () => ({
+    kind: 'count',
+    title: t('Metrics'),
+    name: t('metrics'),
+    quantity: count => tn('%s metric', '%s metrics', count),
+  }),
+  [DetectorDataset.RELEASES]: () => ({
+    kind: 'count',
+    title: t('Sessions'),
+    name: t('sessions'),
+    quantity: count => tn('%s session', '%s sessions', count),
+  }),
+  [DetectorDataset.CLASSIFIERS]: () => ({
+    kind: 'count',
+    title: t('Conversations'),
+    name: t('conversations'),
+    quantity: count => tn('%s conversation', '%s conversations', count),
+  }),
 };
 
-function countNoun(dataset: DetectorDataset, query: string) {
-  switch (dataset) {
-    case DetectorDataset.ERRORS:
-      return t('errors');
-    case DetectorDataset.TRANSACTIONS:
-      return t('transactions');
-    case DetectorDataset.SPANS:
-      return /is_transaction:(1|true)/.test(query) ? t('transactions') : t('spans');
-    case DetectorDataset.LOGS:
-      return t('logs');
-    case DetectorDataset.RELEASES:
-      return t('sessions');
-    case DetectorDataset.CLASSIFIERS:
-      return t('conversations');
+type AggregateContext = {args: string[]; dataset: DetectorDataset; query: string};
+
+// Returns null for arguments it has no wording for
+type DescribeAggregate = (context: AggregateContext) => Subject | null;
+
+const DURATION_FIELDS = new Set(['span.duration', 'transaction.duration']);
+
+function statistic(
+  title: (field: string) => string,
+  name: (field: string) => string
+): DescribeAggregate {
+  return function describe({args}) {
+    const [field] = args;
+    if (!field) {
+      return null;
+    }
+    const label = DURATION_FIELDS.has(field) ? t('duration') : field;
+    return {kind: 'measure', title: title(label), name: name(label)};
+  };
+}
+
+function percentile(prefix: string) {
+  const label = (field: string) => `${prefix} ${field}`;
+  return statistic(label, label);
+}
+
+const maximum = statistic(
+  field => t('Max %s', field),
+  field => t('max %s', field)
+);
+
+function isTransactionQuery(query: string) {
+  return new MutableSearch(query)
+    .getFilterValues('is_transaction')
+    .some(value => value === '1' || value === 'true');
+}
+
+const AGGREGATES: Record<string, DescribeAggregate> = {
+  count: ({dataset, query}) =>
+    dataset === DetectorDataset.SPANS && isTransactionQuery(query)
+      ? COUNTED[DetectorDataset.TRANSACTIONS]()
+      : COUNTED[dataset](),
+  count_unique: ({args}) =>
+    args[0] === 'user' || args[0] === 'tags[sentry:user]'
+      ? {
+          kind: 'count',
+          title: t('Affected users'),
+          name: t('affected users'),
+          quantity: count => tn('%s affected user', '%s affected users', count),
+        }
+      : null,
+  p50: percentile('p50'),
+  p75: percentile('p75'),
+  p90: percentile('p90'),
+  p95: percentile('p95'),
+  p99: percentile('p99'),
+  p100: maximum,
+  max: maximum,
+  min: statistic(
+    field => t('Min %s', field),
+    field => t('min %s', field)
+  ),
+  avg: statistic(
+    field => t('Average %s', field),
+    field => t('average %s', field)
+  ),
+  failure_rate: () => ({
+    kind: 'measure',
+    title: t('Failure rate'),
+    name: t('failure rate'),
+  }),
+  crash_free_rate: ({args}) =>
+    args[0] === 'user'
+      ? {
+          kind: 'measure',
+          title: t('Crash-free user rate'),
+          name: t('crash-free user rate'),
+        }
+      : {kind: 'measure', title: t('Crash-free rate'), name: t('crash-free rate')},
+  apdex: () => ({kind: 'measure', title: t('Apdex'), name: t('Apdex')}),
+};
+
+function describeSubject(snubaQuery: SnubaQuery): Subject {
+  const {aggregate} = snubaQuery;
+  const parsed = parseFunction(aggregate);
+  const describe =
+    parsed && Object.hasOwn(AGGREGATES, parsed.name)
+      ? AGGREGATES[parsed.name]
+      : undefined;
+  const subject = describe?.({
+    args: parsed?.arguments ?? [],
+    dataset: getDetectorDataset(snubaQuery.dataset, snubaQuery.eventTypes),
+    query: snubaQuery.query,
+  });
+  // An aggregate with no wording is shown as written, which is never wrong
+  return subject ?? {kind: 'measure', title: aggregate, name: aggregate};
+}
+
+function formatThreshold(aggregate: string, value: number) {
+  const outputType = aggregateOutputType(aggregate);
+  switch (outputType) {
+    case 'duration':
+    case 'date':
+      return getDuration(value / 1000, {style: 'short'});
+    case 'percentage':
+      // Session rates are stored as 5 for 5%, the rest as 0.05
+      return isSessionPercentageOperation(aggregate)
+        ? `${value}%`
+        : formatPercentage(value);
+    case 'size':
+      return formatBytesBase2(value);
+    case 'rate':
+      return t('%s/s', formatAbbreviatedNumber(value));
+    case 'integer':
+    case 'number':
+    case 'score':
+    case 'string':
+      return formatAbbreviatedNumber(value);
     default:
-      return t('events');
+      unreachable(outputType);
+      return String(value);
   }
 }
 
-function formatDurationMs(value: number) {
-  return getDuration(value / 1000, {style: 'short'});
+type Comparison = 'above' | 'atLeast' | 'atMost' | 'below';
+
+function getComparison(type: DataConditionType): Comparison | null {
+  switch (type) {
+    case DataConditionType.GREATER:
+      return 'above';
+    case DataConditionType.GREATER_OR_EQUAL:
+      return 'atLeast';
+    case DataConditionType.LESS:
+      return 'below';
+    case DataConditionType.LESS_OR_EQUAL:
+      return 'atMost';
+    default:
+      return null;
+  }
 }
 
-function describeMetric(aggregate: string, dataset: DetectorDataset, query: string) {
-  const match = aggregate.match(/^(\w+)\((.*)\)$/);
-  const fn = match?.[1] ?? aggregate;
-  const arg = match?.[2] ?? '';
+const COUNT_SENTENCES: Record<Comparison, (quantity: string, period: string) => string> =
+  {
+    above: (quantity, period) => t('More than %s in %s', quantity, period),
+    atLeast: (quantity, period) => t('At least %s in %s', quantity, period),
+    below: (quantity, period) => t('Fewer than %s in %s', quantity, period),
+    atMost: (quantity, period) => t('At most %s in %s', quantity, period),
+  };
 
-  if (fn === 'count') {
-    return {kind: 'count', noun: countNoun(dataset, query)} satisfies Metric;
+const MEASURE_SENTENCES: Record<
+  Comparison,
+  (title: string, value: string, period: string) => string
+> = {
+  above: (title, value, period) => t('%s above %s over %s', title, value, period),
+  atLeast: (title, value, period) => t('%s at or above %s over %s', title, value, period),
+  below: (title, value, period) => t('%s below %s over %s', title, value, period),
+  atMost: (title, value, period) => t('%s at or below %s over %s', title, value, period),
+};
+
+function describeStatic(
+  subject: Subject,
+  condition: MetricCondition,
+  snubaQuery: SnubaQuery
+) {
+  const comparison = getComparison(condition.type);
+  if (!comparison || typeof condition.comparison !== 'number') {
+    return null;
   }
-  if (fn === 'count_unique' && arg.includes('user')) {
-    return {kind: 'count', noun: t('affected users')} satisfies Metric;
+  const period = getDuration(snubaQuery.timeWindow);
+  switch (subject.kind) {
+    case 'count':
+      return COUNT_SENTENCES[comparison](subject.quantity(condition.comparison), period);
+    case 'measure':
+      return MEASURE_SENTENCES[comparison](
+        subject.title,
+        formatThreshold(snubaQuery.aggregate, condition.comparison),
+        period
+      );
+    default:
+      unreachable(subject);
+      return null;
   }
-  if (fn in PERCENTILES) {
-    const isDuration = /duration/.test(arg);
-    const field = isDuration ? t('duration') : arg;
-    return {
-      kind: 'value',
-      label: `${PERCENTILES[fn]} ${field}`,
-      format: isDuration ? formatDurationMs : formatAbbreviatedNumber,
-    } satisfies Metric;
-  }
-  if (fn === 'failure_rate') {
-    return {
-      kind: 'value',
-      label: t('failure rate'),
-      format: value => `${Math.round(value * 1000) / 10}%`,
-    } satisfies Metric;
-  }
-  if (fn.startsWith('crash_free_rate')) {
-    const isPercent = isSessionPercentageOperation(aggregate);
-    return {
-      kind: 'value',
-      label: arg.includes('user') ? t('crash-free user rate') : t('crash-free rate'),
-      format: value => `${isPercent ? value : value * 100}%`,
-    } satisfies Metric;
-  }
-  if (fn === 'apdex') {
-    return {kind: 'value', label: t('Apdex'), format: String} satisfies Metric;
-  }
-  return {
-    kind: 'value',
-    label: aggregate,
-    format: formatAbbreviatedNumber,
-  } satisfies Metric;
 }
 
-function isAbove(condition: MetricCondition) {
-  return (
-    condition.type === DataConditionType.GREATER ||
-    condition.type === DataConditionType.GREATER_OR_EQUAL
-  );
+function describePercentChange(
+  subject: Subject,
+  condition: MetricCondition,
+  comparisonDelta: number
+) {
+  if (typeof condition.comparison !== 'number') {
+    return null;
+  }
+  const percent = percentThresholdAbsoluteToDelta(condition.comparison);
+  const earlier = getDuration(comparisonDelta);
+  return condition.comparison >= 100
+    ? t('%s up %s%% from %s earlier', subject.title, percent, earlier)
+    : t('%s down %s%% from %s earlier', subject.title, percent, earlier);
 }
 
+function describeAnomaly(subject: Subject, condition: MetricCondition) {
+  if (!isAnomalyDetectionComparison(condition.comparison)) {
+    return null;
+  }
+  const {thresholdType} = condition.comparison;
+  switch (thresholdType) {
+    case AlertRuleThresholdType.ABOVE:
+      return t('Unusual spike in %s', subject.name);
+    case AlertRuleThresholdType.BELOW:
+      return t('Unusual drop in %s', subject.name);
+    case AlertRuleThresholdType.ABOVE_AND_BELOW:
+      return t('Unusual change in %s', subject.name);
+    default:
+      unreachable(thresholdType);
+      return null;
+  }
+}
+
+// The lowest priority fires first, which is when the automation runs
 function firstTrigger(conditions: MetricCondition[]) {
   return conditions
     .filter(
@@ -119,85 +304,34 @@ function firstTrigger(conditions: MetricCondition[]) {
         condition.conditionResult !== undefined &&
         condition.conditionResult !== DetectorPriorityLevel.OK
     )
-    .sort((a, b) => Number(a.conditionResult) - Number(b.conditionResult))[0];
+    .toSorted((a, b) => Number(a.conditionResult) - Number(b.conditionResult))[0];
 }
 
-function capitalize(text: string) {
-  if (/^p\d/.test(text)) {
-    return text;
-  }
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function describeMonitorTrigger(monitor: MetricDetector): string | null {
-  const snubaQuery = monitor.dataSources[0]?.queryObj?.snubaQuery;
-  if (!snubaQuery) {
-    return null;
-  }
-  const dataset = getDetectorDataset(
-    snubaQuery.dataset ?? Dataset.ERRORS,
-    snubaQuery.eventTypes ?? []
-  );
-  const metric = describeMetric(snubaQuery.aggregate, dataset, snubaQuery.query);
-  const subject = metric.kind === 'count' ? metric.noun : metric.label;
-  const timeWindow = getDuration(snubaQuery.timeWindow);
+function describeTrigger(monitor: MetricDetector) {
+  const {snubaQuery} = monitor.dataSources[0].queryObj;
   const condition = firstTrigger(monitor.conditionGroup?.conditions ?? []);
   if (!condition) {
     return null;
   }
-
-  if (monitor.config.detectionType === 'dynamic') {
-    if (isAnomalyDetectionComparison(condition.comparison)) {
-      switch (condition.comparison.thresholdType) {
-        case AlertRuleThresholdType.ABOVE:
-          return t('Unusual spike in %s', subject);
-        case AlertRuleThresholdType.BELOW:
-          return t('Unusual drop in %s', subject);
-        default:
-          return t('Unusual change in %s', subject);
-      }
-    }
-    return t('Unusual change in %s', subject);
+  const subject = describeSubject(snubaQuery);
+  const {config} = monitor;
+  switch (config.detectionType) {
+    case 'static':
+      return describeStatic(subject, condition, snubaQuery);
+    case 'percent':
+      return describePercentChange(subject, condition, config.comparisonDelta);
+    case 'dynamic':
+      return describeAnomaly(subject, condition);
+    default:
+      unreachable(config);
+      return null;
   }
-
-  if (typeof condition.comparison !== 'number') {
-    return null;
-  }
-
-  if (monitor.config.detectionType === 'percent') {
-    const delta = Math.abs(percentThresholdAbsoluteToDelta(condition.comparison));
-    const previous = getDuration(monitor.config.comparisonDelta ?? 3600).replace(
-      /^1 /,
-      ''
-    );
-    return condition.comparison >= 100
-      ? t('%s up %s%% from the previous %s', capitalize(subject), delta, previous)
-      : t('%s down %s%% from the previous %s', capitalize(subject), delta, previous);
-  }
-
-  if (metric.kind === 'count') {
-    const amount = condition.comparison.toLocaleString();
-    const noun = condition.comparison === 1 ? metric.noun.replace(/s$/, '') : metric.noun;
-    return isAbove(condition)
-      ? t('More than %s %s in %s', amount, noun, timeWindow)
-      : t('Fewer than %s %s in %s', amount, noun, timeWindow);
-  }
-
-  const value = metric.format(condition.comparison);
-  return isAbove(condition)
-    ? t('%s above %s over %s', capitalize(metric.label), value, timeWindow)
-    : t('%s below %s over %s', capitalize(metric.label), value, timeWindow);
 }
 
 export function MonitorSummary({monitor}: {monitor: MetricDetector}) {
   const organization = useOrganization();
-  const environment = monitor.dataSources[0]?.queryObj?.snubaQuery.environment;
-  let trigger: string | null = null;
-  try {
-    trigger = describeMonitorTrigger(monitor);
-  } catch {
-    trigger = null;
-  }
+  const trigger = describeTrigger(monitor);
+  const {environment} = monitor.dataSources[0].queryObj.snubaQuery;
 
   return (
     <TitleCell
@@ -208,7 +342,9 @@ export function MonitorSummary({monitor}: {monitor: MetricDetector}) {
       details={
         trigger && (
           <Text size="sm" variant="muted" ellipsis>
-            {environment ? t('%s in %s', trigger, environment) : trigger}
+            {environment
+              ? t('%(trigger)s in %(environment)s', {trigger, environment})
+              : trigger}
           </Text>
         )
       }
