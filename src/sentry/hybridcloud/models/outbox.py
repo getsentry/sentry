@@ -741,16 +741,6 @@ class ControlOutbox(ControlOutboxBase):
         )
 
 
-def outbox_silo_modes() -> list[SiloMode]:
-    cur = SiloMode.get_current_mode()
-    result: list[SiloMode] = []
-    if cur != SiloMode.CELL:
-        result.append(SiloMode.CONTROL)
-    if cur != SiloMode.CONTROL:
-        result.append(SiloMode.CELL)
-    return result
-
-
 class OutboxContext(threading.local):
     depth: int = 0
     """The number of outbox_context blocks open on this thread."""
