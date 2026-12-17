@@ -66,7 +66,9 @@ type AzureProps = ModalProps & {
 
 function getRepositoryTitle(type: CustomRepoType, isEditing: boolean) {
   const name = getDebugSourceName(type);
-  return isEditing ? t('Update %s Repository', name) : t('Add %s Repository', name);
+  return isEditing
+    ? t('Update %(name)s Repository', {name})
+    : t('Add %(name)s Repository', {name});
 }
 
 export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3Props) {

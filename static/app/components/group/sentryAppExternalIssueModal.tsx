@@ -73,7 +73,7 @@ function SentryAppExternalIssueModal(props: Props) {
 
   return (
     <Fragment>
-      <Header title={t('%s Issue', name)} />
+      <Header title={t('%(name)s Issue', {name})} />
       <TabsContainer>
         <Tabs aria-label={t('Issue action')} value={action} onChange={setAction}>
           {({TabList}) => (

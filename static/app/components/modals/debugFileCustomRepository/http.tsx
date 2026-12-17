@@ -94,8 +94,8 @@ export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
       <Header
         title={
           isEditing
-            ? t('Update %s Repository', DEBUG_SOURCE_TYPES.http)
-            : t('Add %s Repository', DEBUG_SOURCE_TYPES.http)
+            ? t('Update %(name)s Repository', {name: DEBUG_SOURCE_TYPES.http})
+            : t('Add %(name)s Repository', {name: DEBUG_SOURCE_TYPES.http})
         }
       />
       <Body>

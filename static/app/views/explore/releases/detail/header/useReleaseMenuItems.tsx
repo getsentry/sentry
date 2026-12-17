@@ -138,7 +138,9 @@ export function useReleaseMenuItems({
         onAction: () =>
           openConfirmModal({
             onConfirm: handleRestore,
-            header: t('Restore Release %s', formatVersion(release.version)),
+            header: t('Restore Release %(release)s', {
+              release: formatVersion(release.version),
+            }),
             message: (
               <ModalMessage projects={releaseMeta.projects}>
                 {tn(
@@ -158,7 +160,9 @@ export function useReleaseMenuItems({
         onAction: () =>
           openConfirmModal({
             onConfirm: handleArchive,
-            header: t('Archive Release %s', formatVersion(release.version)),
+            header: t('Archive Release %(release)s', {
+              release: formatVersion(release.version),
+            }),
             message: (
               <ModalMessage projects={releaseMeta.projects}>
                 {tn(

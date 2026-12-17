@@ -222,15 +222,14 @@ export function AllocationForm({
   return (
     <div data-test-id="spend-allocation-form">
       <Header
-        title={t(
-          'Allocate %s by %s',
-          getPlanCategoryName({
+        title={t('Allocate %(category)s by %(displayType)s', {
+          category: getPlanCategoryName({
             plan: subscription.planDetails,
             category: selectedMetric,
             title: true,
           }),
-          showPrice ? t('Spend') : t('Volume')
-        )}
+          displayType: showPrice ? t('Spend') : t('Volume'),
+        })}
       >
         <Tooltip
           title={

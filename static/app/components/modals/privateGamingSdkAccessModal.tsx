@@ -191,7 +191,7 @@ export function PrivateGamingSdkAccessModal({
 
   return (
     <form.AppForm form={form}>
-      <Header title={t('Request %s SDK Access', sdkName)} />
+      <Header title={t('Request %(sdkName)s SDK Access', {sdkName})} />
       <Body>
         <Fragment>
           {showSuccessView ? (

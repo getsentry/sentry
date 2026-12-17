@@ -306,7 +306,7 @@ export function DebugImageDetails({
 
   return (
     <Fragment>
-      <Header title={t('Image %s', fileName ?? t('Unknown'))} />
+      <Header title={t('Image %(fileName)s', {fileName: fileName ?? t('Unknown')})} />
       <Body>
         <Text size="md">
           {textProps => (

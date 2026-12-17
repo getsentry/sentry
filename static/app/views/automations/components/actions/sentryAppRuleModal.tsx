@@ -42,7 +42,7 @@ export function SentryAppRuleModal({
 
   return (
     <Fragment>
-      <Header title={t('%s Settings', appName)} />
+      <Header title={t('%(name)s Settings', {name: appName})} />
       <Body>
         {config.description && <Description>{config.description}</Description>}
         <SentryAppExternalForm

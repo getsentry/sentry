@@ -144,7 +144,7 @@ export function RepoLockedConnectForm({
     },
   });
 
-  const title = t('Connect a project to %s', repoName);
+  const title = t('Connect a project to %(repo)s', {repo: repoName});
 
   const intro = (
     <Text as="p">
