@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 from django.db.migrations.state import StateApps
 from sentry.silo.safety import unguarded_write
@@ -6,6 +7,7 @@ from sentry.testutils.cases import TestMigrations
 
 class MoveSavedQueryRangeToStatsPeriodTest(TestMigrations):
     app = "explore"
+    run_until = date(2026, 11, 10)
     migrate_from = "0018_add_prebuilt_delete_to_formulas"
     migrate_to = "0019_move_saved_query_range_to_stats_period"
 

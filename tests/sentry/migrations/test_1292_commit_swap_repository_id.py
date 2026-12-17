@@ -1,3 +1,4 @@
+from datetime import date
 import importlib
 
 import pytest
@@ -117,6 +118,7 @@ def fetch_catalog_snapshot() -> dict[str, list[tuple[str, ...]]]:
 
 class SwapCommitRepositoryIdTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 12, 31)
     migrate_from = "1291_delete_target_sample_rate_project_options"
     migrate_to = "1292_commit_swap_repository_id"
 

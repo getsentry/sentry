@@ -2589,6 +2589,10 @@ class Factories:
                 scope_list=list(scope_list),
                 **kwargs,
             )
+            # Tests tell an account's id from its public user id, so keep the two apart.
+            if service_account.public_user_id == service_account.id:
+                service_account.public_user_id = None
+                service_account.save(update_fields=["public_user_id"])
             ServiceAccountProject.objects.bulk_create(
                 ServiceAccountProject(service_account=service_account, project_id=project_id)
                 for project_id in project_ids
