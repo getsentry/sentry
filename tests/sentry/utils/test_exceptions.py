@@ -467,16 +467,17 @@ class TestQuietRedisNoise:
 
         capture.assert_called_once()
 
-    def test_captures_without_a_worker_even_when_deferring(self) -> None:
+    def test_propagates_without_capture_when_disabled(self) -> None:
+        error = RedisClusterException("Cannot connect to Redis")
         with (
-            patch("sentry.utils.exceptions.current_task", return_value=None),
             patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture,
-            pytest.raises(RedisClusterException),
-            quiet_redis_noise(defer_to_taskworker=True),
+            pytest.raises(RedisClusterException) as exc_info,
+            quiet_redis_noise(capture_cluster_exceptions=False),
         ):
-            raise RedisClusterException("Cannot connect to Redis")
+            raise error
 
-        capture.assert_called_once()
+        assert exc_info.value is error
+        capture.assert_not_called()
 
     def test_other_exceptions_not_captured(self) -> None:
         with patch("sentry_sdk.capture_exception") as mock_capture:

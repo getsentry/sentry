@@ -104,9 +104,15 @@ def test_process_workflows_event_defers_to_worker(
     assert retry.should_retry(retry_state, exc_info.value) is should_retry
 
 
-def test_delayed_workflow_redis_failure_reaches_worker_without_capture() -> None:
+@pytest.mark.parametrize(
+    ("task", "expected_captures"),
+    [pytest.param(None, 1, id="direct"), pytest.param(mock.sentinel.task, 0, id="worker")],
+)
+def test_delayed_workflow_redis_failure_capture(task: object, expected_captures: int) -> None:
     with (
-        mock.patch("sentry.utils.exceptions.current_task"),
+        mock.patch(
+            "sentry.workflow_engine.tasks.delayed_workflows.current_task", return_value=task
+        ),
         mock.patch(
             "sentry.workflow_engine.processors.delayed_workflow.process_delayed_workflows",
             side_effect=RedisClusterException,
@@ -116,7 +122,7 @@ def test_delayed_workflow_redis_failure_reaches_worker_without_capture() -> None
     ):
         process_delayed_workflows(project_id=1)
 
-    capture.assert_not_called()
+    assert capture.call_count == expected_captures
 
 
 class TestProcessWorkflowActivity(TestCase):
@@ -133,7 +139,7 @@ class TestProcessWorkflowActivity(TestCase):
 
     def test_activity_redis_failure_reaches_worker_without_capture(self) -> None:
         with (
-            mock.patch("sentry.utils.exceptions.current_task"),
+            mock.patch("sentry.workflow_engine.tasks.workflows.current_task"),
             mock.patch(
                 "sentry.workflow_engine.processors.workflow.process_workflows",
                 side_effect=RedisClusterException,
