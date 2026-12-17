@@ -33,12 +33,9 @@ from sentry.anomaly_detection.correlation.footprint import (
 )
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
-from sentry.anomaly_detection.inputs.measurements import bypass_environment_cache, collect
-from sentry.anomaly_detection.inputs.new_failures import (
-    collect_new_failure_modes,
-    new_failure_thresholds,
-)
+from sentry.anomaly_detection.inputs.measurements import bypass_environment_cache
 from sentry.anomaly_detection.inputs.query import project_map
+from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute, day_of, shape_projects
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP, _evaluator_config
@@ -149,10 +146,7 @@ def capture(
         shapes = shapes_by_day.get(day)
         if shapes is None:
             shapes = shapes_by_day[day] = collect_shapes(organization, projects, day)
-        rows = collect(organization, projects, fetch_start, run_end, "1m")
-        new_issues = collect_new_failure_modes(
-            organization, projects, new_failure_thresholds(shapes), fetch_start, run_end
-        )
+        rows, new_issues = collect_run_inputs(organization, projects, fetch_start, run_end, shapes)
         # The evaluator updates the episodes it is given, so keep them as collected.
         runs.append(
             CapturedRun(

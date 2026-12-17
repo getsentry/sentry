@@ -28,7 +28,7 @@ from sentry.anomaly_detection.correlation.footprint import (
     TraceFootprint,
 )
 from sentry.anomaly_detection.evaluation.series import build
-from sentry.anomaly_detection.inputs import measurements, shapes
+from sentry.anomaly_detection.inputs import measurements, runs, shapes
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, build_shapes, compute, load
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
@@ -81,8 +81,8 @@ class TestCapture(TestCase):
             return users_spike(self.project, fetch_start, run_end)
 
         with (
-            patch.object(capture, "collect", side_effect=collect) as collect_rows,
-            patch.object(capture, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect", side_effect=collect) as collect_rows,
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(
                 capture,
                 "collect_shapes",
@@ -126,8 +126,8 @@ class TestCapture(TestCase):
             return shaped(self.project, day)
 
         with (
-            patch.object(capture, "collect", side_effect=collect),
-            patch.object(capture, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect", side_effect=collect),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(capture, "collect_shapes", side_effect=collect_shapes),
             patch.object(TraceLookup, "footprint", return_value=None),
         ):
