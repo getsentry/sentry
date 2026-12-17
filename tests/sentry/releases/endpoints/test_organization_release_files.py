@@ -214,9 +214,7 @@ class ReleaseFilesListTest(APITestCase):
         assert len(response.data) == 0
 
     @override_settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True)
-    def test_never_browns_out(self) -> None:
-        # sentry-cli 2.4-2.12 lists release files to dedupe source map uploads and fails the
-        # upload if this errors.
+    def test_browns_out(self) -> None:
         release = Release.objects.create(organization_id=self.organization.id, version="1")
         release.add_project(self.project)
         url = reverse(
@@ -227,14 +225,12 @@ class ReleaseFilesListTest(APITestCase):
 
         with freeze_time(brownout):
             token = self.create_user_auth_token(user=self.user, scope_list=["project:releases"])
-            auth = f"Bearer {token.plaintext_token}"
-            for query in ({}, {"checksum": "a" * 40}):
-                response = self.client.get(url, query, HTTP_AUTHORIZATION=auth)
-                assert response.status_code == 200, response.content
-                assert response["X-Sentry-Deprecation-Date"] == (
-                    RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
-                )
-                assert response.data == []
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}")
+
+        assert response.status_code == 410, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
 
 
 class ReleaseFileCreateTest(APITestCase):
