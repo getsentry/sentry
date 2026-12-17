@@ -14,6 +14,7 @@ from sentry.notifications.notifications.strategies.owner_recipient_strategy impo
     OwnerRecipientStrategy,
 )
 from sentry.notifications.utils.actions import MessageAction
+from sentry.seer.scm_connect import CONNECT_SCM_REPO_PARAM
 from sentry.types.actor import Actor
 from sentry.utils.email.sanitize import sanitize_outbound_name
 
@@ -35,7 +36,6 @@ SCM_CATEGORY = "source code management"
 REQUESTABLE_CATEGORIES: Mapping[str, str] = {
     SCM_CATEGORY: "a source code management integration",
 }
-CONNECT_SCM_REPO_PARAM = "connectScmRepo"
 
 
 def get_url(
