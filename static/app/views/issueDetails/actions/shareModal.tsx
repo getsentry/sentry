@@ -9,7 +9,6 @@ import {Checkbox} from '@sentry/scraps/checkbox';
 import {Grid, type GridProps, Stack, Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {bulkUpdate} from 'sentry/actionCreators/group';
@@ -126,9 +125,7 @@ export function ShareIssueModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Share Issue')}</Heading>
-      </Header>
+      <Header title={t('Share Issue')} />
       <Body>
         <Stack gap="md">
           <UrlContainer>

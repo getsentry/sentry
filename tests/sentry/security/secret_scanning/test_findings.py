@@ -508,3 +508,38 @@ class PartnerFindingsTest(TestCase):
             "recent",
             "unresolved",
         ]
+
+
+@control_silo_test
+class LiveSourceFilterTest(TestCase):
+    """The sweeper honors each source's own dry-run flag independently."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.partner = self.create_exposed_token_partner_finding(
+            partner="truffle", finding_id="p", received_at=NOW - timedelta(days=1)
+        )
+        self.public = self.create_exposed_token_partner_finding(
+            partner=findings.PUBLIC_PARTNER, finding_id="pub", received_at=NOW - timedelta(days=1)
+        )
+
+    def stale(self, *, partners_dry: bool, public_dry: bool) -> set[int]:
+        with override_options(
+            {
+                "secret-scanning.partners.dry-run": partners_dry,
+                "secret-scanning.public.dry-run": public_dry,
+            }
+        ):
+            return set(findings.stale_finding_ids(NOW))
+
+    def test_both_live_sweeps_both(self) -> None:
+        assert self.stale(partners_dry=False, public_dry=False) == {self.partner.id, self.public.id}
+
+    def test_both_dry_sweeps_neither(self) -> None:
+        assert self.stale(partners_dry=True, public_dry=True) == set()
+
+    def test_partner_live_public_dry_sweeps_partner_only(self) -> None:
+        assert self.stale(partners_dry=False, public_dry=True) == {self.partner.id}
+
+    def test_public_live_partner_dry_sweeps_public_only(self) -> None:
+        assert self.stale(partners_dry=True, public_dry=False) == {self.public.id}

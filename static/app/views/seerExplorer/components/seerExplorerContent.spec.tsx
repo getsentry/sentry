@@ -704,6 +704,130 @@ describe('SeerExplorerContent', () => {
       expect(textarea).toHaveTextContent('Test message');
     });
 
+    it('reports typing in the composer', async () => {
+      const onUse = jest.fn();
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await getSeerExplorerInput();
+      await userEvent.click(textarea);
+      expect(onUse).not.toHaveBeenCalled();
+
+      await userEvent.type(textarea, 'Test message');
+      expect(onUse).toHaveBeenCalled();
+    });
+
+    it('reports a sent message before Seer responds', async () => {
+      const onUse = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, sendMessage: jest.fn()});
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.type(await getSeerExplorerInput(), 'Test message');
+      onUse.mockClear();
+      await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports opening a chat from the history', async () => {
+      const onUse = jest.fn();
+      const switchToRun = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, switchToRun});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/runs/`,
+        method: 'GET',
+        body: [{id: 1, title: 'Flaky deploy', lastTriggeredAt: '2026-11-11T00:00:00Z'}],
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      // Both the inline and overflow header variants mount a chat history trigger.
+      const [chatHistory] = await screen.findAllByRole('button', {name: 'Chat history'});
+      await userEvent.click(chatHistory!);
+      await userEvent.click(await screen.findByRole('option', {name: /Flaky deploy/}));
+
+      expect(switchToRun).toHaveBeenCalledWith(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports starting a new chat', async () => {
+      const onUse = jest.fn();
+      const startNewSession = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          startNewSession,
+          sessionData: {
+            blocks: [
+              {
+                id: 'user-1',
+                message: {role: 'user', content: 'First question'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'New chat'}));
+
+      expect(startNewSession).toHaveBeenCalledTimes(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
     it('calls sendMessage and clears input when send button is clicked', async () => {
       const sendMessage = jest.fn();
       jest
