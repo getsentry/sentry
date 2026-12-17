@@ -46,7 +46,11 @@ def _current_caller() -> str:
     """The endpoint (method:url_name) or task running a synchronous drain."""
     request = env.request
     if request is not None and request.resolver_match is not None:
-        return f"{request.method}:{request.resolver_match.url_name or 'unknown'}"
+        if request.resolver_match.url_name:
+            url_name = request.resolver_match.url_name
+        else:
+            url_name = "unknown"
+        return f"{request.method}:{url_name}"
     task = current_task()
     if task is not None:
         return task.taskname
@@ -72,7 +76,9 @@ def get_outbox_flush_override() -> bool | None:
 
 def outbox_flush_override_or(default: bool) -> bool:
     override = _outbox_context.flush_override
-    return default if override is None else override
+    if override is None:
+        return default
+    return override
 
 
 @contextlib.contextmanager
@@ -110,7 +116,11 @@ def outbox_context(
 
     if inner:
         assert inner.using is not None
-        txn = enforce_constraints(inner) if check_constraints else inner
+        txn: contextlib.AbstractContextManager[None]
+        if check_constraints:
+            txn = enforce_constraints(inner)
+        else:
+            txn = inner
         with unguarded_write(using=inner.using), txn:
             _report_context_depth(depth)
             _outbox_context.depth = depth

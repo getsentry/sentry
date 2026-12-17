@@ -71,7 +71,11 @@ class OutboxBase(Model):
             )
         if self.shard_scope == OutboxScope.ORG_AUTH_TOKEN_SCOPE:
             # Sharded by token, so match the org from the payload to keep the org switch working.
-            organization_id = (self.payload or {}).get("organization_id")
+            if self.payload:
+                payload = self.payload
+            else:
+                payload = {}
+            organization_id = payload.get("organization_id")
             return organization_id is not None and organization_id in options.get(
                 "hybrid_cloud.authentication.disabled_organization_shards"
             )
@@ -156,9 +160,11 @@ class OutboxBase(Model):
     def selected_messages_in_shard(
         self, latest_shard_row: OutboxBase | None = None
     ) -> models.QuerySet[Self]:
-        filters: Mapping[str, Any] = (
-            {} if latest_shard_row is None else dict(id__lte=latest_shard_row.id)
-        )
+        filters: Mapping[str, Any]
+        if latest_shard_row is None:
+            filters = {}
+        else:
+            filters = dict(id__lte=latest_shard_row.id)
         return self.objects.filter(**self.key_from(self.sharding_columns), **filters)
 
     def select_coalesced_messages(self) -> models.QuerySet[Self]:
@@ -269,7 +275,9 @@ class OutboxBase(Model):
         is_synchronous_flush: bool,
     ) -> Generator[OutboxBase | None]:
         coalesced: OutboxBase | None = self.select_coalesced_messages().last()
-        first_coalesced: OutboxBase | None = self.select_coalesced_messages().first() or coalesced
+        first_coalesced: OutboxBase | None = self.select_coalesced_messages().first()
+        if first_coalesced is None:
+            first_coalesced = coalesced
         tags: dict[str, int | str] = {
             "category": "None",
             "synchronous": int(is_synchronous_flush),
@@ -467,9 +475,10 @@ class OutboxBase(Model):
                         if _test_processing_barrier:
                             _test_processing_barrier.wait()
 
-                        at_last_shard_row = (
-                            shard_row.id == latest_shard_row.id if latest_shard_row else False
-                        )
+                        if latest_shard_row:
+                            at_last_shard_row = shard_row.id == latest_shard_row.id
+                        else:
+                            at_last_shard_row = False
 
                         processed = shard_row.process(is_synchronous_flush=not flush_all)
 
