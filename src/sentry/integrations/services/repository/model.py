@@ -3,6 +3,7 @@
 # in modules such as this one where hybrid cloud data models or service classes are
 # defined, because we want to reflect on type annotations and avoid forward references.
 
+from enum import StrEnum
 from typing import Any
 
 from pydantic import Field
@@ -41,3 +42,23 @@ class RpcRepositoryRename(RpcModel):
     expected_config_name: str | None
     name: str
     url: str
+
+
+class RepointIntegrationOp(StrEnum):
+    """Why an organization's data moves from one integration to another. Each operation
+    limits which rows it moves, and runs only while enabled in
+    `repository.repoint-integration-data.enabled-ops`."""
+
+    # From a Bitbucket workspace's Connect integration to its Forge integration.
+    BITBUCKET_CONNECT_TO_FORGE = "bitbucket_connect_to_forge"
+
+
+class RpcRepointIntegrationResult(RpcModel):
+    # Whether the operation was enabled and ran. False when it's unknown or not enabled,
+    # and nothing moved, and from a cell too old to report it.
+    applied: bool = False
+    repositories: int
+    code_mappings: int
+    external_issues: int
+    external_actors: int
+    project_options: int
