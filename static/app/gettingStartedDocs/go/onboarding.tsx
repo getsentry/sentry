@@ -102,24 +102,18 @@ export const onboarding: OnboardingConfig = {
           ),
         },
         {type: 'code', language: 'go', code: getVerifySnippet(params)},
-        metricsVerify(params),
+        ...metricsVerify,
       ],
     },
   ],
-  nextSteps: (params: DocsParams) => {
-    const steps = [];
-
-    if (params.isLogsSelected) {
-      steps.push({
-        id: 'logs',
-        name: t('Logging Integrations'),
-        description: t(
-          'Add logging integrations to automatically capture logs from your application.'
-        ),
-        link: 'https://docs.sentry.io/platforms/go/logs/#integrations',
-      });
-    }
-
-    return steps;
-  },
+  nextSteps: () => [
+    {
+      id: 'logs',
+      name: t('Logging Integrations'),
+      description: t(
+        'Add logging integrations to automatically capture logs from your application.'
+      ),
+      link: 'https://docs.sentry.io/platforms/go/logs/#integrations',
+    },
+  ],
 };
