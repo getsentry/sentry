@@ -220,14 +220,21 @@ class SingleEntityDerivedMetricTestCase(TestCase):
             alias="errored_user_alias",
         ) == [
             subtraction(
-                errored_all_users(
-                    org_id, session_user_ids, alias=SessionMRI.ERRORED_USER_ALL.value
+                subtraction(
+                    errored_all_users(
+                        org_id, session_user_ids, alias=SessionMRI.ERRORED_USER_ALL.value
+                    ),
+                    addition(
+                        crashed_users(
+                            org_id, session_user_ids, alias=SessionMRI.CRASHED_USER.value
+                        ),
+                        abnormal_users(
+                            org_id, session_user_ids, alias=SessionMRI.ABNORMAL_USER.value
+                        ),
+                        alias=SessionMRI.CRASHED_AND_ABNORMAL_USER.value,
+                    ),
                 ),
-                addition(
-                    crashed_users(org_id, session_user_ids, alias=SessionMRI.CRASHED_USER.value),
-                    abnormal_users(org_id, session_user_ids, alias=SessionMRI.ABNORMAL_USER.value),
-                    alias=SessionMRI.CRASHED_AND_ABNORMAL_USER.value,
-                ),
+                unhandled_users(org_id, session_user_ids, alias=SessionMRI.UNHANDLED_USER.value),
                 alias="errored_user_alias",
             )
         ]
@@ -431,6 +438,7 @@ class CompositeEntityDerivedMetricTestCase(TestCase):
             "metrics_counters": [
                 SessionMRI.ERRORED_PREAGGREGATED.value,
                 SessionMRI.CRASHED_AND_ABNORMAL.value,
+                SessionMRI.UNHANDLED.value,
             ],
             "metrics_sets": [SessionMRI.ERRORED_SET.value],
         }
@@ -447,6 +455,7 @@ class CompositeEntityDerivedMetricTestCase(TestCase):
             "metrics_counters": [
                 SessionMRI.ERRORED_PREAGGREGATED.value,
                 SessionMRI.CRASHED_AND_ABNORMAL.value,
+                SessionMRI.UNHANDLED.value,
             ],
             "metrics_sets": [SessionMRI.ERRORED_SET.value],
         }
@@ -505,6 +514,11 @@ class CompositeEntityDerivedMetricTestCase(TestCase):
             ),
             (
                 None,
+                SessionMRI.UNHANDLED.value,
+                f"{SessionMRI.UNHANDLED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}",
+            ),
+            (
+                None,
                 SessionMRI.CRASHED_AND_ABNORMAL.value,
                 f"{SessionMRI.CRASHED_AND_ABNORMAL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}",
             ),
@@ -534,6 +548,11 @@ class CompositeEntityDerivedMetricTestCase(TestCase):
             ),
             (
                 None,
+                SessionMRI.UNHANDLED.value,
+                f"{SessionMRI.UNHANDLED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}",
+            ),
+            (
+                None,
                 SessionMRI.CRASHED_AND_ABNORMAL.value,
                 f"{SessionMRI.CRASHED_AND_ABNORMAL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}",
             ),
@@ -556,6 +575,7 @@ class CompositeEntityDerivedMetricTestCase(TestCase):
             f"{SessionMRI.ERRORED_SET.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": 3,
             f"{SessionMRI.ERRORED_PREAGGREGATED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": 4.0,
             f"{SessionMRI.CRASHED_AND_ABNORMAL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": 0,
+            f"{SessionMRI.UNHANDLED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": 0,
             f"{SessionMRI.ERRORED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": 0,
             f"{SessionMRI.ERRORED_ALL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": 7,
         }
@@ -585,6 +605,14 @@ class CompositeEntityDerivedMetricTestCase(TestCase):
                 0,
             ],
             f"{SessionMRI.CRASHED_AND_ABNORMAL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ],
+            f"{SessionMRI.UNHANDLED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{alias}": [
                 0,
                 0,
                 0,
