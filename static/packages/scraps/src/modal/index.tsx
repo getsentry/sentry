@@ -194,7 +194,9 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               >
                 {/* Keep nested React Aria overlays, such as BottomSheet, inside the
                     modal's focus scope. */}
-                <UNSAFE_PortalProvider getContainer={() => containerRef.current ?? portal}>
+                <UNSAFE_PortalProvider
+                  getContainer={() => containerRef.current ?? portal}
+                >
                   {/* Render tooltips inside the modal so users can click links and
                       select text in them. */}
                   <TooltipContext value={{container}}>
@@ -243,7 +245,10 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                               onDismiss={onCloseButtonClick}
                               header={<Header title={t('Something went wrong')} />}
                             >
-                              <ModalContent renderer={renderer} renderProps={renderProps} />
+                              <ModalContent
+                                renderer={renderer}
+                                renderProps={renderProps}
+                              />
                             </Boundary>
                           </Container>
                         )}

@@ -223,7 +223,7 @@ describe('GlobalDrawer', () => {
     );
   });
 
-  it('leaves Escape in a text field to a passive drawer\'s field', async () => {
+  it("leaves Escape in a text field to a passive drawer's field", async () => {
     render(
       <GlobalDrawer>
         <DrawerControl options={{mode: 'passive'}}>

@@ -574,8 +574,8 @@ importers:
         specifier: 0.2.20
         version: 0.2.20(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)
       '@tanstack/react-hotkeys-devtools':
-        specifier: 0.14.40
-        version: 0.14.40(@solidjs/web@2.0.5(solid-js@2.0.5))(@tanstack/hotkeys@0.50.0)(@tanstack/react-devtools@0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
+        specifier: 1.0.0
+        version: 1.0.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@tanstack/hotkeys@1.0.0)(@tanstack/react-devtools@0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
       '@tanstack/react-pacer':
         specifier: ^0.22.1
         version: 0.22.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1214,8 +1214,8 @@ importers:
         specifier: workspace:*
         version: link:../icons
       '@tanstack/react-hotkeys':
-        specifier: 0.38.0
-        version: 0.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: 1.0.0
+        version: 1.0.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-pacer':
         specifier: ^0.22.1
         version: 0.22.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -4549,14 +4549,14 @@ packages:
     peerDependencies:
       solid-js: '>=1.9.9'
 
-  '@tanstack/hotkeys-devtools@1.14.9':
-    resolution: {integrity: sha512-S9zbLHVlafcS+9Vb1WIUsS9grcBB1qemDhFCTPFCRMBGs5mCau3wbg5q77C4Flf3mbtVltCfsXY51cfla6BKwg==}
+  '@tanstack/hotkeys-devtools@1.15.0':
+    resolution: {integrity: sha512-xYqOO53yYxnh4A1N6kq9LbNpWaqF8ot4z3Qtd4uRlurghlLIvH7haOxX+9Z7rOib8TQyUL8lUECISy+DN1VLjQ==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
-      '@tanstack/hotkeys': 0.50.0
+      '@tanstack/hotkeys': 1.0.0
 
-  '@tanstack/hotkeys@0.50.0':
-    resolution: {integrity: sha512-2FUWZHFOz9GC3WjM49jajQwbAVHZU+/lJiDxlebw3IOgO0sXu3AJucy6hsLdVHA6yj+m8fJD09E6VTppwc53jg==}
+  '@tanstack/hotkeys@1.0.0':
+    resolution: {integrity: sha512-EiIszTYLfrJOTLAE0TbN/W3a+1nnB/va8HaobUQbNYZy9oxh/cJ7lzC8JT98QPJFzoskWLpNOIjTb3pJvYGCrw==}
     engines: {node: '>=20'}
 
   '@tanstack/pacer-devtools@1.3.1':
@@ -4608,8 +4608,8 @@ packages:
       '@tanstack/react-start':
         optional: true
 
-  '@tanstack/react-hotkeys-devtools@0.14.40':
-    resolution: {integrity: sha512-eMTWSBYMRJ3r5oFtoFtJxRTqAA9no5yI20Facl7rSTxn+DSQ4BATqRHJUEx70O/ERNdvdEm2cIUv6jISsqRL6w==}
+  '@tanstack/react-hotkeys-devtools@1.0.0':
+    resolution: {integrity: sha512-uD2UhJY8EJWxOfehU7jsB8Su96Li8b38QPLOkkaQ07zO7NivNtbS6bKzItoRUXBtLJ1U7t7ckA5LyurwHnz0pA==}
     engines: {node: '>=20'}
     peerDependencies:
       '@tanstack/react-devtools': '>=0.10.14'
@@ -4621,8 +4621,8 @@ packages:
       '@tanstack/react-devtools':
         optional: true
 
-  '@tanstack/react-hotkeys@0.38.0':
-    resolution: {integrity: sha512-Rx9v6jFv3osmdrOp3owiSyfk2MlHRHdQwNNW2EnyTpShlDuup6lwqkht4MjuTRLLcx0/VkGAHGQioqvUXLN3bg==}
+  '@tanstack/react-hotkeys@1.0.0':
+    resolution: {integrity: sha512-/CCHaKmTHixY6owOHiFaI3spIGTATKW9eCbCdWu6C6CY/DzHPLYNLt2UWnIO7fPLR1ySOLHCw1GAcBLmxPTPYQ==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18.0.0'
@@ -12113,7 +12113,7 @@ snapshots:
       '@solidjs/web': 2.0.5(solid-js@2.0.5)
       clsx: 2.1.1
       dayjs: 1.11.21
-      goober: 2.1.19(csstype@3.2.3)
+      goober: 2.2.0(csstype@3.2.3)
       solid-js: 2.0.5
     transitivePeerDependencies:
       - csstype
@@ -12195,12 +12195,12 @@ snapshots:
       - react
       - vue
 
-  '@tanstack/hotkeys-devtools@1.14.9(@tanstack/hotkeys@0.50.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)':
+  '@tanstack/hotkeys-devtools@1.15.0(@tanstack/hotkeys@1.0.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)':
     dependencies:
       '@solidjs/web': 2.0.5(solid-js@2.0.5)
       '@tanstack/devtools-ui': 0.8.0(csstype@3.2.3)
       '@tanstack/devtools-utils': 0.8.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/react@19.3.0)(react@19.3.0)(solid-js@2.0.5)
-      '@tanstack/hotkeys': 0.50.0
+      '@tanstack/hotkeys': 1.0.0
       clsx: 2.1.1
       goober: 2.2.0(csstype@3.2.3)
       match-sorter: 8.3.3
@@ -12214,7 +12214,7 @@ snapshots:
       - svelte
       - vue
 
-  '@tanstack/hotkeys@0.50.0': {}
+  '@tanstack/hotkeys@1.0.0': {}
 
   '@tanstack/pacer-devtools@1.3.1(@tanstack/pacer@0.21.1)(@types/react@19.3.0)(react@19.3.0)':
     dependencies:
@@ -12287,10 +12287,10 @@ snapshots:
     transitivePeerDependencies:
       - react-dom
 
-  '@tanstack/react-hotkeys-devtools@0.14.40(@solidjs/web@2.0.5(solid-js@2.0.5))(@tanstack/hotkeys@0.50.0)(@tanstack/react-devtools@0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)':
+  '@tanstack/react-hotkeys-devtools@1.0.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@tanstack/hotkeys@1.0.0)(@tanstack/react-devtools@0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)':
     dependencies:
       '@tanstack/devtools-utils': 0.8.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)
-      '@tanstack/hotkeys-devtools': 1.14.9(@tanstack/hotkeys@0.50.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)
+      '@tanstack/hotkeys-devtools': 1.15.0(@tanstack/hotkeys@1.0.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
       react: 19.3.0
@@ -12307,9 +12307,9 @@ snapshots:
       - svelte
       - vue
 
-  '@tanstack/react-hotkeys@0.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tanstack/react-hotkeys@1.0.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@tanstack/hotkeys': 0.50.0
+      '@tanstack/hotkeys': 1.0.0
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
