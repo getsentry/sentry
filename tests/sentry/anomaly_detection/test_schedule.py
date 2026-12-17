@@ -32,6 +32,8 @@ from sentry.anomaly_detection.inputs.shapes import store as store_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.state import AnomalyDetectionState, get_state, set_state
 from sentry.constants import ObjectStatus
+from sentry.ingest_health.counts import SPANS_HANDED_OFF
+from sentry.ingest_health.scoring import Score, Verdict, store_verdicts
 from sentry.locks import locks
 from sentry.models.organization import OrganizationStatus
 from sentry.models.project import Project
@@ -261,6 +263,46 @@ class TestAnomalySchedule(TestCase):
         ]
         state = self.stored_state()
         assert state.next_minute == expected_end
+
+    @freeze_time(NOW)
+    def test_reports_incomplete_minutes_but_still_evaluates_them(self) -> None:
+        self.make_detector(self.project)
+        start = END - timedelta(minutes=3)
+        late = END - timedelta(minutes=1)
+        self.save_state(start)
+        store_verdicts(SPANS_HANDED_OFF, [Score(late, 10, 100, Verdict.INCOMPLETE)])
+        decisions = [
+            anomaly_decision(self.project.id, start, group_key="before"),
+            anomaly_decision(self.project.id, late, group_key="during"),
+        ]
+        with (
+            self.feature(FEATURES),
+            self.options(
+                {
+                    "anomaly_detection.ingest_health.report_enabled": True,
+                    "ingest_health.spans_handed_off.enabled": True,
+                }
+            ),
+            patch.object(runs, "collect", return_value=[]) as collect,
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
+            patch.object(schedule, "advance_org", return_value=(decisions, CHECKPOINT)),
+            patch.object(schedule, "process_detectors"),
+            patch.object(schedule, "logger") as logger,
+        ):
+            assert not schedule._run_organization(self.organization.id, END)
+
+        collect.assert_called_once_with(self.organization, [self.project], start, END, "1m")
+        assert self.stored_state().next_minute == END
+        logger.info.assert_called_once_with(
+            "anomaly_detection.would_pause",
+            extra={
+                "organization_id": self.organization.id,
+                "minutes": [late.isoformat()],
+                "open_anomalies": 1,
+                "resolved_anomalies": 0,
+            },
+        )
 
     def test_evaluator_stages_follow_options(self) -> None:
         self.make_detector(self.project)

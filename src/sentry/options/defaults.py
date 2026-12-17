@@ -3334,6 +3334,13 @@ register(
     default=60,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Log the minutes evaluated while Sentry was missing their data (sentry.ingest_health).
+register(
+    "anomaly_detection.ingest_health.report_enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Optional evaluator stages. Off until their precision is proven in production.
 register(
     "anomaly_detection.rate_shifts.enabled",

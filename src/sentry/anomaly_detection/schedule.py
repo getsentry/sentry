@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -27,6 +28,8 @@ from sentry.anomaly_detection.state import delete_state, get_state, set_state
 from sentry.constants import ObjectStatus
 from sentry.db.models.base import Model
 from sentry.db.models.manager.base_query_set import BaseQuerySet
+from sentry.ingest_health.counts import ERRORS_STORED, SPANS_HANDED_OFF
+from sentry.ingest_health.readiness import get_incomplete_minutes
 from sentry.locks import locks
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.silo.base import SiloMode
@@ -41,10 +44,14 @@ from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
 from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorType
 
+logger = logging.getLogger(__name__)
+
 FEATURE = "organizations:anomaly-detector"
 _MINUTE = timedelta(minutes=1)
 _INGEST_DELAY = timedelta(minutes=2)
 _MINUTE_WARMUP = timedelta(hours=5)
+# Error rates divide errors by requests counted from spans, so a minute needs both.
+_INGEST_SOURCES = (ERRORS_STORED, SPANS_HANDED_OFF)
 _RESOLVED_STATE_RETENTION = timedelta(days=30)
 _CLEANUP_BATCH_SIZE = 1000
 _CLEANUP_MAX_BATCHES = 50
@@ -242,6 +249,8 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
         return False
 
+    # Check before reading the data, which may still be arriving.
+    incomplete = _incomplete_minutes(publish_from, end)
     rows, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
     decisions, next_checkpoint = advance_org(
         rows=rows,
@@ -261,7 +270,34 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
     # The caller holds the organization's lease, so no other worker writes this state.
     _publish(decisions, detectors, next_checkpoint.open_anomalies(), end - _MINUTE)
     set_state(organization_id, next_minute=end, checkpoint=blob)
+    # After the commit, so a replay of these minutes doesn't report them twice.
+    _report_incomplete_minutes(organization_id, incomplete, decisions)
     return end < target
+
+
+def _incomplete_minutes(start: Minute, end: Minute) -> set[datetime]:
+    if not options.get("anomaly_detection.ingest_health.report_enabled"):
+        return set()
+    return get_incomplete_minutes(_INGEST_SOURCES, start, end)
+
+
+def _report_incomplete_minutes(
+    organization_id: int, incomplete: Collection[datetime], decisions: Sequence[AnomalyDecision]
+) -> None:
+    """Log what pausing would have held back. The minutes were evaluated as usual."""
+    if not incomplete:
+        return
+    held_back = [decision for decision in decisions if decision.timestamp in incomplete]
+    metrics.incr("anomaly_detection.would_pause", amount=len(incomplete), sample_rate=1.0)
+    logger.info(
+        "anomaly_detection.would_pause",
+        extra={
+            "organization_id": organization_id,
+            "minutes": [minute.isoformat() for minute in sorted(incomplete)],
+            "open_anomalies": len({d.group_key for d in held_back if not d.is_resolved}),
+            "resolved_anomalies": len({d.group_key for d in held_back if d.is_resolved}),
+        },
+    )
 
 
 def _scoped_detectors(organization_id: int, max_projects: int) -> list[Detector]:
