@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 
 from django.utils import timezone
 
+from sentry.charts.types import ChartType
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.slack.work_objects.investigations import (
@@ -372,6 +373,8 @@ class BuildInvestigationEntityTest(TestCase):
         assert params.environments == [environment]
         assert params.date_range == end - start
         assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 0}])
+        assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_TOTAL_PERIOD
+        assert render.call_args.kwargs["size"] == {"width": 600, "height": 130}
         get.return_value = SnubaTSResult(
             {"data": [{"time": start.timestamp(), "count()": None}]}, start, end, 60
         )
@@ -401,16 +404,69 @@ class BuildInvestigationEntityTest(TestCase):
                 "environment": "",
             },
         }
-        assert _anomaly_chart(self.notebook, query, DETAIL_CHART_SIZE) is None
+        assert (
+            _anomaly_chart(
+                self.notebook, query, ChartType.SLACK_DISCOVER_TOTAL_PERIOD, DETAIL_CHART_SIZE
+            )
+            is None
+        )
         fetch.assert_not_called()
 
         self.notebook.evidence_project_links.create(project=self.project)
         fetch.return_value = [
             {"data": [{"events.time": start.isoformat(), "count_unique_user": 3}], "meta": []}
         ]
-        assert _anomaly_chart(self.notebook, query, DETAIL_CHART_SIZE) == CHART_URL
+        assert (
+            _anomaly_chart(
+                self.notebook, query, ChartType.SLACK_DISCOVER_TOTAL_PERIOD, DETAIL_CHART_SIZE
+            )
+            == CHART_URL
+        )
         fetch.assert_called_once()
         assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 3}])
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
+    )
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    @with_feature("organizations:higher-resolution-discover-charts")
+    def test_higher_resolution_anomaly_chart_has_one_size_on_the_card_and_in_the_details(
+        self, get: MagicMock, render: MagicMock, enabled: MagicMock
+    ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        self.notebook.evidence_project_links.create(project=self.project)
+        self.notebook.update(
+            source={
+                "highlightQuery": {
+                    "projectId": str(self.project.id),
+                    "title": "Failed requests",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "snubaQuery": {
+                        "dataset": Dataset.EventsAnalyticsPlatform.value,
+                        "query": "is_transaction:true",
+                        "aggregate": "count()",
+                        "timeWindow": 60,
+                        "environment": "",
+                    },
+                }
+            }
+        )
+        get.return_value = SnubaTSResult(
+            {"data": [{"time": start.timestamp(), "count()": 0}]}, start, end, 60
+        )
+
+        assert get_investigation_chart(self.notebook) == CHART_URL
+        assert get_investigation_chart(self.notebook, size=DETAIL_CHART_SIZE) == CHART_URL
+
+        render.assert_called_once()
+        assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD
+        assert render.call_args.kwargs["size"] == {"width": 600, "height": 200}
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
