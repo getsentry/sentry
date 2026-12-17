@@ -109,6 +109,12 @@ describe('SourceMapsDetails', () => {
       expect(
         screen.getByText(/uploaded as release files are deprecated/)
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {name: 'Read the migration guide'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/javascript/sourcemaps/troubleshooting_js/migrate-from-release-files/'
+      );
 
       // Search bar
       expect(screen.getByPlaceholderText('Filter by Path')).toBeInTheDocument();
@@ -126,6 +132,31 @@ describe('SourceMapsDetails', () => {
       expect(screen.getByRole('button', {name: 'Download Artifact'})).toHaveAttribute(
         'href',
         '/api/0/projects/org-slug/project-slug/releases/bea7335dfaebc0ca6e65a057/files/5678/?download=1'
+      );
+    });
+
+    it('links React Native projects to the JavaScript migration guide', () => {
+      const {organization, project} = initializeOrg({
+        projects: [{platform: 'react-native'}],
+        router: {location: {query: {}}, params: {}},
+      });
+
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+
+      render(
+        <SourceMapsDetails project={project} bundleId="bea7335dfaebc0ca6e65a057" />,
+        {organization}
+      );
+
+      expect(
+        screen.getByRole('link', {name: 'Read the migration guide'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/javascript/sourcemaps/troubleshooting_js/migrate-from-release-files/'
       );
     });
 

@@ -167,7 +167,9 @@ describe('ProjectSourceMaps', () => {
     });
 
     it('warns that source maps uploaded as release files are deprecated', async () => {
-      const {organization, project, routerProps} = initializeOrg();
+      const {organization, project, routerProps} = initializeOrg({
+        projects: [{platform: 'javascript-react'}],
+      });
 
       renderReleaseBundlesMockRequests({
         orgSlug: organization.slug,
@@ -185,6 +187,12 @@ describe('ProjectSourceMaps', () => {
         await screen.findByText(/uploaded as release files are deprecated/)
       ).toBeInTheDocument();
       expect(screen.getByText('sentry-cli sourcemaps upload')).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {name: 'Read the migration guide'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/troubleshooting_js/migrate-from-release-files/'
+      );
     });
 
     it('links unsupported project platforms to the JavaScript source maps docs', async () => {
