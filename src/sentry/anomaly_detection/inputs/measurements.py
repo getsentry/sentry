@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, overload
@@ -90,6 +92,11 @@ _ENVIRONMENT_LOOKBACK = timedelta(days=1)
 # measure the current window's environments, so only quiet-window coverage of a
 # brand-new errors environment can lag by up to this TTL.
 _ENVIRONMENT_CACHE_TTL = timedelta(minutes=10)
+# Cached inventories are keyed without their window and shared with the live worker, so
+# collecting a past window must neither read nor overwrite them.
+_ENVIRONMENT_CACHE_ENABLED: ContextVar[bool] = ContextVar(
+    "anomaly_detection_environment_cache", default=True
+)
 _REFERRER = Referrer.ANOMALY_DETECTION_COLLECT.value
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -192,7 +199,19 @@ def _environment_key[T: datetime](window: Window[T], dataset: InventoryDataset) 
     )
 
 
+@contextmanager
+def bypass_environment_cache() -> Iterator[None]:
+    """Discover environments with fresh lookback scans, without reading or writing the cache."""
+    token = _ENVIRONMENT_CACHE_ENABLED.set(False)
+    try:
+        yield
+    finally:
+        _ENVIRONMENT_CACHE_ENABLED.reset(token)
+
+
 def _cached_inventory[T](key: str, type_: type[T]) -> T | None:
+    if not _ENVIRONMENT_CACHE_ENABLED.get():
+        return None
     value = client().get(key)
     if value is None:
         return None
@@ -203,6 +222,8 @@ def _cached_inventory[T](key: str, type_: type[T]) -> T | None:
 
 
 def _cache_inventory(key: str, inventory: object) -> None:
+    if not _ENVIRONMENT_CACHE_ENABLED.get():
+        return
     client().set(key, msgspec.msgpack.encode(inventory), ex=_ENVIRONMENT_CACHE_TTL)
 
 

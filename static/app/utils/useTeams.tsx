@@ -1,9 +1,8 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useState} from 'react';
 import * as Sentry from '@sentry/react';
 import uniqBy from 'lodash/uniqBy';
 import {useStore} from 'zustand';
 
-import {fetchUserTeams} from 'sentry/actionCreators/teams';
 import type {Client} from 'sentry/api';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {TeamStore} from 'sentry/stores/teamStore';
@@ -12,7 +11,6 @@ import type {Team} from 'sentry/types/organization';
 import {getApiUrl} from './api/getApiUrl';
 import type {RequestError} from './requestError/requestError';
 import {getErrorLogAttributes} from './getErrorLogAttributes';
-import {isActiveSuperuser} from './isActiveSuperuser';
 import {parseLinkHeader} from './parseLinkHeader';
 import {useApi} from './useApi';
 
@@ -33,22 +31,9 @@ type State = {
    */
   hasMore: null | boolean;
   /**
-   * Reflects whether or not the initial fetch for the requested teams was
-   * fulfilled
-   */
-  initiallyLoaded: boolean;
-  /**
    * The last query we searched. Used to validate the cursor
    */
   lastSearch: null | string;
-  /**
-   * The slugs, joined by commas, of the last slug fetch that finished
-   */
-  loadedSlugsKey: null | string;
-  /**
-   * Whether the last user teams fetch failed
-   */
-  userTeamsFetchFailed: boolean;
   /**
    * Pagination
    */
@@ -72,26 +57,13 @@ type Result = {
    * The loaded teams list
    */
   teams: Team[];
-} & Pick<State, 'fetching' | 'hasMore' | 'fetchError' | 'initiallyLoaded'>;
+} & Pick<State, 'fetching' | 'hasMore' | 'fetchError'>;
 
 type Options = {
   /**
-   * Number of teams to return when not using `props.slugs`
+   * Number of teams to return
    */
   limit?: number;
-  /**
-   * When true, fetches user's teams if necessary and only provides user's
-   * teams (isMember = true).
-   *
-   * @deprecated use `useUserTeams()`
-   */
-  provideUserTeams?: boolean;
-  /**
-   * When provided, fetches specified teams by slug if necessary and only provides those teams.
-   *
-   * @deprecated use `useTeamsById({slugs: []})`
-   */
-  slugs?: string[];
 };
 
 type FetchTeamOptions = {
@@ -99,7 +71,6 @@ type FetchTeamOptions = {
   lastSearch?: State['lastSearch'];
   limit?: Options['limit'];
   search?: State['lastSearch'];
-  slugs?: string[];
 };
 
 /**
@@ -109,16 +80,12 @@ type FetchTeamOptions = {
 async function fetchTeams(
   api: Client,
   orgId: string,
-  {slugs, search, limit, lastSearch, cursor}: FetchTeamOptions = {}
+  {search, limit, lastSearch, cursor}: FetchTeamOptions = {}
 ) {
   const query: {cursor?: typeof cursor; per_page?: number; query?: string} = {};
 
-  if (slugs !== undefined && slugs.length > 0) {
-    query.query = slugs.map(slug => `slug:${slug}`).join(' ');
-  }
-
   if (search) {
-    query.query = `${query.query ?? ''} ${search}`.trim();
+    query.query = search;
   }
 
   const isSameSearch = lastSearch === search || (!lastSearch && !search);
@@ -156,52 +123,34 @@ async function fetchTeams(
 /**
  * Provides teams from the TeamStore
  *
- * This hook also provides a way to select specific slugs to ensure they are
- * loaded, as well as search (type-ahead) for more slugs that may not be in the
- * TeamsStore.
+ * This hook also provides a way to search (type-ahead) for more teams that may
+ * not be in the TeamsStore.
  *
  * NOTE: It is NOT guaranteed that all teams for an organization will be
- * loaded, so you should use this hook with the intention of providing specific
- * slugs, or loading more through search.
+ * loaded, so you should use this hook with the intention of loading more
+ * through search.
  *
  * @deprecated use the alternatives to this hook (except for search and pagination)
  * new alternatives:
  * - useTeamsById({ids: []}) - get teams by id
  * - useTeamsById({slugs: []}) - get teams by slug
  * - useTeamsById() - just reading from the teams store
- * - useUserTeams() - same as `provideUserTeams: true`
+ * - useUserTeams() - get the user's teams
  *
  */
-export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
+export function useTeams({limit}: Options = {}) {
   const api = useApi();
   const organization = useStore(OrganizationStore, state => state.organization);
   const store = useStore(TeamStore);
 
   const orgId = organization?.slug;
 
-  const storeSlugs = useMemo(() => new Set(store.teams.map(t => t.slug)), [store.teams]);
-
-  const slugsToLoad = useMemo(
-    () => slugs?.filter(slug => !storeSlugs.has(slug)) ?? [],
-    [slugs, storeSlugs]
-  );
-  const shouldLoadByQuery = slugsToLoad.length > 0;
-  const slugsToLoadKey = slugsToLoad.join(',');
-  const shouldLoadUserTeams = provideUserTeams && !store.loadedUserTeams;
-
-  // If we don't need to make a request either for slugs or user teams, set
-  // initiallyLoaded to true
-  const initiallyLoaded = !shouldLoadUserTeams && !shouldLoadByQuery;
-
   const [state, setState] = useState<State>({
-    initiallyLoaded,
     fetching: false,
     hasMore: store.hasMore,
     lastSearch: null,
-    loadedSlugsKey: null,
     nextCursor: store.cursor,
     fetchError: null,
-    userTeamsFetchFailed: false,
   });
 
   const handleFetchAdditionalTeams = useCallback(
@@ -292,99 +241,9 @@ export function useTeams({limit, slugs, provideUserTeams}: Options = {}) {
     ]
   );
 
-  // Load specified team slugs
-  useEffect(() => {
-    if (orgId === undefined || slugsToLoadKey === '') {
-      return;
-    }
-
-    // A response for slugs the hook no longer asks for must not mark the
-    // current ones loaded.
-    let stale = false;
-    fetchTeams(api, orgId, {slugs: slugsToLoadKey.split(','), limit}).then(
-      ({results, hasMore, nextCursor}) => {
-        // Unique by `id` to avoid duplicates due to renames and state store data
-        const fetchedTeams = uniqBy<Team>(
-          [...results, ...TeamStore.getState().teams],
-          ({id}) => id
-        );
-        TeamStore.loadInitialData(fetchedTeams);
-
-        if (stale) {
-          return;
-        }
-        setState(prev => ({
-          ...prev,
-          hasMore,
-          fetching: false,
-          initiallyLoaded: true,
-          loadedSlugsKey: slugsToLoadKey,
-          nextCursor,
-        }));
-      },
-      err => {
-        Sentry.logger.error('Failed to fetch teams by slug', getErrorLogAttributes(err));
-
-        if (stale) {
-          return;
-        }
-        setState(prev => ({
-          ...prev,
-          fetching: false,
-          initiallyLoaded: true,
-          loadedSlugsKey: slugsToLoadKey,
-          fetchError: err as RequestError,
-        }));
-      }
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, limit, orgId, slugsToLoadKey]);
-
-  useEffect(() => {
-    if (orgId === undefined || !shouldLoadUserTeams) {
-      return;
-    }
-
-    fetchUserTeams(api, {orgId}).then(
-      () => {
-        setState(prev => ({...prev, fetching: false, initiallyLoaded: true}));
-      },
-      err => {
-        Sentry.logger.error('Failed to fetch user teams', getErrorLogAttributes(err));
-
-        setState(prev => ({
-          ...prev,
-          fetching: false,
-          initiallyLoaded: true,
-          fetchError: err as RequestError,
-          userTeamsFetchFailed: true,
-        }));
-      }
-    );
-  }, [api, orgId, shouldLoadUserTeams]);
-
-  const fetchingSlugs =
-    orgId !== undefined && shouldLoadByQuery && state.loadedSlugsKey !== slugsToLoadKey;
-  const fetchingUserTeams =
-    orgId !== undefined && shouldLoadUserTeams && !state.userTeamsFetchFailed;
-
-  const isSuperuser = isActiveSuperuser();
-
-  const filteredTeams = useMemo(() => {
-    return slugs
-      ? store.teams.filter(t => slugs.includes(t.slug))
-      : provideUserTeams && !isSuperuser
-        ? store.teams.filter(t => t.isMember)
-        : store.teams;
-  }, [store.teams, slugs, provideUserTeams, isSuperuser]);
-
   const result: Result = {
-    teams: filteredTeams,
-    fetching: state.fetching || fetchingSlugs || fetchingUserTeams || store.loading,
-    // Teams that another loader put in the store need no request of their own
-    initiallyLoaded: state.initiallyLoaded || initiallyLoaded,
+    teams: store.teams,
+    fetching: state.fetching || store.loading,
     fetchError: state.fetchError,
     hasMore: state.hasMore ?? store.hasMore,
     onSearch: handleSearch,

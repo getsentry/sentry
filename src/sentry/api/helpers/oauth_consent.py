@@ -143,6 +143,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "member_directory",
+        "Member directory",
+        ("member_directory:read",),
+        access_descriptions={
+            "read": "View organization members, including their emails and teams, and pending invite requests.",
+        },
+    ),
+    OAuthPermissionResource(
         "membership",
         "Organization and team membership",
         ("membership:read", "membership:write", "membership:admin", "membership:invite"),
@@ -154,6 +162,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "organization_meta",
+        "Organization details (read-only)",
+        ("organization_meta:read",),
+        access_descriptions={
+            "read": "View organization details and settings. Doesn't include members, projects' data, or API keys.",
+        },
+    ),
+    OAuthPermissionResource(
         "projects",
         "Projects",
         ("project:read", "project:write", "project:admin"),
@@ -161,6 +177,14 @@ _PERMISSION_RESOURCES = (
             "read": "View projects and their settings.",
             "write": "Create and update projects. Manage project settings and alert rules, including deleting them.",
             "admin": "Includes write access and allows deleting projects and removing ownership rules.",
+        },
+    ),
+    OAuthPermissionResource(
+        "project_meta",
+        "Project details",
+        ("project_meta:read",),
+        access_descriptions={
+            "read": "View projects, their details and settings, and their teams. Doesn't include client keys or events.",
         },
     ),
     OAuthPermissionResource(

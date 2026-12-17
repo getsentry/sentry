@@ -82,10 +82,19 @@ def require_project_access(request: Request, project_ids: Collection[int]) -> No
 
     Investigation dispatch checks the same rule, so a write that passes here can always run.
     """
-    if isinstance(request.access, ServiceAccountAccess) and not service_account_reaches(
-        request.access, project_ids
-    ):
-        raise PermissionDenied
+    access = request.access
+    if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
+        return
+    raise PermissionDenied(
+        detail={
+            "detail": "You do not have permission to perform this action.",
+            "code": "project_access_denied",
+            "projectIds": [
+                str(project_id)
+                for project_id in sorted(set(project_ids) - access.accessible_project_ids)
+            ],
+        }
+    )
 
 
 def require_notebook_project_access(request: Request, notebook: Notebook) -> None:

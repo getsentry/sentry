@@ -982,6 +982,15 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Jira integrations kept on Connect in both directions, whatever the lists and rates above
+# say, such as sites that asked to be switched last. Removing one lets the lists and rates
+# apply to it again. Forge-only integrations have no Connect secret and aren't affected.
+register(
+    "jira.forge.excluded-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Drops every Forge issue-updated event with a 202, before the invocation token is checked.
 # Unlike the shed-inbound killswitch, it leaves the Connect webhook alone. Integrations that
 # take Forge events get no inbound sync while it's on: listed ones (unlist them first) and
@@ -4311,6 +4320,17 @@ register(
     "secret-scanning.github.enable-signature-verification",
     type=Bool,
     default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Measurement-only probe (SEC-2369): when on, the auth path runs the debounced
+# cache check a `date_last_used` on ApiToken would use and emits a metric where
+# the DB write would go, without adding a column or writing anything. Lets us
+# size the write volume on one region before committing to the schema change.
+register(
+    "apitoken.measure-last-used",
+    type=Bool,
+    default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

@@ -507,6 +507,7 @@ function ConnectedMonitors({
       </Flex>
       <MonitorTable
         monitors={selected}
+        groupByProject
         isError={isError}
         pendingRows={isPending ? monitorIds.length : 0}
         emptyMessage={t(

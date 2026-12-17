@@ -10,6 +10,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
   act,
+  cleanup,
   render,
   screen,
   userEvent,
@@ -25,6 +26,13 @@ import type {DetectorType} from 'sentry/types/workflowEngine/detectors';
 import {getDatasetConfig} from './datasetConfig/getDatasetConfig';
 import {DetectorDataset} from './datasetConfig/types';
 import DetectorNewSettings from './detectorNewSettings';
+
+// The global synchronous debounce mock writes the URL draft on every field
+// change, and each write re-renders the whole page. Tests that wait out the
+// debounce use fake timers to step past it. Waiting for the page to load with
+// findBy* under fake timers leaves state updates outside act(), so they either
+// switch to fake timers after that or load the page by advancing the clock.
+jest.unmock('@tanstack/react-pacer');
 
 describe('DetectorEdit', () => {
   const organization = OrganizationFixture({features: ['visibility-explore-view']});
@@ -1317,62 +1325,82 @@ describe('DetectorEdit', () => {
       return typeof draft === 'string' ? JSON.parse(draft) : undefined;
     }
 
-    it('writes edits to the URL draft when a field changes', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: getRouterConfig({
-          ...newMetricQuery,
-          dataset: 'errors',
-          aggregate: 'count()',
-        }),
+    describe('with fake timers', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => jest.runOnlyPendingTimers());
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
-      await userEvent.type(
-        await screen.findByRole('spinbutton', {name: 'High threshold'}),
-        '100'
-      );
-
-      await waitFor(() => {
-        expect(getDraft(router)).toEqual(
-          expect.objectContaining({
-            aggregateFunction: 'count()',
+      it('writes edits to the URL draft when a field changes', async () => {
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: getRouterConfig({
+            ...newMetricQuery,
             dataset: 'errors',
-            highThreshold: '100',
-            projectId: project.id,
-          })
+            aggregate: 'count()',
+          }),
+        });
+
+        const threshold = await screen.findByRole('spinbutton', {name: 'High threshold'});
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await user.type(threshold, '100');
+
+        await waitFor(() => {
+          expect(getDraft(router)).toEqual(
+            expect.objectContaining({
+              aggregateFunction: 'count()',
+              dataset: 'errors',
+              highThreshold: '100',
+              projectId: project.id,
+            })
+          );
+        });
+        expect(getDraft(router)).not.toHaveProperty('name');
+      });
+
+      it('keeps a typed name in the URL draft', async () => {
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: getRouterConfig(newMetricQuery),
+        });
+
+        const nameLabel = await screen.findByTestId('editable-text-label');
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await user.click(nameLabel);
+        await user.clear(screen.getByRole('textbox', {name: 'Monitor Name'}));
+        await user.type(
+          screen.getByRole('textbox', {name: 'Monitor Name'}),
+          'Typed name'
         );
-      });
-      expect(getDraft(router)).not.toHaveProperty('name');
-    });
+        await user.keyboard('{Enter}');
 
-    it('does not write a draft when nothing has changed', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: getRouterConfig(newMetricQuery),
+        await waitFor(() => {
+          expect(getDraft(router)).toEqual(expect.objectContaining({name: 'Typed name'}));
+        });
       });
 
-      await screen.findByRole('spinbutton', {name: 'High threshold'});
-      await act(() => new Promise(resolve => setTimeout(resolve, 500)));
+      it('does not write a draft when nothing has changed', async () => {
+        // Fake from the start, to also catch a write scheduled while the page loads.
+        jest.useFakeTimers();
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: getRouterConfig(newMetricQuery),
+        });
 
-      expect(router.location.query.draft).toBeUndefined();
-    });
+        await act(() => jest.advanceTimersByTimeAsync(0));
+        expect(
+          screen.getByRole('spinbutton', {name: 'High threshold'})
+        ).toBeInTheDocument();
+        // Past the debounce and the URL update, which runs a few milliseconds later.
+        await act(() => jest.advanceTimersByTimeAsync(500));
 
-    it('keeps a typed name in the URL draft', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: getRouterConfig(newMetricQuery),
-      });
-
-      await userEvent.click(await screen.findByTestId('editable-text-label'));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Monitor Name'}));
-      await userEvent.type(
-        screen.getByRole('textbox', {name: 'Monitor Name'}),
-        'Typed name'
-      );
-      await userEvent.keyboard('{Enter}');
-
-      await waitFor(() => {
-        expect(getDraft(router)).toEqual(expect.objectContaining({name: 'Typed name'}));
+        expect(router.location.query.draft).toBeUndefined();
       });
     });
 
@@ -1800,10 +1828,14 @@ describe('DetectorEdit', () => {
   });
 
   describe('Uptime Detector', () => {
-    // Tests run debounces synchronously, so typing writes the URL draft on every keystroke.
-    async function pasteInto(textbox: HTMLElement, text: string) {
-      await userEvent.click(textbox);
-      await userEvent.paste(text);
+    // Pasting re-renders the form once instead of once per character.
+    async function pasteInto(
+      textbox: HTMLElement,
+      text: string,
+      user: Pick<typeof userEvent, 'click' | 'paste'> = userEvent
+    ) {
+      await user.click(textbox);
+      await user.paste(text);
     }
 
     const uptimeRouterConfig = {
@@ -1945,21 +1977,30 @@ describe('DetectorEdit', () => {
       expect(screen.queryByText('staging')).not.toBeInTheDocument();
     });
 
-    async function fillUptimeRequest() {
+    async function fillUptimeRequest(user: ReturnType<typeof userEvent.setup>) {
       await pasteInto(
-        await screen.findByRole('textbox', {name: 'URL'}),
-        'https://uptime.example.com'
+        screen.getByRole('textbox', {name: 'URL'}),
+        'https://uptime.example.com',
+        user
       );
-      await selectEvent.select(screen.getByRole('combobox', {name: 'Method'}), 'POST');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Method'}), 'POST', {
+        user,
+      });
       await pasteInto(
         screen.getByRole('textbox', {name: 'Name of header 1'}),
-        'Authorization'
+        'Authorization',
+        user
       );
       await pasteInto(
         screen.getByRole('textbox', {name: 'Value of Authorization'}),
-        'Bearer secret'
+        'Bearer secret',
+        user
       );
-      await pasteInto(screen.getByRole('textbox', {name: 'Body'}), '{"token": "secret"}');
+      await pasteInto(
+        screen.getByRole('textbox', {name: 'Body'}),
+        '{"token": "secret"}',
+        user
+      );
     }
 
     function getDraftValues(router: {location: {query: Record<string, unknown>}}) {
@@ -1967,24 +2008,38 @@ describe('DetectorEdit', () => {
       return typeof draft === 'string' ? JSON.parse(draft) : undefined;
     }
 
-    it('leaves headers and body out of the URL draft', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: uptimeRouterConfig,
+    describe('with fake timers', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => jest.runOnlyPendingTimers());
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
-      await fillUptimeRequest();
-      // A last edit, so the asserted draft is written after the headers and body.
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Allow Sampling'}));
+      it('leaves headers and body out of the URL draft', async () => {
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: uptimeRouterConfig,
+        });
 
-      await waitFor(() => {
-        expect(getDraftValues(router)?.traceSampling).toBe(true);
+        await screen.findByRole('textbox', {name: 'URL'});
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await fillUptimeRequest(user);
+        // A last edit, so the asserted draft is written after the headers and body.
+        await user.click(screen.getByRole('checkbox', {name: 'Allow Sampling'}));
+
+        await waitFor(() => {
+          expect(getDraftValues(router)?.traceSampling).toBe(true);
+        });
+        const values = getDraftValues(router);
+        expect(values).toEqual(
+          expect.objectContaining({method: 'POST', url: 'https://uptime.example.com'})
+        );
+        expect(JSON.stringify(values)).not.toContain('secret');
       });
-      const values = getDraftValues(router);
-      expect(values).toEqual(
-        expect.objectContaining({method: 'POST', url: 'https://uptime.example.com'})
-      );
-      expect(JSON.stringify(values)).not.toContain('secret');
     });
 
     it('does not restore headers or a URL with credentials from a link', async () => {
@@ -2185,33 +2240,46 @@ describe('DetectorEdit', () => {
       );
     });
 
-    it('restores an edited cron draft when the URL is reopened', async () => {
-      const {router, unmount} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: cronRouterConfig,
-      });
-      await screen.findByText('Set margins');
-      expect(screen.getByText('Select Instrumentation Method')).toBeInTheDocument();
-      const gracePeriod = getSpinbuttonByName('checkinMargin');
-      await userEvent.clear(gracePeriod);
-      await userEvent.type(gracePeriod, '7');
-      await waitFor(() => {
-        expect(router.location.query.draft).toContain('"checkinMargin":7');
-      });
-      const sharedQuery = {...router.location.query} as Record<string, string>;
-      unmount();
-
-      render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: {
-          ...cronRouterConfig,
-          location: {...cronRouterConfig.location, query: sharedQuery},
-        },
+    describe('with fake timers', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => jest.runOnlyPendingTimers());
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
-      await screen.findByText('Set margins');
-      expect(getSpinbuttonByName('checkinMargin')).toHaveValue(7);
-      expect(screen.getByTestId('form-sections')).toBeVisible();
+      it('restores an edited cron draft when the URL is reopened', async () => {
+        const {router, unmount} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: cronRouterConfig,
+        });
+        await screen.findByText('Set margins');
+        expect(screen.getByText('Select Instrumentation Method')).toBeInTheDocument();
+        const gracePeriod = getSpinbuttonByName('checkinMargin');
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await user.clear(gracePeriod);
+        await user.type(gracePeriod, '7');
+        await waitFor(() => {
+          expect(router.location.query.draft).toContain('"checkinMargin":7');
+        });
+        const sharedQuery = {...router.location.query} as Record<string, string>;
+        unmount();
+
+        render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: {
+            ...cronRouterConfig,
+            location: {...cronRouterConfig.location, query: sharedQuery},
+          },
+        });
+
+        await act(() => jest.advanceTimersByTimeAsync(0));
+        expect(getSpinbuttonByName('checkinMargin')).toHaveValue(7);
+        expect(screen.getByTestId('form-sections')).toBeVisible();
+      });
     });
 
     it('shows the guide when a draft link also has auto-instrumentation guide params', async () => {

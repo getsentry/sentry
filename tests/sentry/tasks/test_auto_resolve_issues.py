@@ -3,16 +3,24 @@ from time import time
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db import OperationalError, router, transaction
 from django.utils import timezone
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.analytics.events.issue_auto_resolved import IssueAutoResolvedEvent
 from sentry.issues.action_log import ActionSource
+from sentry.issues.action_log.types import GroupActionType
 from sentry.issues.grouptype import (
     PerformanceP95EndpointRegressionGroupType,
     PerformanceSlowDBQueryGroupType,
 )
+from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
+from sentry.issues.models.groupactionlogoutbox import GroupActionLogOutbox
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
+from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
+from sentry.models.groupopenperiod import GroupOpenPeriod
+from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
 from sentry.tasks.auto_resolve_issues import auto_resolve_project_issues, schedule_auto_resolution
 from sentry.tasks.clear_expired_snoozes import clear_expired_snoozes
@@ -20,6 +28,7 @@ from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.types.activity import ActivityType
 
@@ -42,6 +51,17 @@ def test_regression_escalation_and_auto_ongoing_do_not_reset_the_clock(
 
     group.refresh_from_db()
     assert group.status == GroupStatus.RESOLVED
+
+
+@django_db_all
+def test_deleted_project_is_skipped(default_project: Project) -> None:
+    default_project.update_option("sentry:resolve_age", 1)
+    project_id = default_project.id
+    default_project.delete()
+
+    auto_resolve_project_issues(project_id)
+
+    assert not ProjectOption.objects.filter(project_id=project_id).exists()
 
 
 class ScheduleAutoResolutionTest(TestCase):
@@ -179,6 +199,42 @@ class ScheduleAutoResolutionTest(TestCase):
 
         assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
 
+    @patch("sentry.tasks.auto_resolve_issues.kick_off_status_syncs")
+    def test_project_missed_on_lookup_is_scheduled_again(
+        self, mock_kick_off_status_syncs: MagicMock
+    ) -> None:
+        project = self.create_project()
+        project.update_option("sentry:resolve_age", 1)
+        group = self.create_group(
+            project=project,
+            status=GroupStatus.UNRESOLVED,
+            last_seen=timezone.now() - timedelta(days=1),
+        )
+
+        # A read replica that does not have the project yet.
+        with patch.object(Project.objects, "get_from_cache", side_effect=Project.DoesNotExist):
+            auto_resolve_project_issues(project.id)
+
+        assert not project.get_option("sentry:_last_auto_resolve")
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
+        with self.tasks():
+            schedule_auto_resolution()
+
+        assert Group.objects.get(id=group.id).status == GroupStatus.RESOLVED
+
+    def test_project_lookup_database_error_propagates(self) -> None:
+        project = self.create_project()
+        project.update_option("sentry:resolve_age", 1)
+
+        with (
+            patch.object(Project.objects, "get_from_cache", side_effect=OperationalError),
+            pytest.raises(OperationalError),
+        ):
+            auto_resolve_project_issues(project.id)
+
+        assert not project.get_option("sentry:_last_auto_resolve")
+
 
 class AutoResolutionBatchTest(TestCase):
     @freeze_time("2026-12-15T12:00:00Z")
@@ -220,6 +276,108 @@ class AutoResolutionBatchTest(TestCase):
         enqueue.assert_not_called()
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
+
+
+class AutoResolutionTransactionTest(TestCase):
+    def test_deadline_rolls_back_resolution_and_allows_retry(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        group = self.create_group(last_seen=timezone.now() - timedelta(days=1))
+        period = GroupOpenPeriod.objects.get(group=group)
+        activities = Activity.objects.filter(
+            group=group, type=ActivityType.SET_RESOLVED_BY_AGE.value
+        )
+        history = GroupHistory.objects.filter(group=group, status=GroupHistoryStatus.AUTO_RESOLVED)
+        actions = GroupActionLogEntry.objects.filter(
+            group_id=group.id, type=GroupActionType.SET_RESOLVED_BY_AGE
+        )
+
+        with (
+            self.feature("projects:issue-action-log-write-to-db"),
+            patch("sentry.issues.attributes.produce_snapshot_to_kafka") as snapshot,
+            patch("sentry.tasks.auto_resolve_issues.kick_off_status_syncs") as sync,
+            patch("sentry.tasks.auto_resolve_issues.issue_resolved") as signal,
+        ):
+            with (
+                patch(
+                    "sentry.tasks.auto_resolve_issues.update_group_open_period",
+                    side_effect=ProcessingDeadlineExceeded,
+                ),
+                pytest.raises(ProcessingDeadlineExceeded),
+            ):
+                auto_resolve_project_issues(self.project.id)
+
+            group.refresh_from_db()
+            assert group.status == GroupStatus.UNRESOLVED
+            assert group.resolved_at is None
+            assert not activities.exists()
+            assert not history.exists()
+            assert not actions.exists()
+            assert not GroupActionLogOutbox.objects.filter(shard_identifier=group.id).exists()
+            snapshot.assert_not_called()
+            sync.apply_async.assert_not_called()
+            signal.send_robust.assert_not_called()
+
+            with outbox_runner():
+                with transaction.atomic(using=router.db_for_write(Group)):
+                    auto_resolve_project_issues(self.project.id)
+                    snapshot.assert_not_called()
+                    sync.apply_async.assert_not_called()
+                    signal.send_robust.assert_not_called()
+
+                assert GroupActionLogOutbox.objects.filter(shard_identifier=group.id).exists()
+                assert not actions.exists()
+
+        group.refresh_from_db()
+        period.refresh_from_db()
+        assert group.status == GroupStatus.RESOLVED
+        assert period.date_ended == group.resolved_at
+        assert activities.count() == history.count() == actions.count() == 1
+        snapshot.assert_called_once()
+        assert snapshot.call_args.args[0]["status"] == GroupStatus.RESOLVED
+        sync.apply_async.assert_called_once()
+        signal.send_robust.assert_called_once()
+
+    def test_slack_failure_does_not_stop_the_batch(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        for _ in range(3):
+            self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with (
+            patch(
+                "sentry.integrations.slack.tasks.send_notifications_on_activity."
+                "send_activity_notifications_to_slack_threads.apply_async",
+                autospec=True,
+                side_effect=RuntimeError("dispatch failed"),
+            ) as slack,
+            patch("sentry.tasks.auto_resolve_issues.kick_off_status_syncs") as sync,
+            patch("sentry.tasks.auto_resolve_issues.issue_resolved") as signal,
+            patch.object(auto_resolve_project_issues, "apply_async") as enqueue,
+            self.assertLogs("sentry.safe", level="ERROR"),
+        ):
+            auto_resolve_project_issues(self.project.id, chunk_size=2)
+
+        assert slack.call_count == 2
+        assert sync.apply_async.call_count == 2
+        assert signal.send_robust.call_count == 2
+        assert self.project.group_set.filter(status=GroupStatus.RESOLVED).count() == 2
+        enqueue.assert_called_once()
+
+    def test_failed_action_log_insert_rolls_back_resolution(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        group = self.create_group(last_seen=timezone.now() - timedelta(days=1))
+        with (
+            self.feature("projects:issue-action-log-write-to-db"),
+            patch("sentry.models.activity.in_test_environment", return_value=False),
+            patch.object(GroupActionLogOutbox, "save", side_effect=RuntimeError("outbox failure")),
+            pytest.raises(RuntimeError, match="outbox failure"),
+        ):
+            auto_resolve_project_issues(self.project.id)
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+        assert not Activity.objects.filter(
+            group=group, type=ActivityType.SET_RESOLVED_BY_AGE.value
+        ).exists()
 
 
 class AutoResolutionReopeningTest(APITestCase):
