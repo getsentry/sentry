@@ -1,7 +1,11 @@
+import {Fragment, useState} from 'react';
+import styled from '@emotion/styled';
+import {IconChevron} from '@sentry/icons/chevron';
 import {IconFire} from '@sentry/icons/fire';
 import {useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
+import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
@@ -9,14 +13,16 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Hovercard} from 'sentry/components/hovercard';
+import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Placeholder} from 'sentry/components/placeholder';
 import {TimeSince} from 'sentry/components/timeSince';
 import {ActionMetadata} from 'sentry/components/workflowEngine/ui/actionMetadata';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {GroupStatus} from 'sentry/types/group';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useProjects} from 'sentry/utils/useProjects';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
 import {DetectorLink} from 'sentry/views/detectors/components/detectorLink';
@@ -145,6 +151,7 @@ type Props = {
   monitors: MetricDetector[];
   renderAction: (monitor: MetricDetector) => React.ReactNode;
   emptyMessage?: string;
+  groupByProject?: boolean;
   isError?: boolean;
   /**
    * Makes the Last breach header sortable
@@ -157,11 +164,60 @@ export function MonitorTable({
   monitors,
   renderAction,
   emptyMessage,
+  groupByProject,
   isError,
   lastBreachSort,
   pendingRows = 0,
 }: Props) {
   const alertTargets = useMonitorAlertTargets(monitors.map(monitor => monitor.id));
+  const {projects} = useProjects();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const projectGroups = groupByProject
+    ? Array.from(
+        Map.groupBy(monitors, monitor => monitor.projectId),
+        ([id, group]) => ({
+          id,
+          project: projects.find(project => project.id === id),
+          monitors: group,
+        })
+      ).sort((a, b) => (a.project?.slug ?? a.id).localeCompare(b.project?.slug ?? b.id))
+    : [];
+
+  const toggleProject = (projectId: string) =>
+    setCollapsed(previous => {
+      const next = new Set(previous);
+      if (!next.delete(projectId)) {
+        next.add(projectId);
+      }
+      return next;
+    });
+
+  const renderRow = (monitor: MetricDetector) => (
+    <Table.Row key={monitor.id}>
+      <Table.RowCell>
+        <Hovercard
+          header={monitor.name}
+          body={<MetricDetectorDetailsDetect detector={monitor} />}
+          position="right-start"
+          containerDisplayMode="block"
+          style={{minWidth: 0}}
+        >
+          <DetectorLink detector={monitor} openInNewTab />
+        </Hovercard>
+      </Table.RowCell>
+      <Table.RowCell>
+        <LastBreach monitor={monitor} />
+      </Table.RowCell>
+      <Table.RowCell>
+        <AlertTargets
+          targets={alertTargets.data?.get(monitor.id)}
+          isPending={alertTargets.isPending}
+          isError={alertTargets.isError}
+        />
+      </Table.RowCell>
+      <Table.RowCell justify="end">{renderAction(monitor)}</Table.RowCell>
+    </Table.Row>
+  );
 
   return (
     <Table
@@ -205,32 +261,66 @@ export function MonitorTable({
       )}
       {!isError &&
         pendingRows === 0 &&
-        monitors.map(monitor => (
-          <Table.Row key={monitor.id}>
-            <Table.RowCell>
-              <Hovercard
-                header={monitor.name}
-                body={<MetricDetectorDetailsDetect detector={monitor} />}
-                position="right-start"
-                containerDisplayMode="block"
-                style={{minWidth: 0}}
-              >
-                <DetectorLink detector={monitor} openInNewTab />
-              </Hovercard>
-            </Table.RowCell>
-            <Table.RowCell>
-              <LastBreach monitor={monitor} />
-            </Table.RowCell>
-            <Table.RowCell>
-              <AlertTargets
-                targets={alertTargets.data?.get(monitor.id)}
-                isPending={alertTargets.isPending}
-                isError={alertTargets.isError}
-              />
-            </Table.RowCell>
-            <Table.RowCell justify="end">{renderAction(monitor)}</Table.RowCell>
-          </Table.Row>
-        ))}
+        (projectGroups.length > 1
+          ? projectGroups.map(group => {
+              const isCollapsed = collapsed.has(group.id);
+              return (
+                <Fragment key={group.id}>
+                  <GroupHeaderRow onClick={() => toggleProject(group.id)}>
+                    <Table.RowCell column="1 / -2" gap="sm" padding="sm xl">
+                      {group.project ? (
+                        <ProjectBadge
+                          project={group.project}
+                          avatarSize={16}
+                          disableLink
+                        />
+                      ) : (
+                        <Text>{t('Project %s', group.id)}</Text>
+                      )}
+                      <Text size="sm" variant="muted">
+                        {tn('%s monitor', '%s monitors', group.monitors.length)}
+                      </Text>
+                    </Table.RowCell>
+                    {/* Same size as the row actions, so this column keeps its width with every group collapsed */}
+                    <Table.RowCell justify="end" padding="sm xl">
+                      <Button
+                        size="xs"
+                        variant="transparent"
+                        aria-label={group.project?.slug ?? t('Project %s', group.id)}
+                        aria-expanded={!isCollapsed}
+                        icon={<IconChevron direction={isCollapsed ? 'down' : 'up'} />}
+                        onClick={event => {
+                          event.stopPropagation();
+                          toggleProject(group.id);
+                        }}
+                      />
+                    </Table.RowCell>
+                  </GroupHeaderRow>
+                  {!isCollapsed && group.monitors.map(renderRow)}
+                </Fragment>
+              );
+            })
+          : monitors.map(renderRow))}
     </Table>
   );
 }
+
+// The whole row toggles its group; the button keeps it reachable by keyboard
+const GroupHeaderRow = styled(Table.Row)`
+  cursor: pointer;
+  background: ${p => p.theme.tokens.background.secondary};
+
+  &:hover {
+    background-image: linear-gradient(
+      ${p => p.theme.tokens.interactive.transparent.neutral.background.hover},
+      ${p => p.theme.tokens.interactive.transparent.neutral.background.hover}
+    );
+  }
+
+  &:active {
+    background-image: linear-gradient(
+      ${p => p.theme.tokens.interactive.transparent.neutral.background.active},
+      ${p => p.theme.tokens.interactive.transparent.neutral.background.active}
+    );
+  }
+`;
