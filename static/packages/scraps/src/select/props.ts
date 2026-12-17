@@ -6,21 +6,19 @@ import type {FormSize} from '@sentry/scraps/theme';
 import type {
   SelectComponents,
   SelectHandle,
+  SelectOptions,
   SelectSelectionProps,
   SelectValue,
   StylesConfig,
 } from './types';
 
-export type BaseSelectProps<
+type SharedSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-  TSelected extends SelectValue<TValue | string> = TOption,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
 > = {
-  // Include TValue here so options infer the value type without a selected value.
-  options: ReadonlyArray<
-    | (TOption & SelectValue<TValue>)
-    | {options: ReadonlyArray<TOption & SelectValue<TValue>>; label?: React.ReactNode}
-  >;
+  // When value is null, infer TValue from each option's value field.
+  options: SelectOptions<TOption & {value: TValue}>;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   'aria-label'?: string;
@@ -30,8 +28,7 @@ export type BaseSelectProps<
   blurInputOnSelect?: boolean;
   className?: string;
   /** Customize content while Select retains input, option, and chip behavior. */
-  components?: Pick<SelectComponents<TOption>, 'OptionLabel'> &
-    Omit<SelectComponents<TSelected>, 'OptionLabel'>;
+  components?: SelectComponents<TOption, TSelectedOption>;
   /** Allow values that are not in `options`. */
   creatable?: boolean;
   disabled?: boolean;
@@ -77,13 +74,15 @@ export type BaseSelectProps<
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
-  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelected>>;
+  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelectedOption>>;
   tabIndex?: number;
   /** Content beside the clear button and dropdown indicator. Each item is centered in a slot at least 24px wide. */
   trailingItems?: React.ReactNode;
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
-} & (
+};
+
+export type MenuConstraints = (
   | {
       /**
        * Omit `mode` for a bottom sheet on devices with a coarse primary pointer and a popover elsewhere.
@@ -117,34 +116,62 @@ export type BaseSelectProps<
     | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
   );
 
+export type BaseSelectProps<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelectedOption> & MenuConstraints;
+
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
   : never;
 
-type SelectionProps<TValue, TOption> =
-  | SelectSelectionProps<TValue, TOption>
-  | DisabledSelectionProps<SelectSelectionProps<TValue, TOption>>;
+type SuppliedOrCreatedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
 
-type ResolvedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
+type SelectionProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  TSelectedOption extends SelectValue<TValue | string> = TOption,
+> = SharedSelectProps<TValue, TOption, TSelectedOption> &
+  (
+    | SelectSelectionProps<TValue, TSelectedOption>
+    | DisabledSelectionProps<SelectSelectionProps<TValue, TSelectedOption>>
+  );
+
+export type SelectVariantProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  TCreatable extends boolean = boolean,
+> = TCreatable extends true
+  ? SelectionProps<TValue, TOption, SuppliedOrCreatedOption<TValue, TOption>> & {
+      creatable: boolean | undefined;
+    }
+  : SelectionProps<TValue, TOption> & {creatable?: false};
 
 export type ControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = BaseSelectProps<TValue, TOption> &
-  SelectionProps<TValue, TOption> & {creatable?: false};
+> = SelectVariantProps<TValue, TOption, false> & MenuConstraints;
 
 export type CreatableControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
-  SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
-    creatable: boolean | undefined;
-  };
+> = SelectVariantProps<TValue, TOption, true> & MenuConstraints;
+
+/**
+ * Props for Select and wrappers that infer the option type from JSX.
+ * NoInfer lets TypeScript check the menu constraints without pairing every
+ * menu variant with every selection variant during option inference.
+ */
+export type SelectOverloadProps<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  TCreatable extends boolean = boolean,
+> = SelectVariantProps<TValue, TOption, TCreatable> & NoInfer<MenuConstraints>;
 
 /** The props that the popover and sheet implementations receive. */
-export type SelectProps<TValue, TOption extends SelectValue<TValue>> = BaseSelectProps<
+export type SelectProps<
   TValue,
-  TOption,
-  ResolvedOption<TValue, TOption>
-> &
-  SelectionProps<TValue, ResolvedOption<TValue, TOption>>;
+  TOption extends SelectValue<TValue>,
+> = NoInfer<MenuConstraints> &
+  SelectionProps<TValue, TOption, SuppliedOrCreatedOption<TValue, TOption>>;

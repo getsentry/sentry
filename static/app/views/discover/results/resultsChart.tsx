@@ -5,11 +5,11 @@ import isEqual from 'lodash/isEqual';
 
 import type {Client} from 'sentry/api';
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
 import {useChartLayers} from 'sentry/components/charts/useChartLayers';
@@ -52,7 +52,7 @@ type ResultsChartProps = {
   droppedData?: DroppedDataProps;
   isAnnotationsLoading?: boolean;
   loadingDroppedData?: boolean;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   pinnedAnnotations?: AnnotationItem[];
   reloadingDroppedData?: boolean;
 };

@@ -4,10 +4,10 @@ import {MissingMembersFixture} from 'sentry-fixture/missingMembers';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TeamFixture} from 'sentry-fixture/team';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeClosableHeader, makeCloseButton} from '@sentry/scraps/modal';
 
 import type {InviteMissingMembersModalProps} from 'sentry/components/modals/inviteMissingMembersModal';
 import {InviteMissingMembersModal} from 'sentry/components/modals/inviteMissingMembersModal';
@@ -30,7 +30,7 @@ describe('InviteMissingMembersModal', () => {
   const styledWrapper = styled((c: PropsWithChildren) => c.children);
   const modalProps: InviteMissingMembersModalProps = {
     Body: styledWrapper(),
-    Header: p => <span>{p.children}</span>,
+    Header: makeClosableHeader(jest.fn()),
     Footer: styledWrapper(),
     closeModal: () => {},
     CloseButton: makeCloseButton(() => {}),
@@ -251,8 +251,48 @@ describe('InviteMissingMembersModal', () => {
     await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
     await userEvent.click(screen.getByLabelText('Send Invites'));
 
-    expect(await screen.findByText(/1 failed to send/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 not sent/)).toBeInTheDocument();
     expect(screen.getByText('1 invite')).toBeInTheDocument();
+
+    const rowFor = (email: string) =>
+      screen.getByRole('row', {name: name => name.includes(email)});
+
+    expect(within(rowFor('abcd@sentry.io')).getByText('Sent')).toBeInTheDocument();
+
+    // Rows outside the batch keep no result
+    for (const email of ['hola@sentry.io', 'test@sentry.io', 'five@sentry.io']) {
+      expect(within(rowFor(email)).getByText('\u2014')).toBeInTheDocument();
+    }
+
+    await userEvent.hover(within(rowFor('hello@sentry.io')).getByText('Not sent'));
+    expect(await screen.findByText('User already invited')).toBeInTheDocument();
+  });
+
+  it('falls back to the request detail when there is no email error', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      statusCode: 429,
+      body: {detail: 'You are attempting to use this endpoint too frequently.'},
+    });
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    await userEvent.hover(await screen.findByText('Not sent'));
+    expect(
+      await screen.findByText('You are attempting to use this endpoint too frequently.')
+    ).toBeInTheDocument();
   });
 
   it('clears teams when switching to a role that cannot join teams', async () => {
@@ -324,14 +364,60 @@ describe('InviteMissingMembersModal', () => {
       asyncDelay: promise,
     });
 
+    expect(screen.getAllByText('\u2014')).toHaveLength(5);
+
     await userEvent.click(screen.getByLabelText('Send Invites'));
 
     expect(screen.getByText('Sending organization invitations…')).toBeInTheDocument();
     expect(screen.getByLabelText('Send Invites')).toBeDisabled();
+    expect(screen.getAllByText('Sending')).toHaveLength(5);
 
     resolve();
 
     expect(await screen.findByText('5 invites')).toBeInTheDocument();
+    for (const row of screen.getAllByRole('row').slice(1)) {
+      expect(within(row).getByText('Sent')).toBeInTheDocument();
+    }
+    expect(screen.queryByText('Sending')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Send Invites')).toBeEnabled();
+  });
+
+  it('shows sending only for rows in the batch being sent', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    const {promise, resolve} = Promise.withResolvers<void>();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+      asyncDelay: promise,
+    });
+
+    const rowFor = (email: string) =>
+      screen.getByRole('row', {name: name => name.includes(email)});
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    // Changing the selection mid-send doesn't change what's being sent
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
+
+    expect(within(rowFor('hello@sentry.io')).getByText('Sending')).toBeInTheDocument();
+    expect(within(rowFor('abcd@sentry.io')).getByText('\u2014')).toBeInTheDocument();
+
+    resolve();
+
+    expect(
+      await within(rowFor('hello@sentry.io')).findByText('Sent')
+    ).toBeInTheDocument();
   });
 });

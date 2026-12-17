@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Annotated, Any, TypedDict
@@ -66,9 +65,6 @@ from sentry.search.eap.types import AdditionalQueries, EAPResponse, FieldsACL, S
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
-
-logger = logging.getLogger("sentry.api.endpoints.organization_ai_conversations")
-
 
 type QueryRow = Mapping[str, Any]
 
@@ -462,7 +458,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         )
 
         conversations_map: dict[str, AIConversationData] = {}
-        project_ids_by_conversation: dict[str, set[int]] = {}
+        title_pairs: list[tuple[str, int]] = []
         for row in results.get("data", []):
             conversation_id = str(row.get("gen_ai.conversation.id") or "")
             project_ids = {
@@ -490,38 +486,13 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 ),
                 **parse_conversation_aggregates(row),
             }
-            project_ids_by_conversation[conversation_id] = project_ids
+            title_pairs.extend((conversation_id, project_id) for project_id in project_ids)
 
-        self._apply_titles(conversations_map, project_ids_by_conversation)
+        for conversation_id, title in fetch_conversation_titles(title_pairs).items():
+            conversations_map[conversation_id]["title"] = title
+
         return [
             conversations_map[conversation_id]
             for conversation_id in conversation_ids
             if conversation_id in conversations_map
         ]
-
-    @traces.trace
-    def _apply_titles(
-        self,
-        conversations_map: dict[str, AIConversationData],
-        project_ids_by_conversation: Mapping[str, set[int]],
-    ) -> None:
-        """Set each conversation's `title` from storage when present.
-
-        On lookup failure, log and leave titles unset so the list response still succeeds.
-        """
-        pairs = [
-            (conv_id, project_id)
-            for conv_id in conversations_map
-            for project_id in project_ids_by_conversation.get(conv_id, ())
-        ]
-        try:
-            titles = fetch_conversation_titles(pairs)
-        except Exception:
-            logger.exception(
-                "Failed to resolve titles for AI conversations",
-                extra={"project_ids": sorted({project_id for _, project_id in pairs})},
-            )
-            return
-
-        for conv_id, title in titles.items():
-            conversations_map[conv_id]["title"] = title

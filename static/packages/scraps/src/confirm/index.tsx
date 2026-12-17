@@ -6,7 +6,6 @@ import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import type {ModalOptions, ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 export type ConfirmMessageRenderProps = {
@@ -79,9 +78,10 @@ export type OpenConfirmOptions = {
   /** Returns the element to focus after closing the confirmation dialog. */
   getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
-   * Header of modal
+   * Header of the modal. Renders as the modal `Title`, which names the dialog
+   * for screen readers.
    */
-  header?: React.ReactNode;
+  header?: string;
   /**
    * By default, the Confirm button has autofocus.
    * However, if `isDangerous` is true, the Cancel button receives autofocus instead,
@@ -312,11 +312,7 @@ function ConfirmModal({
 
   return (
     <Fragment>
-      {header && (
-        <Header>
-          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
-        </Header>
-      )}
+      {header && <Header title={header} />}
       <Body>
         {isError && (
           <Alert.Container>

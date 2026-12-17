@@ -194,7 +194,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(fromAnnotations).toContain('Release');
   });
 
-  it('calls onAnnotationClick with the bucket of a clicked pinned marker', () => {
+  it('calls onAnnotationClick with the bucket and contents of a clicked pinned marker', () => {
     const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
     const pinned: AnnotationItem = {
       id: 'timeseriesAnnotation:1',
@@ -228,7 +228,8 @@ describe('TimeSeriesWidgetVisualization', () => {
         start,
         end: start + sampleThroughputTimeSeries.meta.interval,
         items: [pinned],
-      })
+      }),
+      {element: 'marker', categories: ['infrastructure_change'], count: 1}
     );
   });
 

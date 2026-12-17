@@ -12,7 +12,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {DataCategory} from 'sentry/types/core';
-import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -23,8 +22,6 @@ import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
@@ -50,6 +47,7 @@ import {CustomerPolicies} from 'admin/components/customers/customerPolicies';
 import {CustomerProjects} from 'admin/components/customers/customerProjects';
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
 import {OrganizationStatus} from 'admin/components/customers/organizationStatus';
 import {PendingChanges} from 'admin/components/customers/pendingChanges';
 import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updateRetentionSettingsModal';
@@ -96,8 +94,7 @@ function organizationApiOptions(orgId: string) {
 
 export function CustomerDetails() {
   const {orgId} = useParams<{orgId: string}>();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [activeDataType, setActiveDataType] = useCustomerStatsDataType();
 
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -315,9 +312,6 @@ export function CustomerDetails() {
     return null;
   }
 
-  const activeDataType =
-    (location.query.dataType as DataCategoryExact) ?? DataCategoryExact.ERROR;
-
   const userPermissions = ConfigStore.get('user')?.permissions;
 
   const isBillingAdmin = !!userPermissions?.has?.('billing.admin');
@@ -376,10 +370,6 @@ export function CustomerDetails() {
           ];
         })
     );
-  };
-
-  const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({pathname: location.pathname, query: {...location.query, dataType}});
   };
 
   const onChangeGoogleDomain = (params: Record<string, any>) => {
@@ -1080,7 +1070,7 @@ export function CustomerDetails() {
             content: (
               <CustomerStatsFilters
                 dataType={activeDataType}
-                onChange={handleStatsTypeChange}
+                onChange={setActiveDataType}
                 onDemandPeriodStart={subscription.onDemandPeriodStart}
                 onDemandPeriodEnd={subscription.onDemandPeriodEnd}
                 organization={organization}

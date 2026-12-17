@@ -101,6 +101,35 @@ class OrganizationDeriveCodeMappingsTest(APITestCase):
         assert response.data == expected_matches
 
     @patch("sentry.integrations.github.integration.GitHubIntegration.get_trees_for_org")
+    def test_get_java_frame_without_module(self, mock_get_trees_for_org: Any) -> None:
+        mock_get_trees_for_org.return_value = {
+            "getsentry/codemap": RepoTree(
+                RepoAndBranch(
+                    name="getsentry/codemap",
+                    branch="master",
+                    external_id="1",
+                ),
+                files=["src/app/core.clj"],
+            )
+        }
+        config_data = {
+            "absPath": "core.clj",
+            "platform": "java",
+            "stacktraceFilename": "core.clj",
+        }
+        response = self.client.get(self.url, data=config_data, format="json")
+        assert response.status_code == 200, response.content
+        assert response.data == [
+            {
+                "filename": "src/app/core.clj",
+                "repo_name": "getsentry/codemap",
+                "repo_branch": "master",
+                "stacktrace_root": "",
+                "source_path": "src/app/",
+            }
+        ]
+
+    @patch("sentry.integrations.github.integration.GitHubIntegration.get_trees_for_org")
     def test_get_frame_with_module_multiple_same_repo_matches(
         self, mock_get_trees_for_org: Any
     ) -> None:

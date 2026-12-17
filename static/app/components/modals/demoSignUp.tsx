@@ -15,7 +15,7 @@ import {extraQueryParameter, urlAttachQueryParams} from 'sentry/utils/demoMode';
 
 type Props = ModalRenderProps;
 
-export function DemoSignUpModal({closeModal}: Props) {
+export function DemoSignUpModal({closeModal, Header}: Props) {
   const signupUrl = urlAttachQueryParams(
     'https://sentry.io/signup/',
     extraQueryParameter()
@@ -27,6 +27,7 @@ export function DemoSignUpModal({closeModal}: Props) {
 
   return (
     <HighlightCornerContainer>
+      <Header aria-label={t('Hey, like what you see?')} />
       <CloseButton
         icon={<IconClose />}
         size="xs"
