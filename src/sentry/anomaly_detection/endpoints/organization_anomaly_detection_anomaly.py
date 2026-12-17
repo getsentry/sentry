@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, NotRequired, TypedDict
+from typing import Any
 from uuid import UUID
 
 from drf_spectacular.utils import extend_schema
@@ -9,6 +9,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry import features
+from sentry.anomaly_detection.endpoints.responses import (
+    AnomalyResponse,
+    evidence_response,
+    str_or_none,
+)
 from sentry.anomaly_detection.schedule import FEATURE
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -26,28 +31,11 @@ class AnomalyQuerySerializer(serializers.Serializer[dict[str, Any]]):
     investigationId = serializers.IntegerField()
 
 
-class EvidenceResponse(TypedDict):
-    signal: str | None
-    changeType: str | None
-    metric: str | None
-    dimensionValue: str | None
-    startedAt: str | None
-    actual: float | None
-    expected: float | None
-    confidence: float | None
-
-
-class AnomalyResponse(TypedDict):
-    groupKey: str | None
-    projectId: str
+class InvestigationAnomalyResponse(AnomalyResponse):
     detectorId: str
     investigationId: str
-    environment: str
-    urgency: str | None
     isOpen: bool | None
-    detectedAt: str | None
-    evidence: EvidenceResponse
-    seriesQuery: NotRequired[dict[str, Any] | None]
+    seriesQuery: dict[str, Any] | None
 
 
 @cell_silo_endpoint
@@ -108,25 +96,16 @@ class OrganizationAnomalyDetectionAnomalyEndpoint(OrganizationEndpoint):
 
         evidence = anomaly.get("evidence")
         evidence = evidence if isinstance(evidence, dict) else {}
-        body: AnomalyResponse = {
+        body: InvestigationAnomalyResponse = {
             "groupKey": group_key if isinstance(group_key, str) else None,
             "projectId": str(project.id),
             "detectorId": str(detector.id),
             "investigationId": str(notebook.id),
             "environment": anomaly.get("environment") or "",
-            "urgency": _str(anomaly.get("urgency")),
+            "urgency": str_or_none(anomaly.get("urgency")),
             "isOpen": is_open,
-            "detectedAt": _str(anomaly.get("detected_at")),
-            "evidence": {
-                "signal": _str(evidence.get("signal")),
-                "changeType": _str(evidence.get("change_type")),
-                "metric": _str(evidence.get("metric")),
-                "dimensionValue": _str(evidence.get("dimension_value")),
-                "startedAt": _str(evidence.get("started_at")),
-                "actual": _num(evidence.get("actual")),
-                "expected": _num(evidence.get("expected")),
-                "confidence": _num(evidence.get("confidence")),
-            },
+            "detectedAt": str_or_none(anomaly.get("detected_at")),
+            "evidence": evidence_response(evidence),
             "seriesQuery": evidence.get("series")
             if isinstance(evidence.get("series"), dict)
             else None,
@@ -142,13 +121,3 @@ def _anomaly_input(run: WorkflowRun | None, notebook: Notebook) -> dict[str, Any
             return workflow_input
     snapshot = notebook.source.get("snapshot")
     return snapshot if isinstance(snapshot, dict) else {}
-
-
-def _str(value: object) -> str | None:
-    return value if isinstance(value, str) else None
-
-
-def _num(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)

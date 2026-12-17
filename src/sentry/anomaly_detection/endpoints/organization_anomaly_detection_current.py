@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from sentry import features
 from sentry.anomaly_detection.checkpoint.codec import decode
+from sentry.anomaly_detection.endpoints.responses import AnomalyResponse, evidence_response
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.anomaly_detection.schedule import FEATURE
 from sentry.anomaly_detection.state import get_state
@@ -20,25 +21,8 @@ from sentry.api.paginator import SequencePaginator
 from sentry.models.organization import Organization
 
 
-class CurrentEvidenceResponse(TypedDict):
-    signal: str
-    changeType: str
-    metric: str
-    dimensionValue: str | None
-    startedAt: str
-    actual: float | None
-    expected: float | None
-    confidence: float | None
-
-
-class CurrentAnomalyResponse(TypedDict):
-    groupKey: str
-    projectId: str
-    environment: str
-    urgency: str
-    detectedAt: str
+class CurrentAnomalyResponse(AnomalyResponse):
     title: str
-    evidence: CurrentEvidenceResponse
 
 
 class CurrentAnomaliesResponse(TypedDict):
@@ -93,7 +77,6 @@ def _started_at_ms(decision: AnomalyDecision) -> int:
 
 
 def _decision_response(decision: AnomalyDecision) -> CurrentAnomalyResponse:
-    evidence = decision.evidence
     return {
         "groupKey": decision.group_key,
         "projectId": str(decision.project_id),
@@ -101,14 +84,5 @@ def _decision_response(decision: AnomalyDecision) -> CurrentAnomalyResponse:
         "urgency": decision.urgency,
         "detectedAt": decision.timestamp.isoformat(),
         "title": decision.title,
-        "evidence": {
-            "signal": str(evidence["signal"]),
-            "changeType": str(evidence["change_type"]),
-            "metric": str(evidence["metric"]),
-            "dimensionValue": evidence.get("dimension_value"),
-            "startedAt": evidence["started_at"],
-            "actual": evidence.get("actual"),
-            "expected": evidence.get("expected"),
-            "confidence": evidence.get("confidence"),
-        },
+        "evidence": evidence_response(decision.evidence),
     }
