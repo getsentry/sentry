@@ -192,6 +192,7 @@ it('keeps the scrolled position when an option first receives focus', async () =
 });
 
 it('restores focus on dismiss without reopening a sheet that opens on focus', async () => {
+  const onFocus = jest.fn();
   const onOpenChange = jest.fn();
   render(
     <Select
@@ -201,6 +202,7 @@ it('restores focus on dismiss without reopening a sheet that opens on focus', as
       openMenuOnFocus
       value={null}
       onChange={jest.fn()}
+      onFocus={onFocus}
       onOpenChange={onOpenChange}
     />,
     {wrapper: ThemeWrapper}
@@ -211,7 +213,37 @@ it('restores focus on dismiss without reopening a sheet that opens on focus', as
   expect(screen.getByRole('dialog', {name: 'Fruit'})).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(trigger).toHaveFocus());
+  expect(onFocus).toHaveBeenCalledTimes(1);
   expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+});
+
+it('opens on the next focus when the trigger was disabled during dismissal', async () => {
+  const onFocus = jest.fn();
+  const onOpenChange = jest.fn();
+  const props = {
+    'aria-label': 'Fruit',
+    options,
+    searchable: true as const,
+    openMenuOnFocus: true,
+    onFocus,
+    onOpenChange,
+    value: null,
+    onChange: jest.fn(),
+  };
+  const {rerender} = render(<Select {...props} isOpen={false} />, {
+    wrapper: ThemeWrapper,
+  });
+  await userEvent.tab();
+  expect(onOpenChange).toHaveBeenCalledWith(true);
+  rerender(<Select {...props} isOpen />);
+  expect(screen.getByRole('dialog')).toHaveFocus();
+
+  rerender(<Select {...props} isOpen={false} disabled />);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  rerender(<Select {...props} isOpen={false} />);
+  await userEvent.tab();
+  expect(onFocus).toHaveBeenCalledTimes(2);
+  expect(onOpenChange.mock.calls).toEqual([[true], [true]]);
 });
 
 it('keeps an editable input in closed mode', async () => {

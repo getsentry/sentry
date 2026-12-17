@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
-import {useObjectRef} from '@react-aria/utils';
+import {focusWithoutScrolling, useEvent, useObjectRef} from '@react-aria/utils';
 import {useOverlayTriggerState} from '@react-stately/overlays';
 
 import {BottomSheet} from '@sentry/scraps/bottomSheet';
@@ -33,7 +33,7 @@ export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
   const {t} = useTranslation();
   const theme = useTheme();
   const inputRef = useObjectRef(props.inputRef);
-  const restoreTriggerFocus = useRef(false);
+  const restoringFocus = useRef(false);
   const [focused, setFocused] = useState(false);
   const sheetId = useId();
   const {query, updateQuery} = useSelectQuery(props);
@@ -49,6 +49,19 @@ export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
   const select = useSelectState(props, {inputRef, overlayState, query, updateQuery});
   const listBox = useSelectListBox(select, {virtualFocus: false});
   const {isOpen, multiple, selected, state} = select;
+
+  // React Aria can skip restoration if focus moved elsewhere. Suppress opening
+  // only during the restore call so a later Tab still opens the sheet.
+  useEvent(inputRef, 'react-aria-focus-scope-restore', event => {
+    const trigger = inputRef.current;
+    if (!trigger || event.defaultPrevented) {
+      return;
+    }
+    event.preventDefault();
+    restoringFocus.current = true;
+    focusWithoutScrolling(trigger);
+    restoringFocus.current = false;
+  });
 
   const selectStyles = getSelectStyles(theme, size, {
     disabled,
@@ -86,9 +99,7 @@ export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
         onKeyDown,
         onFocus: event => {
           setFocused(true);
-          // The sheet returns focus here when it closes.
-          if (restoreTriggerFocus.current) {
-            restoreTriggerFocus.current = false;
+          if (restoringFocus.current) {
             return;
           }
           props.onFocus?.(event);
@@ -100,7 +111,6 @@ export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
           setFocused(false);
           select.setFocusedChip(null);
           if (isOpen) {
-            restoreTriggerFocus.current = true;
             return;
           }
           state.selectionManager.setFocused(false);
