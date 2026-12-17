@@ -143,29 +143,37 @@ describe('Tooltip', () => {
     expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
   });
 
-  it.each(['{Escape}', '{Shift>}{Tab}{/Shift}'])(
-    'returns to a wrapped button on %s after opening on hover',
-    async key => {
-      function Trigger() {
-        return <button>Details</button>;
-      }
+  it.each([
+    ['{Tab}', 'Next'],
+    ['{Shift>}{Tab}{/Shift}', 'First'],
+    ['{Escape}', 'First'],
+  ])('moves focus on %s to %s after opening on hover', async (key, destination) => {
+    function Trigger() {
+      return (
+        <Fragment>
+          <button>First</button>
+          <button>Second</button>
+        </Fragment>
+      );
+    }
 
-      render(
+    render(
+      <Fragment>
         <Tooltip title={<button>Copy</button>}>
           <Trigger />
-        </Tooltip>,
-        {wrapper: ThemeWrapper}
-      );
+        </Tooltip>
+        <button>Next</button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
 
-      const trigger = screen.getByRole('button', {name: 'Details'});
-      await userEvent.hover(trigger);
-      const copy = screen.getByRole('button', {name: 'Copy'});
-      await userEvent.click(copy);
-      expect(copy).toHaveFocus();
-      await userEvent.keyboard(key);
-      expect(trigger).toHaveFocus();
-    }
-  );
+    await userEvent.hover(screen.getByRole('button', {name: 'First'}));
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    await userEvent.click(copy);
+    expect(copy).toHaveFocus();
+    await userEvent.keyboard(key);
+    expect(screen.getByRole('button', {name: destination})).toHaveFocus();
+  });
 
   it('updates title', async () => {
     const {rerender} = render(

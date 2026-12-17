@@ -662,15 +662,11 @@ export function useHoverOverlay({
     setSnapClosed(true);
   }, [reset]);
 
-  const getTrigger = useCallback(
-    () =>
-      triggerElement && getFocusTarget(triggerElement, lastFocusedTriggerControl.current),
-    [triggerElement]
-  );
-
   function onEscape() {
     if (overlayElement?.matches(':focus-within')) {
-      getTrigger()?.focus();
+      if (triggerElement) {
+        getFocusTarget(triggerElement, lastFocusedTriggerControl.current)?.focus();
+      }
       dismiss();
     } else {
       reset();
@@ -708,8 +704,13 @@ export function useHoverOverlay({
         }
       },
       onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
-        if (shouldHandleTab) {
-          handleOverlayTab(event, getTrigger, dismiss);
+        if (shouldHandleTab && triggerElement) {
+          handleOverlayTab(
+            event,
+            triggerElement,
+            lastFocusedTriggerControl.current,
+            dismiss
+          );
         }
       },
       onMouseEnter: () => handleMouseEnter(),
@@ -720,7 +721,7 @@ export function useHoverOverlay({
     setOverlayElement,
     floatingStyles,
     anchor,
-    getTrigger,
+    triggerElement,
     shouldHandleTab,
     dismiss,
     handleMouseEnter,

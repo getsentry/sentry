@@ -47,7 +47,8 @@ export function handleTriggerTab(event: KeyboardEvent, overlay: HTMLElement) {
 // The browser handles Tab between controls inside the overlay.
 export function handleOverlayTab(
   event: KeyboardEvent<HTMLElement>,
-  getTrigger: () => HTMLElement | null,
+  trigger: HTMLElement,
+  lastFocusedTriggerControl: HTMLElement | null,
   dismiss: () => void
 ) {
   if (
@@ -62,12 +63,11 @@ export function handleOverlayTab(
   if (event.shiftKey ? walker.previousNode() : walker.nextNode()) {
     return;
   }
-  const trigger = getTrigger();
-  if (!trigger) {
-    return;
-  }
   if (event.shiftKey) {
-    moveFocus(event, trigger);
+    const target = getFocusTarget(trigger, lastFocusedTriggerControl);
+    if (target) {
+      moveFocus(event, target);
+    }
     return;
   }
 
