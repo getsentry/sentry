@@ -61,6 +61,7 @@ describe('AWS role setup', () => {
       quickCreateUrl('us-east-1')
     );
     expect(screen.getByText(/Tick the box acknowledging/)).toBeInTheDocument();
+    expect(screen.queryByText(/permission to create S3/)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {name: 'Download template instead'})
     ).toBeInTheDocument();
@@ -84,6 +85,9 @@ describe('AWS role setup', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Download template'})).toBeEnabled();
     expect(screen.getByText(/Its parameters are pre-filled/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Uploading the template file also needs permission to create S3/)
+    ).toBeInTheDocument();
 
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'AWS MCP Region'}),
@@ -152,6 +156,37 @@ describe('AWS role setup', () => {
     expect(
       await screen.findByRole('button', {name: 'Launch stack in AWS'})
     ).toHaveAttribute('href', quickCreateUrl('us-east-1'));
+  });
+
+  it('selects the first region even if the account ID is entered during initialization', async () => {
+    const advance = jest.fn();
+    const {rerender} = render(
+      <AwsRoleStep {...makeStepProps({stepData: null, isInitializing: true})} />
+    );
+
+    // The user enters their account ID before the configuration arrives.
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'AWS Account ID'}),
+      '123456789012'
+    );
+
+    rerender(<AwsRoleStep {...makeStepProps({stepData, advance})} />);
+
+    expect(screen.getByRole('textbox', {name: 'AWS Account ID'})).toHaveValue(
+      '123456789012'
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Launch stack in AWS'})
+    ).toHaveAttribute('href', quickCreateUrl('us-east-1'));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    await waitFor(() =>
+      expect(advance).toHaveBeenCalledWith({
+        accountId: '123456789012',
+        region: 'us-east-1',
+      })
+    );
   });
 });
 

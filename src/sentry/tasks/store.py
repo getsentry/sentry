@@ -934,6 +934,7 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
     name="sentry.tasks.store.save_event_transaction",
     namespace=ingest_transactions_tasks,
     processing_deadline_duration=65,
+    compression_type=CompressionType.ZSTD,
     silo_mode=SiloMode.CELL,
 )
 def save_event_transaction(

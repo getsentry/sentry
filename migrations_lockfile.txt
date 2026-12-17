@@ -41,9 +41,9 @@ seer: 0053_drop_seer_workflow_trigger_binding
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1292_commit_swap_repository_id
+sentry: 1293_retire_projectkeymapping
 
-service_accounts: 0010_backfill_serviceaccount_public_user_id
+service_accounts: 0011_add_serviceaccountreplica_account_date_added
 
 social_auth: 0001_squashed_0003_social_auth_json_field
 

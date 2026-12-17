@@ -1989,7 +1989,7 @@ register(
 register(
     "store.enable-inline-payloads",
     type=Float,
-    default=0.0,
+    default=1.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Suppresses working-cache keys only for events entering in the inline cohort.
@@ -1998,7 +1998,7 @@ register(
 register(
     "store.disable-processing-store",
     type=Bool,
-    default=False,
+    default=True,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
@@ -2685,12 +2685,6 @@ register(
     "performance.trace.span_with_errors_ok_status.sample_rate",
     type=Float,
     default=0.0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "insights.span-samples-query.sample-rate",
-    type=Float,
-    default=0.0,  # 0 acts as 'no sampling'
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
