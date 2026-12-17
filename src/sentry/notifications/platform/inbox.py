@@ -221,9 +221,14 @@ def _send_notifications[SubjectT, DataT: InboxEventData](
     thread_key = event_type.item_type.get_thread_key(subject=subject)
     threading_options = ThreadingOptions(thread_key=thread_key) if thread_key is not None else None
     for target in strategy.get_targets():
-        NotificationService(
-            data=notifier.get_notification_data(subject=subject, data=data, url=url, target=target)
-        ).notify_async(targets=[target], threading_options=threading_options)
+        notification = notifier.get_notification_data(
+            subject=subject, data=data, url=url, target=target
+        )
+        if notification is None:
+            continue
+        NotificationService(data=notification).notify_async(
+            targets=[target], threading_options=threading_options
+        )
 
 
 def _get_recipient_user_ids(

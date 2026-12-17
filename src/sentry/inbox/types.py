@@ -125,8 +125,11 @@ class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
         data: DataT,
         url: str,
         target: NotificationTarget,
-    ) -> NotificationData:
-        """`url` links to the event in the recipient's inbox."""
+    ) -> NotificationData | None:
+        """
+        `url` links to the event in the recipient's inbox. Return None to skip the recipient,
+        such as when what the event points at was deleted after it was recorded.
+        """
 
 
 @dataclass(frozen=True, kw_only=True)
