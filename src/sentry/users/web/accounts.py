@@ -28,7 +28,7 @@ from sentry.users.web.accounts_form import (
     RecoverPasswordForm,
     RelocationForm,
 )
-from sentry.utils import auth
+from sentry.utils import auth, metrics
 from sentry.utils.signing import unsign
 from sentry.web.decorators import login_required, set_referrer_policy
 from sentry.web.frontend.base import control_silo_view
@@ -292,6 +292,7 @@ def recover_confirm(
 
                 reset_2fa_rate_limits(user.id)
 
+            metrics.incr("recover.confirmed", tags={"mode": mode}, skip_internal=False)
             return login_redirect(request)
     else:
         form = form_cls(user=user)

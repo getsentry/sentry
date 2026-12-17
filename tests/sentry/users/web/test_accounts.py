@@ -146,6 +146,24 @@ class TestAccounts(TestCase):
         user_email.refresh_from_db()
         assert user_email.is_verified
 
+    @patch("sentry.users.web.accounts.metrics.incr")
+    def test_set_password_records_completion(self, mock_incr: MagicMock) -> None:
+        user = self.create_user()
+        lost_password = LostPasswordHash.objects.create(user=user)
+
+        resp = self.client.post(
+            reverse(
+                "sentry-account-set-password-confirm",
+                args=[lost_password.user_id, lost_password.hash],
+            ),
+            {"password": "test_password"},
+        )
+
+        assert resp.status_code == 302
+        mock_incr.assert_any_call(
+            "recover.confirmed", tags={"mode": "set_password"}, skip_internal=False
+        )
+
     @override_settings(
         AUTH_PASSWORD_VALIDATORS=[
             {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"}
