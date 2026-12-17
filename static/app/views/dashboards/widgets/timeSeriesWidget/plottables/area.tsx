@@ -1,4 +1,9 @@
-import type {CustomSeriesOption, CustomSeriesRenderItem, LineSeriesOption} from 'echarts';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItem,
+  CustomSeriesRenderItemAPI,
+  LineSeriesOption,
+} from 'echarts';
 import clamp from 'lodash/clamp';
 import sortedIndexBy from 'lodash/sortedIndexBy';
 import sortedLastIndexBy from 'lodash/sortedLastIndexBy';
@@ -7,6 +12,7 @@ import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes'
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {defined} from 'sentry/utils/defined';
 import {interpolateLinearly} from 'sentry/utils/number/interpolateLinearly';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {LOW_CONFIDENCE_OPACITY} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
@@ -19,58 +25,26 @@ import {
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
 import type {Plottable} from './plottable';
-
-/**
- * Where the next area up a stack starts on the Y axis at each timestamp, in the
- * plotted unit. ECharts stacks positive and negative values separately: a
- * positive value starts on the latest positive total under it, and a negative
- * value on the latest negative total. A zero value starts on the latest total
- * of either sign. Without a total, the area starts on the Y axis value closest
- * to zero
- */
-export type YAxisOffsets = ReadonlyMap<number, StackTotals>;
-
-type StackTotals = {latest?: number; negative?: number; positive?: number};
+import {YAxisOffsets} from './yAxisOffsets';
 
 type AreaPlottingOptions = ContinuousTimeSeriesPlottingOptions & {
   /**
-   * Where the area starts on the Y axis: the top of the areas stacked under it.
-   * ECharts stacks the area itself, but not its low confidence stripes, which
-   * are a custom series, so the stripes use these offsets to find the area's
-   * bottom edge
+   * The areas already stacked under this one on its Y axis. ECharts stacks the
+   * area itself, but not its low confidence stripes, which are a custom series,
+   * so the stripes use these offsets to find the area's edges
    */
   yAxisOffsets?: YAxisOffsets;
 };
 
 export class Area extends ContinuousTimeSeries implements Plottable {
   /**
-   * The offsets for the next area up the stack: `yAxisOffsets` with this
-   * area's values stacked on. ECharts skips missing values when it stacks, and
-   * a total of zero, so neither changes the offsets
+   * `yAxisOffsets` with this area stacked on top, for the next area up
    */
   addToYAxisOffsets(
     yAxisOffsets: YAxisOffsets,
     unit: ContinuousTimeSeriesPlottingOptions['unit']
   ): YAxisOffsets {
-    const offsets = new Map(yAxisOffsets);
-
-    for (const {timestamp, value} of scaleTimeSeriesData(this.timeSeries, unit).values) {
-      if (value === null) {
-        continue;
-      }
-
-      const totals = offsets.get(timestamp) ?? {};
-      const total = value + (stackBase(totals, value) ?? 0);
-      if (total !== 0) {
-        offsets.set(timestamp, {
-          ...totals,
-          latest: total,
-          [total > 0 ? 'positive' : 'negative']: total,
-        });
-      }
-    }
-
-    return offsets;
+    return yAxisOffsets.stack(scaleTimeSeriesData(this.timeSeries, unit).values);
   }
 
   toSeries(
@@ -151,118 +125,29 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   }
 
   /**
-   * A custom series that draws one striped polygon per low confidence stretch,
-   * between the area's bottom edge (`yAxisOffsets`) and its top edge (the
-   * offsets plus the area's values). Drawing the stripes separately keeps the
-   * area itself a single line series, instead of splitting it into segments.
-   * A stretch spans half a bucket either side of its low confidence data
-   * points, so its ends usually fall between two data points, and the polygon's
-   * edges are interpolated there. ECharts leaves a gap in the area at each
-   * missing value, so the stretches stop at gaps too
+   * A custom series that draws a striped polygon over each low confidence
+   * stretch of the area. Drawing the stripes separately keeps the area itself
+   * a single line series, instead of splitting it into segments.
+   *
+   * The polygons have to match the area ECharts draws, so they follow its
+   * edges: the top of the areas stacked under it, and that plus its values
+   * (see `YAxisOffsets`). A stretch spans half a bucket either side of its low
+   * confidence data points, so its ends usually fall between two data points
    */
   private lowConfidenceStripesSeries(
-    {unit, yAxisPosition, yAxisOffsets = new Map()}: AreaPlottingOptions,
+    {unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
     stripeColor: string
   ): CustomSeriesOption {
-    const runs: StackedSample[][] = [[]];
-    for (const {timestamp, value} of scaleTimeSeriesData(this.timeSeries, unit).values) {
-      if (value === null) {
-        runs.push([]);
-        continue;
-      }
-
-      const bottom = stackBase(yAxisOffsets.get(timestamp) ?? {}, value);
-      runs.at(-1)?.push({timestamp, top: value + (bottom ?? 0), bottom});
-    }
-
-    // Sorted, and they don't overlap
-    const ranges = this.lowConfidenceRanges;
-    const stretches: Stretch[] = runs.flatMap(run => {
-      const first = run.at(0)?.timestamp;
-      const last = run.at(-1)?.timestamp;
-      // ECharts draws no area for a lone data point between gaps
-      if (!defined(first) || !defined(last) || first === last) {
-        return [];
-      }
-
-      const runStretches: Stretch[] = [];
-      for (
-        let index = sortedLastIndexBy(ranges, {start: first, end: first}, 'end');
-        index < ranges.length;
-        index++
-      ) {
-        const range = ranges[index];
-        if (!range || range.start >= last) {
-          break;
-        }
-
-        runStretches.push({
-          run,
-          start: Math.max(range.start, first),
-          end: Math.min(range.end, last),
-        });
-      }
-
-      return runStretches;
-    });
+    const stretches = findStretches(
+      splitAtGaps(scaleTimeSeriesData(this.timeSeries, unit).values, yAxisOffsets),
+      this.lowConfidenceRanges
+    );
 
     const renderItem: CustomSeriesRenderItem = (params, api) => {
       const stretch = stretches[params.dataIndex];
       if (!stretch) {
         return null;
       }
-
-      const {run, start, end} = stretch;
-      const {y, height} = params.coordSys as CartesianCoordSys;
-
-      // Where ECharts starts an area with nothing under it
-      const zeroY = api.coord([start, 0])[1];
-      const originY =
-        defined(zeroY) && Number.isFinite(zeroY)
-          ? clamp(zeroY, y, y + height)
-          : y + height;
-
-      const toVertex = ({timestamp, top, bottom}: StackedSample): Vertex => {
-        const [vertexX = 0, topY = 0] = api.coord([timestamp, top]);
-        return {
-          x: vertexX,
-          top: topY,
-          bottom: defined(bottom) ? (api.coord([timestamp, bottom])[1] ?? 0) : originY,
-        };
-      };
-
-      // ECharts draws straight lines between data points on screen, so the
-      // ends are interpolated on screen too
-      const vertexAt = (timestamp: number): Vertex => {
-        const afterIndex = sortedIndexBy(run, {timestamp} as StackedSample, 'timestamp');
-        const after = run[afterIndex];
-        const before = run[afterIndex - 1];
-        if (!after || !before || after.timestamp === timestamp) {
-          return toVertex(after ?? before ?? {timestamp, top: 0});
-        }
-
-        const beforeVertex = toVertex(before);
-        const afterVertex = toVertex(after);
-        const along = (key: keyof Vertex) =>
-          interpolateLinearly(
-            [before.timestamp, beforeVertex[key]],
-            [after.timestamp, afterVertex[key]],
-            timestamp
-          );
-
-        return {x: along('x'), top: along('top'), bottom: along('bottom')};
-      };
-
-      const vertices = [
-        vertexAt(start),
-        ...run
-          .slice(
-            sortedLastIndexBy(run, {timestamp: start} as StackedSample, 'timestamp'),
-            sortedIndexBy(run, {timestamp: end} as StackedSample, 'timestamp')
-          )
-          .map(toVertex),
-        vertexAt(end),
-      ];
 
       return {
         type: 'polygon',
@@ -272,10 +157,7 @@ export class Area extends ContinuousTimeSeries implements Plottable {
         // drawn after it
         z2: AREA_FILL_Z2,
         shape: {
-          points: [
-            ...vertices.map(vertex => [vertex.x, vertex.top]),
-            ...vertices.map(vertex => [vertex.x, vertex.bottom]).reverse(),
-          ],
+          points: stretchOutline(stretch, api, params.coordSys as CartesianCoordSys),
         },
         style: {
           // A decal only draws over a fill
@@ -305,36 +187,129 @@ export class Area extends ContinuousTimeSeries implements Plottable {
 }
 
 /**
- * A data point with where it sits in the stack. Without a `bottom`, the area
- * starts on the Y axis value closest to zero
+ * A data point, with where it sits in the stack. Without a `bottom`, it sits
+ * on the Y axis value closest to zero
  */
-type StackedSample = {timestamp: number; top: number; bottom?: number};
+type StackedPoint = {timestamp: number; top: number; bottom?: number};
 
 /**
- * A low confidence stretch, within one run of data points without gaps
+ * A low confidence stretch, clipped to one run of consecutive data points
  */
-type Stretch = {end: number; run: StackedSample[]; start: number};
+type Stretch = {end: number; run: StackedPoint[]; start: number};
 
 /**
- * A point on both edges of a stripes polygon, in pixels
+ * Splits the area into runs of consecutive data points, and places each
+ * point in the stack. ECharts leaves a gap in the area at a missing value, so
+ * the stripes can't cross one
+ */
+function splitAtGaps(
+  items: ReadonlyArray<{timestamp: number; value: number | null}>,
+  yAxisOffsets: YAxisOffsets
+): StackedPoint[][] {
+  const runs: StackedPoint[][] = [[]];
+
+  for (const {timestamp, value} of items) {
+    if (value === null) {
+      runs.push([]);
+    } else {
+      runs.at(-1)?.push({timestamp, ...yAxisOffsets.place(timestamp, value)});
+    }
+  }
+
+  return runs;
+}
+
+/**
+ * Clips the low confidence ranges to each run of data points. A lone data
+ * point between two gaps gets no stretch, since ECharts draws no area for it.
+ * `ranges` are sorted and don't overlap, so each run only looks at the ranges
+ * that reach it
+ */
+function findStretches(runs: StackedPoint[][], ranges: readonly TimeRange[]): Stretch[] {
+  return runs.flatMap(run => {
+    const first = run.at(0)?.timestamp;
+    const last = run.at(-1)?.timestamp;
+    if (!defined(first) || !defined(last) || first === last) {
+      return [];
+    }
+
+    const stretches: Stretch[] = [];
+    const firstRangeIndex = sortedLastIndexBy(ranges, {start: first, end: first}, 'end');
+    for (const range of ranges.slice(firstRangeIndex)) {
+      if (range.start >= last) {
+        break;
+      }
+
+      stretches.push({
+        run,
+        start: Math.max(range.start, first),
+        end: Math.min(range.end, last),
+      });
+    }
+
+    return stretches;
+  });
+}
+
+/**
+ * The stretch's outline in pixels: along the area's top edge from `start` to
+ * `end`, then back along its bottom edge. ECharts draws straight lines between
+ * data points on screen, so the ends are interpolated in pixels, between the
+ * data points on either side
+ */
+function stretchOutline(
+  {run, start, end}: Stretch,
+  api: CustomSeriesRenderItemAPI,
+  {y, height}: CartesianCoordSys
+): number[][] {
+  // Where ECharts starts an area with nothing under it: zero, or the edge of
+  // the plot closest to zero when the Y axis doesn't reach it
+  const zeroY = api.coord([start, 0])[1];
+  const originY =
+    defined(zeroY) && Number.isFinite(zeroY) ? clamp(zeroY, y, y + height) : y + height;
+
+  const toPixels = ({timestamp, top, bottom}: StackedPoint): Vertex => {
+    const [x = 0, topY = 0] = api.coord([timestamp, top]);
+    const bottomY = defined(bottom) ? (api.coord([timestamp, bottom])[1] ?? 0) : originY;
+    return {x, top: topY, bottom: bottomY};
+  };
+
+  const vertexAt = (timestamp: number): Vertex => {
+    const afterIndex = sortedIndexBy(run, {timestamp} as StackedPoint, 'timestamp');
+    const after = run[afterIndex];
+    const before = run[afterIndex - 1];
+    if (!after || !before || after.timestamp === timestamp) {
+      return toPixels(after ?? before ?? {timestamp, top: 0});
+    }
+
+    const beforeVertex = toPixels(before);
+    const afterVertex = toPixels(after);
+    const interpolate = (key: keyof Vertex) =>
+      interpolateLinearly(
+        [before.timestamp, beforeVertex[key]],
+        [after.timestamp, afterVertex[key]],
+        timestamp
+      );
+
+    return {x: interpolate('x'), top: interpolate('top'), bottom: interpolate('bottom')};
+  };
+
+  const pointsInside = run.slice(
+    sortedLastIndexBy(run, {timestamp: start} as StackedPoint, 'timestamp'),
+    sortedIndexBy(run, {timestamp: end} as StackedPoint, 'timestamp')
+  );
+  const vertices = [vertexAt(start), ...pointsInside.map(toPixels), vertexAt(end)];
+
+  return [
+    ...vertices.map(vertex => [vertex.x, vertex.top]),
+    ...vertices.map(vertex => [vertex.x, vertex.bottom]).reverse(),
+  ];
+}
+
+/**
+ * A point on both edges of a stretch's outline, in pixels
  */
 type Vertex = {bottom: number; top: number; x: number};
-
-/**
- * Where a value starts in the stack, given the totals under it. Mirrors how
- * ECharts stacks with its default `stackStrategy`, `'samesign'`
- */
-function stackBase(totals: StackTotals, value: number): number | undefined {
-  if (value > 0) {
-    return totals.positive;
-  }
-
-  if (value < 0) {
-    return totals.negative;
-  }
-
-  return totals.latest;
-}
 
 /**
  * ECharts draws line series, areas included, at this `z`. The stripes share it,

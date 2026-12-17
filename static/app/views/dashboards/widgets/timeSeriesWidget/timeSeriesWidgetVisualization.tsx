@@ -75,13 +75,14 @@ import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
 import type {Anomalies} from './plottables/anomalies';
-import {Area, type YAxisOffsets} from './plottables/area';
+import {Area} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
 import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import {YAxisOffsets} from './plottables/yAxisOffsets';
 import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -837,8 +838,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   // custom area series for hatching. Each custom series needs to be "offset" upward
   // to account for stacking, and this is how we keep track of that offset.
   const yAxisOffsets: Record<'left' | 'right', YAxisOffsets> = {
-    left: new Map(),
-    right: new Map(),
+    left: new YAxisOffsets(),
+    right: new YAxisOffsets(),
   };
 
   // Keep track of what color in the chosen palette we're assigning

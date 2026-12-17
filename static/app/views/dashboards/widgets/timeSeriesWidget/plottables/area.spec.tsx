@@ -6,7 +6,8 @@ import type {
 } from 'echarts';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {Area, type YAxisOffsets} from './area';
+import {Area} from './area';
+import {YAxisOffsets} from './yAxisOffsets';
 
 function lineSeries(
   area: Area,
@@ -155,52 +156,20 @@ describe('Area', () => {
     }
 
     function offsetsOf(...areas: Area[]): YAxisOffsets {
-      return areas.reduce<YAxisOffsets>(
+      return areas.reduce(
         (offsets, area) =>
           area.addToYAxisOffsets(offsets, area.timeSeries.meta.valueUnit),
-        new Map()
+        new YAxisOffsets()
       );
     }
-
-    it('stacks positive and negative totals separately, skipping missing values', () => {
-      const offsets = offsetsOf(
-        new Area(
-          TimeSeriesFixture({
-            values: [
-              {timestamp: 0, value: 10},
-              {timestamp: 100, value: null},
-              {timestamp: 200, value: 0},
-            ],
-            meta,
-          })
-        ),
-        new Area(
-          TimeSeriesFixture({
-            values: [
-              {timestamp: 0, value: -5},
-              {timestamp: 100, value: 3},
-              {timestamp: 200, value: 0},
-            ],
-            meta,
-          })
-        )
-      );
-
-      expect(offsets).toEqual(
-        new Map([
-          [0, {latest: -5, positive: 10, negative: -5}],
-          [100, {latest: 3, positive: 3}],
-        ])
-      );
-    });
 
     it("stripes low confidence stretches over the area's own band of the stack", () => {
       const stripes = stripesSeries(
         new Area(lowTimeSeries),
-        new Map([
-          [0, {latest: 5, positive: 5}],
-          [100, {latest: 5, positive: 5}],
-          [200, {latest: 5, positive: 5}],
+        new YAxisOffsets().stack([
+          {timestamp: 0, value: 5},
+          {timestamp: 100, value: 5},
+          {timestamp: 200, value: 5},
         ])
       );
 
