@@ -13,6 +13,7 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.endpoints import (
     organization_anomaly_detection_evaluation as evaluation,
 )
+from sentry.anomaly_detection.endpoints import series_replay
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, day_of, store
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -60,11 +61,11 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
         }
 
     def test_replays_detection(self) -> None:
-        with patch.object(evaluation, "collect", side_effect=self.errors) as collect:
+        with patch.object(series_replay, "collect", side_effect=self.errors) as collect:
             response = self.get_success_response(self.organization.slug, qs_params=self.params())
 
         (_, _, start, end, interval) = collect.call_args.args
-        assert start == self.detected_at - evaluation.BEFORE_DETECTION - evaluation.WARMUP
+        assert start == self.detected_at - evaluation.BEFORE_DETECTION - series_replay.WARMUP
         assert interval == "1m"
         data = response.data
         assert data["series"] == {
@@ -110,14 +111,14 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
             DailyShapes(replayed_day, frozenset({self.project.id}), {}, {}),
         )
 
-        with patch.object(evaluation, "collect", side_effect=self.errors):
+        with patch.object(series_replay, "collect", side_effect=self.errors):
             response = self.get_success_response(self.organization.slug, qs_params=self.params())
 
         assert response.data["replayedTo"] == midnight.isoformat()
         assert response.data["shapesStatus"] == "available"
 
     def test_unknown_series_not_found(self) -> None:
-        with patch.object(evaluation, "collect", side_effect=self.errors):
+        with patch.object(series_replay, "collect", side_effect=self.errors):
             self.get_error_response(
                 self.organization.slug,
                 qs_params=self.params(environment="staging"),
