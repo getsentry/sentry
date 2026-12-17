@@ -152,7 +152,7 @@ class OrganizationPreprodSnapshotListEndpoint(OrganizationEndpoint):
         return self.paginate(
             request=request,
             queryset=queryset,
-            order_by="-date_added",
+            order_by=("-date_added", "-id"),
             on_results=lambda artifacts: [_serialize_snapshot(a) for a in artifacts],
             paginator_cls=OffsetPaginator,
             default_per_page=25,
