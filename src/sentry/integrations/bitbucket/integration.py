@@ -20,6 +20,7 @@ from scm.types import (
     SearchRepositoriesProtocol,
 )
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
 from sentry.integrations.base import (
     FeatureDescription,
@@ -54,7 +55,12 @@ from sentry.shared_integrations.exceptions import ApiPaginationTruncated, Integr
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
-from .forge.migration import is_linked_through_forge
+from .forge.migration import (
+    MoveOutcome,
+    find_connect_org_integration_for_organization,
+    is_linked_through_forge,
+    move_org_integration_to_forge,
+)
 from .forge.pipeline import (
     FORGE_LINK_STATE_KEY,
     BitbucketForgeConfirmInstallStep,
@@ -62,6 +68,7 @@ from .forge.pipeline import (
     is_link_for_pipeline_organization,
 )
 from .repository import BitbucketRepositoryProvider, bitbucket_scm
+from .tasks import finish_move_to_forge_task
 from .utils import parse_bitbucket_src_url
 
 DESCRIPTION = """
@@ -371,6 +378,42 @@ class BitbucketIntegrationProvider(IntegrationProvider):
                 }
             )
 
+    def _move_connect_link_to_forge(self, external_id: str) -> None:
+        """Before a link from the Forge app adds the organization, points the
+        organization's link to the same workspace's Connect integration at the Forge
+        integration instead, so it keeps its settings. The pipeline then finds the
+        organization already linked."""
+        pipeline = getattr(self, "pipeline", None)
+        if pipeline is None or pipeline.organization is None:
+            return
+        forge_integration = Integration.objects.get_or_none(
+            provider=self.key, external_id=external_id, status=ObjectStatus.ACTIVE
+        )
+        if forge_integration is None:
+            return
+        org_integration = find_connect_org_integration_for_organization(
+            forge_integration, pipeline.organization.id
+        )
+        if org_integration is None:
+            return
+        outcome = move_org_integration_to_forge(org_integration.id, forge_integration.id)
+        if outcome == MoveOutcome.PAUSED:
+            # Linking now would give the organization a second, empty connection
+            # instead of moving its existing one.
+            raise IntegrationError(
+                "This organization is already connected to the Bitbucket workspace through "
+                "the Bitbucket Connect app, and moving it to the Sentry app for Bitbucket "
+                "isn't available yet."
+            )
+        if outcome == MoveOutcome.CONFLICT:
+            # Linking now would leave the organization with both connections.
+            raise IntegrationError(
+                "This organization's existing connection to the Bitbucket workspace couldn't "
+                "be moved to the Sentry app for Bitbucket. Try again in a few minutes."
+            )
+        if outcome == MoveOutcome.MOVED:
+            finish_move_to_forge_task.delay(org_integration_id=org_integration.id)
+
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         if state.get("publicKey"):
             principal_data = state["principal"]
@@ -400,6 +443,7 @@ class BitbucketIntegrationProvider(IntegrationProvider):
                 pipeline = getattr(self, "pipeline", None)
                 if pipeline is None or not is_link_for_pipeline_organization(pipeline):
                     raise IntegrationError("This link is for a different Sentry organization.")
+                self._move_connect_link_to_forge(state["external_id"])
             return {
                 "provider": self.key,
                 "external_id": state["external_id"],
