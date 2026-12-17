@@ -35,7 +35,7 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'name', width: 'minmax(0, 1fr)'},
   {key: 'last-breach', visible: {sm: true}, width: '130px'},
   {key: 'notifies', visible: {md: true}, width: 'minmax(0, 220px)'},
-  {key: 'action', width: 'auto'},
+  {key: 'action', width: 'minmax(60px, auto)'},
 ];
 
 function useMonitorAlertTargets(monitorIds: string[]) {
