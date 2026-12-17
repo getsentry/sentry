@@ -25,11 +25,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
-import {DetectorLink} from 'sentry/views/detectors/components/detectorLink';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
 import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
 
 import {AlertTargetTag, type AlertTarget} from './alertTargetTag';
+import {MonitorSummary} from './monitorSummary';
 
 const MAX_VISIBLE_TARGETS = 2;
 
@@ -204,7 +204,7 @@ export function MonitorTable({
           containerDisplayMode="block"
           style={{minWidth: 0}}
         >
-          <DetectorLink detector={monitor} openInNewTab />
+          <MonitorSummary monitor={monitor} />
         </Hovercard>
       </Table.RowCell>
       <Table.RowCell>
