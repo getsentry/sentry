@@ -21,7 +21,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 type Props = ModalRenderProps & {tour: string};
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function DemoEndingModal({tour, closeModal, Header, Footer}: Props) {
+export default function DemoEndingModal({tour, closeModal, Header, Body, Footer}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
 
@@ -95,12 +95,14 @@ export default function DemoEndingModal({tour, closeModal, Header, Footer}: Prop
   return (
     <Fragment>
       <Header title={t('Tour Complete')} />
-      <Stack gap="xl" align="center">
-        <ModalTask title={cardTitle} />
-        <Text as="p" size="lg" align="center">
-          {body}
-        </Text>
-      </Stack>
+      <Body>
+        <Stack gap="xl" align="center">
+          <ModalTask title={cardTitle} />
+          <Text as="p" size="lg" align="center">
+            {body}
+          </Text>
+        </Stack>
+      </Body>
       <Footer>
         <Button onClick={handleMoreTours}>{t('More Tours')}</Button>
         <Button onClick={handleRestart}>{t('Restart Tour')}</Button>

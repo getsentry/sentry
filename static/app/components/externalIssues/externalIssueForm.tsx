@@ -379,20 +379,20 @@ export function ExternalIssueForm({
   return (
     <Fragment>
       <Header title={title} />
-      <Stack gap="xl">
-        <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
-          {({TabList}) => (
-            <TabList
-              css={(theme: Theme) => css`
-                margin-top: -${theme.space['2xl']};
-              `}
-            >
-              <TabList.Item key="create">{t('Create')}</TabList.Item>
-              <TabList.Item key="link">{t('Link')}</TabList.Item>
-            </TabList>
-          )}
-        </Tabs>
-        <Body>
+      <Body>
+        <Stack gap="xl">
+          <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
+            {({TabList}) => (
+              <TabList
+                css={(theme: Theme) => css`
+                  margin-top: -${theme.space['2xl']};
+                `}
+              >
+                <TabList.Item key="create">{t('Create')}</TabList.Item>
+                <TabList.Item key="link">{t('Link')}</TabList.Item>
+              </TabList>
+            )}
+          </Tabs>
           {isPending ? (
             <LoadingIndicator />
           ) : isError ? (
@@ -420,8 +420,8 @@ export function ExternalIssueForm({
               )}
             />
           )}
-        </Body>
-      </Stack>
+        </Stack>
+      </Body>
     </Fragment>
   );
 }
