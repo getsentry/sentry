@@ -94,7 +94,9 @@ export function EventList({group}: EventListProps) {
         applyEnvironmentFilter
         renderError={error => (
           <Container>
-            <Header title={t('All Events')} />
+            <Header>
+              <Title>{t('All Events')}</Title>
+            </Header>
             <Container padding="lg">
               <LoadingError
                 message={getRequestErrorUserMessage(
