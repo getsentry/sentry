@@ -133,8 +133,6 @@ type Props = ModalRenderProps & DataWidgetViewerModalOptions;
 
 const FULL_TABLE_ITEM_LIMIT = 20;
 const HALF_TABLE_ITEM_LIMIT = 10;
-const HALF_CONTAINER_HEIGHT = 300;
-const BIG_NUMBER_HEIGHT = 160;
 const EMPTY_QUERY_NAME = '(Empty Query Condition)';
 
 const shouldWidgetCardChartMemo = (prevProps: any, props: any) => {
@@ -152,38 +150,27 @@ const MemoizedWidgetCardChartContainer = memo(
   shouldWidgetCardChartMemo
 );
 
-type WidgetViewerTableProps = {
+type WidgetViewerQueriesProps = {
+  children: (result: GenericWidgetQueriesResult) => React.JSX.Element;
   cursor: string | undefined;
   dashboardFilters: DashboardFilters | undefined;
   modalSelection: PageFilters;
   onIssuesDataFetched: (results: OnDataFetchedProps) => void;
-  renderIssuesTable: (result: GenericWidgetQueriesResult) => React.JSX.Element;
-  renderTable: (result: GenericWidgetQueriesResult) => React.JSX.Element;
   tableWidget: Widget;
   widget: Widget;
   widgetInterval: string | undefined;
 };
 
-function WidgetViewerTable({
+function WidgetViewerQueries({
   cursor,
   dashboardFilters,
   modalSelection,
   onIssuesDataFetched,
-  renderIssuesTable,
-  renderTable,
+  children,
   tableWidget,
   widget,
   widgetInterval,
-}: WidgetViewerTableProps) {
-  if (widget.displayType === DisplayType.AGENTS_TRACES_TABLE) {
-    return (
-      <AgentsTracesTableWidgetVisualization
-        limit={FULL_TABLE_ITEM_LIMIT}
-        tableWidths={widget.tableWidths}
-      />
-    );
-  }
-
+}: WidgetViewerQueriesProps) {
   const limit =
     widget.displayType === DisplayType.TABLE ||
     widget.displayType === DisplayType.CATEGORICAL_BAR
@@ -202,7 +189,7 @@ function WidgetViewerTable({
           widgetInterval={widgetInterval}
           onDataFetched={onIssuesDataFetched}
         >
-          {renderIssuesTable}
+          {children}
         </IssueWidgetQueries>
       );
     case WidgetType.RELEASE:
@@ -215,7 +202,7 @@ function WidgetViewerTable({
           dashboardFilters={dashboardFilters}
           widgetInterval={widgetInterval}
         >
-          {renderTable}
+          {children}
         </ReleaseWidgetQueries>
       );
     default:
@@ -228,9 +215,7 @@ function WidgetViewerTable({
           dashboardFilters={dashboardFilters}
           widgetInterval={widgetInterval}
         >
-          {({tableResults, loading, pageLinks}) =>
-            renderTable({tableResults, loading, pageLinks})
-          }
+          {children}
         </WidgetQueries>
       );
   }
@@ -345,13 +330,14 @@ export function DataWidgetViewerModal(props: Props) {
     sort ? widget.queries.map(query => ({...query, orderby: sort})) : widget.queries
   );
 
-  // The table under the widget visualization can only show one query, but widgets might have multiple. Choose the query based on a URL parameter.
-  // Note that the URL parameter might be incorrect or invalid, in which case we drop down to the first query
-  let selectedQueryIndex =
+  const requestedQueryIndex =
     decodeInteger(location.query[WidgetViewerQueryField.QUERY]) ?? 0;
-
-  if (defined(widget) && !defined(sortedQueries[selectedQueryIndex])) {
-    selectedQueryIndex = 0;
+  const selectedQueryIndex = widget.queries[requestedQueryIndex]
+    ? requestedQueryIndex
+    : 0;
+  const selectedQuery = widget.queries[selectedQueryIndex];
+  if (!selectedQuery) {
+    throw new Error('Cannot display a data widget without a query');
   }
 
   const resolvedWidget =
@@ -391,7 +377,7 @@ export function DataWidgetViewerModal(props: Props) {
     limit: isTableWidget ? undefined : widget.limit,
   };
   const {aggregates, columns} = tableWidget.queries[0]!;
-  const {orderby} = widget.queries[0]!;
+  const {orderby} = selectedQuery;
   const rawOrderby = orderby.replace(/^-+/, '');
 
   const fields =
@@ -428,7 +414,7 @@ export function DataWidgetViewerModal(props: Props) {
   }
 
   // Default table columns for visualizations that don't have a group by set
-  const hasGroupBy = (widget.queries[0]?.columns.length ?? 0) > 0;
+  const hasGroupBy = selectedQuery.columns.length > 0;
   const shouldReplaceTableColumns =
     [
       DisplayType.AREA,
@@ -502,29 +488,6 @@ export function DataWidgetViewerModal(props: Props) {
     return {label: truncate(name || conditions, 120), value: index, getHighlightedQuery};
   });
 
-  function renderTable({tableResults, loading, pageLinks}: GenericWidgetQueriesResult) {
-    return (
-      <ViewerTableV2
-        tableResults={tableResults}
-        loading={loading}
-        pageLinks={pageLinks}
-        fields={fields}
-        widget={widget}
-        tableWidget={tableWidget}
-        dashboardFilters={dashboardFilters}
-        modalSelection={modalSelection}
-        widths={widths}
-        location={location}
-        organization={organization}
-        navigate={navigate}
-        eventView={eventView}
-        theme={theme}
-        projects={projects}
-        selectedQueryIndex={selectedQueryIndex}
-      />
-    );
-  }
-
   const onIssuesDataFetched = useCallback(({totalCount}: OnDataFetchedProps) => {
     // onDataFetched also fires without a count while the next page loads, so keep
     // showing the last known total until a new one arrives
@@ -532,33 +495,6 @@ export function DataWidgetViewerModal(props: Props) {
       setTotalResults(totalCount);
     }
   }, []);
-
-  const renderIssuesTable = ({
-    tableResults,
-    loading,
-    pageLinks,
-  }: GenericWidgetQueriesResult) => {
-    return (
-      <ViewerTableV2
-        tableResults={tableResults}
-        loading={loading}
-        pageLinks={pageLinks}
-        fields={fields}
-        widget={widget}
-        tableWidget={tableWidget}
-        dashboardFilters={dashboardFilters}
-        modalSelection={modalSelection}
-        widths={widths}
-        location={location}
-        organization={organization}
-        navigate={navigate}
-        eventView={eventView}
-        theme={theme}
-        projects={projects}
-        selectedQueryIndex={selectedQueryIndex}
-      />
-    );
-  };
 
   const onZoom = (_evt: any, chart: any) => {
     const model = chart.getModel();
@@ -602,16 +538,18 @@ export function DataWidgetViewerModal(props: Props) {
     widget.displayType !== DisplayType.RAGE_AND_DEAD_CLICKS &&
     widget.displayType !== DisplayType.SERVER_TREE;
 
-  const widgetViewer = (
+  const chartAndFilters = (
     <Fragment>
       {hasSessionDuration && SESSION_DURATION_ALERT}
       {shouldRenderChartVisualization && (
-        <ChartContainer
+        <Stack
+          position="relative"
+          paddingBottom="2xl"
+          flexGrow={shouldRenderTable ? 0 : 1}
           height={
-            widget.displayType === DisplayType.BIG_NUMBER
-              ? BIG_NUMBER_HEIGHT
-              : HALF_CONTAINER_HEIGHT
+            widget.displayType === DisplayType.BIG_NUMBER ? '160px' : 'min(300px, 50%)'
           }
+          minHeight="120px"
         >
           {canUseTimeseriesVisualization ? (
             <VisualizationWidget
@@ -649,7 +587,7 @@ export function DataWidgetViewerModal(props: Props) {
               widgetInterval={widgetInterval}
             />
           )}
-        </ChartContainer>
+        </Stack>
       )}
       {widget.queries.length > 1 && (
         <Alert.Container>
@@ -660,7 +598,7 @@ export function DataWidgetViewerModal(props: Props) {
           </Alert>
         </Alert.Container>
       )}
-      {(widget.queries.length > 1 || widget.queries[0]!.conditions) && (
+      {(widget.queries.length > 1 || selectedQuery.conditions) && (
         <Container marginBottom="xl" position="relative">
           <Select
             value={selectedQueryIndex}
@@ -707,21 +645,33 @@ export function DataWidgetViewerModal(props: Props) {
           )}
         </Container>
       )}
-      {shouldRenderTable && (
-        <WidgetViewerTable
-          cursor={cursor}
-          dashboardFilters={dashboardFilters}
-          modalSelection={modalSelection}
-          onIssuesDataFetched={onIssuesDataFetched}
-          renderIssuesTable={renderIssuesTable}
-          renderTable={renderTable}
-          tableWidget={tableWidget}
-          widget={widget}
-          widgetInterval={widgetInterval}
-        />
-      )}
     </Fragment>
   );
+
+  function renderTable(result: GenericWidgetQueriesResult) {
+    return (
+      <ViewerTableV2
+        tableResults={result.tableResults}
+        loading={result.loading}
+        fields={fields}
+        widget={widget}
+        tableWidget={tableWidget}
+        dashboardFilters={dashboardFilters}
+        modalSelection={modalSelection}
+        widths={widths}
+        location={location}
+        organization={organization}
+        navigate={navigate}
+        eventView={eventView}
+        theme={theme}
+        projects={projects}
+        selectedQueryIndex={selectedQueryIndex}
+        pageLinks={result.pageLinks}
+      >
+        {chartAndFilters}
+      </ViewerTableV2>
+    );
+  }
 
   return (
     <SavedDashboardQueryPriorityProvider priority={queryPriority}>
@@ -742,7 +692,36 @@ export function DataWidgetViewerModal(props: Props) {
           )}
         </Stack>
       </Header>
-      <Body>{widgetViewer}</Body>
+      <Body>
+        {widget.displayType === DisplayType.AGENTS_TRACES_TABLE ? (
+          <Stack height="100%">
+            <Stack overflowY="auto" flexShrink={0} maxHeight="50%">
+              {chartAndFilters}
+            </Stack>
+            <AgentsTracesTableWidgetVisualization
+              limit={FULL_TABLE_ITEM_LIMIT}
+              tableWidths={widget.tableWidths}
+              dashboardFilters={dashboardFilters}
+            />
+          </Stack>
+        ) : shouldRenderTable ? (
+          <WidgetViewerQueries
+            cursor={cursor}
+            dashboardFilters={dashboardFilters}
+            modalSelection={modalSelection}
+            onIssuesDataFetched={onIssuesDataFetched}
+            tableWidget={tableWidget}
+            widget={widget}
+            widgetInterval={widgetInterval}
+          >
+            {renderTable}
+          </WidgetViewerQueries>
+        ) : (
+          <Stack height="100%" overflowY="auto">
+            {chartAndFilters}
+          </Stack>
+        )}
+      </Body>
       <Footer>
         <Flex align="center" justify="between" gap="md" flex="1">
           {renderTotalResults(totalResults, widget.widgetType)}
@@ -913,6 +892,7 @@ function renderTotalResults(totalResults?: string, widgetType?: WidgetType) {
 }
 
 interface ViewerTableV2Props {
+  children: React.ReactNode;
   dashboardFilters: DashboardFilters | undefined;
   eventView: EventView;
   fields: string[];
@@ -932,6 +912,7 @@ interface ViewerTableV2Props {
 }
 
 function ViewerTableV2({
+  children,
   widget,
   tableResults,
   loading,
@@ -975,10 +956,11 @@ function ViewerTableV2({
     width: widths[index] ? parseInt(widths[index], 10) || -1 : -1,
   }));
   const datasetConfig = getDatasetConfig(widget.widgetType);
+  const tableQuery = tableWidget.queries[0]!;
   const aliases = decodeColumnAliases(
     tableColumns,
-    tableWidget.queries[selectedQueryIndex]?.fieldAliases ?? [],
-    datasetConfig?.getFieldHeaderMap?.(tableWidget.queries[selectedQueryIndex]) ?? {}
+    tableQuery.fieldAliases ?? [],
+    datasetConfig?.getFieldHeaderMap?.(tableQuery) ?? {}
   );
 
   for (const column of tableColumns) {
@@ -989,16 +971,7 @@ function ViewerTableV2({
     }
   }
 
-  if (loading) {
-    return (
-      <TableWidgetVisualization.LoadingPlaceholder
-        columns={tableColumns}
-        aliases={aliases}
-      />
-    );
-  }
-
-  const tableSort = decodeSorts(tableWidget.queries[0]?.orderby)[0];
+  const tableSort = decodeSorts(tableQuery.orderby)[0];
   const data = convertTableDataToTabularData(tableResults?.[0]);
 
   function onChangeSort(newSort: Sort) {
@@ -1029,87 +1002,105 @@ function ViewerTableV2({
       ? [...ALLOWED_CELL_ACTIONS, Actions.OPEN_ROW_IN_EXPLORE]
       : ALLOWED_CELL_ACTIONS;
 
-  return (
-    <Fragment>
-      <TableWidgetVisualization
-        tableData={data}
-        columns={tableColumns}
-        aliases={aliases}
-        sort={tableSort}
-        onChangeSort={onChangeSort}
-        getRenderer={(field, dataRow, meta) => {
-          // getCustomFieldRenderer should be defined for all datasets, and getFieldRenderer should be used as a fallback, hence the renderer is always defined
-          const customRenderer = datasetConfig?.getCustomFieldRenderer?.(
-            field,
-            meta as MetaType,
+  const table = loading ? (
+    <TableWidgetVisualization.LoadingPlaceholder
+      columns={tableColumns}
+      aliases={aliases}
+    />
+  ) : (
+    <TableWidgetVisualization
+      scrollable
+      tableData={data}
+      columns={tableColumns}
+      aliases={aliases}
+      sort={tableSort}
+      onChangeSort={onChangeSort}
+      getRenderer={(field, dataRow, meta) => {
+        // getCustomFieldRenderer should be defined for all datasets, and getFieldRenderer should be used as a fallback, hence the renderer is always defined
+        const customRenderer = datasetConfig?.getCustomFieldRenderer?.(
+          field,
+          meta as MetaType,
+          widget,
+          organization,
+          dashboardFilters,
+          queryPriority
+        )!;
+
+        // For SPANS widgets, the customRenderer already returns a link, so we shouldn't wrap it
+        // to avoid nested anchor tags
+        if (
+          field === 'transaction' &&
+          dataRow.transaction &&
+          widget.widgetType !== WidgetType.SPANS
+        ) {
+          return function (cellData, baggage) {
+            return (
+              <TransactionLink
+                to={getTargetForTransactionSummaryLink(
+                  dataRow,
+                  organization,
+                  projects,
+                  eventView
+                )}
+              >
+                {customRenderer(cellData, baggage)}
+              </TransactionLink>
+            );
+          };
+        }
+
+        return customRenderer;
+      }}
+      makeBaggage={(field, _dataRow, meta) => {
+        const unit = meta.units?.[field] as string | undefined;
+
+        return {
+          location,
+          navigate,
+          organization,
+          theme,
+          unit,
+          eventView,
+        } satisfies RenderFunctionBaggage;
+      }}
+      allowedCellActions={cellActions}
+      onTriggerCellAction={(action, _value, dataRow) => {
+        if (action === Actions.OPEN_ROW_IN_EXPLORE) {
+          const getExploreUrl = getWidgetTableRowExploreUrlFunction(
+            modalSelection,
             widget,
             organization,
             dashboardFilters,
+            selectedQueryIndex,
             queryPriority
-          )!;
-
-          // For SPANS widgets, the customRenderer already returns a link, so we shouldn't wrap it
-          // to avoid nested anchor tags
-          if (
-            field === 'transaction' &&
-            dataRow.transaction &&
-            widget.widgetType !== WidgetType.SPANS
-          ) {
-            return function (cellData, baggage) {
-              return (
-                <TransactionLink
-                  data-test-id="widget-viewer-transaction-link"
-                  to={getTargetForTransactionSummaryLink(
-                    dataRow,
-                    organization,
-                    projects,
-                    eventView
-                  )}
-                >
-                  {customRenderer(cellData, baggage)}
-                </TransactionLink>
-              );
-            };
+          );
+          const exploreUrl = getExploreUrl(dataRow);
+          if (exploreUrl) {
+            navigate(legacyLocationDescriptorToTo(exploreUrl));
           }
+        }
+      }}
+    />
+  );
 
-          return customRenderer;
-        }}
-        makeBaggage={(field, _dataRow, meta) => {
-          const unit = meta.units?.[field] as string | undefined;
-
-          return {
-            location,
-            navigate,
-            organization,
-            theme,
-            unit,
-            eventView,
-          } satisfies RenderFunctionBaggage;
-        }}
-        allowedCellActions={cellActions}
-        onTriggerCellAction={(action, _value, dataRow) => {
-          if (action === Actions.OPEN_ROW_IN_EXPLORE) {
-            const getExploreUrl = getWidgetTableRowExploreUrlFunction(
-              modalSelection,
-              widget,
-              organization,
-              dashboardFilters,
-              selectedQueryIndex,
-              queryPriority
-            );
-            const exploreUrl = getExploreUrl(dataRow);
-            if (exploreUrl) {
-              navigate(legacyLocationDescriptorToTo(exploreUrl));
-            }
-          }
-        }}
-      />
-      {!(
-        tableWidget.queries[0]!.orderby.match(/^-?release$/) &&
-        tableWidget.widgetType === WidgetType.RELEASE
-      ) &&
+  return (
+    <Stack height="100%">
+      <Stack flex="1" overflowY="auto">
+        {children}
+        <Stack flex="1" minHeight="104px">
+          {table}
+        </Stack>
+      </Stack>
+      {!loading &&
+        !(
+          tableQuery.orderby.match(/^-?release$/) &&
+          tableWidget.widgetType === WidgetType.RELEASE
+        ) &&
         (links?.previous?.results || links?.next?.results) && (
           <Pagination
+            css={css`
+              margin-top: 0;
+            `}
             {...getPaginationProps(pageLinks)}
             onCursor={(nextCursor, delta) => {
               let nextPage = isNaN(page) ? delta : page + delta;
@@ -1141,22 +1132,9 @@ function ViewerTableV2({
             }}
           />
         )}
-    </Fragment>
+    </Stack>
   );
 }
-
-export const modalCss = css`
-  width: 100%;
-  max-width: 1200px;
-`;
-
-const ChartContainer = styled('div')<{height?: number | null}>`
-  display: flex;
-  flex-direction: column;
-  height: ${p => (p.height ? `${p.height}px` : 'auto')};
-  position: relative;
-  padding-bottom: ${p => p.theme.space['2xl']};
-`;
 
 const HighlightContainer = styled('span')<{display?: 'block' | 'flex'}>`
   display: ${p => p.display};
