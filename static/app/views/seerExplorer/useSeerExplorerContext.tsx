@@ -15,8 +15,9 @@ export type SeerExplorerContextValue = {
   isOpen: boolean;
   /**
    * Records that the user used the sidebar: typed in the composer, sent a
-   * message, started a new chat, or followed a link to a session. An
-   * auto-opened panel then stays open when they leave the route that opened it.
+   * message, started a new chat, or opened a session from the chat history or a
+   * link. An auto-opened panel then stays open when they leave the route that
+   * opened it.
    */
   markSidebarUsed: () => void;
   /**

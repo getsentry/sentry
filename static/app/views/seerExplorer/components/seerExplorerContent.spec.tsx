@@ -753,6 +753,40 @@ describe('SeerExplorerContent', () => {
       expect(onUse).toHaveBeenCalledTimes(1);
     });
 
+    it('reports opening a chat from the history', async () => {
+      const onUse = jest.fn();
+      const switchToRun = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, switchToRun});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/runs/`,
+        method: 'GET',
+        body: [{id: 1, title: 'Flaky deploy', lastTriggeredAt: '2026-11-11T00:00:00Z'}],
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      // Both the inline and overflow header variants mount a chat history trigger.
+      const [chatHistory] = await screen.findAllByRole('button', {name: 'Chat history'});
+      await userEvent.click(chatHistory!);
+      await userEvent.click(await screen.findByRole('option', {name: /Flaky deploy/}));
+
+      expect(switchToRun).toHaveBeenCalledWith(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
     it('reports starting a new chat', async () => {
       const onUse = jest.fn();
       const startNewSession = jest.fn();

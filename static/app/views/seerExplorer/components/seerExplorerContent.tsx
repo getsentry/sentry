@@ -160,7 +160,8 @@ export function SeerExplorerContent({
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
   /**
    * Called when the user types in the composer, sends a message (before Seer
-   * responds), starts a new chat, or follows a link to a session.
+   * responds), starts a new chat, or opens a session from the chat history or
+   * a link.
    */
   onUse?: () => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
@@ -852,15 +853,15 @@ export function SeerExplorerContent({
     return;
   }, []);
 
-  // Deep link effect
-  const openDeepLinkedRun = useCallback(
-    (deepLinkRunId: SeerExplorerRunId) => {
+  // Opening a session from the chat history or a link.
+  const openRun = useCallback(
+    (openRunId: SeerExplorerRunId) => {
       onUse?.();
-      switchToRun(deepLinkRunId);
+      switchToRun(openRunId);
     },
     [onUse, switchToRun]
   );
-  useSeerExplorerDeepLink({callback: openDeepLinkedRun});
+  useSeerExplorerDeepLink({callback: openRun});
 
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
@@ -921,7 +922,7 @@ export function SeerExplorerContent({
     <SeerExplorerHeader
       disableNewChatButton={runId === null}
       onNewChatClick={handleStartNewChat}
-      onChangeSession={switchToRun}
+      onChangeSession={openRun}
       onCopySessionClick={copySessionEnabled ? copySessionToClipboard : undefined}
       onCopyLinkClick={runId === null ? undefined : handleCopyLink}
       isPipSupported={isPipSupported}
