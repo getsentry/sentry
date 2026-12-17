@@ -40,6 +40,7 @@ class SkipReason(StrEnum):
     NOT_LISTED = "not_listed"
     BOTO3_PARENT = "boto3_parent"
     CANCELLED = "cancelled"
+    SCRUBBED_STATUS = "scrubbed_status"
 
 
 def host_from_url(url: str) -> str | None:

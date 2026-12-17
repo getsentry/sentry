@@ -141,7 +141,10 @@ def is_boto3_parent(attributes: OutageDetectorSpanAttributes) -> bool:
 
 
 def no_response_skip_reason(attributes: OutageDetectorSpanAttributes) -> SkipReason | None:
-    """Why a call without a response isn't a failed call, or None if it is one."""
+    """Why a call with no status code we can read shouldn't count as no_resp, if it shouldn't."""
+    for status_code in (attributes.http_status_code, attributes.sentry_status_code):
+        if status_code is not None and status_code.is_scrubbed:
+            return SkipReason.SCRUBBED_STATUS
     # The caller gave up on the call, so it says nothing about the dependency.
     if attributes.sentry_status is not None and attributes.sentry_status.as_str == "cancelled":
         return SkipReason.CANCELLED

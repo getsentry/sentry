@@ -53,7 +53,7 @@ S3_KEY = "outage-detector:30:backend:aws/s3/us-east-1:1699999980"
 
 
 def _span(
-    attributes: dict[str, object] | None = None, org_id: int = 1, end: float = END
+    attributes: Mapping[str, object] | None = None, org_id: int = 1, end: float = END
 ) -> dict[str, object]:
     attrs = {
         "sentry.op": "http.client",
@@ -134,6 +134,26 @@ def test_collect_config() -> None:
                 {"http.response.status_code": None},
                 {"http.response.status_code": 0},
             )
+        ),
+        *(
+            (_span(attributes), set(), set(), {"scrubbed_status": 1})
+            for attributes in (
+                {"http.response.status_code": "[Filtered]"},
+                {"http.response.status_code": "[REDACTED]", "sentry.status": "cancelled"},
+                {"http.response.status_code": None, "sentry.status_code": "[redacted]"},
+            )
+        ),
+        (
+            _span({"http.response.status_code": "[Filtered]", "sentry.status_code": "503"}),
+            {(STRIPE_KEY, "1:12:5xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": "timeout"}),
+            {(STRIPE_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
         ),
         (
             _span({"http.response.status_code": 503, "sentry.status": "cancelled"}),

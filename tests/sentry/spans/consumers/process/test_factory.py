@@ -4,6 +4,7 @@ import pytest
 
 from sentry.spans.consumers.process.factory import (
     OUTAGE_DETECTOR_SPAN_DECODER,
+    StatusCodeAttributeValue,
     decode_process_span_event,
 )
 
@@ -286,3 +287,18 @@ def test_decode_rejects_wrong_attribute_type(name: str, value: object) -> None:
     with pytest.raises(msgspec.ValidationError):
         OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload))
     decode_process_span_event(orjson.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    "value,scrubbed",
+    [
+        ("[Filtered]", True),
+        ("[max-breadth]", True),
+        ("503", False),
+        ("Filtered", False),
+        (503, False),
+        (None, False),
+    ],
+)
+def test_status_code_is_scrubbed(value: int | str | None, scrubbed: bool) -> None:
+    assert StatusCodeAttributeValue(value=value).is_scrubbed is scrubbed

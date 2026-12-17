@@ -348,6 +348,13 @@ class StatusCodeAttributeValue(msgspec.Struct, gc=False):
             return int(self.value)
         return None
 
+    @property
+    def is_scrubbed(self) -> bool:
+        # Scrubbers replace the value with a marker like `[Filtered]`.
+        return (
+            isinstance(self.value, str) and self.value.startswith("[") and self.value.endswith("]")
+        )
+
 
 class AnyTypeAttributeValue(msgspec.Struct, gc=False):
     # Some SDKs send a number or a list in attributes that are usually strings, like url.
