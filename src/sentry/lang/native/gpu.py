@@ -17,7 +17,6 @@ logger = logging.getLogger(__name__)
 # The dumps teapot decodes: Aftermath `.nv-gpudmp` and CUDA `.nvcudmp`.
 GPU_CRASH_DUMP_TYPES = ("event.nv_gpudmp", "event.nv_cudmp")
 
-# The name of teapot's handler for CUDA core dumps, as its response gives it.
 CUDA_HANDLER = "cuda"
 
 # Curated, non-PII subset of UE FGenericCrashContext (no CommandLine/MachineId/LoginId/UserName).
@@ -197,7 +196,6 @@ def _apply_cuda_symbolication(
         source = to_single_line_str(f"{faulted['filename']}:{faulted['lineno']}")
     block = _cuda_coordinates(focus.get("block"))
     thread = _cuda_coordinates(focus.get("thread"))
-    # The driver's own text for the exception; it comes out of the dump.
     message = fault.get("message")
 
     contexts = dict(data.get("contexts") or {})
@@ -222,7 +220,9 @@ def _apply_cuda_symbolication(
         "fault_code": fault_code,
         "kernel": kernel,
         "function": function,
-        "symbol": fault.get("symbol") or faulted.get("symbol"),
+        # teapot leaves the symbol out when the function it blames is not the one
+        # the fault's address is in; the faulted frame's symbol is another function's.
+        "symbol": fault.get("symbol"),
         "function_offset": fault.get("function_offset"),
         "source": source,
         "message": to_single_line_str(message) if isinstance(message, str) and message else None,

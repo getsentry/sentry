@@ -890,10 +890,8 @@ def test_apply_cuda_symbolication_shape() -> None:
     )
     assert crash["fault_code"] == "CUDBG_EXCEPTION_WARP_MMU_FAULT"
     assert crash["handler"] == "cuda"
-    # No shader fields on a CUDA event.
     assert not [key for key in crash if key.startswith("shader")]
 
-    # The driver version comes from the dump when the SDK sent none.
     assert data["contexts"]["gpu"] == {
         "type": "gpu",
         "api_type": "CUDA",
@@ -901,7 +899,6 @@ def test_apply_cuda_symbolication_shape() -> None:
         "sm_arch": "sm_86",
         "driver_version": "621.14",
     }
-    # Relay's context and tag survive.
     assert data["contexts"]["trace"]["trace_id"] == "a" * 32
     tags = dict(data["tags"])
     assert tags["cpu_event_id"] == "cpu-1"
@@ -984,12 +981,44 @@ def test_apply_cuda_keeps_the_frames_teapot_marks() -> None:
     assert frames[1]["data"]["inferred"] is True
     assert frames[1]["raw_function"].startswith("apply_force(Particle&")
     assert frames[2]["data"]["faulted"] is True
-    # No line information: the culprit is the function alone.
     assert data["culprit"] == "sample_field"
     assert data["contexts"]["gpu_crash"]["faulting_pc"] == "0x1300ea9e50"
     assert data["contexts"]["gpu_crash"]["warnings"] == [
         {"code": "cuda_imprecise_fault", "message": "the lane had left"}
     ]
+
+
+def test_apply_cuda_does_not_take_a_symbol_teapot_left_out() -> None:
+    # A device assert stops in the runtime and teapot blames the kernel. It gives the
+    # fault no symbol then, and the runtime frame's symbol is not the kernel's.
+    data = _relay_gpu_event()
+    response = _cuda_response(
+        fault={
+            "type": "Warp Assert",
+            "code": "CUDBG_EXCEPTION_WARP_ASSERT",
+            "kernel": "dev_assert",
+            "function": "dev_assert",
+        },
+        frames=[
+            {
+                "function": "dev_assert",
+                "symbol": "_Z10dev_assertPi",
+                "instruction_addr": "0x1300ea8200",
+            },
+            {
+                "function": "__assert_fail",
+                "symbol": "__assertfail",
+                "instruction_addr": "0x1300ea8580",
+                "data": {"faulted": True},
+            },
+        ],
+    )
+
+    apply_gpu_crash_symbolication(data, response)
+
+    crash = data["contexts"]["gpu_crash"]
+    assert crash["function"] == "dev_assert"
+    assert "symbol" not in crash
 
 
 def test_apply_cuda_carries_the_drivers_message() -> None:
