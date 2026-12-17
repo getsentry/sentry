@@ -9,6 +9,7 @@ from uuid import uuid4
 import sentry_sdk
 import urllib3
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
+from sentry_sdk import traces
 from urllib3.fields import RequestField
 from urllib3.filepost import encode_multipart_formdata
 
@@ -256,7 +257,10 @@ class SnubaProtocolEventStream(EventStream):
             )
             return
 
-        self._send_item(serialize_event_data_as_item(event, event_data, project))
+        with traces.start_span(
+            name="eventstream.eap.send_item", attributes={"sentry.op": "eventstream.eap"}
+        ):
+            self._send_item(serialize_event_data_as_item(event, event_data, project))
 
     def start_delete_groups(self, project_id: int, group_ids: Sequence[int]) -> Mapping[str, Any]:
         if not group_ids:

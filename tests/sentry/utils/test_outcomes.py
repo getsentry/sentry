@@ -470,3 +470,39 @@ def test_track_outcome_routes_to_billing_producer_when_clusters_differ(
 
         setup.mock_outcomes_produce.assert_called_once()
         setup.mock_billing_produce.assert_not_called()
+
+
+def test_track_outcome_records_a_span_inside_a_trace(setup: types.SimpleNamespace) -> None:
+    with (
+        mock.patch("sentry.utils.outcomes.traces.get_current_span", return_value=mock.Mock()),
+        mock.patch("sentry.utils.outcomes.traces.start_span") as start_span,
+    ):
+        track_outcome(
+            org_id=1,
+            project_id=2,
+            key_id=3,
+            outcome=Outcome.FILTERED,
+            reason="web-crawlers",
+            category=DataCategory.ERROR,
+        )
+
+    start_span.assert_called_once_with(
+        name="outcome filtered",
+        attributes={
+            "sentry.op": "outcome",
+            "outcome": "filtered",
+            "outcome.quantity": 1,
+            "outcome.reason": "web-crawlers",
+            "outcome.category": "error",
+        },
+    )
+
+
+def test_track_outcome_records_no_span_outside_a_trace(setup: types.SimpleNamespace) -> None:
+    with (
+        mock.patch("sentry.utils.outcomes.traces.get_current_span", return_value=None),
+        mock.patch("sentry.utils.outcomes.traces.start_span") as start_span,
+    ):
+        track_outcome(org_id=1, project_id=2, key_id=3, outcome=Outcome.ACCEPTED)
+
+    start_span.assert_not_called()

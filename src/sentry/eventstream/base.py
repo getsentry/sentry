@@ -5,6 +5,7 @@ from collections.abc import Collection, Mapping, MutableMapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from sentry.ingest.event_trace import event_trace_headers
 from sentry.tasks.post_process import post_process_group
 from sentry.utils.cache import cache_key_for_event
 from sentry.utils.services import Service
@@ -88,7 +89,7 @@ class EventStream(Service):
                     "project_id": project_id,
                     "eventstream_type": eventstream_type,
                 },
-                headers={"sentry-propagate-traces": False},
+                headers={"sentry-propagate-traces": False, **event_trace_headers(event_id)},
             )
 
     def _get_occurrence_data(self, event: Event | GroupEvent) -> MutableMapping[str, Any]:

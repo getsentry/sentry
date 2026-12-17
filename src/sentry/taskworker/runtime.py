@@ -7,6 +7,7 @@ from sentry.taskworker.adapters import (
     DatabaseConnectionResetHook,
     DjangoCacheAtMostOnceStore,
     LocalCacheClearHook,
+    QueueWaitSpanHook,
     SentryRouter,
     ViewerContextHook,
     make_metrics,
@@ -29,7 +30,12 @@ app = SentryTaskbrokerApp(
     metrics_class=make_metrics(),
     router_class=SentryRouter(),
     at_most_once_store=DjangoCacheAtMostOnceStore(cache),
-    context_hooks=[DatabaseConnectionResetHook(), ViewerContextHook(), LocalCacheClearHook()],
+    context_hooks=[
+        DatabaseConnectionResetHook(),
+        ViewerContextHook(),
+        LocalCacheClearHook(),
+        QueueWaitSpanHook(),
+    ],
 )
 app.set_config(
     {

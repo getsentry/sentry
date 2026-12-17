@@ -1368,21 +1368,24 @@ def _eventstream_insert_many(jobs: Sequence[Job]) -> None:
             None if job["data"].get("type") == "transaction" else job["event"].get_primary_hash()
         )
 
-        eventstream.backend.insert(
-            event=job["event"],
-            is_new=is_new,
-            is_regression=is_regression,
-            is_new_group_environment=is_new_group_environment,
-            primary_hash=primary_hash,
-            received_timestamp=job["received_timestamp"],
-            # We are choosing to skip consuming the event back
-            # in the eventstream if it's flagged as raw.
-            # This means that we want to publish the event
-            # through the event stream, but we don't care
-            # about post processing and handling the commit.
-            skip_consume=job.get("raw", False),
-            group_states=group_states,
-        )
+        with traces.start_span(
+            name="eventstream.insert", attributes={"sentry.op": "eventstream.insert"}
+        ):
+            eventstream.backend.insert(
+                event=job["event"],
+                is_new=is_new,
+                is_regression=is_regression,
+                is_new_group_environment=is_new_group_environment,
+                primary_hash=primary_hash,
+                received_timestamp=job["received_timestamp"],
+                # We are choosing to skip consuming the event back
+                # in the eventstream if it's flagged as raw.
+                # This means that we want to publish the event
+                # through the event stream, but we don't care
+                # about post processing and handling the commit.
+                skip_consume=job.get("raw", False),
+                group_states=group_states,
+            )
 
 
 def _track_outcome_accepted_many(jobs: Sequence[Job]) -> None:

@@ -1,6 +1,6 @@
 import time
 from datetime import datetime
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 import pytest
 from arroyo.backends.kafka import KafkaPayload
@@ -129,5 +129,9 @@ def test_dispatch_task_with_occurrence(mock_post_process_group: Mock) -> None:
             "project_id": 2,
         },
         "queue": "post_process_issue_platform",
-        "headers": {"sentry-propagate-traces": False},
+        "headers": {
+            "sentry-propagate-traces": False,
+            "sentry-trace": "066f15fe1cd2406aaa7c6a07471d7aef",
+            "baggage": ANY,
+        },
     }
