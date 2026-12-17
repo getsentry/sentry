@@ -26,7 +26,7 @@ from sentry.anomaly_detection.inputs.shapes import SeriesShape
 logger = logging.getLogger(__name__)
 
 # Bump whenever a persisted type changes shape; other versions restart cold.
-CHECKPOINT_VERSION = 7
+CHECKPOINT_VERSION = 8
 _MINUTE = timedelta(minutes=1)
 
 _EPISODE_FIELDS = {

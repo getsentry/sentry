@@ -201,7 +201,8 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     )
     (opened,) = expected
     assert opened.timestamp == supported_return and not opened.is_resolved
-    assert routine.detected_at == supported_return
+    key = routine.key
+    assert evaluator.correlator.by_episode[key].members[key].detected_at == supported_return
 
     # A restarted poll catches up through the gap and healthy return, publishing
     # exactly what the uninterrupted evaluator published from the checkpoint on.
@@ -267,7 +268,8 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     (peer,) = evaluator.novelty.state.history[peer_key]
     assert peer.detected_at == duration_look
     assert evaluator.novelty.observed_duration(peer, duration_look) == 4
-    assert routine.detected_at == duration_look
+    key = routine.key
+    assert evaluator.correlator.by_episode[key].members[key].detected_at == duration_look
     assert verdicts[routine.series_key] == prior
     assert (
         evaluator.novelty.judge_duration(routine, 60, duration_look).pooled_rate > prior.pooled_rate
