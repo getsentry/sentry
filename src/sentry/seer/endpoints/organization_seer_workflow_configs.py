@@ -178,12 +178,22 @@ class SeerWorkflowConfigEditPermission(SeerWorkflowConfigPermission):
 
 class ServiceAccountGrantSerializer(serializers.Serializer):
     scopes = serializers.ListField(
-        child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)), allow_empty=False
+        child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)),
+        allow_empty=False,
+        help_text="Scopes investigations run with. Must include `seer:write`.",
     )
     projectIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), default=list, allow_empty=True
     )
     allProjects = serializers.BooleanField(default=False)
+
+    def validate_scopes(self, scopes: list[str]) -> list[str]:
+        missing = REQUIRED_SERVICE_ACCOUNT_SCOPES - set(scopes)
+        if missing:
+            raise serializers.ValidationError(
+                f"Automations need {', '.join(sorted(missing))} to run investigations."
+            )
+        return scopes
 
     def validate(self, data: dict[str, Any]) -> SeerServiceAccountGrant:
         if data["allProjects"] and data["projectIds"]:
@@ -193,7 +203,7 @@ class ServiceAccountGrantSerializer(serializers.Serializer):
                 }
             )
         return SeerServiceAccountGrant(
-            scopes=[*data["scopes"], *REQUIRED_SERVICE_ACCOUNT_SCOPES],
+            scopes=data["scopes"],
             project_ids=data["projectIds"],
             all_projects=data["allProjects"],
         )
@@ -628,7 +638,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         the caller needs read access to each monitor's project.
 
         ``serviceAccount`` sets the scopes and projects investigations run with, on a
-        service account created for the automation. It always gets ``seer:read`` and
+        service account created for the automation. ``scopes`` must include
         ``seer:write``, which starting an investigation needs. An optional ``slackChannel``
         announces each run in a channel or a direct message to a user. Provide an
         ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
