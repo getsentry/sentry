@@ -1084,6 +1084,77 @@ describe('SeerExplorerContent', () => {
       expect(textarea).toBeEmptyDOMElement();
     });
 
+    describe('a prompt from a link', () => {
+      function LinkPrompt() {
+        const dispatch = useSeerExplorerChatDispatch();
+        useEffect(() => {
+          dispatch({type: 'set draft query', payload: 'Link prompt'});
+        }, [dispatch]);
+        return null;
+      }
+
+      function renderWithLinkPrompt(hookReturn: Partial<typeof defaultHookReturn> = {}) {
+        const sendMessage = jest.fn();
+        jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue({...defaultHookReturn, sendMessage, ...hookReturn});
+        render(
+          <SeerExplorerChatStateProvider>
+            <LinkPrompt />
+            <PictureInPictureProvider>
+              <SeerExplorerSessionsProvider>
+                <SeerExplorerContent
+                  getPageReferrer={mockGetPageReferrer}
+                  onClose={() => {}}
+                />
+              </SeerExplorerSessionsProvider>
+            </PictureInPictureProvider>
+          </SeerExplorerChatStateProvider>,
+          {organization}
+        );
+        return sendMessage;
+      }
+
+      it('ignores Enter until the user clicks in the composer', async () => {
+        const sendMessage = renderWithLinkPrompt();
+        const editor = await getSeerExplorerInput();
+        await waitFor(() => expect(editor).toHaveTextContent('Link prompt'));
+        act(() => editor.focus());
+
+        await userEvent.keyboard('{Enter}{Enter}{Enter}');
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        await userEvent.click(editor);
+        await userEvent.keyboard('{Enter}');
+        expect(sendMessage).toHaveBeenCalledWith('Link prompt');
+      });
+
+      it('ignores Enter until the user presses another key', async () => {
+        const sendMessage = renderWithLinkPrompt();
+        const editor = await getSeerExplorerInput();
+        await waitFor(() => expect(editor).toHaveTextContent('Link prompt'));
+        act(() => editor.focus());
+
+        await userEvent.keyboard('{Shift>}{Enter}{/Shift}{Enter}');
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        await userEvent.keyboard('{ArrowRight}{Enter}');
+        expect(sendMessage).toHaveBeenCalledWith(expect.stringContaining('Link prompt'));
+      });
+
+      it('hides the notice while a send is underway', async () => {
+        renderWithLinkPrompt({isBusy: true});
+        await waitFor(() =>
+          expect(screen.getByTestId('seer-explorer-input')).toHaveTextContent(
+            'Link prompt'
+          )
+        );
+        expect(
+          screen.queryByTestId('seer-explorer-link-prompt-notice')
+        ).not.toBeInTheDocument();
+      });
+    });
+
     it('sends literal user and team references without fetching suggestions', async () => {
       const sendMessage = jest.fn();
       jest

@@ -12,10 +12,10 @@ const MAX_PROMPT_PARAM_LINES = 3;
 // Control characters other than newline and tab.
 const CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/gu;
 // Characters that hide text or reorder what the user reads: format characters
-// (zero-width, bidi overrides, Unicode tags), variation selectors other than U+FE0F,
-// and fillers that render blank.
+// (zero-width, bidi overrides, Unicode tags), everything else Unicode says to render as
+// nothing, and the blank braille pattern. Keeps U+FE0F, which emoji need.
 const HIDDEN_CHARACTERS =
-  /[\p{Cf}\u{FE00}-\u{FE0E}\u{E0100}-\u{E01EF}\u{034F}\u{115F}\u{1160}\u{2800}\u{3164}\u{FFA0}]/gu;
+  /(?!\u{FE0F})[\p{Cf}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
 
 /**
  * Returns the prompt from a link's query param as plain text, or null when the link

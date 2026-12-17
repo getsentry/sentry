@@ -58,6 +58,14 @@ describe('sanitizePromptParam', () => {
     expect(
       sanitizePromptParam('x\uFE00\u{E0100}\u034F\u115F\u1160\u2800\u3164\uFFA0y')
     ).toBe('xy');
+    // Other code points Unicode says to render as nothing, including unassigned ones.
+    const shifted = Array.from('ignore this', c =>
+      String.fromCodePoint(0xe0080 + c.charCodeAt(0))
+    ).join('');
+    expect(sanitizePromptParam(`visible${shifted}`)).toBe('visible');
+    expect(sanitizePromptParam('x\u17B4\u17B5\u180B\u180F\u2065\uFFF0\u{E01F0}y')).toBe(
+      'xy'
+    );
   });
 
   it('normalizes the result to NFC', () => {

@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import styled from '@emotion/styled';
@@ -88,6 +89,9 @@ import {SeerSelectionToggle} from './seerSelectionToggle';
 export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
 const EMPTY_INPUT: ComposerValue = {text: '', mentions: []};
+
+// Pressing only these, or Enter, doesn't show that the user is working in the composer.
+const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift']);
 
 /**
  * Wraps the shared header content with the surface's chrome. The drawer passes
@@ -301,6 +305,9 @@ export function SeerExplorerContent({
 
   const {chatPrompt, draftQuery, linkPromptChatId, newChatId, pendingRestart} =
     useSeerExplorerChatState();
+  const [touchedLinkPromptChatId, setTouchedLinkPromptChatId] = useState<string | null>(
+    null
+  );
   const chatDispatch = useSeerExplorerChatDispatch();
 
   // Show forwarded text in the new chat's composer for the user to review and send. It goes
@@ -732,16 +739,31 @@ export function SeerExplorerContent({
     onUse,
   ]);
 
+  // Until the prompt is sent or cleared: the user needs to read all of it first. Hidden
+  // while a send is underway, since a follow-up typed then is the user's own.
+  const isLinkPrompt =
+    runId === null &&
+    !isBusy &&
+    linkPromptChatId === newChatId &&
+    !!inputValue.text.trim();
+  // Enter only sends a link prompt once the user has clicked in the composer or pressed
+  // another key, so it can't go out before they've engaged with it.
+  const isLinkPromptUntouched = isLinkPrompt && touchedLinkPromptChatId !== newChatId;
+
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) {
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      if (!isLinkPromptUntouched) {
+        handleSend();
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
+    } else if (isLinkPromptUntouched && e.key !== 'Enter' && !MODIFIER_KEYS.has(e.key)) {
+      setTouchedLinkPromptChatId(newChatId);
     }
   };
 
@@ -757,6 +779,9 @@ export function SeerExplorerContent({
   };
 
   const handleInputClick = () => {
+    if (isLinkPromptUntouched) {
+      setTouchedLinkPromptChatId(newChatId);
+    }
     focusInput();
     closeMenu();
   };
@@ -921,9 +946,7 @@ export function SeerExplorerContent({
           readOnly,
         }),
     isComposerShown,
-    // Until the prompt is sent or cleared: the user needs to read all of it first.
-    isLinkPrompt:
-      runId === null && linkPromptChatId === newChatId && !!inputValue.text.trim(),
+    isLinkPrompt,
     isOutOfCredits: showOutOfCreditsNotice,
     isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,

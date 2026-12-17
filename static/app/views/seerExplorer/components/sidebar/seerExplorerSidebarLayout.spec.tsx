@@ -833,6 +833,46 @@ describe('SeerExplorerSidebarLayout', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('stops warning once the chat moves to another window', async () => {
+      let firePagehide = () => {};
+      const pip = {
+        document: document.implementation.createHTMLDocument('pip'),
+        close: jest.fn(),
+        focus: jest.fn(),
+        addEventListener: jest.fn((event: string, handler: () => void) => {
+          if (event === 'pagehide') {
+            firePagehide = handler;
+          }
+        }),
+        removeEventListener: jest.fn(),
+        closed: false,
+      };
+      Object.defineProperty(window, 'documentPictureInPicture', {
+        configurable: true,
+        writable: true,
+        value: {requestWindow: jest.fn().mockResolvedValue(pip), window: null},
+      });
+
+      mockWideScreen(true);
+      renderSidebar(orgWithSidebar, undefined, {explorerPrompt: 'Link prompt'});
+      expect(
+        await screen.findByTestId('seer-explorer-link-prompt-notice')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Windowed'}));
+      await waitFor(() => expect(splitOrientation()).toBeUndefined());
+      act(() => firePagehide());
+
+      const editor = await screen.findByRole('combobox', {name: 'Ask Seer a question'});
+      // user-event does not yet recognize contenteditable="plaintext-only".
+      editor.setAttribute('contenteditable', 'true');
+      await userEvent.type(editor, 'My own question');
+      expect(
+        screen.queryByTestId('seer-explorer-link-prompt-notice')
+      ).not.toBeInTheDocument();
+    });
+
     it('replaces the open chat and keeps its draft', async () => {
       sessionStorageWrapper.setItem('seer-explorer-run-id', JSON.stringify(99));
       sessionStorageWrapper.setItem(

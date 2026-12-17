@@ -173,6 +173,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     if (wasPoppedOut === isPoppedOut) {
       return;
     }
+    // The other window starts with an empty composer, since a new chat's draft isn't saved.
+    dispatch({type: 'clear link prompt'});
 
     trackAnalytics('seer.explorer.sidebar.position_changed', {
       organization,
@@ -194,6 +196,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       }
     }
   }, [
+    dispatch,
     isPoppedOut,
     isSidebarMode,
     openSidebar,
