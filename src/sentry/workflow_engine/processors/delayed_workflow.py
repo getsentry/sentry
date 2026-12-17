@@ -57,7 +57,6 @@ from sentry.workflow_engine.processors.evaluations.workflow import (
     WorkflowEvaluationBatch,
 )
 from sentry.workflow_engine.processors.log_util import track_batch_performance
-from sentry.workflow_engine.processors.workflow_fire_history import create_workflow_fire_histories
 from sentry.workflow_engine.types import (
     ConditionError,
     DataConditionGroupId,
@@ -819,10 +818,7 @@ def fire_actions_for_groups(
     groups_to_fire: dict[GroupId, set[DataConditionGroup]],
     group_to_groupevent: dict[Group, tuple[GroupEvent, datetime | None]],
 ) -> None:
-    from sentry.workflow_engine.processors.action import (
-        fire_actions,
-        get_eligible_actions,
-    )
+    from sentry.workflow_engine.processors.action import trigger_actions
 
     serialized_groups = {
         group.id: group_event.event_id for group, (group_event, _) in group_to_groupevent.items()
@@ -848,52 +844,33 @@ def fire_actions_for_groups(
                 )
 
                 dcgs_for_group = groups_to_fire.get(group.id, set())
-                filtered_actions, action_to_workflow_id = get_eligible_actions(
-                    dcgs_for_group, workflow_event_data
+                triggered = trigger_actions(
+                    dcgs_for_group,
+                    workflow_event_data,
+                    is_delayed=True,
+                    start_timestamp=start_timestamp,
                 )
                 # TODO: trigger service hooks from here
 
                 metrics.incr(
                     "workflow_engine.delayed_workflow.triggered_actions",
-                    amount=len(filtered_actions),
+                    amount=len(triggered.actions),
                     tags={"event_type": group_event.group.type},
                 )
-
-                workflow_fire_histories = create_workflow_fire_histories(
-                    filtered_actions,
-                    workflow_event_data,
-                    is_delayed=True,
-                    start_timestamp=start_timestamp,
-                )
-
-                # Create mapping: workflow_id -> notification_uuid for propagation
-                workflow_uuid_map: dict[WorkflowId, str] = {}
-                if workflow_fire_histories:
-                    workflow_uuid_map = {
-                        history.workflow_id: str(history.notification_uuid)
-                        for history in workflow_fire_histories
-                    }
 
                 event_id = workflow_event_data.event_id
                 logger.debug(
                     "workflow_engine.delayed_workflow.triggered_actions",
                     extra={
                         "workflow_ids": sorted(
-                            {wfh.workflow_id for wfh in workflow_fire_histories}
+                            history.workflow_id for history in triggered.histories
                         ),
-                        "actions": [action.id for action in filtered_actions],
+                        "actions": [action.id for action in triggered.actions],
                         "event_data": workflow_event_data,
                         "event_id": event_id,
                     },
                 )
-                total_actions += len(filtered_actions)
-
-                fire_actions(
-                    filtered_actions,
-                    workflow_event_data,
-                    workflow_uuid_map=workflow_uuid_map,
-                    action_to_workflow_id=action_to_workflow_id,
-                )
+                total_actions += len(triggered.actions)
 
     logger.debug(
         "workflow_engine.delayed_workflow.triggered_actions_summary",

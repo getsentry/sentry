@@ -27,6 +27,7 @@ from sentry.workflow_engine.processors.action import (
     get_workflow_action_group_statuses,
     is_action_permitted,
     process_workflow_action_group_statuses,
+    trigger_actions,
     update_workflow_action_group_statuses,
 )
 from sentry.workflow_engine.processors.workflow import process_workflows
@@ -98,7 +99,7 @@ class TestGetEligibleActions(BaseWorkflowTest):
             workflow=self.workflow, action=action, group=self.group
         )
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, _ = get_eligible_actions(
             set(DataConditionGroup.objects.all()), self.event_data
         )
         assert set(triggered_actions) == {self.action}
@@ -129,7 +130,7 @@ class TestGetEligibleActions(BaseWorkflowTest):
         )
         status_3.update(date_updated=timezone.now() - timedelta(days=2))
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, _ = get_eligible_actions(
             set(DataConditionGroup.objects.all()), self.event_data
         )
         assert set(triggered_actions) == {self.action, action_3}
@@ -147,14 +148,24 @@ class TestGetEligibleActions(BaseWorkflowTest):
         )  # shared action
         self.create_workflow_data_condition_group(workflow, action_group)
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
-            set(DataConditionGroup.objects.all()), self.event_data
-        )
-        # dedupes action if both workflows will fire it
-        assert set(triggered_actions) == {self.action}
-        # Dedupes action so we have a single workflow_id to fire with
-        assert action_to_workflow_id[self.action.id] == self.workflow.id
-
+        with patch(
+            "sentry.workflow_engine.processors.action.trigger_action.apply_async"
+        ) as enqueue:
+            triggered = trigger_actions(
+                {self.action_group, action_group},
+                self.event_data,
+                is_delayed=False,
+                start_timestamp=timezone.now(),
+            )
+        histories = {
+            history.workflow_id: history.notification_uuid for history in triggered.histories
+        }
+        assert histories.keys() == {self.workflow.id, workflow.id}
+        enqueue.assert_called_once()
+        params = enqueue.call_args.kwargs["kwargs"]
+        assert params["action_id"] == self.action.id
+        assert params["workflow_id"] == self.workflow.id
+        assert params["notification_uuid"] == str(histories[self.workflow.id])
         assert WorkflowActionGroupStatus.objects.filter(action=self.action).count() == 2
 
     def test_multiple_workflows_single_action__later_fire(self) -> None:
@@ -171,9 +182,10 @@ class TestGetEligibleActions(BaseWorkflowTest):
         )
         status.update(date_updated=timezone.now() - timedelta(hours=1))
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, eligible_workflow_ids = get_eligible_actions(
             set(DataConditionGroup.objects.all()), self.event_data
         )
+        assert eligible_workflow_ids == {self.workflow.id}
         # fires one action for the workflow that can fire it
         assert set(triggered_actions) == {self.action}
         assert set(action_to_workflow_id.values()) == {self.workflow.id}
@@ -322,7 +334,7 @@ class TestGetEligibleActions(BaseWorkflowTest):
             updated=0, created=0, not_created=[(self.workflow.id, self.action.id)]
         )
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, _ = get_eligible_actions(
             set(DataConditionGroup.objects.all()), self.event_data
         )
 
@@ -342,7 +354,7 @@ class TestGetEligibleActions(BaseWorkflowTest):
             updated=0, created=0, not_created=[(self.workflow.id, self.action.id)]
         )
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, _ = get_eligible_actions(
             set(DataConditionGroup.objects.all()), self.event_data
         )
 
@@ -358,7 +370,7 @@ class TestGetEligibleActions(BaseWorkflowTest):
         )
         # No WorkflowDataConditionGroup links orphan_group to any workflow
 
-        triggered_actions, action_to_workflow_id = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, _ = get_eligible_actions(
             {self.action_group, orphan_group}, self.event_data
         )
 
@@ -490,7 +502,7 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
             patch.dict(action_handler_registry.registrations, {Action.Type.EMAIL: ActionHandler}),
             self.assertNumQueries(1),
         ):
-            actions, action_to_workflow_id = get_eligible_actions(
+            actions, action_to_workflow_id, _ = get_eligible_actions(
                 {supported_group, self.throttled_group}, event_data
             )
             assert actions == [self.action]
@@ -512,9 +524,12 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
             patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
             self.assertNumQueries(1),
         ):
-            actions, attribution = get_eligible_actions(groups, self.event_data)
+            actions, attribution, eligible_workflow_ids = get_eligible_actions(
+                groups, self.event_data
+            )
             fire_actions(actions, self.event_data, {}, attribution)
         assert actions == [self.action]
+        assert eligible_workflow_ids == {self.unthrottled.id}
         enqueue.assert_called_once()
 
     def test_shared_action_keeps_only_eligible_workflows(self) -> None:
