@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -26,6 +27,15 @@ from sentry.preprod.api.models.public.snapshots import (
     VcsInfoResponseDict,
 )
 from sentry.preprod.models import PreprodArtifact
+
+
+class SnapshotListQuerySerializer(serializers.Serializer[dict[str, str]]):
+    app_id = serializers.CharField(
+        required=False, allow_blank=True, help_text="App identifier to match."
+    )
+    branch = serializers.CharField(
+        required=False, allow_blank=True, help_text="Git branch name to filter on."
+    )
 
 
 def _serialize_snapshot(artifact: PreprodArtifact) -> SnapshotListItemResponseDict:
@@ -77,20 +87,7 @@ class OrganizationPreprodSnapshotListEndpoint(OrganizationEndpoint):
                 required=False,
                 description="Project ID or slug to list snapshots for.",
             ),
-            OpenApiParameter(
-                name="app_id",
-                type=str,
-                location="query",
-                required=False,
-                description="App identifier to match.",
-            ),
-            OpenApiParameter(
-                name="branch",
-                type=str,
-                location="query",
-                required=False,
-                description="Git branch name to filter on.",
-            ),
+            SnapshotListQuerySerializer,
             CursorQueryParam,
             OpenApiParameter(
                 name="per_page",
@@ -141,11 +138,14 @@ class OrganizationPreprodSnapshotListEndpoint(OrganizationEndpoint):
             if project_filter.project_slug is not None:
                 queryset = queryset.filter(project__slug=project_filter.project_slug)
 
-        app_id = request.GET.get("app_id")
+        query = SnapshotListQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
+
+        app_id = query.validated_data.get("app_id")
         if app_id:
             queryset = queryset.filter(app_id=app_id)
 
-        branch = request.GET.get("branch")
+        branch = query.validated_data.get("branch")
         if branch:
             queryset = queryset.filter(commit_comparison__head_ref=branch)
 
