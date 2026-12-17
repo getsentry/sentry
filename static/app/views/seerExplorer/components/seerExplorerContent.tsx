@@ -6,7 +6,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from 'react';
 import styled from '@emotion/styled';
@@ -305,9 +304,9 @@ export function SeerExplorerContent({
 
   const {chatPrompt, draftQuery, linkPromptChatId, newChatId, pendingRestart} =
     useSeerExplorerChatState();
-  const [touchedLinkPromptChatId, setTouchedLinkPromptChatId] = useState<string | null>(
-    null
-  );
+  // Whether the user has engaged with the link prompt now in the composer. Reset for each
+  // prompt a link fills in, since a new chat can take more than one.
+  const isLinkPromptTouchedRef = useRef(false);
   const chatDispatch = useSeerExplorerChatDispatch();
 
   // Show forwarded text in the new chat's composer for the user to review and send. It goes
@@ -321,6 +320,7 @@ export function SeerExplorerContent({
       const typed = (typeof current === 'string' ? current : current.text).trim();
       return {text: typed ? `${draftQuery}\n\n${typed}` : draftQuery, mentions: []};
     });
+    isLinkPromptTouchedRef.current = false;
     chatDispatch({type: 'set draft query', payload: null});
     focusInput();
   }, [draftQuery, runId, setInputValue, chatDispatch, focusInput]);
@@ -746,24 +746,22 @@ export function SeerExplorerContent({
     !isBusy &&
     linkPromptChatId === newChatId &&
     !!inputValue.text.trim();
-  // Enter only sends a link prompt once the user has clicked in the composer or pressed
-  // another key, so it can't go out before they've engaged with it.
-  const isLinkPromptUntouched = isLinkPrompt && touchedLinkPromptChatId !== newChatId;
-
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) {
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (!isLinkPromptUntouched) {
+      // Enter only sends a link prompt once the user has clicked in the composer or
+      // pressed another key, so it can't go out before they've engaged with it.
+      if (!isLinkPrompt || isLinkPromptTouchedRef.current) {
         handleSend();
       }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
-    } else if (isLinkPromptUntouched && e.key !== 'Enter' && !MODIFIER_KEYS.has(e.key)) {
-      setTouchedLinkPromptChatId(newChatId);
+    } else if (e.key !== 'Enter' && !MODIFIER_KEYS.has(e.key)) {
+      isLinkPromptTouchedRef.current = true;
     }
   };
 
@@ -779,9 +777,7 @@ export function SeerExplorerContent({
   };
 
   const handleInputClick = () => {
-    if (isLinkPromptUntouched) {
-      setTouchedLinkPromptChatId(newChatId);
-    }
+    isLinkPromptTouchedRef.current = true;
     focusInput();
     closeMenu();
   };

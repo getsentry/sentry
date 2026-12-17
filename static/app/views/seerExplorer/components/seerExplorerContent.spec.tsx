@@ -1090,7 +1090,13 @@ describe('SeerExplorerContent', () => {
         useEffect(() => {
           dispatch({type: 'set draft query', payload: 'Link prompt'});
         }, [dispatch]);
-        return null;
+        return (
+          <button
+            onClick={() => dispatch({type: 'set draft query', payload: 'Second prompt'})}
+          >
+            Open another link
+          </button>
+        );
       }
 
       function renderWithLinkPrompt(hookReturn: Partial<typeof defaultHookReturn> = {}) {
@@ -1127,6 +1133,20 @@ describe('SeerExplorerContent', () => {
         await userEvent.click(editor);
         await userEvent.keyboard('{Enter}');
         expect(sendMessage).toHaveBeenCalledWith('Link prompt');
+      });
+
+      it('asks for engagement again when another link fills the same chat', async () => {
+        const sendMessage = renderWithLinkPrompt();
+        const editor = await getSeerExplorerInput();
+        await waitFor(() => expect(editor).toHaveTextContent('Link prompt'));
+        await userEvent.click(editor);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Open another link'}));
+        await waitFor(() => expect(editor).toHaveTextContent('Second prompt'));
+        act(() => editor.focus());
+        await userEvent.keyboard('{Enter}');
+
+        expect(sendMessage).not.toHaveBeenCalled();
       });
 
       it('ignores Enter until the user presses another key', async () => {
