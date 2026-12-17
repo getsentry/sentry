@@ -98,8 +98,6 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
         assert opened[0]["actual"] == 300.0
         assert opened[0]["zscore"] > data["zscoreThreshold"]
         assert opened[0]["ratio"] > data["minChangeRatio"]
-        assert [o["timestamp"] for o in data["opens"]] == [opened[0]["timestamp"]]
-        assert data["opens"][0]["series"] == data["series"]
 
     def test_replay_ending_at_midnight_uses_replayed_days_shapes(self) -> None:
         midnight = day_of(before_now(days=1))

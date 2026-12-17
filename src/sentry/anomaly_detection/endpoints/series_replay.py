@@ -1,4 +1,4 @@
-"""Replays one project's deviation tracker over Snuba metrics to show how a series was judged."""
+"""Replays the deviation tracker over Snuba metrics to show how one series was judged."""
 
 from __future__ import annotations
 
@@ -41,13 +41,6 @@ class MinuteResponse(TypedDict):
     event: NotRequired[str]
 
 
-class OpenResponse(TypedDict):
-    timestamp: str
-    startedAt: str
-    series: SeriesResponse
-    changeType: str
-
-
 class EvaluationResponse(TypedDict):
     series: SeriesResponse
     watched: bool
@@ -62,21 +55,20 @@ class EvaluationResponse(TypedDict):
     displayStart: str
     replayedTo: str
     minutes: list[MinuteResponse]
-    opens: list[OpenResponse]
 
 
 class _RecordingTracker(DeviationTracker):
-    """A DeviationTracker that keeps the expectation each series was judged against."""
+    """A DeviationTracker that keeps the expectation the last series was judged against."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        self.expectations: dict[SeriesKey, ExpectedValue | None] = {}
+        self.expectation: ExpectedValue | None = None
         super().__init__(*args, **kwargs)
 
     def _baseline_expectation(
         self, key: SeriesKey, state: SeriesState, minute: Minute
     ) -> ExpectedValue | None:
         expectation = super()._baseline_expectation(key, state, minute)
-        self.expectations[key] = expectation
+        self.expectation = expectation
         return expectation
 
     def ratio_prior(self, key: SeriesKey, minute: Minute) -> float:
@@ -90,9 +82,12 @@ def replay(
     display_start: Minute,
     end: Minute,
 ) -> EvaluationResponse | None:
-    """Replay the project's deviation tracker up to `end` and record `key` from
-    `display_start`. None when the series has no measurements in the window."""
+    """Replay detection on `key` up to `end` and record it from `display_start`.
+
+    None when the series has no measurements in the window.
+    """
     fetch_start = display_start - WARMUP
+    # Only `key` is judged, but judging it can read others, like its sample or request counts.
     rows = collect(organization, [project], fetch_start, end, "1m")
     series = build(rows)
     if key not in series:
@@ -106,26 +101,17 @@ def replay(
     )
 
     minutes: list[MinuteResponse] = []
-    opens: list[OpenResponse] = []
     minute = fetch_start
     while minute < end:
         if minute.minute == 0:
             tracker.update_quality_exclusions(minute, project_id=project.id)
             tracker.prune_ratio_priors(hour_of(minute), project_id=project.id)
-        tracker.expectations.clear()
-        actions = tracker.step(minute)
+        tracker.expectation = None
+        # Looked up each minute: a quality check can stop or restart watching the series.
+        rule = tracker.state.watched_rules.get(key)
+        action = tracker.step_series(key, rule, minute) if rule else None
         if minute >= display_start:
-            for kind, episode in actions:
-                if kind == "open":
-                    opens.append(
-                        {
-                            "timestamp": minute.isoformat(),
-                            "startedAt": episode.start.isoformat(),
-                            "series": _series(episode.series_key),
-                            "changeType": str(episode.change_type),
-                        }
-                    )
-            event = next((kind for kind, episode in actions if episode.series_key == key), None)
+            event = action[0] if action else None
             minutes.append(_minute(tracker, key, minute, event))
         minute += MINUTE
 
@@ -143,7 +129,6 @@ def replay(
         "displayStart": display_start.isoformat(),
         "replayedTo": end.isoformat(),
         "minutes": minutes,
-        "opens": opens,
     }
 
 
@@ -151,7 +136,7 @@ def _minute(
     tracker: _RecordingTracker, key: SeriesKey, minute: Minute, event: str | None
 ) -> MinuteResponse:
     actual = tracker.series[key].get(minute)
-    expectation = tracker.expectations.get(key)
+    expectation = tracker.expectation
     state = tracker.state.series_states.get(key)
     recent = state.recent_minutes if state else ()
     last = recent[-1] if recent else None
