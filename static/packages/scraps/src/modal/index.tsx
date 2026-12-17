@@ -31,7 +31,7 @@ import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
-import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+import {makeClosableHeader, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
 import {
@@ -133,10 +133,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 
   const onCloseButtonClick = useCallback(() => closeModal('close-button'), [closeModal]);
 
-  const CloseButton = useMemo(
-    () => makeCloseButton(onCloseButtonClick),
-    [onCloseButtonClick]
-  );
   const titleId = useId();
   const descriptionId = useId();
   const Header = useMemo(
@@ -145,7 +141,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   );
 
   const renderProps: ModalRenderProps = {
-    CloseButton,
     Header,
     Body: ModalBody,
     Footer: ModalFooter,
@@ -340,4 +335,4 @@ export type {
 } from './types';
 
 /** @internal only used in tests & stories */
-export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+export {makeClosableHeader, ModalBody, ModalFooter} from './components';

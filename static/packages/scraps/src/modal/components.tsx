@@ -154,8 +154,3 @@ export const makeClosableHeader = (
 
   return ClosableHeader;
 };
-
-export const makeCloseButton = (closeModal: () => void) =>
-  function (props: Omit<ButtonProps, 'aria-label'>) {
-    return <CloseButton onClick={closeModal} {...props} />;
-  };

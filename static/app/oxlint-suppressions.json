@@ -627,9 +627,8 @@
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
   "components/onboarding/frameworkSuggestionModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 4},
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
+    "@sentry/scraps/no-dom-coupling": {"count": 3},
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/onboarding/gettingStartedDoc/contentBlocks/defaultRenderers.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
