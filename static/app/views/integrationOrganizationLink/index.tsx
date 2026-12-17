@@ -53,6 +53,9 @@ const integrationLinkParsers = {
   targetId: parseAsSingleScalar,
 };
 
+// Providers whose install links carry a single signed `signed_params` blob.
+const SIGNED_PARAMS_PROVIDERS = new Set(['msteams', 'jira', 'bitbucket']);
+
 /**
  * Landing page that completes an integration install initiated from a
  * third-party "app directory" or marketplace listing. After the user authorizes
@@ -75,12 +78,18 @@ const integrationLinkParsers = {
  *  - Microsoft Teams
  *    `/extensions/msteams/link/?signed_params=...` (redirected from
  *    `/extensions/msteams/configure/`). Drives the pipeline with
- *    `msTeamsParams`.
+ *    `signedInstallParams`.
  *
  *  - Jira
  *    `/extensions/jira/link/?signed_params=...` (redirected from
  *    `/extensions/jira/configure/`). Drives the pipeline with
- *    `jiraParams`.
+ *    `signedInstallParams`.
+ *
+ *  - Bitbucket (Forge app)
+ *    `/extensions/bitbucket/link/?signed_params=...` (linked from the Sentry
+ *    page in a Bitbucket workspace's settings). Drives the pipeline with
+ *    `signedInstallParams`. Without `signed_params`, Bitbucket starts its
+ *    usual authorize flow.
  *
  *  - Vercel
  *    `/extensions/vercel/link/...` (redirected from
@@ -247,24 +256,13 @@ export default function IntegrationOrganizationLink() {
     return {code, guild_id: guildId, use_configure: '1'};
   }, [integrationSlug, code, guildId]);
 
-  // Microsoft Teams installs arrive here with `signed_params` in the URL query
-  // (forwarded from `/extensions/msteams/configure/`). The install button uses
-  // it as `initialData` for the pipeline modal.
-  const msTeamsParams = useMemo<Record<string, string> | null>(() => {
-    if (integrationSlug !== 'msteams') {
-      return null;
-    }
-    if (signedParams === null) {
-      return null;
-    }
-    return {signedParams};
-  }, [integrationSlug, signedParams]);
-
-  // Jira Cloud installs arrive here with `signed_params` in the URL query
-  // (forwarded from `/extensions/jira/configure/`). The install button uses it
-  // as `initialData` for the pipeline modal.
-  const jiraParams = useMemo<Record<string, string> | null>(() => {
-    if (integrationSlug !== 'jira') {
+  // Microsoft Teams, Jira Cloud and Bitbucket Forge installs arrive here with
+  // `signed_params` in the URL query, linked or forwarded from the provider
+  // (e.g. `/extensions/jira/configure/`, or the Sentry page in a Bitbucket
+  // workspace's settings). The install button uses it as `initialData` for the
+  // pipeline modal.
+  const signedInstallParams = useMemo<Record<string, string> | null>(() => {
+    if (!SIGNED_PARAMS_PROVIDERS.has(integrationSlug)) {
       return null;
     }
     if (signedParams === null) {
@@ -343,8 +341,7 @@ export default function IntegrationOrganizationLink() {
       gitHubAppListingParams ??
       cursorOriginParams ??
       discordAppDirectoryParams ??
-      msTeamsParams ??
-      jiraParams ??
+      signedInstallParams ??
       vercelParams ??
       vstsParams ??
       undefined;
@@ -357,8 +354,7 @@ export default function IntegrationOrganizationLink() {
     gitHubAppListingParams,
     cursorOriginParams,
     discordAppDirectoryParams,
-    msTeamsParams,
-    jiraParams,
+    signedInstallParams,
     vercelParams,
     vstsParams,
     startFlow,

@@ -10,7 +10,7 @@ import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -78,9 +78,7 @@ export function AddCodeOwnerModal({
   if (!codeMappings.length) {
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h4">{t('Add Code Owner File')}</Heading>
-        </Header>
+        <Header title={t('Add Code Owner File')} />
         <Body>
           <LinkCodeOwners organization={organization} project={project} />
         </Body>
@@ -172,9 +170,7 @@ function ApplyCodeMappings({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Add Code Owner File')}</Heading>
-      </Header>
+      <Header title={t('Add Code Owner File')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="codeMappingId">

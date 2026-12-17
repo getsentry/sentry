@@ -1,11 +1,8 @@
 import {useCallback, useState} from 'react';
 
-import type {BreadcrumbControlOptions} from './breadcrumbs/breadcrumbsDrawer';
-import type {FlagControlOptions} from './featureFlags/utils';
-
-type FocusControlOption = BreadcrumbControlOptions | FlagControlOptions;
-
-export function useFocusControl(initialFocusControl?: FocusControlOption) {
+export function useFocusControl<FocusControlOption extends string>(
+  initialFocusControl?: FocusControlOption
+) {
   const [focusControl, setFocusControl] = useState(initialFocusControl);
   // If the focused control element is blurred, unset the state to remove styles
   // This will allow us to simulate :focus-visible on the button elements.

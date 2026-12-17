@@ -706,6 +706,45 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert response.data["name"] == "After"
         assert response.data["cronSchedules"] == cron_schedules
 
+    def test_member_can_put_only_unchanged_action_settings_with_partial_project_access(
+        self,
+    ) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        config = self.create_config()
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        action_settings = {"prompt": "Check checkout latency"}
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
+        with workflow.update_config() as update:
+            update.set_action_settings(action_settings)
+        self.login_as(member)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings=action_settings,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["actionSettings"] == action_settings
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings={"prompt": "Check signup latency"},
+            status_code=403,
+        )
+        assert workflow.action_settings == action_settings
+
     def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()

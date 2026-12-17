@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigate, useParams} from 'react-router';
-import styled from '@emotion/styled';
 import {useQueryStates} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -590,12 +589,3 @@ function useConflictingFilterWarning({
 
   return null;
 }
-
-export const WidgetDescription = styled('small')`
-  display: block;
-  width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: ${p => p.theme.tokens.content.secondary};
-`;

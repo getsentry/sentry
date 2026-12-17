@@ -2204,7 +2204,7 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
-            # Errors, spans, logs, trace metrics, profiles and issue occurrences.
+            # Errors, spans, logs, trace metrics, profiles, sessions and issue occurrences.
             "telemetry:read",
             # Installed integrations.
             "integration:read",
@@ -2398,11 +2398,12 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "telemetry:read",
-            "Read access to errors, spans, logs, trace metrics, profiles, and issue occurrences.",
+            "Read access to errors, spans, logs, trace metrics, profiles, release health sessions, "
+            "and issue occurrences.",
         ),
     ),
     (
-        ("inbox:write", "Mark, restore, and remove items in your personal inbox."),
+        ("inbox:write", "Archive or unarchive inbox items and mark them as read or unread."),
         ("inbox:read", "View items and activity in your personal inbox."),
     ),
     (
@@ -3211,6 +3212,9 @@ SENTRY_VSTS_NEW_CLIENT_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCESS_KEY_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCOUNT_NUMBER: str = "943013980633"
 SENTRY_AWS_LAMBDA_CLOUDFORMATION_URL: str = ""
+# Public HTTPS (S3) URL of the published AWS for Seer role template
+# (src/sentry/integrations/aws/cloudformation/). Empty disables the Quick Create link.
+SENTRY_AWS_SEER_CLOUDFORMATION_URL: str = ""
 SENTRY_PAGERDUTY_APP_ID: str = ""
 SENTRY_CURSOR_ORIGIN_APP_ID: str = ""
 SENTRY_SYSTEM_INTERNAL_URL_PREFIX: str = ""
@@ -4200,10 +4204,3 @@ if IS_DEV:
     CONDUIT_GATEWAY_JWT_ISSUER = os.getenv("CONDUIT_GATEWAY_JWT_ISSUER", "dev.getsentry.net")
     CONDUIT_PUBLISH_SECRET = os.getenv("CONDUIT_PUBLISH_SECRET") or "conduit-dev-secret"
     CONDUIT_PUBLISH_JWT_ISSUER = os.getenv("CONDUIT_PUBLISH_JWT_ISSUER", "dev.getsentry.net")
-
-SYNAPSE_HMAC_SECRET: list[str] | None = None
-if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
-    SYNAPSE_HMAC_SECRET = [val]
-
-if SILO_DEVSERVER or IS_DEV:
-    SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]

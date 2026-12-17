@@ -1,4 +1,12 @@
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as React from 'react';
 import {createPortal} from 'react-dom';
 import isPropValid from '@emotion/is-prop-valid';
@@ -218,12 +226,12 @@ export function Control<Value extends SelectKey>({
   loading = false,
   mode = 'list',
   children,
-  menuRef,
+  onMeasureMenuWidth,
   ...wrapperProps
 }: ControlProps & {
   isOptionDisabled?: (option: SelectOptionWithKey<Value>) => boolean;
   items?: Array<SelectOptionOrSectionWithKey<Value>>;
-  menuRef?: React.Ref<HTMLDivElement>;
+  onMeasureMenuWidth?: (width: number) => void;
   value?: Value | Value[] | undefined;
 }) {
   const {t} = useTranslation();
@@ -250,30 +258,14 @@ export function Control<Value extends SelectKey>({
     }
   };
 
-  const selectableOptionCount = useMemo(() => {
-    const {hidden: hiddenOptions} = getHiddenOptions(
-      items,
-      search,
-      Infinity,
-      searchFilter
-    );
-    const disabledOptions = new Set(getDisabledOptions(items, isOptionDisabled));
+  const flatOptions = items.flatMap(item => ('options' in item ? item.options : item));
 
-    return items.reduce((count, item) => {
-      if ('options' in item) {
-        return (
-          count +
-          item.options.filter(
-            option => !hiddenOptions.has(option.key) && !disabledOptions.has(option.key)
-          ).length
-        );
-      }
-
-      return (
-        count + (!hiddenOptions.has(item.key) && !disabledOptions.has(item.key) ? 1 : 0)
-      );
-    }, 0);
-  }, [items, search, searchFilter, isOptionDisabled]);
+  // Only Enter needs the count. Avoid scoring every option twice while typing.
+  function getSelectableOptionCount() {
+    const {hidden} = getHiddenOptions(items, search, Infinity, searchFilter);
+    const disabled = new Set(getDisabledOptions(items, isOptionDisabled));
+    return flatOptions.filter(({key}) => !hidden.has(key) && !disabled.has(key)).length;
+  }
 
   const {keyboardProps: searchKeyboardProps} = useKeyboard({
     onKeyDown: e => {
@@ -307,7 +299,8 @@ export function Control<Value extends SelectKey>({
             ?.focus();
         };
 
-        if (selectableOptionCount > 0 && !loading) {
+        const selectableOptionCount = loading ? 0 : getSelectableOptionCount();
+        if (selectableOptionCount > 0) {
           if (selectableOptionCount === 1 && firstOption) {
             firstOption.click();
           } else {
@@ -430,6 +423,16 @@ export function Control<Value extends SelectKey>({
    * constant width while the user types into the search box.
    */
   const [menuFullWidth, setMenuFullWidth] = useState<number>();
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Search may already be focused when options load. Measure the longest
+  // label without the previous width or the current search filter.
+  const measuring = !!onMeasureMenuWidth;
+  useLayoutEffect(() => {
+    if (overlayIsOpen && onMeasureMenuWidth && menuRef.current) {
+      onMeasureMenuWidth(menuRef.current.offsetWidth + 1);
+    }
+  }, [overlayIsOpen, onMeasureMenuWidth]);
+
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   // When search box is focused, read the menu's width and lock it at that value to
   // prevent visual jumps during search
@@ -447,14 +450,7 @@ export function Control<Value extends SelectKey>({
    */
   const triggerLabel: React.ReactNode = useMemo(() => {
     const values = Array.isArray(value) ? value : [value];
-    const options = items
-      .flatMap(item => {
-        if ('options' in item) {
-          return item.options;
-        }
-        return item;
-      })
-      .filter(item => values.includes(item.value));
+    const options = flatOptions.filter(item => values.includes(item.value));
 
     if (options.length === 0) {
       return <TriggerLabel>{t('None')}</TriggerLabel>;
@@ -468,7 +464,7 @@ export function Control<Value extends SelectKey>({
         )}
       </Fragment>
     );
-  }, [items, t, value]);
+  }, [flatOptions, t, value]);
 
   const {keyboardProps: triggerKeyboardProps} = useKeyboard({
     onKeyDown: e => {
@@ -499,7 +495,7 @@ export function Control<Value extends SelectKey>({
     return {
       overlayState: {isOpen: overlayIsOpen, open, close, setOpen, toggle},
       overlayIsOpen,
-      search,
+      search: measuring ? '' : search,
       searchable: searchEnabled,
       size,
       disabled,
@@ -512,6 +508,7 @@ export function Control<Value extends SelectKey>({
     setOpen,
     toggle,
     overlayIsOpen,
+    measuring,
     search,
     searchEnabled,
     size,
@@ -547,7 +544,7 @@ export function Control<Value extends SelectKey>({
           <TooltipContext value={{container: tooltipContainer}}>
             <StyledOverlay
               ref={menuRef}
-              width={menuWidth ?? menuFullWidth}
+              width={measuring ? undefined : (menuWidth ?? menuFullWidth)}
               height={menuHeight}
               minWidth={minMenuWidth ?? overlayProps.style?.minWidth}
               maxWidth={

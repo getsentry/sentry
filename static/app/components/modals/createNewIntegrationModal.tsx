@@ -6,7 +6,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -31,9 +31,7 @@ export function CreateNewIntegrationModal({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">{t('Choose Integration Type')}</Heading>
-      </Header>
+      <Header title={t('Choose Integration Type')} />
       <Body>
         <Alert.Container>
           <Alert variant="info">

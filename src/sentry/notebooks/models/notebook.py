@@ -224,6 +224,8 @@ class NotebookWorkflowRun(DefaultFieldsModel):
     run_id = models.UUIDField()
     notebook = FlexibleForeignKey(Notebook, on_delete=models.CASCADE)
     writer_run = FlexibleForeignKey("seer.SeerRun", null=True, on_delete=models.SET_NULL)
+    writer_conversation_id = models.CharField(max_length=255, null=True)
+    writer_node_attempt = BoundedPositiveIntegerField(null=True)
     preserve_title = models.BooleanField(default=False, db_default=False)
     # Each finalizer acknowledges the same snapshot independently.
     delivered: models.Field[dict[str, str], dict[str, str]] = models.JSONField(

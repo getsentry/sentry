@@ -1,11 +1,6 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeCloseButton,
-  makeClosableHeader,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {CustomIgnoreDurationModal} from './customIgnoreDurationModal';
 
@@ -18,7 +13,6 @@ function renderModal() {
       Body={ModalBody}
       Footer={ModalFooter}
       Header={makeClosableHeader(closeModal)}
-      CloseButton={makeCloseButton(closeModal)}
       onSelected={onSelected}
     />
   );

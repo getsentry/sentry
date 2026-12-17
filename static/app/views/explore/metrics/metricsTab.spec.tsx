@@ -257,11 +257,7 @@ describe('MetricsTabContent', () => {
         organization: {
           ...organization,
           hideAiFeatures: false,
-          features: [
-            ...organization.features,
-            'explore-interpolation-and-smoothing',
-            'seer-assisted-query-codemode',
-          ],
+          features: [...organization.features, 'seer-assisted-query-codemode'],
         },
         additionalWrapper: ProviderWrapper,
         initialRouterConfig,
@@ -385,10 +381,7 @@ describe('MetricsTabContent', () => {
       <MetricsTabContent datePageFilterProps={datePageFilterProps} />,
       {
         additionalWrapper: ProviderWrapper,
-        organization: {
-          ...organization,
-          features: [...organization.features, 'explore-interpolation-and-smoothing'],
-        },
+        organization: {...organization},
         initialRouterConfig: {
           ...initialRouterConfig,
           location: {

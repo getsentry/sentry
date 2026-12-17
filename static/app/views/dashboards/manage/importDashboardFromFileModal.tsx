@@ -6,7 +6,6 @@ import {IconUpload} from '@sentry/icons/upload';
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {createDashboard} from 'sentry/actionCreators/dashboards';
@@ -101,9 +100,7 @@ export function ImportDashboardFromFileModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Import Dashboard from JSON File')}</Heading>
-      </Header>
+      <Header title={t('Import Dashboard from JSON File')} />
       <Body>
         <Wrapper>
           <input type="file" onChange={handleFileChange} />
