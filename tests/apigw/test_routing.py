@@ -317,3 +317,13 @@ def test_control_integrations_non_extension_routes(
     assert_proxied_to(
         mock_proxy_request_with_integrations, "control", f"{CONTROL_URLS[None]}{path}"
     )
+
+
+@pytest.mark.parametrize("method", ["OPTIONS", "POST"])
+def test_vercel_token_rotation(
+    apigw_client: Emmett55TestClient, mock_proxy_request: mock.AsyncMock, method: str
+) -> None:
+    path = "/api/0/organizations/test-org/integrations/123/vercel/rotate-token/"
+    res = apigw_client.open(path, method=method)
+    assert res.status == 200
+    assert_proxied_to(mock_proxy_request, "control", f"{CONTROL_URLS[None]}{path}")
