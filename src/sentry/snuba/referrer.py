@@ -631,6 +631,7 @@ class Referrer(StrEnum):
     SUBSCRIPTION_PROCESSOR_COMPARISON_QUERY_PRIMARY = (
         "subscription_processor.comparison_query.primary"
     )
+    SUBSCRIPTION_PROCESSOR_FLOOR_QUERY = "subscription_processor.floor_query"
     SUBSCRIPTIONS_EXECUTOR = "subscriptions_executor"
     TAGSTORE__GET_TAG_KEY_AND_TOP_VALUES = "tagstore.__get_tag_key_and_top_values"
     TAGSTORE__GET_TAG_KEYS_AND_TOP_VALUES = "tagstore._get_tag_keys_and_top_values"
