@@ -6,7 +6,6 @@ import styled from '@emotion/styled';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {useModal} from '@sentry/scraps/modal';
 import {HoverOverlayGroupProvider} from '@sentry/scraps/useHoverOverlay';
 
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
@@ -60,7 +59,6 @@ function CommandPaletteSlotOutlets() {
 function UserAndOrganizationNavigation({pageBannerHeight}: NavigationProps) {
   const organization = useOrganization({allowNull: true});
   const {layout} = usePrimaryNavigation();
-  const {visible} = useModal();
   const {view, setView} = useSecondaryNavigation();
 
   useCaptureReturnPath({
@@ -81,16 +79,12 @@ function UserAndOrganizationNavigation({pageBannerHeight}: NavigationProps) {
     }
   }, [organizationSlug, pathname]);
 
-  useHotkeys(
-    visible
-      ? []
-      : [
-          {
-            hotkey: 'Mod+B',
-            callback: () => setView(view === 'expanded' ? 'collapsed' : 'expanded'),
-          },
-        ]
-  );
+  useHotkeys([
+    {
+      hotkey: 'Mod+B',
+      callback: () => setView(view === 'expanded' ? 'collapsed' : 'expanded'),
+    },
+  ]);
 
   return (
     <NavigationLayout pageBannerHeight={pageBannerHeight}>

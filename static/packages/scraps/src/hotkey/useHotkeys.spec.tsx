@@ -4,21 +4,39 @@ import userEvent from '@testing-library/user-event';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 
 describe('Sentry hotkey defaults', () => {
-  it('keeps shortcuts in inputs opt-in, including modifier shortcuts', async () => {
-    const callback = jest.fn();
-    const {rerender} = renderHook(
-      (options: {ignoreInputs?: boolean}) =>
-        useHotkeys([{hotkey: 'Control+K', callback}], options),
-      {initialProps: {}}
+  it('fires modifier shortcuts in inputs and leaves single keys to the input', async () => {
+    const modifierCallback = jest.fn();
+    const keyCallback = jest.fn();
+    renderHook(() =>
+      useHotkeys([
+        {hotkey: 'Control+K', callback: modifierCallback},
+        {hotkey: 'K', callback: keyCallback},
+      ])
     );
     render(<input aria-label="Editor" />);
     await userEvent.click(screen.getByRole('textbox', {name: 'Editor'}));
 
     await userEvent.keyboard('{Control>}k{/Control}');
+    expect(modifierCallback).toHaveBeenCalledTimes(1);
+
+    await userEvent.keyboard('k');
+    expect(keyCallback).not.toHaveBeenCalled();
+  });
+
+  it('leaves Escape to inputs with ignoreInputs', async () => {
+    const callback = jest.fn();
+    const {rerender} = renderHook<void, {ignoreInputs?: boolean}>(
+      options => useHotkeys([{hotkey: 'Escape', callback}], options),
+      {initialProps: {ignoreInputs: true}}
+    );
+    render(<input aria-label="Editor" />);
+    await userEvent.click(screen.getByRole('textbox', {name: 'Editor'}));
+
+    await userEvent.keyboard('{Escape}');
     expect(callback).not.toHaveBeenCalled();
 
-    rerender({ignoreInputs: false});
-    await userEvent.keyboard('{Control>}k{/Control}');
+    rerender({});
+    await userEvent.keyboard('{Escape}');
     expect(callback).toHaveBeenCalledTimes(1);
   });
 

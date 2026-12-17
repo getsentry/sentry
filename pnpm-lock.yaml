@@ -574,8 +574,8 @@ importers:
         specifier: 0.2.20
         version: 0.2.20(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)(solid-js@1.9.16)
       '@tanstack/react-hotkeys-devtools':
-        specifier: 0.12.0
-        version: 0.12.0(@tanstack/hotkeys@0.19.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
+        specifier: 1.0.0
+        version: 1.0.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@tanstack/hotkeys@1.0.0)(@tanstack/react-devtools@0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
       '@tanstack/react-pacer':
         specifier: ^0.22.1
         version: 0.22.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1214,8 +1214,8 @@ importers:
         specifier: workspace:*
         version: link:../icons
       '@tanstack/react-hotkeys':
-        specifier: 0.18.0
-        version: 0.18.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: 1.0.0
+        version: 1.0.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-pacer':
         specifier: ^0.22.1
         version: 0.22.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -4191,6 +4191,16 @@ packages:
     peerDependencies:
       solid-js: ^1.6.12
 
+  '@solidjs/signals@2.0.5':
+    resolution: {integrity: sha512-oiqlo1pQYs6YjXqmdHv7Iw8K8LPUeez0JHrLCViZg7JfPGyF+0yTjPLoI9tsW6GIla6dPwFuVX+1ChSWpuGugQ==}
+    engines: {node: '>=22.12.0'}
+
+  '@solidjs/web@2.0.5':
+    resolution: {integrity: sha512-Ko6SGud0TeytNFpho1jw4O86cUjZkSUdOqY8OR150LSzqTu8e5CsA1fWZdcSwrH9hmqM3Ky9wRr/E+yG+LiDrg==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      solid-js: ^2.0.5
+
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
@@ -4435,6 +4445,10 @@ packages:
     peerDependencies:
       solid-js: ^1.9.13
 
+  '@tanstack/devtools-ui@0.8.0':
+    resolution: {integrity: sha512-vdlIIYrnKYNv0Xbj600b0K2t6lQTd2UZJcNcPo+Q2061fcctvmkNuD00t//JorcO79jXtgTviUl5yfo9d5oRJQ==}
+    engines: {node: '>=22.12.0'}
+
   '@tanstack/devtools-utils@0.4.0':
     resolution: {integrity: sha512-KsGzYhA8L/fCNgyyMyoUy+TKtx+DjNbzWwqH6wXL48Llzo7kvV9RynYJlaO8Qkzwm+NdHXSgsljQNjQ3CKPpZA==}
     engines: {node: '>=18'}
@@ -4482,20 +4496,22 @@ packages:
       vue:
         optional: true
 
-  '@tanstack/devtools-utils@0.7.1':
-    resolution: {integrity: sha512-puLUXJJRPXXU9AOclG5CqLt8hgs7ZdaE7JvJtxnQszEYN2Hja1zsyvGcdalkhdGhgekWTG1ev3oQ3jL/aeQAtw==}
+  '@tanstack/devtools-utils@0.8.0':
+    resolution: {integrity: sha512-r8uGcqpza7310nYi0BU3kZuJWdPfHTO4KDKzP9qyvL2OY6RXUm65ivumdz7dr2xFATHp8oSTiwXqN9kCVHaz/A==}
     engines: {node: '>=18'}
-    hasBin: true
     peerDependencies:
       '@angular/core': '>=19.0.0'
+      '@solidjs/web': ^2.0.0
       '@types/react': '>=17.0.0'
       preact: '>=10.0.0'
       react: '>=17.0.0'
-      solid-js: '>=1.9.7'
+      solid-js: ^2.0.0
       svelte: '>=5.0.0'
       vue: '>=3.2.0'
     peerDependenciesMeta:
       '@angular/core':
+        optional: true
+      '@solidjs/web':
         optional: true
       '@types/react':
         optional: true
@@ -4533,14 +4549,14 @@ packages:
     peerDependencies:
       solid-js: '>=1.9.9'
 
-  '@tanstack/hotkeys-devtools@1.6.1':
-    resolution: {integrity: sha512-Iu+wFBpiEM0WNRRhDqksi0lL5q1cDyP9f+66ISkqQhNpQBBVmlnTMzKoUhBKtdU+1dW+9LJDLIhH2FiOR7IrFg==}
-    engines: {node: '>=20'}
+  '@tanstack/hotkeys-devtools@1.15.0':
+    resolution: {integrity: sha512-xYqOO53yYxnh4A1N6kq9LbNpWaqF8ot4z3Qtd4uRlurghlLIvH7haOxX+9Z7rOib8TQyUL8lUECISy+DN1VLjQ==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
-      '@tanstack/hotkeys': 0.19.0
+      '@tanstack/hotkeys': 1.0.0
 
-  '@tanstack/hotkeys@0.19.0':
-    resolution: {integrity: sha512-w/YnW06vfyhomWwEpa3+sJWix3Xz1E+3AFXXPmZxg8wbeafq6F+0klVawLdzg994IetgfDjx6PaStkc8u62Z9g==}
+  '@tanstack/hotkeys@1.0.0':
+    resolution: {integrity: sha512-EiIszTYLfrJOTLAE0TbN/W3a+1nnB/va8HaobUQbNYZy9oxh/cJ7lzC8JT98QPJFzoskWLpNOIjTb3pJvYGCrw==}
     engines: {node: '>=20'}
 
   '@tanstack/pacer-devtools@1.3.1':
@@ -4592,17 +4608,21 @@ packages:
       '@tanstack/react-start':
         optional: true
 
-  '@tanstack/react-hotkeys-devtools@0.12.0':
-    resolution: {integrity: sha512-H62TA3xOk3pyJGutBMGdeptFjKu9+a25EA7epixoJNstgHYdkeSwqOYKVrWT0kyicg3mkoGGuVNgH39OlW9M0w==}
+  '@tanstack/react-hotkeys-devtools@1.0.0':
+    resolution: {integrity: sha512-uD2UhJY8EJWxOfehU7jsB8Su96Li8b38QPLOkkaQ07zO7NivNtbS6bKzItoRUXBtLJ1U7t7ckA5LyurwHnz0pA==}
     engines: {node: '>=20'}
     peerDependencies:
+      '@tanstack/react-devtools': '>=0.10.14'
       '@types/react': '>=18.0.0'
       '@types/react-dom': '>=18.0.0'
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
+    peerDependenciesMeta:
+      '@tanstack/react-devtools':
+        optional: true
 
-  '@tanstack/react-hotkeys@0.18.0':
-    resolution: {integrity: sha512-SWc5bbSRCqwBwwknEa89U2OdgPlpkiM1VD/Nssdc+vz77R05wghWmU9Gh74aDnYI/rNo2G/wc1LON1aAudk5CA==}
+  '@tanstack/react-hotkeys@1.0.0':
+    resolution: {integrity: sha512-/CCHaKmTHixY6owOHiFaI3spIGTATKW9eCbCdWu6C6CY/DzHPLYNLt2UWnIO7fPLR1ySOLHCw1GAcBLmxPTPYQ==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18.0.0'
@@ -6478,6 +6498,11 @@ packages:
     peerDependencies:
       csstype: ^3.0.10
 
+  goober@2.2.0:
+    resolution: {integrity: sha512-VkDFI+icPVDEqAoKAFmcmmgWC/uSh02shJKwXD+hzC80Z0BehhnLm1KYLo8032l0Of2VyeZMQt5lVIG0xPic0A==}
+    peerDependencies:
+      csstype: ^3.0.10
+
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
@@ -7314,8 +7339,8 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  match-sorter@8.3.0:
-    resolution: {integrity: sha512-8Py1GbZi5zsclYSFcPAH4H5xfTbeD0bOREA7qP/t8bW4MbOSlPl8sbqHOedEV7O+Bxyvxm6xs/v6BXJGe+JDNA==}
+  match-sorter@8.3.3:
+    resolution: {integrity: sha512-WyGlAcxgXQQq6fOSWQ+ynMUj+nnAMLa5wowNhNcv3761pzccMW9j3xAmlN781eXfPaWXqhzDjXmk5dEYS2dzBA==}
 
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
@@ -8458,9 +8483,19 @@ packages:
     peerDependencies:
       seroval: ^1.0
 
+  seroval-plugins@1.9.1:
+    resolution: {integrity: sha512-tu5L02e0+ebhJpw7ODw10mUvGiRiAJxswfW8qqNEyCA+FjXGOutG48e3sp/kkMY9Fs9xrBVs+JI94SNstRTpDw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      seroval: ^1.8.0
+
   seroval@1.6.12:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
     engines: {node: '>=10'}
+
+  seroval@1.9.4:
+    resolution: {integrity: sha512-BJkJTbVUlkbQhP5E2ItIL5Ud5wb3wpJTBC0u1SjD/Ga64rhd1pE5M3vUsf8MjNG+neFgJod0zYobrW815qOw4w==}
+    engines: {node: '>=20'}
 
   set-function-length@1.2.2:
     resolution: {integrity: sha512-pgRc4hJ4/sNjWCSS9AmnS40x3bNMDTknHgL5UaMBTMyJnU90EgWh1Rz+MC9eFu4BuN/UwZjKQuY/1v3rM7HMfg==}
@@ -8585,6 +8620,10 @@ packages:
 
   solid-js@1.9.16:
     resolution: {integrity: sha512-vESESWrNRebA0sQv+Vr9/2wOFOL6NK2QQow7F5/WCBH4c+OVoDyQNEbiVKVL7YqE1M7MPd7z7p27KElLkaD0bw==}
+
+  solid-js@2.0.5:
+    resolution: {integrity: sha512-NCckQA6aM+SJQqRJr8Cnb6l7xqKrwW1srq6Ebz09LH7cOFlj8lUxY9UmrnMjjzlPW2Ylq+hyyp+0f2hHyfN8lA==}
+    engines: {node: '>=22.12.0'}
 
   sonner@2.0.8:
     resolution: {integrity: sha512-UM/ByIoFra8yzV75n1o0Puu0bw5U/9UNnDacrJNspekBewIfsQ3D6ez1nvlWpt7aTsO6rujQtifBpycwIivqlg==}
@@ -11871,6 +11910,15 @@ snapshots:
     dependencies:
       solid-js: 1.9.16
 
+  '@solidjs/signals@2.0.5': {}
+
+  '@solidjs/web@2.0.5(solid-js@2.0.5)':
+    dependencies:
+      csstype: 3.2.3
+      seroval: 1.9.4
+      seroval-plugins: 1.9.1(seroval@1.9.4)
+      solid-js: 2.0.5
+
   '@standard-schema/spec@1.1.0': {}
 
   '@streamparser/json@0.0.26': {}
@@ -12060,6 +12108,16 @@ snapshots:
     transitivePeerDependencies:
       - csstype
 
+  '@tanstack/devtools-ui@0.8.0(csstype@3.2.3)':
+    dependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      clsx: 2.1.1
+      dayjs: 1.11.21
+      goober: 2.2.0(csstype@3.2.3)
+      solid-js: 2.0.5
+    transitivePeerDependencies:
+      - csstype
+
   '@tanstack/devtools-utils@0.4.0(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)':
     optionalDependencies:
       '@types/react': 19.3.0
@@ -12072,11 +12130,19 @@ snapshots:
       react: 19.3.0
       solid-js: 1.9.16
 
-  '@tanstack/devtools-utils@0.7.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)':
+  '@tanstack/devtools-utils@0.8.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)':
     optionalDependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
       '@types/react': 19.3.0
       react: 19.3.0
       solid-js: 1.9.16
+
+  '@tanstack/devtools-utils@0.8.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/react@19.3.0)(react@19.3.0)(solid-js@2.0.5)':
+    optionalDependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      '@types/react': 19.3.0
+      react: 19.3.0
+      solid-js: 2.0.5
 
   '@tanstack/devtools@0.16.0(csstype@3.2.3)(solid-js@1.9.16)':
     dependencies:
@@ -12129,15 +12195,16 @@ snapshots:
       - react
       - vue
 
-  '@tanstack/hotkeys-devtools@1.6.1(@tanstack/hotkeys@0.19.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)':
+  '@tanstack/hotkeys-devtools@1.15.0(@tanstack/hotkeys@1.0.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)':
     dependencies:
-      '@tanstack/devtools-ui': 0.7.2(csstype@3.2.3)(solid-js@1.9.16)
-      '@tanstack/devtools-utils': 0.7.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)
-      '@tanstack/hotkeys': 0.19.0
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      '@tanstack/devtools-ui': 0.8.0(csstype@3.2.3)
+      '@tanstack/devtools-utils': 0.8.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/react@19.3.0)(react@19.3.0)(solid-js@2.0.5)
+      '@tanstack/hotkeys': 1.0.0
       clsx: 2.1.1
-      goober: 2.1.19(csstype@3.2.3)
-      match-sorter: 8.3.0
-      solid-js: 1.9.16
+      goober: 2.2.0(csstype@3.2.3)
+      match-sorter: 8.3.3
+      solid-js: 2.0.5
     transitivePeerDependencies:
       - '@angular/core'
       - '@types/react'
@@ -12147,9 +12214,7 @@ snapshots:
       - svelte
       - vue
 
-  '@tanstack/hotkeys@0.19.0':
-    dependencies:
-      '@tanstack/store': 0.11.2
+  '@tanstack/hotkeys@1.0.0': {}
 
   '@tanstack/pacer-devtools@1.3.1(@tanstack/pacer@0.21.1)(@types/react@19.3.0)(react@19.3.0)':
     dependencies:
@@ -12222,16 +12287,19 @@ snapshots:
     transitivePeerDependencies:
       - react-dom
 
-  '@tanstack/react-hotkeys-devtools@0.12.0(@tanstack/hotkeys@0.19.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)':
+  '@tanstack/react-hotkeys-devtools@1.0.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@tanstack/hotkeys@1.0.0)(@tanstack/react-devtools@0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)':
     dependencies:
-      '@tanstack/devtools-utils': 0.7.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)
-      '@tanstack/hotkeys-devtools': 1.6.1(@tanstack/hotkeys@0.19.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)
+      '@tanstack/devtools-utils': 0.8.0(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.16)
+      '@tanstack/hotkeys-devtools': 1.15.0(@tanstack/hotkeys@1.0.0)(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.0)
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
+    optionalDependencies:
+      '@tanstack/react-devtools': 0.10.14(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.16)
     transitivePeerDependencies:
       - '@angular/core'
+      - '@solidjs/web'
       - '@tanstack/hotkeys'
       - csstype
       - preact
@@ -12239,10 +12307,9 @@ snapshots:
       - svelte
       - vue
 
-  '@tanstack/react-hotkeys@0.18.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tanstack/react-hotkeys@1.0.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@tanstack/hotkeys': 0.19.0
-      '@tanstack/react-store': 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/hotkeys': 1.0.0
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
@@ -14240,6 +14307,10 @@ snapshots:
     dependencies:
       csstype: 3.2.3
 
+  goober@2.2.0(csstype@3.2.3):
+    dependencies:
+      csstype: 3.2.3
+
   gopd@1.2.0: {}
 
   graceful-fs@4.2.11: {}
@@ -15303,7 +15374,7 @@ snapshots:
 
   marked@18.0.2: {}
 
-  match-sorter@8.3.0:
+  match-sorter@8.3.3:
     dependencies:
       '@babel/runtime': 7.28.6
       remove-accents: 0.5.0
@@ -16898,7 +16969,13 @@ snapshots:
     dependencies:
       seroval: 1.6.12
 
+  seroval-plugins@1.9.1(seroval@1.9.4):
+    dependencies:
+      seroval: 1.9.4
+
   seroval@1.6.12: {}
+
+  seroval@1.9.4: {}
 
   set-function-length@1.2.2:
     dependencies:
@@ -17033,6 +17110,12 @@ snapshots:
       csstype: 3.2.3
       seroval: 1.6.12
       seroval-plugins: 1.6.8(seroval@1.6.12)
+
+  solid-js@2.0.5:
+    dependencies:
+      '@solidjs/signals': 2.0.5
+      seroval: 1.9.4
+      seroval-plugins: 1.9.1(seroval@1.9.4)
 
   sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
     dependencies:

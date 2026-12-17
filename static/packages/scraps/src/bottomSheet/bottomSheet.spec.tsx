@@ -6,6 +6,7 @@ import {expectTypeOf} from 'expect-type';
 
 import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
 import {GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
+import {useHotkeys} from '@sentry/scraps/hotkey';
 import {InfoText} from '@sentry/scraps/info';
 import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
@@ -101,6 +102,11 @@ function Example({
   );
 }
 
+function PageHotkey({callback}: {callback: () => void}) {
+  useHotkeys([{hotkey: 'Mod+B', callback}]);
+  return null;
+}
+
 function touchPointer(target: HTMLElement, type: string, clientY: number) {
   fireEvent(
     target,
@@ -186,6 +192,26 @@ describe('BottomSheet', () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('suspends page hotkeys while open', async () => {
+    const pageCallback = jest.fn();
+    render(
+      <Fragment>
+        <PageHotkey callback={pageCallback} />
+        <Example />
+      </Fragment>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(pageCallback).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close details'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(pageCallback).toHaveBeenCalledTimes(1);
   });
 
   it('stays open when a child handles Escape', async () => {
