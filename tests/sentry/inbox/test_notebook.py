@@ -72,7 +72,6 @@ class NotebookInboxNotificationsTest(TestCase):
             (
                 NotebookMentioned(
                     organization_id=self.organization.id,
-                    notebook_id=self.notebook.id,
                     notebook_title="Checkout latency spike",
                     url=self.inbox_url,
                     settings_url=self.settings_url,
@@ -117,7 +116,6 @@ class NotebookInboxNotificationsTest(TestCase):
         [(data, _, resource_id)] = _sent(notify_async)
         assert data == NotebookParticipantAdded(
             organization_id=self.organization.id,
-            notebook_id=self.notebook.id,
             notebook_title="Checkout latency spike",
             url=self.inbox_url,
             settings_url=self.settings_url,
@@ -157,25 +155,6 @@ class NotebookInboxNotificationsTest(TestCase):
             NotificationProviderKey.EMAIL: expected,
             NotificationProviderKey.SLACK: expected,
         }
-
-    @with_feature(FEATURES)
-    def test_slack_delivery_carries_workspace_and_recipient(self, notify_async: MagicMock) -> None:
-        integration = install_slack(self.organization)
-        add_identity(integration, self.recipient, external_id="U123")
-
-        create_comment(
-            notebook=self.notebook,
-            author_id=self.author.id,
-            body="take a look",
-            mentions=[Actor.from_object(self.recipient)],
-        )
-
-        sent = {provider: data for data, provider, _ in _sent(notify_async)}
-        slack, email = sent[NotificationProviderKey.SLACK], sent[NotificationProviderKey.EMAIL]
-        assert isinstance(slack, NotebookMentioned) and isinstance(email, NotebookMentioned)
-        assert slack.slack_integration_id == integration.id
-        assert slack.slack_user_id == "U123"
-        assert email.slack_integration_id is None
 
     @with_feature(FEATURES)
     def test_mention_of_a_deleted_comment_notifies_no_one(self, notify_async: MagicMock) -> None:

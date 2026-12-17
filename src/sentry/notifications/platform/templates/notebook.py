@@ -33,8 +33,6 @@ EXAMPLE_SETTINGS_URL = "https://example.sentry.io/settings/account/notifications
 
 
 class NotebookNotificationData(NotificationData):
-    notebook_id: int | None = None
-    """None in examples, which have no investigation to draw."""
     notebook_title: str
     url: str
     """Where the notification's action links to."""
@@ -46,12 +44,6 @@ class NotebookNotificationData(NotificationData):
     chart_url: str | None = None
     chart_alt_text: str | None = None
     """What the investigation's card shows, gathered when the notification is built."""
-    slack_integration_id: int | None = None
-    slack_user_id: str | None = None
-    """
-    For a Slack direct message, the workspace and recipient: enough to link the investigation's
-    channel thread if they can see it, or to post the investigation's card.
-    """
 
 
 class NotebookMentioned(NotebookNotificationData):
