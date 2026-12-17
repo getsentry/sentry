@@ -80,7 +80,6 @@ export function BreadcrumbsDataSection({event}: BreadcrumbsDataSectionProps) {
         <BreadcrumbsDrawer
           breadcrumbs={enhancedCrumbs}
           focusControl={focusControl}
-
           event={event}
         />
       ),

@@ -52,7 +52,6 @@ export function UserBadge({
                 <InfoText
                   {...containerProps}
                   as="div"
-
                   title={email}
                   mode="overflowOnly"
                   size="sm"

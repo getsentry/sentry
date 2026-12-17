@@ -211,7 +211,6 @@ function Segment<Value extends string>({
       <Tooltip
         skipWrapper
         title={tooltip}
-
         {...{delay: 500, position: 'bottom', ...tooltipOptions}}
       >
         {content}

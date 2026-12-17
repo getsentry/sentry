@@ -605,7 +605,6 @@ export function ProjectPageFilter({
             <Text>{t('Filter Projects')}</Text>
             <InfoTip
               size="xs"
-
               title={t(
                 '%(rangeModifier)s + click to select a range of projects or %(multiModifier)s + click to select multiple projects at once.',
                 {

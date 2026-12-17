@@ -58,12 +58,7 @@ export function ReleaseComparisonChartRow({
       }}
     >
       <DescriptionCell>
-        <Tooltip
-          disabled={!tooltip}
-
-          title={tooltip}
-          showUnderline
-        >
+        <Tooltip disabled={!tooltip} title={tooltip} showUnderline>
           <TitleWrapper htmlFor={type}>
             <Radio
               id={type}

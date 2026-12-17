@@ -80,7 +80,6 @@ export function RadioGroup<C extends string>({
           <Tooltip
             key={index}
             disabled={!disabledChoiceReason}
-
             title={disabledChoiceReason}
             position={tooltipPosition}
           >

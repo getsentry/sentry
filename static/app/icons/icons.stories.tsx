@@ -1313,7 +1313,6 @@ const SECTIONS: TSection[] = [
         name: 'Print',
         defaultProps: {},
       },
-
       {
         id: 'mobile',
         groups: ['device'],

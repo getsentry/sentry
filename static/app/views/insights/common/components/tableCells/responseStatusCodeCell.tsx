@@ -13,7 +13,6 @@ export function ResponseStatusCodeCell({code}: Props) {
   return (
     <Tooltip
       disabled={!code}
-
       title={t('Status Code %(code)s “%(explanation)s”', {
         code,
         explanation: explanation ?? '',

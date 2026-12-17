@@ -100,7 +100,6 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={color}>
             <Tooltip
               showUnderline
-
               title={t(
                 '%s of spans in your query have this attribute populated',
                 percentageFormatter(populationPercentage)

@@ -130,7 +130,6 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={cohort1Color}>
             <Tooltip
               showUnderline
-
               title={t(
                 '%s of selected cohort has this attribute populated',
                 percentageFormatter(populationPercentages.selected)
@@ -142,7 +141,6 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={cohort2Color}>
             <Tooltip
               showUnderline
-
               title={t(
                 '%s of baseline cohort has this attribute populated',
                 percentageFormatter(populationPercentages.baseline)

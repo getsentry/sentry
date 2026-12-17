@@ -81,7 +81,6 @@ function RadioControlGroup<C extends string>({
           <Tooltip
             key={id}
             disabled={!disabledChoiceReason}
-
             title={disabledChoiceReason}
             position={tooltipPosition}
           >

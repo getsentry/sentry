@@ -50,7 +50,6 @@ export function Option({thread, crashedInfo, details, hasThreadStates}: Props) {
           (crashedInfo ? (
             <Tooltip
               skipWrapper
-
               title={t('Errored with %s', crashedInfo.values[0].type ?? '')}
               disabled={!crashedInfo}
               position="top"

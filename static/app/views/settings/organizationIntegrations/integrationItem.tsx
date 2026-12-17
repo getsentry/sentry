@@ -27,7 +27,6 @@ export function IntegrationItem({integration, requiresUpgrade}: Props) {
           {requiresUpgrade && (
             <Tooltip
               containerDisplayMode="flex"
-
               title={t(
                 "There's a new update for your %(displayName)s integration, please update your %(noun)s",
                 {
