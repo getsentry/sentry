@@ -716,21 +716,32 @@ describe('Modals -> DataWidgetViewerModal', () => {
         expect(await screen.findByText('transaction')).toBeInTheDocument();
       });
 
-      it('includes order by in widget viewer table if not explicitly selected', async () => {
-        mockEvents();
-        mockWidget.queries = [
-          {
-            conditions: 'title:/organizations/:orgId/insights/summary/',
-            fields: ['count()'],
-            aggregates: ['count()'],
-            columns: ['transaction'],
-            name: 'Query Name',
-            orderby: 'count_unique(user)',
-          },
-        ];
-        await renderModal({initialData, widget: mockWidget});
-        expect(await screen.findByText('count_unique(user)')).toBeInTheDocument();
-      });
+      it.each([undefined, '-count()'])(
+        'includes the saved sort field in the table when the URL sort is %s',
+        async sort => {
+          mockEvents();
+          mockWidget.queries = [
+            {
+              conditions: 'title:/organizations/:orgId/insights/summary/',
+              fields: ['count()'],
+              aggregates: ['count()'],
+              columns: ['transaction'],
+              name: 'Query Name',
+              orderby: 'count_unique(user)',
+            },
+          ];
+          await renderModal({
+            initialData: {
+              ...initialData,
+              initialRouterConfig: {
+                location: {pathname: '/mock-pathname/', query: sort ? {sort} : {}},
+              },
+            },
+            widget: mockWidget,
+          });
+          expect(await screen.findByText('count_unique(user)')).toBeInTheDocument();
+        }
+      );
 
       it('includes a custom equation order by in widget viewer table if not explicitly selected', async () => {
         mockEvents();

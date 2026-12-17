@@ -330,13 +330,14 @@ export function DataWidgetViewerModal(props: Props) {
     sort ? widget.queries.map(query => ({...query, orderby: sort})) : widget.queries
   );
 
-  // The table under the widget visualization can only show one query, but widgets might have multiple. Choose the query based on a URL parameter.
-  // Note that the URL parameter might be incorrect or invalid, in which case we drop down to the first query
-  let selectedQueryIndex =
+  const requestedQueryIndex =
     decodeInteger(location.query[WidgetViewerQueryField.QUERY]) ?? 0;
-
-  if (defined(widget) && !defined(sortedQueries[selectedQueryIndex])) {
-    selectedQueryIndex = 0;
+  const selectedQueryIndex = widget.queries[requestedQueryIndex]
+    ? requestedQueryIndex
+    : 0;
+  const selectedQuery = widget.queries[selectedQueryIndex];
+  if (!selectedQuery) {
+    throw new Error('Cannot display a data widget without a query');
   }
 
   const resolvedWidget =
@@ -376,7 +377,6 @@ export function DataWidgetViewerModal(props: Props) {
     limit: isTableWidget ? undefined : widget.limit,
   };
   const {aggregates, columns} = tableWidget.queries[0]!;
-  const selectedQuery = widget.queries[selectedQueryIndex]!;
   const {orderby} = selectedQuery;
   const rawOrderby = orderby.replace(/^-+/, '');
 
@@ -598,7 +598,7 @@ export function DataWidgetViewerModal(props: Props) {
           </Alert>
         </Alert.Container>
       )}
-      {(widget.queries.length > 1 || widget.queries[0]!.conditions) && (
+      {(widget.queries.length > 1 || selectedQuery.conditions) && (
         <Container marginBottom="xl" position="relative">
           <Select
             value={selectedQueryIndex}
