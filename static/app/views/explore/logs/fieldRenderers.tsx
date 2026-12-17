@@ -578,6 +578,7 @@ function AnnotatedAttributeWrapper(props: {
           const remarkType = remark.type;
           const remarkRuleId = remark.ruleId;
           logInfoOnceHasRemarks(
+            // oxlint-disable-next-line react/todo
             fmt`AnnotatedAttributeWrapper: ${props.fieldKey} has remarks, rendering tooltip`,
             {
               organizationId: props.extra.organization.id,
