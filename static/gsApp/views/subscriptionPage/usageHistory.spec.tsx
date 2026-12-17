@@ -22,9 +22,8 @@ import UsageHistory from 'getsentry/views/subscriptionPage/usageHistory';
 
 describe('Subscription > UsageHistory', () => {
   const organization = OrganizationFixture({access: ['org:billing']});
-  // The page lists its open period (/history/current/), then a page of the receipts that
-  // bill usage. A spec's single period is the open one.
-  const mockPeriods = (options: {body: BillingHistory[]; method?: string}) =>
+  // Serves the spec's one period as the open period (/history/current/), with no receipts.
+  const mockOpenPeriod = (options: {body: BillingHistory[]; method?: string}) =>
     MockApiClient.addMockResponse({
       ...options,
       url: `/customers/${organization.slug}/history/current/`,
@@ -76,7 +75,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('renders', async () => {
-    mockPeriods({method: 'GET', body: [BillingHistoryFixture()]});
+    mockOpenPeriod({method: 'GET', body: [BillingHistoryFixture()]});
     const subscription = SubscriptionFixture({organization});
     SubscriptionStore.set(organization.slug, subscription);
 
@@ -85,7 +84,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('shows an error for non-billing roles', async () => {
-    mockPeriods({method: 'GET', body: [BillingHistoryFixture()]});
+    mockOpenPeriod({method: 'GET', body: [BillingHistoryFixture()]});
 
     const org = OrganizationFixture();
     const subscription = SubscriptionFixture({plan: 'am1_f', organization: org});
@@ -96,7 +95,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('shows the tab when user is a billing admin', () => {
-    const mockCall = mockPeriods({method: 'GET', body: [BillingHistoryFixture()]});
+    const mockCall = mockOpenPeriod({method: 'GET', body: [BillingHistoryFixture()]});
 
     const subscription = SubscriptionFixture({plan: 'am1_f', organization});
     SubscriptionStore.set(organization.slug, subscription);
@@ -107,7 +106,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('shows expanders for details, and they work', async () => {
-    const mockCall = mockPeriods({method: 'GET', body: [BillingHistoryFixture()]});
+    const mockCall = mockOpenPeriod({method: 'GET', body: [BillingHistoryFixture()]});
 
     const subscription = SubscriptionFixture({plan: 'am1_f', organization});
     SubscriptionStore.set(organization.slug, subscription);
@@ -131,7 +130,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('hides on-demand when it is not relevant', () => {
-    const mockCall = mockPeriods({method: 'GET', body: [BillingHistoryFixture()]});
+    const mockCall = mockOpenPeriod({method: 'GET', body: [BillingHistoryFixture()]});
 
     const subscription = SubscriptionFixture({plan: 'am1_f', organization});
     SubscriptionStore.set(organization.slug, subscription);
@@ -143,7 +142,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('overage is shown as >100%', async () => {
-    mockPeriods({
+    mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -176,7 +175,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('shows gifted when relevant', async () => {
-    mockPeriods({
+    mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -214,7 +213,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays shared on-demand when relevant', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -260,7 +259,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays per-category on-demand when relevant', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -300,7 +299,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays historical usage for unlimited on-demand', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -322,7 +321,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays soft cap per-category on-demand when relevant', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -360,7 +359,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays soft cap per-category true forward when relevant', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -399,7 +398,7 @@ describe('Subscription > UsageHistory', () => {
 
   // Ensure orgs with True Forward set prior to the soft cap types will display correctly
   it('displays per-category true forward without soft cap when relevant', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -437,7 +436,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays attachments correctly for am1 plan', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -471,7 +470,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays attachments correctly for mm2 plan', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -509,7 +508,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays performance units for am2 plan', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [BillingHistoryFixture({plan: 'am2_f'})],
     });
@@ -527,7 +526,7 @@ describe('Subscription > UsageHistory', () => {
   });
 
   it('displays transactions for am1 plan', async () => {
-    const mockCall = mockPeriods({
+    const mockCall = mockOpenPeriod({
       method: 'GET',
       body: [BillingHistoryFixture({plan: 'am1_f'})],
     });
@@ -544,7 +543,7 @@ describe('Subscription > UsageHistory', () => {
 
   it('converts prepaid limit to hours for UI profile duration category', async () => {
     const MILLISECONDS_IN_HOUR = 60 * 60 * 1000;
-    mockPeriods({
+    mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -581,7 +580,7 @@ describe('Subscription > UsageHistory', () => {
     const project = ProjectFixture({slug: 'my-project'});
     ProjectsStore.loadInitialData([project]);
 
-    mockPeriods({method: 'GET', body: [BillingHistoryFixture()]});
+    mockOpenPeriod({method: 'GET', body: [BillingHistoryFixture()]});
     const subscription = SubscriptionFixture({organization});
     SubscriptionStore.set(organization.slug, subscription);
 
@@ -600,7 +599,7 @@ describe('Subscription > UsageHistory', () => {
 
   it('shows >100% for UI profile duration overage', async () => {
     const MILLISECONDS_IN_HOUR = 60 * 60 * 1000;
-    mockPeriods({
+    mockOpenPeriod({
       method: 'GET',
       body: [
         BillingHistoryFixture({
@@ -630,8 +629,9 @@ describe('Subscription > UsageHistory', () => {
     expect(await screen.findByText(/UI Profile Hours/i)).toBeInTheDocument();
     expect(await screen.findByText('>100%')).toBeInTheDocument();
   });
+
   it('lists the open period, then each receipt that bills usage, with its own figures', async () => {
-    mockPeriods({
+    mockOpenPeriod({
       body: [
         BillingHistoryFixture({
           id: '42',
@@ -683,10 +683,19 @@ describe('Subscription > UsageHistory', () => {
     ).toEqual(['Jul 19, 2026 - Aug 18, 2026', 'Jun 19, 2026 - Jul 18, 2026']);
     expect(receipts).toHaveBeenCalledTimes(1);
 
-    // The receipt's period opens beside the open one, with the receipt's own budget, soft
-    // cap and prepaid volume (1,500 of a prepaid 3,000, not of the 1,000 reserved).
-    await userEvent.click(screen.getAllByLabelText('Expand history')[1]!);
-    expect(screen.getAllByRole('row', {name: /^Type Accepted Reserved/})).toHaveLength(2);
+    // The receipt shares the open period's id, and each row still expands on its own: the
+    // open period starts expanded, the receipt's collapsed.
+    const usageTables = () =>
+      screen.queryAllByRole('row', {name: /^Type Accepted Reserved/});
+    const [openExpander, receiptExpander] = screen.getAllByLabelText('Expand history');
+    expect(usageTables()).toHaveLength(1);
+    await userEvent.click(receiptExpander!);
+    expect(usageTables()).toHaveLength(2);
+    await userEvent.click(openExpander!);
+    expect(usageTables()).toHaveLength(1);
+
+    // The receipt's own budget, soft cap and prepaid volume (1,500 of a prepaid 3,000, not
+    // of the 1,000 reserved).
     expect(screen.getByText('On-Demand Spend (Per-Category)')).toBeInTheDocument();
     expect(
       screen.getByRole('row', {name: 'Errors (On-Demand) $3.00 $5.00 60%'})
@@ -709,7 +718,7 @@ describe('Subscription > UsageHistory', () => {
   ])(
     'shows the open period above the first page only: $page',
     async ({cursor, hasPrevious, openPeriods}) => {
-      mockPeriods({
+      mockOpenPeriod({
         body: [
           BillingHistoryFixture({periodStart: '2026-07-19', periodEnd: '2026-08-18'}),
         ],
