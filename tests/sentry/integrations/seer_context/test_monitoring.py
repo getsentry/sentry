@@ -37,7 +37,7 @@ class MonitoringConnectionCases(TestCase):
         *,
         status: int = ObjectStatus.ACTIVE,
         org_integration_status: int = ObjectStatus.ACTIVE,
-        metadata: dict[str, str] | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         self.create_integration(
             organization=self.organization,
@@ -142,6 +142,11 @@ class SupabaseMonitoringConnectionTest(MonitoringConnectionCases):
     __test__ = True
     spec = SUPABASE_SPEC
 
+    def test_does_not_limit_organizations(self) -> None:
+        self.create_grant()
+        [connection] = self.connections()
+        assert connection["provider_organizations"] is None
+
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **LINEAR_SPEC.settings)
 @with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-linear"])
@@ -155,3 +160,23 @@ class LinearMonitoringConnectionTest(MonitoringConnectionCases):
 class PlanetScaleMonitoringConnectionTest(MonitoringConnectionCases):
     __test__ = True
     spec = PLANETSCALE_SPEC
+
+    def token_metadata(self) -> dict[str, str]:
+        return {
+            "access_token": f"{self.spec.key}-token",
+            "refresh_token": f"{self.spec.key}-refresh-token",
+            "expires_at": (timezone.now() + timedelta(hours=1)).isoformat(),
+        }
+
+    def test_limits_seer_to_the_granted_organizations(self) -> None:
+        self.create_grant(
+            metadata={"organization_names": ["Example", "Other"], **self.token_metadata()}
+        )
+        [connection] = self.connections()
+        assert connection["provider_organizations"] == ["Example", "Other"]
+
+    def test_limits_seer_to_the_organization_of_a_single_organization_grant(self) -> None:
+        # Installed before a grant could cover several organizations.
+        self.create_grant(metadata={"organization_name": "Example", **self.token_metadata()})
+        [connection] = self.connections()
+        assert connection["provider_organizations"] == ["Example"]

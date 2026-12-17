@@ -192,6 +192,7 @@ This allows workflows to target a product-specific detector or the broader issue
 | `when_condition_group` | Optional trigger group evaluated before action filters                                    |
 | `environment`          | `NULL` for all environments or one specific environment                                   |
 | `config.frequency`     | Repeat suppression interval in minutes                                                    |
+| `config.default_key`   | The server sets `inbox_default` to identify the managed Inbox workflow across renames     |
 | `enabled`              | Whether the workflow is eligible to run                                                   |
 
 #### Workflow types
@@ -205,6 +206,7 @@ Each member has a [`WorkflowSettings`](../types.py) subclass registered in
 fails if a member has none. The settings define:
 
 - `api_availability`: which API operations are open for the type
+- `config_schema`: the JSON schema used by the API validator and the `pre_save` receiver
 - `creation_limit`: how many workflows of the type one organization can create through
   the API
 
@@ -298,7 +300,8 @@ one per period; ID grouping does not change this selection policy.
 ### `WorkflowActionGroupStatus`
 
 [`WorkflowActionGroupStatus`](../models/workflow_action_group_status.py) records when a
-`(workflow, action, group)` tuple last passed repeat-frequency filtering. It is updated
+`(workflow, action, group)` tuple last passed repeat-frequency filtering. Only events with
+a group and a positive workflow frequency use this table. It is updated
 before event-level deduplication and task execution, so it does not prove that an
 external action completed.
 

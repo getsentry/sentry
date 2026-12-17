@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Callable, TypedDict
 
 import sentry_sdk
 from django.conf import settings
+from django.db import router
 from django.db.models.signals import post_save
 from django.utils import timezone
 from google.api_core.exceptions import ServiceUnavailable
@@ -650,10 +651,33 @@ def post_process_group(
             except Project.DoesNotExist:
                 # project probably got deleted while this task was sitting in the queue
                 return
-            event.project.set_cached_field_value(
-                "organization",
-                Organization.objects.get_from_cache(id=event.project.organization_id),
-            )
+            organization_id = event.project.organization_id
+            try:
+                organization = Organization.objects.get_from_cache(id=organization_id)
+            except Organization.DoesNotExist:
+                # Retry in case the replica hasn't caught up yet.
+                try:
+                    organization = Organization.objects.get_from_cache(
+                        id=organization_id, use_replica=False
+                    )
+                except Organization.DoesNotExist:
+                    metrics.incr(
+                        "post_process.organization_lookup_miss", tags={"outcome": "missing"}
+                    )
+                    logger.warning(
+                        "post_process.organization_missing",
+                        extra={
+                            "project_id": event.project_id,
+                            "organization_id": organization_id,
+                        },
+                    )
+                    # The project cache can outlive the row. Only skip a confirmed deletion.
+                    projects = Project.objects.using(router.db_for_write(Project))
+                    if projects.filter(id=event.project_id).exists():
+                        raise
+                    return
+                metrics.incr("post_process.organization_lookup_miss", tags={"outcome": "recovered"})
+            event.project.set_cached_field_value("organization", organization)
 
         with viewer_context_scope(
             ViewerContext(
@@ -1620,7 +1644,10 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
         get_issue_summary_lock_key,
     )
     from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
-    from sentry.seer.autofix.utils import is_seer_seat_or_token_billed_enabled
+    from sentry.seer.autofix.utils import (
+        get_agentic_triage_cohort,
+        is_seer_seat_based_tier_enabled,
+    )
     from sentry.tasks.seer.autofix import (
         generate_issue_summary_only,
         generate_summary_and_run_automation,
@@ -1628,13 +1655,24 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
 
     event = job["event"]
     group = event.group
+    organization = group.organization
 
-    if is_seer_seat_or_token_billed_enabled(group.organization):
+    is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
+
+    if is_token_billed or is_seer_seat_based_tier_enabled(organization):
         if group.seer_fixability_score is not None:
             return
         # Issues created in last 5 minutes only. This can be removed once this is live past 1 week.
         # We don't want to backfill old issues since that will overwhelm Seer.
         if (timezone.now() - group.first_seen).total_seconds() > 300:
+            return
+        # Token-billed orgs only get Agentic Triage with a cohort, so skip the
+        # summary and fixability it would use.
+        if (
+            is_token_billed
+            and features.has("organizations:seer-agentic-triage-cohort-gating", organization)
+            and get_agentic_triage_cohort(organization) is None
+        ):
             return
         # Generate issue summary and fixability score if not cached.
         # Agentic Triage handles automations for seat-based and token-billed orgs but still needs these.

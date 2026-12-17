@@ -484,12 +484,16 @@ export function usePageReferrer(): {getPageReferrer: () => string} {
 const RUN_ID_QUERY_PARAM = 'explorerRunId';
 const RESUME_RUN_QUERY_PARAM = 'explorerRunResume';
 
+/** Harness v2 conversation ids, e.g. `conv_4fT9kQ2xLmP8rZ1a`. */
+export function isHarnessConversationId(runId: SeerExplorerRunId): runId is string {
+  return typeof runId === 'string' && /^conv_[A-Za-z0-9]{16}$/.test(runId);
+}
+
 export function parseRunIdParam(value: string): SeerExplorerRunId | null {
   if (/^\d+$/.test(value)) {
     return Number(value);
   }
-  // Harness v2 conversation ids, e.g. `conv_4fT9kQ2xLmP8rZ1a`.
-  if (/^conv_[A-Za-z0-9]{16}$/.test(value)) {
+  if (isHarnessConversationId(value)) {
     return value;
   }
   return isUUID(value) ? value : null;

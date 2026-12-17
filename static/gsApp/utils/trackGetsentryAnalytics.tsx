@@ -99,7 +99,6 @@ type GetsentryEventParameters = {
   'disabled_member_view.clicked_upgrade_request': HasSub;
   'disabled_member_view.loaded': HasSub;
   'gen_ai_consent.in_drawer_clicked': Record<PropertyKey, unknown>;
-  'github.multi_org.upsell': {source?: string};
   'growth.clicked_enter_sandbox': {scenario: string};
   'growth.onboarding_clicked_need_help': {source?: string};
   'growth.onboarding_clicked_upgrade': {source?: string};
@@ -168,7 +167,6 @@ export type GetsentryEventKey = keyof GetsentryEventParameters;
 
 const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'power_icon.clicked': 'Clicked Power Icon',
-  'github.multi_org.upsell': 'Github Multi-Org Upsell Clicked',
   'growth.clicked_enter_sandbox': 'Growth: Clicked Enter Sandbox',
   'growth.onboarding_clicked_need_help': 'Growth: Onboarding Clicked Need Help',
   'growth.onboarding_clicked_upgrade': 'Growth: Onboarding Clicked Upgrade',

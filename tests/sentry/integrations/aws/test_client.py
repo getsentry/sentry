@@ -1,22 +1,29 @@
+import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from unittest import mock
+from urllib.parse import parse_qs
 
 import boto3
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
+from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 from cryptography.fernet import Fernet
 from django.test import override_settings
 from google.auth.exceptions import TransportError
 from requests.exceptions import ConnectionError
 
+from sentry.integrations.aws import client as aws_client
 from sentry.integrations.aws.client import (
     AWS_EXTERNAL_ID_MESSAGE,
     AWS_MCP_TOKEN_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
+    AWS_SEER_PRINCIPAL_PATTERN,
+    AWS_SEER_TEMPLATE_VERSION,
     AWS_STATUS_CONNECTED,
     AWS_STATUS_ERROR,
     AWS_WORKLOAD_TOKEN_AUDIENCE,
@@ -24,9 +31,12 @@ from sentry.integrations.aws.client import (
     AwsMcpTokenAccessError,
     AwsRoleAccessError,
     AwsVerifyConnectionResult,
+    _sts_client,
     _workload_credentials,
     build_cloudformation_template,
+    build_quick_create_url,
     get_mcp_url,
+    get_role_arn,
     issue_seer_token,
     parse_role_arn,
     verify_aws_connection,
@@ -34,12 +44,20 @@ from sentry.integrations.aws.client import (
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
+from sentry.utils import json
 
 AWS_TEST_ENCRYPT_KEY = Fernet.generate_key().decode()
 AWS_TEST_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
 AWS_TEST_PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
 AWS_TEST_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
 AWS_TEST_TOKEN_URL = "https://us-east-1.oauth.signin.aws/v1/token?x-amz-client-auth-method=iam"
+
+
+@pytest.fixture(autouse=True)
+def clear_workload_credentials_cache() -> Iterator[None]:
+    aws_client._workload_credentials_cache.clear()
+    yield
+    aws_client._workload_credentials_cache.clear()
 
 
 @pytest.mark.parametrize(
@@ -79,8 +97,22 @@ def test_aws_role_arn_requires_the_seer_path(role_arn: str) -> None:
 
 
 def test_aws_cloudformation_template_creates_the_role_under_the_seer_path() -> None:
-    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
-    assert template["Resources"]["SeerRole"]["Properties"]["Path"] == "/sentry-seer/"
+    properties = build_cloudformation_template()["Resources"]["SeerRole"]["Properties"]
+    assert properties["Path"] == "/sentry-seer/"
+    assert properties["RoleName"] == {"Ref": "ExternalId"}
+
+
+def test_role_arn_is_derived_from_the_account_id() -> None:
+    assert (
+        get_role_arn("123456789012", 42)
+        == "arn:aws:iam::123456789012:role/sentry-seer/sentry-org-42"
+    )
+
+
+@pytest.mark.parametrize("account_id", ["12345678901", "1234567890123", "12345678901a", ""])
+def test_role_arn_rejects_malformed_account_ids(account_id: str) -> None:
+    with pytest.raises(IntegrationConfigurationError):
+        get_role_arn(account_id, 42)
 
 
 @pytest.mark.parametrize("region", ["us-gov-west-1", "cn-north-1", "us-east-1.example.com", ""])
@@ -108,8 +140,9 @@ def aws_sts() -> Iterator[Stubber]:
                 "aws_session_token": "source-session",
             },
         ),
-        override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
-        override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
+        override_settings(
+            AWS_SEER_PRINCIPAL_ARN=AWS_TEST_PRINCIPAL_ARN, SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY
+        ),
     ):
         yield stubber
         stubber.assert_no_pending_responses()
@@ -322,17 +355,13 @@ def test_aws_throttling_proves_nothing_about_the_role(aws_sts: Stubber, failed_c
 
 @pytest.mark.parametrize(
     "missing",
-    [{"aws-seer.principal-arn": ""}, {"SEER_GHE_ENCRYPT_KEY": ""}],
+    [{"AWS_SEER_PRINCIPAL_ARN": ""}, {"SEER_GHE_ENCRYPT_KEY": ""}],
 )
 def test_aws_requires_sentry_workload_configuration(
     aws_sts: Stubber, missing: dict[str, str]
 ) -> None:
-    unset = (
-        override_settings(**missing)
-        if "SEER_GHE_ENCRYPT_KEY" in missing
-        else (override_options(missing))
-    )
-    with unset:
+    # An empty setting falls back to the option, so leave that empty too.
+    with override_settings(**missing), override_options({"aws-seer.principal-arn": ""}):
         with pytest.raises(IntegrationConfigurationError, match="not configured"):
             _aws_verify()
         with pytest.raises(IntegrationConfigurationError, match="not configured"):
@@ -389,16 +418,16 @@ def test_aws_issues_no_token_when_it_cannot_be_encrypted(
 
 
 def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:
-    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    template = build_cloudformation_template()
     role = template["Resources"]["SeerRole"]
     assert role["Type"] == "AWS::IAM::Role"
     properties = role["Properties"]
     assert properties["AssumeRolePolicyDocument"]["Statement"] == [
         {
             "Effect": "Allow",
-            "Principal": {"AWS": AWS_TEST_PRINCIPAL_ARN},
+            "Principal": {"AWS": {"Ref": "SentryPrincipalArn"}},
             "Action": "sts:AssumeRole",
-            "Condition": {"StringEquals": {"sts:ExternalId": AWS_TEST_EXTERNAL_ID}},
+            "Condition": {"StringEquals": {"sts:ExternalId": {"Ref": "ExternalId"}}},
         }
     ]
     actions = properties["Policies"][0]["PolicyDocument"]["Statement"][0]["Action"]
@@ -470,3 +499,243 @@ def test_aws_workload_identity_failures_are_not_configured(
             _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
     assert "private diagnostic" not in str(excinfo.value.message)
     assert "not configured" in str(excinfo.value.message)
+
+
+def _add_workload_exchange(stubber: Stubber, key_id: str, lifetime: timedelta) -> None:
+    stubber.add_response(
+        "assume_role_with_web_identity",
+        {
+            "Credentials": {
+                "AccessKeyId": key_id,
+                "SecretAccessKey": "workload-secret",
+                "SessionToken": "workload-session",
+                "Expiration": datetime.now(UTC) + lifetime,
+            }
+        },
+    )
+
+
+@pytest.fixture
+def google_id_token_mock() -> Iterator[mock.MagicMock]:
+    with mock.patch(
+        "sentry.integrations.aws.client.google_id_token.fetch_id_token",
+        return_value="google-id-token",
+    ) as fetch_id_token:
+        yield fetch_id_token
+
+
+def test_aws_workload_credentials_are_cached_within_lifetime(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    first = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    second = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert first == second
+    assert first["aws_access_key_id"] == "ASIAFIRSTEXAMPLE000"
+    assert google_id_token_mock.call_count == 1
+
+
+def test_aws_workload_credentials_refresh_inside_the_margin(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    margin = timedelta(seconds=aws_client.AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS)
+    with freeze_time("2026-01-01 00:00:00") as frozen:
+        _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+        _add_workload_exchange(aws_web_identity, "ASIASECONDEXAMPLE000", timedelta(minutes=15))
+        assert _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)["aws_access_key_id"] == (
+            "ASIAFIRSTEXAMPLE000"
+        )
+        frozen.shift(timedelta(minutes=15) - margin - timedelta(seconds=1))
+        assert _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)["aws_access_key_id"] == (
+            "ASIAFIRSTEXAMPLE000"
+        )
+        frozen.shift(timedelta(seconds=2))
+        assert _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)["aws_access_key_id"] == (
+            "ASIASECONDEXAMPLE000"
+        )
+    assert google_id_token_mock.call_count == 2
+
+
+def test_aws_workload_credentials_are_keyed_by_region_and_principal(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    other_principal = "arn:aws:iam::123456789012:role/other-cell"
+    for key_id in ("ASIAONEEXAMPLE000", "ASIATWOEXAMPLE000", "ASIATHREEEXAMPLE000"):
+        _add_workload_exchange(aws_web_identity, key_id, timedelta(minutes=15))
+    keys = {
+        _workload_credentials(region, principal)["aws_access_key_id"]
+        for region, principal in (
+            ("us-east-1", AWS_TEST_PRINCIPAL_ARN),
+            ("us-west-2", AWS_TEST_PRINCIPAL_ARN),
+            ("us-east-1", other_principal),
+        )
+    }
+    assert keys == {"ASIAONEEXAMPLE000", "ASIATWOEXAMPLE000", "ASIATHREEEXAMPLE000"}
+
+
+def test_aws_workload_credentials_failure_is_not_cached(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    google_id_token_mock.side_effect = [TransportError("private diagnostic"), "google-id-token"]
+    with pytest.raises(IntegrationConfigurationError):
+        _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    _add_workload_exchange(aws_web_identity, "ASIARETRYEXAMPLE000", timedelta(minutes=15))
+    credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert credentials["aws_access_key_id"] == "ASIARETRYEXAMPLE000"
+
+
+@pytest.mark.parametrize("code", ["ExpiredToken", "InvalidClientTokenId"])
+def test_aws_workload_credentials_are_evicted_when_aws_rejects_them(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock, code: str
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    with pytest.raises(ClientError):
+        with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
+            raise ClientError({"Error": {"Code": code, "Message": "x"}}, "AssumeRole")
+    assert ("us-east-1", AWS_TEST_PRINCIPAL_ARN) not in aws_client._workload_credentials_cache
+
+    _add_workload_exchange(aws_web_identity, "ASIASECONDEXAMPLE000", timedelta(minutes=15))
+    credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert credentials["aws_access_key_id"] == "ASIASECONDEXAMPLE000"
+    assert google_id_token_mock.call_count == 2
+
+
+def test_aws_workload_credentials_are_kept_for_other_client_errors(
+    aws_web_identity: Stubber, google_id_token_mock: mock.MagicMock
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    with pytest.raises(ClientError):
+        with _sts_client("us-east-1", AWS_TEST_PRINCIPAL_ARN):
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "x"}}, "AssumeRole")
+    credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert credentials["aws_access_key_id"] == "ASIAFIRSTEXAMPLE000"
+    assert google_id_token_mock.call_count == 1
+
+
+def test_aws_operations_share_one_workload_exchange(
+    aws_web_identity: Stubber,
+    aws_signin: responses.RequestsMock,
+    google_id_token_mock: mock.MagicMock,
+) -> None:
+    _add_workload_exchange(aws_web_identity, "ASIAFIRSTEXAMPLE000", timedelta(minutes=15))
+    _aws_assume(aws_web_identity)
+    _aws_assume(aws_web_identity)
+    with (
+        override_settings(
+            AWS_SEER_PRINCIPAL_ARN=AWS_TEST_PRINCIPAL_ARN, SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY
+        ),
+    ):
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    assert google_id_token_mock.call_count == 1
+
+
+def test_published_seer_role_template_matches_the_source() -> None:
+    path = (
+        Path(aws_client.__file__).parent
+        / "cloudformation"
+        / f"seer-role-v{AWS_SEER_TEMPLATE_VERSION}.json"
+    )
+    # A failure means the policy changed: bump AWS_SEER_TEMPLATE_VERSION, write the new
+    # file, and publish it to S3 before the URL change deploys. Never edit a published file.
+    assert json.loads(path.read_text()) == build_cloudformation_template()
+
+
+def test_downloaded_template_is_the_published_one_with_defaults() -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    downloaded = build_cloudformation_template(principal_arn, "sentry-org-42")
+    parameters = downloaded.pop("Parameters")
+    published = build_cloudformation_template()
+    published_parameters = published.pop("Parameters")
+    assert downloaded == published
+    published_principal = dict(published_parameters["SentryPrincipalArn"])
+    assert published_principal.pop("AllowedPattern") == AWS_SEER_PRINCIPAL_PATTERN
+    published_principal.pop("ConstraintDescription")
+    assert parameters == {
+        "SentryPrincipalArn": {**published_principal, "Default": principal_arn},
+        "ExternalId": {**published_parameters["ExternalId"], "Default": "sentry-org-42"},
+    }
+
+
+def test_template_needs_both_defaults_or_neither() -> None:
+    with pytest.raises(ValueError):
+        build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, None)
+
+
+AWS_SEER_TEST_TEMPLATE_URL = (
+    "https://templates.example.s3.us-east-2.amazonaws.com/aws-seer/v1/seer-role.json"
+)
+
+
+@pytest.mark.parametrize(
+    "principal_arn",
+    [
+        "arn:aws:iam::943013980633:role/seer-aws-mcp-us",
+        "arn:aws:iam::943013980633:role/seer-aws-mcp-s4s2",
+    ],
+)
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
+def test_quick_create_url_for_sentry_principals(principal_arn: str) -> None:
+    url = build_quick_create_url(principal_arn, "sentry-org-42", "eu-west-1")
+    assert url is not None
+    base, fragment = url.split("#", 1)
+    assert base == "https://eu-west-1.console.aws.amazon.com/cloudformation/home?region=eu-west-1"
+    path, query = fragment.split("?", 1)
+    assert path == "/stacks/create/review"
+    assert parse_qs(query) == {
+        "templateURL": [AWS_SEER_TEST_TEMPLATE_URL],
+        "stackName": ["Sentry-Seer-sentry-org-42"],
+        "param_SentryPrincipalArn": [principal_arn],
+        "param_ExternalId": ["sentry-org-42"],
+    }
+
+
+@pytest.mark.parametrize(
+    "principal_arn",
+    [
+        "arn:aws:iam::943013980633:root",
+        "arn:aws:iam::943013980633:role/SentryRole",
+        "arn:aws:iam::123456789012:role/seer-aws-mcp-us",
+        AWS_TEST_PRINCIPAL_ARN,
+    ],
+)
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
+def test_quick_create_url_rejects_other_principals(
+    principal_arn: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger=aws_client.__name__):
+        assert build_quick_create_url(principal_arn, "sentry-org-42", "eu-west-1") is None
+    assert [record.message for record in caplog.records] == [
+        "aws.quick_create.principal_not_accepted"
+    ]
+    assert vars(caplog.records[0])["principal_arn"] == principal_arn
+
+
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL="")
+def test_quick_create_url_needs_published_template(caplog: pytest.LogCaptureFixture) -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    with caplog.at_level(logging.INFO, logger=aws_client.__name__):
+        assert build_quick_create_url(principal_arn, "sentry-org-42", "eu-west-1") is None
+    assert [record.message for record in caplog.records] == ["aws.quick_create.template_url_unset"]
+
+
+@pytest.mark.parametrize("region", ["us-gov-west-1", "us-east-1.example.com", ""])
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
+def test_quick_create_url_rejects_unsupported_regions(
+    region: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    with caplog.at_level(logging.WARNING, logger=aws_client.__name__):
+        assert build_quick_create_url(principal_arn, "sentry-org-42", region) is None
+    assert [record.message for record in caplog.records] == ["aws.quick_create.unsupported_region"]
+    assert vars(caplog.records[0])["region"] == region
+
+
+@override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=AWS_SEER_TEST_TEMPLATE_URL)
+def test_quick_create_url_rejects_malformed_external_ids(caplog: pytest.LogCaptureFixture) -> None:
+    principal_arn = "arn:aws:iam::943013980633:role/seer-aws-mcp-us"
+    with caplog.at_level(logging.WARNING, logger=aws_client.__name__):
+        assert build_quick_create_url(principal_arn, "org-42", "eu-west-1") is None
+    assert [record.message for record in caplog.records] == [
+        "aws.quick_create.external_id_not_accepted"
+    ]

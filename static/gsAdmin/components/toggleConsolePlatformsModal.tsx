@@ -249,11 +249,7 @@ function ToggleConsolePlatformsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Flex align="center" gap="xl">
-          <h4>Toggle Console Platforms</h4>
-        </Flex>
-      </Header>
+      <Header title="Toggle Console Platforms" />
       <Body>
         <Stack gap="xl">
           <Text as="p">
@@ -355,10 +351,8 @@ function ToggleConsolePlatformsModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -121,10 +121,15 @@ describe('estimateRowHeight', () => {
     expect(estimateRowHeight(item('a'), undefined, 'md', space)).toBe(regular);
   });
 
-  it('uses the taller height for a row with details', () => {
+  it('uses the taller height for a row with inline details', () => {
     expect(
       estimateRowHeight(item('a', undefined, {details: 'More'}), undefined, 'md', space)
     ).toBe(withDetails);
+  });
+
+  it('uses the regular height when details appear in an overlay', () => {
+    const row = item('a', undefined, {details: 'More', showDetailsInOverlay: true});
+    expect(estimateRowHeight(row, undefined, 'md', space)).toBe(regular);
   });
 
   it('scales with the item size', () => {

@@ -32,6 +32,7 @@ const tableComponentFiles = [
 export const incubator = defineConfig({
   rules: {
     '@sentry/prefer-nuqs': 'error',
+    '@sentry/scraps/no-direct-tooltip': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
     '@sentry/scraps/no-raw-values': 'error',
@@ -43,6 +44,7 @@ export const incubator = defineConfig({
     {
       files: coreComponentFiles,
       rules: {
+        '@sentry/scraps/no-direct-tooltip': 'off',
         '@sentry/scraps/no-dom-coupling': 'off',
         '@sentry/scraps/prefer-primitives': 'off',
       },
@@ -58,7 +60,11 @@ export const incubator = defineConfig({
     },
     {
       files: testFiles,
-      rules: {...fakeTimerRules, '@sentry/scraps/prefer-primitives': 'off'},
+      rules: {
+        ...fakeTimerRules,
+        '@sentry/scraps/no-direct-tooltip': 'off',
+        '@sentry/scraps/prefer-primitives': 'off',
+      },
     },
   ],
 });
@@ -248,6 +254,8 @@ const config = defineConfig({
     'fixtures/artifact_bundle_duplicated_debug_ids/**/*',
     'fixtures/profiles/embedded.js',
     'api-docs/**/*',
+    // Atlassian Forge apps, built and deployed by the Forge CLI rather than with Sentry.
+    'src/sentry/integrations/*/forge/**/*',
     'src/sentry/static/sentry/js/**/*',
     'src/sentry/templates/sentry/**/*',
     'stylelint.config.js',
@@ -277,6 +285,7 @@ const config = defineConfig({
       },
     ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/no-duplicate-modal-sections': 'error',
     '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',

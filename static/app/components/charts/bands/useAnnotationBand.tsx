@@ -11,7 +11,10 @@ import {
   annotationCategoriesIn,
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
-import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationClickHandler,
+  AnnotationCount,
+} from 'sentry/components/charts/annotations/types';
 
 import {groupBars} from './annotationBucketSize';
 import {
@@ -19,6 +22,7 @@ import {
   bandHoverTarget,
   bandLayout,
   bandPill,
+  bandTrack,
   bucketHighlight,
   bucketSlot,
   clampRange,
@@ -79,6 +83,32 @@ function annotationBandRenderItem(
   };
 }
 
+function loadingAnnotationBand(buckets: BandBucket[], theme: Theme): ChartBand | null {
+  const firstBucket = buckets[0];
+  if (!firstBucket) {
+    return null;
+  }
+
+  const data = [{value: [firstBucket.start, 0]}];
+  return {
+    id: ANNOTATION_BAND_SERIES_ID,
+    buckets: [],
+    height: BAND_HEIGHT,
+    series: bandOffset => ({
+      type: 'custom',
+      renderItem: (params, api) => {
+        const layout = bandLayout(firstBucket, bandOffset, params, api);
+        return layout ? bandTrack(layout.track, layout.y, theme) : null;
+      },
+      name: ANNOTATION_BAND_SERIES_ID,
+      data,
+      silent: true,
+      animation: false,
+      legendHoverLink: false,
+    }),
+  };
+}
+
 /**
  * The counts of the bucket holding `hovered` that start within it.
  */
@@ -101,18 +131,21 @@ interface UseAnnotationBandParams {
   buckets: BandBucket[];
   barsPerBucket?: number;
   counts?: readonly AnnotationCount[];
-  onClick?: (range: BandBucket) => void;
+  isLoading?: boolean;
+  onClick?: AnnotationClickHandler;
 }
 
 /**
  * A band with a pill for every group of `barsPerBucket` bars that has
  * annotations, shaded by how many it has. Groups without annotations can
- * still be hovered.
+ * still be hovered. While `isLoading` and there are no counts yet, the band is
+ * an empty track.
  */
 export function useAnnotationBand({
   buckets,
   barsPerBucket = 1,
   counts,
+  isLoading = false,
   onClick,
 }: UseAnnotationBandParams): ChartBand | null {
   const theme = useResolvedTheme();
@@ -125,7 +158,7 @@ export function useAnnotationBand({
     const bucketCounts = countBuckets.map(bucket => totalAnnotationCount(bucket.items));
     const nonEmptyCounts = bucketCounts.filter(count => count > 0);
     if (nonEmptyCounts.length === 0) {
-      return null;
+      return isLoading ? loadingAnnotationBand(buckets, theme) : null;
     }
 
     const averageCount =
@@ -155,7 +188,14 @@ export function useAnnotationBand({
       onClick: start => {
         const bucket = bucketsByStart.get(start);
         if (bucket) {
-          onClick?.({start: bucket.start, end: bucket.end});
+          onClick?.(
+            {start: bucket.start, end: bucket.end},
+            {
+              element: 'band',
+              categories: annotationCategoriesIn(bucket.items),
+              count: totalAnnotationCount(bucket.items),
+            }
+          );
         }
       },
       tooltipSection: hovered => {
@@ -185,5 +225,5 @@ export function useAnnotationBand({
         legendHoverLink: false,
       }),
     };
-  }, [barsPerBucket, buckets, counts, onClick, theme]);
+  }, [barsPerBucket, buckets, counts, isLoading, onClick, theme]);
 }

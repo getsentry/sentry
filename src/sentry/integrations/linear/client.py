@@ -100,7 +100,9 @@ class LinearOAuthApp(SeerContextOAuthApp):
             return None
         return {"external_id": workspace_id, "name": name}
 
-    def organization_metadata(self, organization: SeerContextOrganization) -> dict[str, str]:
+    def organization_metadata(self, organizations: list[SeerContextOrganization]) -> dict[str, Any]:
+        # A Linear grant covers one workspace.
+        [organization] = organizations
         return {"workspace_id": organization["external_id"]}
 
     def revoke_request(

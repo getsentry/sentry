@@ -1,58 +1,93 @@
-import {useEffect, useRef} from 'react';
+import {z} from 'zod';
 
-import {Input} from '@sentry/scraps/input';
+import {Button} from '@sentry/scraps/button';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import type {AdminConfirmRenderProps} from 'admin/components/adminConfirmationModal';
+import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
+import {
+  adminAuditDefaults,
+  adminAuditParams,
+  adminAuditSchema,
+} from 'admin/components/adminConfirmationModal';
 
-function parseBillingDay(value: string): number | null {
-  const day = Number(value);
-  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
-}
+const BILLING_DAY_ERROR = 'Enter a whole number from 1 to 31';
+
+const schema = adminAuditSchema.extend({
+  billingDayOfMonth: z
+    .number({error: BILLING_DAY_ERROR})
+    .int(BILLING_DAY_ERROR)
+    .min(1, BILLING_DAY_ERROR)
+    .max(31, BILLING_DAY_ERROR),
+});
+
+const defaultValues: typeof adminAuditDefaults & {billingDayOfMonth: number | null} = {
+  billingDayOfMonth: null,
+  ...adminAuditDefaults,
+};
 
 /**
- * Rendered as part of a openAdminConfirmModal call
+ * Modal for moving the current contract to a new billing day
  */
 export function SetContractBillingDayAction({
+  Header,
+  Body,
+  Footer,
+  closeModal,
   onConfirm,
-  setConfirmCallback,
-  disableConfirmButton,
-}: AdminConfirmRenderProps) {
-  // Holds the latest value so the confirm callback (registered once on mount)
-  // always reads the current input.
-  const billingDayRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    disableConfirmButton(true);
-    setConfirmCallback(params => {
-      onConfirm?.({...params, billingDayOfMonth: billingDayRef.current});
-    });
-    // Only register the callback once on mount. setConfirmCallback is recreated
-    // on every parent render and updates parent state, so depending on it would
-    // cause an infinite render loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
-  }, []);
+}: AdminActionModalProps) {
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) =>
+      onConfirm({billingDayOfMonth: value.billingDayOfMonth, ...adminAuditParams(value)})
+        .then(closeModal)
+        .catch(() => {}),
+  });
 
   return (
-    <Stack gap="md">
-      <Text>
-        Bill this customer on a new day of the month. The current on-demand period ends on
-        the next billing day, so it can get shorter or longer, and the billing period
-        moves to the new day in the month it already ends in. Day 31 falls on the last day
-        of shorter months. No invoice or proration is created.
-      </Text>
-      <Input
-        type="number"
-        min={1}
-        max={31}
-        aria-label="Billing day of month"
-        placeholder="1-31"
-        onChange={e => {
-          billingDayRef.current = parseBillingDay(e.target.value);
-          disableConfirmButton(billingDayRef.current === null);
-        }}
-      />
-    </Stack>
+    <form.AppForm form={form}>
+      <Header title="Set Billing Day" />
+      <Body>
+        <Stack gap="xl">
+          <Text>
+            Bill this customer on a new day of the month. The current on-demand period
+            ends on the next billing day, so it can get shorter or longer, and the billing
+            period moves to the new day in the month it already ends in. Day 31 falls on
+            the last day of shorter months. No invoice or proration is created.
+          </Text>
+          <form.AppField name="billingDayOfMonth">
+            {field => (
+              <field.Layout.Stack label="Billing day of month">
+                <field.Number
+                  min={1}
+                  max={31}
+                  placeholder="1-31"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+          <form.AppField name="notes">
+            {field => (
+              <field.Layout.Stack label="Notes">
+                <field.TextArea
+                  autosize
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        </Stack>
+      </Body>
+      <Footer>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
+      </Footer>
+    </form.AppForm>
   );
 }

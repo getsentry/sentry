@@ -66,14 +66,6 @@ export default function AuthRegister() {
     testableWindowLocation.assign(result.nextUrl);
   }
 
-  const secondaryAction = (
-    <Text as="div" size="sm">
-      {tct('Already have an account? [login:Sign in]', {
-        login: <Link to="/auth/login/" />,
-      })}
-    </Text>
-  );
-
   return (
     <Fragment>
       <Stack
@@ -107,12 +99,14 @@ export default function AuthRegister() {
                 <SignupForm
                   authConfig={loginConfig}
                   onComplete={completeSignup}
-                  secondaryAction={secondaryAction}
+                  secondaryAction={({isSubmitting}) => (
+                    <SignInAction isSubmitting={isSubmitting} />
+                  )}
                 />
               ) : loginConfig?.canRegister ? (
                 <RegistrationForm
                   hasNewsletter={loginConfig.hasNewsletter}
-                  secondaryAction={secondaryAction}
+                  secondaryAction={<SignInAction />}
                 />
               ) : (
                 <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
@@ -169,6 +163,16 @@ export default function AuthRegister() {
         {!hasSignupForm && <AuthCritter />}
       </Stack>
     </Fragment>
+  );
+}
+
+function SignInAction({isSubmitting = false}: {isSubmitting?: boolean}) {
+  return (
+    <Text as="div" size="sm">
+      {tct('Already have an account? [login:Sign in]', {
+        login: <Link to="/auth/login/" disabled={isSubmitting} />,
+      })}
+    </Text>
   );
 }
 

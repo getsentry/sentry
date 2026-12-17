@@ -330,7 +330,7 @@ export function ArchiveActions({
           </Flex>
         }
         items={dropdownItems}
-        isDisabled={disabled}
+        disabled={disabled}
       />
     </ButtonBar>
   );

@@ -36,7 +36,7 @@ type WireframeProps = {
   selectedNode?: ViewHierarchyWindow;
 };
 
-function Wireframe({
+export function Wireframe({
   hierarchy,
   selectedNode,
   onNodeSelect,
@@ -350,8 +350,6 @@ function Wireframe({
     </Container>
   );
 }
-
-export {Wireframe};
 
 const InteractionContainer = styled('div')`
   position: absolute;

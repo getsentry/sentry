@@ -84,7 +84,7 @@ def test_reads_the_workspace_with_a_graphql_query() -> None:
         LINEAR.organizations_url,
         json={"data": {"organization": {"id": "ws", "name": "Example"}}},
     )
-    assert LINEAR.fetch_organization("token") == {"external_id": "ws", "name": "Example"}
+    assert LINEAR.fetch_organizations("token") == [{"external_id": "ws", "name": "Example"}]
     request = responses.calls[0].request
     assert request.headers["Authorization"] == "Bearer token"
     assert b"organization { id name }" in request.body
@@ -112,7 +112,7 @@ def test_reads_errors_from_the_graphql_response_body(status: int, code: str, mes
         },
     )
     with pytest.raises(IntegrationConfigurationError) as excinfo:
-        LINEAR.fetch_organization("token")
+        LINEAR.fetch_organizations("token")
     assert str(excinfo.value) == getattr(LINEAR, message)
 
 
@@ -124,7 +124,7 @@ def test_authorization_error_wins_over_permissions_error() -> None:
     ]
     responses.add(responses.POST, LINEAR.organizations_url, json={"errors": errors})
     with pytest.raises(IntegrationConfigurationError) as excinfo:
-        LINEAR.fetch_organization("token")
+        LINEAR.fetch_organizations("token")
     assert str(excinfo.value) == LINEAR.authorization_error
 
 

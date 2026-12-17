@@ -53,6 +53,7 @@ import {Tab as TransactionSummaryTab} from 'sentry/views/performance/transaction
 import {ProjectEventRedirect} from 'sentry/views/projectEventRedirect';
 import {redirectDeprecatedProjectRoute} from 'sentry/views/projects/redirectDeprecatedProjectRoute';
 import {RouteNotFound} from 'sentry/views/routeNotFound';
+import {SEER_AUTO_OPEN_HANDLE} from 'sentry/views/seerExplorer/autoOpen';
 import {SettingsWrapper} from 'sentry/views/settings/components/settingsWrapper';
 import {
   EDIT_SERVICE_ACCOUNT_PATH,
@@ -67,7 +68,7 @@ const routeHook = (name: OverrideName): SentryRouteObject => {
   return getOverride(name)?.() ?? {};
 };
 
-function buildRoutes(): RouteObject[] {
+export function buildRoutes(): RouteObject[] {
   // Read this to understand where to add new routes, how / why the routing
   // tree is structured the way it is, and how the lazy-loading /
   // code-splitting works for pages.
@@ -1053,51 +1054,43 @@ function buildRoutes(): RouteObject[] {
       name: t('Service Accounts'),
       children: [
         {
+          index: true,
           component: make(
-            () =>
-              import('sentry/views/settings/organizationServiceAccounts/serviceAccountsLayout')
+            () => import('sentry/views/settings/organizationServiceAccounts')
           ),
+        },
+        {
+          handle: {
+            settingsBreadcrumb: {
+              type: 'link',
+              label: t('Service Accounts'),
+              to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
+            },
+          },
           children: [
             {
-              index: true,
+              path: NEW_SERVICE_ACCOUNT_PATH,
+              name: t('New Service Account'),
               component: make(
-                () => import('sentry/views/settings/organizationServiceAccounts')
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
               ),
             },
             {
-              handle: {
-                settingsBreadcrumb: {
-                  type: 'link',
-                  label: t('Service Accounts'),
-                  to: `/settings/:orgId/${SERVICE_ACCOUNTS_PATH}`,
-                },
-              },
-              children: [
-                {
-                  path: NEW_SERVICE_ACCOUNT_PATH,
-                  name: t('New Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/newServiceAccount')
-                  ),
-                },
-                {
-                  path: ':serviceAccountId/',
-                  name: t('Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
-                  ),
-                },
-                {
-                  path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
-                  name: t('Edit Service Account'),
-                  component: make(
-                    () =>
-                      import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
-                  ),
-                },
-              ],
+              path: ':serviceAccountId/',
+              name: t('Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/serviceAccountDetails')
+              ),
+            },
+            {
+              path: `:serviceAccountId/${EDIT_SERVICE_ACCOUNT_PATH}`,
+              name: t('Edit Service Account'),
+              component: make(
+                () =>
+                  import('sentry/views/settings/organizationServiceAccounts/editServiceAccount')
+              ),
             },
           ],
         },
@@ -1605,6 +1598,7 @@ function buildRoutes(): RouteObject[] {
   const traceView: SentryRouteObject = {
     path: 'trace/:traceSlug/',
     component: make(() => import('sentry/views/performance/traceDetails/index')),
+    handle: SEER_AUTO_OPEN_HANDLE,
   };
 
   const dashboardChildren: SentryRouteObject[] = [
@@ -1613,7 +1607,11 @@ function buildRoutes(): RouteObject[] {
       component: withDomainRequired(NoOp),
       customerDomainOnlyRoute: true,
       children: [
-        {index: true, component: make(() => import('sentry/views/dashboards/manage'))},
+        {
+          index: true,
+          component: make(() => import('sentry/views/dashboards/manage')),
+          handle: SEER_AUTO_OPEN_HANDLE,
+        },
         traceView,
       ],
     },
@@ -1621,7 +1619,11 @@ function buildRoutes(): RouteObject[] {
       path: '/organizations/:orgId/dashboards/',
       component: withDomainRedirect(NoOp),
       children: [
-        {index: true, component: make(() => import('sentry/views/dashboards/manage'))},
+        {
+          index: true,
+          component: make(() => import('sentry/views/dashboards/manage')),
+          handle: SEER_AUTO_OPEN_HANDLE,
+        },
         traceView,
       ],
     },
@@ -1751,14 +1753,11 @@ function buildRoutes(): RouteObject[] {
           ],
         },
         {
-          path: 'crons/',
-          component: make(() => import('sentry/views/alerts/rules/crons')),
-          children: [
-            {
-              path: ':projectId/:monitorSlug/details/',
-              component: make(() => import('sentry/views/alerts/rules/crons/details')),
-            },
-          ],
+          path: 'crons/:projectId/:monitorSlug/details/',
+          component: make(
+            () =>
+              import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorDetailsRedirect')
+          ),
         },
       ],
     },
@@ -1811,19 +1810,11 @@ function buildRoutes(): RouteObject[] {
       ],
     },
     {
-      path: 'crons-rules/',
-      children: [
-        {
-          path: ':projectId/',
-          component: make(() => import('sentry/views/alerts/builder/projectProvider')),
-          children: [
-            {
-              path: ':monitorSlug/',
-              component: make(() => import('sentry/views/alerts/edit')),
-            },
-          ],
-        },
-      ],
+      path: 'crons-rules/:projectId/:monitorSlug/',
+      component: make(
+        () =>
+          import('sentry/views/alerts/workflowEngineRedirectWrappers/cronMonitorEditRedirect')
+      ),
     },
     {
       path: 'wizard/',
@@ -3268,7 +3259,6 @@ function buildRoutes(): RouteObject[] {
 export const routes = memoize(buildRoutes);
 
 // Exported for use in tests.
-export {buildRoutes};
 
 function NoOp() {
   return <Outlet />;

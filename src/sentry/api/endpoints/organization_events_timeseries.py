@@ -19,6 +19,7 @@ from sentry import features, options, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_BROWNOUT_KEY,
     LEGACY_DATASETS_DEPRECATION_DATE,
@@ -190,6 +191,7 @@ def null_zero(value: float) -> float | None:
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
@@ -313,15 +315,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 )
             if top_events > 0 and comparison_delta is not None:
                 raise ParseError(detail="comparisonDelta is not supported with topEvents")
-
-            if transformations and not features.has(
-                "organizations:explore-interpolation-and-smoothing",
-                organization,
-                actor=request.user,
-            ):
-                raise ParseError(
-                    detail="Timeseries transformations are not enabled for this organization"
-                )
 
             if transformations and dataset not in RPC_DATASETS:
                 raise ParseError(
