@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Collection
 from enum import StrEnum
 from functools import partial
@@ -46,6 +45,7 @@ from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_automation_prompt
 from sentry.services.eventstore.models import GroupEvent
 from sentry.types.activity import ActivityType
+from sentry.utils import json
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
 from sentry.workflow_engine.handlers.condition.seer_activity_trigger_handler import (
     SeerActivityTriggerStage,

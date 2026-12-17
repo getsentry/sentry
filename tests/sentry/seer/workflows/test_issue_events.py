@@ -64,7 +64,7 @@ class IssueEventAutomationTest(TestCase):
     def group_event(self) -> GroupEvent:
         return self.store_event(data={}, project_id=self.project.id).for_group(self.group)
 
-    def trigger_keys(self) -> list[str]:
+    def trigger_keys(self) -> list[str | None]:
         return list(SeerWorkflowRun.objects.order_by("id").values_list("trigger_key", flat=True))
 
     def test_settings_build_the_backing_workflow(self) -> None:
