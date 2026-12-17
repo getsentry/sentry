@@ -293,9 +293,6 @@
   "components/events/interfaces/crashContent/stackTrace/flamegraph/stacktraceFlamegraph.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
-  "components/events/interfaces/csp/help/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/events/interfaces/debugMeta/debugImage/index.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
@@ -2699,6 +2696,9 @@
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
+  "views/issueDetails/groupEventDetails/csp/help/index.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/issueDetails/groupEventDetails/eventReplay/replayInlineOnboardingPanel.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1},
