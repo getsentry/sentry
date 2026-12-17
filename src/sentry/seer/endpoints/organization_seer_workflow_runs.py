@@ -133,9 +133,8 @@ class MonitorTriggerResponse(TypedDict):
 
 class IssueTriggerResponse(TypedDict):
     type: Literal["issue"]
-    # The issue event that started the run, like ``issue.created``.
     event: str
-    groupExists: bool  # queried separately (not in trigger input)
+    groupExists: bool
     groupId: str
     groupShortId: str | None
     projectId: str

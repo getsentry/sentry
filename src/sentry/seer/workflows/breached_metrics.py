@@ -82,9 +82,8 @@ class MetricBreachInputs(BaseModel):
 class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
     """Runs when a connected metric monitor opens an issue.
 
-    A preset over issue triggers: ``issue.created``, filtered to metric issues. The config's
-    backing alert workflow holds the monitor connections, so the automation covers whichever
-    projects those monitors are in.
+    The config's backing alert workflow holds the monitor connections, so the automation
+    covers whichever projects those monitors are in.
     """
 
     strategy = SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION

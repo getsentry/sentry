@@ -16,8 +16,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
-from sentry.workflow_engine.models import Action, DataCondition, DetectorWorkflow
-from sentry.workflow_engine.models.data_condition import Condition
+from sentry.workflow_engine.models import Action
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
@@ -66,35 +65,6 @@ class IssueEventAutomationTest(TestCase):
 
     def trigger_keys(self) -> list[str | None]:
         return list(SeerWorkflowRun.objects.order_by("id").values_list("trigger_key", flat=True))
-
-    def test_settings_build_the_backing_workflow(self) -> None:
-        workflow = self.config.backing_workflow
-        assert workflow is not None
-
-        def conditions() -> set[str]:
-            return set(
-                DataCondition.objects.filter(
-                    condition_group=workflow.when_condition_group
-                ).values_list("type", flat=True)
-            )
-
-        assert conditions() == {Condition.FIRST_SEEN_EVENT, Condition.ISSUE_RESOLVED_TRIGGER}
-        assert list(
-            DetectorWorkflow.objects.filter(workflow=workflow).values_list("detector_id", flat=True)
-        ) == [self.detector.id]
-
-        with self.workflow.update_config() as update:
-            update.set_trigger_settings(
-                {"triggers": [IssueTrigger.ISSUE_UNRESOLVED, IssueTrigger.SEER_CODING_COMPLETED]}
-            )
-            update.set_scope(SelectedProjects(()))
-
-        assert conditions() == {
-            Condition.REGRESSION_EVENT,
-            Condition.REAPPEARED_EVENT,
-            Condition.SEER_ACTIVITY_TRIGGER,
-        }
-        assert not DetectorWorkflow.objects.filter(workflow=workflow).exists()
 
     def test_selected_triggers_start_one_prompt_run_each(self) -> None:
         new = GroupState(

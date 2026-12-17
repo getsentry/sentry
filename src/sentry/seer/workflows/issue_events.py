@@ -69,7 +69,7 @@ ALL_PROJECTS_DETECTOR_ROLLOUT = "workflow_engine.all_projects_detectors.rollout-
 
 
 class IssueTrigger(StrEnum):
-    """Something that happens to an issue, named as the matching webhook event is."""
+    """Named as the matching webhook events are."""
 
     ISSUE_CREATED = "issue.created"
     ISSUE_RESOLVED = "issue.resolved"
@@ -100,7 +100,6 @@ ACTIVITY_TRIGGERS = {
 
 
 def trigger_conditions(triggers: Collection[IssueTrigger]) -> list[tuple[Condition, Any]]:
-    """The workflow trigger conditions, as (type, comparison), that fire on any of `triggers`."""
     conditions: list[tuple[Condition, Any]] = []
     if IssueTrigger.ISSUE_CREATED in triggers:
         conditions.append((Condition.FIRST_SEEN_EVENT, True))
@@ -116,7 +115,6 @@ def trigger_conditions(triggers: Collection[IssueTrigger]) -> list[tuple[Conditi
 
 
 def set_trigger_conditions(workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
-    """Make the workflow fire on exactly `triggers`."""
     group = workflow.when_condition_group
     if group is None:
         group = DataConditionGroup.objects.create(
@@ -126,12 +124,11 @@ def set_trigger_conditions(workflow: Workflow, triggers: Collection[IssueTrigger
         workflow.when_condition_group = group
         workflow.save(update_fields=["when_condition_group", "date_updated"])
 
-    def key(condition: tuple[str, Any]) -> str:
-        return json.dumps(condition)
-
     wanted = trigger_conditions(triggers)
     existing = DataCondition.objects.filter(condition_group=group)
-    if sorted(map(key, existing.values_list("type", "comparison"))) == sorted(map(key, wanted)):
+    if sorted(map(json.dumps, existing.values_list("type", "comparison"))) == sorted(
+        map(json.dumps, wanted)
+    ):
         return
     existing.delete()
     for condition_type, comparison in wanted:
@@ -180,7 +177,6 @@ class IssueEventInputs(BaseModel):
 def fired_trigger(
     event_data: WorkflowEventData,
 ) -> tuple[IssueTrigger, EventSource | ActivitySource] | None:
-    """Which trigger a workflow event is, if any."""
     event = event_data.event
     if isinstance(event, Activity):
         trigger = ACTIVITY_TRIGGERS.get(event.type)
@@ -219,11 +215,7 @@ def prompt_for_issue(prompt: str, trigger: IssueTrigger, group: Group) -> str:
 
 
 class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
-    """Runs the config's prompt when one of its triggers happens to an issue in its projects.
-
-    The backing workflow holds the trigger conditions and is connected to the issue stream
-    detectors of the config's projects. Both follow the config and are rebuilt by ``sync``.
-    """
+    """Runs the config's prompt when one of its triggers happens to an issue in its projects."""
 
     strategy = SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION
     inputs_type = IssueEventInputs
@@ -335,7 +327,6 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
         trigger: IssueTrigger,
         group: Group,
     ) -> None:
-        """Start the prompt's investigation on the issue and leave the execution running."""
         settings = Action.objects.values_list("data", flat=True).get_or_none(
             type=Action.Type.SEER_INVESTIGATION,
             **{ACTION_WORKFLOW_ID: config.backing_workflow_id},
@@ -354,7 +345,6 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
             )
         else:
             name = config.backing_workflow.name if config.backing_workflow else "Seer automation"
-            # The caller holds the config's lock, so the task starts once the execution commits.
             transaction.on_commit(
                 partial(
                     start_automation_prompt.delay,

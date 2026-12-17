@@ -82,7 +82,6 @@ def validate_project_ids(organization_id: int, project_ids: set[int]) -> None:
 
 
 def selected_projects(config: SeerWorkflowConfig) -> QuerySet[Project]:
-    """The active projects of a config that selects projects itself."""
     projects = Project.objects.filter(
         organization_id=config.organization_id, status=ObjectStatus.ACTIVE
     )
@@ -94,7 +93,6 @@ def selected_projects(config: SeerWorkflowConfig) -> QuerySet[Project]:
 
 
 def set_project_selection(update: ConfigUpdate, selection: ProjectSelection) -> None:
-    """Replace the projects of a config that selects projects itself."""
     match selection:
         case AllProjects():
             all_projects = True

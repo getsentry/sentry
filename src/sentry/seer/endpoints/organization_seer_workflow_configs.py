@@ -142,7 +142,6 @@ class SeerWorkflowConfigResponse(TypedDict):
     actionSettings: SeerInvestigationActionData
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
-    # The issue events that start a run, or None when the automation isn't started by them.
     triggers: list[str] | None
     # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
     nextFireAt: datetime | None
@@ -356,7 +355,6 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     actionSettings = ActionSettingsSerializer(required=False)
     # Required for scheduled investigations, and rejected for other strategies.
     cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
-    # Issue event automations only: the events that start a run.
     triggers = serializers.ListField(
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         required=False,
@@ -446,7 +444,6 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
         required=False,
         allow_empty=True,
     )
-    # Omitted leaves the triggers unchanged.
     triggers = serializers.ListField(
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         required=False,
