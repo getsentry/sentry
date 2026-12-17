@@ -43,7 +43,7 @@ export function ImpactAssessmentSettings({canWrite, project}: Props) {
               )}
             >
               <field.TextArea
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 placeholder={t(
                   'This is an internal web app used by our support team, not customers, to look up accounts, issue refunds, and resolve tickets.'

@@ -2,121 +2,117 @@ import {useRef} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 
 import {Button} from '@sentry/scraps/button';
-import {useStore, withForm} from '@sentry/scraps/form';
+import {ScrapsForm, useSelector} from '@sentry/scraps/form';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {ENRICHMENT_ATTRIBUTE_PREFIX} from 'sentry/views/classifiers/constants';
-import {getDefaultMonitorSettings} from 'sentry/views/classifiers/hooks/useCreateClassifierMonitor';
+import type {useClassifierForm} from 'sentry/views/classifiers/hooks/useClassifierForm';
 import type {ClassifierDataset} from 'sentry/views/classifiers/types';
 
 import {ClassifierAlertSection} from './classifierAlertSection';
 import {ClassifierMonitorFields} from './classifierMonitorFields';
 import {WizardBody, WizardFooter, WizardStep} from './wizardLayout';
 
-export const ClassifierDetailsStep = withForm({
-  defaultValues: {
-    name: '',
-    resultAttribute: '',
-    hasMonitor: false,
-    monitor: getDefaultMonitorSettings('conversation'),
-  },
-  props: {} as {
-    canCreateMonitor: boolean;
-    dataset: ClassifierDataset;
-    missingChannelMessage: string | undefined;
-    notificationProps: IssueAlertNotificationProps;
-    onBack: () => void;
-  },
-  render: function ClassifierDetailsStepRender({
-    canCreateMonitor,
-    dataset,
-    form,
-    missingChannelMessage,
-    notificationProps,
-    onBack,
-  }) {
-    const attributeInputRef = useRef<HTMLInputElement>(null);
-    const hasMonitor = useStore(form.store, state => state.values.hasMonitor);
-    const disabledReason =
-      canCreateMonitor && hasMonitor ? missingChannelMessage : undefined;
+export function ClassifierDetailsStep({
+  canCreateMonitor,
+  dataset,
+  form,
+  missingChannelMessage,
+  notificationProps,
+  onBack,
+}: {
+  canCreateMonitor: boolean;
+  dataset: ClassifierDataset;
+  form: ReturnType<typeof useClassifierForm>['form'];
+  missingChannelMessage: string | undefined;
+  notificationProps: IssueAlertNotificationProps;
+  onBack: () => void;
+}) {
+  const attributeInputRef = useRef<HTMLInputElement>(null);
+  const hasMonitor = useSelector(form.atom, state => state.values.hasMonitor);
+  const disabledReason =
+    canCreateMonitor && hasMonitor ? missingChannelMessage : undefined;
 
-    return (
-      <WizardStep>
-        <form.AppForm form={form}>
-          <WizardBody maxWidth="622px">
-            <form.AppField name="name">
-              {field => (
-                <field.Layout.Stack
-                  label={t('Classifier title')}
-                  hintText={t('This is what the classifier is called within Sentry.')}
-                  required
-                >
-                  <field.Input value={field.state.value} onChange={field.handleChange} />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-            <form.AppField name="resultAttribute">
-              {field => (
-                <field.Layout.Stack
-                  label={t('Attribute name')}
-                  hintText={t(
-                    'This is how the attribute is listed when it surfaces. This might be difficult to change later.'
-                  )}
-                  required
-                >
-                  <field.Input
-                    ref={attributeInputRef}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    leadingItems={
-                      <Text
-                        monospace
-                        variant="muted"
-                        onClick={() => attributeInputRef.current?.focus()}
-                      >
-                        {ENRICHMENT_ATTRIBUTE_PREFIX}
-                      </Text>
-                    }
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-            {canCreateMonitor && (
-              <ClassifierAlertSection
-                hasMonitor={hasMonitor}
-                onHasMonitorChange={value => form.setFieldValue('hasMonitor', value)}
+  return (
+    <WizardStep>
+      <ScrapsForm form={form}>
+        <WizardBody maxWidth="622px">
+          <form.Field name="name">
+            {field => (
+              <field.Layout.Stack
+                label={t('Classifier title')}
+                hintText={t('This is what the classifier is called within Sentry.')}
+                required
               >
-                <ClassifierMonitorFields
-                  form={form}
-                  fields="monitor"
-                  dataset={dataset}
-                  notificationProps={notificationProps}
+                <field.Input value={field.value} onChange={field.handleChange} />
+              </field.Layout.Stack>
+            )}
+          </form.Field>
+          <form.Field name="resultAttribute">
+            {field => (
+              <field.Layout.Stack
+                label={t('Attribute name')}
+                hintText={t(
+                  'This is how the attribute is listed when it surfaces. This might be difficult to change later.'
+                )}
+                required
+              >
+                <field.Input
+                  ref={attributeInputRef}
+                  value={field.value}
+                  onChange={field.handleChange}
+                  leadingItems={
+                    <Text
+                      monospace
+                      variant="muted"
+                      onClick={() => attributeInputRef.current?.focus()}
+                    >
+                      {ENRICHMENT_ATTRIBUTE_PREFIX}
+                    </Text>
+                  }
                 />
-              </ClassifierAlertSection>
+              </field.Layout.Stack>
             )}
-          </WizardBody>
-        </form.AppForm>
-        <WizardFooter step={2}>
-          <Button onClick={onBack}>{t('Back')}</Button>
-          <form.Subscribe selector={state => state.isSubmitting}>
-            {isSubmitting => (
-              <Button
-                type="submit"
-                form={form.formId}
-                variant="primary"
-                icon={<IconAdd />}
-                busy={isSubmitting}
-                disabled={isSubmitting || !!disabledReason}
-                tooltipProps={{title: disabledReason}}
-              >
-                {t('Create classifier')}
-              </Button>
-            )}
-          </form.Subscribe>
-        </WizardFooter>
-      </WizardStep>
-    );
-  },
-});
+          </form.Field>
+          {canCreateMonitor && (
+            <ClassifierAlertSection
+              hasMonitor={hasMonitor}
+              onHasMonitorChange={value => form.setFieldValue('hasMonitor', value)}
+            >
+              <ClassifierMonitorFields
+                form={form}
+                fields={{
+                  threshold: 'monitor.threshold',
+                  aggregate: 'monitor.aggregate',
+                  timeWindow: 'monitor.timeWindow',
+                }}
+                dataset={dataset}
+                notificationProps={notificationProps}
+              />
+            </ClassifierAlertSection>
+          )}
+        </WizardBody>
+      </ScrapsForm>
+      <WizardFooter step={2}>
+        <Button onClick={onBack}>{t('Back')}</Button>
+        <form.Subscribe selector={state => state.isSubmitting}>
+          {isSubmitting => (
+            <Button
+              type="submit"
+              form={form.formId}
+              variant="primary"
+              icon={<IconAdd />}
+              busy={isSubmitting}
+              disabled={isSubmitting || !!disabledReason}
+              tooltipProps={{title: disabledReason}}
+            >
+              {t('Create classifier')}
+            </Button>
+          )}
+        </form.Subscribe>
+      </WizardFooter>
+    </WizardStep>
+  );
+}

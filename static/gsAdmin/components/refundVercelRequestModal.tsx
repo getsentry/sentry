@@ -2,7 +2,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -58,47 +58,46 @@ function RefundVercelRequestModal({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {guid: '', reason: ''},
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => mutation.mutateAsync(schema.parse(value)).catch(() => {}),
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Initiate Vercel Refund" />
       <Body>
         <Stack gap="xl">
           <Text>Send request to Vercel to initiate a refund for a given invoice.</Text>
-          <form.AppField name="guid">
+          <form.Field name="guid">
             {field => (
               <field.Layout.Stack label="Invoice GUID" required>
                 <field.Input
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder="invoice guid"
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="reason">
+          </form.Field>
+          <form.Field name="reason">
             {field => (
               <field.Layout.Stack label="Reason" required>
                 <field.Input
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder="reason for refund"
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         </Stack>
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Send Request</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

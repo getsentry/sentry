@@ -2,7 +2,7 @@ import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {t} from 'sentry/locale';
@@ -45,14 +45,13 @@ export function RenameIssueViewModal({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {name: view.name},
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => updateIssueView({...view, name: value.name}).catch(() => {}),
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title={t('Rename Issue View')} />
 
       <Body>
@@ -63,24 +62,24 @@ export function RenameIssueViewModal({
             </Alert>
           </Alert.Container>
         )}
-        <form.AppField name="name">
+        <form.Field name="name">
           {field => (
             <field.Layout.Stack label={t('Name')} required>
               <field.Input
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 placeholder="e.g. My Search Results"
                 autoFocus
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
       </Body>
 
       <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>
         <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

@@ -101,7 +101,7 @@ function AdminSettingsContent() {
                 <field.Input
                   type="url"
                   placeholder="https://sentry.example.com"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('system.url-prefix')}
                 />
@@ -125,7 +125,7 @@ function AdminSettingsContent() {
                 <field.Input
                   type="email"
                   placeholder="admin@example.com"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('system.admin-email')}
                 />
@@ -148,7 +148,7 @@ function AdminSettingsContent() {
                 <field.Input
                   type="email"
                   placeholder="support@example.com"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('system.support-email')}
                 />
@@ -175,7 +175,7 @@ function AdminSettingsContent() {
                 <field.Input
                   type="email"
                   placeholder="security@example.com"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('system.security-email')}
                 />
@@ -199,7 +199,7 @@ function AdminSettingsContent() {
                 )}
               >
                 <field.Switch
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('auth.allow-registration')}
                 />
@@ -221,7 +221,7 @@ function AdminSettingsContent() {
               >
                 <field.Input
                   placeholder="e.g. 10"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('auth.ip-rate-limit')}
                 />
@@ -243,7 +243,7 @@ function AdminSettingsContent() {
               >
                 <field.Input
                   placeholder="e.g. 10"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('auth.user-rate-limit')}
                 />
@@ -265,7 +265,7 @@ function AdminSettingsContent() {
               >
                 <field.Input
                   placeholder="e.g. 5"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('api.rate-limit.org-create')}
                 />
@@ -291,7 +291,7 @@ function AdminSettingsContent() {
                 required
               >
                 <field.RadioGroup
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   disabled={disabled('beacon.anonymous')}
                 >

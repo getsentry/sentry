@@ -1,6 +1,6 @@
 import {z} from 'zod';
 
-import {defaultFormOptions, formOptions} from '@sentry/scraps/form';
+import {defaultFormValidators} from '@sentry/scraps/form';
 
 import {t} from 'sentry/locale';
 
@@ -84,8 +84,7 @@ const defaultValues: SignupValues = {
   captchaProof: null,
 };
 
-export const signupFormOptions = formOptions({
-  ...defaultFormOptions,
+export const signupFormOptions = {
   defaultValues,
-  validators: {onDynamic: schema},
-});
+  validators: defaultFormValidators(schema),
+};

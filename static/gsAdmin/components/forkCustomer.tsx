@@ -3,7 +3,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -55,9 +55,8 @@ export function ForkCustomerAction({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {regionUrl: ''},
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => mutation.mutateAsync(value.regionUrl).catch(() => {}),
   });
 
@@ -67,10 +66,10 @@ export function ForkCustomerAction({
   );
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Fork Customer" />
       <Body>
-        <form.AppField name="regionUrl">
+        <form.Field name="regionUrl">
           {field => (
             <field.Layout.Stack
               label="Duplicate into Region"
@@ -78,13 +77,13 @@ export function ForkCustomerAction({
               required
             >
               <field.Select
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 options={localityOptions}
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
@@ -92,6 +91,6 @@ export function ForkCustomerAction({
           Fork Customer into Another Region
         </form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

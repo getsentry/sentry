@@ -2,7 +2,7 @@ import {Fragment, type ReactNode, useMemo} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
@@ -42,7 +42,7 @@ export type EditFormProps = ModalRenderProps & {
 };
 
 // Inner component — only mounted once seeded mappings and the repo default
-// branch are both ready. This lets useScrapsForm receive stable defaultValues.
+// branch are both ready. This lets useConnectRepoForm receive stable defaultValues.
 interface EditRepositoryFormBodyProps extends Omit<EditFormProps, 'CloseButton'> {
   defaultBranch: string | null;
   invalidateQueries: () => Promise<unknown[]>;
@@ -52,6 +52,8 @@ interface EditRepositoryFormBodyProps extends Omit<EditFormProps, 'CloseButton'>
   rightLabel: string;
   seededMappings: RepositoryProjectPathConfig[];
 }
+
+import {useConnectRepoForm} from './useConnectRepoForm';
 
 function EditRepositoryFormBody({
   Header,
@@ -81,12 +83,6 @@ function EditRepositoryFormBody({
     hasCodeOwner: m.hasCodeOwner,
   }));
 
-  const form = useScrapsForm({
-    ...defaultFormOptions,
-    defaultValues: {repository: null as string | null, pathMappings: seededPathMappings},
-    onSubmit: () => {},
-  });
-
   const editMutation = useMutation({
     mutationFn: editProjectRepoMappings,
     onSuccess: async () => {
@@ -95,8 +91,33 @@ function EditRepositoryFormBody({
     },
   });
 
+  const form = useConnectRepoForm({
+    defaultValues: {repository: null as string | null, pathMappings: seededPathMappings},
+    onSubmit: value => {
+      if (
+        !seededMappings ||
+        !integrationId ||
+        (value.pathMappings.length === 0 && seededMappings.length === 0) ||
+        hasExactDuplicate(value.pathMappings)
+      ) {
+        return;
+      }
+      return editMutation
+        .mutateAsync({
+          orgSlug: organization.slug,
+          project,
+          repositoryId,
+          integrationId,
+          seededMappings,
+          submittedMappings: value.pathMappings,
+        })
+        .then(() => {})
+        .catch(() => {});
+    },
+  });
+
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <form.Subscribe selector={state => state.values.pathMappings}>
         {pathMappings => {
           // Allow saving zero mappings when there were seeded mappings to delete;
@@ -143,24 +164,14 @@ function EditRepositoryFormBody({
               }
               canSave={canSave}
               isSaving={editMutation.isPending}
-              onSave={() => {
-                if (!seededMappings || !integrationId) {
-                  return;
-                }
-                editMutation.mutate({
-                  orgSlug: organization.slug,
-                  project,
-                  repositoryId,
-                  integrationId,
-                  seededMappings,
-                  submittedMappings: pathMappings,
-                });
-              }}
+              saveButton={
+                <form.SubmitButton disabled={!canSave}>{t('Save')}</form.SubmitButton>
+              }
             />
           );
         }}
       </form.Subscribe>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

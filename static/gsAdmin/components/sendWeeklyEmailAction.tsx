@@ -2,7 +2,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -68,18 +68,17 @@ export function SendWeeklyEmailAction({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => mutation.mutateAsync(value).catch(() => {}),
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Send Weekly Report" />
       <Body>
         <Stack gap="xl">
-          <form.AppField name="targetEmail">
+          <form.Field name="targetEmail">
             {field => (
               <field.Layout.Stack
                 label="Target User Email"
@@ -88,15 +87,15 @@ export function SendWeeklyEmailAction({
                 <field.Input
                   autoFocus
                   type="email"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
           <form.Subscribe selector={state => state.values.dryRun}>
             {dryRun => (
-              <form.AppField name="deliveryEmail">
+              <form.Field name="deliveryEmail">
                 {field => (
                   <field.Layout.Stack
                     label="Delivery email address"
@@ -105,30 +104,30 @@ export function SendWeeklyEmailAction({
                   >
                     <field.Input
                       type="email"
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                     />
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
+              </form.Field>
             )}
           </form.Subscribe>
-          <form.AppField name="dryRun">
+          <form.Field name="dryRun">
             {field => (
               <field.Layout.Stack
                 label="Dry Run"
                 hintText="When enabled, generates the report without sending an email for performance testing. Delivery email address is not required in dry run mode. When disabled, a delivery email address must be provided."
               >
-                <field.Switch checked={field.state.value} onChange={field.handleChange} />
+                <field.Switch checked={field.value} onChange={field.handleChange} />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         </Stack>
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton variant="danger">Send</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

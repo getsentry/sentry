@@ -2,9 +2,9 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {
-  defaultFormOptions,
+  defaultFormValidators,
+  ScrapsForm,
   DisplayField,
-  setFieldErrors,
   useScrapsForm,
 } from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -54,10 +54,9 @@ export function AwsConnectionSettings({
     onSettled: onUpdated,
   });
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: awsRoleSchema},
-    onSubmit: async ({value, formApi}) => {
+    validators: defaultFormValidators(awsRoleSchema),
+    onSubmit: async ({value, createValidationError}) => {
       const role = awsRoleSchema.parse(value);
       save.reset();
       verification.reset();
@@ -66,12 +65,14 @@ export function AwsConnectionSettings({
           await save.mutateAsync(role);
         } catch (error) {
           if (error instanceof RequestError) {
-            setFieldErrors(formApi, requestErrorToFieldErrors(error, role));
+            const fields = requestErrorToFieldErrors(error, role);
+            return fields ? createValidationError({fields}) : undefined;
           }
           return;
         }
       }
       verification.mutate(role);
+      return;
     },
   });
   const busy = save.isPending || verification.isPending;
@@ -84,7 +85,7 @@ export function AwsConnectionSettings({
         : t('Not verified');
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="lg">
         <DisplayField.Stack label={t('Connection status')}>
           <Text role="status">{status}</Text>
@@ -112,29 +113,29 @@ export function AwsConnectionSettings({
         ) : !busy && typeof config?.error_detail === 'string' ? (
           <Alert variant="danger">{config.error_detail}</Alert>
         ) : null}
-        <form.AppField name="roleArn">
+        <form.Field name="roleArn">
           {field => (
             <field.Layout.Stack label={t('IAM Role ARN')} required>
               <field.Input
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 disabled={busy}
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
-        <form.AppField name="region">
+        </form.Field>
+        <form.Field name="region">
           {field => (
             <field.Layout.Stack label={t('AWS MCP Region')} required>
               <field.Select
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 options={regions.map(([value, label]) => ({value: String(value), label}))}
                 disabled={busy}
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
         <Flex>
           <form.Subscribe selector={state => hasChanges(state.values)}>
             {changed => (
@@ -145,6 +146,6 @@ export function AwsConnectionSettings({
           </form.Subscribe>
         </Flex>
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

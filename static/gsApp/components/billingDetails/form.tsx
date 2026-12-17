@@ -7,7 +7,7 @@ import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -138,32 +138,6 @@ function BillingDetailsFormContent({
       }
       onSubmitSuccess(data);
     },
-    onError: async error => {
-      const {values} = form.state;
-      const fieldErrors =
-        error instanceof RequestError ? requestErrorToFieldErrors(error, values) : {};
-      const addressErrors =
-        error instanceof RequestError
-          ? Object.values(requestErrorToFieldErrors(error, values.address))
-          : [];
-      const handled = setFieldErrors(form, fieldErrors);
-
-      if (addressErrors.length > 0) {
-        // The address inputs live in Stripe's iframe, so we can't put an error on
-        // one of them. `getValue` makes Stripe mark the ones that are incomplete.
-        const address = await elements?.getElement('address')?.getValue();
-        if (!address || address.complete) {
-          toast.error(addressErrors.map(({message}) => message).join(' '));
-        }
-        return;
-      }
-
-      if (!handled) {
-        toast.error(
-          getRequestErrorUserMessage(error, t('Unable to save your business address.'))
-        );
-      }
-    },
   });
 
   const defaultValues: BillingDetailsFormValues = {
@@ -182,24 +156,50 @@ function BillingDetailsFormContent({
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
-    onSubmit: ({value}) =>
+    validators: defaultFormValidators(schema),
+    onSubmit: ({value, createValidationError}) =>
       mutation
         .mutateAsync({
           ...value.address,
           billingEmail: value.billingEmail || null,
           taxNumber: value.taxNumber || null,
         })
-        .catch(() => {}),
+        .catch(async error => {
+          const fields =
+            error instanceof RequestError
+              ? requestErrorToFieldErrors(error, value)
+              : undefined;
+          const addressErrors =
+            error instanceof RequestError
+              ? Object.values(requestErrorToFieldErrors(error, value.address) ?? {})
+              : [];
+
+          if (addressErrors.length > 0) {
+            // The address inputs live in Stripe's iframe, so we can't put an error on
+            // one of them. `getValue` makes Stripe mark the ones that are incomplete.
+            const address = await elements?.getElement('address')?.getValue();
+            if (!address || address.complete) {
+              toast.error(addressErrors.map(({message}) => message).join(' '));
+            }
+          } else if (!fields) {
+            toast.error(
+              getRequestErrorUserMessage(
+                error,
+                t('Unable to save your business address.')
+              )
+            );
+          }
+
+          return fields ? createValidationError({fields}) : undefined;
+        }),
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="xl">
         {stripeStatus === 'ready' && (
-          <form.AppField name="billingEmail">
+          <form.Field name="billingEmail">
             {field => (
               <field.Layout.Stack
                 label={t('Billing email')}
@@ -210,15 +210,15 @@ function BillingDetailsFormContent({
               >
                 <field.Input
                   type="email"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder={t('name@example.com (optional)')}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         )}
-        <form.AppField name="address">
+        <form.Field name="address">
           {field => (
             <field.Base>
               {() => (
@@ -274,7 +274,7 @@ function BillingDetailsFormContent({
               )}
             </field.Base>
           )}
-        </form.AppField>
+        </form.Field>
         {stripeStatus === 'ready' && (
           <form.Subscribe selector={state => state.values.address.countryCode}>
             {countryCode => {
@@ -284,7 +284,7 @@ function BillingDetailsFormContent({
               const taxFieldInfo = getTaxFieldInfo(countryCode);
               return (
                 // TODO: use Stripe's TaxIdElement when it's generally available
-                <form.AppField name="taxNumber">
+                <form.Field name="taxNumber">
                   {field => (
                     <field.Layout.Stack
                       label={taxFieldInfo.label}
@@ -295,13 +295,13 @@ function BillingDetailsFormContent({
                       variant="compact"
                     >
                       <field.Input
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                         placeholder={taxFieldInfo.placeholder}
                       />
                     </field.Layout.Stack>
                   )}
-                </form.AppField>
+                </form.Field>
               );
             }}
           </form.Subscribe>
@@ -321,6 +321,6 @@ function BillingDetailsFormContent({
           </Flex>
         )}
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

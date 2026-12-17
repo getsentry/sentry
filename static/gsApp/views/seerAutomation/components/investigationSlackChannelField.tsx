@@ -54,7 +54,7 @@ export function InvestigationSlackChannelField() {
           <field.Input
             aria-label={t('Slack channel ID')}
             placeholder={t('Channel ID, like C0123456789')}
-            value={field.state.value}
+            value={field.value}
             onChange={field.handleChange}
             disabled={!canWrite}
           />

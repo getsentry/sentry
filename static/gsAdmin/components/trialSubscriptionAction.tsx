@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
@@ -51,9 +51,8 @@ export function TrialSubscriptionAction({
       : 'Start Trial';
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     // The trial plan is resolved server-side: new enterprise trials always
     // start on the latest tier.
     onSubmit: ({value}) =>
@@ -67,7 +66,7 @@ export function TrialSubscriptionAction({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title={title} />
       <Body>
         <Stack gap="xl">
@@ -76,12 +75,12 @@ export function TrialSubscriptionAction({
               Spike protection will need to be manually disabled.
             </Alert>
           )}
-          <form.AppField name="trialDays">
+          <form.Field name="trialDays">
             {field => {
               const trialEndDate = moment(
                 (!startEnterpriseTrial && subscription.trialEnd) || undefined
               )
-                .add(field.state.value ?? 0, 'days')
+                .add(field.value ?? 0, 'days')
                 .format('MMMM Do YYYY');
 
               return (
@@ -89,34 +88,34 @@ export function TrialSubscriptionAction({
                   label="Number of Days"
                   hintText={`Their trial will end on ${trialEndDate}`}
                 >
-                  <field.Number value={field.state.value} onChange={field.handleChange} />
+                  <field.Number value={field.value} onChange={field.handleChange} />
                 </field.Layout.Stack>
               );
             }}
-          </form.AppField>
+          </form.Field>
           <Stack gap="lg">
-            <form.AppField name="ticketURL">
+            <form.Field name="ticketURL">
               {field => (
                 <field.Layout.Stack label="TicketURL">
                   <field.Input
                     type="url"
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
-            <form.AppField name="notes">
+            </form.Field>
+            <form.Field name="notes">
               {field => (
                 <field.Layout.Stack label="Notes">
                   <field.TextArea
                     autosize
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </Stack>
         </Stack>
       </Body>
@@ -124,6 +123,6 @@ export function TrialSubscriptionAction({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

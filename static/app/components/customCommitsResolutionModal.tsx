@@ -2,7 +2,7 @@ import {queryOptions} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {t} from 'sentry/locale';
@@ -48,9 +48,8 @@ export function CustomCommitsResolutionModal({
   Footer,
 }: CustomCommitsResolutionModalProps) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: commitSchema},
+    validators: defaultFormValidators(commitSchema),
     onSubmit: ({value}) => {
       onSelected({
         inCommit: {commit: value.commit?.id, repository: value.commit?.repository?.name},
@@ -60,14 +59,14 @@ export function CustomCommitsResolutionModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title={t('Resolved In')} />
       <Body>
-        <form.AppField name="commit">
+        <form.Field name="commit">
           {field => (
             <field.Layout.Stack label={t('Commit')} required>
               <field.SelectAsync
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 queryOptions={debouncedInput => {
                   return queryOptions({
@@ -102,12 +101,12 @@ export function CustomCommitsResolutionModal({
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
       </Body>
       <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>
         <form.SubmitButton>{t('Resolve')}</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

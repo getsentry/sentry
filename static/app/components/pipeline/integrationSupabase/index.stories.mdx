@@ -18,7 +18,7 @@ This demo disables authorization until the backend supplies an OAuth URL. It doe
 
 <Storybook.Demo>
   <SupabaseOAuthLoginStep
-    advance={() => {}}
+    advance={() => Promise.resolve({status: 'stay'})}
     advanceError={null}
     isAdvancing={false}
     isInitializing={false}
@@ -30,7 +30,7 @@ This demo disables authorization until the backend supplies an OAuth URL. It doe
 
 ```jsx
 <SupabaseOAuthLoginStep
-  advance={() => {}}
+  advance={() => Promise.resolve({status: 'stay'})}
   advanceError={null}
   isAdvancing={false}
   isInitializing={false}
@@ -44,11 +44,11 @@ This demo disables authorization until the backend supplies an OAuth URL. It doe
 
 The pipeline provides the standard `PipelineStepProps`. The authorization step uses these props:
 
-| Prop          | Type                                             | Description                                                   |
-| ------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| `stepData`    | `{oauthUrl?: string} \| null`                    | Authorization URL supplied by the backend.                    |
-| `advance`     | `(data?: {code: string; state: string}) => void` | Submits the authorization callback to the pipeline.           |
-| `isAdvancing` | `boolean`                                        | Disables authorization while the callback is being submitted. |
+| Prop          | Type                                                                         | Description                                                   |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `stepData`    | `{oauthUrl?: string} \| null`                                                | Authorization URL supplied by the backend.                    |
+| `advance`     | `(data?: {code: string; state: string}) => Promise<PipelineAdvanceResponse>` | Submits the authorization callback to the pipeline.           |
+| `isAdvancing` | `boolean`                                                                    | Disables authorization while the callback is being submitted. |
 
 ## Accessibility
 

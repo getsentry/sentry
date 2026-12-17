@@ -116,7 +116,7 @@ export function DefaultChatModelField({organization}: Props) {
       mutationOptions={mutationOpts}
     >
       {field => {
-        const selection = selectionByKey.get(field.state.value);
+        const selection = selectionByKey.get(field.value);
         return (
           <field.Layout.Row
             label={t('Default Chat Model')}
@@ -125,17 +125,17 @@ export function DefaultChatModelField({organization}: Props) {
             )}
           >
             <field.CompactSelect
-              value={field.state.value}
+              value={field.value}
               onChange={field.handleChange}
               options={options}
               disabled={!canWrite}
               trigger={triggerProps => (
                 <OverlayTrigger.Button {...triggerProps}>
-                  {field.state.value === SENTRY_DEFAULT_KEY
+                  {field.value === SENTRY_DEFAULT_KEY
                     ? t('Sentry default (%s)', sentryDefaultLabel)
                     : selection
                       ? getSeerModelSelectionLabel(models, selection)
-                      : field.state.value}
+                      : field.value}
                 </OverlayTrigger.Button>
               )}
             />

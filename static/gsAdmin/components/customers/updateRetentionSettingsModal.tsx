@@ -3,7 +3,12 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, FieldGroup, useScrapsForm} from '@sentry/scraps/form';
+import {
+  ScrapsForm,
+  defaultFormValidators,
+  FieldGroup,
+  useScrapsForm,
+} from '@sentry/scraps/form';
 import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -157,9 +162,8 @@ function UpdateRetentionSettingsModal({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       mutation
         .mutateAsync({
@@ -172,7 +176,7 @@ function UpdateRetentionSettingsModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Update Retention Settings" />
       <Body>
         <Container paddingBottom="xl">
@@ -183,29 +187,29 @@ function UpdateRetentionSettingsModal({
           </Text>
         </Container>
         <FieldGroup>
-          <form.AppField name="orgStandard">
+          <form.Field name="orgStandard">
             {field => (
               <field.Layout.Row label="Org Retention">
                 <field.Select
                   clearable
                   placeholder="Plan default"
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   options={getRetentionOptions(defaultValues.orgStandard)}
                 />
               </field.Layout.Row>
             )}
-          </form.AppField>
+          </form.Field>
           {planCategories.map(({category, label}) => (
             <Fragment key={category}>
               {RETENTION_TIERS.map(({tier, label: tierLabel}) => (
-                <form.AppField key={tier} name={`retentions.${category}.${tier}`}>
+                <form.Field key={tier} name={`retentions.${category}.${tier}`}>
                   {field => (
                     <field.Layout.Row label={`${label} ${tierLabel}`}>
                       <field.Select
                         clearable
                         placeholder="Plan default"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                         options={getRetentionOptions(
                           defaultValues.retentions[category][tier]
@@ -213,7 +217,7 @@ function UpdateRetentionSettingsModal({
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               ))}
             </Fragment>
           ))}
@@ -223,7 +227,7 @@ function UpdateRetentionSettingsModal({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Update Settings</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

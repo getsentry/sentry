@@ -2,7 +2,7 @@ import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
@@ -46,9 +46,8 @@ export function SponsorshipAction({
   subscription,
 }: Props) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       onConfirm({
         sponsoredType:
@@ -67,7 +66,7 @@ export function SponsorshipAction({
     : SPONSORED_TYPE_OPTIONS;
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header
         title={subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
       />
@@ -90,40 +89,40 @@ export function SponsorshipAction({
               )
             }
           </form.Subscribe>
-          <form.AppField name="sponsoredType">
+          <form.Field name="sponsoredType">
             {field => (
               <field.Layout.Stack label="Sponsored Type" required>
                 <field.Select
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   options={options}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
           <Stack gap="lg">
-            <form.AppField name="ticketURL">
+            <form.Field name="ticketURL">
               {field => (
                 <field.Layout.Stack label="TicketURL">
                   <field.Input
                     type="url"
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
-            <form.AppField name="notes">
+            </form.Field>
+            <form.Field name="notes">
               {field => (
                 <field.Layout.Stack label="Notes">
                   <field.TextArea
                     autosize
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </Stack>
         </Stack>
       </Body>
@@ -131,6 +130,6 @@ export function SponsorshipAction({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

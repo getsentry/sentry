@@ -9,7 +9,12 @@ import {z} from 'zod';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
-import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
+import {
+  ScrapsForm,
+  defaultFormValidators,
+  useScrapsForm,
+  useSelector,
+} from '@sentry/scraps/form';
 import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -219,17 +224,16 @@ export function InviteMissingMembersModal({
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       sendInvites(
         value.invites.filter(invite => value.selectedEmails.includes(invite.email))
       ).catch(() => {}),
   });
 
-  const memberInvites = useStore(form.store, state => state.values.invites);
-  const selectedEmails = useStore(form.store, state => state.values.selectedEmails);
+  const memberInvites = useSelector(form.atom, state => state.values.invites);
+  const selectedEmails = useSelector(form.atom, state => state.values.selectedEmails);
 
   if (memberInvites.length === 0 || !organization.access.includes('org:write')) {
     return null;
@@ -256,7 +260,7 @@ export function InviteMissingMembersModal({
             <Table.Head sticky>
               <Table.HeaderRow>
                 <Table.HeaderCell>
-                  <form.AppField name="selectedEmails">
+                  <form.Field name="selectedEmails">
                     {field => (
                       <field.Base<HTMLInputElement>>
                         {baseProps => (
@@ -275,7 +279,7 @@ export function InviteMissingMembersModal({
                         )}
                       </field.Base>
                     )}
-                  </form.AppField>
+                  </form.Field>
                 </Table.HeaderCell>
                 <Table.HeaderCell>{t('User Information')}</Table.HeaderCell>
                 <Table.HeaderCell>
@@ -330,15 +334,18 @@ export function InviteMissingMembersModal({
                       {member.commitCount}
                     </Table.RowCell>
                     <Table.RowCell>
-                      <form.AppField
+                      <form.Field
                         name={`invites[${i}].role`}
-                        listeners={{
-                          onChange: ({value}) => {
-                            if (!allowedRolesMap[value]?.isTeamRolesAllowed) {
-                              form.setFieldValue(`invites[${i}].teamSlugs`, []);
-                            }
+                        listeners={[
+                          {
+                            run: ({value}) => {
+                              if (!allowedRolesMap[value]?.isTeamRolesAllowed) {
+                                form.setFieldValue(`invites[${i}].teamSlugs`, []);
+                              }
+                            },
+                            triggers: ['change'],
                           },
-                        }}
+                        ]}
                       >
                         {field => (
                           <field.Base>
@@ -346,7 +353,7 @@ export function InviteMissingMembersModal({
                               <RoleSelectControl
                                 aria-label={t('Role')}
                                 disabled={false}
-                                value={field.state.value}
+                                value={field.value}
                                 roles={allowedRoles}
                                 disableUnallowed
                                 onChange={value => field.handleChange(value?.value)}
@@ -356,15 +363,15 @@ export function InviteMissingMembersModal({
                             )}
                           </field.Base>
                         )}
-                      </form.AppField>
+                      </form.Field>
                     </Table.RowCell>
                     <Table.RowCell>
-                      <form.AppField name={`invites[${i}].teamSlugs`}>
+                      <form.Field name={`invites[${i}].teamSlugs`}>
                         {field => (
                           <field.Base>
                             {() => (
                               <TeamSelector
-                                value={field.state.value}
+                                value={field.value}
                                 aria-label={t('Add to Team')}
                                 disabled={!isTeamRolesAllowed}
                                 placeholder={
@@ -385,7 +392,7 @@ export function InviteMissingMembersModal({
                             )}
                           </field.Base>
                         )}
-                      </form.AppField>
+                      </form.Field>
                     </Table.RowCell>
                     <Table.RowCell>
                       <InviteRowStatus
@@ -431,7 +438,7 @@ export function InviteMissingMembersModal({
   );
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <InviteModalHook
         organization={organization}
         willInvite
@@ -439,7 +446,7 @@ export function InviteMissingMembersModal({
       >
         {overrideRenderer}
       </InviteModalHook>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

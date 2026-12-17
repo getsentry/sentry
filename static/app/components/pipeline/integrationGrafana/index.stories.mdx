@@ -18,7 +18,7 @@ This demo renders the credentials step without making API requests. Use syntheti
 
 <Storybook.Demo>
   <GrafanaCredentialsStep
-    advance={() => {}}
+    advance={() => Promise.resolve({status: 'stay'})}
     advanceError={null}
     isAdvancing={false}
     isInitializing={false}

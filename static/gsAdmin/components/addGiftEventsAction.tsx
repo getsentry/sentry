@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
 import {DataCategory} from 'sentry/types/core';
@@ -69,9 +69,8 @@ export function AddGiftEventsAction({
   const multiplier = billedCategoryInfo?.freeEventsMultiple ?? 0;
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       onConfirm({
         [getFreeEventsKey(dataCategory)]: (value.freeEvents ?? 0) * multiplier,
@@ -120,50 +119,47 @@ export function AddGiftEventsAction({
   }
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title={`Gift ${displayName}`} />
       <Body>
         <Stack gap="xl">
-          <form.AppField name="freeEvents">
+          <form.Field name="freeEvents">
             {field => (
-              <field.Layout.Stack
-                label={getLabel()}
-                hintText={getHelp(field.state.value)}
-              >
+              <field.Layout.Stack label={getLabel()} hintText={getHelp(field.value)}>
                 <field.Input
                   autoFocus
                   data-test-id={`num-free-${dataCategory}`}
                   inputMode="numeric"
                   pattern="[0-9]*"
-                  value={field.state.value === null ? '' : String(field.state.value)}
+                  value={field.value === null ? '' : String(field.value)}
                   onChange={value => field.handleChange(parseFreeEvents(value))}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
           <Stack gap="lg">
-            <form.AppField name="ticketURL">
+            <form.Field name="ticketURL">
               {field => (
                 <field.Layout.Stack label="TicketURL">
                   <field.Input
                     type="url"
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
-            <form.AppField name="notes">
+            </form.Field>
+            <form.Field name="notes">
               {field => (
                 <field.Layout.Stack label="Notes">
                   <field.TextArea
                     autosize
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </Stack>
         </Stack>
       </Body>
@@ -171,6 +167,6 @@ export function AddGiftEventsAction({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

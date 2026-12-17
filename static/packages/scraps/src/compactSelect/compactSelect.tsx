@@ -26,7 +26,8 @@ export type {
 } from './types';
 import {getDuplicateOptionKeysInfo, getItemsWithKeys, shouldCloseOnSelect} from './utils';
 
-interface BaseSelectProps<Value extends SelectKey> extends Omit<
+/** @public Required by generated form declarations. */
+export interface BaseSelectProps<Value extends SelectKey> extends Omit<
   ControlProps,
   'onClear' | 'clearable'
 > {

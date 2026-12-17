@@ -2,7 +2,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -63,14 +63,13 @@ function ChangeDashboardsParallelLimitModal({
     dashboardsAsyncQueueParallelLimit: currentLimit,
   };
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => mutation.mutateAsync(schema.parse(value)).catch(() => {}),
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Change Dashboard Parallel Query Limit" />
       <Body>
         <Stack gap="xl">
@@ -78,7 +77,7 @@ function ChangeDashboardsParallelLimitModal({
             <Text bold>Current value: </Text>
             {currentLimit}
           </Text>
-          <form.AppField name="dashboardsAsyncQueueParallelLimit">
+          <form.Field name="dashboardsAsyncQueueParallelLimit">
             {field => (
               <field.Layout.Stack
                 label="Parallel Limit"
@@ -86,21 +85,21 @@ function ChangeDashboardsParallelLimitModal({
                 required
               >
                 <field.Number
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   min={1}
                   disabled={mutation.isPending}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
         </Stack>
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

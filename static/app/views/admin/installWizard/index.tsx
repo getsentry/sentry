@@ -6,7 +6,7 @@ import {z} from 'zod';
 import sentryPattern from 'sentry-images/pattern/sentry-pattern.png';
 
 import {Alert} from '@sentry/scraps/alert';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Grid, Stack, Surface} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -101,7 +101,6 @@ function InstallWizardForm({
   });
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     // Nested by the option key's prefix, so `system.url-prefix` is both the
     // option key and the field name.
     defaultValues: {
@@ -152,7 +151,7 @@ function InstallWizardForm({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="xl">
         <Text as="p">
           {t('Complete setup by filling out the required configuration.')}
@@ -162,9 +161,9 @@ function InstallWizardForm({
           {showSection('system') && (
             <form.FieldGroup>
               {show('system.url-prefix') && (
-                <form.AppField
+                <form.Field
                   name="system.url-prefix"
-                  validators={{onDynamic: rootUrlSchema}}
+                  validators={defaultFormValidators(rootUrlSchema)}
                 >
                   {field => (
                     <field.Layout.Row
@@ -177,17 +176,17 @@ function InstallWizardForm({
                       <field.Input
                         type="url"
                         placeholder="https://sentry.example.com"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('system.admin-email') && (
-                <form.AppField
+                <form.Field
                   name="system.admin-email"
-                  validators={{onDynamic: emailSchema}}
+                  validators={defaultFormValidators(emailSchema)}
                 >
                   {field => (
                     <field.Layout.Row
@@ -198,12 +197,12 @@ function InstallWizardForm({
                       <field.Input
                         type="email"
                         placeholder="admin@example.com"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
             </form.FieldGroup>
           )}
@@ -211,7 +210,10 @@ function InstallWizardForm({
           {showSection('mail') && (
             <form.FieldGroup title={t('Outbound email')}>
               {show('mail.from') && (
-                <form.AppField name="mail.from" validators={{onDynamic: emailSchema}}>
+                <form.Field
+                  name="mail.from"
+                  validators={defaultFormValidators(emailSchema)}
+                >
                   {field => (
                     <field.Layout.Row
                       label={t('Email From')}
@@ -222,100 +224,90 @@ function InstallWizardForm({
                     >
                       <field.Input
                         type="email"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('mail.host') && (
-                <form.AppField
+                <form.Field
                   name="mail.host"
-                  validators={{onDynamic: z.string().trim().min(1, t('Enter a value'))}}
+                  validators={defaultFormValidators(
+                    z.string().trim().min(1, t('Enter a value'))
+                  )}
                 >
                   {field => (
                     <field.Layout.Row label={t('SMTP Host')} required>
                       <field.Input
                         placeholder="localhost"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('mail.port') && (
-                <form.AppField
+                <form.Field
                   name="mail.port"
-                  validators={{
-                    onDynamic: z
+                  validators={defaultFormValidators(
+                    z
                       .string()
                       .trim()
                       .min(1, t('Enter a value'))
-                      .regex(/^\d+$/, t('Enter a port number')),
-                  }}
+                      .regex(/^\d+$/, t('Enter a port number'))
+                  )}
                 >
                   {field => (
                     <field.Layout.Row label={t('SMTP Port')} required>
                       <field.Input
                         placeholder="25"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('mail.username') && (
-                <form.AppField name="mail.username">
+                <form.Field name="mail.username">
                   {field => (
                     <field.Layout.Row label={t('SMTP Username')}>
-                      <field.Input
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      />
+                      <field.Input value={field.value} onChange={field.handleChange} />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('mail.password') && (
-                <form.AppField name="mail.password">
+                <form.Field name="mail.password">
                   {field => (
                     <field.Layout.Row label={t('SMTP Password')}>
                       {/* A real password field would hide the value with no way to
                           reveal it, so the admin couldn't confirm it is right. */}
-                      <field.Input
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      />
+                      <field.Input value={field.value} onChange={field.handleChange} />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('mail.use-tls') && (
-                <form.AppField name="mail.use-tls">
+                <form.Field name="mail.use-tls">
                   {field => (
                     <field.Layout.Row label={t('Use STARTTLS? (exclusive with SSL)')}>
-                      <field.Switch
-                        checked={field.state.value}
-                        onChange={field.handleChange}
-                      />
+                      <field.Switch checked={field.value} onChange={field.handleChange} />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('mail.use-ssl') && (
-                <form.AppField name="mail.use-ssl">
+                <form.Field name="mail.use-ssl">
                   {field => (
                     <field.Layout.Row label={t('Use SSL? (exclusive with STARTTLS)')}>
-                      <field.Switch
-                        checked={field.state.value}
-                        onChange={field.handleChange}
-                      />
+                      <field.Switch checked={field.value} onChange={field.handleChange} />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
             </form.FieldGroup>
           )}
@@ -323,7 +315,7 @@ function InstallWizardForm({
           {showSection('auth') && (
             <form.FieldGroup title={t('Authentication')}>
               {show('auth.allow-registration') && (
-                <form.AppField name="auth.allow-registration">
+                <form.Field name="auth.allow-registration">
                   {field => (
                     <field.Layout.Row
                       label={t('Allow Registration')}
@@ -331,13 +323,10 @@ function InstallWizardForm({
                         'Allow anyone to create an account and access this Sentry installation.'
                       )}
                     >
-                      <field.Switch
-                        checked={field.state.value}
-                        onChange={field.handleChange}
-                      />
+                      <field.Switch checked={field.value} onChange={field.handleChange} />
                     </field.Layout.Row>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
             </form.FieldGroup>
           )}
@@ -345,7 +334,7 @@ function InstallWizardForm({
           {showSection('beacon') && (
             <form.FieldGroup title={t('Beacon')}>
               {show('beacon.anonymous') && (
-                <form.AppField name="beacon.anonymous">
+                <form.Field name="beacon.anonymous">
                   {field => (
                     <field.Layout.Stack
                       label={t('Usage Statistics')}
@@ -359,10 +348,7 @@ function InstallWizardForm({
                       )}
                       required
                     >
-                      <field.RadioGroup
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      >
+                      <field.RadioGroup value={field.value} onChange={field.handleChange}>
                         {({Item}) => (
                           // Yes and no are inverted because the option is "anonymous".
                           <Stack gap="sm">
@@ -379,10 +365,10 @@ function InstallWizardForm({
                       </field.RadioGroup>
                     </field.Layout.Stack>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {show('beacon.record_cpu_ram_usage') && (
-                <form.AppField name="beacon.record_cpu_ram_usage">
+                <form.Field name="beacon.record_cpu_ram_usage">
                   {field => (
                     <field.Layout.Stack
                       label={t('RAM/CPU usage')}
@@ -391,10 +377,7 @@ function InstallWizardForm({
                       )}
                       required
                     >
-                      <field.RadioGroup
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                      >
+                      <field.RadioGroup value={field.value} onChange={field.handleChange}>
                         {({Item}) => (
                           <Stack gap="sm">
                             <Item value="true">
@@ -410,7 +393,7 @@ function InstallWizardForm({
                       </field.RadioGroup>
                     </field.Layout.Stack>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
             </form.FieldGroup>
           )}
@@ -420,7 +403,7 @@ function InstallWizardForm({
           </Flex>
         </Stack>
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

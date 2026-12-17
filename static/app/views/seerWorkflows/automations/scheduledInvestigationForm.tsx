@@ -5,10 +5,10 @@ import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {
-  defaultFormOptions,
-  setFieldErrors,
+  ScrapsForm,
+  defaultFormValidators,
   useScrapsForm,
-  useStore,
+  useSelector,
 } from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
@@ -198,12 +198,10 @@ export function ScheduledInvestigationForm(
     value: z.infer<typeof schema>
   ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
-      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
-        ? getSlackChannelChange(
-            value.slackChannel,
-            form.options.defaultValues?.slackChannel ?? null
-          )
-        : undefined,
+      slackChannel: getSlackChannelChange(
+        value.slackChannel,
+        form.defaultValues.slackChannel
+      ),
       cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]
@@ -245,7 +243,6 @@ export function ScheduledInvestigationForm(
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
       enabled: props.mode === 'edit' ? props.config.enabled : false,
@@ -268,13 +265,12 @@ export function ScheduledInvestigationForm(
         ),
       slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
-    validators: {onDynamic: schema},
-    onSubmit: async ({value, formApi}) => {
+    validators: defaultFormValidators(schema),
+    onSubmit: async ({value, formApi, createValidationError}) => {
       if (isCustom && !value.prompt.trim()) {
-        setFieldErrors(formApi, {
-          prompt: {message: t('Write a prompt for Seer to run.')},
+        return createValidationError({
+          fields: {prompt: {message: t('Write a prompt for Seer to run.')}},
         });
-        return;
       }
       try {
         const config = await saveConfig(schema.parse(value));
@@ -298,31 +294,35 @@ export function ScheduledInvestigationForm(
       } catch (error) {
         toast.error(getRequestErrorUserMessage(error, t('Unable to save automation.')));
         if (error instanceof RequestError) {
-          setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
+          const fields = requestErrorToFieldErrors(error, value);
+          if (fields) {
+            return createValidationError({fields});
+          }
         }
       }
+      return;
     },
   });
   const formRef = props.mode === 'edit' ? props.formRef : undefined;
   // Lets the page header's Cancel button discard changes from outside the form
   useImperativeHandle(formRef, () => ({reset: () => form.reset()}), [form]);
-  const hasChanges = useStore(form.store, state => !state.isDefaultValue);
+  const hasChanges = useSelector(form.atom, state => !state.isDefaultValue);
   const setFormHasChanges = props.mode === 'edit' ? props.setFormHasChanges : undefined;
   useEffect(() => setFormHasChanges?.(hasChanges), [setFormHasChanges, hasChanges]);
 
-  const serviceAccountProjects = useStore(
-    form.store,
+  const serviceAccountProjects = useSelector(
+    form.atom,
     state => state.values.serviceAccountProjects
   );
-  const scopes = useStore(form.store, state => state.values.scopes);
-  const crontabs = useStore(form.store, state => state.values.crontabs);
+  const scopes = useSelector(form.atom, state => state.values.scopes);
+  const crontabs = useSelector(form.atom, state => state.values.crontabs);
   // Projects in the automation's scope are always granted to its service account
-  const scopeProjects = useStore(form.store, state => state.values.projects);
+  const scopeProjects = useSelector(form.atom, state => state.values.projects);
   const scopeProjectIds = scopeProjects.allProjects ? [] : scopeProjects.projectIds;
 
   return (
     <Container maxWidth="960px" width="100%" containerType="inline-size">
-      <form.AppForm form={form}>
+      <ScrapsForm form={form}>
         <Stack gap="lg">
           {mutationError && (
             <Alert variant="danger">
@@ -332,18 +332,18 @@ export function ScheduledInvestigationForm(
           <FormSection title={t('Description')}>
             <form.FieldGroup>
               {props.mode === 'create' && (
-                <form.AppField name="name">
+                <form.Field name="name">
                   {field => (
                     <field.Layout.Stack label={t('Name')} required>
                       <field.Input
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                         placeholder={t('e.g. Investigate checkout errors')}
                         maxLength={64}
                       />
                     </field.Layout.Stack>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               {props.mode === 'edit' && (
                 <Container padding="lg xl">
@@ -357,7 +357,7 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
-              <form.AppField name="crontabs" mode="array">
+              <form.ArrayField name="crontabs">
                 {field => (
                   <Flex
                     direction={{zero: 'column', md: 'row'}}
@@ -372,15 +372,15 @@ export function ScheduledInvestigationForm(
                       </field.Meta.HintText>
                     </Stack>
                     <Stack gap="md" flexGrow={1}>
-                      {field.state.value.map((_, index) => (
-                        <form.AppField key={index} name={`crontabs[${index}]`}>
+                      {field.value.map((_, index) => (
+                        <form.Field key={index} name={`crontabs[${index}]`}>
                           {crontabField => (
                             <crontabField.Base<HTMLInputElement>>
                               {({disabled: _disabled, ...inputProps}) => (
                                 <ScheduleField
                                   // Leaving edit mode can reset the crontab under the picker
                                   key={String(readOnly)}
-                                  value={crontabField.state.value}
+                                  value={crontabField.value}
                                   onChange={crontabField.handleChange}
                                   disabled={readOnly}
                                   inputProps={inputProps}
@@ -388,16 +388,16 @@ export function ScheduledInvestigationForm(
                               )}
                             </crontabField.Base>
                           )}
-                        </form.AppField>
+                        </form.Field>
                       ))}
-                      <form.AppField name="timezone">
+                      <form.Field name="timezone">
                         {timezoneField => (
                           <timezoneField.Base>
                             {() => (
                               <Stack width="100%">
                                 <Select
                                   aria-label={t('Timezone')}
-                                  value={timezoneField.state.value}
+                                  value={timezoneField.value}
                                   options={timezoneOptions}
                                   disabled={readOnly}
                                   onChange={option =>
@@ -408,20 +408,20 @@ export function ScheduledInvestigationForm(
                             )}
                           </timezoneField.Base>
                         )}
-                      </form.AppField>
+                      </form.Field>
                       {crontabs.map((crontab, index) => (
                         <ScheduleSummary key={index} crontab={crontab} />
                       ))}
                     </Stack>
                   </Flex>
                 )}
-              </form.AppField>
+              </form.ArrayField>
             </form.FieldGroup>
           </FormSection>
 
           <FormSection title={t('Scope')}>
             <form.FieldGroup>
-              <form.AppField name="projects">
+              <form.Field name="projects">
                 {field => (
                   <field.Layout.Stack
                     label={t('Projects')}
@@ -430,7 +430,7 @@ export function ScheduledInvestigationForm(
                     <field.Base>
                       {() => (
                         <ProjectSelector
-                          value={field.state.value}
+                          value={field.value}
                           showReason={false}
                           disabled={readOnly}
                           onChange={next => {
@@ -460,12 +460,12 @@ export function ScheduledInvestigationForm(
                     </field.Base>
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
-              <form.AppField name="environment">
+              </form.Field>
+              <form.Field name="environment">
                 {field => (
                   <field.Layout.Row label={t('Environments')}>
                     <field.Select
-                      value={field.state.value || ALL_ENVIRONMENTS}
+                      value={field.value || ALL_ENVIRONMENTS}
                       onChange={value =>
                         field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
                       }
@@ -480,14 +480,14 @@ export function ScheduledInvestigationForm(
                     />
                   </field.Layout.Row>
                 )}
-              </form.AppField>
+              </form.Field>
             </form.FieldGroup>
           </FormSection>
 
           <FormSection title={t('Actions')}>
             <form.FieldGroup>
               {isCustom && (
-                <form.AppField name="prompt">
+                <form.Field name="prompt">
                   {field => (
                     <field.Layout.Stack
                       label={t('Prompt')}
@@ -497,7 +497,7 @@ export function ScheduledInvestigationForm(
                       )}
                     >
                       <field.TextArea
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                         placeholder={t(
                           'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
@@ -508,7 +508,7 @@ export function ScheduledInvestigationForm(
                       />
                     </field.Layout.Stack>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
               <SlackNotificationsField
                 form={form}
@@ -538,7 +538,7 @@ export function ScheduledInvestigationForm(
                   </Disclosure.Title>
                   <Disclosure.Content>
                     <Stack gap="2xl" paddingTop="md">
-                      <form.AppField name="serviceAccountProjects">
+                      <form.Field name="serviceAccountProjects">
                         {field => (
                           <field.Layout.Stack label={t('Project access')}>
                             <field.Base>
@@ -550,7 +550,7 @@ export function ScheduledInvestigationForm(
                                     )}
                                   </Text>
                                   <ProjectSelector
-                                    value={field.state.value}
+                                    value={field.value}
                                     scopeProjects={scopeProjects}
                                     disabled={readOnly}
                                     onChange={field.handleChange}
@@ -563,9 +563,9 @@ export function ScheduledInvestigationForm(
                             </field.Base>
                           </field.Layout.Stack>
                         )}
-                      </form.AppField>
+                      </form.Field>
                       <Container borderTopColor="primary" paddingTop="2xl">
-                        <form.AppField name="scopes">
+                        <form.Field name="scopes">
                           {field => (
                             <field.Layout.Stack label={t('Permissions')}>
                               <field.Base>
@@ -577,7 +577,7 @@ export function ScheduledInvestigationForm(
                                       )}
                                     </Text>
                                     <ServiceAccountPermissions
-                                      value={field.state.value}
+                                      value={field.value}
                                       disabled={readOnly}
                                       onChange={field.handleChange}
                                     />
@@ -586,7 +586,7 @@ export function ScheduledInvestigationForm(
                               </field.Base>
                             </field.Layout.Stack>
                           )}
-                        </form.AppField>
+                        </form.Field>
                       </Container>
                     </Stack>
                   </Disclosure.Content>
@@ -611,7 +611,7 @@ export function ScheduledInvestigationForm(
             )}
           </Flex>
         </Stack>
-      </form.AppForm>
+      </ScrapsForm>
     </Container>
   );
 }

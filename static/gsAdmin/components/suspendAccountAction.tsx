@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
@@ -42,9 +42,8 @@ export function SuspendAccountAction({
   onConfirm,
 }: AdminActionModalProps) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       onConfirm({suspensionReason: value.suspensionReason, ...adminAuditParams(value)})
         .then(closeModal)
@@ -52,13 +51,13 @@ export function SuspendAccountAction({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Suspend Account" />
       <Body>
         <Stack gap="xl">
-          <form.AppField name="suspensionReason">
+          <form.Field name="suspensionReason">
             {field => (
-              <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+              <field.RadioGroup value={field.value} onChange={field.handleChange}>
                 {({Item}) => (
                   <field.Layout.Stack label="Suspension Reason">
                     {suspendReasons.map(([key, label, help]) => (
@@ -70,30 +69,30 @@ export function SuspendAccountAction({
                 )}
               </field.RadioGroup>
             )}
-          </form.AppField>
+          </form.Field>
           <Stack gap="lg">
-            <form.AppField name="ticketURL">
+            <form.Field name="ticketURL">
               {field => (
                 <field.Layout.Stack label="TicketURL">
                   <field.Input
                     type="url"
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
-            <form.AppField name="notes">
+            </form.Field>
+            <form.Field name="notes">
               {field => (
                 <field.Layout.Stack label="Notes">
                   <field.TextArea
                     autosize
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </Stack>
         </Stack>
       </Body>
@@ -101,6 +100,6 @@ export function SuspendAccountAction({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton variant="danger">Suspend Account</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

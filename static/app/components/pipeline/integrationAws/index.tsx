@@ -3,7 +3,7 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -17,6 +17,7 @@ import {t, tct} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
 import {downloadObjectAsJson} from 'sentry/utils/downloadObjectAsJson';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {
   awsAccountSchema,
@@ -47,16 +48,26 @@ function createStackUrl(region: string) {
 
 function AwsRoleStep({
   advance,
-  advanceError,
   isAdvancing,
   isInitializing,
   stepData,
 }: PipelineStepProps<AwsRoleStepData, AwsAccountInput>) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {accountId: '', region: stepData?.regions[0] ?? ''},
-    validators: {onDynamic: awsAccountSchema},
-    onSubmit: ({value}) => advance(awsAccountSchema.parse(value)),
+    validators: defaultFormValidators(awsAccountSchema),
+    onSubmit: async ({value, createValidationError}) => {
+      try {
+        await advance(awsAccountSchema.parse(value));
+      } catch (error) {
+        if (error instanceof RequestError) {
+          const fields = requestErrorToFieldErrors(error, value);
+          if (fields) {
+            return createValidationError({fields});
+          }
+        }
+      }
+      return;
+    },
   });
 
   // The form stops applying new default values once any field is touched, so an account
@@ -65,15 +76,12 @@ function AwsRoleStep({
   const defaultRegion = stepData?.regions[0];
   useEffect(() => {
     if (defaultRegion && !form.getFieldValue('region')) {
-      form.setFieldValue('region', defaultRegion, {dontUpdateMeta: true});
+      form.setFieldValue('region', defaultRegion, {
+        markAsTouched: false,
+        markAsDirty: false,
+      });
     }
   }, [defaultRegion, form]);
-
-  useEffect(() => {
-    if (advanceError) {
-      setFieldErrors(form, requestErrorToFieldErrors(advanceError, form.state.values));
-    }
-  }, [advanceError, form]);
 
   const downloadTemplate = () => {
     if (stepData) {
@@ -82,7 +90,7 @@ function AwsRoleStep({
   };
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="lg">
         <Text>
           {t(
@@ -96,7 +104,7 @@ function AwsRoleStep({
         </Alert>
         <Stack as="ol" gap="lg">
           <li>
-            <form.AppField name="region">
+            <form.Field name="region">
               {field => (
                 <field.Layout.Stack
                   label={t('AWS MCP Region')}
@@ -106,7 +114,7 @@ function AwsRoleStep({
                   required
                 >
                   <field.Select
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                     options={(stepData?.regions ?? []).map(region => ({
                       value: region,
@@ -115,7 +123,7 @@ function AwsRoleStep({
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </li>
           <li>
             <form.Subscribe selector={state => state.values.region}>
@@ -169,7 +177,7 @@ function AwsRoleStep({
             )}
           </li>
           <li>
-            <form.AppField name="accountId">
+            <form.Field name="accountId">
               {field => (
                 <field.Layout.Stack
                   label={t('AWS Account ID')}
@@ -179,7 +187,7 @@ function AwsRoleStep({
                   required
                 >
                   <field.Input
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                     placeholder="123456789012"
                     inputMode="numeric"
@@ -187,7 +195,7 @@ function AwsRoleStep({
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </li>
         </Stack>
         <Stack gap="sm">
@@ -211,7 +219,7 @@ function AwsRoleStep({
           </form.SubmitButton>
         </Flex>
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

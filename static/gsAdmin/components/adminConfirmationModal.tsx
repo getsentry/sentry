@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -95,9 +95,8 @@ function AdminConfirmModal({
   );
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: adminAuditDefaults,
-    validators: {onDynamic: adminAuditSchema},
+    validators: defaultFormValidators(adminAuditSchema),
     onSubmit: ({value}) => {
       const params = adminAuditParams(value);
       if (actionConfirm === null) {
@@ -110,7 +109,7 @@ function AdminConfirmModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       {header && <Header title={header} />}
       <Body>
         <Stack gap="xl">
@@ -131,29 +130,29 @@ function AdminConfirmModal({
           {showAuditFields && (
             <Stack gap="lg">
               {showTicketURL && (
-                <form.AppField name="ticketURL">
+                <form.Field name="ticketURL">
                   {field => (
                     <field.Layout.Stack label="TicketURL">
                       <field.Input
                         type="url"
-                        value={field.state.value}
+                        value={field.value}
                         onChange={field.handleChange}
                       />
                     </field.Layout.Stack>
                   )}
-                </form.AppField>
+                </form.Field>
               )}
-              <form.AppField name="notes">
+              <form.Field name="notes">
                 {field => (
                   <field.Layout.Stack label="Notes">
                     <field.TextArea
                       autosize
-                      value={field.state.value}
+                      value={field.value}
                       onChange={field.handleChange}
                     />
                   </field.Layout.Stack>
                 )}
-              </form.AppField>
+              </form.Field>
             </Stack>
           )}
         </Stack>
@@ -162,7 +161,7 @@ function AdminConfirmModal({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

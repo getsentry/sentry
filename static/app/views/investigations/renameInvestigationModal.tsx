@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -70,9 +70,8 @@ function RenameInvestigationModal({
   savedTitle,
 }: RenameInvestigationModalProps) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {title: displayedTitle},
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: async ({value}) => {
       const {title} = schema.parse(value);
       if (title === savedTitle) {
@@ -99,27 +98,23 @@ function RenameInvestigationModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title={t('Rename investigation')} />
 
       <Body>
-        <form.AppField name="title">
+        <form.Field name="title">
           {field => (
             <field.Layout.Stack label={t('Title')} required>
-              <field.Input
-                value={field.state.value}
-                onChange={field.handleChange}
-                autoFocus
-              />
+              <field.Input value={field.value} onChange={field.handleChange} autoFocus />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
       </Body>
 
       <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>
         <form.SubmitButton>{t('Save')}</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

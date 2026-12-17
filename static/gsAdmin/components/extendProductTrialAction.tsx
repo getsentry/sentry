@@ -2,7 +2,7 @@ import moment from 'moment-timezone';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -49,9 +49,8 @@ export function ExtendProductTrialAction({
   trialName,
 }: Props) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       onConfirm({
         [`extendTrial${upperFirst(apiName)}`]: true,
@@ -65,7 +64,7 @@ export function ExtendProductTrialAction({
   const currentEndDate = moment.utc(activeProductTrial.endDate);
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title={`Extend ${trialName} Trial`} />
       <Body>
         <Stack gap="lg">
@@ -76,47 +75,47 @@ export function ExtendProductTrialAction({
             Current trial ends:{' '}
             <Text bold>{currentEndDate.format('MMMM Do YYYY')} UTC</Text>
           </Text>
-          <form.AppField name="extendDays">
+          <form.Field name="extendDays">
             {field => (
               <field.Layout.Stack
                 label="Number of Days to Extend"
                 hintText={`New trial end date: ${currentEndDate
                   .clone()
-                  .add(field.state.value ?? 0, 'days')
+                  .add(field.value ?? 0, 'days')
                   .format('MMMM Do YYYY')} UTC`}
               >
                 <field.Number
                   min={1}
                   max={180}
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
           <Stack gap="lg">
-            <form.AppField name="ticketURL">
+            <form.Field name="ticketURL">
               {field => (
                 <field.Layout.Stack label="TicketURL">
                   <field.Input
                     type="url"
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
-            <form.AppField name="notes">
+            </form.Field>
+            <form.Field name="notes">
               {field => (
                 <field.Layout.Stack label="Notes">
                   <field.TextArea
                     autosize
-                    value={field.state.value}
+                    value={field.value}
                     onChange={field.handleChange}
                   />
                 </field.Layout.Stack>
               )}
-            </form.AppField>
+            </form.Field>
           </Stack>
         </Stack>
       </Body>
@@ -124,6 +123,6 @@ export function ExtendProductTrialAction({
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Extend Trial</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

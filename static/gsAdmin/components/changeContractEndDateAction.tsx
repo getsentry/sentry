@@ -2,7 +2,7 @@ import moment from 'moment-timezone';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 
 interface ChangeContractEndDateModalProps extends ModalRenderProps {
@@ -21,9 +21,8 @@ function ChangeContractEndDateModal({
   closeModal,
 }: ChangeContractEndDateModalProps) {
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues: {contractPeriodEnd},
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) =>
       onAction(value)
         .then(() => closeModal())
@@ -31,10 +30,10 @@ function ChangeContractEndDateModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header title="Update Contract End Date" />
       <Body>
-        <form.AppField name="contractPeriodEnd">
+        <form.Field name="contractPeriodEnd">
           {field => (
             <field.Layout.Stack
               label="End Date"
@@ -43,18 +42,18 @@ function ChangeContractEndDateModal({
             >
               <field.Input
                 type="date"
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
         <form.SubmitButton>Submit</form.SubmitButton>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 

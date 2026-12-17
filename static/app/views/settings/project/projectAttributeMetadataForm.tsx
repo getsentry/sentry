@@ -2,7 +2,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
@@ -143,10 +143,9 @@ export function ProjectAttributeMetadataForm({
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
-    onSubmit: ({value, formApi}) => {
+    validators: defaultFormValidators(schema),
+    onSubmit: ({value, createValidationError}) => {
       const examples = parseExamples(value.examples);
       const examplesChanged =
         examples.join('\n') !== parseExamples(defaultValues.examples).join('\n');
@@ -165,60 +164,59 @@ export function ProjectAttributeMetadataForm({
       }
       return mutation.mutateAsync(payload).catch(error => {
         const fieldErrors =
-          error instanceof RequestError
-            ? requestErrorToFieldErrors(error, formApi.state.values)
-            : {};
-        if (Object.keys(fieldErrors).length) {
-          setFieldErrors(formApi, fieldErrors);
-        } else {
-          toast.error(
-            getRequestErrorUserMessage(error, t('Failed to save attribute metadata.'))
-          );
+          error instanceof RequestError ? requestErrorToFieldErrors(error, value) : {};
+        if (fieldErrors) {
+          return createValidationError({fields: fieldErrors});
         }
+        toast.error(
+          getRequestErrorUserMessage(error, t('Failed to save attribute metadata.'))
+        );
+
+        return;
       });
     },
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Stack gap="lg">
-        <form.AppField name="brief">
+        <form.Field name="brief">
           {field => (
             <field.Layout.Stack label={t('Description')}>
               <field.Input
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 maxLength={MAX_BRIEF_LENGTH}
                 autoFocus
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
-        <form.AppField name="additionalContext">
+        </form.Field>
+        <form.Field name="additionalContext">
           {field => (
             <field.Layout.Stack label={t('Notes')} hintText={t('Supports Markdown.')}>
               <field.TextArea
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 rows={4}
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
-        <form.AppField name="examples">
+        </form.Field>
+        <form.Field name="examples">
           {field => (
             <field.Layout.Stack
               label={t('Examples')}
               hintText={t('One example per line.')}
             >
               <field.TextArea
-                value={field.state.value}
+                value={field.value}
                 onChange={field.handleChange}
                 rows={3}
               />
             </field.Layout.Stack>
           )}
-        </form.AppField>
+        </form.Field>
         <Flex gap="md" justify="end">
           <form.Subscribe selector={state => state.isSubmitting}>
             {isSubmitting => (
@@ -230,6 +228,6 @@ export function ProjectAttributeMetadataForm({
           <form.SubmitButton>{t('Save')}</form.SubmitButton>
         </Flex>
       </Stack>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

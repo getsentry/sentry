@@ -161,7 +161,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                 }
               >
                 <field.Select
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   options={sdkVersionChoices.map(([value, label]) => ({value, label}))}
                   disabled={!hasAccess || sdkVersionChoices.length === 1 || isMutating}
@@ -208,7 +208,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                 }
               >
                 <field.Switch
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   disabled={
                     isMutating
@@ -270,7 +270,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                 }
               >
                 <field.Switch
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   disabled={
                     isMutating
@@ -316,7 +316,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                 }
               >
                 <field.Switch
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   disabled={
                     isMutating
@@ -377,7 +377,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                 }
               >
                 <field.Switch
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   disabled={
                     isMutating
@@ -419,7 +419,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                 }
               >
                 <field.Switch
-                  checked={field.state.value}
+                  checked={field.value}
                   onChange={field.handleChange}
                   disabled={
                     isMutating
