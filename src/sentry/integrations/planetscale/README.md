@@ -20,8 +20,10 @@ OAuth consent needs a signed-in user, and service tokens must expire within 90 d
 A grant can cover several PlanetScale organizations. `GET /organizations` lists every
 organization the user belongs to, including ones not selected on the consent screen, so
 Sentry reads every page of it and keeps only those whose databases the token can list. Seer
-receives their names and queries only those organizations. A user in more than 300
-organizations can't connect, since each listed organization costs one request.
+receives their names and queries only those organizations. A user in more than 100
+organizations can't connect, since each listed organization costs one request, made one
+after another while the user waits. The API allows 600 requests a minute, so checking
+them concurrently would risk rate limiting.
 
 ## OAuth App Configuration
 

@@ -34,8 +34,9 @@ if TYPE_CHECKING:
 
 FORCED_REFRESH_REUSE_WINDOW = timedelta(seconds=30)
 TOKEN_METADATA_KEYS = frozenset({"access_token", "refresh_token", "expires_at"})
-# The grant check calls the provider once per listed organization, so the listing is bounded.
-MAX_ORGANIZATION_PAGES = 3
+# The grant check calls the provider once per listed organization, one call after another
+# while the user waits, so the listing is bounded.
+MAX_ORGANIZATIONS = 100
 
 
 class SeerContextOrganization(TypedDict):
@@ -113,7 +114,7 @@ class SeerContextOAuthApp(ABC):
 
     @property
     def too_many_organizations_error(self) -> str:
-        """The error when `organizations_url` has more than `MAX_ORGANIZATION_PAGES` pages."""
+        """The error when `organizations_url` lists more than `MAX_ORGANIZATIONS` organizations."""
         return (
             f"Your {self.name} user belongs to too many organizations for Sentry to check which "
             f"ones you selected. Connect with a {self.name} user that belongs to fewer "
@@ -302,22 +303,19 @@ class SeerContextOAuthApp(ABC):
         """Identify the organizations selected in the provider's consent screen."""
         organizations: list[Any] = []
         query = self.organizations_query(None)
-        for _ in range(MAX_ORGANIZATION_PAGES):
-            if query is None:
-                break
+        while query is not None:
             body = self._organizations_page(access_token, query)
             page = self.organizations(body)
             if page is None:
                 raise IntegrationConfigurationError(self.response_error)
             organizations.extend(page)
-            query = self.organizations_query(body)
-        if query is not None:
-            # Leaving out the remaining pages could drop organizations the user selected.
-            raise IntegrationConfigurationError(self.too_many_organizations_error)
+            if len(organizations) > MAX_ORGANIZATIONS:
+                # Leaving out the rest could drop organizations the user selected.
+                raise IntegrationConfigurationError(self.too_many_organizations_error)
+            # An empty page ends the listing, so every page read adds to the count above.
+            query = self.organizations_query(body) if page else None
         if not organizations:
             raise IntegrationConfigurationError(self.response_error)
-        if len(organizations) > 1 and not self.allows_multiple_organizations:
-            raise IntegrationConfigurationError(self.multiple_organizations_error)
         parsed: dict[str, SeerContextOrganization] = {}
         for organization in organizations:
             parsed_organization = (
@@ -327,6 +325,8 @@ class SeerContextOAuthApp(ABC):
                 raise IntegrationConfigurationError(self.response_error)
             # A listing that changes between pages can repeat an organization.
             parsed[parsed_organization["external_id"]] = parsed_organization
+        if len(parsed) > 1 and not self.allows_multiple_organizations:
+            raise IntegrationConfigurationError(self.multiple_organizations_error)
         granted = self.granted_organizations(access_token, list(parsed.values()))
         if not granted:
             raise IntegrationConfigurationError(self.no_granted_organizations_error)

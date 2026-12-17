@@ -24,9 +24,9 @@ an integration.
    - `no_granted_organizations_error`, which is `permissions_error`. It's shown when
      `granted_organizations` keeps none of the listed organizations.
    - `organizations_query`, which reads one unpaginated response from `organizations_url`.
-     Override it to follow the provider's pages. A listing longer than
-     `MAX_ORGANIZATION_PAGES` fails with `too_many_organizations_error` rather than leaving
-     organizations out.
+     Override it to follow the provider's pages. A listing of more than `MAX_ORGANIZATIONS`
+     organizations fails with `too_many_organizations_error` rather than leaving any out,
+     since `granted_organizations` may call the provider once for each.
    - `organization_change_error`. It's shown when a Sentry organization that already has a
      grant authorizes other provider organizations: the user has to uninstall the
      integration, then install it again.

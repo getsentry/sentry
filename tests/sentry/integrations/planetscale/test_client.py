@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -8,7 +9,7 @@ from django.test import override_settings
 from responses import matchers
 
 from sentry.integrations.planetscale.client import PLANETSCALE
-from sentry.integrations.seer_context.oauth import MAX_ORGANIZATION_PAGES
+from sentry.integrations.seer_context.oauth import MAX_ORGANIZATIONS
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from tests.sentry.integrations.seer_context.test_base import PLANETSCALE_SPEC
 
@@ -171,14 +172,39 @@ def test_reads_every_page_of_organizations() -> None:
 
 
 @responses.activate
+def test_checks_as_many_organizations_as_the_limit() -> None:
+    names = [f"org-{i}" for i in range(MAX_ORGANIZATIONS)]
+    mock_organization_page(1, names, next_page=None)
+    responses.add(
+        responses.GET,
+        re.compile(rf"{re.escape(PLANETSCALE.organizations_url)}/org-\d+/databases"),
+        json={},
+    )
+    assert [o["name"] for o in PLANETSCALE.fetch_organizations("token")] == names
+    assert len(responses.calls) == 1 + MAX_ORGANIZATIONS
+
+
+@responses.activate
 def test_refuses_more_organizations_than_it_can_check() -> None:
-    for page in range(1, MAX_ORGANIZATION_PAGES + 1):
-        mock_organization_page(page, [f"org-{page}"], next_page=page + 1)
+    mock_organization_page(1, [f"org-{i}" for i in range(MAX_ORGANIZATIONS)], next_page=2)
+    mock_organization_page(2, ["one-too-many"], next_page=3)
     with pytest.raises(IntegrationConfigurationError) as excinfo:
         PLANETSCALE.fetch_organizations("token")
     assert str(excinfo.value) == PLANETSCALE.too_many_organizations_error
     # No organization is checked, and no page past the limit is read.
-    assert len(responses.calls) == MAX_ORGANIZATION_PAGES
+    assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_an_empty_page_ends_the_listing() -> None:
+    mock_organization_page(1, ["first"], next_page=2)
+    # A provider could keep naming a next page after the last one.
+    mock_organization_page(2, [], next_page=3)
+    responses.add(responses.GET, f"{PLANETSCALE.organizations_url}/first/databases", json={})
+    assert PLANETSCALE.fetch_organizations("token") == [
+        {"external_id": "first-id", "name": "first"}
+    ]
+    assert len(responses.calls) == 3
 
 
 @responses.activate
