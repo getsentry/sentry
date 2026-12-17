@@ -312,7 +312,7 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
             case {"prompt": str(prompt)}:
                 start = partial(_start_prompt_workflow, config, run, execution, request_id, prompt)
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
-                start = partial(_start_autofix_workflow, run, execution, request_id)
+                start = partial(_start_agentic_triage, run, execution, request_id)
             case _:
                 run.complete_execution(
                     execution.id,
@@ -454,7 +454,7 @@ def start_automation_prompt(
     )
 
 
-def _start_autofix_workflow(
+def _start_agentic_triage(
     run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
 ) -> None:
     """Ask Seer to start the workflow and link its notebook as the execution's output.
