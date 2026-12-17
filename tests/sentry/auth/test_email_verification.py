@@ -1,16 +1,23 @@
+import re
 import time
 from unittest import mock
 
 import pytest
 from django.conf import settings
+from django.core import mail
 from django.core.signing import BadSignature, SignatureExpired
 
+from sentry.analytics.events.signup_email_verification import SignupEmailVerificationSentEvent
 from sentry.auth.email_verification import (
+    hash_email,
     is_email_verified_by_trusted_provider,
+    send_signup_verification_code_email,
     send_signup_verification_email,
     verify_signup_link,
 )
+from sentry.auth.signup_verification_code import check_signup_code
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.silo import control_silo_test
 from sentry.utils.signing import sign
 
@@ -56,6 +63,45 @@ class SendSignupVerificationEmailTest(TestCase):
         payload = verify_signup_link(signed_blob)
         assert payload["email"] == "user@example.com"
         assert payload["expires_at"] > time.time()
+
+
+@control_silo_test
+class SendSignupVerificationCodeEmailTest(TestCase):
+    @mock.patch("sentry.auth.email_verification.metrics.incr")
+    @mock.patch("sentry.analytics.record")
+    def test_sends_code_without_link(
+        self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock
+    ) -> None:
+        with self.tasks():
+            verification_id = send_signup_verification_code_email(
+                "test@example.com", signup_method="password", max_age_minutes=10
+            )
+
+        assert len(mail.outbox) == 1
+        msg = mail.outbox[0]
+        assert msg.to == ["test@example.com"]
+        body = str(msg.body)
+        assert "http" not in body
+        assert "This code will expire in 10 minutes." in body
+
+        match = re.search(r"^([2-9A-HJ-NP-Z]{8})$", body, re.MULTILINE)
+        assert match is not None
+        assert check_signup_code(verification_id, "test@example.com", match.group(1))
+
+        assert_any_analytics_event(
+            mock_record,
+            SignupEmailVerificationSentEvent(
+                email_hash=hash_email("test@example.com"),
+                signup_method="password",
+                verification_method="code",
+            ),
+        )
+        mock_incr.assert_any_call(
+            "signup_verification.code",
+            tags={"result": "sent", "signup_method": "password"},
+            sample_rate=1.0,
+            skip_internal=False,
+        )
 
 
 @control_silo_test

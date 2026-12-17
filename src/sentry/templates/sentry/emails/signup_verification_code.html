@@ -1,0 +1,11 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load i18n %}
+
+{% block main %}
+    <h3>Your verification code</h3>
+    <p>Your Sentry verification code is:</p>
+    <p style="font-size: 24px; font-weight: bold; font-family: monospace;">{{ code }}</p>
+    <p>Enter it to confirm your email ({{ confirm_email }}). This code will expire in {{ expiry_text }}.</p>
+    <p>If you did not sign up for Sentry, you may simply ignore this email.</p>
+{% endblock %}
