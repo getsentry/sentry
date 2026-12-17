@@ -11,7 +11,6 @@ class Config(AppConfig):
         import sentry.notifications.platform.discord.renderers.metric_alert  # noqa: F401
         import sentry.notifications.platform.email.provider  # noqa: F401
         import sentry.notifications.platform.email.renderers.deploy  # noqa: F401
-        import sentry.notifications.platform.email.renderers.notebook  # noqa: F401
         import sentry.notifications.platform.msteams.provider  # noqa: F401
         import sentry.notifications.platform.msteams.renderers.issue  # noqa: F401
         import sentry.notifications.platform.msteams.renderers.metric_alert  # noqa: F401
