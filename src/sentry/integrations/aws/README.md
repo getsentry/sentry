@@ -77,6 +77,29 @@ pipeline expiry, setup restarts, and reinstalls without being stored. A relocate
 organization gets a new ID. After installation, the runtime uses the copy in the
 integration config.
 
+## Role Name and Quick Create
+
+The template names the role after the external ID, so its ARN is
+`arn:aws:iam::<account>:role/sentry-seer/sentry-org-<organization_id>`
+(`get_role_arn`). Setup therefore asks only for the AWS account ID. Naming the role
+per organization, not with one fixed name, lets several Sentry organizations connect
+the same AWS account. A custom role name requires `CAPABILITY_NAMED_IAM`; any CLI
+command shown to customers must pass it.
+
+There is one template (`build_cloudformation_template`), published as
+`cloudformation/seer-role-v<N>.json`. It takes the Sentry workload role and external ID
+as parameters. The published template, which Quick Create opens, accepts only Sentry's
+`seer-aws-mcp-*` cell roles as the workload role, so a link naming any other principal
+fails before CloudFormation creates anything. The copy setup offers for download has
+the organization's values as the parameters' defaults and accepts any principal, so it
+also deploys where `aws-seer.principal-arn` is not a Sentry cell role, such as
+development.
+
+Setup links to the published template with a CloudFormation Quick Create URL
+(`build_quick_create_url`) when `SENTRY_AWS_SEER_CLOUDFORMATION_URL` points at it.
+Published versions are immutable: when the template changes, bump
+`AWS_SEER_TEMPLATE_VERSION`, publish the new file, then point the setting at it.
+
 ## Tokens and Permission Boundary
 
 Sentry issues the initial token when it builds the run's AWS connection. If it

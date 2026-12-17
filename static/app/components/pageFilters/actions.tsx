@@ -1,5 +1,5 @@
+import type {Location as RouterLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
-import type {Location} from 'history';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import type {
@@ -18,7 +18,7 @@ import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
 import {omit} from 'sentry/utils/object/omit';
 import {pick} from 'sentry/utils/object/pick';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import type {PageFilterAdjustments} from './adjustments';
 import {PageFilterAdjustmentReason} from './adjustments';
@@ -31,6 +31,10 @@ import {
 import {getDatetimeFromState, getStateFromQuery} from './parse';
 import {getPageFilterStorage, setPageFiltersStorage} from './persistence';
 import {PageFiltersStore} from './store';
+
+type FilterLocation = Pick<RouterLocation, 'pathname' | 'search'>;
+type GetPageFilterLocation = () => FilterLocation | null;
+type Navigate = Parameters<typeof navigateIfQueryChanged>[0];
 
 type EnvironmentId = Environment['id'];
 
@@ -126,9 +130,9 @@ function mergeDatetime(base: PageFilterDatetime, fallback?: Partial<PageFilterDa
 }
 
 export type InitializeUrlStateParams = {
-  location: Location;
+  location: FilterLocation;
   memberProjects: Project[];
-  navigate: ReactRouter3Navigate;
+  navigate: Navigate;
   nonMemberProjects: Project[];
   organization: Organization;
   defaultSelection?: Partial<PageFilters>;
@@ -194,7 +198,7 @@ export function initializeUrlState({
   storageNamespace,
 }: InitializeUrlStateParams) {
   const orgSlug = organization.slug;
-  const queryParams = location.query;
+  const queryParams = qs.parse(location.search);
 
   const parsed = getStateFromQuery(queryParams, {
     allowAbsoluteDatetime: showAbsolute,
@@ -427,16 +431,13 @@ function isProjectsValid(projects: number[]) {
 }
 
 /**
- * Updates store and selection URL param if `location` and `navigate` is supplied
- *
- * This accepts `environments` from `options` to also update environments
- * simultaneously as environments are tied to a project, so if you change
- * projects, you may need to clear environments.
+ * Updates the selected projects. Pass `environments` to change both filters together.
+ * Supply `getLocation` and `navigate` to sync the selection to the URL.
  */
 export function updateProjects(
   projects: number[],
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  getLocation?: GetPageFilterLocation,
+  navigate?: Navigate,
   options?: Options & {environments?: EnvironmentId[]}
 ) {
   if (!isProjectsValid(projects)) {
@@ -447,47 +448,39 @@ export function updateProjects(
     return;
   }
 
-  PageFiltersStore.updateProjects(projects, options?.environments ?? null);
-  updateParams(
-    {project: projects, environment: options?.environments},
-    location,
+  applyFilterUpdate(
+    {
+      project: projects,
+      ...(options?.environments && {environment: options.environments}),
+    },
+    getLocation,
     navigate,
     options
   );
-  persistPageFilters('projects', options);
-
-  if (options?.environments) {
-    persistPageFilters('environments', options);
-  }
 }
 
 /**
- * Updates store and updates global environment selection URL param if `location` and `navigate` is supplied
+ * Updates the selected environments and syncs the URL when routing is supplied.
  */
 export function updateEnvironments(
   environment: EnvironmentId[] | null,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  getLocation?: GetPageFilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
-  PageFiltersStore.updateEnvironments(environment);
-  updateParams({environment}, location, navigate, options);
-  persistPageFilters('environments', options);
+  applyFilterUpdate({environment}, getLocation, navigate, options);
 }
 
 /**
- * Updates store and global datetime selection URL param if `location` and `navigate` is supplied
+ * Updates the date range and syncs the URL when routing is supplied.
  */
 export function updateDateTime(
   datetime: DateTimeUpdate,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  getLocation?: GetPageFilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
-  const {selection} = PageFiltersStore.getState();
-  PageFiltersStore.updateDateTime({...selection.datetime, ...datetime});
-  updateParams(datetime, location, navigate, options);
-  persistPageFilters('datetime', options);
+  applyFilterUpdate(datetime, getLocation, navigate, options);
 }
 
 /**
@@ -502,8 +495,8 @@ export function updatePersistence(shouldPersist: boolean) {
  */
 function updateParams(
   obj: PageFiltersUpdate,
-  location?: Location,
-  navigate?: ReactRouter3Navigate,
+  location?: FilterLocation,
+  navigate?: Navigate,
   options?: Options
 ) {
   // Allow another component to handle routing
@@ -511,7 +504,7 @@ function updateParams(
     return;
   }
 
-  const newQuery = getNewQueryParams(obj, location.query, options);
+  const newQuery = getNewQueryParams(obj, qs.parse(location.search), options);
 
   navigateIfQueryChanged(
     navigate,
@@ -521,35 +514,45 @@ function updateParams(
   );
 }
 
-/**
- * Save a specific page filter to local storage.
- *
- * Pinned state is always persisted.
- */
-async function persistPageFilters(filter: PinnedPageFilter | null, options?: Options) {
-  if (!options?.save || !PageFiltersStore.getState().shouldPersist) {
+function applyFilterUpdate(
+  update:
+    | {project: number[]; environment?: EnvironmentId[]}
+    | {environment: EnvironmentId[] | null}
+    | DateTimeUpdate,
+  getLocation?: GetPageFilterLocation,
+  navigate?: Navigate,
+  options?: Options
+) {
+  const location = getLocation?.();
+  if (location === null) {
     return;
   }
 
-  // XXX(epurkhiser): Since this is called immediately after updating the
-  // store, wait for a tick since stores are not updated fully synchronously.
-  // A bit goofy, but it works fine.
-  await new Promise(resolve => window.setTimeout(resolve, 0));
-
-  const {organization} = OrganizationStore.getState();
-  const orgSlug = organization?.slug ?? null;
-
-  // Can't do anything if we don't have an organization
-  if (orgSlug === null) {
-    return;
+  let filters: PinnedPageFilter[];
+  if ('project' in update) {
+    PageFiltersStore.updateProjects(update.project, update.environment ?? null);
+    filters = update.environment ? ['projects', 'environments'] : ['projects'];
+  } else if ('environment' in update) {
+    PageFiltersStore.updateEnvironments(update.environment);
+    filters = ['environments'];
+  } else {
+    const {selection} = PageFiltersStore.getState();
+    PageFiltersStore.updateDateTime({...selection.datetime, ...update});
+    filters = ['datetime'];
   }
 
-  const targetFilter = filter === null ? [] : [filter];
-  setPageFiltersStorage(
-    orgSlug,
-    new Set<PinnedPageFilter>(targetFilter),
-    options.storageNamespace
-  );
+  if (options?.save && PageFiltersStore.getState().shouldPersist) {
+    const {organization} = OrganizationStore.getState();
+    if (organization) {
+      setPageFiltersStorage(
+        organization.slug,
+        new Set(filters),
+        options.storageNamespace
+      );
+    }
+  }
+
+  updateParams(update, location, navigate, options);
 }
 
 /**
@@ -561,7 +564,7 @@ async function persistPageFilters(filter: PinnedPageFilter | null, options?: Opt
  */
 function getNewQueryParams(
   obj: PageFiltersUpdate,
-  currentQuery: Location['query'],
+  currentQuery: qs.ParsedQuery,
   options: Options = {}
 ) {
   const {resetParams, keepCursor} = options;

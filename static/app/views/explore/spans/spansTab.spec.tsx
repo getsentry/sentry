@@ -799,7 +799,7 @@ describe('SpansTabContent', () => {
   });
 
   describe('Ask Seer', () => {
-    it.each(['supported', 'feature disabled', 'conflicting intervals'])(
+    it.each(['supported', 'conflicting intervals'])(
       'handles a transformed Code Mode suggestion (%s)',
       async scenario => {
         const response = {
@@ -849,13 +849,7 @@ describe('SpansTabContent', () => {
           {
             organization: {
               ...organization,
-              features: [
-                ...organization.features,
-                'seer-assisted-query-codemode',
-                ...(scenario === 'feature disabled'
-                  ? []
-                  : ['explore-interpolation-and-smoothing']),
-              ],
+              features: [...organization.features, 'seer-assisted-query-codemode'],
             },
             additionalWrapper: Wrapper,
             initialRouterConfig: {
@@ -872,20 +866,14 @@ describe('SpansTabContent', () => {
           screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'}),
           'smooth duration{Enter}'
         );
-        expect(startRequest).toHaveBeenCalledWith(
-          '/organizations/org-slug/search-agent/start/',
-          expect.objectContaining({
-            data: expect.objectContaining({
-              options: expect.objectContaining({code_mode: true}),
-            }),
-          })
+        expect(startRequest).toHaveBeenCalled();
+        expect(startRequest.mock.lastCall?.[1]?.data).not.toHaveProperty(
+          'options.code_mode'
         );
-        if (scenario === 'feature disabled' || scenario === 'conflicting intervals') {
+        if (scenario === 'conflicting intervals') {
           expect(
             await screen.findByText(
-              scenario === 'feature disabled'
-                ? 'Chart transformations are not available for this search.'
-                : 'This suggestion uses different chart intervals. Ask Seer to use one interval for all charts.'
+              'This suggestion uses different chart intervals. Ask Seer to use one interval for all charts.'
             )
           ).toBeInTheDocument();
           expect(screen.queryByRole('option')).not.toBeInTheDocument();

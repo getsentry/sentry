@@ -162,7 +162,12 @@ describe('useWidgetChartLayers', () => {
         {organization: annotationsOrganization}
       );
 
-      act(() => result.current.onAnnotationClick?.({start: 1_000, end: 2_000}));
+      act(() =>
+        result.current.onAnnotationClick?.(
+          {start: 1_000, end: 2_000},
+          {element: 'band', categories: ['release'], count: 1}
+        )
+      );
 
       await waitFor(() =>
         expect(router.location.query).toEqual(

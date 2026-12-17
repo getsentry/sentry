@@ -112,7 +112,7 @@ class UserNotificationSettingsOptionsPutTest(UserNotificationSettingsOptionsBase
             NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
             NotificationSettingEnum.INBOX_MENTIONS,
             NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-            NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+            NotificationSettingEnum.INBOX_INVESTIGATIONS,
         ]
 
         # turn on notification settings

@@ -1,9 +1,9 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import type {Location} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import * as Sentry from '@sentry/react';
 import {loadStripe} from '@stripe/stripe-js';
-import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment from 'moment-timezone';
 import {parseAsString, useQueryState} from 'nuqs';
@@ -25,7 +25,6 @@ import type {Organization} from 'sentry/types/organization';
 import {showIntercom} from 'sentry/utils/intercom';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
@@ -71,7 +70,7 @@ import {
 
 type Props = {
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: string) => void;
   subscription: Subscription;
 };
 

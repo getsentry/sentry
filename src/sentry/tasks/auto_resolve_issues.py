@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from time import time
+from time import monotonic, time
 from typing import Any
 
 from django.db.models import Exists, OuterRef
@@ -26,6 +26,8 @@ from sentry.taskworker.namespaces import issues_tasks
 from sentry.types.activity import ActivityType
 
 TEN_MINUTES = 10 * 60
+# Leave time to finish the current issue and queue the next batch before the 90s deadline.
+WORK_BUDGET_SECONDS = 60
 
 
 @instrumented_task(
@@ -73,7 +75,15 @@ def auto_resolve_project_issues(
     chunk_size: int = 1000,
     **kwargs: Any,
 ) -> None:
-    project = Project.objects.get_from_cache(id=project_id)
+    deadline = monotonic() + WORK_BUDGET_SECONDS
+    try:
+        project = Project.objects.get_from_cache(id=project_id)
+    except Project.DoesNotExist:
+        # The project was deleted after scheduling, or the read replica does not
+        # have it yet. Nothing is written before this point, so the next
+        # scheduler run enqueues a lagging project again.
+        return
+
     age = project.get_option("sentry:resolve_age", None)
     if not age:
         return
@@ -108,8 +118,13 @@ def auto_resolve_project_issues(
     )
 
     might_have_more = len(queryset) == chunk_size
+    made_progress = False
 
     for group in queryset:
+        if monotonic() >= deadline:
+            might_have_more = True
+            break
+
         resolution_time = django_timezone.now()
         # Recheck this issue's Activity in the UPDATE: it may have been reopened
         # after candidate selection. Status and Activity writes are not atomic,
@@ -122,6 +137,7 @@ def auto_resolve_project_issues(
         if not happened:
             continue
 
+        made_progress = True
         group.status = GroupStatus.RESOLVED
         group.resolved_at = resolution_time
         group.substatus = None
@@ -166,7 +182,8 @@ def auto_resolve_project_issues(
             sender="auto_resolve_issues",
         )
 
-    if might_have_more:
+    # If setup used the entire budget, let the scheduler retry instead of chaining the same page.
+    if made_progress and might_have_more:
         auto_resolve_project_issues.apply_async(
             args=[project_id],
             kwargs={"cutoff": int(cutoff_dt.strftime("%s")), "chunk_size": chunk_size},
