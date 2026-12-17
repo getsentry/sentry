@@ -429,43 +429,45 @@ describe('ApiNewToken', () => {
     it('hides bundles without the flag', () => {
       const scopeBundles = mockScopeBundles();
       render(<ApiNewToken />);
-      expect(
-        screen.queryByRole('radiogroup', {name: 'Permission Type'})
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('radio', {name: 'Custom'})).not.toBeInTheDocument();
       expect(scopeBundles).not.toHaveBeenCalled();
     });
 
-    it('shows custom permissions until bundles are chosen', async () => {
-      const scopeBundles = mockScopeBundles();
-      render(<ApiNewToken />, {organization});
-
-      expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
-      expect(scopeBundles).not.toHaveBeenCalled();
-
-      await userEvent.click(screen.getByRole('radio', {name: 'Permission Bundles'}));
-      expect(await screen.findByRole('combobox', {name: 'Bundles'})).toBeInTheDocument();
-      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
-      expect(screen.getByLabelText('beta')).toBeInTheDocument();
-      expect(screen.getByText(/Sentry manages these bundles/)).toBeInTheDocument();
-    });
-
-    it('lists the permissions of each selected bundle', async () => {
+    it('offers each bundle and custom permissions, starting on custom', async () => {
       mockScopeBundles();
       render(<ApiNewToken />, {organization});
 
-      await userEvent.click(screen.getByRole('radio', {name: 'Permission Bundles'}));
-      await selectEvent.select(
-        await screen.findByRole('combobox', {name: 'Bundles'}),
-        'Read-only bundle'
-      );
-      expect(screen.getByText('Read access across Sentry.')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('radio', {name: 'Read-only bundle'})
+      ).not.toBeChecked();
+      expect(screen.getByRole('radio', {name: 'Custom'})).toBeChecked();
+      expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
+      expect(screen.getByLabelText('beta')).toBeInTheDocument();
+      expect(screen.getByText(/Sentry manages bundles/)).toBeInTheDocument();
+    });
 
-      await userEvent.click(screen.getByRole('button', {name: 'Included permissions'}));
+    it('lists the permissions a bundle includes', async () => {
+      mockScopeBundles();
+      render(<ApiNewToken />, {organization});
+
+      expect(await screen.findByText('Read access across Sentry.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'View permissions'}));
       expect(screen.getByText('View teams and their membership.')).toBeInTheDocument();
       expect(screen.getByText('View alert rules.')).toBeInTheDocument();
     });
 
-    it('submits only the bundles, not custom permissions', async () => {
+    it('hides custom permissions when a bundle is chosen', async () => {
+      mockScopeBundles();
+      render(<ApiNewToken />, {organization});
+
+      await userEvent.click(await screen.findByRole('radio', {name: 'Read-only bundle'}));
+      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('radio', {name: 'Custom'}));
+      expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
+    });
+
+    it('submits only the bundle, not custom permissions', async () => {
       mockScopeBundles();
       const createToken = MockApiClient.addMockResponse({
         method: 'POST',
@@ -475,13 +477,7 @@ describe('ApiNewToken', () => {
       render(<ApiNewToken />, {organization});
 
       await selectEvent.select(screen.getByRole('combobox', {name: 'Project'}), 'Read');
-      await userEvent.click(screen.getByRole('radio', {name: 'Permission Bundles'}));
-      expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
-
-      await selectEvent.select(
-        await screen.findByRole('combobox', {name: 'Bundles'}),
-        'Read-only bundle'
-      );
+      await userEvent.click(await screen.findByRole('radio', {name: 'Read-only bundle'}));
       await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
 
       await waitFor(() =>

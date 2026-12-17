@@ -7,11 +7,9 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, DisplayField, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
@@ -47,7 +45,7 @@ import {
   granularPermissionsToScopes,
   type GranularPermissions,
 } from './granularPermissionSelection';
-import {PermissionBundleSelection} from './permissionBundleSelection';
+import {CUSTOM_PERMISSIONS, PermissionBundleSelection} from './permissionBundleSelection';
 
 const API_INDEX_ROUTE = '/settings/account/api/auth-tokens/';
 
@@ -97,8 +95,8 @@ function getPermissionsPreview(scopes: string[]): string {
 export default function ApiNewToken() {
   const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
   const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
-  const [bundles, setBundles] = useState<string[]>([]);
-  const [permissionType, setPermissionType] = useState<'custom' | 'bundles'>('custom');
+  // A bundle scope, or CUSTOM_PERMISSIONS.
+  const [permissionSelection, setPermissionSelection] = useState(CUSTOM_PERMISSIONS);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -115,16 +113,16 @@ export default function ApiNewToken() {
     [navigate]
   );
 
-  // Bundles replace custom permissions rather than adding to them.
-  const usesBundles = hasPermissionBundles && permissionType === 'bundles';
+  const usesCustomPermissions =
+    !hasPermissionBundles || permissionSelection === CUSTOM_PERMISSIONS;
 
   const scopes = Array.from(
     new Set<string>(
-      usesBundles
-        ? bundles
-        : hasGranularPermissions
+      usesCustomPermissions
+        ? hasGranularPermissions
           ? granularPermissionsToScopes(granularPermissions)
           : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
+        : [permissionSelection]
     )
   ).sort();
 
@@ -199,44 +197,28 @@ export default function ApiNewToken() {
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
               {hasPermissionBundles && (
-                <FieldGroup
-                  label={t('Permission Type')}
-                  help={t(
-                    'Choose Sentry-managed permission bundles, or set each permission yourself.'
-                  )}
-                >
-                  <SegmentedControl
-                    aria-label={t('Permission Type')}
-                    value={permissionType}
-                    onChange={setPermissionType}
-                  >
-                    <SegmentedControl.Item key="custom">
-                      {t('Custom Permissions')}
-                    </SegmentedControl.Item>
-                    <SegmentedControl.Item key="bundles">
-                      {t('Permission Bundles')}
-                    </SegmentedControl.Item>
-                  </SegmentedControl>
-                </FieldGroup>
-              )}
-              {usesBundles ? (
-                <PermissionBundleSelection selected={bundles} onChange={setBundles} />
-              ) : hasGranularPermissions ? (
-                <GranularPermissionSelection
-                  permissions={granularPermissions}
-                  onChange={setGranularPermissions}
-                />
-              ) : (
-                <PermissionSelection
-                  appPublished={false}
-                  displaySpecialPermissions={false}
-                  permissions={permissions}
-                  onChange={nextPermissions => {
-                    setPermissions({...nextPermissions});
-                  }}
-                  displayedPermissions={DISPLAYED_PERMISSIONS}
+                <PermissionBundleSelection
+                  selected={permissionSelection}
+                  onChange={setPermissionSelection}
                 />
               )}
+              {usesCustomPermissions &&
+                (hasGranularPermissions ? (
+                  <GranularPermissionSelection
+                    permissions={granularPermissions}
+                    onChange={setGranularPermissions}
+                  />
+                ) : (
+                  <PermissionSelection
+                    appPublished={false}
+                    displaySpecialPermissions={false}
+                    permissions={permissions}
+                    onChange={nextPermissions => {
+                      setPermissions({...nextPermissions});
+                    }}
+                    displayedPermissions={DISPLAYED_PERMISSIONS}
+                  />
+                ))}
               <DisplayField.Row
                 label={t('Permissions Preview')}
                 hintText={t('Your token will have the following scopes.')}

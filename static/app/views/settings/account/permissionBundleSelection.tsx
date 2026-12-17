@@ -1,17 +1,17 @@
-import {Fragment} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Select} from '@sentry/scraps/select';
+import {Radio} from '@sentry/scraps/radio';
 import {Text} from '@sentry/scraps/text';
 
-import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+
+export const CUSTOM_PERMISSIONS = 'custom';
 
 type ScopeBundle = {
   description: string;
@@ -28,58 +28,89 @@ const scopeBundlesOptions = apiOptions.as<Record<string, ScopeBundle>>()(
   {staleTime: Infinity}
 );
 
-type Props = {onChange: (bundles: string[]) => void; selected: string[]};
+type OptionProps = {
+  checked: boolean;
+  description: string;
+  label: React.ReactNode;
+  onSelect: () => void;
+  textValue: string;
+  children?: React.ReactNode;
+};
 
+function PermissionOption({
+  checked,
+  description,
+  label,
+  onSelect,
+  textValue,
+  children,
+}: OptionProps) {
+  return (
+    <Stack gap="md" padding="xl" borderBottomColor="secondary">
+      <Flex as="label" align="center" gap="lg" margin="0">
+        <Radio
+          name="token-permissions"
+          aria-label={textValue}
+          checked={checked}
+          onChange={onSelect}
+        />
+        <Stack gap="xs">
+          <Text bold>{label}</Text>
+          <Text size="sm" variant="muted">
+            {description}
+          </Text>
+        </Stack>
+      </Flex>
+      {children}
+    </Stack>
+  );
+}
+
+type Props = {
+  onChange: (selection: string) => void;
+  /**
+   * A bundle scope, or `CUSTOM_PERMISSIONS`.
+   */
+  selected: string;
+};
+
+/**
+ * Pick one Sentry-managed bundle, or custom permissions. Bundles replace
+ * custom permissions rather than adding to them.
+ */
 export function PermissionBundleSelection({selected, onChange}: Props) {
   const {data: bundles, isPending, isError, refetch} = useQuery(scopeBundlesOptions);
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
-  if (isError) {
-    return <LoadingError onRetry={refetch} />;
-  }
-
   return (
-    <Fragment>
-      <FieldGroup
-        label={
-          <Flex align="center" gap="sm">
-            {t('Bundles')}
-            <FeatureBadge type="beta" />
-          </Flex>
-        }
-        help={t(
-          'Sentry manages these bundles. When Sentry adds a permission to a bundle, tokens that hold it get that permission automatically. Your role in each organization still limits what the token can do.'
-        )}
-      >
-        <Select
-          multiple
-          aria-label={t('Bundles')}
-          placeholder={t('Choose bundles')}
-          value={selected}
-          options={Object.entries(bundles).map(([scope, bundle]) => ({
-            value: scope,
-            label: bundle.label,
-          }))}
-          onChange={options => onChange(options.map(option => option.value))}
-        />
-      </FieldGroup>
-      {selected.flatMap(scope => {
-        const bundle = bundles[scope];
-        if (!bundle) {
-          return [];
-        }
-        return (
-          <Stack key={scope} gap="md" padding="xl" borderBottomColor="secondary">
-            <Stack gap="xs">
-              <Text>{bundle.label}</Text>
-              <Text size="sm" variant="muted">
-                {bundle.description}
-              </Text>
-            </Stack>
+    <Stack>
+      <Flex padding="md xl" borderBottomColor="secondary">
+        <Text variant="muted" size="sm">
+          {t(
+            'Sentry manages bundles and may add permissions to them over time, which tokens that hold a bundle get automatically. Your role in each organization still limits what the token can do.'
+          )}
+        </Text>
+      </Flex>
+      {isPending ? (
+        <LoadingIndicator />
+      ) : isError ? (
+        <LoadingError onRetry={refetch} />
+      ) : (
+        Object.entries(bundles).map(([scope, bundle]) => (
+          <PermissionOption
+            key={scope}
+            checked={selected === scope}
+            onSelect={() => onChange(scope)}
+            textValue={bundle.label}
+            label={
+              <Flex as="span" align="center" gap="sm">
+                {bundle.label}
+                <FeatureBadge type="beta" />
+              </Flex>
+            }
+            description={bundle.description}
+          >
             <Disclosure size="xs">
-              <Disclosure.Title>{t('Included permissions')}</Disclosure.Title>
+              <Disclosure.Title>{t('View permissions')}</Disclosure.Title>
               <Disclosure.Content>
                 <Stack gap="sm">
                   {bundle.permissions.map(permission => (
@@ -95,9 +126,16 @@ export function PermissionBundleSelection({selected, onChange}: Props) {
                 </Stack>
               </Disclosure.Content>
             </Disclosure>
-          </Stack>
-        );
-      })}
-    </Fragment>
+          </PermissionOption>
+        ))
+      )}
+      <PermissionOption
+        checked={selected === CUSTOM_PERMISSIONS}
+        onSelect={() => onChange(CUSTOM_PERMISSIONS)}
+        textValue={t('Custom')}
+        label={t('Custom')}
+        description={t('Choose individual permissions, up to what your role allows.')}
+      />
+    </Stack>
   );
 }
