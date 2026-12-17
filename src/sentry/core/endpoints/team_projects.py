@@ -209,7 +209,7 @@ def can_create_project(
         team is not None and access.has_team_scope(team, "project:create")
     ):
         return True
-    if getattr(request.user, "is_sentry_app", False):
+    if request.user.is_authenticated and request.user.is_sentry_app:
         # Sentry Apps have no role, and they only hold project:create with the
         # granular-permission-scopes translation. Keep the scopes that let them create
         # projects before.
