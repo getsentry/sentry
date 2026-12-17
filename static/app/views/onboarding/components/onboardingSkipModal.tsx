@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button} from '@sentry/scraps/button';
@@ -20,7 +21,6 @@ interface OnboardingSkipModalProps extends ModalRenderProps {
 function OnboardingSkipModal({
   Body,
   Header,
-  CloseButton,
   closeModal,
   onConfirm,
   step,
@@ -65,98 +65,92 @@ function OnboardingSkipModal({
   };
 
   return (
-    <Body>
-      <Header aria-label={t('Skipping ahead?')} />
-      <Stack gap="2xl" paddingBottom="xl">
-        <Stack gap="md">
-          <Flex justify="between" align="center" gap="md">
-            <Heading as="h2" size="lg">
-              {t('Skipping ahead?')}
-            </Heading>
-            <CloseButton />
-          </Flex>
-          <Text>
-            {t(
-              'Let us know what was missing so we can fix it. Save the next dev a few WTFs'
-            )}
-          </Text>
-        </Stack>
-      </Stack>
-      <Stack gap="lg">
-        <Heading as="h4" size="md">
-          {t('Select an option to skip')}
-        </Heading>
-        <Stack
-          borderColor="primary"
-          radius="md"
-          overflow="hidden"
-          role="group"
-          aria-label={t('Why are you skipping?')}
-        >
-          {reasons.map((option, index) => (
-            <Container
-              key={option.value}
-              position="relative"
-              borderBottomColor={index < reasons.length - 1 ? 'primary' : undefined}
-            >
-              <Container
-                position="absolute"
-                inset="0"
-                width="100%"
-                height="100%"
-                radius="0"
-              >
-                {buttonProps => (
-                  <Button
-                    {...buttonProps}
-                    variant="transparent"
-                    aria-label={option.label}
-                    onClick={() => handleSkip(option.value)}
-                  />
-                )}
-              </Container>
-              <Flex
-                align="center"
-                gap="xl"
-                padding="xl"
-                position="relative"
-                pointerEvents="none"
-              >
-                <Stack gap="sm" flex="1">
-                  <Text size="lg">{option.label}</Text>
-                  <Text size="sm" variant="muted">
-                    {option.description}
-                  </Text>
-                </Stack>
-                <IconChevron direction="right" size="sm" variant="muted" aria-hidden />
-              </Flex>
-            </Container>
-          ))}
-        </Stack>
-      </Stack>
-      <Stack gap="md" paddingTop="xl">
-        <Container alignSelf="start">
-          <FeedbackButton
-            variant="link"
-            size="zero"
-            icon={null}
-            onClick={closeModal}
-            analyticsEventKey="onboarding.skip_feedback_clicked"
-            analyticsEventName="Onboarding: Skip Feedback Clicked"
-            analyticsParams={{step}}
-            feedbackOptions={{
-              formTitle: t('Give feedback on onboarding'),
-              messagePlaceholder: t('What was missing or got in your way during setup?'),
-              tags: {'feedback.source': 'onboarding_skip'},
-            }}
+    <Fragment>
+      <Header
+        title={t('Skipping ahead?')}
+        description={t(
+          'Let us know what was missing so we can fix it. Save the next dev a few WTFs'
+        )}
+      />
+      <Body>
+        <Stack gap="lg">
+          <Heading as="h4" size="md">
+            {t('Select an option to skip')}
+          </Heading>
+          <Stack
+            borderColor="primary"
+            radius="md"
+            overflow="hidden"
+            role="group"
+            aria-label={t('Why are you skipping?')}
           >
-            <Text size="sm" variant="muted" wrap="normal" align="left">
-              {t('Something else? Love giving feedback? Click here!')}
-            </Text>
-          </FeedbackButton>
-        </Container>
-      </Stack>
-    </Body>
+            {reasons.map((option, index) => (
+              <Container
+                key={option.value}
+                position="relative"
+                borderBottomColor={index < reasons.length - 1 ? 'primary' : undefined}
+              >
+                <Container
+                  position="absolute"
+                  inset="0"
+                  width="100%"
+                  height="100%"
+                  radius="0"
+                >
+                  {buttonProps => (
+                    <Button
+                      {...buttonProps}
+                      variant="transparent"
+                      aria-label={option.label}
+                      onClick={() => handleSkip(option.value)}
+                    />
+                  )}
+                </Container>
+                <Flex
+                  align="center"
+                  gap="xl"
+                  padding="xl"
+                  position="relative"
+                  pointerEvents="none"
+                >
+                  <Stack gap="sm" flex="1">
+                    <Text size="lg">{option.label}</Text>
+                    <Text size="sm" variant="muted">
+                      {option.description}
+                    </Text>
+                  </Stack>
+                  <IconChevron direction="right" size="sm" variant="muted" aria-hidden />
+                </Flex>
+              </Container>
+            ))}
+          </Stack>
+        </Stack>
+        <Stack gap="md" paddingTop="xl">
+          <Container alignSelf="start">
+            <FeedbackButton
+              variant="link"
+              size="zero"
+              icon={null}
+              onClick={closeModal}
+              analyticsEventKey="onboarding.skip_feedback_clicked"
+              analyticsEventName="Onboarding: Skip Feedback Clicked"
+              analyticsParams={{step}}
+              feedbackOptions={{
+                formTitle: t('Give feedback on onboarding'),
+                messagePlaceholder: t(
+                  'What was missing or got in your way during setup?'
+                ),
+                tags: {'feedback.source': 'onboarding_skip'},
+              }}
+            >
+              <Text size="sm" variant="muted" wrap="normal" align="left">
+                {t('Something else? Love giving feedback? Click here!')}
+              </Text>
+            </FeedbackButton>
+          </Container>
+        </Stack>
+      </Body>
+    </Fragment>
   );
 }
 

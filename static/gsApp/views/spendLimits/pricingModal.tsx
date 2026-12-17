@@ -1,8 +1,9 @@
+import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
@@ -14,9 +15,10 @@ import {SharedSpendLimitPriceTable} from 'getsentry/views/spendLimits/sharedSpen
 
 function SpendLimitsPricingModal({
   Header,
+  Body,
   subscription,
   organization,
-}: Pick<ModalRenderProps, 'Header'> & {
+}: Pick<ModalRenderProps, 'Header' | 'Body'> & {
   organization: Organization;
   subscription: Subscription;
 }) {
@@ -35,22 +37,25 @@ function SpendLimitsPricingModal({
     budgetTerm: displayBudgetName(subscription.planDetails, {title: true}),
   });
   return (
-    <Stack gap="xl">
-      <Header aria-label={title} />
-      <Heading as="h2">{title}</Heading>
-      <Text variant="muted">
-        {tct(
-          "[budgetTerm] lets you go beyond what's included in your plan. It applies across all products on a first-come, first-served basis, and you're only charged for what you use -- if your monthly usage stays within your plan, you won't pay extra.",
-          {budgetTerm: displayBudgetName(subscription.planDetails, {title: true})}
-        )}
-      </Text>
-      <SharedSpendLimitPriceTable
-        organization={organization}
-        activePlan={subscription.planDetails}
-        includedAddOns={includedAddOns}
-        currentReserved={currentReserved}
-      />
-    </Stack>
+    <Fragment>
+      <Header title={title} />
+      <Body>
+        <Stack gap="xl">
+          <Text variant="muted">
+            {tct(
+              "[budgetTerm] lets you go beyond what's included in your plan. It applies across all products on a first-come, first-served basis, and you're only charged for what you use -- if your monthly usage stays within your plan, you won't pay extra.",
+              {budgetTerm: displayBudgetName(subscription.planDetails, {title: true})}
+            )}
+          </Text>
+          <SharedSpendLimitPriceTable
+            organization={organization}
+            activePlan={subscription.planDetails}
+            includedAddOns={includedAddOns}
+            currentReserved={currentReserved}
+          />
+        </Stack>
+      </Body>
+    </Fragment>
   );
 }
 

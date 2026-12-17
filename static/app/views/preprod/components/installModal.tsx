@@ -1,43 +1,25 @@
+import {Fragment} from 'react';
 import {css} from '@emotion/react';
-import {IconClose} from '@sentry/icons/close';
 
-import {Button} from '@sentry/scraps/button';
-import {Container, Stack, Grid} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
 import {InstallDetailsContent} from './installDetailsContent';
 
-interface InstallModalProps extends Pick<ModalRenderProps, 'closeModal' | 'Header'> {
+interface InstallModalProps extends Pick<ModalRenderProps, 'Header' | 'Body'> {
   artifactId: string;
   projectSlug: string;
 }
 
-function InstallModal({artifactId, closeModal, Header, projectSlug}: InstallModalProps) {
+function InstallModal({artifactId, Header, Body, projectSlug}: InstallModalProps) {
   return (
-    <Stack>
-      <Header aria-label={t('Download Build')} />
-      <Grid display="grid" columns="1fr auto 1fr" align="center">
-        <Container />
-        <Heading as="h2" style={{textAlign: 'center'}}>
-          {t('Download Build')}
-        </Heading>
-        <Container justifySelf="end">
-          <Button
-            onClick={closeModal}
-            variant="transparent"
-            icon={<IconClose />}
-            size="sm"
-            aria-label={t('Close')}
-          />
-        </Container>
-      </Grid>
-      <Container padding="xl">
+    <Fragment>
+      <Header title={t('Download Build')} />
+      <Body>
         <InstallDetailsContent artifactId={artifactId} projectSlug={projectSlug} />
-      </Container>
-    </Stack>
+      </Body>
+    </Fragment>
   );
 }
 

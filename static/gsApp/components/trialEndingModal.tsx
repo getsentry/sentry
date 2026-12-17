@@ -89,10 +89,9 @@ export default function TrialEndingModal({organization, closeModal, Header}: Pro
 
   return (
     <div data-test-id="trial-ending-modal">
-      <Header aria-label={title} />
+      <Header title={title} />
       <div>
         <TrialEndInfo>
-          <h2 data-test-id="trial-end-header">{title}</h2>
           <p data-test-id="trial-end-body">
             {tct(
               `Time flies when you're squashing bugs! Unless you say otherwise, we'll switch your account back to a
@@ -152,10 +151,6 @@ const TrialEndInfo = styled('div')`
   p {
     font-size: ${p => p.theme.font.size.lg};
     margin: 0;
-  }
-
-  h2 {
-    font-size: 1.5em;
   }
 `;
 

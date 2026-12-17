@@ -71,8 +71,8 @@ type ModalHeaderProps = Omit<
       }
     | {
         /**
-         * Names the dialog without drawing a header, for modals with their own
-         * layout and close button.
+         * Names the dialog for screen readers without drawing a header. Use it
+         * in modals with their own layout and close button.
          */
         'aria-label': string;
         description?: never;
