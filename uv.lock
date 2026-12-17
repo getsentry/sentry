@@ -2440,7 +2440,7 @@ requires-dist = [
     { name = "stripe", specifier = ">=6.7.0" },
     { name = "structlog", specifier = ">=22.1.0" },
     { name = "symbolic", specifier = ">=14.0.0a7" },
-    { name = "taskbroker-client", specifier = ">=0.20.38" },
+    { name = "taskbroker-client", specifier = ">=0.20.40" },
     { name = "tldextract", specifier = ">=5.1.2" },
     { name = "tokenizers", specifier = ">=0.22.0" },
     { name = "toronado", specifier = ">=0.1.0" },
@@ -2822,7 +2822,7 @@ wheels = [
 
 [[package]]
 name = "taskbroker-client"
-version = "0.20.38"
+version = "0.20.40"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "confluent-kafka" },
@@ -2839,7 +2839,7 @@ dependencies = [
     { name = "zstandard" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/taskbroker_client-0.20.38-py3-none-any.whl", hash = "sha256:6ed006415734441ee961e762ce41b6cd719ac6b3199b8fe91a0553ea0ba6b7e0" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/taskbroker_client-0.20.40-py3-none-any.whl", hash = "sha256:3053de06b56dac03cec08eea6a446fd9626d8e119cc9fa5d7d712ef614d1c276" },
 ]
 
 [[package]]
