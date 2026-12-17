@@ -216,6 +216,17 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
+class OrganizationMetaPermission(OrganizationPermission):
+    """For endpoints about the organization itself, such as its details and settings."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "organization_meta:read"],
+        "POST": ["org:write", "org:admin"],
+        "PUT": ["org:write", "org:admin"],
+        "DELETE": ["org:admin"],
+    }
+
+
 class OrganizationTelemetryPermission(OrganizationPermission):
     """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
     metrics, profiles, release health sessions, and issue occurrences, such as performance

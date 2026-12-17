@@ -2047,6 +2047,7 @@ SENTRY_SCOPES = {
     "membership:write",
     "membership:invite",
     "membership:admin",
+    "organization_meta:read",
     "release:read",
     "release:write",
     "replay:read",
@@ -2084,6 +2085,7 @@ SENTRY_READONLY_SCOPES = {
     "inbox:read",
     "integration:read",
     "membership:read",
+    "organization_meta:read",
     "release:read",
     "replay:read",
     "saved_query:read",
@@ -2136,6 +2138,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "attachment:read": {"attachment:read"},
     # Explicit by design: holding write does not grant read.
     "attachment:write": {"attachment:write"},
+    "organization_meta:read": {"organization_meta:read"},
     "release:read": {"release:read"},
     # Explicit by design: holding write does not grant read.
     "release:write": {"release:write"},
@@ -2192,6 +2195,7 @@ GRANULAR_SCOPES = frozenset(
         "telemetry:read",
         "release:read",
         "release:write",
+        "organization_meta:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2292,6 +2296,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "event:read",
             "inbox:read",
             "integration:read",
+            "organization_meta:read",
             "release:read",
             "replay:read",
             "saved_query:read",
@@ -2309,6 +2314,12 @@ SENTRY_SCOPE_SETS = (
         ("org:admin", "Read, write, and admin access to organization details."),
         ("org:write", "Read and write access to organization details."),
         ("org:read", "Read access to organization details."),
+    ),
+    (
+        (
+            "organization_meta:read",
+            "Read access to the organization itself: its details, settings, and onboarding tasks.",
+        ),
     ),
     (
         (
@@ -2498,6 +2509,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
         },
     },
     {
@@ -2552,6 +2564,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
         },
         "is_retired": True,
     },
@@ -2601,6 +2614,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2661,6 +2675,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2760,6 +2775,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
         },
     },
     {
@@ -2814,6 +2830,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
         },
         "is_retired": True,
     },
@@ -2863,6 +2880,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2923,6 +2941,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "organization_meta:read",
             "service_account:read",
             "service_account:write",
         },

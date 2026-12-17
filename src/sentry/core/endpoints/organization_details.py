@@ -21,7 +21,7 @@ from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationMetaPermission
 from sentry.api.decorators import sudo_required
 from sentry.api.exceptions import UserRequired
 from sentry.api.fields import AvatarField
@@ -1133,6 +1133,7 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
     }
     project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
+    permission_classes = (OrganizationMetaPermission,)
 
     @extend_schema(
         operation_id="getOrganization",
@@ -1169,7 +1170,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
 
         serializer = org_serializers.OrganizationSummarySerializer
 
-        if request.access.has_scope("org:read") or is_active_staff(request):
+        if (
+            request.access.has_scope("org:read")
+            or request.access.has_scope("organization_meta:read")
+            or is_active_staff(request)
+        ):
             is_detailed = request.GET.get("detailed", "1") != "0"
 
             serializer = org_serializers.OrganizationSerializer
