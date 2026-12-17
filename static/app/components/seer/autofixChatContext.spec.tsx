@@ -88,7 +88,10 @@ describe('AutofixChatProvider', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}1/`,
       method: 'GET',
-      body: {session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/runs/`,
@@ -130,7 +133,10 @@ describe('AutofixChatProvider', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
       method: 'GET',
-      body: {session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     const postExisting = MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
@@ -158,7 +164,10 @@ describe('AutofixChatProvider', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
       method: 'GET',
-      body: {session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     const postExisting = MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
