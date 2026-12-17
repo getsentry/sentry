@@ -733,6 +733,9 @@ class BuildInvestigationDetailsTest(TestCase):
             "date_created",
         ]
 
+        self.notebook.source["highlightQuery"]["summary"] = "<!channel> errors"
+        assert get_investigation_query_summary(self.notebook) == "&lt;!channel&gt; errors"
+
     @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
     def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:
         payload = self.payload()

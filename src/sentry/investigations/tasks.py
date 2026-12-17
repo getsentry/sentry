@@ -249,8 +249,14 @@ def _materialize_query_summary(run_id: int) -> None:
     )
     output = node.checkpoint.get("state", {}).get("output") if node else None
     summary = output.get("summary") if isinstance(output, dict) else None
-    highlight = binding.notebook.source.get("highlightQuery") or {}
-    if not isinstance(summary, str) or not summary or not isinstance(highlight, dict):
+    highlight = binding.notebook.source.get("highlightQuery")
+    # The frontend treats any highlightQuery as a chart, so a summary can't create one.
+    if (
+        not isinstance(summary, str)
+        or not summary
+        or not isinstance(highlight, dict)
+        or not highlight
+    ):
         return
     binding.notebook.update(
         source={**binding.notebook.source, "highlightQuery": {**highlight, "summary": summary}}

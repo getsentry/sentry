@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 from django.core.cache import cache
 from slack_sdk.models.metadata import (
+    EntityCustomField,
     EntityMetadata,
     EntityStringField,
     EntityTimestampField,
@@ -63,6 +64,7 @@ from sentry.snuba.spans_rpc import Spans
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import json
 from sentry.utils.dates import outside_retention_with_modified_start, validate_interval
+from sentry.utils.safe import get_path
 from sentry.workflow_engine.models import Detector
 
 logger = logging.getLogger(__name__)
@@ -423,9 +425,9 @@ def get_investigation_query(notebook: Notebook) -> str | None:
 
 
 def get_investigation_query_summary(notebook: Notebook) -> str | None:
-    highlight = notebook.source.get("highlightQuery") or {}
-    summary = highlight.get("summary") if isinstance(highlight, dict) else None
-    return summary if isinstance(summary, str) and summary else None
+    summary = get_path(notebook.source, "highlightQuery", "summary")
+    # Seer writes the summary, so escape it to keep it from mentioning anyone.
+    return (escape_slack_text(summary) or None) if isinstance(summary, str) else None
 
 
 def get_investigation_trigger(notebook: Notebook) -> str | None:
@@ -440,6 +442,19 @@ def get_investigation_trigger(notebook: Notebook) -> str | None:
         )
         or None
     )
+
+
+def get_trigger_fields(notebook: Notebook, chart_url: str | None) -> list[EntityCustomField | None]:
+    return [
+        markdown_field(key="trigger", label="Trigger", value=get_investigation_trigger(notebook)),
+        # Unlabeled so the chart looks like part of the trigger field above it.
+        image_field(
+            key="trigger_chart",
+            label="",
+            image_url=chart_url,
+            alt_text=get_trigger_name(notebook),
+        ),
+    ]
 
 
 def get_monitor_link(notebook: Notebook) -> str | None:
@@ -586,17 +601,7 @@ def build_investigation_details(
                 value=next_step.rationale if next_step else None,
             ),
             *hypothesis_fields,
-            # The trigger chart omits a label to look as though it's part of the markdown section.
-            # If re-ordering work object fields, keep these beside one another
-            markdown_field(
-                key="trigger", label="Trigger", value=get_investigation_trigger(notebook)
-            ),
-            image_field(
-                key="trigger_chart",
-                label="",
-                image_url=chart_url,
-                alt_text=get_trigger_name(notebook),
-            ),
+            *get_trigger_fields(notebook, chart_url),
             markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             text_field(
                 key="source",
@@ -659,15 +664,7 @@ def build_alert_details(
                 label="Next steps",
                 value="\n".join(f"• {step.title}" for step in next_steps) or None,
             ),
-            markdown_field(
-                key="trigger", label="Trigger", value=get_investigation_trigger(notebook)
-            ),
-            image_field(
-                key="trigger_chart",
-                label="",
-                image_url=chart_url,
-                alt_text=get_trigger_name(notebook),
-            ),
+            *get_trigger_fields(notebook, chart_url),
             markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             users_field(
                 key="participants",

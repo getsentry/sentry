@@ -172,6 +172,15 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.investigation.source["highlightQuery"]["summary"] == "Unresolved checkout errors."
         )
 
+    def test_query_summary_without_a_highlight_query_is_dropped(self) -> None:
+        self.investigation.update(source={})
+        self.add_node("query_summary", output={"summary": "Unresolved checkout errors."})
+
+        handle_alert_events(run_id=self.workflow_run.id, succeeded={"query_summary"})
+
+        self.investigation.refresh_from_db()
+        assert "highlightQuery" not in self.investigation.source
+
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
         self.add_supported_report()
 
