@@ -727,6 +727,122 @@ describe('PrimaryNavigationQuotaExceeded', () => {
       );
     });
 
+    describe('profiling outside the shared PAYG budget', () => {
+      function setUpProfilingExceeded({
+        features,
+        budgetMode,
+      }: {
+        budgetMode: OnDemandBudgetMode;
+        features: string[];
+      }) {
+        const paygOrg = OrganizationFixture({...organization, features});
+        const newSub = SubscriptionFixture({
+          organization: paygOrg,
+          plan: 'am3_business',
+          onDemandMaxSpend: 10_000,
+          onDemandBudgets:
+            budgetMode === OnDemandBudgetMode.SHARED
+              ? {
+                  budgetMode: OnDemandBudgetMode.SHARED,
+                  sharedMaxBudget: 10_000,
+                  onDemandSpendUsed: 0,
+                  enabled: true,
+                }
+              : {
+                  budgetMode: OnDemandBudgetMode.PER_CATEGORY,
+                  budgets: {profileDuration: 10_000},
+                  usedSpends: {},
+                  enabled: true,
+                },
+        });
+        for (const key of Object.keys(newSub.categories) as Array<
+          keyof typeof newSub.categories
+        >) {
+          if (newSub.categories[key]) {
+            newSub.categories[key].usageExceeded = key === 'profileDuration';
+          }
+        }
+        SubscriptionStore.set(paygOrg.slug, newSub);
+        localStorage.setItem(
+          `billing-status-last-shown-categories-${paygOrg.id}`,
+          JSON.stringify('profileDuration')
+        );
+        return paygOrg;
+      }
+
+      it('should tell flagged orgs with a shared budget to contact support', async () => {
+        const paygOrg = setUpProfilingExceeded({
+          features: ['profiling-payg-ineligible'],
+          budgetMode: OnDemandBudgetMode.SHARED,
+        });
+
+        render(<PrimaryNavigationQuotaExceeded organization={paygOrg} />);
+
+        await userEvent.click(
+          await screen.findByRole('button', {name: 'Billing Status'})
+        );
+
+        expect(
+          await screen.findByText('Continuous Profile Hours - Quota Exceeded')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(/To increase your profiling quota, contact support/)
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Contact Support'})).toHaveAttribute(
+          'href',
+          'mailto:support@sentry.io'
+        );
+        expect(
+          screen.queryByRole('button', {name: 'Contact Sales'})
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole('button', {
+            name: 'Dismiss alert for the rest of the billing cycle',
+          })
+        ).toBeInTheDocument();
+      });
+
+      it('should keep the standard CTA for flagged orgs with per-category budgets', async () => {
+        const paygOrg = setUpProfilingExceeded({
+          features: ['profiling-payg-ineligible'],
+          budgetMode: OnDemandBudgetMode.PER_CATEGORY,
+        });
+
+        render(<PrimaryNavigationQuotaExceeded organization={paygOrg} />);
+
+        await userEvent.click(
+          await screen.findByRole('button', {name: 'Billing Status'})
+        );
+
+        expect(
+          await screen.findByText('Continuous Profile Hour Quota Exceeded')
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', {name: 'Contact Support'})
+        ).not.toBeInTheDocument();
+      });
+
+      it('should keep the standard CTA for orgs without the flag', async () => {
+        const paygOrg = setUpProfilingExceeded({
+          features: [],
+          budgetMode: OnDemandBudgetMode.SHARED,
+        });
+
+        render(<PrimaryNavigationQuotaExceeded organization={paygOrg} />);
+
+        await userEvent.click(
+          await screen.findByRole('button', {name: 'Billing Status'})
+        );
+
+        expect(
+          await screen.findByText('Continuous Profile Hour Quota Exceeded')
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', {name: 'Contact Support'})
+        ).not.toBeInTheDocument();
+      });
+    });
+
     it('should render mixed PAYG ineligible and other categories exceeded', async () => {
       const newSub = SubscriptionFixture({organization, plan: 'am3_business'});
       // Add SIZE_ANALYSIS with usageExceeded
