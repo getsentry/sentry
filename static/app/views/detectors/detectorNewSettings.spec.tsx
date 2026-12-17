@@ -10,6 +10,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
   act,
+  cleanup,
   render,
   screen,
   userEvent,
@@ -27,7 +28,10 @@ import {DetectorDataset} from './datasetConfig/types';
 import DetectorNewSettings from './detectorNewSettings';
 
 // The global synchronous debounce mock writes the URL draft on every field
-// change, and each write re-renders the whole page.
+// change, and each write re-renders the whole page. Tests that wait for a draft
+// write use fake timers to step past the debounce. They switch to them once the
+// page has loaded, since loading under fake timers leaves state updates outside
+// act().
 jest.unmock('@tanstack/react-pacer');
 
 describe('DetectorEdit', () => {
@@ -1321,34 +1325,68 @@ describe('DetectorEdit', () => {
       return typeof draft === 'string' ? JSON.parse(draft) : undefined;
     }
 
-    it('writes edits to the URL draft when a field changes', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: getRouterConfig({
-          ...newMetricQuery,
-          dataset: 'errors',
-          aggregate: 'count()',
-        }),
+    describe('with fake timers', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => jest.runOnlyPendingTimers());
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
-      await userEvent.type(
-        await screen.findByRole('spinbutton', {name: 'High threshold'}),
-        '100'
-      );
-
-      await waitFor(() => {
-        expect(getDraft(router)).toEqual(
-          expect.objectContaining({
-            aggregateFunction: 'count()',
+      it('writes edits to the URL draft when a field changes', async () => {
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: getRouterConfig({
+            ...newMetricQuery,
             dataset: 'errors',
-            highThreshold: '100',
-            projectId: project.id,
-          })
-        );
+            aggregate: 'count()',
+          }),
+        });
+
+        const threshold = await screen.findByRole('spinbutton', {name: 'High threshold'});
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await user.type(threshold, '100');
+
+        await waitFor(() => {
+          expect(getDraft(router)).toEqual(
+            expect.objectContaining({
+              aggregateFunction: 'count()',
+              dataset: 'errors',
+              highThreshold: '100',
+              projectId: project.id,
+            })
+          );
+        });
+        expect(getDraft(router)).not.toHaveProperty('name');
       });
-      expect(getDraft(router)).not.toHaveProperty('name');
+
+      it('keeps a typed name in the URL draft', async () => {
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: getRouterConfig(newMetricQuery),
+        });
+
+        const nameLabel = await screen.findByTestId('editable-text-label');
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await user.click(nameLabel);
+        await user.clear(screen.getByRole('textbox', {name: 'Monitor Name'}));
+        await user.type(
+          screen.getByRole('textbox', {name: 'Monitor Name'}),
+          'Typed name'
+        );
+        await user.keyboard('{Enter}');
+
+        await waitFor(() => {
+          expect(getDraft(router)).toEqual(expect.objectContaining({name: 'Typed name'}));
+        });
+      });
     });
 
+    // Real timers, so a draft write scheduled while the page loads still fires.
     it('does not write a draft when nothing has changed', async () => {
       const {router} = render(<DetectorNewSettings />, {
         organization,
@@ -1359,25 +1397,6 @@ describe('DetectorEdit', () => {
       await act(() => new Promise(resolve => setTimeout(resolve, 500)));
 
       expect(router.location.query.draft).toBeUndefined();
-    });
-
-    it('keeps a typed name in the URL draft', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: getRouterConfig(newMetricQuery),
-      });
-
-      await userEvent.click(await screen.findByTestId('editable-text-label'));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Monitor Name'}));
-      await userEvent.type(
-        screen.getByRole('textbox', {name: 'Monitor Name'}),
-        'Typed name'
-      );
-      await userEvent.keyboard('{Enter}');
-
-      await waitFor(() => {
-        expect(getDraft(router)).toEqual(expect.objectContaining({name: 'Typed name'}));
-      });
     });
 
     it('does not load the duplicated monitor when the URL has a draft', async () => {
@@ -1804,10 +1823,14 @@ describe('DetectorEdit', () => {
   });
 
   describe('Uptime Detector', () => {
-    // Tests run debounces synchronously, so typing writes the URL draft on every keystroke.
-    async function pasteInto(textbox: HTMLElement, text: string) {
-      await userEvent.click(textbox);
-      await userEvent.paste(text);
+    // Pasting re-renders the form once instead of once per character.
+    async function pasteInto(
+      textbox: HTMLElement,
+      text: string,
+      user: Pick<typeof userEvent, 'click' | 'paste'> = userEvent
+    ) {
+      await user.click(textbox);
+      await user.paste(text);
     }
 
     const uptimeRouterConfig = {
@@ -1949,21 +1972,30 @@ describe('DetectorEdit', () => {
       expect(screen.queryByText('staging')).not.toBeInTheDocument();
     });
 
-    async function fillUptimeRequest() {
+    async function fillUptimeRequest(user: ReturnType<typeof userEvent.setup>) {
       await pasteInto(
-        await screen.findByRole('textbox', {name: 'URL'}),
-        'https://uptime.example.com'
+        screen.getByRole('textbox', {name: 'URL'}),
+        'https://uptime.example.com',
+        user
       );
-      await selectEvent.select(screen.getByRole('combobox', {name: 'Method'}), 'POST');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Method'}), 'POST', {
+        user,
+      });
       await pasteInto(
         screen.getByRole('textbox', {name: 'Name of header 1'}),
-        'Authorization'
+        'Authorization',
+        user
       );
       await pasteInto(
         screen.getByRole('textbox', {name: 'Value of Authorization'}),
-        'Bearer secret'
+        'Bearer secret',
+        user
       );
-      await pasteInto(screen.getByRole('textbox', {name: 'Body'}), '{"token": "secret"}');
+      await pasteInto(
+        screen.getByRole('textbox', {name: 'Body'}),
+        '{"token": "secret"}',
+        user
+      );
     }
 
     function getDraftValues(router: {location: {query: Record<string, unknown>}}) {
@@ -1971,24 +2003,38 @@ describe('DetectorEdit', () => {
       return typeof draft === 'string' ? JSON.parse(draft) : undefined;
     }
 
-    it('leaves headers and body out of the URL draft', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: uptimeRouterConfig,
+    describe('with fake timers', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => jest.runOnlyPendingTimers());
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
-      await fillUptimeRequest();
-      // A last edit, so the asserted draft is written after the headers and body.
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Allow Sampling'}));
+      it('leaves headers and body out of the URL draft', async () => {
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: uptimeRouterConfig,
+        });
 
-      await waitFor(() => {
-        expect(getDraftValues(router)?.traceSampling).toBe(true);
+        await screen.findByRole('textbox', {name: 'URL'});
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await fillUptimeRequest(user);
+        // A last edit, so the asserted draft is written after the headers and body.
+        await user.click(screen.getByRole('checkbox', {name: 'Allow Sampling'}));
+
+        await waitFor(() => {
+          expect(getDraftValues(router)?.traceSampling).toBe(true);
+        });
+        const values = getDraftValues(router);
+        expect(values).toEqual(
+          expect.objectContaining({method: 'POST', url: 'https://uptime.example.com'})
+        );
+        expect(JSON.stringify(values)).not.toContain('secret');
       });
-      const values = getDraftValues(router);
-      expect(values).toEqual(
-        expect.objectContaining({method: 'POST', url: 'https://uptime.example.com'})
-      );
-      expect(JSON.stringify(values)).not.toContain('secret');
     });
 
     it('does not restore headers or a URL with credentials from a link', async () => {
