@@ -76,3 +76,5 @@ ERRORS_STORED = Source(
     enabled_option="ingest_health.errors_stored.enabled",
     sample_rate=0.01,
 )
+
+SOURCES = (ERRORS_STORED,)

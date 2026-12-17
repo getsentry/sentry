@@ -923,6 +923,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
     "sentry.outage_detector.detector_tasks",
+    "sentry.ingest_health.tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
     "sentry.feedback.tasks.spam_shadow",
@@ -1110,6 +1111,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "health-check-organization-detectors": {
         "task": "workflow_engine:sentry.workflow_engine.tasks.health_check.health_check_organization_detectors",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "score-ingest-health": {
+        "task": "workflow_engine:sentry.ingest_health.tasks.score_ingest_health",
+        "schedule": timedelta(minutes=1),
     },
     "schedule-anomaly-detectors": {
         "task": "workflow_engine:sentry.anomaly_detection.schedule.schedule_anomaly_detectors",
