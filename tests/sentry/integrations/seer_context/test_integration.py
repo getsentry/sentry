@@ -482,13 +482,15 @@ class PipelineCases(SpecCases, APITestCase):
             f"The previous {self.spec.app.name} connection is still being removed. "
             "Try connecting again in about 15 minutes."
         )
+        # Refused before the code exchange, so the provider issued no tokens.
+        assert not responses.calls
         integration.refresh_from_db()
         assert integration.metadata == self.metadata
         assert Integration.objects.filter(provider=self.spec.key).count() == 1
 
-        # The scheduled deletion removes the link.
+        # The scheduled deletion removes the link. Authorizing again from the same install
+        # modal, without starting a new pipeline, then connects.
         link.delete()
-        url, oauth_url = self.initialize_pipeline()
         assert self.authorize(url, oauth_url).status_code == 200
         [link] = OrganizationIntegration.objects.filter(organization_id=self.organization.id)
         assert link.status == ObjectStatus.ACTIVE

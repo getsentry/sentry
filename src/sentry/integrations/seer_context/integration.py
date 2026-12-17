@@ -6,8 +6,10 @@ has no provider-specific logic.
 
 - `SeerContextOAuthApiStep` is the only pipeline step. It sends the user to the provider
   with PKCE, then exchanges the code and identifies the authorized provider organizations
-  in the same request, before any integration is created. A grant covers one organization
-  unless the app sets `allows_multiple_organizations`.
+  in the same request, before any integration is created. While the Sentry organization's
+  previous connection is still being removed, it refuses before exchanging the code, so
+  the provider issues no tokens. A grant covers one organization unless the app sets
+  `allows_multiple_organizations`.
 - `SeerContextIntegrationProvider.build_integration` creates or reuses one integration per
   set of provider organizations. Sentry organizations that authorize the same set share
   the grant. Switching a Sentry organization to a different set requires removing the
@@ -140,6 +142,20 @@ class SeerContextOAuthApiStep:
         verifier = pipeline.fetch_state(self.verifier_key)
         if not verifier:
             return PipelineStepResult.error(self.app.authorization_error)
+        # Uninstalling leaves the link until the deletion cron, every 15 minutes, removes it.
+        # Connecting the same provider organizations before then would keep that link and
+        # lose it to the deletion, and connecting others would leave two integrations that
+        # the monitoring provider can't choose between. This runs before the code exchange,
+        # so the provider issues no tokens that would be thrown away.
+        if OrganizationIntegration.objects.filter(
+            organization_id=pipeline.organization.id,
+            integration__provider=self.app.key,
+            status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS),
+        ).exists():
+            return PipelineStepResult.error(
+                f"The previous {self.app.name} connection is still being removed. "
+                "Try connecting again in about 15 minutes."
+            )
         try:
             token = self.app.exchange_authorization_code(
                 validated_data["code"], absolute_uri(redirect_path(self.app)), verifier
@@ -248,23 +264,16 @@ class SeerContextIntegrationProvider(IntegrationProvider):
             raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
         assert self.pipeline.organization is not None
         integration_external_id = external_id(organizations)
-        links = OrganizationIntegration.objects.filter(
-            organization_id=self.pipeline.organization.id, integration__provider=self.key
-        )
-        # Uninstalling leaves the link until the deletion cron, every 15 minutes, removes it.
-        # Connecting the same provider organizations before then would keep that link and
-        # lose it to the deletion, and connecting others would leave two integrations that
-        # the monitoring provider can't choose between.
-        if links.filter(
-            status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS)
-        ).exists():
-            raise IntegrationConfigurationError(
-                f"The previous {self.app.name} connection is still being removed. "
-                "Try connecting again in about 15 minutes."
-            )
         # The external id covers the whole set of provider organizations, so a grant for any
-        # other set is a different integration.
-        if links.exclude(integration__external_id=integration_external_id).exists():
+        # other set is a different integration. `SeerContextOAuthApiStep` has already refused
+        # a connection whose previous one is still being removed.
+        if (
+            OrganizationIntegration.objects.filter(
+                organization_id=self.pipeline.organization.id, integration__provider=self.key
+            )
+            .exclude(integration__external_id=integration_external_id)
+            .exists()
+        ):
             raise IntegrationConfigurationError(self.app.organization_change_error)
         return {
             "external_id": integration_external_id,
