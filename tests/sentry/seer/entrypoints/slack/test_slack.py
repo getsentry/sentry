@@ -67,6 +67,7 @@ from sentry.seer.entrypoints.cache import (
 from sentry.seer.entrypoints.operator import SeerAutofixOperator, process_autofix_updates
 from sentry.seer.entrypoints.registry import investigation_entrypoint_registry
 from sentry.seer.entrypoints.slack.cache import (
+    SlackScmWaitingChats,
     SlackSeerAgentMessageCache,
     SlackSeerAgentReply,
     SlackSeerAgentReplyCache,
@@ -1883,6 +1884,36 @@ class SlackAgentEntrypointTest(TestCase):
         mock_send.assert_called_once()
         assert isinstance(mock_send.call_args.kwargs["data"], SeerAgentResponse)
         assert mock_send.call_args.kwargs["data"].summary == "Test summary"
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.seer.entrypoints.slack.tasks.resume_after_scm_connect.apply_async")
+    def test_on_agent_update_asks_for_source_control_once(
+        self, mock_resume: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        pending = PendingUserInput(id="in", input_type="connect_scm", data={"repo_name": "a/b"})
+        state = _agent_state(None, pending_user_input=pending)
+
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        mock_send.assert_called_once()
+        url = self.organization.absolute_url(
+            f"/settings/{self.organization.slug}/repos/", query="connectScmRepo=a%2Fb"
+        )
+        assert mock_send.call_args.kwargs["data"].summary == (
+            f"<@{self.slack_user_id}> I can't access `a/b`. "
+            f"[Connect source control]({url}) and I'll continue once I can, "
+            "or reply here to carry on."
+        )
+        [chat] = SlackScmWaitingChats.get(self.organization.id)
+        assert json.loads(chat) == {
+            "payload": cache_payload,
+            "run_id": 12345,
+            "input_id": "in",
+            "repo_name": "a/b",
+        }
+        mock_resume.assert_called_once_with(args=[self.organization.id, chat], countdown=2)
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     @patch(
