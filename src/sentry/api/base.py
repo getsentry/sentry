@@ -220,7 +220,8 @@ def apply_cors_headers(
         "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
     )
     response["Access-Control-Expose-Headers"] = (
-        "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
+        "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link, "
+        "X-Sentry-Deprecation-Date"
     )
 
     if request.META.get("HTTP_ORIGIN") == "null":
