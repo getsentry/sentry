@@ -8,6 +8,7 @@ from slack_sdk.models.blocks import (
     ButtonElement,
     HeaderBlock,
     LinkButtonElement,
+    MarkdownBlock,
     MarkdownTextObject,
     PlainTextObject,
     SectionBlock,
@@ -46,12 +47,14 @@ from sentry.notifications.platform.target import (
 from sentry.notifications.platform.templates.metric_alert import MetricAlertNotificationData
 from sentry.notifications.platform.threading import ThreadContext, ThreadKey
 from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
     NotificationLinkDecorator,
     NotificationTrackingContext,
 )
 from sentry.notifications.platform.types import (
     BlockQuoteSection,
     CodeSection,
+    MarkdownSection,
     NotificationCategory,
     NotificationProviderKey,
     NotificationRenderedAction,
@@ -154,6 +157,23 @@ class SlackRendererTest(TestCase):
         assert len(quote["text"]["text"]) == 3000
         assert quote["text"]["text"].startswith(">")
 
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert block == MarkdownBlock(text=markdown)
+
+    def test_markdown_section_truncates_to_slack_limit(self) -> None:
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text="x" * 13000)])]
+        )
+
+        # to_dict() runs slack_sdk's validation, which raises on over-length text
+        assert len(block.to_dict()["text"]) == MarkdownBlock.text_max_length
+
     def test_default_renderer_caps_block_count(self) -> None:
         data = MockNotification(message="test")
         rendered_template = NotificationRenderedTemplate(
@@ -229,7 +249,6 @@ class SlackNotificationProviderTest(TestCase):
         )
 
 
-@override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
 class SlackNotificationProviderTrackActionsTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -347,10 +366,12 @@ class SlackNotificationProviderTrackActionsTest(TestCase):
         investigate = renderable["attachments"][0]["blocks"][0]["elements"][0]
         assert decode_action_id(investigate["action_id"]).tracking == self.tracking
 
-    def test_tracks_nothing_when_tracking_is_disabled(self) -> None:
+    def test_tracks_nothing_when_source_is_killswitched(self) -> None:
         renderable = self._renderable()
 
-        with override_options({"notifications.tracking.sources": []}):
+        with override_options(
+            {TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AUTOFIX_UPDATE]}
+        ):
             tracked = SlackNotificationProvider.track_actions(
                 renderable=renderable, context=self.context
             )
@@ -452,6 +473,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -530,6 +552,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )

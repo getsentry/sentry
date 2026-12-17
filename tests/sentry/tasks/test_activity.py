@@ -1,8 +1,16 @@
 from unittest import mock
 
 from sentry.models.activity import Activity
+from sentry.notifications.platform.target import GenericNotificationTarget
+from sentry.notifications.platform.types import (
+    NotificationProviderKey,
+    NotificationTargetResourceType,
+)
+from sentry.tasks.activity import send_activity_notifications
 from sentry.testutils.cases import TestCase
 from sentry.types.activity import ActivityType
+
+NOTIFY_TARGET = "sentry.notifications.platform.service.NotificationService.notify_target"
 
 
 class ActivityNotificationsTest(TestCase):
@@ -13,3 +21,57 @@ class ActivityNotificationsTest(TestCase):
             group, ActivityType.ASSIGNED, user=self.user, data={"assignee": None}
         )
         assert mock_func.delay.call_count == 1
+
+
+class SendActivityNotificationsTest(TestCase):
+    @mock.patch(NOTIFY_TARGET)
+    def test_sends_activity(self, mock_notify_target: mock.MagicMock) -> None:
+        subscriber = self.create_user()
+        self.create_member(organization=self.organization, user=subscriber, teams=[self.team])
+        self.create_group_subscription(user_id=subscriber.id, is_active=True)
+        activity = self.create_group_activity(
+            type=ActivityType.NOTE.value, user_id=self.user.id, data={"text": "hi"}
+        )
+
+        send_activity_notifications(activity.id)
+
+        (target,) = [call.kwargs["target"] for call in mock_notify_target.call_args_list]
+        assert target.provider_key == NotificationProviderKey.EMAIL
+        assert target.specific_data == {"user_id": subscriber.id}
+
+    @mock.patch(NOTIFY_TARGET)
+    @mock.patch(
+        "sentry.notifications.platform.strategies.deploy_release.DeployReleaseStrategy.get_targets"
+    )
+    def test_sends_deploy(
+        self, mock_get_targets: mock.MagicMock, mock_notify_target: mock.MagicMock
+    ) -> None:
+        target = GenericNotificationTarget(
+            provider_key=NotificationProviderKey.EMAIL,
+            resource_type=NotificationTargetResourceType.EMAIL,
+            resource_id="user@example.com",
+        )
+        mock_get_targets.return_value = [target]
+        release = self.create_release(project=self.project)
+        # The deploy is missing, so it sends with the default environment.
+        activity = Activity.objects.create(
+            project=self.project,
+            type=ActivityType.DEPLOY.value,
+            data={"version": release.version, "deploy_id": 0},
+        )
+
+        send_activity_notifications(activity.id)
+
+        mock_notify_target.assert_called_once_with(target=target)
+
+    @mock.patch(NOTIFY_TARGET)
+    def test_skips_deploy_without_release(self, mock_notify_target: mock.MagicMock) -> None:
+        activity = Activity.objects.create(
+            project=self.project,
+            type=ActivityType.DEPLOY.value,
+            data={"version": "missing", "deploy_id": 0},
+        )
+
+        send_activity_notifications(activity.id)
+
+        mock_notify_target.assert_not_called()

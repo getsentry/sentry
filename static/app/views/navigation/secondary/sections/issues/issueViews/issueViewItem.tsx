@@ -5,14 +5,13 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {makeIssueViewLocation} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
 import {useIssueViewUnsavedChanges} from 'sentry/views/issueList/issueViews/useIssueViewUnsavedChanges';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 
@@ -24,26 +23,10 @@ interface IssueViewItemProps {
   view: IssueView;
 }
 
-const constructViewLink = (baseUrl: string, view: IssueView) => {
-  return normalizeUrl({
-    pathname: `${baseUrl}/views/${view.id}/`,
-    query: {
-      query: view.query,
-      sort: view.querySort,
-      project: view.projects,
-      environment: view.environments,
-      ...normalizeDateTimeParams(view.timeFilters),
-      cursor: undefined,
-      page: undefined,
-    },
-  });
-};
-
 export function IssueViewItem({view, isActive}: IssueViewItemProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
 
-  const baseUrl = `/organizations/${organization.slug}/issues`;
   const {hasUnsavedChanges, changedParams} = useIssueViewUnsavedChanges();
 
   const projectPlatforms = projects
@@ -53,7 +36,7 @@ export function IssueViewItem({view, isActive}: IssueViewItemProps) {
 
   return (
     <SecondaryNavigation.ReorderableLink
-      to={constructViewLink(baseUrl, view)}
+      to={makeIssueViewLocation({orgSlug: organization.slug, view})}
       isActive={isActive}
       analyticsItemName="issues_view_starred"
       icon={

@@ -5,7 +5,7 @@ import {useMutation} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Input} from '@sentry/scraps/input';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
@@ -68,13 +68,13 @@ export function DatadogPatConnectModal({
 
   return (
     <form onSubmit={handleSubmit}>
-      <Header>
-        <h4>
-          {isReauth
+      <Header
+        title={
+          isReauth
             ? t('Reconnect Datadog (Personal Access Token)')
-            : t('Connect Datadog (Personal Access Token)')}
-        </h4>
-      </Header>
+            : t('Connect Datadog (Personal Access Token)')
+        }
+      />
       <Body>
         <Stack gap="md">
           <Stack gap="xs">
@@ -110,17 +110,15 @@ export function DatadogPatConnectModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="sm" align="center" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            type="submit"
-            variant="primary"
-            busy={connectMutation.isPending}
-            disabled={!accessToken.trim()}
-          >
-            {t('Connect')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={connectMutation.isPending}
+          disabled={!accessToken.trim()}
+        >
+          {t('Connect')}
+        </Button>
       </Footer>
     </form>
   );

@@ -2,30 +2,29 @@ import {Fragment, memo, useCallback, useMemo, useRef} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
-import cloneDeep from 'lodash/cloneDeep';
 import startCase from 'lodash/startCase';
 import moment from 'moment-timezone';
 
 import {Container} from '@sentry/scraps/layout';
 
 import {BarChart} from 'sentry/components/charts/barChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
 import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {getInterval, type DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Outcome, type DataCategoryExact} from 'sentry/types/core';
 import type {DataPoint, ECharts} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
-import {useLocation} from 'sentry/utils/useLocation';
 import {getReasonGroupName} from 'sentry/views/organizationStats/getReasonGroupName';
+
+import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';
 
 enum SeriesName {
   ACCEPTED = 'Accepted',
@@ -116,8 +115,8 @@ function getAbuseData(
   let regionStart: number | null = null;
   let regionEnd: number | null = null;
 
-  for (let i = 0; i < intervals.length; i++) {
-    const ts = new Date(intervals[i]!).getTime();
+  for (const [i, interval] of intervals.entries()) {
+    const ts = new Date(interval).getTime();
     allTimestamps.push(ts);
 
     if (abuseByInterval[i]! > 0) {
@@ -197,9 +196,12 @@ export function populateChartData(
   series: Record<string, SeriesItem>
 ): SeriesItem[] {
   const {accepted, totalFiltered, totalDiscarded, totalDropped, overQuota} =
-    cloneDeep(series);
+    structuredClone(series);
 
-  const outcomeMapping = {accepted, totalDiscarded};
+  const outcomeMapping: Record<string, SeriesItem | undefined> = {
+    accepted,
+    totalDiscarded,
+  };
 
   const filteredData: Record<string, SeriesItem> = {};
   const discardedData: Record<string, SeriesItem> = {};
@@ -234,16 +236,13 @@ export function populateChartData(
         return;
       }
 
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      if (outcomeMapping[point.by.outcome]) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        if (dateIndex >= outcomeMapping[point.by.outcome].data.length) {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          outcomeMapping[point.by.outcome].data.push(dataObject);
+      const outcomeSeries = outcomeMapping[point.by.outcome];
+      if (outcomeSeries) {
+        if (dateIndex >= outcomeSeries.data.length) {
+          outcomeSeries.data.push(dataObject);
           return;
         }
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        outcomeMapping[point.by.outcome].data[dateIndex].value += dataObject.value;
+        outcomeSeries.data[dateIndex]!.value += dataObject.value;
         return;
       }
 
@@ -408,19 +407,10 @@ export const CustomerStats = memo(function CustomerStatsComponent({
   onDemandPeriodStart,
   onDemandPeriodEnd,
 }: Props) {
-  const location = useLocation();
+  const [dates] = useCustomerStatsDates();
 
   const dataDatetime = useMemo((): DateTimeObject => {
-    const {
-      start,
-      end,
-      utc: utcString,
-      statsPeriod,
-    } = normalizeDateTimeParams(location.query, {
-      allowEmptyPeriod: true,
-      allowAbsoluteDatetime: true,
-      allowAbsolutePageDatetime: true,
-    });
+    const {start, end, utc: utcString, statsPeriod} = dates;
 
     const utc = utcString === 'true';
 
@@ -434,7 +424,7 @@ export const CustomerStats = memo(function CustomerStatsComponent({
     }
 
     return {period: statsPeriod ?? '90d'};
-  }, [location.query, onDemandPeriodStart, onDemandPeriodEnd]);
+  }, [dates, onDemandPeriodStart, onDemandPeriodEnd]);
 
   const {
     isPending: loading,
@@ -481,6 +471,7 @@ export const CustomerStats = memo(function CustomerStatsComponent({
 
   const theme = useTheme();
   const series = useSeries();
+  const chartZoomProps = useChartZoom({});
   const abuseTooltipRef = useRef<HTMLDivElement>(null);
 
   const abuseData = useMemo(
@@ -657,46 +648,36 @@ export const CustomerStats = memo(function CustomerStatsComponent({
 
   return (
     <Fragment>
-      {getDynamicText({
-        value: (
-          <ChartZoom
-            period={dataDatetime.period}
-            start={dataDatetime.start}
-            end={dataDatetime.end}
-            utc={dataDatetime.utc}
-          >
-            {zoomRenderProps => (
-              <Fragment>
-                <Container position="relative" onMouseLeave={handleChartMouseLeave}>
-                  <BarChart
-                    onHighlight={handleBarHighlight}
-                    onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
-                    isGroupedByDate
-                    stacked
-                    animation={false}
-                    series={chartSeries}
-                    colors={Object.values(series)
-                      .map(serie => serie.color)
-                      .filter(defined)}
-                    tooltip={{subLabels}}
-                    legend={makeLegend({right: 10, top: 0, data: legend, theme})}
-                    grid={{top: 30, bottom: 0, left: 0, right: 0}}
-                    {...zoomRenderProps}
-                  />
-                  <AbuseTooltip ref={abuseTooltipRef}>
-                    <AbuseDot />
-                    <span data-abuse-text />
-                  </AbuseTooltip>
-                </Container>
-                <Footer>
-                  <FooterLegend points={stats} />
-                </Footer>
-              </Fragment>
-            )}
-          </ChartZoom>
-        ),
-        fixed: 'Customer Stats Chart',
-      })}
+      <Container position="relative" onMouseLeave={handleChartMouseLeave}>
+        <BarChart
+          onHighlight={handleBarHighlight}
+          onMouseOut={(_params, instance) => dismissAbuseTooltip(instance)}
+          stacked
+          animation={false}
+          series={chartSeries}
+          colors={Object.values(series)
+            .map(serie => serie.color)
+            .filter(defined)}
+          tooltip={{subLabels}}
+          legend={makeLegend({right: 10, top: 0, data: legend, theme})}
+          grid={{top: 30, bottom: 0, left: 0, right: 0}}
+          {...chartZoomProps}
+          period={dataDatetime.period}
+          start={
+            dataDatetime.start ? getUtcToLocalDateObject(dataDatetime.start) : undefined
+          }
+          end={dataDatetime.end ? getUtcToLocalDateObject(dataDatetime.end) : undefined}
+          utc={dataDatetime.utc ?? undefined}
+          showTimeInTooltip
+        />
+        <AbuseTooltip ref={abuseTooltipRef}>
+          <AbuseDot />
+          <span data-abuse-text />
+        </AbuseTooltip>
+      </Container>
+      <Footer>
+        <FooterLegend points={stats} />
+      </Footer>
     </Fragment>
   );
 });

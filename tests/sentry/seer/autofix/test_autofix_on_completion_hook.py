@@ -1,9 +1,12 @@
 from typing import Any, Literal, TypedDict
 from unittest.mock import MagicMock, patch
 
+from django.test import override_settings
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
+from urllib3 import HTTPResponse
+from urllib3.exceptions import ConnectTimeoutError
 
 from sentry.analytics.events.pr_iteration_events import (
     AiAutofixPrIterationFeedbackBatchCompletedEvent,
@@ -20,7 +23,11 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
-from sentry.seer.autofix.autofix_agent import _group_and_referrer_from_run, get_current_step
+from sentry.seer.autofix.autofix_agent import (
+    SeerRepoAccess,
+    _group_and_referrer_from_run,
+    get_current_step,
+)
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
@@ -44,10 +51,6 @@ from sentry.seer.autofix.pr_iteration.completion import (
     pr_iteration_push_outcome,
     redo_stranded_action,
 )
-from sentry.seer.autofix.pr_iteration.completion_reactions import (
-    PrCommentSource,
-    react_to_completed_iteration,
-)
 from sentry.seer.autofix.pr_iteration.constants import REVIEW_REQUEST_FLAG
 from sentry.seer.autofix.pr_iteration.details_store import get_iteration
 from sentry.seer.autofix.pr_iteration.emit import (
@@ -59,9 +62,6 @@ from sentry.seer.autofix.pr_iteration.emit import (
 from sentry.seer.autofix.pr_iteration.feedback import Feedback, serialize_feedback
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import ConsumeTriggerSource
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
-    GithubIssueComment,
-    GithubPrCommentFeedbackSource,
-    GithubPrReviewBodyFeedbackSource,
     GithubPrReviewCommentFeedbackSource,
     GithubPullRequestReviewComment,
 )
@@ -79,6 +79,7 @@ from sentry.seer.autofix.pr_iteration.pause import (
 )
 from sentry.seer.autofix.single_run import (
     CODING_AGENT_HANDOFF_KEY,
+    SINGLE_RUN_ENABLE_CODING_KEY,
     is_single_run,
     single_run_root_cause_payload,
 )
@@ -931,6 +932,94 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
         pushed = AutofixOnCompletionHook._push_changes(self.group, 123, state)
         assert pushed is False
         mock_push_changes.assert_not_called()
+
+    def _open_pr_state(self) -> SeerRunState:
+        return run_state(
+            blocks=[
+                root_cause_memory_block(),
+                solution_memory_block(),
+                code_changes_memory_block(),
+            ],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
+            },
+        )
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_maybe_continue_pipeline_stops_at_code_changes_without_write_access(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": False}]
+        )
+        state = self._open_pr_state()
+
+        AutofixOnCompletionHook._maybe_continue_pipeline(self.organization, 123, state, self.group)
+
+        assert mock_repos.call_args.args[0] == {
+            "run_id": 123,
+            "organization_id": self.organization.id,
+        }
+        assert mock_repos.call_args.kwargs["timeout"] == 5
+        mock_push_changes.assert_not_called()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_any_repo_is_writable(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [
+                {"repo_name": "test-repo", "has_write_access": False},
+                {"repo_name": "other-repo", "has_write_access": True},
+            ]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_repo_access_is_unknown(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "test-repo", "has_write_access": None}]
+        )
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_seer_cannot_report_access(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = HTTPResponse(body=b"", status=500)
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_pushes_when_access_check_times_out(
+        self, mock_push_changes: MagicMock, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.side_effect = ConnectTimeoutError()
+
+        assert AutofixOnCompletionHook._push_changes(self.group, 123, self._open_pr_state())
+        mock_push_changes.assert_called_once()
+
+
+def seer_repos_response(repos: list[SeerRepoAccess]) -> HTTPResponse:
+    return HTTPResponse(body=json.dumps({"repos": repos}).encode(), status=200)
 
 
 HOOK_PATH = "sentry.seer.autofix.on_completion_hook"
@@ -2993,131 +3082,11 @@ class AutofixOnCompletionHookTest(TestCase):
         mock_continue_pipeline.assert_not_called()
 
 
-REACT_PATH = "sentry.seer.autofix.pr_iteration.completion_reactions"
-
-
-class TestMaybeReactToCompletedIteration(TestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.repo = self.create_repo(
-            project=self.project,
-            provider="integrations:github",
-            external_id="123",
-            name="owner/repo",
-        )
-
-    def _feedback_metadata(self, sources: list[PrCommentSource]) -> dict[str, str]:
-        return {
-            "step": AutofixStep.PR_ITERATION.value,
-            "iteration_index": "0",
-            "feedback": serialize_feedback([Feedback(source=s) for s in sources]),
-        }
-
-    def _synced_pr_iteration_block(
-        self,
-        sources: list[PrCommentSource],
-        repo_name: str = "owner/repo",
-        commit_sha: str = "synced-sha",
-    ) -> MemoryBlock:
-        return MemoryBlock(
-            id="block-pr-iteration",
-            message=Message(
-                role="assistant",
-                content="message pr iteration",
-                metadata=self._feedback_metadata(sources),
-            ),
-            timestamp="2026-02-10T00:00:00Z",
-            merged_file_patches=[
-                AgentFilePatch(
-                    repo_name=repo_name,
-                    diff="diff --git a/test.py b/test.py",
-                    patch=FilePatch(path="test.py", type="M", added=2, removed=1),
-                )
-            ],
-            pr_commit_shas={repo_name: commit_sha},
-        )
-
-    def _top_level_source(self, comment_id: int = 111) -> GithubPrCommentFeedbackSource:
-        return GithubPrCommentFeedbackSource(
-            comment=GithubIssueComment(id=comment_id, body="@sentry fix it"),
-            repo_name="owner/repo",
-        )
-
-    def _review_source(
-        self, comment_id: int = 222, unique_id: str | None = "PRRC_222"
-    ) -> GithubPrReviewCommentFeedbackSource:
-        return GithubPrReviewCommentFeedbackSource(
-            comment=GithubPullRequestReviewComment(
-                id=comment_id, body="inline feedback", unique_id=unique_id
-            ),
-        )
-
-    def _review_body_source(self) -> GithubPrReviewBodyFeedbackSource:
-        return GithubPrReviewBodyFeedbackSource(review_id=333, body="please rename this")
-
-    def _state_with(
-        self,
-        sources: list[PrCommentSource],
-        *,
-        status: Literal["processing", "completed", "error", "awaiting_user_input"] = "completed",
-        commit_sha: str = "synced-sha",
-        repo_pr_states: dict[str, RepoPRState] | None = None,
-    ) -> SeerRunState:
-        state = run_state(blocks=[self._synced_pr_iteration_block(sources, commit_sha=commit_sha)])
-        state.status = status
-        state.repo_pr_states = (
-            repo_pr_states
-            if repo_pr_states is not None
-            else {
-                "owner/repo": RepoPRState(
-                    repo_name="owner/repo", pr_number=7, commit_sha=commit_sha
-                )
-            }
-        )
-        return state
-
-    def _run(self, state: SeerRunState) -> None:
-        react_to_completed_iteration(self.organization, 123, state)
-
-    def _reaction_outcomes(self, mock_incr: MagicMock) -> list[str]:
-        return [
-            call.kwargs["tags"]["outcome"]
-            for call in mock_incr.call_args_list
-            if call.args[0] == "autofix.on_completion_hook.completion_reaction"
-        ]
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_reacts_hooray_on_top_level_and_review_comments(
-        self, mock_react: MagicMock, mock_make_scm: MagicMock
-    ) -> None:
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = self._state_with([self._top_level_source(111), self._review_source(222)])
-
-        self._run(state)
-
-        reacted = {
-            call.kwargs["comment_id"]: call.kwargs["source_type"]
-            for call in mock_react.call_args_list
-        }
-        assert reacted == {111: "github-pr-comment", 222: "github-pr-review-comment"}
-        for call in mock_react.call_args_list:
-            assert call.args[0] is scm
-            assert call.kwargs["reaction"] == "hooray"
-            assert call.kwargs["pr_number"] == 7
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_noop_on_error_status(self, mock_react: MagicMock, mock_make_scm: MagicMock) -> None:
-        state = self._state_with([self._top_level_source(), self._review_source()], status="error")
-        self._run(state)
-        mock_react.assert_not_called()
-
+class TestHookRecordsPushedFeedback(TestCase):
     @patch(f"{HOOK_PATH}.AutofixOnCompletionHook._maybe_continue_pipeline")
     @patch(f"{HOOK_PATH}.AutofixOnCompletionHook._send_step_webhook")
     @patch(f"{HOOK_PATH}.fetch_run_status")
-    @patch(f"{HOOK_PATH}.react_to_completed_iteration")
+    @patch(f"{HOOK_PATH}.record_finished_feedback")
     def test_noop_when_step_not_pr_iteration(
         self,
         mock_react: MagicMock,
@@ -3130,276 +3099,6 @@ class TestMaybeReactToCompletedIteration(TestCase):
             blocks=[solution_memory_block()], metadata={"group_id": group.id}
         )
         AutofixOnCompletionHook.execute(self.organization, 123)
-        mock_react.assert_not_called()
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_noop_when_not_synced(self, mock_react: MagicMock, mock_make_scm: MagicMock) -> None:
-        # PR commit sha differs from the pushed state, so changes aren't synced yet.
-        state = self._state_with(
-            [self._top_level_source()],
-            commit_sha="new-sha",
-            repo_pr_states={
-                "owner/repo": RepoPRState(repo_name="owner/repo", pr_number=7, commit_sha="old-sha")
-            },
-        )
-        self._run(state)
-        mock_react.assert_not_called()
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_multi_repo_skips_source_without_repo_name(
-        self, mock_react: MagicMock, mock_make_scm: MagicMock
-    ) -> None:
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        legacy_source = GithubPrCommentFeedbackSource(
-            comment=GithubIssueComment(id=111, body="@sentry fix it"),
-        )
-        assert legacy_source.repo_name is None
-        state = run_state(
-            blocks=[self._synced_pr_iteration_block([legacy_source, self._top_level_source(333)])]
-        )
-        state.repo_pr_states = {
-            "owner/repo": RepoPRState(repo_name="owner/repo", pr_number=7, commit_sha="synced-sha"),
-            "owner/other": RepoPRState(
-                repo_name="owner/other", pr_number=9, commit_sha="other-sha"
-            ),
-        }
-
-        self._run(state)
-
-        # Only the source that carries repo_name is reacted on; the legacy one is
-        # skipped rather than reacted on the wrong repo.
-        assert mock_react.call_count == 1
-        assert mock_react.call_args.kwargs["comment_id"] == 333
-        assert mock_react.call_args.kwargs["source_type"] == "github-pr-comment"
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_skips_reaction_when_pr_number_missing(
-        self, mock_react: MagicMock, mock_make_scm: MagicMock
-    ) -> None:
-        # A repo can be synced without a pr_number (e.g. after a repo rename).
-        # Reacting with an invalid ``0`` would just fail and capture noise, so
-        # the source is skipped instead.
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = self._state_with(
-            [self._top_level_source()],
-            repo_pr_states={
-                "owner/repo": RepoPRState(
-                    repo_name="owner/repo", pr_number=None, commit_sha="synced-sha"
-                )
-            },
-        )
-
-        self._run(state)
-
-        mock_react.assert_not_called()
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_skips_reaction_when_repo_name_ambiguous(
-        self, mock_react: MagicMock, mock_make_scm: MagicMock
-    ) -> None:
-        # The same slug can exist under multiple providers in one org; rather than
-        # guess and react on the wrong repo, the source is skipped.
-        self.create_repo(
-            project=self.project,
-            provider="integrations:gitlab",
-            external_id="456",
-            name="owner/repo",
-        )
-        state = self._state_with([self._top_level_source(), self._review_source()])
-
-        self._run(state)
-
-        mock_make_scm.assert_not_called()
-        mock_react.assert_not_called()
-
-    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=False)
-    @patch(f"{REACT_PATH}._delete_own_comment_eyes_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_deletes_own_eyes_on_both_comment_types(
-        self,
-        mock_react: MagicMock,
-        mock_make_scm: MagicMock,
-        mock_delete_eyes: MagicMock,
-        mock_sensitive: MagicMock,
-    ) -> None:
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = self._state_with([self._top_level_source(111), self._review_source(222)])
-
-        self._run(state)
-
-        # :eyes: removed from both comment types, each via its own namespace.
-        delete_by_comment_id = {
-            call.kwargs["comment_id"]: call.kwargs["source_type"]
-            for call in mock_delete_eyes.call_args_list
-        }
-        assert delete_by_comment_id == {
-            111: "github-pr-comment",
-            222: "github-pr-review-comment",
-        }
-        for call in mock_delete_eyes.call_args_list:
-            assert call.args[0] is scm
-            assert call.kwargs["pr_number"] == 7
-
-    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=True)
-    @patch(f"{REACT_PATH}._delete_own_comment_eyes_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_skips_eyes_delete_for_rate_limit_sensitive_org(
-        self,
-        mock_react: MagicMock,
-        mock_make_scm: MagicMock,
-        mock_delete_eyes: MagicMock,
-        mock_sensitive: MagicMock,
-    ) -> None:
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = self._state_with([self._top_level_source(111), self._review_source(222)])
-
-        self._run(state)
-
-        # :tada: is still added to both, but the eyes-delete is skipped entirely.
-        assert mock_react.call_count == 2
-        assert all(call.kwargs["reaction"] == "hooray" for call in mock_react.call_args_list)
-        mock_delete_eyes.assert_not_called()
-
-    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=False)
-    @patch(f"{REACT_PATH}._delete_own_review_eyes_reaction")
-    @patch(f"{REACT_PATH}._add_review_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_reacts_hooray_on_review_body(
-        self,
-        mock_react: MagicMock,
-        mock_make_scm: MagicMock,
-        mock_review_react: MagicMock,
-        mock_delete_eyes: MagicMock,
-        mock_sensitive: MagicMock,
-    ) -> None:
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = self._state_with([self._review_body_source()])
-
-        self._run(state)
-
-        mock_review_react.assert_called_once_with(
-            scm, pr_number=7, review_id=333, reaction="hooray"
-        )
-        mock_delete_eyes.assert_called_once_with(scm, pr_number=7, review_id=333)
-        mock_react.assert_not_called()
-
-    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=True)
-    @patch(f"{REACT_PATH}._delete_own_review_eyes_reaction")
-    @patch(f"{REACT_PATH}._add_review_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    def test_skips_review_body_eyes_delete_for_rate_limit_sensitive_org(
-        self,
-        mock_make_scm: MagicMock,
-        mock_review_react: MagicMock,
-        mock_delete_eyes: MagicMock,
-        mock_sensitive: MagicMock,
-    ) -> None:
-        mock_make_scm.return_value = MagicMock()
-        state = self._state_with([self._review_body_source()])
-
-        self._run(state)
-
-        assert mock_review_react.call_args.kwargs["reaction"] == "hooray"
-        mock_delete_eyes.assert_not_called()
-
-    @patch(f"{REACT_PATH}.metrics.incr")
-    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=False)
-    @patch(f"{REACT_PATH}._delete_own_review_eyes_reaction")
-    @patch(f"{REACT_PATH}._add_review_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    def test_skips_review_body_reaction_when_iteration_made_no_changes(
-        self,
-        mock_make_scm: MagicMock,
-        mock_review_react: MagicMock,
-        mock_delete_eyes: MagicMock,
-        mock_sensitive: MagicMock,
-        mock_incr: MagicMock,
-    ) -> None:
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = self._state_with([self._review_body_source()])
-        state.blocks[0].merged_file_patches = []
-
-        self._run(state)
-
-        mock_review_react.assert_not_called()
-        assert self._reaction_outcomes(mock_incr) == ["react_skipped_no_changes"]
-        # :eyes: is still removed from the review body.
-        mock_delete_eyes.assert_called_once_with(scm, pr_number=7, review_id=333)
-
-    @patch(f"{REACT_PATH}._add_review_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    def test_skips_review_body_without_review_id(
-        self, mock_make_scm: MagicMock, mock_review_react: MagicMock
-    ) -> None:
-        state = self._state_with([GithubPrReviewBodyFeedbackSource(body="no id")])
-
-        self._run(state)
-
-        mock_review_react.assert_not_called()
-
-    @patch(f"{REACT_PATH}.metrics.incr")
-    @patch(f"{REACT_PATH}.is_github_rate_limit_sensitive", return_value=False)
-    @patch(f"{REACT_PATH}._delete_own_comment_eyes_reaction")
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_skips_review_reaction_when_iteration_made_no_changes(
-        self,
-        mock_react: MagicMock,
-        mock_make_scm: MagicMock,
-        mock_delete_eyes: MagicMock,
-        mock_sensitive: MagicMock,
-        mock_incr: MagicMock,
-    ) -> None:
-        # The iteration committed nothing, so only the top-level comment gets :tada:.
-        state = self._state_with([self._top_level_source(111), self._review_source(222)])
-        state.blocks[0].merged_file_patches = []
-
-        self._run(state)
-
-        assert mock_react.call_count == 1
-        assert mock_react.call_args.kwargs["comment_id"] == 111
-        assert sorted(self._reaction_outcomes(mock_incr)) == [
-            "react_skipped_no_changes",
-            "reacted",
-        ]
-        # :eyes: is still removed from the inline comment.
-        assert {call.kwargs["comment_id"] for call in mock_delete_eyes.call_args_list} == {
-            111,
-            222,
-        }
-
-    @patch(f"{REACT_PATH}.make_scm")
-    @patch(f"{REACT_PATH}._add_comment_reaction")
-    def test_skips_review_reaction_when_repo_ambiguous_multi_repo(
-        self, mock_react: MagicMock, mock_make_scm: MagicMock
-    ) -> None:
-        # Review-comment sources don't carry ``repo_name``; with more than one repo
-        # in the run their repo can't be inferred, so the reaction is skipped.
-        scm = MagicMock()
-        mock_make_scm.return_value = scm
-        state = run_state(blocks=[self._synced_pr_iteration_block([self._review_source(222)])])
-        state.repo_pr_states = {
-            "owner/repo": RepoPRState(repo_name="owner/repo", pr_number=7, commit_sha="synced-sha"),
-            "owner/other": RepoPRState(
-                repo_name="owner/other", pr_number=9, commit_sha="other-sha"
-            ),
-        }
-
-        self._run(state)
-
         mock_react.assert_not_called()
 
 
@@ -3627,6 +3326,44 @@ class TestSingleRunCompletion(TestCase):
         mocks["ready"].assert_called_once()
         mocks["push"].assert_not_called()
 
+    def test_pr_sends_one_combined_entrypoint_update(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = _created_pr()
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_PR_CREATED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_RCA_COMPLETED.value
+        ).exists()
+        assert Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
+    def test_failed_pr_sends_one_failure_with_earlier_stages(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = {
+            "test-repo": RepoPRState(repo_name="test-repo", pr_creation_status="error")
+        }
+
+        mocks = self._execute(state)
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_ERRORED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed",
+            "seer.coding_completed",
+        ]
+
     def test_draft_pr_is_not_marked_ready(self) -> None:
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
         state.repo_pr_states = _created_pr()
@@ -3754,6 +3491,19 @@ class TestSingleRunCompletion(TestCase):
         assert self._events(again) == []
         again["updates"].assert_not_called()
 
+    def test_stop_after_root_cause_sends_one_stop_with_earlier_stages(self) -> None:
+        stop = {"reason": "R", "suggestion": "N"}
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, stop=stop)))
+
+        (call,) = mocks["updates"].call_args_list
+        kwargs = call.kwargs["kwargs"]
+        assert kwargs["event_type"] == SentryAppEventType.SEER_STOPPED
+        assert [s["event_type"] for s in kwargs["event_payload"]["earlier_stages"]] == [
+            "seer.root_cause_completed"
+        ]
+        for c in mocks["broadcast"].call_args_list:
+            assert "earlier_stages" not in c.kwargs["payload"]
+
     def test_stop_is_not_sent_once_the_run_has_code_changes(self) -> None:
         stop = {"reason": "R", "suggestion": "N"}
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
@@ -3762,6 +3512,48 @@ class TestSingleRunCompletion(TestCase):
 
         sent = [c.kwargs["kwargs"]["event_type"] for c in mocks["updates"].call_args_list]
         assert SentryAppEventType.SEER_STOPPED not in sent
+
+    def _record_coding(self, enabled: bool) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={SINGLE_RUN_ENABLE_CODING_KEY: enabled},
+        )
+
+    def test_coding_off_run_with_edits_does_not_announce_coding(self) -> None:
+        self._record_coding(False)
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed"]
+        assert not Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_CODING_COMPLETED.value
+        ).exists()
+
+    def test_coding_off_run_with_edits_and_stop_announces_stopped(self) -> None:
+        self._record_coding(False)
+        stop = {"reason": "R", "suggestion": "N"}
+
+        mocks = self._execute(
+            self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True, stop=stop))
+        )
+
+        assert self._events(mocks) == ["root_cause_completed", "stopped"]
+
+    def test_run_without_coding_key_still_announces_coding(self) -> None:
+        self.create_seer_agent_run(
+            run=self.seer_run,
+            source=SINGLE_RUN_FEATURE_ID,
+            project=self.project,
+            group=self.group,
+            extras={},
+        )
+
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True)))
+
+        assert self._events(mocks) == ["root_cause_completed", "coding_completed"]
 
     def test_errored_run_announces_nothing_but_the_failure(self) -> None:
         mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE), status="error"))
@@ -3916,7 +3708,7 @@ class TestSingleRunCompletion(TestCase):
         with (
             patch(f"{COMPLETION_PATH}.consume_queued_feedback") as consume,
             patch(f"{COMPLETION_PATH}.complete_pr_iteration_details") as complete,
-            patch(f"{HOOK_PATH}.react_to_completed_iteration") as react,
+            patch(f"{HOOK_PATH}.record_finished_feedback") as react,
             patch(f"{HOOK_PATH}.fail_pr_iteration") as fail,
         ):
             mocks = self._execute(state)
@@ -3948,7 +3740,7 @@ class TestSingleRunCompletion(TestCase):
 
         mocks["fail"].assert_called_once()
         mocks["consume"].assert_not_called()
-        mocks["react"].assert_not_called()
+        mocks["react"].assert_called_once()
 
     def test_pr_feedback_turn_without_a_group_finalizes_the_iteration(self) -> None:
         state = run_state(

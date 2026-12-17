@@ -55,6 +55,60 @@ class ProjectRepoPostTest(APITestCase):
             == 1
         )
 
+    def test_creates_link_from_cli(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="cli",
+            status_code=201,
+        )
+        assert response.data["source"] == "cli"
+
+        pr = ProjectRepository.objects.get(project=self.project, repository=self.repo)
+        assert pr.source == ProjectRepositorySource.CLI
+
+    def test_cli_upgrades_weaker_link(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project,
+            repository=self.repo,
+            source=ProjectRepositorySource.AUTO_EVENT,
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="cli",
+            status_code=200,
+        )
+        assert response.data["source"] == "cli"
+
+    def test_cli_keeps_stronger_link(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project,
+            repository=self.repo,
+            source=ProjectRepositorySource.MANUAL,
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="cli",
+            status_code=200,
+        )
+        assert response.data["source"] == "manual"
+
+    def test_rejects_other_sources(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="manual",
+            status_code=400,
+        )
+
     def test_repo_not_found(self) -> None:
         self.get_error_response(
             self.organization.slug,
@@ -229,3 +283,36 @@ class ProjectRepoGetTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, self.project.slug)
         assert response.data == []
+
+    def _link_integrationless_repo(self) -> Repository:
+        repo = Repository.objects.create(
+            organization_id=self.organization.id,
+            name="getsentry/orphaned",
+            provider="integrations:github",
+            external_id="999",
+        )
+        ProjectRepository.objects.create(
+            project=self.project, repository=repo, source=ProjectRepositorySource.MANUAL
+        )
+        return repo
+
+    def test_seer_leaves_out_repo_without_integration(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project, repository=self.repo, source=ProjectRepositorySource.MANUAL
+        )
+        self._link_integrationless_repo()
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            extra_headers={"HTTP_X_SEER_REFERRER": "seer-agent"},
+        )
+
+        assert [row["repoName"] for row in response.data] == ["getsentry/sentry"]
+
+    def test_user_still_sees_repo_without_integration(self) -> None:
+        self._link_integrationless_repo()
+
+        response = self.get_success_response(self.organization.slug, self.project.slug)
+
+        assert [row["repoName"] for row in response.data] == ["getsentry/orphaned"]

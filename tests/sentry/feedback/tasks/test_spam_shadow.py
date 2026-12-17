@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from typing import TypedDict
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from urllib3 import Timeout
 

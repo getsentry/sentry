@@ -52,9 +52,6 @@ function getPasswordStrength(value: string, theme: Theme) {
   }
 
   const result = zxcvbn(value);
-  if (!result) {
-    return null;
-  }
 
   const score = result.score;
   const colors = [

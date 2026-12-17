@@ -4596,6 +4596,24 @@ def test_cogs_event_manager(
     assert formatted["amount"] >= expected_len
 
 
+@django_db_all
+def test_cogs_not_recorded_when_nodestore_save_fails(default_project: Project) -> None:
+    manager = EventManager(make_event())
+    manager.normalize()
+
+    with (
+        patch("sentry.event_manager.record") as mock_record,
+        patch(
+            "sentry.db.models.fields.node.NodeData.save",
+            side_effect=Exception("nodestore unavailable"),
+        ),
+        pytest.raises(Exception, match="nodestore unavailable"),
+    ):
+        manager.save(default_project.id)
+
+    mock_record.assert_not_called()
+
+
 class EventProcessingErrorAnalyticsTest(TestCase, SnubaTestCase):
     """
     Unit tests for processing error analytics recording.

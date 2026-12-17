@@ -5,7 +5,6 @@ import {skipToken, useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
@@ -239,9 +238,7 @@ export function TransactionThresholdModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Transaction Settings')}</h4>
-      </Header>
+      <Header title={t('Transaction Settings')} />
       <Body>
         <Instruction>
           {tct(
@@ -259,19 +256,17 @@ export function TransactionThresholdModal({
         {modalFields}
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button variant="secondary" onClick={handleReset} data-test-id="reset-all">
-            {t('Reset All')}
-          </Button>
-          <Button
-            aria-label={t('Apply')}
-            variant="primary"
-            onClick={handleApply}
-            data-test-id="apply-threshold"
-          >
-            {t('Apply')}
-          </Button>
-        </Grid>
+        <Button variant="secondary" onClick={handleReset} data-test-id="reset-all">
+          {t('Reset All')}
+        </Button>
+        <Button
+          aria-label={t('Apply')}
+          variant="primary"
+          onClick={handleApply}
+          data-test-id="apply-threshold"
+        >
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );

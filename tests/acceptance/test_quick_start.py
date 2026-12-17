@@ -32,9 +32,14 @@ class OrganizationQuickStartTest(AcceptanceTestCase):
             self.browser.element('input[name="agreeTerms"]').click()
             self.browser.click('button[type="submit"]')
 
-            self.browser.wait_until_test_id("platform-javascript-react")
-            self.browser.click('[data-test-id="platform-javascript-react"')
-            self.browser.click('button[aria-label="Create Project"]')
+            self.browser.wait_until(xpath='//h4[text()="Repository"]')
+            platform_input = self.browser.element('input[aria-autocomplete="list"]')
+            platform_input.send_keys("React")
+            react_option = '[role="option"][data-test-id="javascript-react"]'
+            self.browser.wait_until(react_option)
+            self.browser.click(react_option)
+            self.browser.wait_until_clickable(xpath='//button[contains(., "Create project")]')
+            self.browser.click(xpath='//button[contains(., "Create project")]')
 
             self.browser.wait_until(xpath='//h2[text()="Configure React SDK"]')
 

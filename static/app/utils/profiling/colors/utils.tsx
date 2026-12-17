@@ -162,9 +162,7 @@ export function makeColorMapBySymbolName(
   const sortedFrames = frames.toSorted(defaultFrameSort);
   const uniqueCount = uniqueCountBy(sortedFrames, t => defaultFrameKey(t));
 
-  for (let i = 0; i < sortedFrames.length; i++) {
-    const frame = sortedFrames[i]!;
-
+  for (const [i, frame] of sortedFrames.entries()) {
     const key = defaultFrameKey(frame);
 
     if (!colorCache.has(key)) {
@@ -188,11 +186,10 @@ export function makeColorMapByRecursion(
   const sortedFrames = frames.toSorted(defaultFrameSort);
   const uniqueCount = uniqueCountBy(sortedFrames, t => !!t.node.recursive);
 
-  for (let i = 0; i < sortedFrames.length; i++) {
-    if (!sortedFrames[i]!.node.recursive) {
+  for (const [i, frame] of sortedFrames.entries()) {
+    if (!frame.node.recursive) {
       continue;
     }
-    const frame = sortedFrames[i]!;
     const key = defaultFrameKey(frame);
 
     if (!colorCache.has(key)) {
@@ -219,9 +216,7 @@ export function makeColorMapByLibrary(
 
   const uniqueCount = uniqueCountBy(sortedFrames, t => frameLibraryKey(t));
 
-  for (let i = 0; i < sortedFrames.length; i++) {
-    const frame = sortedFrames[i]!;
-
+  for (const [i, frame] of sortedFrames.entries()) {
     const key = frameLibraryKey(frame);
 
     if (!key) {
@@ -250,18 +245,18 @@ export function makeColorMapBySystemFrame(
   });
 
   const uniqueCount = uniqueCountBy(sortedFrames, t => defaultFrameKey(t));
-  for (let i = 0; i < sortedFrames.length; i++) {
-    if (sortedFrames[i]!.frame.is_application) {
+  for (const [i, frame] of sortedFrames.entries()) {
+    if (frame.frame.is_application) {
       continue;
     }
 
-    const key = defaultFrameKey(sortedFrames[i]!);
+    const key = defaultFrameKey(frame);
     if (!colorCache.has(key)) {
       const color = colorBucket(Math.floor((255 * i) / uniqueCount) / 256);
       colorCache.set(key, color);
     }
 
-    colors.set(sortedFrames[i]!.key, colorCache.get(key)!);
+    colors.set(frame.key, colorCache.get(key)!);
   }
 
   return colors;
@@ -306,18 +301,18 @@ export function makeColorMapByApplicationFrame(
   });
 
   const uniqueCount = uniqueCountBy(sortedFrames, t => defaultFrameKey(t));
-  for (let i = 0; i < sortedFrames.length; i++) {
-    if (!sortedFrames[i]!.frame.is_application) {
+  for (const [i, frame] of sortedFrames.entries()) {
+    if (!frame.frame.is_application) {
       continue;
     }
 
-    const key = defaultFrameKey(sortedFrames[i]!);
+    const key = defaultFrameKey(frame);
     if (!colorCache.has(key)) {
       const color = colorBucket(Math.floor((255 * i) / uniqueCount) / 256);
       colorCache.set(key, color);
     }
 
-    colors.set(sortedFrames[i]!.key, colorCache.get(key)!);
+    colors.set(frame.key, colorCache.get(key)!);
   }
 
   return colors;
@@ -364,8 +359,8 @@ export function makeSpansColorMapByOpAndDescription(
   const colors = new Map<string, ColorChannels>();
   const uniqueSpans = uniqueBy(spans, s => s.node.span[SpanFields.SPAN_OP] ?? '');
 
-  for (let i = 0; i < uniqueSpans.length; i++) {
-    const key = uniqueSpans[i]!.node.span[SpanFields.SPAN_OP] ?? '';
+  for (const [i, span] of uniqueSpans.entries()) {
+    const key = span.node.span[SpanFields.SPAN_OP] ?? '';
     if (key === 'missing span instrumentation') {
       continue;
     }

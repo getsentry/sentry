@@ -6,7 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
-import orjson
+import meteorjson as orjson
 from django.db import models
 
 from sentry.backup.dependencies import NormalizedModelName, get_model_name

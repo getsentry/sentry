@@ -1,6 +1,7 @@
 import {useCallback, useMemo, useState} from 'react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   ToolbarFooter,
   ToolbarSection,
@@ -18,7 +19,6 @@ import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttr
 import {useValidatedGroupBys} from 'sentry/views/explore/hooks/useValidatedGroupBys';
 import {useQueryParamsQuery} from 'sentry/views/explore/queryParams/context';
 import {useValidateSpansTab} from 'sentry/views/explore/spans/hooks/useValidateSpansTab';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   mergeValidatedGroupByTags,
   shouldHideGroupByForValidation,

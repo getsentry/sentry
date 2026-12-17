@@ -31,12 +31,15 @@ from sentry.models.groupsubscription import GroupSubscription
 from sentry.models.grouptombstone import GroupTombstone
 from sentry.models.project import Project
 from sentry.models.release import Release
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
+from sentry.types.group import PriorityLevel
+from sentry.uptime.grouptype import UptimeDomainCheckFailure
 from sentry.users.models.user_option import UserOption
 from sentry.utils import json
 
@@ -511,6 +514,88 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         )
         assert response.status_code == 400, response.data
         assert response.data["detail"] == "Cannot manually resolve one or more issues."
+        assert response.data["code"] == "issue_not_manually_resolvable"
+
+    def test_cannot_resolve_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(project=self.project)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(type=group_type.type_id)
+            for data in (
+                {"status": "resolved"},
+                {"status": "resolved", "statusDetails": {"inNextRelease": True}},
+                {"status": "resolvedInNextRelease"},
+            ):
+                response = self.client.put(f"{self.path}?id={group.id}", data=data, format="json")
+                assert response.status_code == 400, response.data
+                assert response.data["code"] == "issue_not_manually_resolvable"
+
+            group.refresh_from_db()
+            assert group.status == GroupStatus.UNRESOLVED
+
+    def test_rejected_resolve_does_not_change_priority(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(type=MonitorIncidentType.type_id, priority=PriorityLevel.HIGH)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}",
+            data={"priority": "low", "status": "resolved"},
+            format="json",
+        )
+        assert response.status_code == 400, response.data
+
+        group.refresh_from_db()
+        assert group.priority == PriorityLevel.HIGH
+
+    def test_cannot_change_status_of_resolved_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(
+                type=group_type.type_id, status=GroupStatus.RESOLVED, substatus=None
+            )
+            for status in ("unresolved", "ignored"):
+                response = self.client.put(
+                    f"{self.path}?id={group.id}", data={"status": status}, format="json"
+                )
+                assert response.status_code == 400, response.data
+                assert response.data["code"] == "issue_resolved_status_locked"
+
+            group.refresh_from_db()
+            assert group.status == GroupStatus.RESOLVED
+
+    def test_can_archive_and_unarchive_open_cron_issue(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(type=MonitorIncidentType.type_id)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}", data={"status": "ignored"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+        group.refresh_from_db()
+        assert group.status == GroupStatus.IGNORED
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}", data={"status": "unresolved"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+
+    def test_can_set_priority_of_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(type=group_type.type_id, priority=PriorityLevel.HIGH)
+            response = self.client.put(
+                f"{self.path}?id={group.id}", data={"priority": "low"}, format="json"
+            )
+            assert response.status_code == 200, response.data
+
+            group.refresh_from_db()
+            assert group.priority == PriorityLevel.LOW
 
     @patch("sentry.integrations.example.integration.ExampleIntegration.sync_status_outbound")
     def test_resolve_with_integration(self, mock_sync_status_outbound: MagicMock) -> None:
@@ -1172,6 +1257,21 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert response.data["statusDetails"]["ignoreUserWindow"] == snooze.user_window
         assert response.data["statusDetails"]["ignoreUntil"] == snooze.until
         assert response.data["statusDetails"]["actor"]["id"] == str(self.user.id)
+
+    def test_snooze_repeated_short_id(self) -> None:
+        group = self.create_group(status=GroupStatus.RESOLVED, times_seen=1)
+
+        self.login_as(user=self.user)
+
+        short_id = group.qualified_short_id
+        url = f"{self.path}?id={short_id}&id={short_id}"
+        response = self.client.put(
+            url, data={"status": "ignored", "ignoreCount": 100}, format="json"
+        )
+
+        assert response.status_code == 200
+        snooze = GroupSnooze.objects.get(group=group)
+        assert snooze.count == 100
 
     def test_snooze_user_count(self) -> None:
         for i in range(10):

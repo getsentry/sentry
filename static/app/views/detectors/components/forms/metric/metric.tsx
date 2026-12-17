@@ -2,11 +2,11 @@ import {Fragment, useContext, useEffect} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
-import toNumber from 'lodash/toNumber';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Flex, Stack, Grid} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import type {SelectValue} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
 
@@ -41,6 +41,7 @@ import {useIsMigratedExtrapolation} from 'sentry/views/detectors/components/deta
 import {AutomateSectionDeprecated} from 'sentry/views/detectors/components/forms/automateSection';
 import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/common/issueOwnershipSection';
 import {ProjectEnvironmentSection} from 'sentry/views/detectors/components/forms/common/projectEnvironmentSection';
+import {useStepCounter} from 'sentry/views/detectors/components/forms/common/useStepCounter';
 import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';
 import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
 import {SectionLabel} from 'sentry/views/detectors/components/forms/sectionLabel';
@@ -78,18 +79,31 @@ import {Visualize} from './visualize';
 function MetricDetectorForm() {
   useAutoMetricDetectorName();
   const theme = useTheme();
+  const nextStep = useStepCounter();
+  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
 
   return (
     <Stack gap="2xl" maxWidth={theme.breakpoints.xl}>
       <TransactionsDatasetWarningListener />
       <MigratedAlertWarningListener />
-      <ProjectEnvironmentSection step={1} />
-      <TemplateSection step={2} />
-      <CustomizeMetricSection step={3} />
-      <DetectSection step={4} />
-      <IssueOwnershipSection step={5} />
-      <MetricIssuePreview step={6} />
-      <AutomateSectionDeprecated step={7} />
+      {/* The classifier that a monitor was created from defines its query. */}
+      {dataset === DetectorDataset.CLASSIFIERS ? (
+        <Container>
+          <FormSection step={nextStep()} title={t('Customize Metric')}>
+            <IntervalPicker />
+          </FormSection>
+        </Container>
+      ) : (
+        <Fragment>
+          <ProjectEnvironmentSection step={nextStep()} />
+          <TemplateSection step={nextStep()} />
+          <CustomizeMetricSection step={nextStep()} />
+        </Fragment>
+      )}
+      <DetectSection step={nextStep()} />
+      <IssueOwnershipSection step={nextStep()} />
+      <MetricIssuePreview step={nextStep()} />
+      <AutomateSectionDeprecated step={nextStep()} />
     </Stack>
   );
 }
@@ -203,8 +217,8 @@ function validateMediumThreshold({
   form: MetricDetectorFormData;
   id: string;
 }): Array<[string, string]> {
-  const mediumNum = toNumber(form.mediumThreshold);
-  const highNum = toNumber(form.highThreshold);
+  const mediumNum = Number(form.mediumThreshold);
+  const highNum = Number(form.highThreshold);
   const {conditionType} = form;
 
   if (!conditionType || !form.mediumThreshold || form.mediumThreshold === '') {
@@ -270,14 +284,14 @@ function PriorityRow({
   const isStatic = detectionType === 'static';
 
   const conditionChoices = isStatic
-    ? ([
-        [DataConditionType.GREATER, t('Above')],
-        [DataConditionType.LESS, t('Below')],
-      ] as const)
-    : ([
-        [DataConditionType.GREATER, t('higher')],
-        [DataConditionType.LESS, t('lower')],
-      ] as const);
+    ? [
+        {value: DataConditionType.GREATER, label: t('Above')},
+        {value: DataConditionType.LESS, label: t('Below')},
+      ]
+    : [
+        {value: DataConditionType.GREATER, label: t('higher')},
+        {value: DataConditionType.LESS, label: t('lower')},
+      ];
 
   const thresholdFieldName = isHigh
     ? METRIC_DETECTOR_FORM_FIELDS.highThreshold
@@ -292,7 +306,7 @@ function PriorityRow({
       hideLabel
       inline
       flexibleControlStateSize
-      choices={conditionChoices}
+      options={conditionChoices}
       required
       preserveOnUnmount
     />
@@ -304,7 +318,7 @@ function PriorityRow({
       hideLabel
       inline
       flexibleControlStateSize
-      choices={conditionChoices}
+      options={conditionChoices}
       defaultValue={conditionType}
       disabled
     />
@@ -358,16 +372,16 @@ function PriorityRow({
               hideLabel
               inline
               flexibleControlStateSize
-              choices={
+              options={
                 [
-                  [5 * 60, '5 minutes'],
-                  [15 * 60, '15 minutes'],
-                  [60 * 60, '1 hour'],
-                  [24 * 60 * 60, '1 day'],
-                  [7 * 24 * 60 * 60, '1 week'],
-                  [30 * 24 * 60 * 60, '1 month'],
+                  {value: 5 * 60, label: '5 minutes'},
+                  {value: 15 * 60, label: '15 minutes'},
+                  {value: 60 * 60, label: '1 hour'},
+                  {value: 24 * 60 * 60, label: '1 day'},
+                  {value: 7 * 24 * 60 * 60, label: '1 week'},
+                  {value: 30 * 24 * 60 * 60, label: '1 month'},
                 ] satisfies Array<
-                  [MetricDetectorFormData['conditionComparisonAgo'], string]
+                  SelectValue<MetricDetectorFormData['conditionComparisonAgo']>
                 >
               }
               preserveOnUnmount
@@ -390,10 +404,10 @@ function IntervalPicker() {
   const intervalChoices = useIntervalChoices({dataset, detectionType});
 
   useEffect(() => {
-    if (!intervalChoices.some(choice => choice[0] === interval)) {
+    if (!intervalChoices.some(choice => choice.value === interval)) {
       formContext.form?.setValue(
         METRIC_DETECTOR_FORM_FIELDS.interval,
-        intervalChoices[0]![0]
+        intervalChoices[0]!.value
       );
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
@@ -414,7 +428,7 @@ function IntervalPicker() {
         </Tooltip>
       }
       name={METRIC_DETECTOR_FORM_FIELDS.interval}
-      choices={intervalChoices}
+      options={intervalChoices}
       disabled={dataset === DetectorDataset.TRANSACTIONS}
     />
   );
@@ -613,12 +627,12 @@ function DetectSection({step}: {step?: number}) {
                 help={t(
                   'Choose your level of anomaly responsiveness. Higher thresholds means alerts for most anomalies. Lower thresholds means alerts only for larger ones.'
                 )}
-                choices={
+                options={
                   [
-                    [AlertRuleSensitivity.HIGH, t('High')],
-                    [AlertRuleSensitivity.MEDIUM, t('Medium')],
-                    [AlertRuleSensitivity.LOW, t('Low')],
-                  ] satisfies Array<[MetricDetectorFormData['sensitivity'], string]>
+                    {value: AlertRuleSensitivity.HIGH, label: t('High')},
+                    {value: AlertRuleSensitivity.MEDIUM, label: t('Medium')},
+                    {value: AlertRuleSensitivity.LOW, label: t('Low')},
+                  ] satisfies Array<SelectValue<MetricDetectorFormData['sensitivity']>>
                 }
                 preserveOnUnmount
               />
@@ -629,12 +643,15 @@ function DetectSection({step}: {step?: number}) {
                 help={t(
                   'Decide if you want to be alerted to anomalies that are moving above, below, or in both directions in relation to your threshold.'
                 )}
-                choices={
+                options={
                   [
-                    [AlertRuleThresholdType.ABOVE, t('Above')],
-                    [AlertRuleThresholdType.ABOVE_AND_BELOW, t('Above and Below')],
-                    [AlertRuleThresholdType.BELOW, t('Below')],
-                  ] satisfies Array<[MetricDetectorFormData['thresholdType'], string]>
+                    {value: AlertRuleThresholdType.ABOVE, label: t('Above')},
+                    {
+                      value: AlertRuleThresholdType.ABOVE_AND_BELOW,
+                      label: t('Above and Below'),
+                    },
+                    {value: AlertRuleThresholdType.BELOW, label: t('Below')},
+                  ] satisfies Array<SelectValue<MetricDetectorFormData['thresholdType']>>
                 }
                 preserveOnUnmount
               />

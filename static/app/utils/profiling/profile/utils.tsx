@@ -15,8 +15,7 @@ export function createContinuousProfileFrameIndex(
   const insertionCache: Record<string, Frame> = {};
   let idx = -1;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const frameKey = `${frame.filename ?? ''}:${frame.function ?? 'unknown'}:${String(
       frame.lineno
     )}:${frame.instruction_addr ?? ''}`;
@@ -60,8 +59,7 @@ export function createAndroidContinuousProfileFrameIndex(
   const insertionCache: Record<string, Frame> = {};
   let idx = -1;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const frameKey = `${frame.file ?? ''}:${frame.name ?? 'unknown'}:${String(
       frame.lineNumber
     )}:${frame.instructionAddr ?? ''}`;
@@ -105,8 +103,7 @@ export function createSentrySampleProfileFrameIndex(
   const insertionCache: Record<string, Frame> = {};
   let idx = -1;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const frameKey = `${frame.filename ?? ''}:${frame.function ?? 'unknown'}:${String(
       frame.lineno
     )}:${frame.instruction_addr ?? ''}`;
@@ -157,8 +154,7 @@ export function createFrameIndex(
   trace?: Readonly<JSSelfProfiling.Trace>
 ): FrameIndex {
   if (trace) {
-    return (frames as JSSelfProfiling.Frame[]).reduce((acc, frame, index) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    return (frames as JSSelfProfiling.Frame[]).reduce<FrameIndex>((acc, frame, index) => {
       acc[index] = new Frame(
         {
           key: index,
@@ -174,14 +170,16 @@ export function createFrameIndex(
     }, {});
   }
 
-  return (frames as Profiling.Schema['shared']['frames']).reduce((acc, frame, index) => {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    acc[index] = new Frame(
-      {key: index, column: frame.colno ?? frame?.col ?? frame?.column, ...frame},
-      type
-    );
-    return acc;
-  }, {});
+  return (frames as Profiling.Schema['shared']['frames']).reduce<FrameIndex>(
+    (acc, frame, index) => {
+      acc[index] = new Frame(
+        {key: index, column: frame.colno ?? frame?.col ?? frame?.column, ...frame},
+        type
+      );
+      return acc;
+    },
+    {}
+  );
 }
 
 type Cache<Arguments extends readonly any[] | any, Value> = {

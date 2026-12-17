@@ -10,6 +10,7 @@ import {ReplayPreviewPlayer} from 'sentry/components/events/eventReplay/replayPr
 import {StaticReplayPreview} from 'sentry/components/events/eventReplay/staticReplayPreview';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ArchivedReplayAlert} from 'sentry/components/replays/alerts/archivedReplayAlert';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
 import {ReplayLoadingState} from 'sentry/components/replays/player/replayLoadingState';
 import {t} from 'sentry/locale';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
@@ -17,7 +18,6 @@ import {useLogEventReplayStatus} from 'sentry/utils/replays/hooks/useLogEventRep
 import {ReplayPlayerPluginsContextProvider} from 'sentry/utils/replays/playback/providers/replayPlayerPluginsContext';
 import {ReplayPlayerStateContextProvider} from 'sentry/utils/replays/playback/providers/replayPlayerStateContext';
 import {ReplayReaderProvider} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 
 interface Props {
   analyticsContext: string;

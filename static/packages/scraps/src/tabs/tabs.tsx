@@ -5,6 +5,8 @@ import type {TabListState, TabListStateOptions} from '@react-stately/tabs';
 
 import {Flex} from '@sentry/scraps/layout';
 
+import type {AccessibleName} from '../accessibleName';
+
 import {TabsContext} from './context';
 import type {LinkTabListItemProps, TabListItemProps, TabPanelItemProps} from './item';
 import type {TabProps} from './tab';
@@ -24,7 +26,7 @@ interface Components<T extends TabKey, I> {
 export type TabsComponents<T extends TabKey> = Components<T, TabListItemProps<T>>;
 export type LinkTabsComponents<T extends TabKey> = Components<T, LinkTabListItemProps<T>>;
 
-interface BaseTabsProps
+interface TabsOptions
   extends
     Omit<
       AriaTabListOptions<any>,
@@ -48,20 +50,20 @@ interface BaseTabsProps
   size?: TabProps['size'];
 }
 
+type BaseTabsProps = Omit<TabsOptions, 'keyboardActivation'> & AccessibleName;
+
 type SelectionProps<T extends TabKey> =
   | {onChange: (key: NoInfer<T>) => void; value: T; defaultValue?: never}
   | {defaultValue: NoInfer<T>; onChange?: (key: T) => void; value?: never};
 
 export type TabsProps<T extends TabKey = TabKey> = BaseTabsProps &
+  Pick<TabsOptions, 'keyboardActivation'> &
   SelectionProps<T> & {
     children: (components: TabsComponents<NoInfer<T>>) => ReactNode;
     disabledKeys?: Iterable<NoInfer<T>>;
   };
 
-export type LinkTabsProps<T extends TabKey = TabKey> = Omit<
-  BaseTabsProps,
-  'keyboardActivation'
-> & {
+export type LinkTabsProps<T extends TabKey = TabKey> = BaseTabsProps & {
   children: (components: LinkTabsComponents<NoInfer<T>>) => ReactNode;
   value: T;
   defaultValue?: never;
@@ -70,9 +72,12 @@ export type LinkTabsProps<T extends TabKey = TabKey> = Omit<
   onChange?: (key: NoInfer<T>) => void;
 };
 
-export type InternalTabsProps = Omit<TabsProps, 'children'> & {
+export type InternalTabsProps = TabsOptions & {
   children: ReactNode;
+  defaultValue?: TabKey;
+  onChange?: (key: TabKey) => void;
   onSelectionChange?: (key: TabKey) => void;
+  value?: TabKey;
 };
 
 function TabStateProvider({

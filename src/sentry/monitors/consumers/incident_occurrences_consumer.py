@@ -19,6 +19,7 @@ from sentry_sdk.traces import StreamedSpan
 
 from sentry import options
 from sentry.conf.types.kafka_definition import Topic, get_topic_codec
+from sentry.constants import ObjectStatus
 from sentry.monitors.logic.incident_occurrence import send_incident_occurrence
 from sentry.monitors.models import CheckInStatus, MonitorCheckIn, MonitorIncident
 from sentry.monitors.system_incidents import TickAnomalyDecision, get_clock_tick_decision
@@ -71,7 +72,9 @@ def _process_incident_occurrence(
         raise MessageRejected()
 
     try:
-        incident = MonitorIncident.objects.get(id=int(wrapper["incident_id"]))
+        incident = MonitorIncident.objects.select_related("monitor").get(
+            id=int(wrapper["incident_id"])
+        )
     except MonitorIncident.DoesNotExist:
         logger.exception("missing_incident")
         return None
@@ -115,6 +118,11 @@ def _process_incident_occurrence(
         # Do NOT send the occurrence
         span.set_attribute("result", "dropped")
         metrics.incr("monitors.incident_ocurrences.dropped_incident_occurrence")
+        return None
+
+    # The occurrence would reopen the issue that disabling the monitor resolved.
+    if incident.monitor.status != ObjectStatus.ACTIVE:
+        span.set_attribute("result", "monitor_not_active")
         return None
 
     try:

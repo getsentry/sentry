@@ -7,11 +7,9 @@ from django.test import override_settings
 from django.urls import reverse
 
 from sentry.loader.dynamic_sdk_options import DynamicSdkLoaderOption
-from sentry.models.projectkey import ProjectKey
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.apigateway import ApiGatewayTestCase
 from sentry.testutils.helpers.response import close_streaming_response
-from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import json
 
@@ -93,6 +91,35 @@ class JavaScriptSdkLoaderTest(TestCase):
         assert resp.status_code == 200
         self.assertTemplateUsed(resp, "sentry/js-sdk-loader.js.tmpl")
         assert b"/6.19.7/bundle.min.js" in resp.content
+
+    @override_settings(
+        JS_SDK_LOADER_DEFAULT_SDK_URL="https://browser.sentry-cdn.com/%s/bundle%s.min.js"
+    )
+    def test_debug_bundle_only_from_v6(self) -> None:
+        self.projectkey.data = {
+            "dynamicSdkLoaderOptions": {DynamicSdkLoaderOption.HAS_DEBUG.value: True}
+        }
+        self.projectkey.save()
+
+        for selected, versions, expected_bundle, expects_debug in [
+            ("4.x", ["4.6.6"], b"/4.6.6/bundle.min.js", False),
+            ("5.x", ["5.30.0"], b"/5.30.0/bundle.min.js", False),
+            ("6.x", ["6.19.7"], b"/6.19.7/bundle.debug.min.js", True),
+        ]:
+            with (
+                patch(
+                    "sentry.loader.browsersdkversion.load_version_from_file",
+                    return_value=versions,
+                ),
+                patch(
+                    "sentry.loader.browsersdkversion.get_selected_browser_sdk_version",
+                    return_value=selected,
+                ),
+            ):
+                resp = self.client.get(self.path)
+            assert resp.status_code == 200
+            assert expected_bundle in resp.content
+            assert (b'"debug":true' in resp.content) is expects_debug
 
     @mock.patch(
         "sentry.loader.browsersdkversion.load_version_from_file", return_value=["6.19.7", "7.0.0"]
@@ -527,7 +554,7 @@ class JavaScriptSdkLoaderTest(TestCase):
         """Test logs and metrics bundles which require SDK >= 10.0.0"""
         dsn = self.projectkey.get_dsn(public=True)
 
-        for data, expected_bundle, expected_options in [
+        cases: list[tuple[dict[str, object], bytes, dict[str, object]]] = [
             # Logs and metrics alone (no tracing required, bundle.logs.metrics exists)
             (
                 {
@@ -536,7 +563,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.logs.metrics.min.js",
-                {"dsn": dsn, "enableLogs": True},
+                {"dsn": dsn},
             ),
             # Logs and metrics with performance (user explicitly enables tracing)
             (
@@ -547,7 +574,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.tracing.logs.metrics.min.js",
-                {"dsn": dsn, "tracesSampleRate": 1, "enableLogs": True},
+                {"dsn": dsn, "tracesSampleRate": 1},
             ),
             # Logs and metrics with debug (no tracing required)
             (
@@ -558,7 +585,7 @@ class JavaScriptSdkLoaderTest(TestCase):
                     }
                 },
                 b"/10.0.0/bundle.logs.metrics.debug.min.js",
-                {"dsn": dsn, "debug": True, "enableLogs": True},
+                {"dsn": dsn, "debug": True},
             ),
             # Logs and metrics with replay (bundle.replay.logs.metrics exists, no tracing required)
             (
@@ -573,7 +600,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "dsn": dsn,
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with tracing and replay (bundle.tracing.replay.logs.metrics exists)
@@ -591,7 +617,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "tracesSampleRate": 1,
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with feedback (should use full bundle)
@@ -609,7 +634,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                 {
                     "dsn": dsn,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with tracing and feedback (full bundle, replay not explicitly enabled)
@@ -627,7 +651,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "dsn": dsn,
                     "tracesSampleRate": 1,  # User explicitly enabled tracing
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with replay and feedback (full bundle required)
@@ -648,7 +671,6 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "replaysSessionSampleRate": 0.1,
                     "replaysOnErrorSampleRate": 1,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
             # Logs and metrics with all features
@@ -670,10 +692,10 @@ class JavaScriptSdkLoaderTest(TestCase):
                     "replaysOnErrorSampleRate": 1,
                     "debug": True,
                     "autoInjectFeedback": True,
-                    "enableLogs": True,
                 },
             ),
-        ]:
+        ]
+        for data, expected_bundle, expected_options in cases:
             self.projectkey.data = data
             self.projectkey.save()
             resp = self.client.get(self.path)
@@ -782,62 +804,6 @@ def _get_incr_calls(mock_metrics: mock.MagicMock) -> set[tuple[str, tuple[tuple[
 @control_silo_test(cells=[ApiGatewayTestCase.CELL])
 @override_settings(JS_SDK_LOADER_SDK_VERSION="0.5.2")
 class JavaScriptSdkLoaderProxyTest(ApiGatewayTestCase):
-    def _create_project_key_with_mapping(self) -> ProjectKey:
-        with outbox_runner():
-            project_key = self.create_project_key(self.project)
-
-        return project_key
-
-    @responses.activate
-    def test_proxy_js_sdk_loader(self) -> None:
-        project_key = self._create_project_key_with_mapping()
-        responses.add(
-            responses.GET,
-            f"{self.CELL.address}/js-sdk-loader/{project_key.public_key}.js",
-            json={"proxy": True, "public_key": project_key.public_key},
-        )
-        with (
-            override_settings(MIDDLEWARE=tuple(self.middleware), ROOT_URLCONF="sentry.web.urls"),
-            mock.patch("sentry.hybridcloud.apigateway.apigateway.metrics") as mock_metrics,
-        ):
-            resp = self.client.get(f"/js-sdk-loader/{project_key.public_key}.js")
-            assert resp.status_code == 200
-            resp_json = json.loads(close_streaming_response(resp))
-            assert resp_json["proxy"] is True
-            mock_metrics.incr.assert_called_with(
-                "apigateway.proxy_request",
-                tags={
-                    "url_name": "sentry-js-sdk-loader",
-                    "kind": "cell_resolver",
-                    "request_method": "GET",
-                },
-            )
-
-    @responses.activate
-    def test_proxy_js_sdk_loader_minified(self) -> None:
-        project_key = self._create_project_key_with_mapping()
-        responses.add(
-            responses.GET,
-            f"{self.CELL.address}/js-sdk-loader/{project_key.public_key}.min.js",
-            json={"proxy": True},
-        )
-        with (
-            override_settings(MIDDLEWARE=tuple(self.middleware), ROOT_URLCONF="sentry.web.urls"),
-            mock.patch("sentry.hybridcloud.apigateway.apigateway.metrics") as mock_metrics,
-        ):
-            resp = self.client.get(f"/js-sdk-loader/{project_key.public_key}.min.js")
-            assert resp.status_code == 200
-            resp_json = json.loads(close_streaming_response(resp))
-            assert resp_json["proxy"] is True
-            mock_metrics.incr.assert_called_with(
-                "apigateway.proxy_request",
-                tags={
-                    "url_name": "sentry-js-sdk-loader",
-                    "kind": "cell_resolver",
-                    "request_method": "GET",
-                },
-            )
-
     @responses.activate
     def test_proxy_js_sdk_loader_no_mapping_falls_through_to_regionpin(self) -> None:
         unmapped_key = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"

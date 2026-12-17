@@ -1,7 +1,10 @@
-import type {Location} from 'history';
+import type {QueryValue} from 'sentry/utils/queryString';
 
-export function removeHistogramQueryStrings(location: Location, zoomKeys: string[]) {
-  const query: Location['query'] = {...location.query, cursor: undefined};
+export function removeHistogramQueryStrings(
+  currentQuery: Readonly<Record<string, QueryValue>>,
+  zoomKeys: string[]
+) {
+  const query: Record<string, QueryValue> = {...currentQuery, cursor: undefined};
 
   delete query.dataFilter;
   // reset all zoom parameters

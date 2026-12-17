@@ -1,6 +1,6 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useState} from 'react';
 import * as Sentry from '@sentry/react';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -42,45 +42,42 @@ export function useStarSavedQuery({
     }
   }, [data, isFetched]);
 
-  const debouncedToggle = useMemo(() => {
-    return debounce(
-      (id: string | undefined, starred: boolean) => {
-        if (!id) {
-          return;
-        }
-        if (analytics === 'trace_explorer') {
-          trackAnalytics('trace_explorer.star_query', {
-            save_type: starred ? 'star_query' : 'unstar_query',
-            ui_source: 'explorer',
-            organization,
-          });
-        } else if (analytics === 'logs') {
-          trackAnalytics('logs.star_query', {
-            save_type: starred ? 'star_query' : 'unstar_query',
-            ui_source: 'explorer',
-            organization,
-          });
-        }
+  const debouncedToggle = useDebouncedCallback(
+    (id: string | undefined, starred: boolean) => {
+      if (!id) {
+        return;
+      }
+      if (analytics === 'trace_explorer') {
+        trackAnalytics('trace_explorer.star_query', {
+          save_type: starred ? 'star_query' : 'unstar_query',
+          ui_source: 'explorer',
+          organization,
+        });
+      } else if (analytics === 'logs') {
+        trackAnalytics('logs.star_query', {
+          save_type: starred ? 'star_query' : 'unstar_query',
+          ui_source: 'explorer',
+          organization,
+        });
+      }
 
-        setIsStarred(starred);
-        starQuery({queryId: parseInt(id, 10), queryType: SavedQueryType.EXPLORE}, starred)
-          .then(() => {
-            // `useStarQuery` invalidates the saved query *list* but not the
-            // individual query, so `savedQuery.starred` would stay stale.
-            // Duplicate posts that value, and the create endpoint honours it,
-            // so a copy would inherit the pre-toggle star state.
-            invalidateSavedQuery();
-          })
-          .catch(error => {
-            Sentry.captureException(error);
-            toast.error(t('Failed to star query'));
-            setIsStarred(!starred);
-          });
-      },
-      1000,
-      {leading: true}
-    );
-  }, [starQuery, organization, analytics, invalidateSavedQuery]);
+      setIsStarred(starred);
+      starQuery({queryId: parseInt(id, 10), queryType: SavedQueryType.EXPLORE}, starred)
+        .then(() => {
+          // `useStarQuery` invalidates the saved query *list* but not the
+          // individual query, so `savedQuery.starred` would stay stale.
+          // Duplicate posts that value, and the create endpoint honours it,
+          // so a copy would inherit the pre-toggle star state.
+          invalidateSavedQuery();
+        })
+        .catch(error => {
+          Sentry.captureException(error);
+          toast.error(t('Failed to star query'));
+          setIsStarred(!starred);
+        });
+    },
+    {wait: 1000, leading: true, onUnmount: debouncer => debouncer.flush()}
+  );
 
   return {
     isLoading,
