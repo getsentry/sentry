@@ -18,15 +18,7 @@ export class LocalWidgetLegendSelectionState extends WidgetLegendSelectionState 
     super({
       dashboard,
       organization,
-      location: {
-        action: 'POP',
-        hash: '',
-        key: 'seer-embed',
-        pathname: '',
-        query: {},
-        search: '',
-        state: undefined,
-      },
+      location: {hash: '', pathname: '', search: ''},
       navigate: () => {},
     });
     this.onChange = onChange;

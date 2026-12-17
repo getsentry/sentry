@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {z} from 'zod';
@@ -15,7 +16,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {
   AVAILABLE_PLANCHOICES,

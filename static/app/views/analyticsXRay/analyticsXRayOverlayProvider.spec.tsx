@@ -14,11 +14,11 @@ function setUserEmail(email: string) {
 
 describe('AnalyticsXRayOverlayProvider', () => {
   beforeEach(() => {
-    act(() => setAnalyticsXRayEnabled(true));
+    act(() => setAnalyticsXRayEnabled('areas', true));
   });
 
   afterEach(() => {
-    act(() => setAnalyticsXRayEnabled(false));
+    act(() => setAnalyticsXRayEnabled('areas', false));
   });
 
   it('shows the overlay to a Sentry employee', async () => {

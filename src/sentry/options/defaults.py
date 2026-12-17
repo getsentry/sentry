@@ -753,6 +753,15 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Bitbucket Forge apps whose invocation tokens we accept, as app ARIs
+# (`ari:cloud:ecosystem::app/<uuid>`). Empty rejects every Bitbucket Forge request.
+register(
+    "bitbucket.forge.app-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Slack Integration
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
@@ -3898,6 +3907,13 @@ register(
     default=["5xx", "no_resp"],
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Turns on the detector. It scores windows and logs outage state changes, but doesn't notify anyone.
+register(
+    "outage_detector.detect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Overrides for each client class's detector thresholds, by name. See ClassSettings.
 register(
     "outage_detector.thresholds.backend",
@@ -3996,10 +4012,11 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Notification sources that record engagement tracking (sent and engagement events).
-# Sources become metric tags, so this list is also what keeps those tags bounded.
+# Notification sources that don't record engagement tracking (sent and engagement events) or
+# decorate their links. Every other source is tracked. Values are the string values of
+# `sentry.notifications.platform.types.NotificationSource`.
 register(
-    "notifications.tracking.sources",
+    "notifications.tracking.killswitch.sources",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -4330,6 +4347,32 @@ register(
     "secret-scanning.partners.deadline-report-days",
     type=Int,
     default=7,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Public self-service token revocation endpoint. While off, the endpoint accepts
+# nothing.
+register(
+    "secret-scanning.public.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, self-reported tokens are checked but none is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off. Independent of
+# the partner dry-run, so the public endpoint can roll out on its own.
+register(
+    "secret-scanning.public.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Requests accepted per minute across all callers of the public endpoint, on top
+# of the per-IP limit enforced by the endpoint's rate_limits.
+register(
+    "secret-scanning.public.requests-per-minute",
+    type=Int,
+    default=60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

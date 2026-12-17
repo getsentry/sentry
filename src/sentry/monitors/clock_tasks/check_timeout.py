@@ -6,6 +6,7 @@ from datetime import datetime
 from arroyo.backends.kafka import KafkaPayload
 from sentry_kafka_schemas.schema_types.monitors_clock_tasks_v1 import MarkTimeout
 
+from sentry.constants import ObjectStatus
 from sentry.monitors.logic.mark_failed import mark_failed
 from sentry.monitors.logic.monitor_environment import monitor_has_newer_status_affecting_checkins
 from sentry.monitors.models import CheckInStatus, MonitorCheckIn
@@ -85,6 +86,10 @@ def mark_checkin_timeout(checkin_id: int, ts: datetime) -> None:
         return
     checkin.status = CheckInStatus.TIMEOUT
     checkin.save(update_fields=["status"])
+
+    # A failure would reopen the issue that disabling the monitor resolved.
+    if monitor.status != ObjectStatus.ACTIVE:
+        return
 
     # If the monitor has had any newer OK/ERROR status check-ins than this
     # timeout, then this timeout cannot affect the status of the monitor.

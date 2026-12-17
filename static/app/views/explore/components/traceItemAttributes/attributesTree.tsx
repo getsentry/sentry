@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {createPath} from 'react-router';
 import {IconPin} from '@sentry/icons/pin';
 
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -28,7 +29,6 @@ import {
   prettifyTagKey,
 } from 'sentry/utils/fields';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {stringifyUrl} from 'sentry/utils/url/qs';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ATTRIBUTE_VALUE_TYPES, hasScrubbedValue} from 'sentry/views/explore/utils';
@@ -335,7 +335,7 @@ function getAttributeDetailsHref(
   projectSlug: string
 ) {
   const key = attribute.original_attribute_key;
-  const {pathname, query} = getAttributeDetailsTarget({
+  const target = getAttributeDetailsTarget({
     attributeName: prettifyTagKey(key),
     // A string key only comes back typed when a user attribute collides with a Sentry alias.
     attributeSource: attribute.type === 'str' && isTypedTagKey(key) ? 'user' : undefined,
@@ -343,5 +343,5 @@ function getAttributeDetailsHref(
     organizationSlug,
     projectSlug,
   });
-  return normalizeUrl(stringifyUrl({url: pathname, query}));
+  return normalizeUrl(createPath(target));
 }

@@ -1,5 +1,6 @@
 import type {Key, Node} from '@react-types/shared';
 
+import type {ListItemProps} from '@sentry/scraps/menu';
 import type {FormSize} from '@sentry/scraps/theme';
 
 export const ROW_HEIGHT_ESTIMATES = {
@@ -95,8 +96,9 @@ export function estimateRowHeight<T>(
   sectionRowSpace: number
 ): number {
   const heights = ROW_HEIGHT_ESTIMATES[size];
-  // `Node.props` is typed `any`; the only prop read here is `details`.
-  const props: {details?: unknown} | undefined = node?.props;
-  const height = props?.details ? heights.withDetails : heights.regular;
+  const props: Pick<ListItemProps, 'details' | 'showDetailsInOverlay'> | undefined =
+    node?.props;
+  const hasInlineDetails = props?.details && !props.showDetailsInOverlay;
+  const height = hasInlineDetails ? heights.withDetails : heights.regular;
   return node && isAfterFirstInSection(node, section) ? height + sectionRowSpace : height;
 }

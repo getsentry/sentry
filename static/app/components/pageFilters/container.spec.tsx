@@ -1,5 +1,4 @@
 import moment from 'moment-timezone';
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -300,7 +299,6 @@ describe('PageFiltersContainer', () => {
 
   it('does not update local storage when disablePersistence is true', async () => {
     const spy = jest.spyOn(Storage.prototype, 'setItem');
-    const navigate = jest.fn();
 
     render(<PageFiltersContainer disablePersistence />, {
       organization,
@@ -311,18 +309,7 @@ describe('PageFiltersContainer', () => {
     });
 
     await act(async () => {
-      globalActions.updateProjects(
-        [1],
-        LocationFixture({
-          pathname: '/organizations/org-slug/test/',
-          query: {project: ''},
-        }),
-        navigate,
-        {save: true}
-      );
-
-      // page filter values are asynchronously persisted to local storage after a tick,
-      // so we need to wait before checking for commits to local storage
+      globalActions.updateProjects([1], undefined, undefined, {save: true});
       await tick();
     });
 
