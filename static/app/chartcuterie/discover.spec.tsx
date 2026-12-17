@@ -184,4 +184,26 @@ describe('makeDiscoverCharts', () => {
       ]);
     }
   );
+
+  it.each(TOTAL_PERIOD_CHART_TYPES)(
+    'leaves room between the legend and the shading in %s',
+    chartType => {
+      const totalPeriodChart = findChart(chartType);
+
+      expect(totalPeriodChart.getOption(anomalyPeriodChartData)).toMatchObject({
+        grid: {top: 30},
+      });
+    }
+  );
+
+  it.each(TOTAL_PERIOD_CHART_TYPES)(
+    'keeps the plot where it is in %s without an anomaly period',
+    chartType => {
+      const totalPeriodChart = findChart(chartType);
+
+      expect(totalPeriodChart.getOption(singleSeriesChartData)).toMatchObject({
+        grid: {top: 20},
+      });
+    }
+  );
 });

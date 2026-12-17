@@ -1,4 +1,4 @@
-import type {LineSeriesOption} from 'echarts';
+import type {GridComponentOption, LineSeriesOption} from 'echarts';
 
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import {markLine} from 'sentry/components/charts/components/markLine';
@@ -7,9 +7,15 @@ import {
   ANOMALY_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 
+const GRID_TOP_CLEAR_OF_LEGEND = 30;
+
 export interface AnomalyPeriod {
   end: number;
   start: number;
+}
+
+export function makeAnomalyPeriodGrid(grid: GridComponentOption): GridComponentOption {
+  return {...grid, top: GRID_TOP_CLEAR_OF_LEGEND};
 }
 
 export function makeAnomalyPeriodMarkers(

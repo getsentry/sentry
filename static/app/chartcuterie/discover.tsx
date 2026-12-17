@@ -10,7 +10,7 @@ import {t} from 'sentry/locale';
 import type {EventsStats} from 'sentry/types/organization';
 
 import type {AnomalyPeriod} from './anomalyPeriod';
-import {makeAnomalyPeriodMarkers} from './anomalyPeriod';
+import {makeAnomalyPeriodGrid, makeAnomalyPeriodMarkers} from './anomalyPeriod';
 import {
   DEFAULT_FONT_FAMILY,
   higherResolutionSlackChartSize,
@@ -97,8 +97,11 @@ function makeDiscoverChartVariant(
           areaStyle: {color: color?.[0], opacity: 1},
           ...anomalyPeriodMarkers,
         });
+        const grid = data.anomalyPeriod
+          ? makeAnomalyPeriodGrid(slackChartDefaults.grid)
+          : slackChartDefaults.grid;
 
-        return {...slackChartDefaults, useUTC: true, color, series: [areaSeries]};
+        return {...slackChartDefaults, grid, useUTC: true, color, series: [areaSeries]};
       }
 
       const stats = Object.keys(data.stats).map(key =>
