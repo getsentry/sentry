@@ -48,12 +48,17 @@ class NotebookMentionedTemplateTest(TestCase):
 
         assert rendered.subject_text == "Someone mentioned your team in Checkout latency spike"
 
-    def test_long_comment_is_truncated(self) -> None:
-        rendered = NotebookMentionedTemplate().render(_mentioned(comment_text="x" * 1000))
+    def test_long_comment_is_cut_after_a_whole_word(self) -> None:
+        # 166 copies of "lines " fill 996 characters, so 500 falls inside the 84th "lines".
+        rendered = NotebookMentionedTemplate().render(_mentioned(comment_text="lines " * 166))
 
         quoted = rendered.body[1].blocks[0].text
-        assert len(quoted) == len("> ") + 500
-        assert quoted.endswith("…")
+        assert quoted == "> " + "lines " * 82 + "lines…"
+
+    def test_long_comment_without_spaces_is_cut_at_the_limit(self) -> None:
+        rendered = NotebookMentionedTemplate().render(_mentioned(comment_text="x" * 1000))
+
+        assert rendered.body[1].blocks[0].text == "> " + "x" * 500 + "…"
 
 
 class NotebookParticipantAddedTemplateTest(TestCase):
