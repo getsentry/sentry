@@ -54,12 +54,15 @@ type Props = {
   notificationType: string; // TODO(steve)? type better
 };
 
+const INBOX_CHILD_TYPES = [
+  ...INBOX_FIELDS.map(field => field.name),
+  ...INBOX_ASSIGNMENT_RECIPIENTS.map(recipient => recipient.value),
+];
+const INBOX_SETTING_TYPES = new Set(['inbox', ...INBOX_CHILD_TYPES]);
+
 const typeMappedChildren: Record<string, string[]> = {
   quota: QUOTA_FIELDS.map(field => field.name),
-  inbox: [
-    ...INBOX_FIELDS.map(field => field.name),
-    ...INBOX_ASSIGNMENT_RECIPIENTS.map(recipient => recipient.value),
-  ],
+  inbox: INBOX_CHILD_TYPES,
 };
 
 // Ideally, we could just use SUPPORTED_PROVIDERS here, but 'msteams' is not widely tested.
@@ -231,6 +234,14 @@ export function NotificationSettingsByType({notificationType}: Props) {
     });
   };
 
+  // Like the backend, Inbox follows the user's issue workflow settings until they save any
+  // Inbox setting.
+  const followsIssueWorkflow =
+    notificationType === 'inbox' &&
+    ![...notificationOptionData, ...notificationProviders].some(
+      setting => setting.scopeType === 'user' && INBOX_SETTING_TYPES.has(setting.type)
+    );
+
   const getInitialTopOptionData = (): Record<string, string> => {
     const matchedOption = notificationOptionData.find(
       option => option.type === notificationType && option.scopeType === 'user'
@@ -256,6 +267,18 @@ export function NotificationSettingsByType({notificationType}: Props) {
         );
         if (childMatchedOption) {
           return [childType, childMatchedOption.value];
+        }
+        if (
+          followsIssueWorkflow &&
+          childType === 'inboxAssignments' &&
+          notificationOptionData.some(
+            option =>
+              option.type === 'workflow' &&
+              option.scopeType === 'user' &&
+              option.value === 'never'
+          )
+        ) {
+          return [childType, 'never'];
         }
         // Like the backend, an unset Inbox category uses its own default rather than the
         // master `inbox` value, since some categories (team assignments) start off.
@@ -313,12 +336,9 @@ export function NotificationSettingsByType({notificationType}: Props) {
     const relevantProviderSettings = userProviderSettings.filter(
       option => option.type === notificationType
     );
-    // Like the backend, Inbox uses the issue workflow delivery methods until the user
-    // picks Inbox ones.
-    const fallbackProviderSettings =
-      notificationType === 'inbox'
-        ? userProviderSettings.filter(option => option.type === 'workflow')
-        : [];
+    const fallbackProviderSettings = followsIssueWorkflow
+      ? userProviderSettings.filter(option => option.type === 'workflow')
+      : [];
 
     return SUPPORTED_PROVIDERS.filter(isProviderSupported).filter(provider => {
       const providerSetting =

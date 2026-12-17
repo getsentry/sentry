@@ -341,6 +341,80 @@ describe('NotificationSettingsByType', () => {
     ).toHaveTextContent('Email');
   });
 
+  it('stops showing the issue workflow delivery method once any inbox setting is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'inboxMentions',
+          value: 'always',
+        },
+      ],
+      notificationProviders: [
+        {
+          id: '2',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('Email');
+  });
+
+  it('turns issue assignment off when issue workflow is off until inbox is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'workflow',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Issue Assignment'})
+    ).toHaveTextContent('None');
+  });
+
+  it('ignores issue workflow being off once any inbox setting is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'workflow',
+          value: 'never',
+        },
+        {
+          id: '2',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'inboxMentions',
+          value: 'always',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Issue Assignment'})
+    ).toHaveTextContent('You');
+  });
+
   it('saves the inbox delivery method from the dropdown', async () => {
     renderComponent({
       notificationType: 'inbox',
