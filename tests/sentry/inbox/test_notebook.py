@@ -129,7 +129,7 @@ class NotebookInboxNotificationsTest(TestCase):
 
         expected = ThreadingOptions(
             thread_key=ThreadKey(
-                key_type=NotificationSource.NOTEBOOK_PARTICIPANT_ADDED,
+                key_type=NotificationSource.NOTEBOOK,
                 key_data={"inbox_notebook_id": self.notebook.id},
                 object_type=NotificationThreadObjectType.INVESTIGATION,
                 object_id=self.notebook.id,

@@ -84,7 +84,7 @@ class NotebookItemType(InboxItemType[Notebook]):
         # Every notebook inbox event shares this key, so a person's notifications about one
         # investigation thread together whichever event came first.
         return ThreadKey(
-            key_type=NotificationSource.NOTEBOOK_PARTICIPANT_ADDED,
+            key_type=NotificationSource.NOTEBOOK,
             key_data={INBOX_NOTEBOOK_THREAD_KEY: subject.id},
             object_type=NotificationThreadObjectType.INVESTIGATION,
             object_id=subject.id,
