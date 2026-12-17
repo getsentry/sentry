@@ -122,6 +122,10 @@ def _reasons(nodes: Iterable[ast.AST], imports: Imports, in_test: bool) -> set[s
                     reasons.add(f"reads source ({attr} *.py)")
                 elif in_test and attr in REGISTRY_WALK_CALLS:
                     reasons.add(f"walks a registry ({attr})")
+            elif (
+                in_test and isinstance(node.func, ast.Name) and node.func.id in REGISTRY_WALK_CALLS
+            ):
+                reasons.add(f"walks a registry ({node.func.id})")
         elif in_test and isinstance(node, (ast.For, ast.comprehension)):
             name = next((n for n in _names(node.iter) if REGISTRY_NAME.search(n)), None)
             if name:
