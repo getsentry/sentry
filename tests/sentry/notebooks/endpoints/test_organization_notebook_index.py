@@ -14,7 +14,7 @@ from rest_framework.response import Response
 import sentry.apidocs.extensions  # noqa: F401
 from sentry.apidocs.hooks import CustomGenerator
 from sentry.investigations.apidocs import PRIVATE_SCHEMA_SETTINGS
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.statuses import InvestigationOrchestrationStatus
 from sentry.models.organization import Organization
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint

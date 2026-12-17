@@ -21,7 +21,7 @@ hybridcloud: 0047_disable_webhookpayload_vacuum_truncate
 
 insights: 0001_squashed_0002_backfill_team_starred
 
-investigations: 0021_workflow_run_event
+investigations: 0022_remove_investigation_orchestration_models
 
 monitors: 0034_add_monitor_creator
 
