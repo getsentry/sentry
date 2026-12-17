@@ -1201,7 +1201,8 @@ class SourceMapsEndpoint(ProjectEndpoint):
     }
     permission_classes = (ProjectArtifactPermission,)
 
-    # TODO(FS-678): the Settings > Source Maps UI still calls this, so brownouts skip it
+    # TODO(FS-678): the Settings > Source Maps UI still calls this. Skip brownouts for it, so the
+    # page keeps working and shows the removal date; API callers still get brownouts.
     @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, skip_session_brownouts=True)
     def get(self, request: Request, project: Project) -> Response:
         """

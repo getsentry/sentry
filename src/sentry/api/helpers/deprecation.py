@@ -383,12 +383,15 @@ def deprecated(
     :param metric_attributes: Returns extra attributes for the Sentry metric that records each
                               caller, such as the deprecated parameter value. It is called with
                               the same arguments as the endpoint method.
-    :param skip_session_brownouts: Never answers session-authenticated requests, i.e the Sentry
-                                   UI, with a brownout. They still get the headers and count in
-                                   the metric. For endpoints the UI still calls.
-    :param skip_brownouts: Never answers any request with a brownout. Requests still get the
-                           headers and count in the metric. For endpoints that must keep
-                           answering old clients after the deprecation date.
+    :param skip_session_brownouts: Skips the brownout 410 for session-authenticated requests,
+                                   i.e. the Sentry UI. They still get the deprecation headers
+                                   and count in the metric; other callers still get brownouts.
+                                   Use it while the UI still calls the endpoint, so the UI keeps
+                                   working and can read the deprecation date.
+    :param skip_brownouts: Skips the brownout 410 for every request. Requests still get the
+                           deprecation headers and count in the metric. Use it for an endpoint
+                           that stays deprecated but must keep answering, e.g. because old
+                           clients fail without it.
     """
 
     def decorator(func: EndpointT[SelfT, P]) -> EndpointT[SelfT, P]:

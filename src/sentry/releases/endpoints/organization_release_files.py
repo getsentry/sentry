@@ -97,6 +97,8 @@ class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, Release
             404: RESPONSE_NOT_FOUND,
         },
     )
+    # Browns out, unlike the project list: sentry-cli 2.4-2.12 never call it, and 2.13-2.57
+    # ignore its errors.
     @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def get(
         self, request: Request, organization: Organization, version: str

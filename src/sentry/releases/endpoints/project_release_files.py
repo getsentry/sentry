@@ -334,9 +334,17 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
             404: RESPONSE_NOT_FOUND,
         },
     )
-    # sentry-cli 2.4-2.12 lists release files here before uploading through
-    # `releases/{version}/assemble/` and fails the upload when this errors, so it never browns
-    # out. Once release files are gone, keep answering 200 with an empty list (FS-678).
+    # Deprecated, but never browns out and is never removed (FS-678):
+    # - sentry-cli 2.4-2.12 call this (without `checksum`) to dedupe before every source map
+    #   upload, and any error, 404 and 410 included, fails the whole upload. Those uploads go
+    #   through `releases/{version}/assemble/`, which keeps working.
+    #   https://github.com/getsentry/sentry-cli/blob/2.12.0/src/commands/sourcemaps/upload.rs#L337-L344
+    # - Once release files are gone, keep answering 200 with an empty list, so those uploads
+    #   go on without ReleaseFile storage.
+    # - It stays deprecated so the header, metric and OpenAPI flag still warn other callers,
+    #   such as scripts, and track usage. Only the 410 is skipped.
+    # - Drop this once `releases/{version}/assemble/` is retired, or once sentry-cli 2.4-2.12
+    #   without `--no-dedupe` is no longer supported.
     @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, skip_brownouts=True)
     def get(
         self, request: Request, project: Project, version: str
