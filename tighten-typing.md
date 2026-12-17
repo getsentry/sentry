@@ -3,7 +3,7 @@
 ## Status
 
 - **Goal:** every cast, `Any`, `type: ignore`, and fixed-name `getattr`/`setattr` that [#129614](https://github.com/getsentry/sentry/pull/129614) (merged as `ae29b66fe41a`) added has been replaced by a contract that matches runtime behavior, or is kept under a named exemption from **Decisions → Escape-hatch policy**. A parallel strategic workstream eliminates DRF input serializers in favor of pure msgspec parsing and batched resolution; see **Strategic workstream: eliminate DRF input serializers**. Each change ships as a small draft PR.
-- **Integration baseline:** `db160ca847e` (`origin/master`, 2026-12-18). The combined draft [#130956](https://github.com/getsentry/sentry/pull/130956) integrates all 37 related open PRs, including the earlier typing fixes; see **Rebase of combined draft (2026-12-18)**. Source drafts remain on the 2026-11-25 baseline until their next rebase and stay draft.
+- **Integration baseline:** `0ede0e4bd4c` (`origin/master`, 2026-12-17). The combined draft [#130956](https://github.com/getsentry/sentry/pull/130956) integrates all 37 related open PRs plus R1a [#135468](https://github.com/getsentry/sentry/pull/135468); see **Rebase of combined draft (2026-12-18)**. All still-open source drafts are rebased onto this baseline and stay draft.
 - **Last recorded sweep:** cast 1203, Any 3364, type-ignore 13, fixed-name-reflection 79, measured on `master` at `de37779b53f` on 2026-11-03. These historical counts do not describe the integration branch.
 - **DRF input serializers:** R0 complete: 394 DRF serializer classes, 297 input serializers (206 simple, 60 medium, 31 complex), 23 with parse-method I/O; see **R0 inventory**. R1a is draft #135468; R1b/R1c are next.
 - **Items:** C1 #129702 is merged. B1 #129704 is included in the integration draft (consolidated into #130968). Other seed items, all 159 sweep packages, and the R workstream retain their ledger status; collecting open PRs does not complete the campaign.
@@ -89,7 +89,9 @@ Every rebase applied without conflicts and preserved all commits, including the 
 
 ## Rebase of combined draft (2026-12-18)
 
-`ref/typing-campaign-integration` (draft #130956) was rebased onto `origin/master` at `db160ca847e`; all 45 commits applied without conflicts and the branch was force-pushed with lease. It now sits 45 commits ahead and 0 behind `master`. The rebase changes only the base revision; validation results above still describe the campaign's code and tests. The `typing-tighten` branch was removed: its only content, `tighten-typing.md`, is identical to this branch's copy.
+`ref/typing-campaign-integration` (draft #130956) was rebased onto `origin/master` at `0ede0e4bd4c`; all commits applied without conflicts and the branch was force-pushed with lease. It now sits 48 commits ahead and 0 behind `master` and includes R1a #135468. The rebase changes only the base revision; validation results above still describe the campaign's code and tests.
+
+All still-open source drafts were also rebased onto `0ede0e4bd4c` and force-pushed with lease: #130963–#130968, the seven singles #127794/#127795/#127800/#127844/#127886/#127906/#127922, and R1a #135468. #127844 intentionally keeps nullable health stats and group counts that the combined draft makes non-null via the release-default fixes, as its PR body records. The `typing-tighten` branch was removed: its only content, `tighten-typing.md`, is identical to this branch's copy.
 
 ## Charter
 
