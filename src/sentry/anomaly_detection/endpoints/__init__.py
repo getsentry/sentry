@@ -14,7 +14,10 @@ class SeriesQuerySerializer(serializers.Serializer[dict[str, Any]]):
     environment = serializers.CharField(required=False, allow_blank=True, default="")
     signal = serializers.ChoiceField(choices=[s.value for s in Signal])
     metric = serializers.ChoiceField(choices=[m.value for m in Metric])
-    dimensionValue = serializers.CharField(required=False, allow_blank=True, default="")
+    # Matched exactly, and a collected value can start or end with whitespace.
+    dimensionValue = serializers.CharField(
+        required=False, allow_blank=True, default="", trim_whitespace=False
+    )
 
     def series_key(self, project: Project) -> SeriesKey:
         """The project's series that the validated params identify."""

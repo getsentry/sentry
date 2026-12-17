@@ -139,6 +139,20 @@ class ProjectAnomalyDetectionSeriesStateTest(APITestCase):
         assert ep["confidence"] == 4.8
         assert ep["peakRatio"] == 3.0
 
+    def test_matches_dimension_value_with_outer_whitespace(self) -> None:
+        key = _key(self.project.id)._replace(dim_value=" /api/checkout ")
+        self._mock_checkpoint(
+            key, series_points={as_minute(datetime(2024, 1, 1, 12, 0, tzinfo=UTC)): 400.0}
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            qs_params={**_params(), "dimensionValue": " /api/checkout "},
+        )
+
+        assert response.data["series"]["dimensionValue"] == " /api/checkout "
+
     def test_unknown_series_not_found(self) -> None:
         key = _key(self.project.id)
         self._mock_checkpoint(key)
