@@ -602,8 +602,6 @@ export function useHoverOverlay({
       const providedProps = {
         // !!These props are always overridden!!
         'aria-describedby': isOpen ? describeById : undefined,
-        'aria-controls': isOpen && dialogLabelledBy ? describeById : undefined,
-        'aria-expanded': dialogLabelledBy ? isOpen : undefined,
         ref: setTriggerElementRef,
         // The following props are composed from the componentProps trigger props
         // Keyboard focus skips the delay so the description exists when a

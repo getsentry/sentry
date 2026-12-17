@@ -59,10 +59,6 @@ describe('Hovercard', () => {
     });
 
     expect(await screen.findByRole('dialog', {name: 'Project'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Project'})).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
   });
 
   it('closes on Escape', async () => {
