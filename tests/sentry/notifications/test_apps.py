@@ -61,4 +61,5 @@ class NotificationsDjangoAppTest(TestCase):
             (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_NEXT_STEPS),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOFIX_OUT_OF_CREDITS),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AGENT_OUT_OF_CREDITS),
+            (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOMATION_RUN_STARTED),
         }
