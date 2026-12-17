@@ -139,7 +139,7 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if requested_project_ids is not None:
-            require_project_access(request, requested_project_ids)
+            require_project_access(request, organization, requested_project_ids)
         try:
             updated = validator.save()
         except Exception as error:

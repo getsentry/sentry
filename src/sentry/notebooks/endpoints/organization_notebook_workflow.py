@@ -17,16 +17,13 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.access import ServiceAccountAccess
-from sentry.constants import ObjectStatus
 from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.investigations.contracts import ActionSuggestionSerializer, trim_action_request
 from sentry.models.organization import Organization
-from sentry.models.project import Project
-from sentry.notebooks.access import service_account_reaches
 from sentry.notebooks.endpoints.base import (
     OrganizationNotebooksBaseEndpoint,
     require_notebook_writer,
+    require_project_access,
 )
 from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
 from sentry.notebooks.endpoints.validators.block import validate_writer, writer_conversation_field
@@ -90,30 +87,6 @@ class OpenWorkflowNotebook(WorkflowDestination):
     )
 
 
-def _require_project_access(
-    request: Request, organization: Organization, project_ids: list[int]
-) -> None:
-    access = request.access
-    if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
-        return
-    # An empty list asks for every project.
-    denied = Project.objects.filter(organization=organization, status=ObjectStatus.ACTIVE).exclude(
-        id__in=access.accessible_project_ids
-    )
-    if project_ids:
-        denied = denied.filter(id__in=project_ids)
-    raise PermissionDenied(
-        detail={
-            "detail": "You do not have permission to perform this action.",
-            "code": "project_access_denied",
-            "projects": [
-                {"id": str(project_id), "slug": slug}
-                for project_id, slug in denied.order_by("id").values_list("id", "slug")
-            ],
-        }
-    )
-
-
 def _authorized_destination(
     request: Request, organization: Organization, values: dict[str, Any]
 ) -> Notebook | None:
@@ -125,7 +98,7 @@ def _authorized_destination(
         if destination is None:
             raise ResourceDoesNotExist
     require_notebook_writer(request, destination)
-    _require_project_access(request, organization, values["project_ids"])
+    require_project_access(request, organization, values["project_ids"])
     return destination
 
 

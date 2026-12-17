@@ -77,15 +77,32 @@ def require_authenticated_user(request: Request) -> int:
     return user_id(request)
 
 
-def require_project_access(request: Request, project_ids: Collection[int]) -> None:
+def require_project_access(
+    request: Request, organization: Organization, project_ids: Collection[int]
+) -> None:
     """Keep a service account to notebooks within its projects.
 
     Investigation dispatch checks the same rule, so a write that passes here can always run.
     """
-    if isinstance(request.access, ServiceAccountAccess) and not service_account_reaches(
-        request.access, project_ids
-    ):
-        raise PermissionDenied
+    access = request.access
+    if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
+        return
+    # An empty list asks for every project.
+    denied = Project.objects.filter(organization=organization, status=ObjectStatus.ACTIVE).exclude(
+        id__in=access.accessible_project_ids
+    )
+    if project_ids:
+        denied = denied.filter(id__in=project_ids)
+    raise PermissionDenied(
+        detail={
+            "detail": "You do not have permission to perform this action.",
+            "code": "project_access_denied",
+            "projects": [
+                {"id": str(project_id), "slug": slug}
+                for project_id, slug in denied.order_by("id").values_list("id", "slug")
+            ],
+        }
+    )
 
 
 def require_notebook_project_access(request: Request, notebook: Notebook) -> None:
