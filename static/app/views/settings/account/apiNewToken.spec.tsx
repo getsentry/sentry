@@ -410,13 +410,52 @@ describe('ApiNewToken', () => {
   describe('with permission-bundles', () => {
     const organization = OrganizationFixture({features: ['permission-bundles']});
 
+    function mockScopeBundles() {
+      return MockApiClient.addMockResponse({
+        url: '/scope-bundles/',
+        body: {
+          'bundle:read_only': {
+            label: 'Read-only bundle',
+            description: 'Read access across Sentry.',
+            permissions: [
+              {label: 'Teams', description: 'View teams and their membership.'},
+              {label: 'Alerts', description: 'View alert rules.'},
+            ],
+          },
+        },
+      });
+    }
+
     it('hides bundles without the flag', () => {
+      const scopeBundles = mockScopeBundles();
       render(<ApiNewToken />);
-      expect(screen.queryByRole('checkbox', {name: 'Read-only'})).not.toBeInTheDocument();
+      expect(screen.queryByText('Permission Bundles')).not.toBeInTheDocument();
+      expect(scopeBundles).not.toHaveBeenCalled();
+    });
+
+    it('marks bundles as beta and Sentry managed', async () => {
+      mockScopeBundles();
+      render(<ApiNewToken />, {organization});
+
+      expect(await screen.findByText('Read-only bundle')).toBeInTheDocument();
+      expect(screen.getByLabelText('beta')).toBeInTheDocument();
+      expect(screen.getByText(/Sentry manages these bundles/)).toBeInTheDocument();
+    });
+
+    it('lists the permissions a bundle includes', async () => {
+      mockScopeBundles();
+      render(<ApiNewToken />, {organization});
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Included permissions'})
+      );
+      expect(screen.getByText('Teams')).toBeInTheDocument();
+      expect(screen.getByText('View teams and their membership.')).toBeInTheDocument();
+      expect(screen.getByText('View alert rules.')).toBeInTheDocument();
     });
 
     it('submits the bundle on its own', async () => {
-      MockApiClient.clearMockResponses();
+      mockScopeBundles();
       const createToken = MockApiClient.addMockResponse({
         method: 'POST',
         url: '/api-tokens/',
@@ -425,7 +464,9 @@ describe('ApiNewToken', () => {
       render(<ApiNewToken />, {organization});
 
       expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Read-only'}));
+      await userEvent.click(
+        await screen.findByRole('checkbox', {name: 'Read-only bundle'})
+      );
       expect(screen.getByText('bundle:read_only')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
 
@@ -440,7 +481,7 @@ describe('ApiNewToken', () => {
     });
 
     it('submits the bundle with granular permissions', async () => {
-      MockApiClient.clearMockResponses();
+      mockScopeBundles();
       const createToken = MockApiClient.addMockResponse({
         method: 'POST',
         url: '/api-tokens/',
@@ -452,7 +493,9 @@ describe('ApiNewToken', () => {
         }),
       });
 
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Read-only'}));
+      await userEvent.click(
+        await screen.findByRole('checkbox', {name: 'Read-only bundle'})
+      );
       await selectEvent.select(
         screen.getByRole('combobox', {name: 'Dashboards'}),
         'Write'
