@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {BaseGroup, ShortIdResponse} from 'sentry/types/group';
@@ -117,9 +117,7 @@ export function MergeIssueModal({
   const inputId = useId();
   return (
     <Fragment>
-      <Header>
-        <Heading as="h3">{t('Merge issues')}</Heading>
-      </Header>
+      <Header title={t('Merge issues')} />
       <Body>
         <Stack gap="lg">
           <IssuePreview issue={issue} />
