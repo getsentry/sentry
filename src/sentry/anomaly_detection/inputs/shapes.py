@@ -244,13 +244,10 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     )
 
 
-def build_shapes(
+def collect_shapes(
     organization: Organization, projects: Sequence[Project], day: datetime
-) -> DailyShapes | None:
-    """Collect the hourly history behind `day` and store the organization's shapes.
-
-    One build of an organization's day runs at a time: this returns None while another
-    holds it, and the stored shapes when they already cover `projects`.
+) -> DailyShapes:
+    """Collect the hourly history behind `day` and shape it, storing nothing.
 
     Every series and service belongs to one project, so projects are shaped one at a time
     and merged: the result is the same, but a build holds one project's history at once.
@@ -258,6 +255,23 @@ def build_shapes(
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
+    for project in by_id.values():
+        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        shapes.series.update(part.series)
+        for covered, medians in part.users.items():
+            shapes.users[covered].update(medians)
+    return shapes
+
+
+def build_shapes(
+    organization: Organization, projects: Sequence[Project], day: datetime
+) -> DailyShapes | None:
+    """Collect the hourly history behind `day` and store the organization's shapes.
+
+    One build of an organization's day runs at a time: this returns None while another
+    holds it, and the stored shapes when they already cover `projects`.
+    """
+    by_id = project_map(organization, projects)
     # The lock is released when the build ends, failed or not; its duration only bounds
     # a worker that dies mid-build, and outlasts the build task's deadline.
     lock = locks.get(
@@ -272,20 +286,8 @@ def build_shapes(
         return None
     with acquired:
         stored = load(organization.id, day)
-        if stored is not None and stored.projects >= shapes.projects:
+        if stored is not None and by_id.keys() <= stored.projects:
             return stored
-        shape_projects(shapes, organization, by_id.values())
+        shapes = collect_shapes(organization, projects, day)
         store(organization.id, shapes)
     return shapes
-
-
-def shape_projects(
-    shapes: DailyShapes, organization: Organization, projects: Iterable[Project]
-) -> None:
-    """Shape each project's hourly history for `shapes.day` and merge it into `shapes`."""
-    day = shapes.day
-    for project in projects:
-        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
-        shapes.series.update(part.series)
-        for covered, medians in part.users.items():
-            shapes.users[covered].update(medians)

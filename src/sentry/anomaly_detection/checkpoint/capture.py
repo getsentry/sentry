@@ -34,9 +34,8 @@ from sentry.anomaly_detection.correlation.footprint import (
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
 from sentry.anomaly_detection.inputs.measurements import bypass_environment_cache
-from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
-from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute, day_of, shape_projects
+from sentry.anomaly_detection.inputs.shapes import DailyShapes, collect_shapes, day_of
 from sentry.anomaly_detection.inputs.trace_lookup import LookupKey, TraceLookup, footprint_key
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP, _evaluator_config
 
@@ -114,16 +113,6 @@ class _RecordingLookup:
                 deferred=result is FOOTPRINT_DEFERRED,
             )
         return result
-
-
-def collect_shapes(
-    organization: Organization, projects: Sequence[Project], day: datetime
-) -> DailyShapes:
-    """Shape the hourly history behind `day` like `shapes.build_shapes`, storing nothing."""
-    by_id = project_map(organization, projects)
-    shapes = compute({}, day, by_id)
-    shape_projects(shapes, organization, by_id.values())
-    return shapes
 
 
 @bypass_environment_cache()
