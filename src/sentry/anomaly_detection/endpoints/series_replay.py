@@ -5,13 +5,17 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any, Literal, NotRequired, TypedDict
 
+import sentry_sdk
+from rest_framework.exceptions import APIException
+
 from sentry.anomaly_detection.contracts import ExpectedValue, Minute, SeriesKey, hour_of
 from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, SeriesState
 from sentry.anomaly_detection.evaluation.series import build
-from sentry.anomaly_detection.inputs.measurements import collect
+from sentry.anomaly_detection.inputs.measurements import IncompleteCollection, collect
 from sentry.anomaly_detection.inputs.shapes import day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
+from sentry.api.utils import handle_query_errors
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 
@@ -88,7 +92,12 @@ def replay(
     """
     fetch_start = display_start - WARMUP
     # Only `key` is judged, but judging it can read others, like its sample or request counts.
-    rows = collect(organization, [project], fetch_start, end, "1m")
+    with handle_query_errors():
+        try:
+            rows = collect(organization, [project], fetch_start, end, "1m")
+        except IncompleteCollection as error:
+            sentry_sdk.capture_exception(error)
+            raise APIException("The measurements for this replay could not be fully collected.")
     series = build(rows)
     if key not in series:
         return None

@@ -14,12 +14,15 @@ from sentry.anomaly_detection.endpoints import (
     project_anomaly_detection_series_evaluation as evaluation,
 )
 from sentry.anomaly_detection.endpoints import series_replay
+from sentry.anomaly_detection.inputs.measurements import IncompleteCollection
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, day_of, store
+from sentry.api.utils import TimeoutException
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
+from sentry.utils.snuba import QueryExecutionTimeMaximum
 
 
 @with_feature("organizations:anomaly-detector")
@@ -126,6 +129,26 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
                 qs_params=self.params(environment="staging"),
                 status_code=404,
             )
+
+    def test_query_timeout(self) -> None:
+        with patch.object(series_replay, "collect", side_effect=QueryExecutionTimeMaximum()):
+            self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                qs_params=self.params(),
+                status_code=TimeoutException.status_code,
+            )
+
+    def test_incomplete_collection(self) -> None:
+        with patch.object(series_replay, "collect", side_effect=IncompleteCollection()):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                qs_params=self.params(),
+                status_code=500,
+            )
+
+        assert "could not be fully collected" in response.data["detail"]
 
     def test_invalid_params(self) -> None:
         self.get_error_response(
