@@ -10,10 +10,9 @@ class ApiRule(StrEnum):
 
     The flake rules are defined, with their messages, in tools/flake8_plugin.py. S021-S023
     and S034 are listed for reference: they're always enforced and have no baseline. S025-S028
-    and S036-S037 are baselined. S036-S037 come from the OpenAPI response check, whose findings
-    live in tests/apidocs/openapi-response-baseline.json until they move into exceptions.json.
-    S039 comes from diffing the public spec in tools/api_guidelines/schema_diff.py. Later stages
-    add their codes here
+    and S036-S037 are baselined. S036-S037 come from the OpenAPI response check, which records its
+    findings with tools/openapi_response_baseline.py. S039 comes from diffing the public spec in
+    tools/api_guidelines/schema_diff.py. Later stages add their codes here
     """
 
     S021 = "S021"
@@ -138,4 +137,8 @@ BASELINED_RULES = frozenset(rule for rule, config in RULES.items() if config.bas
 # baselined rules the flake8 scan finds. generate_baseline leaves the rest alone
 FLAKE8_BASELINED_RULES = frozenset(
     rule for rule in BASELINED_RULES if RULES[rule].source == RuleSource.FLAKE8
+)
+# the rules tools/openapi_response_baseline.py records. It leaves the rest alone
+OPENAPI_RESPONSE_RULES = frozenset(
+    rule for rule, config in RULES.items() if config.source == RuleSource.OPENAPI_RESPONSE
 )
