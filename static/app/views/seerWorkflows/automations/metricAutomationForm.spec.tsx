@@ -356,16 +356,15 @@ describe('MetricAutomationForm', () => {
     );
 
     const paymentsToggle = await screen.findByRole('button', {
-      name: 'payments-worker 1 monitor',
+      name: 'payments-worker',
       expanded: true,
     });
-    expect(
-      screen.getByRole('button', {name: 'checkout-api 1 monitor'})
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'checkout-api'})).toBeInTheDocument();
     expect(await screen.findByText('Payment failures')).toBeInTheDocument();
 
     await userEvent.click(paymentsToggle);
 
+    expect(paymentsToggle).toHaveAccessibleName('payments-worker 1 monitor');
     expect(paymentsToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Payment failures')).not.toBeInTheDocument();
     expect(screen.getByText('Checkout error rate')).toBeInTheDocument();
