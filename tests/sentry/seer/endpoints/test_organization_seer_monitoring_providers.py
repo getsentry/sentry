@@ -263,6 +263,40 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
             args=[self.organization.slug, integration_id],
         )
 
+    def test_custom_credentials_are_bound_to_org_endpoint_and_revision(self) -> None:
+        url = "https://docs.example.com/mcp"
+        metadata = {
+            "url": url,
+            "revision": "abc",
+            "headers": {"X-Key": "my-secret"},
+            "auth": "none",
+        }
+        own, other = [
+            self.create_integration(
+                organization=org, provider="custom-mcp", external_id=str(org.id), metadata=metadata
+            )
+            for org in (self.organization, self.create_organization())
+        ]
+        with self.feature("organizations:integrations-custom-mcp"):
+            for installation, revision, endpoint in (
+                (other, "abc", url),
+                (own, "stale", url),
+                (own, "abc", url + "/new"),
+                (own, "abc", url),
+            ):
+                response = self.client.post(
+                    self._url(installation.id),
+                    {"revision": revision, "url": endpoint},
+                    format="json",
+                    HTTP_X_VIEWER_CONTEXT=self._user_header(self.user.id),
+                )
+                assert b"my-secret" not in response.content
+                if installation == own and revision == "abc" and endpoint == url:
+                    assert response.status_code == 200, response.content
+                    assert response.data["encrypted_auth_headers"]["X-Key"]
+                else:
+                    assert response.status_code == 404
+
     @responses.activate
     def test_service_account_refreshes_org_integration(self) -> None:
         responses.add(
