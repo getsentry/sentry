@@ -58,7 +58,8 @@ class ProjectAnomalyDetectionSeriesEvaluationEndpoint(ProjectEndpoint):
 
     The evaluation starts cold from current Snuba data, so it can differ from what the
     live evaluator saw. Daily shapes are only kept for a couple of days; older evaluations
-    run without seasonality (see `shapesStatus`).
+    run without seasonality (see `shapesStatus`). Rate shifts aren't replayed, so an episode only
+    they found doesn't show up here.
     """
 
     owner = ApiOwner.ISSUES
