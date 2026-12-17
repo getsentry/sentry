@@ -217,6 +217,13 @@ class Novelty:
             lasting_minutes=minutes,
         )
 
+    def refresh(self, episode: Episode) -> None:
+        """Hold `episode` in place of an earlier snapshot of it in the history."""
+        history = self.state.history.get(episode.series_key)
+        if history:
+            key = episode.key
+            history[:] = [episode if record.key == key else record for record in history]
+
     def record(self, episode: Episode) -> None:
         self.state.history.setdefault(episode.series_key, []).append(episode)
 

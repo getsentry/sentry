@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import timedelta
 
 from sentry.anomaly_detection.contracts import (
@@ -30,13 +31,15 @@ def repeat(pattern: list[float], start: int, end: int) -> dict[int, float]:
     return {i: pattern[i % len(pattern)] for i in range(start, end)}
 
 
+def lifecycle(actions: Iterable[EpisodeAction | None]) -> list[EpisodeAction]:
+    """The actions that open, escalate or end an episode, without updates."""
+    return [action for action in actions if action is not None and action[0] != "update"]
+
+
 def run_errors(values: dict[int, float], end: int) -> tuple[DeviationTracker, list[EpisodeAction]]:
     tracker = DeviationTracker({ERRORS: {minute(i): v for i, v in values.items()}}, Baseline({}))
     rule = tracker.state.watched_rules[ERRORS]
-    actions = [
-        action for i in range(end) if (action := tracker.step_series(ERRORS, rule, minute(i)))
-    ]
-    return tracker, actions
+    return tracker, lifecycle(tracker.step_series(ERRORS, rule, minute(i)) for i in range(end))
 
 
 def run_failed_rate(
@@ -64,10 +67,7 @@ def run_failed_rate(
         ]
     tracker = DeviationTracker(build(rows), Baseline({}))
     rule = tracker.state.watched_rules[FAILED_RATE]
-    actions = [
-        action for i in range(end) if (action := tracker.step_series(FAILED_RATE, rule, minute(i)))
-    ]
-    return tracker, actions
+    return tracker, lifecycle(tracker.step_series(FAILED_RATE, rule, minute(i)) for i in range(end))
 
 
 # Three events every ten minutes: a steady 0.3 per minute whose per-minute median is zero.

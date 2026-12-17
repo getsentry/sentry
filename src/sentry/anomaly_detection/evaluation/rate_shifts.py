@@ -195,6 +195,7 @@ class RateShiftTracker:
         min_log_shift = math.log(config.min_shift)
 
         if episode := state.open:
+            before = episode.replace()
             # The hold expires even while traffic is too low to measure recovery.
             recovered = False
             if measurable:
@@ -215,7 +216,7 @@ class RateShiftTracker:
                 episode.ended_at = minute
                 state.open = None
                 return "expire", episode
-            return None
+            return ("update", episode) if episode != before else None
         if (
             not measurable
             or (state.hold_until is not None and minute < state.hold_until)
