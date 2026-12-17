@@ -3,9 +3,11 @@ from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Callable
 from hashlib import sha1
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.distribution import Distribution
 from sentry.models.files.file import File
 from sentry.models.project import Project
@@ -57,6 +59,7 @@ def test_closes_depnedent_files_is_iterable() -> None:
 
 
 class ReleaseFileDetailsTest(APITestCase):
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         self.login_as(user=self.user)
 
@@ -85,6 +88,9 @@ class ReleaseFileDetailsTest(APITestCase):
         response = self.client.get(url)
 
         assert response.status_code == 200, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
         assert response.data["id"] == str(releasefile.id)
 
     def test_file_download(self) -> None:
@@ -296,6 +302,7 @@ class ReleaseFileDetailsTest(APITestCase):
 
 
 class ReleaseFileUpdateTest(APITestCase):
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         self.login_as(user=self.user)
 
@@ -324,6 +331,9 @@ class ReleaseFileUpdateTest(APITestCase):
         response = self.client.put(url, {"name": "foobar"})
 
         assert response.status_code == 200, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
         assert response.data["id"] == str(releasefile.id)
 
         releasefile = ReleaseFile.objects.get(id=releasefile.id)
@@ -360,6 +370,7 @@ class ReleaseFileUpdateTest(APITestCase):
 
 
 class ReleaseFileDeleteTest(APITestCase):
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         self.login_as(user=self.user)
 
@@ -392,6 +403,9 @@ class ReleaseFileDeleteTest(APITestCase):
         response = self.client.delete(url)
 
         assert response.status_code == 204, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
 
         assert not ReleaseFile.objects.filter(id=releasefile.id).exists()
         assert not File.objects.filter(id=releasefile.file.id).exists()

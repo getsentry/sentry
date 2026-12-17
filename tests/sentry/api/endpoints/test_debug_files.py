@@ -10,11 +10,13 @@ import requests
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
 from symbolic.debuginfo import Archive
 
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.debugfile import (
     DifMeta,
     ProjectDebugFile,
@@ -741,6 +743,7 @@ class SourceMapsEndpointTest(APITestCase):
         )
         self.login_as(user=self.user)
 
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_source_maps(self) -> None:
         release = Release.objects.create(organization_id=self.project.organization_id, version="1")
         release2 = Release.objects.create(organization_id=self.project.organization_id, version="2")
@@ -772,6 +775,9 @@ class SourceMapsEndpointTest(APITestCase):
         response = self.client.get(self.url)
 
         assert response.status_code == 200, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
         assert len(response.data) == 3
         # No ReleaseFile.
         assert response.data[0]["name"] == str(release3.version)
@@ -816,6 +822,7 @@ class SourceMapsEndpointTest(APITestCase):
         assert response.status_code == 400
         assert response.data["error"] == "You can either sort via 'date_added' or '-date_added'"
 
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_source_maps_delete_archive(self) -> None:
         release = Release.objects.create(organization_id=self.project.organization_id, version="1")
         release.add_project(self.project)
@@ -829,6 +836,9 @@ class SourceMapsEndpointTest(APITestCase):
 
         response = self.client.delete(self.url + "?name=1")
         assert response.status_code == 204
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
         assert not ReleaseFile.objects.filter(release_id=release.id).exists()
 
     def test_source_maps_release_archive(self) -> None:

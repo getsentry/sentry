@@ -1047,3 +1047,9 @@ EXTENSION_LANGUAGE_MAP = {
 # After this date APIs that are incompatible with cell routing
 # will begin periodic brownouts.
 CELL_API_DEPRECATION_DATE = datetime(2026, 5, 15, 0, 0, 0, tzinfo=UTC)
+
+# After this date the legacy release file APIs (individual source map uploads tied to a release)
+# will begin periodic brownouts. Upload artifact bundles instead.
+# TODO(FS-4): placeholder, far enough out that no brownout can start. Set the real date once the
+# deprecation is announced.
+RELEASE_FILES_API_DEPRECATION_DATE = datetime(2099, 1, 1, 0, 0, 0, tzinfo=UTC)

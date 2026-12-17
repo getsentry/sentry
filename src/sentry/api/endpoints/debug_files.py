@@ -34,6 +34,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.debug_file import DebugFileSerializerResponse
@@ -51,7 +52,11 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.access import Access
 from sentry.auth.superuser import is_active_superuser
 from sentry.auth.system import is_system_auth
-from sentry.constants import DEBUG_FILES_ROLE_DEFAULT, KNOWN_DIF_FORMATS
+from sentry.constants import (
+    DEBUG_FILES_ROLE_DEFAULT,
+    KNOWN_DIF_FORMATS,
+    RELEASE_FILES_API_DEPRECATION_DATE,
+)
 from sentry.debug_files.debug_files import maybe_renew_debug_files
 from sentry.debug_files.upload import find_missing_chunks
 from sentry.lang.native.sources import record_last_upload
@@ -1196,6 +1201,7 @@ class SourceMapsEndpoint(ProjectEndpoint):
     }
     permission_classes = (ProjectArtifactPermission,)
 
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def get(self, request: Request, project: Project) -> Response:
         """
         List a Project's Source Map Archives
@@ -1263,6 +1269,7 @@ class SourceMapsEndpoint(ProjectEndpoint):
             on_results=serialize_results,
         )
 
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def delete(self, request: Request, project: Project) -> Response:
         """
         Delete an Archive

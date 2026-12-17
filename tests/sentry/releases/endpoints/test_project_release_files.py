@@ -2,8 +2,10 @@ import uuid
 
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.distribution import Distribution
 from sentry.models.files.file import File
 from sentry.models.release import Release
@@ -13,6 +15,7 @@ from sentry.testutils.helpers.datetime import before_now
 
 
 class ReleaseFilesListTest(APITestCase):
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         project = self.create_project(name="foo")
 
@@ -40,6 +43,9 @@ class ReleaseFilesListTest(APITestCase):
         response = self.client.get(url)
 
         assert response.status_code == 200, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(releasefile.id)
 
@@ -269,6 +275,7 @@ class ReleaseFilesListTest(APITestCase):
 
 
 class ReleaseFileCreateTest(APITestCase):
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         project = self.create_project(name="foo")
 
@@ -303,6 +310,9 @@ class ReleaseFileCreateTest(APITestCase):
         assert release.count_artifacts() == 1
 
         assert response.status_code == 201, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
 
         releasefile = ReleaseFile.objects.get(release_id=release.id)
         assert releasefile.name == "http://example.com/application.js"
