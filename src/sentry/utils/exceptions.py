@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from typing import Any, Literal
 
 import sentry_sdk
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from rediscluster.exceptions import MovedError, RedisClusterException
 from taskbroker_client.retry import RetryTaskError
 from taskbroker_client.state import current_task
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
@@ -130,12 +132,9 @@ def quiet_redis_noise(*, report_cluster_exceptions_to_sentry: bool = True) -> Ge
     Disable reporting only when the caller handles it, for example when Taskbroker
     groups exhausted retries by namespace and task name.
     """
-    from redis.exceptions import TimeoutError
-    from rediscluster.exceptions import MovedError, RedisClusterException
-
     with (
         exception_grouping_context({RedisClusterException: "redis.redis_cluster_exception"}),
-        set_sentry_exception_levels({TimeoutError: "info", MovedError: "info"}),
+        set_sentry_exception_levels({RedisTimeoutError: "info", MovedError: "info"}),
     ):
         try:
             yield
