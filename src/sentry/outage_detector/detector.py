@@ -421,7 +421,7 @@ class ClassDetector:
         checks = run_checks(
             self.client_class.window_checks,
             window,
-            CheckContext(run.readiness, all_active, baseline.recent_active_orgs),
+            CheckContext(run.readiness, all_active, active, baseline.recent_active_orgs),
         )
         run.check_counts.update(
             (check, result.status)

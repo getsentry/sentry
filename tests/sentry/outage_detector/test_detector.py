@@ -1326,6 +1326,27 @@ def test_chronic_orgs_count_toward_min_active_orgs(client: Client) -> None:
     assert states(client) == {"stripe": Status.SUSPECTED}
 
 
+def test_a_confirmed_outage_with_only_chronic_orgs_left_doesnt_resolve(client: Client) -> None:
+    # Usually 20 active orgs.
+    for active, failing in ((20_000, 200), (20, 0), (20, 0)):
+        records = [WindowRecord("stripe", active, failing, usable=True)]
+        record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
+    confirmed = OutageState(status=Status.CONFIRMED, started_at=W0 - 600, scored_at=W0 - WINDOW)
+    save_states(client, state_key(WINDOW, "backend"), W0 - WINDOW, {"stripe": confirmed})
+    # The other orgs stop calling it, and the chronic ones keep failing past resolve_seconds.
+    make_chronic(client, "stripe", range(1, 13))
+    windows = 12
+    for i in range(windows):
+        write_window(client, "stripe", W0 + i * WINDOW, healthy=0, failing=12)
+    start_at(client, W0)
+
+    for i in range(windows):
+        detector(client, settings=CHRONIC_SETTINGS).score_ready_windows(W0 + (i + 1) * WINDOW + 10)
+
+    assert windows * WINDOW > CHRONIC_SETTINGS.resolve_seconds
+    assert states(client) == {"stripe": Status.CONFIRMED}
+
+
 @pytest.mark.parametrize(
     "old_status,failing,frozen",
     [
