@@ -613,6 +613,7 @@ def _handle_project_organization_cleanup(
         else:
             remove_old_nodestore_values(days)
             remove_old_replay_recordings(days)
+            remove_expired_kv_entries()
 
     return project_id, organization_id
 
@@ -922,6 +923,20 @@ _REPLAY_ID = re.compile(r"[0-9a-f]{32}")
 
 def _subdirs(path: str, pattern: re.Pattern[str]) -> list[os.DirEntry[str]]:
     return [e for e in os.scandir(path) if e.is_dir() and pattern.fullmatch(e.name)]
+
+
+@continue_on_error("kvstore_cleanup")
+def remove_expired_kv_entries() -> None:
+    from sentry import options
+    from sentry.utils.kvstore.django import delete_expired_entries
+
+    debug_output("Removing expired KV store entries")
+
+    if options.get("cleanup.abort_execution"):
+        raise CleanupExecutionAborted()
+
+    # Rows carry their own expiry, so --days does not apply.
+    delete_expired_entries()
 
 
 def remove_cross_project_bulk_query_models(

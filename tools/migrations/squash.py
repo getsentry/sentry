@@ -75,6 +75,8 @@ def _migration_root(app: str) -> str:
         return "src/social_auth/migrations"
     elif app == "nodestore":
         return "src/sentry/services/nodestore/migrations"
+    elif app == "kvstore":
+        return "src/sentry/utils/kvstore/migrations"
     else:
         return f"src/sentry/{app}/migrations"
 
