@@ -11,7 +11,7 @@ from sentry.anomaly_detection.contracts import (
     as_minute,
 )
 from sentry.anomaly_detection.endpoints import (
-    organization_anomaly_detection_evaluation as evaluation,
+    project_anomaly_detection_series_evaluation as evaluation,
 )
 from sentry.anomaly_detection.endpoints import series_replay
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, day_of, store
@@ -23,8 +23,8 @@ from sentry.testutils.helpers.features import with_feature
 
 
 @with_feature("organizations:anomaly-detector")
-class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
-    endpoint = "sentry-api-0-organization-anomaly-detection-series-evaluate"
+class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
+    endpoint = "sentry-api-0-project-anomaly-detection-series-evaluation"
 
     def setUp(self) -> None:
         super().setUp()
@@ -52,7 +52,6 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
 
     def params(self, **overrides: object) -> dict[str, object]:
         return {
-            "projectId": self.project.id,
             "environment": "production",
             "signal": "errors",
             "metric": "count",
@@ -62,7 +61,9 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
 
     def test_replays_detection(self) -> None:
         with patch.object(series_replay, "collect", side_effect=self.errors) as collect:
-            response = self.get_success_response(self.organization.slug, qs_params=self.params())
+            response = self.get_success_response(
+                self.organization.slug, self.project.slug, qs_params=self.params()
+            )
 
         (_, _, start, end, interval) = collect.call_args.args
         assert start == self.detected_at - evaluation.BEFORE_DETECTION - series_replay.WARMUP
@@ -112,7 +113,9 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
         )
 
         with patch.object(series_replay, "collect", side_effect=self.errors):
-            response = self.get_success_response(self.organization.slug, qs_params=self.params())
+            response = self.get_success_response(
+                self.organization.slug, self.project.slug, qs_params=self.params()
+            )
 
         assert response.data["replayedTo"] == midnight.isoformat()
         assert response.data["shapesStatus"] == "available"
@@ -121,29 +124,29 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
         with patch.object(series_replay, "collect", side_effect=self.errors):
             self.get_error_response(
                 self.organization.slug,
+                self.project.slug,
                 qs_params=self.params(environment="staging"),
                 status_code=404,
             )
 
     def test_invalid_params(self) -> None:
         self.get_error_response(
-            self.organization.slug, qs_params=self.params(signal="nope"), status_code=400
+            self.organization.slug,
+            self.project.slug,
+            qs_params=self.params(signal="nope"),
+            status_code=400,
         )
         self.get_error_response(
             self.organization.slug,
+            self.project.slug,
             qs_params=self.params(detectedAt=before_now(minutes=-10).isoformat()),
             status_code=400,
         )
         self.get_error_response(
             self.organization.slug,
+            self.project.slug,
             qs_params=self.params(detectedAt=before_now(days=91).isoformat()),
             status_code=400,
-        )
-        self.get_error_response(
-            self.organization.slug, qs_params=self.params(projectId="-1"), status_code=400
-        )
-        self.get_error_response(
-            self.organization.slug, qs_params=self.params(projectId="0"), status_code=400
         )
 
     def test_project_access_required(self) -> None:
@@ -154,11 +157,11 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
         self.login_as(member)
 
         self.get_error_response(
-            self.organization.slug, qs_params=self.params(projectId=project.id), status_code=403
+            self.organization.slug, project.slug, qs_params=self.params(), status_code=403
         )
 
     def test_requires_feature(self) -> None:
         with self.feature({"organizations:anomaly-detector": False}):
             self.get_error_response(
-                self.organization.slug, qs_params=self.params(), status_code=404
+                self.organization.slug, self.project.slug, qs_params=self.params(), status_code=404
             )

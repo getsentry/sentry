@@ -15,9 +15,9 @@ from sentry.anomaly_detection.state import get_state
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.project import ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.models.organization import Organization
+from sentry.models.project import Project
 
 
 class MinuteValueResponse(TypedDict):
@@ -35,7 +35,7 @@ class EpisodeResponse(TypedDict):
     peakRatio: float
 
 
-class SeriesCurrentResponse(TypedDict):
+class SeriesStateResponse(TypedDict):
     series: dict[str, str]
     evaluatedTo: str
     watched: bool
@@ -50,7 +50,7 @@ class SeriesCurrentResponse(TypedDict):
 
 
 @cell_silo_endpoint
-class OrganizationAnomalyDetectionSeriesCurrentEndpoint(OrganizationEndpoint):
+class ProjectAnomalyDetectionSeriesStateEndpoint(ProjectEndpoint):
     """Live series data from the evaluator checkpoint: recent minute values and
     current detection state."""
 
@@ -58,20 +58,16 @@ class OrganizationAnomalyDetectionSeriesCurrentEndpoint(OrganizationEndpoint):
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
 
     @extend_schema(parameters=[SeriesQuerySerializer])
-    def get(self, request: Request, organization: Organization) -> Response:
-        if not features.has(FEATURE, organization, actor=request.user):
+    def get(self, request: Request, project: Project) -> Response:
+        if not features.has(FEATURE, project.organization, actor=request.user):
             raise ResourceDoesNotExist
 
         query = SeriesQuerySerializer(data=request.GET)
         query.is_valid(raise_exception=True)
 
-        (project,) = self.get_projects(
-            request, organization, project_ids={query.validated_data["projectId"]}
-        )
-
         key = query.series_key(project)
 
-        state = get_state(organization.id)
+        state = get_state(project.organization_id)
         if state is None:
             raise ResourceDoesNotExist
 
@@ -91,7 +87,7 @@ class OrganizationAnomalyDetectionSeriesCurrentEndpoint(OrganizationEndpoint):
             for minute, value in sorted(points.items())
         ]
 
-        body: SeriesCurrentResponse = {
+        body: SeriesStateResponse = {
             "series": {
                 "signal": str(key.signal),
                 "metric": str(key.metric),

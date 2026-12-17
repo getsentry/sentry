@@ -10,8 +10,8 @@ from sentry.workflow_engine.types import DetectorType
 
 
 @with_feature("organizations:anomaly-detector")
-class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
-    endpoint = "sentry-api-0-organization-anomaly-detection-anomaly"
+class OrganizationInvestigationAnomalyTest(APITestCase):
+    endpoint = "sentry-api-0-organization-investigation-anomaly"
 
     def setUp(self) -> None:
         super().setUp()
@@ -81,9 +81,7 @@ class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
             detector=self.detector, detector_group_key="group-1", is_triggered=True
         )
 
-        response = self.get_success_response(
-            self.organization.slug, qs_params={"investigationId": notebook.id}
-        )
+        response = self.get_success_response(self.organization.slug, notebook.id)
 
         assert response.data == {
             "groupKey": "group-1",
@@ -111,9 +109,7 @@ class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
         notebook, run = self.create_investigation(self.detector)
         run.delete()
 
-        response = self.get_success_response(
-            self.organization.slug, qs_params={"investigationId": notebook.id}
-        )
+        response = self.get_success_response(self.organization.slug, notebook.id)
 
         assert response.data["groupKey"] is None
         assert response.data["isOpen"] is None
@@ -121,15 +117,14 @@ class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
         assert response.data["evidence"]["actual"] is None
         assert response.data["investigationId"] == str(notebook.id)
 
-    def test_requires_investigation_id(self) -> None:
-        self.get_error_response(self.organization.slug, status_code=400)
+    def test_unknown_investigation_not_found(self) -> None:
+        self.get_error_response(self.organization.slug, 0, status_code=404)
+        self.get_error_response(self.organization.slug, "not-an-id", status_code=404)
 
     def test_manual_investigation_not_found(self) -> None:
         notebook = self.create_notebook(organization=self.organization, title="Manual")
 
-        self.get_error_response(
-            self.organization.slug, qs_params={"investigationId": notebook.id}, status_code=404
-        )
+        self.get_error_response(self.organization.slug, notebook.id, status_code=404)
 
     def test_other_organization_not_found(self) -> None:
         other_project = self.create_project(organization=self.create_organization())
@@ -139,9 +134,7 @@ class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
         notebook, _ = self.create_investigation(detector)
         notebook.update(organization=other_project.organization)
 
-        self.get_error_response(
-            self.organization.slug, qs_params={"investigationId": notebook.id}, status_code=404
-        )
+        self.get_error_response(self.organization.slug, notebook.id, status_code=404)
 
     def test_project_access_required(self) -> None:
         self.organization.update(flags=0)  # Members can't see projects outside their teams.
@@ -152,9 +145,7 @@ class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
         self.create_member(user=member, organization=self.organization, role="member")
         self.login_as(member)
 
-        self.get_error_response(
-            self.organization.slug, qs_params={"investigationId": notebook.id}, status_code=403
-        )
+        self.get_error_response(self.organization.slug, notebook.id, status_code=403)
 
     def test_requires_feature(self) -> None:
         notebook, _ = self.create_investigation(self.detector)
@@ -162,6 +153,6 @@ class OrganizationAnomalyDetectionAnomalyTest(APITestCase):
         with self.feature({"organizations:anomaly-detector": False}):
             self.get_error_response(
                 self.organization.slug,
-                qs_params={"investigationId": notebook.id},
+                notebook.id,
                 status_code=404,
             )

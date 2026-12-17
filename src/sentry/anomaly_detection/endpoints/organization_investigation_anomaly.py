@@ -3,8 +3,6 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -27,10 +25,6 @@ from sentry.workflow_engine.models import Detector, DetectorState
 from sentry.workflow_engine.types import DetectorType
 
 
-class AnomalyQuerySerializer(serializers.Serializer[dict[str, Any]]):
-    investigationId = serializers.IntegerField()
-
-
 class InvestigationAnomalyResponse(AnomalyResponse):
     detectorId: str
     investigationId: str
@@ -39,24 +33,21 @@ class InvestigationAnomalyResponse(AnomalyResponse):
 
 
 @cell_silo_endpoint
-class OrganizationAnomalyDetectionAnomalyEndpoint(OrganizationEndpoint):
-    """Given an investigation ID, returns the anomaly that triggered it."""
+class OrganizationInvestigationAnomalyEndpoint(OrganizationEndpoint):
+    """The anomaly that triggered an investigation, or a 404 if none did."""
 
     owner = ApiOwner.ISSUES
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
 
-    @extend_schema(parameters=[AnomalyQuerySerializer])
-    def get(self, request: Request, organization: Organization) -> Response:
+    def get(self, request: Request, organization: Organization, notebook_id: str) -> Response:
         if not features.has(FEATURE, organization, actor=request.user):
             raise ResourceDoesNotExist
-        query = AnomalyQuerySerializer(data=request.GET)
-        query.is_valid(raise_exception=True)
-        notebook_id = query.validated_data["investigationId"]
 
-        notebook = Notebook.objects.filter(
-            id=notebook_id, organization=organization, source_type=NotebookSourceType.DETECTOR
-        ).get_or_none()
-        if notebook is None:
+        try:
+            notebook = Notebook.objects.get(
+                id=notebook_id, organization=organization, source_type=NotebookSourceType.DETECTOR
+            )
+        except (Notebook.DoesNotExist, ValueError):
             raise ResourceDoesNotExist
         try:
             occurrence_id = UUID(notebook.source_key or "")

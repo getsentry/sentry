@@ -19,9 +19,9 @@ from sentry.anomaly_detection.schedule import FEATURE
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.project import ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.workflow_engine.caches import CacheMapping
 
 # Minutes shown before the detection, so the display starts from normal behaviour.
@@ -52,7 +52,7 @@ class EvaluationQuerySerializer(SeriesQuerySerializer):
 
 
 @cell_silo_endpoint
-class OrganizationAnomalyDetectionEvaluationEndpoint(OrganizationEndpoint):
+class ProjectAnomalyDetectionSeriesEvaluationEndpoint(ProjectEndpoint):
     """Re-evaluate one series around a detection by replaying deviation processing over
     Snuba metrics, minute by minute.
 
@@ -65,18 +65,16 @@ class OrganizationAnomalyDetectionEvaluationEndpoint(OrganizationEndpoint):
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
 
     @extend_schema(parameters=[EvaluationQuerySerializer])
-    def get(self, request: Request, organization: Organization) -> Response:
+    def get(self, request: Request, project: Project) -> Response:
+        organization = project.organization
         if not features.has(FEATURE, organization, actor=request.user):
             raise ResourceDoesNotExist
         query = EvaluationQuerySerializer(data=request.GET)
         query.is_valid(raise_exception=True)
-        params = query.validated_data
-        # Raises PermissionDenied without access to the project.
-        (project,) = self.get_projects(request, organization, project_ids={params["projectId"]})
         key = query.series_key(project)
 
         now = timezone.now()
-        detected_at = params["detectedAt"]
+        detected_at = query.validated_data["detectedAt"]
         last_closed = as_minute(now.replace(second=0, microsecond=0)) - SETTLE
         if detected_at > now:
             raise ValidationError({"detectedAt": "Must not be in the future."})

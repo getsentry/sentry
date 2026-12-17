@@ -23,9 +23,8 @@ def _key(project_id: int) -> SeriesKey:
     )
 
 
-def _params(project_id: int) -> dict[str, str]:
+def _params() -> dict[str, str]:
     return {
-        "projectId": str(project_id),
         "environment": "production",
         "signal": Signal.ENDPOINTS.value,
         "metric": Metric.P95_DURATION.value,
@@ -34,8 +33,8 @@ def _params(project_id: int) -> dict[str, str]:
 
 
 @with_feature("organizations:anomaly-detector")
-class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
-    endpoint = "sentry-api-0-organization-anomaly-detection-series-current"
+class ProjectAnomalyDetectionSeriesStateTest(APITestCase):
+    endpoint = "sentry-api-0-project-anomaly-detection-series-state"
 
     def setUp(self) -> None:
         super().setUp()
@@ -51,10 +50,10 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         series_state: SeriesState | None = None,
     ) -> None:
         get_state = patch(
-            "sentry.anomaly_detection.endpoints.organization_anomaly_detection_series_current.get_state"
+            "sentry.anomaly_detection.endpoints.project_anomaly_detection_series_state.get_state"
         )
         decode = patch(
-            "sentry.anomaly_detection.endpoints.organization_anomaly_detection_series_current.decode"
+            "sentry.anomaly_detection.endpoints.project_anomaly_detection_series_state.decode"
         )
         mock_get_state = get_state.start()
         mock_decode = decode.start()
@@ -92,7 +91,7 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         )
 
         response = self.get_success_response(
-            self.organization.slug, qs_params=_params(self.project.id)
+            self.organization.slug, self.project.slug, qs_params=_params()
         )
 
         data = response.data
@@ -129,7 +128,7 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         )
 
         response = self.get_success_response(
-            self.organization.slug, qs_params=_params(self.project.id)
+            self.organization.slug, self.project.slug, qs_params=_params()
         )
 
         assert response.data["episodeOpen"] is True
@@ -145,16 +144,16 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         self._mock_checkpoint(key)
 
         self.get_error_response(
-            self.organization.slug, qs_params=_params(self.project.id), status_code=404
+            self.organization.slug, self.project.slug, qs_params=_params(), status_code=404
         )
 
     def test_no_state_not_found(self) -> None:
         with patch(
-            "sentry.anomaly_detection.endpoints.organization_anomaly_detection_series_current.get_state",
+            "sentry.anomaly_detection.endpoints.project_anomaly_detection_series_state.get_state",
             return_value=None,
         ):
             self.get_error_response(
-                self.organization.slug, qs_params=_params(self.project.id), status_code=404
+                self.organization.slug, self.project.slug, qs_params=_params(), status_code=404
             )
 
     def test_project_access_required(self) -> None:
@@ -170,17 +169,14 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         )
 
         self.get_error_response(
-            self.organization.slug, qs_params=_params(project.id), status_code=403
+            self.organization.slug, project.slug, qs_params=_params(), status_code=403
         )
-
-    def test_rejects_non_positive_project_id(self) -> None:
-        self.get_error_response(self.organization.slug, qs_params=_params(-1), status_code=400)
-        self.get_error_response(self.organization.slug, qs_params=_params(0), status_code=400)
 
     def test_requires_feature(self) -> None:
         with self.feature({"organizations:anomaly-detector": False}):
             self.get_error_response(
                 self.organization.slug,
-                qs_params=_params(self.project.id),
+                self.project.slug,
+                qs_params=_params(),
                 status_code=404,
             )

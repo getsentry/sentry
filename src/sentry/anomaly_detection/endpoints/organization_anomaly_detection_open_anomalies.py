@@ -21,17 +21,17 @@ from sentry.api.paginator import SequencePaginator
 from sentry.models.organization import Organization
 
 
-class CurrentAnomalyResponse(AnomalyResponse):
+class OpenAnomalyResponse(AnomalyResponse):
     title: str
 
 
-class CurrentAnomaliesResponse(TypedDict):
+class OpenAnomaliesResponse(TypedDict):
     evaluatedTo: str | None
-    anomalies: list[CurrentAnomalyResponse]
+    anomalies: list[OpenAnomalyResponse]
 
 
 @cell_silo_endpoint
-class OrganizationAnomalyDetectionCurrentEndpoint(OrganizationEndpoint):
+class OrganizationAnomalyDetectionOpenAnomaliesEndpoint(OrganizationEndpoint):
     """Currently open anomalies from the live evaluator state."""
 
     owner = ApiOwner.ISSUES
@@ -54,7 +54,7 @@ class OrganizationAnomalyDetectionCurrentEndpoint(OrganizationEndpoint):
                 if not decision.is_resolved and decision.project_id in accessible_project_ids
             }
 
-        def on_results(keys: list[str]) -> CurrentAnomaliesResponse:
+        def on_results(keys: list[str]) -> OpenAnomaliesResponse:
             return {
                 "evaluatedTo": evaluated_to,
                 "anomalies": [_decision_response(open_decisions[key]) for key in keys],
@@ -76,7 +76,7 @@ def _started_at_ms(decision: AnomalyDecision) -> int:
     return int(datetime.fromisoformat(decision.evidence["started_at"]).timestamp() * 1000)
 
 
-def _decision_response(decision: AnomalyDecision) -> CurrentAnomalyResponse:
+def _decision_response(decision: AnomalyDecision) -> OpenAnomalyResponse:
     return {
         "groupKey": decision.group_key,
         "projectId": str(decision.project_id),

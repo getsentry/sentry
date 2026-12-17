@@ -46,8 +46,8 @@ def _decision(
 
 
 @with_feature("organizations:anomaly-detector")
-class OrganizationAnomalyDetectionCurrentTest(APITestCase):
-    endpoint = "sentry-api-0-organization-anomaly-detection-current"
+class OrganizationAnomalyDetectionOpenAnomaliesTest(APITestCase):
+    endpoint = "sentry-api-0-organization-anomaly-detection-open-anomalies"
 
     def setUp(self) -> None:
         super().setUp()
@@ -60,10 +60,10 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
 
         with (
             patch(
-                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.get_state"
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.get_state"
             ) as mock_get_state,
             patch(
-                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.decode"
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.decode"
             ) as mock_decode,
         ):
             mock_get_state.return_value = AnomalyDetectionState(
@@ -101,10 +101,10 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
 
         with (
             patch(
-                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.get_state"
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.get_state"
             ) as mock_get_state,
             patch(
-                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.decode"
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.decode"
             ) as mock_decode,
         ):
             mock_get_state.return_value = AnomalyDetectionState(
@@ -128,7 +128,7 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
 
     def test_empty_when_no_state(self) -> None:
         with patch(
-            "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.get_state",
+            "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.get_state",
             return_value=None,
         ):
             response = self.get_success_response(self.organization.slug)
@@ -146,10 +146,10 @@ class OrganizationAnomalyDetectionCurrentTest(APITestCase):
 
         with (
             patch(
-                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.get_state"
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.get_state"
             ) as mock_get_state,
             patch(
-                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_current.decode"
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.decode"
             ) as mock_decode,
         ):
             mock_get_state.return_value = AnomalyDetectionState(
