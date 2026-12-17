@@ -50,6 +50,19 @@ def test_an_org_is_chronic_after_a_day_of_history_with_a_high_rate(
     assert is_chronic(rate, BUCKET, SETTINGS) is chronic
 
 
+def test_an_old_org_that_rarely_votes_isnt_chronic() -> None:
+    # It failed every time it voted, once an hour for two days.
+    rate = add_vote(None, BUCKET - 48 * HOUR, True, SETTINGS)
+    for hours_ago in range(47, -1, -1):
+        rate = add_vote(rate, BUCKET - hours_ago * HOUR, True, SETTINGS)
+    assert rate.rate == 1.0
+    assert not is_chronic(rate, BUCKET, SETTINGS)
+
+    for window in range(1, 5):
+        rate = add_vote(rate, BUCKET + window * 30, True, SETTINGS)
+    assert is_chronic(rate, BUCKET + 120, SETTINGS)
+
+
 def test_a_new_org_isnt_chronic() -> None:
     assert not is_chronic(None, BUCKET, SETTINGS)
 
@@ -69,14 +82,14 @@ def test_a_recovering_org_stops_being_chronic() -> None:
 
 def test_only_voting_orgs_are_chronic_or_get_a_vote() -> None:
     old = BUCKET - 48 * HOUR
-    rates = {org_id: FailureRate(BUCKET - 30, 10.0, 10.0, old) for org_id in (1, 2, 3)}
+    rates = {org_id: FailureRate(BUCKET - 30, 20.0, 20.0, old) for org_id in (1, 2, 3)}
     window = WindowCounts("stripe", BUCKET, {1: FAILING, 2: HEALTHY, 3: QUIET, 4: FAILING})
 
     assert chronic_orgs(window, rates, SETTINGS) == {1, 2}
     votes = add_votes(window, rates, SETTINGS)
     assert sorted(votes) == [1, 2, 4]
-    assert votes[2].failures == pytest.approx(10.0, rel=1e-3)
-    assert votes[2].weight == pytest.approx(11.0, rel=1e-3)
+    assert votes[2].failures == pytest.approx(20.0, rel=1e-3)
+    assert votes[2].weight == pytest.approx(21.0, rel=1e-3)
     assert votes[4] == FailureRate(BUCKET, 1.0, 1.0, BUCKET)
 
 

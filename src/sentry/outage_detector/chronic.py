@@ -42,6 +42,7 @@ def is_chronic(rate: FailureRate | None, bucket: int, settings: ClassSettings) -
     return (
         rate is not None
         and bucket - rate.first_seen >= settings.chronic_min_history_hours * 3600
+        and rate.weight >= settings.chronic_min_windows
         and rate.rate >= settings.chronic_min_rate
     )
 
