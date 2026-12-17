@@ -17,6 +17,7 @@ from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_GONE_MESSAGE,
     LEGACY_DATASETS_GONE_RESPONSE,
     OrganizationEventsEndpointBase,
+    legacy_datasets_always_gone,
     legacy_replay_data_source_metric_attributes,
     requests_legacy_replay_data_source,
 )
@@ -125,6 +126,7 @@ class OrganizationReplayCountEndpoint(OrganizationEventsEndpointBase):
         key=LEGACY_DATASETS_BROWNOUT_KEY,
         applies_to=requests_legacy_replay_data_source,
         gone_message=LEGACY_DATASETS_GONE_MESSAGE,
+        always_gone=legacy_datasets_always_gone,
         metric_attributes=legacy_replay_data_source_metric_attributes,
     )
     def get(

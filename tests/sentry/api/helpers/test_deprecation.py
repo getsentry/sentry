@@ -405,6 +405,39 @@ class TestDeprecationDecorator(APITestCase):
                 assert resp.status_code == HTTP_200_OK
                 assert "X-Sentry-Deprecation-Date" not in resp
 
+    def test_always_gone_blocks_outside_the_brownout_schedule(self) -> None:
+        class AlwaysGoneEndpoint(Endpoint):
+            permission_classes = ()
+
+            @deprecated(
+                test_date,
+                always_gone=lambda request: request.GET.get("blocked") == "1",
+            )
+            def get(self, request: Request) -> Response:
+                return Response({"ok": True})
+
+        endpoint = AlwaysGoneEndpoint.as_view()
+        outside_brownout = next(timeiter) + timedelta(hours=1)
+        with self.settings(SENTRY_SELF_HOSTED=False):
+            with freeze_time(test_date - timedelta(seconds=1)):
+                resp = endpoint(self.make_request(method="GET", GET={"blocked": "1"}))
+                assert resp.status_code == HTTP_200_OK
+
+            with freeze_time(outside_brownout):
+                resp = endpoint(self.make_request(method="GET", GET={"blocked": "1"}))
+                assert resp.status_code == HTTP_410_GONE
+                assert resp["X-Sentry-Deprecation-Date"] == test_date.isoformat()
+
+                resp = endpoint(self.make_request(method="GET"))
+                assert resp.status_code == HTTP_200_OK
+
+            with (
+                self.settings(SENTRY_API_DEPRECATION_BROWNOUTS=False),
+                freeze_time(outside_brownout),
+            ):
+                resp = endpoint(self.make_request(method="GET", GET={"blocked": "1"}))
+                assert resp.status_code == HTTP_200_OK
+
     @mock.patch("sentry.api.helpers.deprecation.sentry_sdk.metrics.count")
     def test_records_caller_metric_when_handler_raises(self, mock_count: mock.MagicMock) -> None:
         class RaisingEndpoint(Endpoint):

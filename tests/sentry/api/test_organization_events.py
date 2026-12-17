@@ -19,6 +19,7 @@ MAX_QUERYABLE_TRANSACTION_THRESHOLDS = 1
 
 # The default legacy dataset brownout schedule blocks requests at noon UTC.
 LEGACY_DATASETS_BROWNOUT = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+OUTSIDE_LEGACY_DATASETS_BROWNOUT = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=15)
 BROWNOUT_FEATURES = {
     "organizations:discover-basic": True,
     "organizations:legacy-datasets-api-brownout": True,
@@ -418,6 +419,39 @@ class OrganizationEventsEndpointTest(APITestCase):
 
         assert response.status_code == 410
         assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
+
+    def test_legacy_dataset_always_gone_for_blocked_orgs(self) -> None:
+        query = {"field": ["user"], "project": [self.project.id], "dataset": "transactions"}
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(OUTSIDE_LEGACY_DATASETS_BROWNOUT),
+        ):
+            response = self._api_token_request(
+                query,
+                features={
+                    "organizations:discover-basic": True,
+                    "organizations:events-endpoint-transactions-discover-blocked": True,
+                },
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
+
+    @mock.patch("sentry.snuba.transactions.query")
+    def test_legacy_dataset_allowed_outside_brownout_for_unblocked_orgs(
+        self, mock_query: mock.MagicMock
+    ) -> None:
+        mock_query.return_value = {"data": [], "meta": {"fields": {}}}
+
+        query = {"field": ["user"], "project": [self.project.id], "dataset": "transactions"}
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(OUTSIDE_LEGACY_DATASETS_BROWNOUT),
+        ):
+            response = self._api_token_request(query, features=dict(BROWNOUT_FEATURES))
+
+        assert response.status_code == 200
+        assert "X-Sentry-Deprecation-Date" in response
 
     @mock.patch("sentry.snuba.transactions.query")
     def test_legacy_dataset_brownout_skips_orgs_without_flag(

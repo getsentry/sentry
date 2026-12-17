@@ -132,12 +132,18 @@ class RequestsLegacyDatasetTest(TestCase):
         token: bool = True,
         replay_count: bool = False,
         flag: bool = True,
+        blocked: bool = False,
     ) -> bool:
         request = RequestFactory().get("/", params)
         if token:
             request.auth = AuthenticatedToken(kind="api_token", user_id=self.user.id)
         predicate = requests_legacy_replay_data_source if replay_count else requests_legacy_dataset
-        with self.feature({"organizations:legacy-datasets-api-brownout": flag}):
+        with self.feature(
+            {
+                "organizations:legacy-datasets-api-brownout": flag,
+                "organizations:events-endpoint-transactions-discover-blocked": blocked,
+            }
+        ):
             return predicate(drf_request_from_request(request), self.organization)
 
     def test_legacy_datasets(self) -> None:
@@ -154,6 +160,10 @@ class RequestsLegacyDatasetTest(TestCase):
 
     def test_orgs_without_flag_are_excluded(self) -> None:
         assert self.check({"dataset": "transactions"}, flag=False) is False
+
+    def test_blocked_orgs_without_brownout_flag_are_included(self) -> None:
+        assert self.check({"dataset": "transactions"}, flag=False, blocked=True) is True
+        assert self.check({"dataset": "spans"}, flag=False, blocked=True) is False
 
     def test_replay_data_source(self) -> None:
         assert self.check({"data_source": "transactions"}, replay_count=True) is True

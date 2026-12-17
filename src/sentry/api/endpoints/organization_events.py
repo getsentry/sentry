@@ -22,6 +22,7 @@ from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_GONE_MESSAGE,
     LEGACY_DATASETS_GONE_RESPONSE,
     legacy_dataset_metric_attributes,
+    legacy_datasets_always_gone,
     requests_legacy_dataset,
 )
 from sentry.api.helpers.deprecation import deprecated
@@ -256,6 +257,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         key=LEGACY_DATASETS_BROWNOUT_KEY,
         applies_to=requests_legacy_dataset,
         gone_message=LEGACY_DATASETS_GONE_MESSAGE,
+        always_gone=legacy_datasets_always_gone,
         metric_attributes=legacy_dataset_metric_attributes,
     )
     def get(

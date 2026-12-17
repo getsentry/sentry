@@ -289,7 +289,7 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:issue-details-feed-time-range", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Support boolean event filters when selecting and navigating issue events.
     manager.add("organizations:issue-details-boolean-search", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
-    # Block transactions/discover dataset usage of the events endpoints for external API requests
+    # Answer legacy dataset requests on the events, events-stats, events-timeseries, and replay-count endpoints with 410 at all times
     manager.add("organizations:events-endpoint-transactions-discover-blocked", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Apply the legacy dataset deprecation (headers and brownouts) to requests on the events, events-timeseries, and replay-count endpoints
     manager.add("organizations:legacy-datasets-api-brownout", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)

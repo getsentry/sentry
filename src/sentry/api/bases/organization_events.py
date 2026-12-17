@@ -81,6 +81,9 @@ logger = logging.getLogger(__name__)
 
 LEGACY_DATASETS_DEPRECATION_DATE = datetime(2026, 12, 4, tzinfo=UTC)
 LEGACY_DATASETS_BROWNOUT_KEY = "api.deprecation.legacy-datasets"
+LEGACY_DATASETS_BROWNOUT_FEATURE = "organizations:legacy-datasets-api-brownout"
+# orgs whose legacy dataset requests are gone at all times, not only during brownouts
+LEGACY_DATASETS_BLOCKED_FEATURE = "organizations:events-endpoint-transactions-discover-blocked"
 LEGACY_DATASETS_GONE_MESSAGE = (
     "The transactions, discover, and events datasets are no longer available through the API. "
     "Query the spans or errors dataset instead: "
@@ -100,13 +103,17 @@ def _requests_legacy_dataset(request: Request, organization: Organization, param
     Whether a request asks for one of the legacy datasets, from any caller, the Sentry UI
     included. Leaving the parameter out counts, because these endpoints default to discover.
 
-    Organizations outside the brownout feature flag's rollout are excluded.
+    Organizations in neither the brownout nor the blocked feature flag's rollout are excluded.
     """
     if request.GET.get(param_name, Dataset.Discover.value) not in _LEGACY_DATASET_LABELS:
         return False
     return features.has(
-        "organizations:legacy-datasets-api-brownout", organization, actor=request.user
-    )
+        LEGACY_DATASETS_BROWNOUT_FEATURE, organization, actor=request.user
+    ) or legacy_datasets_always_gone(request, organization)
+
+
+def legacy_datasets_always_gone(request: Request, organization: Organization) -> bool:
+    return features.has(LEGACY_DATASETS_BLOCKED_FEATURE, organization, actor=request.user)
 
 
 def requests_legacy_dataset(request: Request, organization: Organization) -> bool:
