@@ -12,6 +12,7 @@ import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {t, tn} from 'sentry/locale';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {useConversations} from 'sentry/views/explore/conversations/hooks/useConversations';
+import {ConversationOnboarding} from 'sentry/views/explore/conversations/onboarding';
 import {useExploreSpansTable} from 'sentry/views/explore/hooks/useExploreSpansTable';
 import {Tab} from 'sentry/views/explore/hooks/useTab';
 import type {ReadableQueryParamsOptions} from 'sentry/views/explore/queryParams/readableQueryParams';
@@ -22,7 +23,9 @@ import {SpansTable} from 'sentry/views/explore/tables/spansTable';
 import {AgentTracingEmptyState} from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {TracesTable} from 'sentry/views/insights/pages/agents/components/tracesTable';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
+import {useAgentTracingOnboardingVariant} from 'sentry/views/insights/pages/agents/useAgentTracingOnboardingVariant';
 import {getAiClientSpansFilter} from 'sentry/views/insights/pages/agents/utils/query';
+import {useOnboardingProject} from 'sentry/views/insights/pages/onboardingUtils';
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {ConversationsTable} from './conversationsTable';
@@ -67,10 +70,7 @@ export function AgentsTable({
     return (
       <Stack gap="md">
         <AgentDataInOtherProjectsAlert />
-        <AgentTracingEmptyState
-          surface="conversations"
-          onDismiss={onConversationOnboardingDismiss}
-        />
+        <ConversationsOnboarding onDismiss={onConversationOnboardingDismiss} />
       </Stack>
     );
   }
@@ -96,16 +96,23 @@ export function AgentsTable({
         (hasConversations ? (
           <ConversationsTable conversations={conversations} />
         ) : (
-          <AgentTracingEmptyState
-            surface="conversations"
-            onDismiss={onConversationOnboardingDismiss}
-          />
+          <ConversationsOnboarding onDismiss={onConversationOnboardingDismiss} />
         ))}
       {activeTab === 'traces' && (
         <TracesTable agentFilterMode="page-agent" limit={TRACES_TABLE_LIMIT} />
       )}
       {activeTab === 'spans' && <AgentsSpansTable />}
     </Stack>
+  );
+}
+
+function ConversationsOnboarding({onDismiss}: {onDismiss: () => void}) {
+  const project = useOnboardingProject();
+  const variant = useAgentTracingOnboardingVariant({page: 'conversations', project});
+  return variant === 'agent_handoff' ? (
+    <AgentTracingEmptyState surface="conversations" onDismiss={onDismiss} />
+  ) : (
+    <ConversationOnboarding onDismiss={onDismiss} />
   );
 }
 

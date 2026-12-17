@@ -179,10 +179,6 @@ const INTEGRATIONS_WITH_AUTOMATIC_CONVERSATION_IDS = new Set<string>([
   AgentIntegration.PI,
 ]);
 
-/**
- * The agent tracing steps plus the steps Conversations needs: a conversation
- * ID for each chat and, optionally, the user behind it.
- */
 export function getConversationSetupSteps({
   docParams,
   docs,

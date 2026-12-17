@@ -48,16 +48,10 @@ import {getHasAiSpansFilter} from './utils/query';
 import {Referrer} from './utils/referrers';
 import {useAgentOnboardingOptions} from './utils/useAgentOnboardingOptions';
 
-/**
- * Where the empty state is shown. Each surface gets a header about what the
- * page shows once data arrives.
- */
-export type AgentTracingSurface = 'overview' | 'models' | 'tools' | 'conversations';
+export type AgentDashboardSurface = 'overview' | 'models' | 'tools';
+export type AgentTracingSurface = AgentDashboardSurface | 'conversations';
 
 interface SurfaceHeader {
-  /**
-   * What the page shows once data arrives, not the agent's setup actions.
-   */
   benefits: string[];
   title: string;
 }
@@ -216,19 +210,12 @@ function ManualInstrumentationDocs({
   );
 }
 
-/**
- * Whether the project is on a known platform that agent tracing doesn't
- * support. A project with no platform still gets the agent prompt, because the
- * agent works out the platform from the code.
- */
+// A project with no platform still gets the agent prompt, because the agent
+// works out the platform from the code.
 function isUnsupportedAgentTracingPlatform(platform: Project['platform']): boolean {
   return !!platform && platform !== 'other' && !agentMonitoringPlatforms.has(platform);
 }
 
-/**
- * The white panel every surface shows the empty state in, so it stands out
- * from the grey page background.
- */
 function EmptyStatePanel({children}: {children: React.ReactNode}) {
   return (
     <Container
@@ -250,8 +237,8 @@ interface AgentTracingManualSetupProps {
   project: Project;
   projectKeyId: string | undefined;
   /**
-   * Adds the conversation ID and user steps. Without them, the setup notes
-   * how to turn on Conversations instead.
+   * Without the conversation steps, the setup notes how to turn on
+   * Conversations instead.
    */
   withConversationSteps: boolean;
 }
@@ -379,20 +366,9 @@ function AgentTracingManualSetup({
 }
 
 type AgentTracingEmptyStateProps =
-  | {surface: 'overview' | 'models' | 'tools'}
-  | {
-      /**
-       * Called once the first conversation arrives and the person asks to see
-       * it.
-       */
-      onDismiss: () => void;
-      surface: 'conversations';
-    };
+  | {surface: AgentDashboardSurface}
+  | {onDismiss: () => void; surface: 'conversations'};
 
-/**
- * The agent tracing setup for every agent surface: the AI Agents dashboards
- * and Explore > Agents. Only the header and what it waits for differ.
- */
 export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
   const project = useOnboardingProject();
   const organization = useOrganization();

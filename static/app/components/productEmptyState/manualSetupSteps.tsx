@@ -41,8 +41,7 @@ export function ManualSetupSteps({project, steps}: ManualSetupStepsProps) {
               <Grid
                 as="li"
                 key={title}
-                // minmax(0, 1fr) keeps long code lines scrolling inside their
-                // block instead of widening the step past the panel.
+                // Long code lines scroll instead of widening the step.
                 columns="max-content minmax(0, 1fr)"
                 gap="xs xl"
                 align="center"

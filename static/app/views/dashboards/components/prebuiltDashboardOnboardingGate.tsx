@@ -13,12 +13,15 @@ import {useHasFirstSpan} from 'sentry/views/insights/common/queries/useHasFirstS
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
 import {
   AgentTracingEmptyState,
-  type AgentTracingSurface,
+  type AgentDashboardSurface,
 } from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {useHasAgentSpans} from 'sentry/views/insights/pages/agents/hooks/useHasAgentSpans';
+import {Onboarding as AgentOnboarding} from 'sentry/views/insights/pages/agents/onboarding';
+import {useAgentTracingOnboardingVariant} from 'sentry/views/insights/pages/agents/useAgentTracingOnboardingVariant';
 import {ElixirRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/elixirRuntime/onboarding';
 import {Onboarding as MCPOnboarding} from 'sentry/views/insights/pages/mcp/onboarding';
 import {NodeRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/nodeRuntime/onboarding';
+import {useOnboardingProject as useAgentOnboardingProject} from 'sentry/views/insights/pages/onboardingUtils';
 import {ModuleName} from 'sentry/views/insights/types';
 import {LegacyOnboarding} from 'sentry/views/performance/onboarding';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -151,7 +154,7 @@ export function PrebuiltDashboardOnboardingGate({
 
 function getAgentTracingSurface(
   prebuiltId: PrebuiltDashboardId | undefined
-): Exclude<AgentTracingSurface, 'conversations'> {
+): AgentDashboardSurface {
   switch (prebuiltId) {
     case PrebuiltDashboardId.AI_AGENTS_MODELS:
       return 'models';
@@ -168,7 +171,7 @@ function AgentDashboardOnboardingGate({
   title,
 }: {
   children: React.ReactNode;
-  surface: Exclude<AgentTracingSurface, 'conversations'>;
+  surface: AgentDashboardSurface;
   title: string | undefined;
 }) {
   const {hasAgenticSpans, isLoading, isError} = useHasAgentSpans();
@@ -184,8 +187,18 @@ function AgentDashboardOnboardingGate({
 
   return (
     <DashboardOnboarding title={title}>
-      <AgentTracingEmptyState surface={surface} />
+      <AgentTracingOnboarding surface={surface} />
     </DashboardOnboarding>
+  );
+}
+
+function AgentTracingOnboarding({surface}: {surface: AgentDashboardSurface}) {
+  const project = useAgentOnboardingProject();
+  const variant = useAgentTracingOnboardingVariant({page: 'agents', project});
+  return variant === 'agent_handoff' ? (
+    <AgentTracingEmptyState surface={surface} />
+  ) : (
+    <AgentOnboarding />
   );
 }
 

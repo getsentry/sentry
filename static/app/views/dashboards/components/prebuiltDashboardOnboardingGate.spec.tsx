@@ -11,6 +11,7 @@ import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs
 
 import {PrebuiltDashboardOnboardingGate} from './prebuiltDashboardOnboardingGate';
 
+const AGENT_TRACING_FLAG = 'agent-handoff-empty-states-agent-tracing';
 const ONBOARDING_HEADING = 'Finally answer, is this page slow for everyone or just me?';
 
 describe('PrebuiltDashboardOnboardingGate', () => {
@@ -83,21 +84,29 @@ describe('PrebuiltDashboardOnboardingGate', () => {
 
   it.each([
     {
+      features: [AGENT_TRACING_FLAG],
       prebuiltId: PrebuiltDashboardId.AI_AGENTS_OVERVIEW,
       heading: 'See What Your AI Agents Are Doing',
     },
     {
+      features: [AGENT_TRACING_FLAG],
       prebuiltId: PrebuiltDashboardId.AI_AGENTS_MODELS,
       heading: 'Compare the Models Behind Your Agents',
     },
     {
+      features: [AGENT_TRACING_FLAG],
       prebuiltId: PrebuiltDashboardId.AI_AGENTS_TOOLS,
       heading: 'See How Your Agents Use Tools',
     },
+    {
+      features: [],
+      prebuiltId: PrebuiltDashboardId.AI_AGENTS_OVERVIEW,
+      heading: 'Monitor AI Agents',
+    },
   ])(
-    'shows "$heading" on its AI Agents dashboard without agent spans',
-    async ({prebuiltId, heading}) => {
-      const organization = OrganizationFixture();
+    'shows "$heading" on an AI Agents dashboard without agent spans',
+    async ({features, prebuiltId, heading}) => {
+      const organization = OrganizationFixture({features});
       const project = ProjectFixture({
         platform: 'node',
         hasInsightsAgentMonitoring: false,
@@ -130,7 +139,7 @@ describe('PrebuiltDashboardOnboardingGate', () => {
         {organization}
       );
 
-      expect(await screen.findByRole('heading', {name: heading})).toBeInTheDocument();
+      expect(await screen.findByText(heading)).toBeInTheDocument();
       expect(screen.queryByText('Dashboard Content')).not.toBeInTheDocument();
     }
   );
