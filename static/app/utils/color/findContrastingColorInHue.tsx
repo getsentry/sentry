@@ -26,8 +26,11 @@ export function findContrastingColorInHue(
   const base = color(baseColor);
   const [baseLightness = 0, baseChroma = 0, hue = 0] = withOk(base).oklch().array();
   const chroma = baseChroma * chromaScale;
+  // The shade is returned as a hex, so the contrast is measured on the rounded
+  // hex. Rounding can otherwise drop it just under `minContrast`
+  const shadeHex = (lightness: number) => shade(lightness, chroma, hue).hex();
   const meetsContrast = (lightness: number) =>
-    base.contrast(shade(lightness, chroma, hue)) >= minContrast;
+    base.contrast(color(shadeHex(lightness))) >= minContrast;
 
   // There's no formula for the lightness that gives a contrast. Contrast comes
   // from sRGB luminance, and the path from OKLCH lightness to luminance runs
@@ -36,21 +39,12 @@ export function findContrastingColorInHue(
   // lightness, though, so a binary search over lightness finds the shade that
   // just reaches it
 
-  const darker = shade(
-    bisectBoundary(0, baseLightness, meetsContrast, 'low'),
-    chroma,
-    hue
-  );
-  // Bisection stops a hair short of the boundary, so allow for that
-  if (base.contrast(darker) >= minContrast - 0.01) {
-    return darker.hex();
+  const darkerLightness = bisectBoundary(0, baseLightness, meetsContrast, 'low');
+  if (meetsContrast(darkerLightness)) {
+    return shadeHex(darkerLightness);
   }
 
-  return shade(
-    bisectBoundary(baseLightness, 100, meetsContrast, 'high'),
-    chroma,
-    hue
-  ).hex();
+  return shadeHex(bisectBoundary(baseLightness, 100, meetsContrast, 'high'));
 }
 
 /**

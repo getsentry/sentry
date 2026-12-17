@@ -6,7 +6,7 @@ import type {
 } from 'echarts';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {Area} from './area';
+import {Area, type YAxisOffsets} from './area';
 
 function lineSeries(
   area: Area,
@@ -109,45 +109,100 @@ describe('Area', () => {
   });
 
   describe('low confidence stripes', () => {
+    const meta = {...TimeSeriesFixture().meta, interval: 100};
     const lowTimeSeries = TimeSeriesFixture({
       values: [
         {timestamp: 0, value: 10},
         {timestamp: 100, value: 20, confidence: 'low'},
         {timestamp: 200, value: 30},
       ],
-      meta: {...TimeSeriesFixture().meta, interval: 100},
+      meta,
     });
 
-    it('adds to Y axis offsets by timestamp, with missing values as zero', () => {
-      const offsets = new Area(lowTimeSeries).addToYAxisOffsets(
-        new Map([
-          [0, 1],
-          [300, 4],
-        ]),
-        lowTimeSeries.meta.valueUnit
+    // A plot from 0 to 1000 pixels on both axes, with data drawn at its value
+    const coordSys = {type: 'cartesian2d', x: 0, y: 0, width: 1000, height: 1000};
+    const identityApi = {
+      coord: (point: number[]) => point,
+    } as unknown as CustomSeriesRenderItemAPI;
+
+    function stripesSeries(
+      area: Area,
+      yAxisOffsets?: YAxisOffsets
+    ): CustomSeriesOption | undefined {
+      return area
+        .toSeries({
+          color: '#7553ff',
+          unit: area.timeSeries.meta.valueUnit,
+          yAxisPosition: 'right',
+          lowConfidenceStripes: true,
+          yAxisOffsets,
+        })
+        .find((series): series is CustomSeriesOption => series.type === 'custom');
+    }
+
+    function stripePolygons(
+      stripes: CustomSeriesOption | undefined,
+      api = identityApi
+    ): number[][][] {
+      const data = (stripes?.data ?? []) as unknown[];
+      return data.map((_, dataIndex) => {
+        const item = stripes?.renderItem?.(
+          {dataIndex, coordSys} as unknown as CustomSeriesRenderItemParams,
+          api
+        ) as {shape: {points: number[][]}};
+        return item.shape.points;
+      });
+    }
+
+    function offsetsOf(...areas: Area[]): YAxisOffsets {
+      return areas.reduce<YAxisOffsets>(
+        (offsets, area) =>
+          area.addToYAxisOffsets(offsets, area.timeSeries.meta.valueUnit),
+        new Map()
+      );
+    }
+
+    it('stacks positive and negative totals separately, skipping missing values', () => {
+      const offsets = offsetsOf(
+        new Area(
+          TimeSeriesFixture({
+            values: [
+              {timestamp: 0, value: 10},
+              {timestamp: 100, value: null},
+              {timestamp: 200, value: 0},
+            ],
+            meta,
+          })
+        ),
+        new Area(
+          TimeSeriesFixture({
+            values: [
+              {timestamp: 0, value: -5},
+              {timestamp: 100, value: 3},
+              {timestamp: 200, value: 0},
+            ],
+            meta,
+          })
+        )
       );
 
-      expect([...offsets.entries()]).toEqual([
-        [0, 11],
-        [300, 4],
-        [100, 20],
-        [200, 30],
-      ]);
+      expect(offsets).toEqual(
+        new Map([
+          [0, {latest: -5, positive: 10, negative: -5}],
+          [100, {latest: 3, positive: 3}],
+        ])
+      );
     });
 
     it("stripes low confidence stretches over the area's own band of the stack", () => {
-      const series = new Area(lowTimeSeries).toSeries({
-        color: '#7553ff',
-        unit: lowTimeSeries.meta.valueUnit,
-        yAxisPosition: 'right',
-        lowConfidenceStripes: true,
-        yAxisOffsets: new Map([
-          [0, 5],
-          [100, 5],
-          [200, 5],
-        ]),
-      });
-      const stripes = series.at(-1) as CustomSeriesOption;
+      const stripes = stripesSeries(
+        new Area(lowTimeSeries),
+        new Map([
+          [0, {latest: 5, positive: 5}],
+          [100, {latest: 5, positive: 5}],
+          [200, {latest: 5, positive: 5}],
+        ])
+      );
 
       expect(stripes).toEqual(
         expect.objectContaining({
@@ -159,16 +214,18 @@ describe('Area', () => {
           tooltip: {show: false},
         })
       );
-      expect(stripes.id).not.toBe(lowTimeSeries.yAxis);
+      // ECharts assigns the ID, since two areas can share a name
+      expect(stripes?.id).toBeUndefined();
 
-      const item = stripes.renderItem!(
-        {dataIndex: 0} as unknown as CustomSeriesRenderItemParams,
-        {coord: (point: number[]) => point} as unknown as CustomSeriesRenderItemAPI
+      const item = stripes?.renderItem?.(
+        {dataIndex: 0, coordSys} as unknown as CustomSeriesRenderItemParams,
+        identityApi
       );
 
       expect(item).toEqual(
         expect.objectContaining({
           type: 'polygon',
+          z2: 0,
           shape: {
             points: [
               [50, 20],
@@ -181,10 +238,157 @@ describe('Area', () => {
           },
           style: expect.objectContaining({
             fill: 'transparent',
-            decal: expect.objectContaining({color: '#320086', dashArrayY: [1, 5]}),
+            decal: expect.objectContaining({color: '#310086', dashArrayY: [1, 5]}),
           }),
         })
       );
+    });
+
+    it('starts a negative low confidence area on the negative total', () => {
+      const reliable = new Area(
+        TimeSeriesFixture({
+          values: [
+            {timestamp: 0, value: 10},
+            {timestamp: 100, value: 10},
+          ],
+          meta,
+        })
+      );
+      const negative = new Area(
+        TimeSeriesFixture({
+          yAxis: 'negative()',
+          values: [
+            {timestamp: 0, value: -5, confidence: 'low'},
+            {timestamp: 100, value: -5, confidence: 'low'},
+          ],
+          meta,
+        })
+      );
+
+      expect(stripePolygons(stripesSeries(negative, offsetsOf(reliable)))).toEqual([
+        [
+          [0, -5],
+          [100, -5],
+          [100, 0],
+          [0, 0],
+        ],
+      ]);
+    });
+
+    it('stops stripes at missing values, where ECharts leaves a gap', () => {
+      const gappy = new Area(
+        TimeSeriesFixture({
+          values: [
+            {timestamp: 0, value: 10, confidence: 'low'},
+            {timestamp: 100, value: null},
+            {timestamp: 200, value: 20, confidence: 'low'},
+            {timestamp: 300, value: 20, confidence: 'low'},
+          ],
+          meta,
+        })
+      );
+
+      // The lone first point draws no area, so it gets no stripes
+      expect(stripePolygons(stripesSeries(gappy))).toEqual([
+        [
+          [200, 20],
+          [300, 20],
+          [300, 0],
+          [200, 0],
+        ],
+      ]);
+    });
+
+    it('starts the stripes where ECharts starts the area when nothing is under it', () => {
+      const under = new Area(
+        TimeSeriesFixture({
+          values: [
+            {timestamp: 0, value: 180},
+            {timestamp: 100, value: null},
+            {timestamp: 200, value: 180},
+          ],
+          meta,
+        })
+      );
+      const over = new Area(
+        TimeSeriesFixture({
+          yAxis: 'over()',
+          values: [
+            {timestamp: 0, value: 120, confidence: 'low'},
+            {timestamp: 100, value: 125, confidence: 'low'},
+            {timestamp: 200, value: 125, confidence: 'low'},
+          ],
+          meta,
+        })
+      );
+
+      // A Y axis fitted to the data, from 100 at the bottom of the plot (pixel
+      // 1000) to 400 at the top (pixel 0)
+      const fittedApi = {
+        coord: ([x = 0, value = 0]: number[]) => [x, ((400 - value) / 300) * 1000],
+      } as unknown as CustomSeriesRenderItemAPI;
+      const [polygon] = stripePolygons(stripesSeries(over, offsetsOf(under)), fittedApi);
+
+      // At timestamp 100 the area under has no value, so the stripes start on the
+      // bottom of the plot, where 100 is, instead of at 0
+      expect(polygon?.slice(3)).toEqual([
+        [200, ((400 - 180) / 300) * 1000],
+        [100, 1000],
+        [0, ((400 - 180) / 300) * 1000],
+      ]);
+    });
+
+    it('stripes over an incomplete stretch of the area under', () => {
+      const under = new Area(
+        TimeSeriesFixture({
+          values: [
+            {timestamp: 0, value: 10},
+            {timestamp: 100, value: 10},
+            {timestamp: 200, value: 4, incomplete: true},
+          ],
+          meta,
+        })
+      );
+      const over = new Area(
+        TimeSeriesFixture({
+          yAxis: 'over()',
+          values: [
+            {timestamp: 0, value: 5},
+            {timestamp: 100, value: 5, confidence: 'low'},
+            {timestamp: 200, value: 2, incomplete: true},
+          ],
+          meta,
+        })
+      );
+
+      expect(stripePolygons(stripesSeries(over, offsetsOf(under)))).toEqual([
+        [
+          [50, 15],
+          [100, 15],
+          [150, 10.5],
+          [150, 7],
+          [100, 10],
+          [50, 10],
+        ],
+      ]);
+    });
+
+    it('interpolates only at the ends of a long stretch', () => {
+      const values = Array.from({length: 5000}, (_, index) => ({
+        timestamp: index * 100,
+        value: 10,
+        confidence: 'low' as const,
+      }));
+      const coord = jest.fn((point: number[]) => point);
+      const [polygon] = stripePolygons(
+        stripesSeries(new Area(TimeSeriesFixture({values, meta}))),
+        {coord} as unknown as CustomSeriesRenderItemAPI
+      );
+
+      expect(polygon).toHaveLength(10000);
+      // The zero line, then each data point's top. Nothing is under the area, so
+      // its bottom edge is the zero line
+      expect(coord).toHaveBeenCalledTimes(1 + 5000);
     });
 
     it('disables hover emphasis, which would lift the fill over the stripes', () => {
