@@ -36,15 +36,13 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_FIELDS = ["name", "tokenId"]
 
-READ_ONLY_BUNDLE = "bundle:read_only"
 
-
-def can_use_read_only_bundle(user: User) -> bool:
-    # Personal tokens aren't tied to an organization, so the bundle is allowed once any
-    # organization the user belongs to has it. Access still caps the bundle's scopes to the
+def can_use_scope_bundles(user: User) -> bool:
+    # Personal tokens aren't tied to an organization, so bundles are allowed once any
+    # organization the user belongs to has them. Access still caps a bundle's scopes to the
     # user's role in whichever organization the token is used against.
     return any(
-        features.has("organizations:read-only-scope-bundle", organization, actor=user)
+        features.has("organizations:permission-bundles", organization, actor=user)
         for organization in user_service.get_organizations(user_id=user.id)
     )
 
@@ -54,8 +52,11 @@ class ApiTokenSerializer(serializers.Serializer):
     scopes = serializers.MultipleChoiceField(required=True, choices=list(settings.SENTRY_SCOPES))
 
     def validate_scopes(self, scopes: set[str]) -> set[str]:
-        if READ_ONLY_BUNDLE in scopes and not can_use_read_only_bundle(self.context["user"]):
-            raise serializers.ValidationError(f"{READ_ONLY_BUNDLE} is not available.")
+        bundles = scopes & settings.SENTRY_SCOPE_BUNDLES.keys()
+        if bundles and not can_use_scope_bundles(self.context["user"]):
+            raise serializers.ValidationError(
+                f"Scope bundles are not available: {', '.join(sorted(bundles))}"
+            )
         return scopes
 
 

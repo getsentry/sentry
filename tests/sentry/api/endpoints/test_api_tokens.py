@@ -107,17 +107,17 @@ class ApiTokensCreateTest(APITestCase):
         assert response.status_code == 400
         assert not ApiToken.objects.filter(user=self.user).exists()
 
-    def test_read_only_bundle_requires_flag(self) -> None:
+    def test_scope_bundles_require_flag(self) -> None:
         self.create_organization(owner=self.user)
         self.login_as(self.user)
         url = reverse("sentry-api-0-api-tokens")
         response = self.client.post(url, data={"scopes": ["bundle:read_only", "event:read"]})
         assert response.status_code == 400
-        assert response.data == {"scopes": ["bundle:read_only is not available."]}
+        assert response.data == {"scopes": ["Scope bundles are not available: bundle:read_only"]}
         assert not ApiToken.objects.filter(user=self.user).exists()
 
-    @with_feature("organizations:read-only-scope-bundle")
-    def test_read_only_bundle_with_flag(self) -> None:
+    @with_feature("organizations:permission-bundles")
+    def test_scope_bundles_with_flag(self) -> None:
         self.create_organization(owner=self.user)
         self.login_as(self.user)
         url = reverse("sentry-api-0-api-tokens")
@@ -126,8 +126,8 @@ class ApiTokensCreateTest(APITestCase):
         token = ApiToken.objects.get(user=self.user)
         assert token.get_scopes() == ["bundle:read_only"]
 
-    @with_feature("organizations:read-only-scope-bundle")
-    def test_read_only_bundle_without_organization(self) -> None:
+    @with_feature("organizations:permission-bundles")
+    def test_scope_bundles_without_organization(self) -> None:
         self.login_as(self.user)
         url = reverse("sentry-api-0-api-tokens")
         response = self.client.post(url, data={"scopes": ["bundle:read_only"]})
