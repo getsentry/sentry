@@ -339,8 +339,9 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
     #   upload, and any error, 404 and 410 included, fails the whole upload. Those uploads go
     #   through `releases/{version}/assemble/`, which keeps working.
     #   https://github.com/getsentry/sentry-cli/blob/2.12.0/src/commands/sourcemaps/upload.rs#L337-L344
-    # - Once release files are gone, keep answering 200 with an empty list, so those uploads
-    #   go on without ReleaseFile storage.
+    # - Once release files are gone, keep answering 200 with an empty list. Their dedup finds
+    #   nothing here anyway: gen-2 assemble stores artifact bundles, not release files, since
+    #   https://github.com/getsentry/sentry/pull/59091.
     # - It stays deprecated so the header, metric and OpenAPI flag still warn other callers,
     #   such as scripts, and track usage. Only the 410 is skipped.
     # - Drop this once `releases/{version}/assemble/` is retired, or once sentry-cli 2.4-2.12
