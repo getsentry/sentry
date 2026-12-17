@@ -184,9 +184,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
     if (wasVisible && !isVisible && !isRedocking) {
       removeRunIdParam();
-      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in.
+      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in. Nor
+      // does an unsent link prompt, whose composer text is gone after a close.
       dispatch({type: 'set chat prompt', payload: null});
       dispatch({type: 'set pending restart', payload: null});
+      dispatch({type: 'clear link prompt'});
     }
   }, [isOpen, isPoppedOut, removeRunIdParam, dispatch]);
 

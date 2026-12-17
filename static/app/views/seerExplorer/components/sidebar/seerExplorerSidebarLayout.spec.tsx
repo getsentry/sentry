@@ -811,6 +811,28 @@ describe('SeerExplorerSidebarLayout', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('stops warning once Seer is closed with the prompt unsent', async () => {
+      mockWideScreen(true);
+      renderSidebar(orgWithSidebar, undefined, {explorerPrompt: 'Link prompt'});
+      expect(
+        await screen.findByTestId('seer-explorer-link-prompt-notice')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Close Seer'}));
+      await waitFor(() =>
+        expect(screen.queryByTestId('seer-explorer-input')).not.toBeInTheDocument()
+      );
+      await userEvent.click(screen.getByText('open-seer'));
+      const editor = await screen.findByRole('combobox', {name: 'Ask Seer a question'});
+      // user-event does not yet recognize contenteditable="plaintext-only".
+      editor.setAttribute('contenteditable', 'true');
+      await userEvent.type(editor, 'My own question');
+
+      expect(
+        screen.queryByTestId('seer-explorer-link-prompt-notice')
+      ).not.toBeInTheDocument();
+    });
+
     it('replaces the open chat and keeps its draft', async () => {
       sessionStorageWrapper.setItem('seer-explorer-run-id', JSON.stringify(99));
       sessionStorageWrapper.setItem(
