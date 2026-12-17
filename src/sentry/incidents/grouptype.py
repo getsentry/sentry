@@ -8,6 +8,7 @@ from typing import Any
 from sentry.incidents.handlers.condition import *  # noqa
 from sentry.incidents.metric_issue_detector import MetricIssueDetectorValidator
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType, ComparisonDeltaChoices
+from sentry.incidents.utils.floors import MetricDetectorFloorType
 from sentry.incidents.utils.format_duration import format_duration_idiomatic
 from sentry.incidents.utils.types import (
     AnomalyDetectionProcessedSubscriptionUpdate,
@@ -209,6 +210,20 @@ class MetricIssueDetectorSettings(DetectorSettings):
                 "enum": [detection_type.value for detection_type in AlertRuleDetectionType],
             },
             "classifier_id": {"type": "integer"},
+            # Which detectors can have which floor types is checked by the detector validator, using
+            # the floor registry
+            "floor": {
+                "type": "object",
+                "required": ["type", "value"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [floor_type.value for floor_type in MetricDetectorFloorType],
+                    },
+                    "value": {"type": "integer", "minimum": 1},
+                },
+                "additionalProperties": False,
+            },
         },
         # The API drops unknown keys before validating, so this only rejects ones written by other
         # code
