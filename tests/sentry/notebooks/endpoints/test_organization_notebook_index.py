@@ -61,15 +61,6 @@ class OrganizationNotebookIndexTest(APITestCase):
             kwargs={"organization_id_or_slug": self.organization.slug},
         )
 
-    def orchestration_url(self, investigation_id: str) -> str:
-        return reverse(
-            "sentry-api-0-organization-investigation-orchestration",
-            kwargs={
-                "organization_id_or_slug": self.organization.slug,
-                "notebook_id": investigation_id,
-            },
-        )
-
     @mock.patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
     def test_create_manual_and_list(self, metrics_count: mock.MagicMock) -> None:
         response = self.client.post(
@@ -275,34 +266,6 @@ class OrganizationNotebookIndexTest(APITestCase):
             "Checkout errors increased.\nReview the latest release."
         )
 
-    def test_list_includes_orchestration_state_only_for_agentic_investigations(self) -> None:
-        heartbeat = timezone.now()
-        agentic = self.create_notebook(
-            organization=self.organization, created_by=self.user, title="Agentic"
-        )
-        self.create_investigation_orchestration_run(
-            investigation=agentic,
-            phase="judging",
-            status="processing",
-            notebook_revision=2,
-            heartbeat_at=heartbeat,
-        )
-        manual = self.create_notebook(
-            organization=self.organization, created_by=self.user, title="Manual"
-        )
-
-        response = self.client.get(self.collection_url)
-
-        assert response.status_code == 200
-        listed = {item["id"]: item for item in response.data}
-        assert listed[str(agentic.id)]["orchestration"] == {
-            "phase": "judging",
-            "status": "processing",
-            "heartbeatAt": heartbeat,
-            "notebookRevision": 2,
-        }
-        assert listed[str(manual.id)]["orchestration"] is None
-
     def test_regular_member_can_create_an_investigation(self) -> None:
         member_user = self.create_user()
         self.create_member(
@@ -467,14 +430,15 @@ class OrganizationNotebookIndexTest(APITestCase):
 
     def test_list_filters_by_run_status(self) -> None:
         for title, run_status in (
-            ("Running", "processing"),
+            ("Running", "running"),
             ("Waiting", "awaiting_input"),
-            ("Done", "completed"),
+            ("Done", "succeeded"),
         ):
             notebook = self.create_notebook(
                 organization=self.organization, created_by=self.user, title=title
             )
-            self.create_investigation_orchestration_run(investigation=notebook, status=run_status)
+            run = self.create_workflow_run(self.organization, self.user, status=run_status)
+            self.create_notebook_workflow_run(notebook, run)
         self.create_notebook(organization=self.organization, created_by=self.user, title="Manual")
 
         assert self.list_titles(runStatus="completed") == ["Done"]
@@ -493,32 +457,6 @@ class OrganizationNotebookIndexTest(APITestCase):
 
         assert response.status_code == 400
         assert response.data == {"detail": "Unknown run status."}
-
-    def test_run_status_filter_skips_source_types_without_a_producer(self) -> None:
-        for title, source_fields in (
-            ("Manual", {}),
-            (
-                "Metric",
-                {
-                    "source_type": "metric_open_period",
-                    "source_key": "metric_open_period:1:1",
-                    "source_revision": 1,
-                },
-            ),
-            (
-                "Unregistered",
-                {"source_type": "issue", "source_key": "issue:1", "source_revision": 1},
-            ),
-        ):
-            notebook = self.create_notebook(
-                organization=self.organization,
-                created_by=self.user,
-                title=title,
-                **source_fields,
-            )
-            self.create_investigation_orchestration_run(investigation=notebook, status="completed")
-
-        assert self.list_titles(runStatus="completed") == ["Manual", "Metric"]
 
     def test_no_run_status_is_known_without_producers(self) -> None:
         with mock.patch.dict(PRODUCERS, clear=True):
@@ -593,10 +531,6 @@ class OrganizationNotebookIndexTest(APITestCase):
             public_schema = CustomGenerator().get_schema(public=True)
         base = "/api/0/organizations/{organization_id_or_slug}/notebooks/"
         detail_path = base + "{notebook_id}/"
-        orchestration_path = (
-            "/api/0/organizations/{organization_id_or_slug}/investigations/"
-            "{notebook_id}/orchestration/"
-        )
 
         def validate_response(response: Response, method: str, path: str) -> None:
             assert 200 <= response.status_code < 300, response.data
@@ -661,6 +595,3 @@ class OrganizationNotebookIndexTest(APITestCase):
         validate_response(
             agentic, "post", "/api/0/organizations/{organization_id_or_slug}/investigations/"
         )
-        legacy, _ = self.create_legacy_investigation(self.organization, self.user)
-        orchestration = self.client.get(self.orchestration_url(legacy.id))
-        validate_response(orchestration, "get", orchestration_path)

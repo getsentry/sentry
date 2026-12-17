@@ -310,9 +310,6 @@ from sentry.integrations.api.endpoints.organization_repository_settings import (
 from sentry.investigations.endpoints.organization_investigation_candidates import (
     OrganizationInvestigationCandidatesEndpoint,
 )
-from sentry.investigations.endpoints.organization_investigation_orchestration import (
-    OrganizationInvestigationOrchestrationEndpoint,
-)
 from sentry.investigations.endpoints.organization_investigation_start import (
     OrganizationInvestigationStartEndpoint,
 )
@@ -2484,11 +2481,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/candidates/$",
         OrganizationInvestigationCandidatesEndpoint.as_view(),
         name="sentry-api-0-organization-investigation-candidates",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/orchestration/$",
-        OrganizationInvestigationOrchestrationEndpoint.as_view(),
-        name="sentry-api-0-organization-investigation-orchestration",
     ),
     re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",

@@ -3,9 +3,6 @@ from __future__ import annotations
 from django.urls import reverse
 
 from sentry.incidents.grouptype import MetricIssue
-from sentry.investigations.models import (
-    InvestigationOrchestrationCommand,
-)
 from sentry.notebooks.models import (
     Notebook,
     NotebookBlockExecutionStatus,
@@ -140,89 +137,40 @@ class OrganizationNotebookDetailsTest(APITestCase):
             "detail": "Stop active block runs before archiving this investigation."
         }
 
-    def test_archiving_an_old_engine_notebook_fences_it_without_a_cancel(self) -> None:
-        notebook, run = self.create_legacy_investigation(self.organization, self.user)
-        stale_version = notebook.version
-        block = self.create_notebook_block(
-            notebook=notebook,
-            kind="text",
-            producer_revision=1,
-            producer_key="streaming-summary",
-        )
-        execution = self.create_notebook_block_execution(
-            block=block,
-            executor="code_mode",
-            status=NotebookBlockExecutionStatus.RUNNING,
-            block_version=block.version,
-            input_snapshot={"projectIds": [self.project.id]},
-        )
-        notebook.version += 3
-        notebook.save(update_fields=["version", "date_updated"])
+    def test_a_notebook_with_an_old_engine_run_can_be_renamed_and_archived(self) -> None:
+        notebook = self.create_notebook(organization=self.organization, created_by=self.user)
+        self.create_investigation_orchestration_run(investigation=notebook)
 
-        response = self.client.delete(
+        renamed = self.client.put(
             self.details_url(notebook),
-            data={"notebookVersion": stale_version},
+            data={"notebookVersion": notebook.version, "title": "My incident title"},
+            format="json",
+        )
+        assert renamed.status_code == 200, renamed.data
+        archived = self.client.delete(
+            self.details_url(notebook),
+            data={"notebookVersion": renamed.data["version"]},
             format="json",
         )
 
-        assert response.status_code == 204
-        notebook.refresh_from_db()
-        assert notebook.status == NotebookStatus.ARCHIVED
-        execution.refresh_from_db()
-        assert execution.status == NotebookBlockExecutionStatus.CANCELLED
-        assert execution.error == {
-            "code": "investigation_archived",
-            "message": "The investigation was archived.",
-        }
-        assert not InvestigationOrchestrationCommand.objects.exists()
-        run.refresh_from_db()
-        assert run.projection["_sentryControl"]["notebookWriteFenceGeneration"] == run.generation
-
-    def test_agentic_title_update_marks_a_manual_override(self) -> None:
-        notebook, run = self.create_legacy_investigation(self.organization, self.user)
-        version = notebook.version
-
-        response = self.client.put(
-            self.details_url(notebook),
-            data={
-                "notebookVersion": version,
-                "title": "My incident title",
-            },
-            format="json",
-        )
-
-        assert response.status_code == 200, response.data
-        run.refresh_from_db()
-        assert run.projection["_sentryControl"] == {
-            "manualTitleOverride": True,
-            "titleBuffer": "My incident title",
-            "titleStarted": True,
-        }
-
-        stale_response = self.client.put(
-            self.details_url(notebook),
-            data={
-                "notebookVersion": version,
-                "title": "Overwrite from a stale editor",
-            },
-            format="json",
-        )
-        assert stale_response.status_code == 409
+        assert archived.status_code == 204, archived.data
         notebook.refresh_from_db()
         assert notebook.title == "My incident title"
+        assert notebook.status == NotebookStatus.ARCHIVED
 
     def test_detail_includes_action_requests(self) -> None:
         detector = self.create_detector(project=self.project, type=MetricIssue.slug)
         notebook = self.create_notebook(
-            organization=self.organization, created_by=self.user, title="Breach"
+            organization=self.organization,
+            created_by=self.user,
+            title="Breach",
+            source={"snapshot": {"monitor": {"id": str(detector.id)}}},
         )
-        self.create_investigation_orchestration_run(
-            investigation=notebook,
-            source={"type": "breached_metric", "detectorId": str(detector.id)},
-        )
+        run = self.create_workflow_run(self.organization, self.user, status="succeeded")
         action_request = self.create_notebook_action_request(
             notebook=notebook,
             key="widen-window",
+            workflow_run=self.create_notebook_workflow_run(notebook, run),
             action_kind="update_detector",
             action_payload={
                 "kind": "update_detector",
