@@ -212,12 +212,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   showLegend?: 'auto' | 'never' | 'always';
 
   /**
-   * Hides the tooltip. The axis pointer still follows the cursor and
-   * highlights the hovered values.
-   */
-  showTooltip?: boolean;
-
-  /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
    *
    * - `auto`: Show the X axis.
@@ -1025,7 +1019,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
-            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}

@@ -58,6 +58,7 @@ from sentry.seer.models.workflow import (
     WorkflowSlackDestination,
 )
 from sentry.seer.workflows.base import (
+    REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
     SeerServiceAccountGrant,
@@ -177,12 +178,22 @@ class SeerWorkflowConfigEditPermission(SeerWorkflowConfigPermission):
 
 class ServiceAccountGrantSerializer(serializers.Serializer):
     scopes = serializers.ListField(
-        child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)), allow_empty=False
+        child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)),
+        allow_empty=False,
+        help_text="Scopes investigations run with. Must include `seer:write`.",
     )
     projectIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), default=list, allow_empty=True
     )
     allProjects = serializers.BooleanField(default=False)
+
+    def validate_scopes(self, scopes: list[str]) -> list[str]:
+        missing = REQUIRED_SERVICE_ACCOUNT_SCOPES - set(scopes)
+        if missing:
+            raise serializers.ValidationError(
+                f"Automations need {', '.join(sorted(missing))} to run investigations."
+            )
+        return scopes
 
     def validate(self, data: dict[str, Any]) -> SeerServiceAccountGrant:
         if data["allProjects"] and data["projectIds"]:
@@ -627,7 +638,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         the caller needs read access to each monitor's project.
 
         ``serviceAccount`` sets the scopes and projects investigations run with, on a
-        service account created for the automation. An optional ``slackChannel``
+        service account created for the automation. ``scopes`` must include
+        ``seer:write``, which starting an investigation needs. An optional ``slackChannel``
         announces each run in a channel or a direct message to a user. Provide an
         ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
         channels and users. Name lookup strips leading ``#`` or ``@`` and checks channels
@@ -1469,7 +1481,8 @@ def _check_can_replace_service_account_grant(
             request,
             "Only a role with access to all projects can narrow a service account's projects.",
         )
-    if no_access_project_ids and set(grant.scopes) - set(current.scopes):
+    added_scopes = set(grant.scopes) - set(current.scopes) - REQUIRED_SERVICE_ACCOUNT_SCOPES
+    if no_access_project_ids and added_scopes:
         raise PermissionDenied(
             "You can't add scopes to a service account that has projects you can't access."
         )

@@ -10,7 +10,7 @@ from unittest import mock
 from unittest.mock import ANY, MagicMock, Mock, PropertyMock, patch
 
 import pytest
-from django.db import router
+from django.db import OperationalError, router
 from django.test import override_settings
 from django.utils import timezone
 from google.api_core.exceptions import ServiceUnavailable
@@ -51,6 +51,7 @@ from sentry.models.groupowner import (
 )
 from sentry.models.groupsnooze import GroupSnooze
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.projectteam import ProjectTeam
 from sentry.models.userreport import UserReport
@@ -3003,6 +3004,125 @@ class ProcessSimilarityTestMixin(BasePostProcessGroupMixin):
         self.assert_not_called_with(mock_safe_execute)
 
 
+class MissingOrganizationTestMixin(BasePostProcessGroupMixin):
+    @patch("sentry.tasks.post_process.run_post_process_job")
+    def test_organization_missing_for_deleted_project_skips_job(
+        self, mock_run_job: MagicMock
+    ) -> None:
+        cached_project = self.project
+        event = self.create_event(data={"message": "testing"}, project_id=cached_project.id)
+        organization_id = cached_project.organization_id
+        Project.objects.get(id=cached_project.id).delete()
+
+        with (
+            patch.object(Project.objects, "get_from_cache", return_value=cached_project),
+            patch.object(
+                Organization.objects, "get_from_cache", side_effect=Organization.DoesNotExist
+            ) as mock_get_organization,
+            patch("sentry.tasks.post_process.metrics.incr") as mock_incr,
+            patch.object(post_process_module.logger, "warning") as mock_warning,
+        ):
+            self.call_post_process_group(True, False, True, event)
+
+        assert mock_get_organization.call_args_list == [
+            mock.call(id=organization_id),
+            mock.call(id=organization_id, use_replica=False),
+        ]
+        mock_incr.assert_any_call(
+            "post_process.organization_lookup_miss", tags={"outcome": "missing"}
+        )
+        mock_warning.assert_called_once_with(
+            "post_process.organization_missing",
+            extra={"project_id": cached_project.id, "organization_id": organization_id},
+        )
+        mock_run_job.assert_not_called()
+
+    @patch("sentry.tasks.post_process.run_post_process_job")
+    def test_organization_missing_for_existing_project_raises(
+        self, mock_run_job: MagicMock
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        primary_miss = Organization.DoesNotExist()
+
+        with (
+            patch.object(
+                Organization.objects,
+                "get_from_cache",
+                side_effect=[Organization.DoesNotExist, primary_miss],
+            ),
+            patch.object(Project.objects, "using", wraps=Project.objects.using) as using,
+            pytest.raises(Organization.DoesNotExist) as exc_info,
+        ):
+            self.call_post_process_group(True, False, True, event)
+
+        assert exc_info.value is primary_miss
+        using.assert_called_once_with(router.db_for_write(Project))
+        mock_run_job.assert_not_called()
+
+    @patch("sentry.tasks.post_process.run_post_process_job")
+    def test_organization_recovered_from_primary_runs_job_once(
+        self, mock_run_job: MagicMock
+    ) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        organization = Organization.objects.get(id=self.project.organization_id)
+
+        with (
+            patch.object(
+                Organization.objects,
+                "get_from_cache",
+                side_effect=[Organization.DoesNotExist, organization],
+            ) as mock_get_organization,
+            patch("sentry.tasks.post_process.metrics.incr") as mock_incr,
+        ):
+            self.call_post_process_group(True, False, True, event)
+            # The lock should prevent another lookup on redelivery.
+            self.call_post_process_group(True, False, True, event)
+
+        assert mock_get_organization.call_args_list == [
+            mock.call(id=organization.id),
+            mock.call(id=organization.id, use_replica=False),
+        ]
+        mock_incr.assert_any_call(
+            "post_process.organization_lookup_miss", tags={"outcome": "recovered"}
+        )
+        mock_run_job.assert_called_once()
+        assert mock_run_job.call_args.args[0]["event"].project.organization is organization
+
+    @patch("sentry.tasks.post_process.run_post_process_job")
+    def test_organization_lookup_database_error_escapes(self, mock_run_job: MagicMock) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+
+        with (
+            patch.object(
+                Organization.objects,
+                "get_from_cache",
+                side_effect=OperationalError("replica unavailable"),
+            ) as mock_get_organization,
+            pytest.raises(OperationalError),
+        ):
+            self.call_post_process_group(True, False, True, event)
+
+        assert mock_get_organization.call_args_list == [mock.call(id=self.project.organization_id)]
+        mock_run_job.assert_not_called()
+
+    @patch("sentry.tasks.post_process.run_post_process_job")
+    def test_organization_primary_database_error_escapes(self, mock_run_job: MagicMock) -> None:
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+
+        with (
+            patch.object(
+                Organization.objects,
+                "get_from_cache",
+                side_effect=[Organization.DoesNotExist, OperationalError("primary unavailable")],
+            ) as mock_get_organization,
+            pytest.raises(OperationalError),
+        ):
+            self.call_post_process_group(True, False, True, event)
+
+        assert mock_get_organization.call_count == 2
+        mock_run_job.assert_not_called()
+
+
 class PipelineKillswitchTestMixin(BasePostProcessGroupMixin):
     """
     Exercises post_process.disable-pipeline-steps against process_similarity, which
@@ -3543,6 +3663,7 @@ class PostProcessGroupErrorTest(
     ProcessSimilarityTestMixin,
     PipelineKillswitchTestMixin,
     CheckIfFlagsSentTestMixin,
+    MissingOrganizationTestMixin,
 ):
     @freeze_time()
     def test_latency_metrics(self) -> None:
@@ -4022,6 +4143,7 @@ class PostProcessGroupGenericTest(
     SnoozeTestMixin,
     KickOffSeerAutomationTestMixin,
     SeatBasedSeerAutomationTestMixin,
+    MissingOrganizationTestMixin,
 ):
     def create_event(
         self, data: dict[str, object], project_id: int, assert_no_errors: bool = True

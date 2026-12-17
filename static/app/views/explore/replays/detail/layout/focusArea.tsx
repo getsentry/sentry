@@ -1,7 +1,7 @@
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
+import {Breadcrumbs} from 'sentry/components/replays/breadcrumbs';
 import {TabKey, useActiveReplayTab} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import {Ai} from 'sentry/views/explore/replays/detail/ai/ai';
-import {Breadcrumbs} from 'sentry/views/explore/replays/detail/breadcrumbs';
 import {Console} from 'sentry/views/explore/replays/detail/console';
 import {ErrorList} from 'sentry/views/explore/replays/detail/errorList/index';
 import {MemoryPanel} from 'sentry/views/explore/replays/detail/memoryPanel/index';

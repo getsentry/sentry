@@ -68,7 +68,7 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -519,7 +519,7 @@ function VisualizationWidgetContent({
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
     confidenceFooter =
-      loading || !hasLowConfidencePlottables(plottables) ? null : (
+      loading || !shouldShowExtrapolationConfidenceFooter(plottables) ? null : (
         <ExtrapolationConfidenceFooter plottables={plottables} />
       );
   } else if (showConfidenceWarning) {

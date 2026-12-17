@@ -8,6 +8,7 @@ from django.utils import timezone
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.investigations.services.breached_metrics import (
     BreachedMetricSource,
+    code_mode_dataset,
     resolve_investigation_source,
 )
 from sentry.investigations.services.orchestration import (
@@ -17,8 +18,24 @@ from sentry.notebooks.services.notebooks import (
     NotebookSourceNotFound,
 )
 from sentry.seer.models.run import SeerRunType
+from sentry.snuba.dataset import Dataset
+from sentry.snuba.models import SnubaQueryEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
+
+
+@pytest.mark.parametrize(
+    ("dataset", "event_types", "expected"),
+    [
+        (Dataset.EventsAnalyticsPlatform, [SnubaQueryEventType.EventType.TRANSACTION], "spans"),
+        (Dataset.EventsAnalyticsPlatform, [SnubaQueryEventType.EventType.TRACE_ITEM_LOG], "logs"),
+        (Dataset.Metrics, [], None),
+    ],
+)
+def test_code_mode_dataset(
+    dataset: Dataset, event_types: list[SnubaQueryEventType.EventType], expected: str | None
+) -> None:
+    assert code_mode_dataset(dataset, event_types) == expected
 
 
 class BreachedMetricSourceRefTest(TestCase):

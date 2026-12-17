@@ -23,7 +23,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {createFilter} from '@sentry/scraps/select';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {changeProjectSlug, removeProject} from 'sentry/actionCreators/projects';
@@ -576,9 +576,7 @@ function TransferProjectModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Transfer Project')}</Heading>
-      </Header>
+      <Header title={t('Transfer Project')} />
       <Body>
         <Stack gap="lg" paddingBottom="lg">
           <Alert variant="warning">

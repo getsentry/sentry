@@ -2273,3 +2273,11 @@ class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
         update = self._validate({"config": {"detectionType": "static"}}, instance=detector)
         assert update.is_valid(), update.errors
         assert update.save().config["classifier_id"] == self.classifier.id
+
+    def test_create_stores_string_classifier_id_as_integer(self) -> None:
+        config = {"detectionType": "static", "classifierId": str(self.classifier.id)}
+        validator = self._validate({**self.classifier_data, "config": config})
+        assert validator.is_valid(), validator.errors
+
+        detector = validator.save()
+        assert detector.config["classifier_id"] == self.classifier.id

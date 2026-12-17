@@ -1,6 +1,7 @@
 import {useLayoutEffect} from 'react';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
@@ -23,6 +24,8 @@ import type {CollectionTreeNode} from 'sentry/components/commandPalette/ui/colle
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
+import {OrganizationStore} from 'sentry/stores/organizationStore';
+import {TeamStore} from 'sentry/stores/teamStore';
 import type {Group} from 'sentry/types/group';
 import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
 
@@ -418,5 +421,59 @@ describe('IssueListBulkCommandPaletteActions', () => {
         },
       })
     );
+  });
+
+  it('only offers teams the org admin is a member of', async () => {
+    OrganizationStore.onUpdate(organization, {replace: true});
+    TeamStore.loadInitialData(
+      [
+        TeamFixture({id: '1', slug: 'member-team', isMember: true}),
+        TeamFixture({id: '2', slug: 'other-team', isMember: false}),
+      ],
+      false,
+      null
+    );
+    const treeRef: {current: Array<CollectionTreeNode<CMDKActionData>>} = {current: []};
+
+    render(
+      <CommandPaletteProvider>
+        <IssueSelectionProvider visibleGroupIds={['1', '2']}>
+          <IssueListCommandPaletteActions
+            groupIds={['1', '2']}
+            onActionTaken={jest.fn()}
+            onQueryChange={jest.fn()}
+            onSortChange={jest.fn()}
+            query=""
+            queryCount={10}
+            selection={{
+              projects: [1],
+              environments: [],
+              datetime: {start: null, end: null, period: null, utc: true},
+            }}
+            sort={IssueSortOptions.DATE}
+          />
+        </IssueSelectionProvider>
+        <SlotOutlets />
+        <CommandPaletteTree
+          onTree={tree => {
+            treeRef.current = tree;
+          }}
+        />
+      </CommandPaletteProvider>,
+      {organization}
+    );
+
+    await waitFor(() => {
+      expect(treeRef.current.length).toBeGreaterThan(0);
+    });
+
+    const assignedToLabels = treeRef.current
+      .find(node => node.display.label === 'Issues Feed')
+      ?.children.find(child => child.display.label === 'Mark all issues as')
+      ?.children.find(child => child.display.label === 'Assigned to')
+      ?.children.map(child => child.display.label);
+
+    expect(assignedToLabels).toContain('#member-team');
+    expect(assignedToLabels).not.toContain('#other-team');
   });
 });

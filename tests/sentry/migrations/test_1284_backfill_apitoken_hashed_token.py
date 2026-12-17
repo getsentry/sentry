@@ -1,3 +1,4 @@
+from datetime import date
 import hashlib
 import importlib
 from unittest import mock
@@ -25,6 +26,7 @@ class BackfillApiTokenHashedTokenTest(TestMigrations):
     # through its table hint: without one, RunPython runs on "default" alone and
     # these hashes stay null.
     connection = "control"
+    run_until = date(2026, 12, 25)
     migrate_from = "1283_add_exposedtokenpartnerfinding"
     migrate_to = "1284_backfill_apitoken_hashed_token"
 
