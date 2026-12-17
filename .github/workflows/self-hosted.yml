@@ -47,14 +47,11 @@ jobs:
           node-version-file: '.node-version'
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/setup-mise
         with:
-          version: 2026.12.5
           install_args: uv
           # This job publishes images, so it must not restore a cache a pull request could have written.
-          cache: false
-          # mise.toml's [env] holds local development defaults, not CI's.
-          env: false
+          cache: 'false'
 
       - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
         with:

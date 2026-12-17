@@ -1,4 +1,4 @@
-min_version = "2026.12.5"
+min_version = "2026.12.8"
 
 [settings]
 minimum_release_age = "7d"

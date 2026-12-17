@@ -199,12 +199,9 @@ jobs:
       # Pulling and starting the services is the slowest part of the setup, so
       # start it before anything else. It only needs uv and the checkout.
       # "Setup sentry env" then waits for it instead of starting it again.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/setup-mise
         with:
-          version: 2026.12.5
           install_args: uv
-          # mise.toml's [env] holds local development defaults, not CI's.
-          env: false
 
       - name: Start devservices in the background
         env:
@@ -398,12 +395,9 @@ jobs:
           pattern: acceptance-coverage-shard-*
           path: .artifacts/shards
 
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/setup-mise
         with:
-          version: 2026.12.5
           install_args: uv
-          # mise.toml's [env] holds local development defaults, not CI's.
-          env: false
 
       # --rcfile: setup.cfg names coverage plugins that only the sentry venv has.
       - name: Combine shard coverage

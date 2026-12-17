@@ -588,12 +588,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/setup-mise
         with:
-          version: 2026.12.5
           install_args: uv
-          # mise.toml's [env] holds local development defaults, not CI's.
-          env: false
 
       - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
         with:
@@ -733,12 +730,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/setup-mise
         with:
-          version: 2026.12.5
           install_args: uv
-          # mise.toml's [env] holds local development defaults, not CI's.
-          env: false
 
       - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
         with:

@@ -57,15 +57,12 @@ jobs:
           node-version-file: '.node-version'
       # scripts/bump-version.sh runs `uv version`. Keep its uv version in step with
       # mise.toml's, or the bump also reformats uv.lock.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/setup-mise
         if: ${{ !startsWith(inputs.workspace, 'static/packages/') }}
         with:
-          version: 2026.12.5
           install_args: uv
           # This job publishes a release, so it must not restore a cache a pull request could have written.
-          cache: false
-          # mise.toml's [env] holds local development defaults, not CI's.
-          env: false
+          cache: 'false'
       - name: Prepare release
         uses: getsentry/craft@55be80b84ffba8188a7bd3aea165c5805d3e1c81 # 3.19.0
         env:
