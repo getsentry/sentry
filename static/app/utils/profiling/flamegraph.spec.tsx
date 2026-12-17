@@ -132,8 +132,8 @@ describe('flamegraph', () => {
     );
 
     const order = ['f0', 'f1', 'f2'].reverse();
-    for (let i = 0; i < order.length; i++) {
-      expect(flamegraph.frames[i]!.frame.name).toBe(order[i]);
+    for (const [i, name] of order.entries()) {
+      expect(flamegraph.frames[i]!.frame.name).toBe(name);
       expect(flamegraph.frames[i]!.depth).toBe(order.length - i - 1);
     }
   });

@@ -1,4 +1,10 @@
-import {QueryClientProvider, type InfiniteData} from '@tanstack/react-query';
+import * as Sentry from '@sentry/react';
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClientProvider,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
@@ -11,6 +17,7 @@ import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {
+  CONSECUTIVE_PAGES_WITH_MORE_DATA,
   LOGS_AUTO_REFRESH_KEY,
   LOGS_REFRESH_INTERVAL_KEY,
 } from 'sentry/views/explore/contexts/logs/logsAutoRefreshContext';
@@ -22,11 +29,17 @@ import {LOGS_SORT_BYS_KEY} from 'sentry/views/explore/contexts/logs/sortBys';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {useSetQueryParamsQuery} from 'sentry/views/explore/queryParams/context';
 
+import {
+  LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES,
+  MAX_LOGS_INFINITE_QUERY_PAGES,
+  MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED,
+} from './constants';
 import type {LogsFrozenContextProviderProps} from './logsFrozenContext';
 import type {LogPageParam} from './logsInfinitePageParams';
 import {LogsQueryParamsProvider} from './logsQueryParamsProvider';
 import type {EventsLogsResult, OurLogsResponseItem} from './types';
 import {OurLogKnownFieldKey} from './types';
+import {useLogsAutoRefreshInterval} from './useLogsAutoRefreshInterval';
 import {useInfiniteLogsQuery} from './useLogsQuery';
 
 type CachedQueryData = InfiniteData<ApiResponse<EventsLogsResult>, LogPageParam>;
@@ -412,6 +425,35 @@ describe('useInfiniteLogsQuery', () => {
     expect(result.current.hasNextPage).toBe(true);
   });
 
+  it('lowers the page limit once enough rows are loaded', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: createMockLogsData(
+        Array.from({length: LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES}, (_, i) => ({
+          id: String(i),
+          timestamp: String(i),
+          timestamp_precise: String(i),
+        }))
+      ),
+      headers: linkHeaders,
+    });
+
+    const {result} = renderHookWithProviders(() => useInfiniteLogsQuery(), {
+      additionalWrapper: createWrapper(),
+      organization,
+    });
+    const getQueryOptions = () =>
+      queryClient.getQueryCache().find({queryKey: result.current.queryKey})?.options;
+
+    expect(getQueryOptions()).toHaveProperty(
+      'maxPages',
+      MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED
+    );
+    await waitFor(() =>
+      expect(getQueryOptions()).toHaveProperty('maxPages', MAX_LOGS_INFINITE_QUERY_PAGES)
+    );
+  });
+
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockNormalRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
@@ -670,7 +712,7 @@ describe('useInfiniteLogsQuery', () => {
       await waitFor(() => expect(result.current.logs.anchor?.id).toBe('5'));
 
       act(() => result.current.setQuery('a'));
-      await waitFor(() => expect(result.current.logs.anchor).toBeUndefined());
+      expect(result.current.logs.anchor).toBeUndefined();
       act(() => result.current.setQuery(''));
       await waitFor(() => expect(result.current.logs.data).toHaveLength(2));
 
@@ -957,6 +999,31 @@ describe('useInfiniteLogsQuery', () => {
         })
       );
     });
+
+    it('includes descendant span ids when frozen to a span with children', async () => {
+      const mockRequest = mockTraceLogsRequest();
+      const spanId = 'b'.repeat(16);
+      const childSpanId = 'c'.repeat(16);
+      const grandchildSpanId = 'd'.repeat(16);
+      const spanIds = `[${spanId},${childSpanId},${grandchildSpanId}]`;
+
+      renderHookWithProviders(() => useInfiniteLogsQuery(), {
+        additionalWrapper: createTraceWrapper({
+          span: {traceId, spanId, descendantSpanIds: [childSpanId, grandchildSpanId]},
+        }),
+        organization,
+      });
+
+      await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+      expect(mockRequest).toHaveBeenCalledWith(
+        traceLogsEndpoint,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: `trace:${traceId} ( span_id:${spanIds} OR trace.parent_span_id:${spanIds} )`,
+          }),
+        })
+      );
+    });
   });
 
   describe('high fidelity', () => {
@@ -1028,6 +1095,82 @@ describe('useInfiniteLogsQuery', () => {
       // The next link on mock[2] reports results=false, so auto-fetch stops.
       expect(result.current.canResumeAutoFetch).toBe(false);
       await waitFor(() => expect(mockFlextTimeRequests[3]).not.toHaveBeenCalled());
+    });
+
+    it('drops empty pages between the first and last page and counts their scanned bytes once', async () => {
+      const row = {
+        [OurLogKnownFieldKey.ID]: '1',
+        [OurLogKnownFieldKey.TIMESTAMP_PRECISE]: '100',
+        [OurLogKnownFieldKey.TIMESTAMP]: '100',
+      };
+      [
+        makeMockEventsResponse({cursor: '', nextCursor: 'page2', data: [row]}),
+        makeMockEventsResponse({cursor: 'page2', nextCursor: 'page3'}),
+        makeMockEventsResponse({cursor: 'page3', nextCursor: 'page4'}),
+        makeMockEventsResponse({cursor: 'page4', nextCursor: 'page5', hasNext: false}),
+      ].forEach(response =>
+        MockApiClient.addMockResponse({
+          ...response,
+          body: {...response.body, meta: {...response.body.meta, bytesScanned: 100}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => {
+        expect(result.current.data).toHaveLength(1);
+        expect(result.current.hasNextPage).toBe(false);
+      });
+
+      const cachedData = queryClient.getQueryData(result.current.queryKey)!;
+      expect(cachedData.pageParams).toEqual([
+        null,
+        expect.objectContaining({cursor: 'page4:0:1'}),
+      ]);
+      expect(result.current.bytesScanned).toBe(400);
+    });
+
+    it('evicts one page at most while scanning empty time windows past the page limit', async () => {
+      const makeRows = (count: number, page: number) =>
+        Array.from({length: count}, (_, i) => ({
+          [OurLogKnownFieldKey.ID]: `${page}-${i}`,
+          [OurLogKnownFieldKey.TIMESTAMP_PRECISE]: '100',
+          [OurLogKnownFieldKey.TIMESTAMP]: '100',
+        }));
+      const sparsePages = Array.from({length: MAX_LOGS_INFINITE_QUERY_PAGES}, () => 1);
+      // Once the dense page loads, there are enough rows to lower the page limit
+      const rowCounts = [
+        ...sparsePages,
+        LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES,
+        ...Array.from({length: 5}, () => 0),
+      ];
+      rowCounts.forEach((count, i) =>
+        MockApiClient.addMockResponse(
+          makeMockEventsResponse({
+            cursor: i === 0 ? '' : `page${i}`,
+            nextCursor: `page${i + 1}`,
+            data: makeRows(count, i),
+            hasNext: i < rowCounts.length - 1,
+          })
+        )
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => {
+        expect(result.current.data.length).toBeGreaterThan(0);
+        expect(result.current.hasNextPage).toBe(false);
+      });
+
+      expect(result.current.data).toHaveLength(
+        sparsePages.length - 1 + LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES
+      );
     });
 
     function mockNowAdvancingBy(ms: number) {
@@ -1148,6 +1291,116 @@ describe('useInfiniteLogsQuery', () => {
       await waitForRequestToSettle(result);
       expect(mockFlextTimeRequests[1]).not.toHaveBeenCalled();
       expect(result.current.canResumeAutoFetch).toBe(true);
+    });
+
+    function getPagesBeforeDataReports() {
+      return jest
+        .mocked(Sentry.metrics.distribution)
+        .mock.calls.filter(
+          ([name]) => name === 'explore.logs.flex_time_pages_before_data'
+        )
+        .map(([, value, options]) => [options?.attributes?.status, value]);
+    }
+
+    it('reports running out of time once when the query refetches after the budget expires', async () => {
+      mockNowAdvancingBy(15_000);
+      mockEmptyFlexTimePages();
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitForRequestToSettle(result);
+      const mockRefetchRequest = MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: '', nextCursor: 'page2'}),
+        asyncDelay: 1,
+      });
+      await act(() => result.current.refetch());
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+      expect(mockRefetchRequest).toHaveBeenCalledTimes(1);
+      expect(getPagesBeforeDataReports()).toEqual([['out_of_time', 0]]);
+    });
+
+    it('reports running out of time again when a resumed budget expires', async () => {
+      mockNowAdvancingBy(15_000);
+      mockEmptyFlexTimePages();
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitForRequestToSettle(result);
+      mockNowAdvancingBy(30_000);
+      act(() => result.current.resumeAutoFetch());
+      await waitForRequestToSettle(result);
+
+      expect(getPagesBeforeDataReports()).toEqual([
+        ['out_of_time', 0],
+        ['out_of_time', 0],
+      ]);
+    });
+
+    it('does not count a page while the query refetches during the budget', async () => {
+      let resolveNextPage = () => {};
+      const nextPageDelay = new Promise<void>(resolve => {
+        resolveNextPage = resolve;
+      });
+      MockApiClient.addMockResponse(
+        makeMockEventsResponse({cursor: '', nextCursor: 'page2'})
+      );
+      const mockNextPageRequest = MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: 'page2', nextCursor: 'page3', hasNext: false}),
+        asyncDelay: nextPageDelay,
+      });
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => expect(mockNextPageRequest).toHaveBeenCalledTimes(1));
+      MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: '', nextCursor: 'page2'}),
+        asyncDelay: 1,
+      });
+      await act(() => result.current.refetch());
+      await waitFor(() => expect(mockNextPageRequest).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        resolveNextPage();
+        await nextPageDelay;
+      });
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+      expect(getPagesBeforeDataReports()).toEqual([
+        ['fetching', 0],
+        ['fetching', 1],
+      ]);
+    });
+
+    it('stops auto-fetching and surfaces the error when a next page fails during the budget', async () => {
+      MockApiClient.addMockResponse(
+        makeMockEventsResponse({cursor: '', nextCursor: 'page2'})
+      );
+      const mockNextPageRequest = MockApiClient.addMockResponse({
+        ...makeMockEventsResponse({cursor: 'page2', nextCursor: 'page3'}),
+        statusCode: 500,
+      });
+
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
+      );
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      await act(async () => {});
+
+      expect(mockNextPageRequest).toHaveBeenCalledTimes(1);
+      expect(result.current.isError).toBe(true);
+      expect(result.current.isPending).toBe(false);
+      expect(getPagesBeforeDataReports()).toEqual([['fetching', 0]]);
     });
 
     it('auto fetches until limit', async () => {
@@ -1395,6 +1648,7 @@ describe('Virtual Streaming Integration (Auto Refresh Behaviour)', () => {
 
   afterEach(() => {
     mockNowInner.mockRestore();
+    notifyManager.setScheduler(defaultScheduler);
   });
 
   it('should integrate with virtual streaming when auto refresh is enabled', async () => {
@@ -1434,6 +1688,58 @@ describe('Virtual Streaming Integration (Auto Refresh Behaviour)', () => {
     await waitFor(() => {
       expect(result.current.data).toHaveLength(3);
     });
+  });
+
+  it('stays live and keeps at most one empty page while polls find no newer logs', async () => {
+    // The app uses this scheduler, so empty pages are removed before the poll's promise resolves.
+    notifyManager.setScheduler(queueMicrotask);
+    const eventsEndpoint = `/organizations/${organization.slug}/events/`;
+    MockApiClient.addMockResponse({
+      url: eventsEndpoint,
+      body: createMockLogsData([
+        {id: '1', timestamp_precise: '1000000000', timestamp: '1000'},
+      ]),
+      headers: linkHeaders,
+    });
+    const pollMock = MockApiClient.addMockResponse({
+      url: eventsEndpoint,
+      body: createMockLogsData([]),
+      headers: {Link: linkHeaders.Link.replace('results="true"', 'results="false"')},
+      match: [MockApiClient.matchQuery({sort: 'timestamp'})],
+    });
+
+    const {result, router, unmount} = renderHookWithProviders(
+      () => {
+        const logsQuery = useInfiniteLogsQuery();
+        useLogsAutoRefreshInterval({
+          fetchPreviousPage: () => logsQuery.fetchPreviousPage() as any,
+          isError: logsQuery.isError,
+        });
+        return logsQuery;
+      },
+      {
+        additionalWrapper: createWrapper(),
+        initialRouterConfig: {
+          location: {
+            pathname: '/mock-pathname/',
+            query: {[LOGS_AUTO_REFRESH_KEY]: 'enabled', [LOGS_REFRESH_INTERVAL_KEY]: '5'},
+          },
+        },
+        organization,
+      }
+    );
+
+    await waitFor(() =>
+      expect(pollMock.mock.calls.length).toBeGreaterThan(CONSECUTIVE_PAGES_WITH_MORE_DATA)
+    );
+    const cachedPages = queryClient.getQueryData(result.current.queryKey)?.pages;
+    unmount();
+
+    expect(router.location.query[LOGS_AUTO_REFRESH_KEY]).toBe('enabled');
+    expect(cachedPages?.map(page => page.json.data)).toEqual([
+      [],
+      [expect.objectContaining({id: '1'})],
+    ]);
   });
 
   it('should not apply virtual streaming when auto refresh is disabled', async () => {

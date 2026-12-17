@@ -251,8 +251,7 @@ function prepareTextNode(
   const spans: HTMLSpanElement[] = [];
   const active: boolean[] = [];
 
-  for (let idx = 0; idx < graphemes.length; idx++) {
-    const grapheme = graphemes[idx];
+  for (const [idx, grapheme] of graphemes.entries()) {
     if (!grapheme) {
       continue;
     }

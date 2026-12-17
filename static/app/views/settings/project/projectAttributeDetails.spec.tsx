@@ -713,33 +713,62 @@ describe('ProjectAttributeDetails', () => {
       }
     );
 
-    it('keeps the form open when clearing all project metadata fails', async () => {
-      MockApiClient.addMockResponse({
-        url: editingDetailsEndpoint,
-        body: {
-          ...customAttribute,
-          context: {isCustom: true, isProjectScoped: true, brief: 'Project cart.'},
-        },
-      });
-      MockApiClient.addMockResponse({
-        url: contextEndpoint,
-        method: 'DELETE',
+    it.each([
+      {
+        failure: 'the request is invalid',
         statusCode: 400,
         body: {detail: 'Invalid attribute query.'},
-      });
+        message: 'Invalid attribute query.',
+      },
+      {
+        failure: 'a field outside the form is invalid',
+        statusCode: 400,
+        body: {dataset: ['"events" is not a valid choice.']},
+        message: 'Failed to save attribute metadata.',
+      },
+      {
+        failure: 'the user lacks permission',
+        statusCode: 403,
+        body: {detail: 'You do not have permission to perform this action.'},
+        message: 'You do not have permission to perform this action.',
+      },
+      {
+        failure: 'the server errors',
+        statusCode: 500,
+        body: {},
+        message: 'The server encountered an error while processing this request.',
+      },
+    ])(
+      'keeps the form open when clearing all project metadata fails because $failure',
+      async ({statusCode, body, message}) => {
+        MockApiClient.addMockResponse({
+          url: editingDetailsEndpoint,
+          body: {
+            ...customAttribute,
+            context: {isCustom: true, isProjectScoped: true, brief: 'Project cart.'},
+          },
+        });
+        MockApiClient.addMockResponse({
+          url: contextEndpoint,
+          method: 'DELETE',
+          statusCode,
+          body,
+        });
 
-      render(<ProjectAttributeDetails />, {
-        organization: editingOrganization,
-        outletContext: {project},
-        initialRouterConfig: routerConfig,
-      });
-      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
-      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+        render(<ProjectAttributeDetails />, {
+          organization: editingOrganization,
+          outletContext: {project},
+          initialRouterConfig: routerConfig,
+        });
+        await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+        await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-      expect(await screen.findByText('Invalid attribute query.')).toBeInTheDocument();
-      expect(screen.getByRole('textbox', {name: 'Description'})).toHaveValue('');
-    });
+        expect(await screen.findByText(message)).toBeInTheDocument();
+        expect(screen.getByRole('textbox', {name: 'Description'})).toHaveValue('');
+        expect(screen.queryByText('Saved attribute metadata.')).not.toBeInTheDocument();
+      }
+    );
 
     it('shows organization-wide metadata without copying it into the form when editing', async () => {
       MockApiClient.addMockResponse({
@@ -773,60 +802,82 @@ describe('ProjectAttributeDetails', () => {
       ).toBeInTheDocument();
     });
 
-    it('shows organization-wide metadata when all project metadata is cleared', async () => {
-      MockApiClient.addMockResponse({
-        url: editingDetailsEndpoint,
-        body: {
-          ...customAttribute,
-          context: {
-            isCustom: true,
-            isProjectScoped: true,
-            brief: 'Project cart.',
-            details: ['Counted at checkout.'],
-            examples: ['3'],
+    it.each([
+      {outcome: 'every dataset had context', response: {statusCode: 204}},
+      {
+        outcome: 'some datasets had no context',
+        response: {statusCode: 200, body: {missingDatasets: ['tracemetrics']}},
+      },
+      {
+        outcome: 'the context was already deleted',
+        response: {
+          statusCode: 404,
+          body: {
+            detail:
+              'No context found for `cart.size` in `logs`, `spans`, `tracemetrics` with attributeType `number` for project `project-slug`.',
           },
         },
-      });
-      const deleteContext = MockApiClient.addMockResponse({
-        url: contextEndpoint,
-        method: 'DELETE',
-        statusCode: 204,
-      });
-
-      render(<ProjectAttributeDetails />, {
-        organization: editingOrganization,
-        outletContext: {project},
-        initialRouterConfig: routerConfig,
-      });
-      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Notes'}));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Examples'}));
-      MockApiClient.addMockResponse({
-        url: editingDetailsEndpoint,
-        body: {
-          ...customAttribute,
-          context: {isCustom: true, brief: 'Organization cart.'},
-        },
-      });
-      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-
-      expect(
-        await screen.findByText('Applies to every project without its own metadata.')
-      ).toBeInTheDocument();
-      expect(screen.getByText('Organization cart.')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Edit'})).toHaveFocus();
-      expect(deleteContext).toHaveBeenCalledWith(
-        contextEndpoint,
-        expect.objectContaining({
-          query: {
-            project: project.id,
-            dataset: ['spans', 'logs', 'tracemetrics'],
-            attributeType: customAttribute.attributeType,
+      },
+    ])(
+      'shows organization-wide metadata when all project metadata is cleared and $outcome',
+      async ({response}) => {
+        MockApiClient.addMockResponse({
+          url: editingDetailsEndpoint,
+          body: {
+            ...customAttribute,
+            context: {
+              isCustom: true,
+              isProjectScoped: true,
+              brief: 'Project cart.',
+              details: ['Counted at checkout.'],
+              examples: ['3'],
+            },
           },
-        })
-      );
-    });
+        });
+        const deleteContext = MockApiClient.addMockResponse({
+          url: contextEndpoint,
+          method: 'DELETE',
+          ...response,
+        });
+
+        render(<ProjectAttributeDetails />, {
+          organization: editingOrganization,
+          outletContext: {project},
+          initialRouterConfig: routerConfig,
+        });
+        await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+        await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
+        await userEvent.clear(screen.getByRole('textbox', {name: 'Notes'}));
+        await userEvent.clear(screen.getByRole('textbox', {name: 'Examples'}));
+        MockApiClient.addMockResponse({
+          url: editingDetailsEndpoint,
+          body: {
+            ...customAttribute,
+            context: {isCustom: true, brief: 'Organization cart.'},
+          },
+        });
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(
+          await screen.findByText('Applies to every project without its own metadata.')
+        ).toBeInTheDocument();
+        expect(screen.getByText('Organization cart.')).toBeInTheDocument();
+        expect(screen.queryByText('Project cart.')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Edit'})).toHaveFocus();
+        expect(screen.getByText('Saved attribute metadata.')).toBeInTheDocument();
+        expect(screen.queryByText(/No context found/)).not.toBeInTheDocument();
+        expect(deleteContext).toHaveBeenCalledWith(
+          contextEndpoint,
+          expect.objectContaining({
+            query: {
+              project: project.id,
+              dataset: ['spans', 'logs', 'tracemetrics'],
+              attributeType: customAttribute.attributeType,
+            },
+          })
+        );
+      }
+    );
 
     it('shows no metadata when details fail to refetch after all project metadata is cleared', async () => {
       MockApiClient.addMockResponse({

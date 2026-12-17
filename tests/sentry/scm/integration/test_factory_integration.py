@@ -7,21 +7,11 @@ from scm.types import GetRepositoryProtocol, ListRepositoriesProtocol
 from sentry.constants import ObjectStatus
 from sentry.scm.factory import new, new_installation, uses_scm_platform
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
 
 
 class TestUsesScmPlatform(TestCase):
-    @with_feature("organizations:scm-platform-bitbucket")
-    def test_flagged_provider(self) -> None:
-        assert uses_scm_platform(self.organization, "bitbucket")
-        assert uses_scm_platform(self.organization, "integrations:bitbucket")
-
-    def test_flag_off(self) -> None:
-        assert not uses_scm_platform(self.organization, "bitbucket")
-
-    @with_feature("organizations:scm-platform-bitbucket")
     def test_provider_without_a_flag(self) -> None:
-        assert not uses_scm_platform(self.organization, "github")
+        assert not uses_scm_platform(self.organization, "integrations:github")
 
 
 class TestNewBitbucket(TestCase):

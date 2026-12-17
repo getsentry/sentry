@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping, Sequence
 
 from django.conf import settings
 
@@ -26,7 +27,7 @@ EXPLICIT_SCOPE_RESOURCES = {
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.
-SCOPE_ACTIONS = {"read", "write", "admin", "create", "invite"}
+SCOPE_ACTIONS = {"read", "write", "admin", "create", "invite", "publish"}
 SCOPE_RESOURCE_RE = re.compile(r"[a-z]+(_[a-z]+)*")
 BUNDLE_NAME_RE = re.compile(r"bundle:[a-z]+(_[a-z]+)*")
 # OIDC requires these exact names.
@@ -127,6 +128,82 @@ class ScopesTest(TestCase):
         }
         assert team_readers == {"contributor", "admin"}
         assert team_writers == {"admin"}
+
+    def test_telemetry_read_granted_to_org_readers(self) -> None:
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            granted = {role["id"] for role in roles if "telemetry:read" in role["scopes"]}
+            assert granted == {"member", "admin", "manager", "owner"}
+
+    def test_release_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds each release scope only when it could already read, write or delete
+        # releases with another scope, so no member gains access.
+        from sentry.api.bases.organization import OrganizationReleasePermission
+
+        scope_map = OrganizationReleasePermission.scope_map
+        for scope, method in (
+            ("release:read", "GET"),
+            ("release:write", "POST"),
+            ("release:write", "DELETE"),
+        ):
+            other_scopes = set(scope_map[method]) - {scope}
+            for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+                granted = {role["id"] for role in roles if scope in role["scopes"]}
+                assert granted == {"member", "admin", "manager", "owner"}, scope
+                for role in roles:
+                    if scope in role["scopes"]:
+                        assert other_scopes & role["scopes"], (scope, role["id"])
+
+    def test_integration_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds the integration scope of a method exactly when it already held another
+        # scope that the method accepts, so no role gains or loses access.
+        from sentry.api.bases.organization import OrganizationIntegrationsPermission
+
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            for role in roles:
+                for method, scopes in OrganizationIntegrationsPermission.scope_map.items():
+                    integration_scopes = {s for s in scopes if s.startswith("integration:")}
+                    other_scopes = set(scopes) - integration_scopes
+                    assert bool(integration_scopes & role["scopes"]) == bool(
+                        other_scopes & role["scopes"]
+                    ), (role["id"], method)
+
+    def test_sentry_app_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds the sentry_app scope of a method exactly when it already held another
+        # scope that the method accepts, so no role gains or loses access.
+        from sentry.sentry_apps.api.bases.sentryapps import (
+            SentryAppPermission,
+            SentryAppsPermission,
+            SentryAppStatsPermission,
+            SentryAppWebhookRequestsPermission,
+            SentryInternalAppTokenPermission,
+        )
+        from sentry.sentry_apps.api.endpoints.organization_sentry_apps import (
+            OrganizationSentryAppsPermission,
+        )
+        from sentry.sentry_apps.api.endpoints.sentry_app_rotate_secret import (
+            SentryAppRotateSecretPermission,
+        )
+
+        scope_maps: list[Mapping[str, Sequence[str]]] = [
+            SentryAppsPermission.scope_map,
+            SentryAppPermission.unpublished_scope_map,
+            SentryAppPermission.published_scope_map,
+            SentryInternalAppTokenPermission.scope_map,
+            SentryAppStatsPermission.scope_map,
+            SentryAppWebhookRequestsPermission.scope_map,
+            SentryAppRotateSecretPermission.scope_map,
+            OrganizationSentryAppsPermission.scope_map,
+        ]
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            for role in roles:
+                for scope_map in scope_maps:
+                    for method, scopes in scope_map.items():
+                        sentry_app_scopes = {s for s in scopes if s.startswith("sentry_app:")}
+                        other_scopes = set(scopes) - sentry_app_scopes
+                        assert sentry_app_scopes
+                        assert bool(sentry_app_scopes & role["scopes"]) == bool(
+                            other_scopes & role["scopes"]
+                        ), (role["id"], method)
 
     def test_attachment_read_granted_to_org_roles(self) -> None:
         # Organization.get_scopes withdraws it from roles below sentry:attachments_role.

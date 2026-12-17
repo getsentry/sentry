@@ -28,7 +28,7 @@ import NewAutomationPage from './new';
 
 describe('MetricAutomationForm', () => {
   const organization = OrganizationFixture({
-    features: ['seer-automations', 'service-accounts'],
+    features: ['seer-automations'],
     access: [
       ...OrganizationFixture().access,
       'event:read',
@@ -157,7 +157,10 @@ describe('MetricAutomationForm', () => {
     const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: '/organizations/org-slug/seer/automations/new/'},
+        location: {
+          pathname: '/organizations/org-slug/seer/automations/new/',
+          query: {start: 'breached_metrics'},
+        },
       },
     });
 

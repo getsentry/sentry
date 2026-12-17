@@ -322,7 +322,7 @@ sentry notifications send email --preview -s my-source     # opens Mail.app, nee
 sentry notifications list integrations -o org-slug --json  # integration names for -i
 ```
 
-Sends to integrations take `-i` (integration name) and `-c` (channel). Each falls back to an option in `.sentry/config.yml`: `slack.debug-workspace` and `slack.debug-channel`, or `discord.debug-server` and `discord.debug-channel`. Prefer `render` when you can't see the destination yourself.
+Sends to integrations take `-i` (integration name) and `-c` (channel). Each falls back to an option in `.sentry/config.yml`: `slack.debug-workspace` and `slack.debug-channel`, `discord.debug-server` and `discord.debug-channel`, or `msteams.debug-team` and `msteams.debug-channel`. Prefer `render` when you can't see the destination yourself.
 
 ## Step 9: Verify
 

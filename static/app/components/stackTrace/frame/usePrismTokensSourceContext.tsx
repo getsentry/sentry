@@ -274,7 +274,7 @@ export const usePrismTokensSourceContext = ({
       return;
     }
 
-    loadPrismLanguage(fileExtension, {onLoad});
+    loadPrismLanguage(fileExtension, {logger: Sentry.logger, onLoad});
   }, [code, fileExtension, onLoad, organization]);
 
   const lines = useMemo(() => {

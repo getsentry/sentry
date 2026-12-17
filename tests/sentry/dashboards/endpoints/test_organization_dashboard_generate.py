@@ -65,6 +65,7 @@ class OrganizationDashboardGenerateEndpointTest(APITestCase):
         )
         call_kwargs = mock_client.start_run.call_args[1]
         assert "Show me error rates by project" in call_kwargs["prompt"]
+        assert f"This organization's ID is {self.organization.id}." in call_kwargs["prompt"]
         assert call_kwargs["artifact_key"] == "dashboard"
         assert call_kwargs["billing_feature"] == SEER_BILLING_FEATURE_DASHBOARD_GENERATION
 
@@ -222,7 +223,6 @@ class OrganizationDashboardGenerateScopeTest(APITestCase):
         response = self.client.post(self.url, self.data, format="json")
         assert response.status_code == 200, response.content
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_token_is_user_required(self, mock_client_class: MagicMock) -> None:
         service_account = self.create_service_account(
             organization=self.organization,

@@ -2,6 +2,7 @@
 # we could simply inherit from the plugin at this point
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
 import sys
@@ -9,6 +10,7 @@ import threading
 from collections.abc import Callable, Generator, Iterator, MutableSequence, Sequence
 from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, Literal, Mapping, TypeVar
 from urllib.parse import urlparse
 
@@ -38,6 +40,10 @@ if TYPE_CHECKING:
     from pytest_django.live_server_helper import LiveServer
 
 logger = logging.getLogger("sentry.testutils")
+
+# getsentry runs these tests from its own checkout, where sentry's tools/ is not
+# importable, so load the installer from the sentry checkout by path.
+CHROME_FOR_TESTING = Path(__file__).resolve().parents[4] / "tools" / "chrome_for_testing.py"
 
 ViewportSize = dict[str, dict[str, int]]
 
@@ -437,8 +443,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group._addoption(
         "--window-size", dest="window_size", help="window size (WIDTHxHEIGHT)", default="1680x1050"
     )
-    group._addoption("--chrome-path", dest="chrome_path", help="path to google-chrome")
-    group._addoption("--chromedriver-path", dest="chromedriver_path", help="path to chromedriver")
+    group._addoption(
+        "--chrome-path",
+        dest="chrome_path",
+        help="path to Chrome, instead of the pinned Chrome for Testing",
+    )
+    group._addoption(
+        "--chromedriver-path",
+        dest="chromedriver_path",
+        help="path to chromedriver, instead of the pinned Chrome for Testing's",
+    )
     group._addoption(
         "--no-headless", dest="no_headless", help="show a browser while running the tests (chrome)"
     )
@@ -463,12 +477,20 @@ def start_chrome(**chrome_args: Any) -> webdriver.Chrome | None:
     except SessionNotCreatedException as e:
         if "This version of ChromeDriver only supports Chrome version" in (e.msg or ""):
             raise Exception(
-                """ChromeDriver version does not match Chrome version, update ChromeDriver (e.g. if you use `homebrew`):
-
-    brew upgrade --cask chromedriver
-    """
+                "ChromeDriver version does not match Chrome version. Pass a matching "
+                "--chrome-path and --chromedriver-path, or neither to use the pinned "
+                "Chrome for Testing."
             )
         return None
+
+
+def _pinned_chrome() -> tuple[str, str]:
+    spec = importlib.util.spec_from_file_location("chrome_for_testing", CHROME_FOR_TESTING)
+    assert spec is not None and spec.loader is not None
+    chrome_for_testing = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(chrome_for_testing)
+    install = chrome_for_testing.installed()
+    return str(install.chrome), str(install.chromedriver)
 
 
 def _launch_chrome(config: pytest.Config) -> webdriver.Chrome:
@@ -480,12 +502,14 @@ def _launch_chrome(config: pytest.Config) -> webdriver.Chrome:
     if not config.getoption("no_headless"):
         options.add_argument("headless")
     chrome_path = config.getoption("chrome_path")
+    chromedriver_path = config.getoption("chromedriver_path")
+    if not (chrome_path or chromedriver_path):
+        chrome_path, chromedriver_path = _pinned_chrome()
     if chrome_path:
         options.binary_location = chrome_path
     chrome_args: dict[str, Any] = {"options": options}
     # Without a driver path, Selenium runs Selenium Manager on every launch to
     # look one up, which takes a couple of seconds the first time.
-    chromedriver_path = config.getoption("chromedriver_path")
     if chromedriver_path:
         chrome_args["service"] = ChromeService(executable_path=chromedriver_path)
 

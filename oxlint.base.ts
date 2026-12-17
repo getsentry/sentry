@@ -274,6 +274,11 @@ export const storyOverride: OxlintOverride = {
 // Keep application aliases, boundary paths, and suppression policy in the root config.
 export const restrictedSyntax = [
   {
+    selector: 'ExportNamedDeclaration[source=null][declaration=null]',
+    message:
+      'Export local bindings at their declarations. Use export from for re-exports.',
+  },
+  {
     selector:
       "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='forwardRef']",
     message:
@@ -474,6 +479,7 @@ const base = defineConfig({
     '@sentry/no-styled-shortcut': 'error',
     '@sentry/no-unnecessary-use-callback': 'error',
     '@sentry/no-useless-css-interpolation-semicolon': 'error',
+    '@sentry/prefer-array-entries': 'error',
     '@sentry/prefer-react-component': 'error',
     '@sentry/scraps/no-core-import': 'error',
     '@sentry/scraps/no-double-dollar-interpolation': 'error',

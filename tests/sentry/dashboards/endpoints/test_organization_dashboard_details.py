@@ -2518,6 +2518,22 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
             "Height must be at least 2 for line widgets."
         )
 
+    def test_update_layout_of_widget_with_removed_display_type(self) -> None:
+        # 5 was the world_map display type, which saved widgets can still have.
+        DashboardWidget.objects.filter(id=self.widget_1.id).update(
+            display_type=5, detail={"layout": {"x": 0, "y": 0, "w": 2, "h": 2, "minH": 2}}
+        )
+        layout = {"x": 0, "y": 0, "w": 2, "h": 3, "minH": 2}
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"widgets": [{"id": self.widget_1.id, "layout": layout}]},
+        )
+
+        assert response.status_code == 200, response.data
+        assert response.data["widgets"][0]["layout"] == layout
+
     def test_update_widget_display_type_rejects_new_invalid_height(self) -> None:
         self.widget_1.display_type = DashboardWidgetDisplayTypes.BIG_NUMBER
         self.widget_1.detail = {"layout": {"x": 0, "y": 0, "w": 2, "h": 1, "minH": 1}}
@@ -4641,7 +4657,6 @@ class OrganizationDashboardVisitTest(OrganizationDashboardDetailsTestCase):
         ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_visit_dashboard_as_service_account(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["dashboard:read"]

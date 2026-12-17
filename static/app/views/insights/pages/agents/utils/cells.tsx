@@ -5,20 +5,8 @@ import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {Count} from 'sentry/components/count';
-import {Placeholder} from 'sentry/components/placeholder';
 
-export function ErrorCell({
-  value,
-  target,
-  isLoading,
-}: {
-  value: number;
-  isLoading?: boolean;
-  target?: string;
-}) {
-  if (isLoading) {
-    return <NumberPlaceholder />;
-  }
+export function ErrorCell({value, target}: {value: number; target?: string}) {
   if (value === 0 || isNaN(value)) {
     return (
       <Text tabular variant="muted">
@@ -37,8 +25,4 @@ export function ErrorCell({
       <IconFire size="xs" variant="danger" />
     </Flex>
   );
-}
-
-export function NumberPlaceholder() {
-  return <Placeholder style={{marginLeft: 'auto'}} height="14px" width="50px" />;
 }

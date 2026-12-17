@@ -31,7 +31,7 @@ export default function InvoiceDetailsPaymentForm({
 
   return (
     <Fragment>
-      <Header>{t('Pay Bill')}</Header>
+      <Header title={t('Pay Bill')} />
       <Body>
         <Stack gap="sm">
           <Text as="p">

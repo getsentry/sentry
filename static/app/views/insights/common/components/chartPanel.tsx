@@ -8,7 +8,7 @@ import {openInsightChartModal} from 'sentry/actionCreators/modal';
 import {Panel} from 'sentry/components/panels/panel';
 import {t} from 'sentry/locale';
 
-type Props = {children: React.ReactNode; className?: string; title?: React.ReactNode};
+type Props = {children: React.ReactNode; className?: string; title?: string};
 
 export function ChartPanel({title, children, className}: Props) {
   return (
@@ -23,11 +23,7 @@ export function ChartPanel({title, children, className}: Props) {
           >
             {title && (
               <ChartLabel>
-                {typeof title === 'string' ? (
-                  <TextTitleContainer>{title}</TextTitleContainer>
-                ) : (
-                  title
-                )}
+                <TextTitleContainer>{title}</TextTitleContainer>
               </ChartLabel>
             )}
             <Flex as="span">

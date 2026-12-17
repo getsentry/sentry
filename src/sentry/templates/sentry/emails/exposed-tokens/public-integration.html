@@ -1,0 +1,29 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load i18n %}
+{% load sentry_helpers %}
+
+{% block main %}
+    {% security_contact as security_email %}
+    {% with count=tokens|length %}
+    <h3>Exposed {{ count|pluralize:"token,tokens" }} for {{ app_name }} expired</h3>
+    <p>Sentry expired {{ count|pluralize:"an access token,access tokens" }} for {{ count|pluralize:"an installation,installations" }} of your integration <strong>{{ app_name }}</strong> because {{ count|pluralize:"it was,they were" }} found in a public location. {{ count|pluralize:"That token no longer works,Those tokens no longer work" }}. {{ count|pluralize:"The installation is,The installations are" }} still active, and your integration can get {{ count|pluralize:"a new access token,new access tokens" }} with {{ count|pluralize:"its refresh token,their refresh tokens" }} and client secret as usual.</p>
+    <h4>Expired {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}</h4>
+    {% for token in tokens %}
+    <p style="margin-bottom: 4px"><strong>{{ token.type }}</strong>{% if token.last_characters %}, ending in <code>{{ token.last_characters }}</code>{% endif %}</p>
+    <pre style="font-size: 12px; white-space: pre-wrap; word-break: break-all">{% if token.installation_uuid %}Installation: {{ token.installation_uuid }}
+{% endif %}{% if token.scopes %}Scopes:    {{ token.scopes }}
+{% endif %}Expired:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+SHA-256:   {{ token.sha256 }}</pre>
+    {% endfor %}
+    <h4>What to do next</h4>
+    <ol>
+        <li><p><strong>Find out how the {{ count|pluralize:"token was,tokens were" }} exposed.</strong> Check places that can hold credentials, such as your integration's logs, error reports and public repositories. Remove any copies that are publicly accessible, and fix what exposed {{ count|pluralize:"it,them" }}.</p></li>
+        <li><p><strong>Check whether the refresh token or client secret was exposed in the same place.</strong> An exposed refresh token can't be used without the client secret, and it stops working the next time your integration gets a new token. If the client secret may have been exposed, rotate it and deploy the new secret right away: until you do, your integration can't get new tokens for any installation.{% if security_email %} If the refresh token and the client secret may both have been exposed, also contact <a href="mailto:{{ security_email }}">{{ security_email }}</a> right away, so we can check whether other tokens were issued with them and revoke them.{% endif %}
+        {% if manage_url %}<br>Settings &gt; <a href="{{ manage_url }}">{{ manage_label }}</a>{% endif %}</p></li>
+        <li><p><strong>Make sure your integration gets a new token when a request fails because its token expired</strong>, and not only on a schedule.</p></li>
+    </ol>
+    {% if security_email %}<p>To check for unauthorized use of the {{ count|pluralize:"token on this installation,tokens on these installations" }}, or if you have questions, contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}
+    <p style="color: #80708f; font-size: 12px">You're receiving this because you're an owner of {{ organization_name }}, which owns the {{ app_name }} integration on Sentry.</p>
+    {% endwith %}
+{% endblock %}

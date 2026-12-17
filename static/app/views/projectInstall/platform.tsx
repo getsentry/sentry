@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import type {LocationDescriptorObject} from 'history';
+import {useNavigate} from 'react-router';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -24,7 +24,7 @@ import type {ProjectCreationVariant} from 'sentry/utils/analytics/projectCreatio
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {OtherPlatformsInfo} from './otherPlatformsInfo';
@@ -87,7 +87,7 @@ export function ProjectInstallPlatform({project, platform}: Props) {
 
   const products = product as ProductSolution[];
 
-  const redirectWithProjectSelection = (to: LocationDescriptorObject) => {
+  const goToIssues = () => {
     if (!project?.id) {
       return;
     }
@@ -97,14 +97,16 @@ export function ProjectInstallPlatform({project, platform}: Props) {
     PageFiltersStore.pin('projects', true);
     setPageFiltersStorage(organization.slug, new Set(['projects']));
 
-    navigate({...to, query: {...to.query, project: project?.id}});
+    navigate({
+      pathname: `/organizations/${organization.slug}/issues/`,
+      search: qs.stringifySearch({project: project.id}),
+    });
   };
 
   if (!platform) {
     return <NotFound />;
   }
 
-  const issueStreamLink = `/organizations/${organization.slug}/issues/`;
   const showDocsWithProductSelection =
     (platformProductAvailability[platform.id] ?? []).length > 0;
 
@@ -167,7 +169,7 @@ export function ProjectInstallPlatform({project, platform}: Props) {
                 } else {
                   trackAnalytics('onboarding.take_me_to_issues_clicked', analyticsParams);
                 }
-                redirectWithProjectSelection({pathname: issueStreamLink});
+                goToIssues();
               }}
             >
               {t('Take me to Issues')}

@@ -3,7 +3,6 @@ import {IconNot} from '@sentry/icons/not';
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading} from '@sentry/scraps/text';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 
@@ -79,7 +78,7 @@ export function DropdownActions({actions, label}: Props) {
         // those defaults may be overridden
         openAdminConfirmModal({
           ...confirmModalOpts,
-          header: header ?? <Heading as="h4">{action.name}</Heading>,
+          header: header ?? action.name,
           modalSpecificContent: modalSpecificContent ?? action.help,
           showAuditFields: showAuditFields ?? true,
           onConfirm: action.onAction,

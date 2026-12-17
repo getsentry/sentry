@@ -53,6 +53,12 @@ class TraceItemAttributeContextListResponse(TypedDict):
     ]
 
 
+class TraceItemAttributeContextDeleteResponse(TypedDict):
+    missingDatasets: Annotated[
+        list[str], ApiDescription("The requested datasets that had no context to delete")
+    ]
+
+
 @register(TraceItemAttributeContext)
 class TraceItemAttributeContextSerializer(Serializer):
     def serialize(

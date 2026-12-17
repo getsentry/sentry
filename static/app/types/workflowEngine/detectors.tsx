@@ -19,7 +19,10 @@ import type {
 
 import type {DataConditionGroupLogicType, DataConditionType} from './dataConditions';
 
-export type {PreprodMeasurement, PreprodThresholdType};
+export type {
+  MetricType as PreprodMeasurement,
+  MeasurementType as PreprodThresholdType,
+} from 'sentry/views/settings/project/preprod/types';
 
 /**
  * See SnubaQuerySerializer
@@ -108,10 +111,14 @@ interface MetricDetectorConfigDynamic {
   detectionType: 'dynamic';
 }
 
-export type MetricDetectorConfig =
+export type MetricDetectorConfig = (
   | MetricDetectorConfigStatic
   | MetricDetectorConfigPercent
-  | MetricDetectorConfigDynamic;
+  | MetricDetectorConfigDynamic
+) & {
+  /** Set when a classifier created the monitor, which then owns it */
+  classifierId?: number;
+};
 
 interface UptimeDetectorConfig {
   downtimeThreshold: number;

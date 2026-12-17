@@ -27,7 +27,11 @@ from sentry.outage_detector.outcomes import Outcome
 from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:
-    from sentry.spans.consumers.process.factory import OutageDetectorSpanEvent
+    from sentry.spans.consumers.process.factory import (
+        OutageDetectorSpanAttributes,
+        OutageDetectorSpanEvent,
+        StatusCodeAttributeValue,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +48,18 @@ LATE_AFTER_SECONDS = 180
 AGE_SAMPLE_RATE = 0.01
 MAX_PENDING_AGES = 1000
 HTTP_CLIENT_OP = "http.client"
+# The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
+# has the status code. Count the call from that one.
+BOTO3_ORIGIN = "auto.http.boto3"
+# Metrics can't carry an SDK name, so log a few of the spans we can't explain.
+UNLISTED_SDK_LOG_RATE = 0.001
+NO_RESP_LOG_RATE = 0.01
+NO_URL_LOG_RATE = 0.001
+MAX_LOGGED_VALUE_LENGTH = 64
+UNLISTED_SDK_REASONS = (SkipReason.UNLISTED_SDK_NO_PLATFORM, SkipReason.NO_SDK_OR_PLATFORM)
+HTTP_METHODS = frozenset(
+    ("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH")
+)
 
 
 @dataclass(frozen=True)
@@ -247,6 +263,32 @@ class CountFlusher:
             return True
 
 
+def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
+    # Relay only sets url.full on spans sent one at a time. In transactions, many SDKs put the
+    # URL in another attribute or only in a description like `GET https://...`.
+    if attributes.url_full is not None and attributes.url_full.value:
+        return attributes.url_full.value
+    for attribute in (attributes.http_url, attributes.url):
+        if attribute is not None and attribute.as_str:
+            return attribute.as_str
+    description = None if attributes.description is None else attributes.description.as_str
+    if description is None:
+        return None
+    method, _, url = description.partition(" ")
+    if method in HTTP_METHODS and url.startswith(("http://", "https://")):
+        return url
+    return None
+
+
+def _short(value: str | None) -> str | None:
+    return value if value is None else value[:MAX_LOGGED_VALUE_LENGTH]
+
+
+def _raw_status(attribute: StatusCodeAttributeValue | None) -> str | None:
+    """The attribute's value as sent, or None when the span doesn't have the attribute."""
+    return None if attribute is None else repr(attribute.value)[:MAX_LOGGED_VALUE_LENGTH]
+
+
 count_flusher = CountFlusher()
 # A forked child doesn't get the parent's threads, and it could get a lock the flush thread
 # was holding. Give it a fresh flusher.
@@ -289,6 +331,9 @@ def count_span(
     if age_skip is not None:
         counts.skipped[age_skip] += 1
         return
+    if attributes.origin is not None and attributes.origin.value == BOTO3_ORIGIN:
+        counts.skipped[SkipReason.BOTO3_PARENT] += 1
+        return
 
     status_code = None
     if attributes.http_status_code is not None:
@@ -296,12 +341,16 @@ def count_span(
     if status_code is None and attributes.sentry_status_code is not None:
         status_code = attributes.sentry_status_code.as_int
 
+    sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
+    platform = attributes.platform.value if attributes.platform else None
+    origin = attributes.origin.value if attributes.origin else None
     call = classify_span(
         SpanCall(
-            url=attributes.url_full.value if attributes.url_full else None,
+            url=span_url(attributes),
             status_code=status_code,
-            sdk_name=attributes.sdk_name.value if attributes.sdk_name else None,
-            platform=attributes.platform.value if attributes.platform else None,
+            sdk_name=sdk_name,
+            platform=platform,
+            origin=origin,
             client_sample_rate=(
                 attributes.client_sample_rate.value if attributes.client_sample_rate else None
             ),
@@ -312,6 +361,28 @@ def count_span(
     )
     if isinstance(call, SkipReason):
         counts.skipped[call] += 1
+        if call in UNLISTED_SDK_REASONS and random.random() < UNLISTED_SDK_LOG_RATE:
+            logger.info(
+                "outage_detector.collect.sample.unlisted_sdk",
+                extra={
+                    "reason": call.value,
+                    "sdk_name": _short(sdk_name),
+                    "platform": _short(platform),
+                    "organization_id": span.organization_id,
+                    "project_id": span.project_id,
+                },
+            )
+        elif call is SkipReason.NO_URL and random.random() < NO_URL_LOG_RATE:
+            logger.info(
+                "outage_detector.collect.sample.no_url",
+                extra={
+                    "sdk_name": _short(sdk_name),
+                    "platform": _short(platform),
+                    "origin": _short(origin),
+                    "organization_id": span.organization_id,
+                    "project_id": span.project_id,
+                },
+            )
         return
 
     class_name = call.client_class.name
@@ -328,6 +399,26 @@ def count_span(
         call.weight,
     )
     counts.volume[volume_key(config.window_seconds, class_name, bucket)] += 1
+    if call.outcome is Outcome.NO_RESPONSE and random.random() < NO_RESP_LOG_RATE:
+        # Never log the URL or the span name. They can hold customer data.
+        logger.info(
+            "outage_detector.collect.sample.no_resp",
+            extra={
+                "sdk_name": _short(sdk_name),
+                "platform": _short(platform),
+                "origin": _short(origin),
+                "client_class": class_name,
+                "dependency": call.dependency,
+                "http_response_status_code": _raw_status(attributes.http_status_code),
+                "sentry_status_code": _raw_status(attributes.sentry_status_code),
+                "span_status": _short(span.status),
+                "duration_ms": round((span.end_timestamp - span.start_timestamp) * 1000),
+                "organization_id": span.organization_id,
+                "project_id": span.project_id,
+                "trace_id": span.trace_id,
+                "span_id": span.span_id,
+            },
+        )
 
 
 def add_call(

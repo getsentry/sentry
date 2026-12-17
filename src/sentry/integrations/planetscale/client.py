@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any
+from urllib.parse import quote
 
+from requests import RequestException
+
+from sentry.exceptions import RestrictedIPAddress
+from sentry.http import safe_urlopen
 from sentry.integrations.seer_context.oauth import SeerContextOAuthApp, SeerContextOrganization
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 
 PLANETSCALE_API_URL = "https://api.planetscale.com/v1"
 PLANETSCALE_SCOPES = ("read_organizations", "read_databases", "read_branches", "read_insights")
@@ -27,9 +34,14 @@ class PlanetScaleOAuthApp(SeerContextOAuthApp):
         "In the PlanetScale OAuth app settings, grant only these access scopes: "
         f"{', '.join(PLANETSCALE_SCOPES)}. Save the changes, then connect again."
     )
-    multiple_organizations_error = (
-        "Select exactly one organization on the PlanetScale authorization screen."
+    # The token exchange already checked the scopes, so an empty grant means no selected
+    # organization lets this user read its databases.
+    no_granted_organizations_error = (
+        "On the PlanetScale authorization screen, select at least one organization whose "
+        "databases you can access, then connect again."
     )
+    # The consent screen lets the user pick several organizations for one grant.
+    allows_multiple_organizations = True
     # Observed lifetimes are about 30.4 days.
     max_token_lifetime = timedelta(days=31)
 
@@ -67,8 +79,49 @@ class PlanetScaleOAuthApp(SeerContextOAuthApp):
             return None
         return {"external_id": organization_id, "name": name}
 
-    def organization_metadata(self, organization: SeerContextOrganization) -> dict[str, str]:
-        return {"organization_name": organization["name"]}
+    def granted_organizations(
+        self, access_token: str, organizations: list[SeerContextOrganization]
+    ) -> list[SeerContextOrganization]:
+        # `read_organizations` is a user scope, so the list holds every organization the user
+        # belongs to, including ones not selected on the consent screen. An organization-level
+        # read succeeds only for the selected ones.
+        return [
+            organization
+            for organization in organizations
+            if self._can_read_databases(access_token, organization["name"])
+        ]
+
+    def _can_read_databases(self, access_token: str, organization_name: str) -> bool:
+        try:
+            response = safe_urlopen(
+                f"{self.organizations_url}/{quote(organization_name, safe='')}/databases",
+                params={"per_page": 1},
+                headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
+                timeout=10,
+            )
+        except (RestrictedIPAddress, RequestException):
+            raise IntegrationConfigurationError(self.unreachable_error) from None
+        if response.status_code == 200:
+            return True
+        if response.status_code in (403, 404):
+            return False
+        if response.status_code == 401:
+            raise IntegrationConfigurationError(self.authorization_error)
+        raise IntegrationConfigurationError(self.response_error)
+
+    def organization_metadata(self, organizations: list[SeerContextOrganization]) -> dict[str, Any]:
+        # The API addresses an organization by name, so Seer is limited by name.
+        return {
+            "organization_names": sorted(organization["name"] for organization in organizations)
+        }
+
+    def granted_organization_names(self, metadata: Mapping[str, Any]) -> list[str] | None:
+        names = metadata.get("organization_names")
+        if isinstance(names, list):
+            return names
+        # Installed before a grant could cover several organizations.
+        name = metadata.get("organization_name")
+        return [name] if isinstance(name, str) else []
 
     def revoke_request(
         self, refresh_token: str, client_id: str, client_secret: str
