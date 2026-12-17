@@ -19,6 +19,8 @@ def test_read_only_bundle_scopes() -> None:
         "event:read",
         "inbox:read",
         "integration:read",
+        "organization_meta:read",
+        "project_meta:read",
         "release:read",
         "replay:read",
         "saved_query:read",

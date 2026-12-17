@@ -38,6 +38,7 @@ import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
 import {getStrategyLabel} from 'sentry/views/seerWorkflows/strategies';
@@ -114,18 +115,30 @@ function isRunActive(investigation: InvestigationListItem) {
 }
 
 function TriggerCell({trigger}: {trigger: InvestigationTrigger}) {
+  switch (trigger.type) {
+    case 'user':
+      return (
+        <Flex align="center" gap="sm" minWidth={0}>
+          <UserAvatar user={trigger.user} size={16} />
+          <Text ellipsis>{getActorName(trigger.user)}</Text>
+        </Flex>
+      );
+    case 'automation':
+      return <AutomationTriggerCell trigger={trigger} />;
+    case 'detector':
+      return <DetectorTriggerCell trigger={trigger} />;
+    default:
+      return null;
+  }
+}
+
+function AutomationTriggerCell({
+  trigger,
+}: {
+  trigger: Extract<InvestigationTrigger, {type: 'automation'}>;
+}) {
   const organization = useOrganization();
   const automationsEnabled = useAutomationsEnabled();
-
-  if (trigger.type === 'user') {
-    return (
-      <Flex align="center" gap="sm" minWidth={0}>
-        <UserAvatar user={trigger.user} size={16} />
-        <Text ellipsis>{getActorName(trigger.user)}</Text>
-      </Flex>
-    );
-  }
-
   const label = t(
     '%s · Run %s',
     trigger.automation.name ?? getStrategyLabel(trigger.automation.strategy),
@@ -141,6 +154,28 @@ function TriggerCell({trigger}: {trigger: InvestigationTrigger}) {
         </TriggerLink>
       ) : (
         label
+      )}
+    </Text>
+  );
+}
+
+function DetectorTriggerCell({
+  trigger,
+}: {
+  trigger: Extract<InvestigationTrigger, {type: 'detector'}>;
+}) {
+  const organization = useOrganization();
+  const {name} = trigger.detector;
+  return (
+    <Text ellipsis>
+      {name === null ? (
+        t('Deleted monitor')
+      ) : (
+        <TriggerLink
+          to={makeMonitorDetailsPathname(organization.slug, trigger.detector.id)}
+        >
+          {name}
+        </TriggerLink>
       )}
     </Text>
   );

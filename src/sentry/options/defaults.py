@@ -982,6 +982,15 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Jira integrations kept on Connect in both directions, whatever the lists and rates above
+# say, such as sites that asked to be switched last. Removing one lets the lists and rates
+# apply to it again. Forge-only integrations have no Connect secret and aren't affected.
+register(
+    "jira.forge.excluded-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Drops every Forge issue-updated event with a 202, before the invocation token is checked.
 # Unlike the shed-inbound killswitch, it leaves the Connect webhook alone. Integrations that
 # take Forge events get no inbound sync while it's on: listed ones (unlist them first) and
@@ -2685,12 +2694,6 @@ register(
     "performance.trace.span_with_errors_ok_status.sample_rate",
     type=Float,
     default=0.0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "insights.span-samples-query.sample-rate",
-    type=Float,
-    default=0.0,  # 0 acts as 'no sampling'
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
