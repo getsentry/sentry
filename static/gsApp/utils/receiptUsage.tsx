@@ -25,6 +25,11 @@ type ReceiptUsageCategory = {
   /** Null when the period's package is gone, so its reservation is unknown. */
   reserved: number | null;
   usage: number;
+  /** The category's own pay-as-you-go budget, in cents; 0 with a shared budget. */
+  onDemandBudget?: number;
+  /** Reserved plus gifted, in reserved units; null when the reservation is unknown. */
+  prepaid?: number | null;
+  softCapType?: BillingMetricHistory['softCapType'];
 };
 
 /**
@@ -37,6 +42,7 @@ export type ReceiptUsage = {
   periodEnd: string;
   periodStart: string;
   planName: string | null;
+  onDemandBudgetMode?: OnDemandBudgetMode;
   /** Only for users with budget access. */
   reservedBudgets?: ReservedBudget[];
 };
@@ -64,16 +70,18 @@ export function receiptAsHistory({
       category: category.category as DataCategory,
       customPrice: null,
       free: gifted,
-      onDemandBudget: 0,
+      onDemandBudget: category.onDemandBudget ?? 0,
       onDemandQuantity: 0,
       onDemandSpendUsed: category.onDemandSpend,
       order,
       paygCpe: null,
-      // Unlimited and budget sentinels are negative, and pass through.
-      prepaid: reserved === null ? 0 : reserved < 0 ? reserved : reserved + gifted,
+      prepaid:
+        category.prepaid ??
+        // Unlimited and budget sentinels are negative, and pass through.
+        (reserved === null ? 0 : reserved < 0 ? reserved : reserved + gifted),
       reserved,
       reservedUnknown: reserved === null,
-      softCapType: null,
+      softCapType: category.softCapType ?? null,
       usage: category.usage,
       usageExceeded: false,
     };
@@ -84,7 +92,7 @@ export function receiptAsHistory({
     id,
     isCurrent: false,
     links: usageCsvLinks ?? {csv: '', csvPerProject: ''},
-    onDemandBudgetMode: OnDemandBudgetMode.SHARED,
+    onDemandBudgetMode: usage.onDemandBudgetMode ?? OnDemandBudgetMode.SHARED,
     onDemandMaxSpend: usage.onDemandMaxSpend,
     onDemandSpend: usage.onDemandSpend,
     periodEnd: usage.periodEnd,

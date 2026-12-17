@@ -46,6 +46,7 @@ import {
   getSoftCapType,
 } from 'getsentry/utils/billing';
 import {getPlanCategoryName, sortCategories} from 'getsentry/utils/dataCategory';
+import {receiptAsHistory, type ReceiptWithUsage} from 'getsentry/utils/receiptUsage';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {ContactBillingMembers} from 'getsentry/views/contactBillingMembers';
 import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/components/subscriptionPageContainer';
@@ -84,15 +85,29 @@ function getCategoryDisplay({
     : displayName;
 }
 
+const PAGE_SIZE = 10;
+
+/**
+ * An org's periods, legacy or migrated, from what billed each one: the open
+ * period from `/history/current/`, then each receipt that bills usage, newest
+ * first, with its usage table. Each page of receipts is one request; the open
+ * period sits above the first.
+ */
 export default function UsageHistory() {
   const organization = useOrganization();
   const subscription = useSubscription();
   const [cursor] = useQueryState('cursor');
 
-  const {data, isPending, isError, refetch} = useQuery({
-    ...apiOptions.as<BillingHistory[]>()('/customers/$organizationIdOrSlug/history/', {
+  const current = useQuery(
+    apiOptions.as<BillingHistory>()('/customers/$organizationIdOrSlug/history/current/', {
       path: {organizationIdOrSlug: organization.slug},
-      query: {cursor: cursor ?? undefined},
+      staleTime: 0,
+    })
+  );
+  const {data, isPending, isError, refetch} = useQuery({
+    ...apiOptions.as<ReceiptWithUsage[]>()('/customers/$organizationIdOrSlug/invoices/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {per_page: PAGE_SIZE, cursor: cursor ?? undefined, usage: '1'},
       staleTime: 0,
     }),
     select: selectJsonWithHeaders,
@@ -100,6 +115,22 @@ export default function UsageHistory() {
 
   const usageListPageLinks = data?.headers.Link;
   const hasBillingPerms = organization.access?.includes('org:billing');
+  // Previous leads back to the first page with a cursor, so the list's links
+  // tell: the first page has no previous page.
+  const isFirstPage =
+    !cursor || getPaginationProps(usageListPageLinks).previous?.disabled === true;
+  const rows: BillingHistory[] = [
+    ...(isFirstPage && current.data ? [current.data] : []),
+    // A receipt without its table comes from a receipts list that does not know
+    // ?usage=1; it is left out rather than shown empty.
+    ...(data?.json ?? [])
+      .filter(receipt => receipt.usage)
+      .map(receipt => ({
+        ...receiptAsHistory(receipt),
+        // Name the categories as the open period's plan does.
+        planDetails: current.data?.planDetails,
+      })),
+  ];
 
   if (!subscription) {
     return <SubscriptionLoadingFallback />;
@@ -116,8 +147,13 @@ export default function UsageHistory() {
       ) : hasBillingPerms ? (
         <Fragment>
           <Container background="primary" borderColor="primary" radius="md">
-            {data.json.map(row => (
-              <UsageHistoryRow key={row.id} history={row} subscription={subscription} />
+            {rows.map(row => (
+              <UsageHistoryRow
+                // The open period's id and a receipt's come from separate sequences.
+                key={row.isCurrent ? `current-${row.id}` : `receipt-${row.id}`}
+                history={row}
+                subscription={subscription}
+              />
             ))}
           </Container>
           {usageListPageLinks && (
