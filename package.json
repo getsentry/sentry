@@ -11,6 +11,7 @@
   "scripts": {
     "postinstall": "rm -f node_modules/.bin/sentry",
     "typecheck": "tsrs --build tsconfig.json static/app/serviceWorker/worker/tsconfig.json --builders 2",
+    "typecheck:mdx": "tsrs -p tsconfig.mdx.json --runExternalCode",
     "figma": "pnpm dlx @figma/code-connect@1.4.8 connect",
     "type-coverage": "node scripts/type-coverage.ts -p tsconfig.json",
     "type-coverage-diff": "node scripts/type-coverage-diff.ts",
@@ -95,6 +96,7 @@
   "devDependencies": {
     "@boundaries/eslint-plugin": "7.4.4",
     "@e18e/eslint-plugin": "0.8.0",
+    "@mdx-js/content-mapper": "0.1.0",
     "@mdx-js/mdx": "3.1.1",
     "@sentry/decision-model-linter": "0.4.0",
     "@tanstack/eslint-plugin-query": "5.101.4",
@@ -127,7 +129,7 @@
     "stylelint-config-recommended": "^14.0.1",
     "terser": "5.51.3",
     "tinyglobby": "0.2.16",
-    "tsrs": "7.1.0-beta.tsrs9",
+    "tsrs": "7.1.0-rc.5",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
   "optionalDependencies": {

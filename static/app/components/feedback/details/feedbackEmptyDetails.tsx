@@ -2,8 +2,8 @@ import styled from '@emotion/styled';
 import {IconMail} from '@sentry/icons/mail';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
 import {t} from 'sentry/locale';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 
 export const FeedbackEmptyDetails = styled((props: any) => (
   <FluidHeight {...props}>
