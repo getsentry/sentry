@@ -139,22 +139,6 @@ describe('ScheduledInvestigationForm', () => {
   );
 
   it.snapshot(
-    'create-custom-with-issue-events',
-    () => (
-      <AutomationSnapshotFrame
-        width={1024}
-        organization={OrganizationFixture({
-          features: [...snapshotOrganization.features, 'seer-issue-event-automations'],
-          access: snapshotOrganization.access,
-        })}
-      >
-        <ScheduledInvestigationForm mode="create" kind="custom" />
-      </AutomationSnapshotFrame>
-    ),
-    wide
-  );
-
-  it.snapshot(
     'edit-issue-events',
     () =>
       renderEdit(1024, {

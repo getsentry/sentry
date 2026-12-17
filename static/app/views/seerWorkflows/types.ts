@@ -61,14 +61,8 @@ type MonitorTrigger = {
   groupShortId?: string | null;
 };
 
-/**
- * The issue event that started a run
- */
 type IssueRunTrigger = {
   event: IssueTrigger;
-  /**
-   * False once the triggering issue is deleted
-   */
   groupExists: boolean;
   groupId: string;
   groupShortId: string | null;
@@ -191,9 +185,6 @@ export type SeerWorkflowConfigResponse = {
   serviceAccount: SeerServiceAccountResponse | null;
   slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
-  /**
-   * The issue events that start a run. Null when the automation isn't started by them
-   */
   triggers: IssueTrigger[] | null;
   version: number;
   /**
