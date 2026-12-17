@@ -97,6 +97,7 @@ function makeDiscoverChartVariant(
           areaStyle: {color: color?.[0], opacity: 1},
           ...anomalyPeriodMarkers,
         });
+
         const grid = data.anomalyPeriod
           ? makeAnomalyPeriodGrid(slackChartDefaults.grid)
           : slackChartDefaults.grid;

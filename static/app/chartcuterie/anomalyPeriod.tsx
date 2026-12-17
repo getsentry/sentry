@@ -15,6 +15,7 @@ export interface AnomalyPeriod {
 }
 
 export function makeAnomalyPeriodGrid(grid: GridComponentOption): GridComponentOption {
+  // The top of the grid needs extra padding or any potential shading would intersect with the legend
   return {...grid, top: GRID_TOP_CLEAR_OF_LEGEND};
 }
 
