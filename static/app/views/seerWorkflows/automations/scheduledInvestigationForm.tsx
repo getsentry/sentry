@@ -425,10 +425,10 @@ export function ScheduledInvestigationForm(
                     >
                       {({Item}) => (
                         <field.Layout.Row label={t('Starts')}>
-                          <Item value="schedule">{t('On a schedule')}</Item>
-                          <Item value="issue_event">
-                            {t('When something happens to an issue')}
-                          </Item>
+                          <Flex gap="xl">
+                            <Item value="schedule">{t('On a schedule')}</Item>
+                            <Item value="issue_event">{t('On an event')}</Item>
+                          </Flex>
                         </field.Layout.Row>
                       )}
                     </field.RadioGroup>
