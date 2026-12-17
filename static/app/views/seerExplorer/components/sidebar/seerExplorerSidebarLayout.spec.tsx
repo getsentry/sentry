@@ -773,7 +773,7 @@ describe('SeerExplorerSidebarLayout', () => {
       );
       expect(defaultHookReturn.sendMessage).not.toHaveBeenCalled();
       expect(screen.getByTestId('seer-explorer-link-prompt-notice')).toHaveTextContent(
-        "You didn't write this prompt."
+        'This prompt is unverified, read it before continuing.'
       );
       await waitFor(() => expect(router.location.query.explorerPrompt).toBeUndefined());
       expect(router.location.query.query).toBe('is:unresolved');

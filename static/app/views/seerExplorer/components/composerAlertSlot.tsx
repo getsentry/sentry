@@ -162,12 +162,7 @@ function ComposerAlertContent({
           icon={<IconWarning />}
           data-test-id="seer-explorer-link-prompt-notice"
         >
-          <Text>
-            {tct(
-              "[bold:You didn't write this prompt.] It came from a link, and Seer will run it with your access. Read every word and make sure it's safe before you send it.",
-              {bold: <strong />}
-            )}
-          </Text>
+          <Text>{t('This prompt is unverified, read it before continuing.')}</Text>
         </Alert>
       );
     case 'request error':
