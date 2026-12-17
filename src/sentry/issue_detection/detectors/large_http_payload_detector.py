@@ -16,6 +16,8 @@ from ..detectors.utils import (
     get_span_description,
     get_span_duration,
     get_span_evidence_value,
+    get_url_from_span,
+    safer_urlparse,
 )
 from ..performance_problem import PerformanceProblem
 from ..types import Span
@@ -131,9 +133,16 @@ class LargeHTTPPayloadDetector(PerformanceDetector):
             return False
 
         if self.filtered_paths:
+            url = get_url_from_span(span) or description
+            try:
+                url_path = safer_urlparse(url).path
+            except ValueError:
+                # We can't fingerprint a malformed URL either.
+                return False
+
             # Give the final segment the same trailing slash as the configured paths.
-            description_path = description.partition("?")[0].partition("#")[0] + "/"
-            if any(path in description_path for path in self.filtered_paths):
+            url_path += "/"
+            if any(path in url_path for path in self.filtered_paths):
                 return False
 
         return True
