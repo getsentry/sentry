@@ -316,6 +316,10 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             ).exists():
                 raise serializers.ValidationError({"config": ["Classifier not found in project."]})
 
+            # Store the validated integer, so that an id sent as a string (e.g. "5") doesn't fail
+            # the config schema, which requires an integer
+            config["classifier_id"] = classifier_id
+
     def _clean_config(self, config: dict[str, Any]) -> None:
         """
         Remove any `config` entries whose keys aren't in the metric detector config schema, and drop
