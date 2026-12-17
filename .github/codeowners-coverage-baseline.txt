@@ -868,16 +868,6 @@ static/app/components/platformList.tsx
 static/app/components/pluginConfig.spec.tsx
 static/app/components/pluginConfig.tsx
 static/app/components/pluginList.tsx
-static/app/components/preprod/constants.ts
-static/app/components/preprod/preprodBuildsDisplay.ts
-static/app/components/preprod/preprodBuildsDistributionTable.tsx
-static/app/components/preprod/preprodBuildsSearchControls.tsx
-static/app/components/preprod/preprodBuildsSizeTable.tsx
-static/app/components/preprod/preprodBuildsTable.spec.tsx
-static/app/components/preprod/preprodBuildsTable.tsx
-static/app/components/preprod/preprodBuildsTableCommon.tsx
-static/app/components/preprod/preprodOnboardingPanel.tsx
-static/app/components/preprod/preprodSearchBar.tsx
 static/app/components/previewFeature.tsx
 static/app/components/progressBar.spec.tsx
 static/app/components/progressBar.stories.tsx

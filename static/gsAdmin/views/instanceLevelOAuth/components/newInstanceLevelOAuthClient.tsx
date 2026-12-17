@@ -5,7 +5,6 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -119,9 +118,7 @@ export function NewInstanceLevelOAuthClient({Body, Footer, Header}: ModalRenderP
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Create New Instance Level OAuth Client</Heading>
-      </Header>
+      <Header title="Create New Instance Level OAuth Client" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="name">

@@ -21,7 +21,7 @@ from sentry import options, ratelimits
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.endpoints.debug_files import has_download_permission
 from sentry.api.serializers import serialize
 from sentry.auth.system import is_system_auth
@@ -63,7 +63,7 @@ class ProjectArtifactLookupEndpoint(ProjectEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def download_file(
         self, request: Request, download_id: str, project: Project

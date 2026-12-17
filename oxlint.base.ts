@@ -479,6 +479,7 @@ const base = defineConfig({
     '@sentry/no-styled-shortcut': 'error',
     '@sentry/no-unnecessary-use-callback': 'error',
     '@sentry/no-useless-css-interpolation-semicolon': 'error',
+    '@sentry/prefer-array-entries': 'error',
     '@sentry/prefer-react-component': 'error',
     '@sentry/scraps/no-core-import': 'error',
     '@sentry/scraps/no-double-dollar-interpolation': 'error',

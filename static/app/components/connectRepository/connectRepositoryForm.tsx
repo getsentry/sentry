@@ -160,7 +160,7 @@ export function ConnectRepositoryForm({
               Body={Body}
               Footer={Footer}
               closeModal={closeModal}
-              title={tct('Connect a repository to [project]', {project: project.slug})}
+              title={t('Connect a repository to %(project)s', {project: project.slug})}
               intro={intro}
               alerts={alerts}
               leftLabel={t('Project')}

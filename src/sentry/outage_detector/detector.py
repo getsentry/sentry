@@ -725,10 +725,9 @@ class ClassDetector:
     def logs_window(self, state: OutageState, score: WindowScore) -> bool:
         if state.status is not Status.HEALTHY:
             return True
-        # A window with fewer failing orgs than suspect needs can't open an outage.
         return (
             score.score >= self.settings.log_score
-            and score.failing >= self.settings.min_failing_orgs
+            and score.failing >= self.settings.abnormal_min_failing_orgs
         )
 
     def log_window_orgs(

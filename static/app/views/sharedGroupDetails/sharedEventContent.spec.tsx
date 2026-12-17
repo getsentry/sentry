@@ -2,9 +2,11 @@ import {EventFixture} from 'sentry-fixture/event';
 import {EventEntryFixture} from 'sentry-fixture/eventEntry';
 import {GroupFixture} from 'sentry-fixture/group';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import type {SharedViewOrganization} from 'sentry/types/organization';
 
 import {SharedEventContent} from './sharedEventContent';
@@ -13,6 +15,34 @@ describe('SharedEventContent', () => {
   const organization: SharedViewOrganization = {slug: 'test-org', features: []};
   const project = ProjectFixture();
   const group = GroupFixture();
+  const originalConfig = ConfigStore.getState();
+
+  afterEach(() => {
+    ConfigStore.loadInitialData(originalConfig);
+  });
+
+  it('shows event evidence to a signed-out visitor', () => {
+    ConfigStore.set('isAuthenticated', false);
+    ConfigStore.set('user', UserFixture({id: '', isAuthenticated: false}));
+    const event = EventFixture({
+      occurrence: {
+        type: 1,
+        evidenceData: {},
+        evidenceDisplay: [{name: 'Transaction', value: '/checkout/'}],
+      },
+    });
+
+    render(
+      <SharedEventContent
+        organization={organization}
+        project={project}
+        group={group}
+        event={event}
+      />
+    );
+
+    expect(screen.getByText('/checkout/')).toBeInTheDocument();
+  });
 
   it('renders event entries', () => {
     render(

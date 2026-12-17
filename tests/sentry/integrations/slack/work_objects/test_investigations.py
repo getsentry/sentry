@@ -17,6 +17,8 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_investigation_entity,
     get_breached_metric_query,
     get_investigation_chart,
+    get_investigation_query_summary,
+    get_investigation_trigger,
     get_monitor_link,
     get_notebook,
     get_query_url,
@@ -648,7 +650,7 @@ class BuildInvestigationDetailsTest(TestCase):
 
         custom = {field["key"]: field for field in payload["custom_fields"]}
         assert custom["source"]["value"] == "Breached Metrics"
-        # Slack hides image labels, so the query sits above the chart to describe it.
+        # Slack hides image labels, so the trigger sits above the chart to describe it.
         org = self.organization
         # The link queries the chart's data, where it can be explored further.
         discover = org.absolute_url(
@@ -667,19 +669,19 @@ class BuildInvestigationDetailsTest(TestCase):
                 }
             ),
         )
-        assert custom["metric_query"] == {
-            "key": "metric_query",
-            "label": "Query",
+        assert custom["trigger"] == {
+            "key": "trigger",
+            "label": "Trigger",
             "type": "string",
             "format": "markdown",
             "value": "`count() > 100` where `is:unresolved` in `production` "
             f"([View in Sentry]({discover}))",
         }
         assert (
-            custom["chart"]["label"],
-            custom["chart"]["alt_text"],
-            custom["chart"]["image_url"],
-        ) == ("Chart", "Checkout errors", CHART_URL)
+            custom["trigger_chart"]["label"],
+            custom["trigger_chart"]["alt_text"],
+            custom["trigger_chart"]["image_url"],
+        ) == ("", "Checkout errors", CHART_URL)
         detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
         monitor_url = org.absolute_url(f"/organizations/{org.slug}/monitors/{detector_id}/")
         assert custom["monitor"]["label"] == "Monitor"
@@ -688,8 +690,8 @@ class BuildInvestigationDetailsTest(TestCase):
         assert payload["display_order"] == [
             "description",
             "status",
-            "metric_query",
-            "chart",
+            "trigger",
+            "trigger_chart",
             "monitor",
             "source",
             "date_created",
@@ -697,11 +699,48 @@ class BuildInvestigationDetailsTest(TestCase):
         # Larger than the unfurl card's chart.
         assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
 
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_query_summary(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+        highlight = self.notebook.source["highlightQuery"]
+        self.notebook.update(
+            source={
+                **self.notebook.source,
+                "highlightQuery": {**highlight, "summary": "Unresolved errors."},
+            }
+        )
+
+        payload = self.payload()
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+
+        assert get_investigation_query_summary(self.notebook) == "Unresolved errors."
+        assert custom["trigger"]["label"] == "Trigger"
+        assert custom["trigger"]["format"] == "markdown"
+        assert custom["trigger"]["value"].startswith("Unresolved errors.\n\n`count() > 100`")
+        assert get_investigation_trigger(self.notebook) == custom["trigger"]["value"]
+        assert payload["display_order"] == [
+            "description",
+            "status",
+            "trigger",
+            "trigger_chart",
+            "monitor",
+            "source",
+            "date_created",
+        ]
+
+        self.notebook.source["highlightQuery"]["summary"] = "<!channel> errors"
+        assert get_investigation_query_summary(self.notebook) == "&lt;!channel&gt; errors"
+
     @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
     def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:
         payload = self.payload()
 
-        assert not {"metric_query", "chart"} & set(payload["display_order"])
+        assert not {"trigger", "trigger_chart"} & set(payload["display_order"])
         assert not mock_chart.called
 
     def test_breached_metric_query(self) -> None:
@@ -788,7 +827,7 @@ class BuildInvestigationDetailsTest(TestCase):
                 }
             ),
         )
-        assert custom["metric_query"]["value"] == (
+        assert custom["trigger"]["value"] == (
             '`p95(span.duration)` where `span.category:db AND db.name:"orders"` in `production` '
             f"([View in Sentry]({explore}))"
         )
@@ -938,19 +977,19 @@ class BuildAlertDetailsTest(TestCase):
 
         custom = {field["key"]: field for field in payload["custom_fields"]}
         assert (
-            custom["chart"]["label"],
-            custom["chart"]["alt_text"],
-            custom["chart"]["image_url"],
-        ) == ("Chart", "Checkout errors", CHART_URL)
-        assert custom["metric_query"]["label"] == "Query"
-        # The chart keeps its query, a link to query the same data, and the monitor.
-        assert custom["metric_query"]["value"].startswith(
+            custom["trigger_chart"]["label"],
+            custom["trigger_chart"]["alt_text"],
+            custom["trigger_chart"]["image_url"],
+        ) == ("", "Checkout errors", CHART_URL)
+        assert custom["trigger"]["label"] == "Trigger"
+        # The trigger keeps its query, a link to query the same data, and the monitor.
+        assert custom["trigger"]["value"].startswith(
             "`count() > 100` where `is:unresolved` in `production` ([View in Sentry]("
         )
         detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
         assert custom["monitor"]["value"] == get_monitor_link(self.notebook)
         assert f"/monitors/{detector_id}/" in custom["monitor"]["value"]
-        assert payload["display_order"] == ["summary", "metric_query", "chart", "monitor"]
+        assert payload["display_order"] == ["summary", "trigger", "trigger_chart", "monitor"]
         assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
 
 

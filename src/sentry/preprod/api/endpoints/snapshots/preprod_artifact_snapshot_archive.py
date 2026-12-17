@@ -14,7 +14,7 @@ from sentry import analytics
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationReleasePermission
+from sentry.api.bases.organization import OrganizationArtifactPermission, OrganizationEndpoint
 from sentry.apidocs.constants import (
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
@@ -83,7 +83,7 @@ class OrganizationPreprodSnapshotArchiveEndpoint(OrganizationEndpoint):
     }
     # Every POST queues another archive build, which emails the requester when it's done.
     idempotent_methods = frozenset()
-    permission_classes = (OrganizationReleasePermission,)
+    permission_classes = (OrganizationArtifactPermission,)
 
     rate_limits = RateLimitConfig(
         limit_overrides={

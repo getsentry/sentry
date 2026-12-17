@@ -26,7 +26,7 @@ import {
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
@@ -245,7 +245,7 @@ export function MultiQueryModeChart({
       Footer={
         hasExtrapolationConfidenceFooter ? (
           !chartInfo.timeseriesResult?.isPending &&
-          hasLowConfidencePlottables(plottables) && (
+          shouldShowExtrapolationConfidenceFooter(plottables) && (
             <ExtrapolationConfidenceFooter plottables={plottables} />
           )
         ) : (
