@@ -1,12 +1,14 @@
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import sentry_sdk
 from django.db import DataError, IntegrityError, router, transaction
-from django.db.models import F, QuerySet
-from django.db.models.functions import Coalesce
+from django.db.models import F, Q, QuerySet
+from django.db.models.functions import Coalesce, Greatest, Least
+from psycopg2.errors import UniqueViolation
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 
@@ -28,6 +30,9 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
+from sentry.models.groupenvironment import GroupEnvironment
+from sentry.models.grouprelease import GroupRelease
+from sentry.models.release import get_group_release_cache_key
 from sentry.seer.similarity.utils import project_uses_seer_similarity
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task, track_group_async_operation
@@ -35,6 +40,8 @@ from sentry.tasks.post_process import fetch_buffered_group_stats
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.utils import metrics
+from sentry.utils.cache import cache
+from sentry.workflow_engine.handlers.condition.utils.releases import clear_first_last_release_cache
 
 logger = logging.getLogger("sentry.merge")
 delete_logger = logging.getLogger("sentry.deletions.async")
@@ -293,6 +300,35 @@ def merge_groups(
     return True
 
 
+def combine_release_history(obj: GroupRelease | GroupEnvironment, destination: Group) -> bool:
+    """Return False if the destination has no matching row and the source must be kept."""
+    if isinstance(obj, GroupRelease):
+        return (
+            GroupRelease.objects.filter(
+                project_id=destination.project_id,
+                group_id=destination.id,
+                release_id=obj.release_id,
+                environment=obj.environment,
+            ).update(
+                first_seen=Least("first_seen", obj.first_seen),
+                last_seen=Greatest("last_seen", obj.last_seen),
+            )
+            == 1
+        )
+
+    # The first release belongs to the earliest event, even if it had no release.
+    existing = GroupEnvironment.objects.filter(
+        group_id=destination.id, environment_id=obj.environment_id
+    )
+    if obj.first_seen is not None:
+        updated = existing.filter(
+            Q(first_seen__isnull=True) | Q(first_seen__gt=obj.first_seen)
+        ).update(first_seen=obj.first_seen, first_release_id=obj.first_release_id)
+        if updated:
+            return True
+    return existing.exists()
+
+
 @dataclass
 class MergeObjectBatch:
     queryset: QuerySet[Model]
@@ -309,9 +345,14 @@ class MergeObjectBatch:
             try:
                 with transaction.atomic(using=router.db_for_write(model)):
                     self.queryset.filter(id=obj.id).update(**self.updates)
-            except IntegrityError:
-                # The destination already has this record. Combine counts before deleting it.
-                getattr(obj, "merge_counts", lambda _: None)(destination)
+            except IntegrityError as error:
+                if isinstance(obj, (GroupRelease, GroupEnvironment)):
+                    if not isinstance(error.__cause__, UniqueViolation):
+                        raise
+                    if not combine_release_history(obj, destination):
+                        raise
+                else:
+                    getattr(obj, "merge_counts", lambda _: None)(destination)
                 obj_id = obj.id
                 obj.delete()
                 delete_logger.debug(
@@ -323,6 +364,32 @@ class MergeObjectBatch:
                     },
                 )
 
+        if model in (GroupRelease, GroupEnvironment):
+            transaction.on_commit(
+                partial(self.clear_release_and_environment_caches, destination),
+                using=router.db_for_write(model),
+            )
+
+    def clear_release_and_environment_caches(self, destination: Group) -> None:
+        # QuerySet.update bypasses the signals that normally clear release caches.
+        keys = []
+        release_groups = set()
+        for obj in self.objects:
+            if isinstance(obj, GroupRelease):
+                for group_id in (obj.group_id, destination.id):
+                    release_groups.add(group_id)
+                    keys.append(
+                        GroupRelease.get_cache_key(group_id, obj.release_id, obj.environment)
+                    )
+            elif isinstance(obj, GroupEnvironment):
+                for group_id in (obj.group_id, destination.id):
+                    keys.append(GroupEnvironment.get_cache_key(group_id, obj.environment_id))
+        for group_id in release_groups:
+            clear_first_last_release_cache(group_id)
+            for first in (True, False):
+                keys.append(get_group_release_cache_key(destination.project_id, group_id, first))
+        cache.delete_many(keys)
+
 
 def next_merge_object_batch(
     group: Group, new_group: Group, limit: int = 1000
@@ -330,7 +397,6 @@ def next_merge_object_batch(
     from sentry.models.activity import Activity
     from sentry.models.eventattachment import EventAttachment
     from sentry.models.groupassignee import GroupAssignee
-    from sentry.models.groupenvironment import GroupEnvironment
     from sentry.models.grouphash import GroupHash
     from sentry.models.grouplink import GroupLink
     from sentry.models.groupmeta import GroupMeta
@@ -342,6 +408,7 @@ def next_merge_object_batch(
         Activity,
         GroupAssignee,
         GroupEnvironment,
+        GroupRelease,
         GroupHash,
         GroupLink,
         GroupSubscription,

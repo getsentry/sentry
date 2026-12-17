@@ -19,6 +19,7 @@ from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphash import GroupHash
 from sentry.models.groupmeta import GroupMeta
 from sentry.models.groupredirect import GroupRedirect
+from sentry.models.grouprelease import GroupRelease
 from sentry.models.userreport import UserReport
 from sentry.services import eventstore
 from sentry.similarity import _make_index_backend, features
@@ -31,6 +32,7 @@ from sentry.testutils.cases import SnubaTestCase, TestCase, TransactionTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.redis import mock_redis_buffer
 from sentry.utils import redis
+from sentry.utils.cache import cache
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 # Use the default redis client as a cluster client in the similarity index
@@ -138,6 +140,32 @@ class ResumableMergeTest(TestCase):
         assert operation.sample_event_ids_by_source == samples
         assert operation.historical_cutoff == cutoff
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+
+    def test_merge_moves_release_and_refreshes_last_release(self) -> None:
+        source, survivor = self.create_group(), self.create_group()
+        older, newer = self.create_release(), self.create_release()
+        environment = self.create_environment()
+        GroupRelease.get_or_create(survivor, older, environment, before_now(days=2))
+        link = GroupRelease.get_or_create(source, newer, environment, before_now(days=1))
+        assert survivor.get_last_release() == older.version
+
+        operation = self.create_merge([source], survivor)
+        with (
+            self.capture_on_commit_callbacks(execute=True),
+            self.tasks(),
+            patch(
+                "sentry.tasks.run_merge_operation.get_merge_samples",
+                return_value={str(source.id): None},
+            ),
+            patch.object(eventstream.backend, "end_merge", return_value=before_now()),
+        ):
+            run_merge_operation(self.project.id, operation.id)
+
+        link.refresh_from_db()
+        assert link.group_id == survivor.id
+        assert cache.get(GroupRelease.get_cache_key(source.id, newer.id, environment.name)) is None
+        assert survivor.get_last_release() == newer.version
+        assert survivor.get_first_release() == older.version
 
     def test_logs_a_successful_batch(self) -> None:
         source, survivor = self.create_group(), self.create_group()
@@ -546,6 +574,52 @@ class MergeGroupTest(TestCase, SnubaTestCase):
             .order_by("environment")
             .values_list("environment_id", flat=True)
         ) == [1, 2]
+
+    def test_merge_combines_release_dates_per_environment(self) -> None:
+        source, survivor = self.create_group(), self.create_group()
+        release = self.create_release()
+        production, staging = self.create_environment(), self.create_environment()
+        first, last = before_now(days=4), before_now(days=1)
+        link = GroupRelease.get_or_create(source, release, production, first)
+        link.update(last_seen=last)
+        shared = GroupRelease.get_or_create(survivor, release, production, before_now(days=2))
+        separate = GroupRelease.get_or_create(source, release, staging, before_now(days=3))
+
+        with self.capture_on_commit_callbacks(execute=True), self.tasks():
+            merge_groups([source.id], survivor.id)
+
+        assert not GroupRelease.objects.filter(group_id=source.id).exists()
+        separate.refresh_from_db()
+        assert separate.group_id == survivor.id
+        merged = GroupRelease.get_or_create(survivor, release, production, first)
+        assert merged.id == shared.id
+        assert (merged.first_seen, merged.last_seen) == (first, last)
+
+    def test_merge_keeps_environment_first_seen_and_release_together(self) -> None:
+        source, survivor = self.create_group(), self.create_group()
+        env, other = self.create_environment(), self.create_environment()
+        first, later = before_now(days=3), before_now(days=1)
+        release = self.create_release()
+        GroupEnvironment.get_or_create(source.id, env.id, defaults={"first_seen": first})
+        GroupEnvironment.get_or_create(
+            survivor.id,
+            env.id,
+            defaults={"first_seen": later, "first_release": release},
+        )
+        GroupEnvironment.get_or_create(source.id, other.id, defaults={"first_seen": later})
+        GroupEnvironment.get_or_create(
+            survivor.id, other.id, defaults={"first_seen": first, "first_release": release}
+        )
+
+        with self.capture_on_commit_callbacks(execute=True), self.tasks():
+            merge_groups([source.id], survivor.id)
+
+        merged, created = GroupEnvironment.get_or_create(survivor.id, env.id)
+        assert not created
+        assert merged.first_seen == first
+        assert merged.first_release_id is None
+        unchanged, _ = GroupEnvironment.get_or_create(survivor.id, other.id)
+        assert (unchanged.first_seen, unchanged.first_release_id) == (first, release.id)
 
     def test_merge_with_event_integrity(self) -> None:
         project = self.create_project()
