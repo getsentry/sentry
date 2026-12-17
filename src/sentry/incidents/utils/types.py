@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 # TODO: Remove this re-export once getsentry imports the constant from
 # `sentry.incidents.utils.constants`.
@@ -24,6 +24,8 @@ class QuerySubscriptionUpdate(TypedDict):
 
 class MetricDetectorEvaluationValues(TypedDict):
     value: float
+    # Only present when there's a floor to apply
+    floor_comparison_value: NotRequired[float]
 
 
 class StaticDetectorEvaluationValues(MetricDetectorEvaluationValues):
