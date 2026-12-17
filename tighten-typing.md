@@ -2,12 +2,13 @@
 
 ## Status
 
-- **Goal:** every cast, `Any`, `type: ignore`, and fixed-name `getattr`/`setattr` that [#129614](https://github.com/getsentry/sentry/pull/129614) (merged as `ae29b66fe41a`) added has been replaced by a contract that matches runtime behavior, or is kept under a named exemption from **Decisions → Escape-hatch policy**. Each change ships as a small draft PR.
-- **Integration baseline:** `0d74e59b9391` (`origin/master`, 2026-11-25). The combined draft [#130956](https://github.com/getsentry/sentry/pull/130956) integrates all 37 related open PRs, including the earlier typing fixes. Every still-open source PR stays draft and is rebased onto this baseline; see **Rebase onto latest master (2026-11-25)**.
+- **Goal:** every cast, `Any`, `type: ignore`, and fixed-name `getattr`/`setattr` that [#129614](https://github.com/getsentry/sentry/pull/129614) (merged as `ae29b66fe41a`) added has been replaced by a contract that matches runtime behavior, or is kept under a named exemption from **Decisions → Escape-hatch policy**. A parallel strategic workstream eliminates DRF input serializers in favor of pure msgspec parsing and batched resolution; see **Strategic workstream: eliminate DRF input serializers**. Each change ships as a small draft PR.
+- **Integration baseline:** `db160ca847e` (`origin/master`, 2026-12-18). The combined draft [#130956](https://github.com/getsentry/sentry/pull/130956) integrates all 37 related open PRs, including the earlier typing fixes; see **Rebase of combined draft (2026-12-18)**. Source drafts remain on the 2026-11-25 baseline until their next rebase and stay draft.
 - **Last recorded sweep:** cast 1203, Any 3364, type-ignore 13, fixed-name-reflection 79, measured on `master` at `de37779b53f` on 2026-11-03. These historical counts do not describe the integration branch.
-- **Items:** C1 #129702 is merged. B1 #129704 is included in the integration draft (consolidated into #130968). Other seed items and all 159 sweep packages retain their ledger status; collecting open PRs does not complete the campaign.
+- **DRF input serializers:** workstream status `todo`. R0 has not run, so the input-serializer count is unmeasured; see **Structural metrics** for the directional targets.
+- **Items:** C1 #129702 is merged. B1 #129704 is included in the integration draft (consolidated into #130968). Other seed items, all 159 sweep packages, and the R workstream retain their ledger status; collecting open PRs does not complete the campaign.
 - **Verification:** refreshing the pinned dependencies cleared the eight baseline errors in the Seer credit-check files. Full-tree mypy passes on the baseline. Integration validation is recorded below.
-- **Next:** review the combined draft and its validation, then resume B2.
+- **Next:** review the combined draft and its validation, run R0 and the R1a–R1c proofs, then resume B2.
 
 The executor rewrites this block in place after every accepted slice. The **Ledger** is the single tracker for all work: every item, every audit finding (through its item), and every sweep package has a row there.
 
@@ -86,6 +87,10 @@ All 14 still-open campaign drafts were rebased onto `origin/master` at `0d74e59b
 
 Every rebase applied without conflicts and preserved all commits, including the integration's 44. Full-tree mypy on each rebased branch reports exactly the one error that plain `origin/master` reports in this checkout: `src/sentry/runner/commands/run.py:355`, `Unexpected keyword argument "health_port" for "PushTaskWorker"`. The locally installed `taskbroker-client` is 0.20.36 while `uv.lock` pins 0.20.33; no campaign-specific typing error was introduced by the rebase. The validation results above still describe the campaign's code and tests: this rebase changes only the base revision.
 
+## Rebase of combined draft (2026-12-18)
+
+`ref/typing-campaign-integration` (draft #130956) was rebased onto `origin/master` at `db160ca847e`; all 45 commits applied without conflicts and the branch was force-pushed with lease. It now sits 45 commits ahead and 0 behind `master`. The rebase changes only the base revision; validation results above still describe the campaign's code and tests. The `typing-tighten` branch was removed: its only content, `tighten-typing.md`, is identical to this branch's copy.
+
 ## Charter
 
 1. **Types state what runtime does.** An annotation is correct when every value the code can produce or accept at runtime fits it. A green mypy run reached through escape hatches is not success. Tighten contracts; never loosen one to make a patch fit.
@@ -108,6 +113,13 @@ Every rebase applied without conflicts and preserved all commits, including the 
 - **The executor may fix CI on its own drafts.** Check status with `gh pr checks <n>`. Reproduce a failure locally, fix it on the same branch, and push. Never touch workflow files, and never rerun or fix CI on PRs it did not open.
 - **Titles use Sentry style**, overriding the owner's global lowercase rule for this campaign.
 
+### DRF input serializers (owner, 2026-12-17)
+
+- **Eliminating DRF input serializer machinery is a strategic workstream**, not an annotation-repair loop; see **Strategic workstream: eliminate DRF input serializers**.
+- **msgspec is the parser.** It is already pinned (`msgspec>=0.19.0` in `pyproject.toml`). Pydantic stays out of this workstream (the repository pins `pydantic>=1.10.26,<2`).
+- **Keep DRF where it is not the problem.** Retain `Endpoint`/`APIView`, authentication, routing, permissions, response handling, and the output serializer batching in `src/sentry/api/serializers/base.py`. Do not rewrite DRF primitives, `Endpoint`, or vendored stubs as part of this workstream. Eliminate DRF input serializers before considering eliminating DRF itself.
+- **Behavior changes ship separately with tests.** A migration that intentionally accepts input DRF rejects (or rejects input DRF accepts) records that under **Behavior change** and tests it rather than claiming compatibility.
+
 ### Escape-hatch policy (owner, 2026-11-03)
 
 The audit's original rule banned `Any` outright. That is too strict for a Django/DRF codebase. Some dependency generics and test doubles genuinely produce `Any`, and replacing those with `object` buys nothing except `isinstance` noise. Treat each hatch by what it hides:
@@ -126,7 +138,8 @@ Every `FAIL` line from the counter's `diff` mode must appear in the PR body unde
 
 ### Prescribed design rules
 
-- **Parse, don't validate.** At HTTP, RPC, JSON/YAML, config, queue, browser, database-JSON, and untyped-dependency boundaries, parse `object` into a precise `TypedDict`, dataclass, or discriminated union, and pass the parsed value on. Validators return what they established: required keys, normalized values, defaults, valid variants. For DRF serializers, use the vendored stub's second type parameter, `serializers.Serializer[Instance, ValidatedData]` ([`fixtures/stubs-for-mypy/rest_framework/serializers.pyi:79`](fixtures/stubs-for-mypy/rest_framework/serializers.pyi), tested in [`tests/tools/mypy_helpers/test_typed_validated_data.py`](tests/tools/mypy_helpers/test_typed_validated_data.py)).
+- **Parse, don't validate.** At HTTP, RPC, JSON/YAML, config, queue, browser, database-JSON, and untyped-dependency boundaries, parse `object` into a precise `TypedDict`, dataclass, or discriminated union, and pass the parsed value on. Validators return what they established: required keys, normalized values, defaults, valid variants. For DRF input serializers, the vendored stub's second type parameter, `serializers.Serializer[Instance, ValidatedData]` ([`fixtures/stubs-for-mypy/rest_framework/serializers.pyi:79`](fixtures/stubs-for-mypy/rest_framework/serializers.pyi), tested in [`tests/tools/mypy_helpers/test_typed_validated_data.py`](tests/tools/mypy_helpers/test_typed_validated_data.py)), is transitional infrastructure: it is a manual assertion, not proof of runtime shape. Do not extend vendored stubs or `ValidatedData` scaffolding to repair an input serializer; migrate it under **Strategic workstream: eliminate DRF input serializers** instead. Keep `ValidatedData` only for serializers not yet migrated.
+- **Structural parsing is pure; resolution is explicit and batched.** Parsing input must not query the database, check authorization, or read request context. Resolve references afterwards in explicit, batched steps; see **Strategic workstream: eliminate DRF input serializers**.
 - **Keep these representations separate:** raw input, validated data, in-memory serialization, and wire JSON. Keep these distinctions too: missing vs explicit null, create vs partial update, valid empty object vs absent, unsaved/nullable ORM state vs completed state.
 - **Known `**kwargs`** become keyword-only parameters, or `**kwargs: Unpack[SomeOptions]`, keeping required-nullable keys (`k: T | None`) distinct from optional ones (`k: NotRequired[T]`). Transparent forwarding uses `ParamSpec`. A wrapper that changes its arguments gets an explicit `Protocol`.
 - **Fix the producer, not the consumer.** Don't reparse a value that already has a precise type. Repair receiver types too: a precise return type behind an `Any` receiver checks nothing.
@@ -164,6 +177,69 @@ Full-tree mypy is the proof of a typing change. Tests are proportional to regres
 - **`None` vs `[]` and similar semantic questions** (for example C4): settle them by reading the consumers and running a test. If the two values behave differently, keep both states in the type. If proving that would take more than 30 minutes, keep the current runtime value, type it honestly, and record the open question in the Ledger.
 - **Stacking:** start every branch from `origin/master`. Stack on another campaign branch only when an unmerged prerequisite makes that unavoidable. Keep stacks at most 2 deep and write `Stacked on #N` in the body.
 - **Rebasing drafts:** only on a merge conflict or a CI failure caused by `master` drift.
+
+## Strategic workstream: eliminate DRF input serializers (owner, 2026-12-17)
+
+The existing campaign repairs contracts inside DRF's input serializer machinery. That machinery conflates pure structural parsing with coercion, validation hooks, database retrieval, authorization, and context-dependent transforms. Its `Serializer[Instance, ValidatedData]` stub is a manually maintained assertion about runtime behavior, not a proof of the declared fields, defaults, partial-update semantics, `source` mappings, nested serializers, or runtime coercion. Rather than repair those annotations indefinitely, this workstream removes DRF input serializers from first-party HTTP inputs.
+
+### Evidence
+
+- **`ServiceHookProjectsInputSerializer` (`src/sentry/sentry_apps/api/endpoints/installation_service_hook_projects.py:17-46`)** validates a list as "all strings or all integers" and annotates `validate_projects -> list[int]`, while the downstream service (`src/sentry/sentry_apps/services/cell/impl.py:467-525`) accepts `list[int | str]`, partitions identifiers by type, and queries both IDs and slugs. `tests/sentry/sentry_apps/services/test_cell_service.py:804-813` already proves mixed identifiers work at the service layer. The HTTP invariant is unnecessary, excludes valid input, and accepts booleans because `bool` subclasses `int`.
+- **`ProjectField` (`src/sentry/api/serializers/rest_framework/project.py:37-76`)** performs identifier parsing, database retrieval, organization scoping, authorization, and error translation inside `to_internal_value`. A `ListField(child=ProjectField(...))` (for example `src/sentry/releases/endpoints/release_deploys.py:78`) therefore performs one lookup per identifier. The production latency impact is unmeasured; the abstraction makes the N-lookup pattern the default.
+- **`CamelSnakeSerializer` / `convert_dict_key_case` (`src/sentry/api/serializers/rest_framework/base.py:73-122`)** casts `T -> T` while renaming dictionary keys. Renaming keys changes the contract of a `TypedDict`; the cast is false for any typed schema whose keys are part of its type.
+
+### Target architecture
+
+| Layer | Responsibility | External I/O |
+| --- | --- | --- |
+| Parse | Structure, primitive types, constraints, normalization | Forbidden |
+| Resolve | Database retrieval, authorization, contextual constraints | Explicit and batched |
+| Execute | Domain operations and mutations | Allowed |
+| Encode | Convert typed output to wire representation | Forbidden |
+
+A simple endpoint does not need four functions or three types; `InputWire` can serve as the internal type when no resolution is needed. The structural rule is that parsing is pure and effectful resolution is explicit and batched.
+
+**Use msgspec**, already pinned at `msgspec>=0.19.0` in `pyproject.toml` and already used for replay ingestion, SCM webhooks, span processing, anomaly detection, and configuration parsing. Pydantic is constrained to 1.x (`pydantic>=1.10.26,<2`). Do not recreate DRF through Pydantic validators, lifecycle hooks, or hidden database lookups.
+
+**Keep DRF where it is not the problem.** Retain `Endpoint`/`APIView`, authentication, routing, permissions, and response handling. Retain and progressively tighten the output serializer protocol in `src/sentry/api/serializers/base.py:132-153`, whose two-phase `get_attrs` then per-item serialization already batches shared work. Eliminate DRF input serializers before considering eliminating DRF itself, and do not perform a comprehensive rewrite of DRF primitives or vendored stubs.
+
+### Migration phases
+
+- **R0 — Inventory and audit.** AST-extract every first-party DRF serializer declaration, field, custom field, `to_internal_value`, `to_representation`, `validate_*`, `run_validation`, `create`, `update`, context dependency, persistence hook, and query operation. Classify by migration complexity, verify suspected bugs with executable regression tests, and record the input-serializer baseline in this document. Extend the extractor beyond `validate_*`/`run_validation`; include nested serializers, `ListField`/`many=True`, custom fields, and persistence hooks.
+- **R1 — Prove the architecture.** Migrate three representative cases in separate draft PRs: service-hook projects (pure parsing; mixed identifiers and boolean rejection are deliberate behavior changes), release deploys (batched project resolution with a tested query budget), and a nested serializer with partial-update semantics (distinguish missing vs null and omitted vs empty).
+- **R2 — Parallel migration.** Migrate independent endpoint families in small reviewable draft PRs. Shared parsing and error-compatibility infrastructure has one owner; endpoint families must not fork it.
+- **R3 — Ratchet and delete.** Prevent new DRF input serializers, remove custom fields once their callers migrate, simplify vendored stubs to what remaining output/transport use requires, and delete obsolete typing exemptions and validators.
+
+### Acceptance for every migrated serializer
+
+- No `Any`, casts, or suppressions along the first-party input data path.
+- Malformed input produces the intended client error, not an incidental runtime exception.
+- Existing accepted inputs and error contracts are preserved unless the PR explicitly records the behavior change and tests it.
+- Missing versus null semantics are preserved.
+- Organization isolation, authorization, and transactional behavior are preserved.
+- OpenAPI schema parity is verified (generated schema and example validation pass; changes are called out as API contract changes).
+- Pure parsing executes zero database queries.
+- Batched resolution has a tested query budget.
+- Net handwritten code decreases wherever practical.
+
+OpenAPI integration, existing coercion rules, camel/snake-case handling, and DRF's structured multi-field error responses are the largest compatibility costs. msgspec is not a behavioral drop-in; the R1 vertical slices establish how much compatibility infrastructure is justified.
+
+### Structural metrics
+
+Record these alongside the escape-hatch sweep. They measure the architecture, not only the annotations:
+
+| Metric | Desired direction |
+| --- | --- |
+| First-party `Any` | Decrease |
+| Casts and suppressions | Decrease |
+| DRF input serializers | Eventually zero |
+| Handwritten field validators | Decrease substantially |
+| I/O inside parsing | Zero |
+| Duplicate runtime and static schemas | Decrease |
+| Handwritten validation LOC | Decrease |
+| Query growth with input cardinality | Bounded where batching is possible |
+
+The R0 inventory establishes the initial counts; until then these are directional targets, not measurements. Related existing items: C16 (`convert_dict_key_case`) and C17a/C17b (dashboard serializers) should prefer migration under R2 over further DRF annotation repair; `ProjectField` and `ServiceHookProjectsInputSerializer` are the R1a/R1b candidates.
 
 ## Baseline (measured at `1cd41fc29e1`)
 
@@ -247,9 +323,22 @@ Work packages in descending order of the sweep counter's output. Each PR clears 
 
 Run `review` on the combined campaign diff (all campaign branches merged into a scratch branch under `.work/wt/close`). Fix P1/P2 findings in new drafts. Close every Ledger row and write the final **Status**.
 
+### Workstream R: eliminate DRF input serializers
+
+See **Strategic workstream: eliminate DRF input serializers** for the architecture, acceptance criteria, and structural metrics. Branches use `josh/typing-contracts/<id>-<slug>`.
+
+| ID  | Work                                                                                                                                                                                                 | Acceptance                                                                                                                                         |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R0  | AST inventory and audit of first-party DRF input serializers, fields, custom fields, validation/parsing/persistence hooks, context dependencies, and queries; cover `to_internal_value`, `to_representation`, `create`, `update`, `validate_*`, and `run_validation`. | Inventory and structural baseline counts recorded in this document; suspected bugs verified by executable regression tests before migration.        |
+| R1a | Migrate `ServiceHookProjectsInputSerializer` to a msgspec input schema; pass `list[int \| str]` through and separate structural parsing from service resolution.                                      | R workstream acceptance criteria; mixed identifiers and boolean rejection are tested behavior changes.                                            |
+| R1b | Migrate `release_deploys` project input to a batched resolution step with a tested query budget.                                                                                                     | R workstream acceptance criteria; query budget test proves query count is bounded by batches, not identifier count.                               |
+| R1c | Prove nested serializer migration with partial-update semantics: missing vs null, omitted vs empty, and nested error responses.                                                                      | R workstream acceptance criteria; compatibility infrastructure for nested/partial/errors is specified before R2.                                  |
+| R2  | Migrate independent endpoint families in small draft PRs; one owner for shared parsing and error-compatibility infrastructure.                                                                        | Each migrated serializer meets the R workstream acceptance criteria; shared infrastructure has one owner.                                          |
+| R3  | Ratchet and delete: block new DRF input serializers, remove migrated custom fields, simplify vendored stubs, and delete obsolete typing exemptions and validators.                                    | No first-party DRF input serializers remain, or each remaining one is a recorded exemption.                                                       |
+
 ### Parallelism
 
-One writer through C1, the pilot, so the PR template and loop are proven once. After that, up to 3 lanes in `.work/wt/<id>`, but only between items whose owned files are disjoint. C14→C15 and C17a→C17b are serial. C3 and C11 share Jira files and are serial. Phase 3 lanes take disjoint package prefixes. Lanes share one postgres, and `--reuse-db` test databases collide, so only one lane runs pytest at a time: hold `mkdir /Users/josh/dev/sentry/.work/pytest.lock` (retry until it succeeds) for the length of the run, then `rmdir` it. Lane and worktree mechanics follow `orchestrate`'s worktree lifecycle. Run the parent steering checkpoint after each accepted slice: update **Status** and the Ledger, and re-plan if an assumption changed.
+One writer through C1, the pilot, so the PR template and loop are proven once. After that, up to 3 lanes in `.work/wt/<id>`, but only between items whose owned files are disjoint. C14→C15 and C17a→C17b are serial. C3 and C11 share Jira files and are serial. Phase 3 lanes take disjoint package prefixes. R0 runs before R1; R1a–R1c prove the shared parsing and error interface before R2 lanes split, and R2 lanes take disjoint endpoint families with one owner for parsing and error-compatibility infrastructure. Lanes share one postgres, and `--reuse-db` test databases collide, so only one lane runs pytest at a time: hold `mkdir /Users/josh/dev/sentry/.work/pytest.lock` (retry until it succeeds) for the length of the run, then `rmdir` it. Lane and worktree mechanics follow `orchestrate`'s worktree lifecycle. Run the parent steering checkpoint after each accepted slice: update **Status** and the Ledger, and re-plan if an assumption changed.
 
 ## Acceptance
 
@@ -264,6 +353,7 @@ python3 -I .work/bin/escape_hatches.py diff origin/master          # every FAIL 
 
 - The target hatches for the item are gone: `escape_hatches.py sweep <file>` shows no remaining count for the repaired symbols.
 - Tests follow **Decisions → Test policy**: every added test fails when the code it guards is broken.
+- Migrations under Workstream R additionally meet **Strategic workstream: eliminate DRF input serializers → Acceptance for every migrated serializer**, including zero queries in parsing, a tested resolution query budget, and OpenAPI parity.
 - Items that change a serializer response type (C6–C10, and any sweep PR that does): `make validate-api-docs` and `.venv/bin/pytest --reuse-db tests/apidocs` are green. This loop has not been timed yet; record its time in **Baseline** the first time it runs.
 - The PR body follows the template below.
 - After pushing, `gh pr checks <n>` ends green, or the failure is shown to reproduce on `origin/master` and is noted in the PR body.
@@ -284,9 +374,11 @@ Write it with the repo's `pr-writer` skill: a short reviewer cover note with no 
 - `python3 -I .work/bin/escape_hatches.py sweep` reports a TOTAL where every remaining count appears as an exemption in the Ledger.
 - Full mypy is green on a scratch merge of all campaign branches.
 - Every **Ledger** row is `merged`, `parked`, `exempt`, or `n/a`.
+- Workstream R is complete: every R Ledger row is `merged`, `parked`, `exempt`, or `n/a`, and no first-party DRF input serializer remains or each remaining one has a recorded exemption.
+- Structural metrics are recorded and point in the desired direction; the Phase 4 `review` covers the R migration diff as well.
 - A Phase 4 `review` has no open P1/P2 findings.
 
-The campaign is not "fully repaired" while any Ledger row is `todo` or `draft`, or is `parked` without a recorded cause.
+The campaign is not "fully repaired" while any Ledger row is `todo` or `draft`, or is `parked` without a recorded cause, or while Workstream R is open.
 
 ## Needs environment
 
@@ -298,7 +390,7 @@ The campaign is not "fully repaired" while any Ledger row is `todo` or `draft`, 
 - **Integration exception (owner, 2026-11-12):** create and push the combined draft, rebase all 37 related source PR branches (including fork branches) with lease protection, keep every PR draft, and update this document. This grant overrides the branch restrictions below for this task. The two ready originals return to draft. No PR is merged or closed.
 - **Authorized:** local edits and commits; pushing `josh/typing-contracts/*` branches; opening and updating campaign draft PRs; reading any PR or issue with `gh`.
 - **Forbidden:** pushing to `master` or to any other branch, especially the #129615–#129624 branches; marking a PR ready; requesting review; commenting on, labeling, or closing any PR; editing CI workflows; migrations; frontend changes; changing mypy settings in `pyproject.toml` (including `warn_return_any`).
-- **Non-goals:** escape hatches that existed before #129614, unless a repair has to go through them; rewriting the followups; and runtime refactors that don't improve a contract.
+- **Non-goals:** escape hatches that existed before #129614, unless a repair has to go through them; rewriting the followups; runtime refactors that don't improve a contract; and, in Workstream R, rewriting DRF itself (`Endpoint`/`APIView`, authentication, routing, responses) or replacing the output serializer protocol. Eliminate DRF input serializers before considering eliminating DRF itself.
 - **Contract changes to surface to the owner:** each PR that changes a public signature, a serializer response type, or a stub says so under **Contract**. A response-type change that alters the generated OpenAPI spec is a public API contract change, so its PR body says so in **Behavior change**.
 
 ## Audit
@@ -388,9 +480,9 @@ Statuses: `todo`, `draft #N`, `merged #N`, `parked: <cause>; retry when <conditi
 | C13   | todo          |                                                                                                                                         |
 | C14   | todo          |                                                                                                                                         |
 | C15   | todo          |                                                                                                                                         |
-| C16   | todo          |                                                                                                                                         |
-| C17a  | todo          |                                                                                                                                         |
-| C17b  | todo          |                                                                                                                                         |
+| C16   | todo          | Prefer R2 migration of `CamelSnakeSerializer` over repairing `convert_dict_key_case`; keep row until decided. |
+| C17a  | todo          | Dashboard DRF input serializer; prefer R2 migration over extending `ValidatedData` scaffolding. |
+| C17b  | todo          | Depends on C17a; migrate with the dashboard input serializer under R2 where practical. |
 | C18   | todo          |                                                                                                                                         |
 | C19   | todo          |                                                                                                                                         |
 | C20a  | todo          |                                                                                                                                         |
@@ -398,7 +490,13 @@ Statuses: `todo`, `draft #N`, `merged #N`, `parked: <cause>; retry when <conditi
 | C20c  | todo          |                                                                                                                                         |
 | C21   | todo          |                                                                                                                                         |
 | C22   | todo          |                                                                                                                                         |
-| Close | todo          | Phase 4 review                                                                                                                          |
+| R0    | todo          | Phase 0 inventory/audit; record input-serializer baseline and verified bugs. |
+| R1a   | todo          | Migrate `ServiceHookProjectsInputSerializer` to msgspec; mixed identifiers and boolean rejection tested. |
+| R1b   | todo          | Migrate release deploys project input; batched resolution with query-budget test. |
+| R1c   | todo          | Nested serializer partial-update proof; define shared parsing/error compatibility infrastructure. |
+| R2    | todo          | Parallel endpoint-family migrations; one owner for shared parsing/error infrastructure. |
+| R3    | todo          | Ratchet and delete: block new DRF input serializers; remove custom fields, stubs, and exemptions. |
+| Close | todo          | Phase 4 review |
 
 ### Discovered during the campaign
 
