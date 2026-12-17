@@ -6,11 +6,10 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import type {CreateTeamAccessRequestModalProps} from './teamAccessRequestModal';
-import TeamAccessRequestModal from './teamAccessRequestModal';
+import {CreateTeamAccessRequestModal as TeamAccessRequestModal} from './teamAccessRequestModal';
 
 describe('TeamAccessRequestModal', () => {
   let createMock: any;
@@ -29,7 +28,6 @@ describe('TeamAccessRequestModal', () => {
     orgId,
     teamId,
     memberId,
-    CloseButton: makeCloseButton(() => {}),
   };
 
   beforeEach(() => {

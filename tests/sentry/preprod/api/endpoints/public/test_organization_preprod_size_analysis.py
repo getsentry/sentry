@@ -1,7 +1,9 @@
+from datetime import timedelta
 from io import BytesIO
 from typing import Any
 
 from django.urls import reverse
+from django.utils import timezone
 
 from sentry.models.files.file import File
 from sentry.preprod.api.models.public.size_analysis import ComparisonResponseDict
@@ -212,7 +214,7 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
         assert "treemap" not in data
         assert "fileAnalysis" not in data
 
-    def test_completed_state_with_base_build(self) -> None:
+    def _create_base_build_from_commit(self) -> PreprodArtifact:
         commit_comparison = self.create_commit_comparison(
             organization=self.organization,
             head_sha="1234567890098765432112345678900987654321",
@@ -281,6 +283,10 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
             state=PreprodArtifactSizeComparison.State.SUCCESS,
             file_id=comparison_file.id,
         )
+        return base_artifact
+
+    def test_completed_state_with_base_build(self) -> None:
+        base_artifact = self._create_base_build_from_commit()
 
         response = self.client.get(self._get_url())
 
@@ -359,6 +365,70 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
         data = response.json()
         assert data["baseBuildId"] == str(base_artifact.id)
         assert data["comparisons"] is not None
+
+    def test_base_build_from_commit_with_expired_size_analysis_is_ignored(self) -> None:
+        base_artifact = self._create_base_build_from_commit()
+        base_artifact.update(date_size_analysis_expires=timezone.now() - timedelta(days=1))
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["state"] == "COMPLETED"
+        assert data["baseBuildId"] is None
+        assert data["comparisons"] is None
+
+    def test_explicit_base_build_with_expired_size_analysis(self) -> None:
+        base_artifact = self.create_preprod_artifact(
+            project=self.project,
+            app_id=self.preprod_artifact.app_id,
+            date_size_analysis_expires=timezone.now() - timedelta(days=1),
+        )
+        analysis_file = self._create_analysis_file(self._make_analysis_data())
+        self.create_preprod_artifact_size_metrics(
+            self.preprod_artifact,
+            analysis_file_id=analysis_file.id,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+        )
+
+        response = self.client.get(self._get_url() + f"?baseArtifactId={base_artifact.id}")
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "The requested base build's size data has expired."
+
+    def test_expired_explicit_base_build(self) -> None:
+        base_artifact = self.create_preprod_artifact(
+            project=self.project,
+            app_id=self.preprod_artifact.app_id,
+            date_expires=timezone.now() - timedelta(days=1),
+        )
+        analysis_file = self._create_analysis_file(self._make_analysis_data())
+        self.create_preprod_artifact_size_metrics(
+            self.preprod_artifact,
+            analysis_file_id=analysis_file.id,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+        )
+
+        response = self.client.get(self._get_url() + f"?baseArtifactId={base_artifact.id}")
+
+        assert response.status_code == 404
+        assert "base preprod artifact does not exist" in response.json()["detail"]
+
+    def test_expired_artifact(self) -> None:
+        self.preprod_artifact.update(date_expires=timezone.now() - timedelta(days=1))
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "The requested preprod artifact does not exist"
+
+    def test_expired_size_analysis(self) -> None:
+        self.preprod_artifact.update(date_size_analysis_expires=timezone.now() - timedelta(days=1))
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "This build's size data has expired."
 
     def test_comparison_without_file_id(self) -> None:
         comparison = self._create_and_fetch_comparison(comparison_file_id=None)

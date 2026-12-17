@@ -3,9 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -29,7 +27,7 @@ const schema = z.object({name: z.string().min(1, t('Field is required'))});
 
 type FormValues = z.infer<typeof schema>;
 
-function CreateReleaseIntegrationModal({
+export function CreateReleaseIntegrationModal({
   Body,
   Header,
   Footer,
@@ -98,11 +96,7 @@ function CreateReleaseIntegrationModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h3" size="xl">
-          {t('Create a Release Integration')}
-        </Heading>
-      </Header>
+      <Header title={t('Create a Release Integration')} />
       <Body>
         <form.AppField name="name">
           {field => (
@@ -121,20 +115,16 @@ function CreateReleaseIntegrationModal({
         </form.AppField>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button
-            onClick={() => {
-              onCancel();
-              closeModal();
-            }}
-          >
-            {t('Cancel')}
-          </Button>
-          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-        </Flex>
+        <Button
+          onClick={() => {
+            onCancel();
+            closeModal();
+          }}
+        >
+          {t('Cancel')}
+        </Button>
+        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );
 }
-
-export default CreateReleaseIntegrationModal;

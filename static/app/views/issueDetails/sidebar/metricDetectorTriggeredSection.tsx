@@ -552,7 +552,7 @@ function SeerInvestigationSection({
     // reaches a terminal state, unless its summary is still being written.
     refetchInterval: query => {
       const run = query.state.data?.json;
-      return shouldPollInvestigationRun(run?.status, run?.runId !== null) ||
+      return (run?.runId !== null && shouldPollInvestigationRun(run?.status)) ||
         (run?.status === 'completed' && run.report.metadata.status === 'generating')
         ? INVESTIGATION_POLL_INTERVAL
         : false;

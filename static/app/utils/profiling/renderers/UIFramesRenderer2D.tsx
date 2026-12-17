@@ -11,13 +11,8 @@ import {UIFramesRenderer} from './UIFramesRenderer';
 export class UIFramesRenderer2D extends UIFramesRenderer {
   ctx: CanvasRenderingContext2D | null = null;
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    uiFrames: UIFrames,
-    theme: FlamegraphTheme,
-    options: {draw_border: boolean} = {draw_border: false}
-  ) {
-    super(canvas, uiFrames, theme, options);
+  constructor(canvas: HTMLCanvasElement, uiFrames: UIFrames, theme: FlamegraphTheme) {
+    super(canvas, uiFrames, theme);
     this.initCanvasContext();
   }
 

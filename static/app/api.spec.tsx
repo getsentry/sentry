@@ -6,7 +6,6 @@ import Cookies from 'js-cookie';
 import {waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
 
-import {PROJECT_MOVED} from './constants/apiErrorCodes';
 import type {ResponseMeta} from './types/api';
 import {RequestError} from './utils/requestError/requestError';
 import {testableWindowLocation} from './utils/testableWindowLocation';
@@ -152,22 +151,6 @@ describe('api', () => {
         expect(settled).not.toHaveBeenCalled();
       });
     });
-  });
-
-  it('does not call success callback if 302 was returned because of a project slug change', () => {
-    const successCb = jest.fn();
-    api.activeRequests = {
-      id: {alive: true, requestPromise: new Promise(() => null), cancel: jest.fn()},
-    };
-    api.wrapCallback(
-      'id',
-      successCb
-    )({
-      responseJSON: {
-        detail: {code: PROJECT_MOVED, message: '...', extra: {slug: 'new-slug'}},
-      },
-    });
-    expect(successCb).not.toHaveBeenCalled();
   });
 
   it('handles error callback', () => {

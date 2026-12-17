@@ -40,7 +40,7 @@ function parseBucket(bucket: string): number {
     .valueOf();
 }
 
-const bucketLabels = {
+const bucketLabels: Record<string, string> = {
   '< 1 hour': t('1 hour'),
   '< 4 hour': t('4 hours'),
   '< 12 hour': t('12 hours'),
@@ -114,7 +114,6 @@ export function TeamIssuesAge({organization, teamSlug}: TeamIssuesAgeProps) {
                 showMaxLabel: true,
                 showMinLabel: true,
                 formatter: (bucket: string) => {
-                  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
                   return bucketLabels[bucket] ?? bucket;
                 },
               },

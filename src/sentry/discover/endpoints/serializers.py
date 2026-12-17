@@ -247,8 +247,6 @@ class DiscoverSavedQuerySerializer(serializers.Serializer):
                 config = QueryBuilderConfig()
                 if data.get("queryDataset") == DiscoverSavedQueryTypes.ERROR_EVENTS:
                     config.parser_config_overrides = ERROR_PARSER_CONFIG_OVERRIDES
-                elif data.get("queryDataset") == DiscoverSavedQueryTypes.TRANSACTION_LIKE:
-                    config.has_metrics = True
 
                 builder = DiscoverQueryBuilder(
                     dataset=Dataset.Discover,

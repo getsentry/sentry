@@ -1,5 +1,4 @@
 import {generatePath, useMatches, type Params} from 'react-router';
-import trimEnd from 'lodash/trimEnd';
 
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 
@@ -21,5 +20,5 @@ export function generateMatchedPath(pattern: string, params: Params): string {
       ? params
       : {...params, '*': splat.split('/').map(encodeURIComponent).join('/')};
 
-  return `${trimEnd(generatePath(pattern, encodedParams), '/')}/`;
+  return `${generatePath(pattern, encodedParams).replace(/\/+$/, '')}/`;
 }

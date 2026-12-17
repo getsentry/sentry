@@ -121,11 +121,6 @@ describe('ProjectDetail > ProjectCharts', () => {
   });
 
   it('does not refetch sessions when the summary total updates', async () => {
-    // Sessions display mode issues a single sessions request. When the request
-    // resolves it reports the total back up to ProjectCharts, which updates the
-    // summary state and re-renders. A stable onTotalValuesChange handler ensures
-    // this re-render does not trip ProjectSessionsChartRequest's prop comparison
-    // into refetching.
     renderProjectCharts('python', 'sessions');
 
     // 492 is the total sessions count derived from the fixture.

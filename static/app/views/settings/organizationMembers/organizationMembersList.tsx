@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconMail} from '@sentry/icons/mail';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -28,7 +29,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -85,7 +85,7 @@ const inviteRequestsOptions = ({organization}: {organization: Organization}) =>
     staleTime: 0,
   });
 
-function OrganizationMembersList() {
+export default function OrganizationMembersList() {
   const queryClient = useQueryClient();
   const api = useApi({persistInFlight: true});
   const organization = useOrganization();
@@ -437,8 +437,6 @@ function OrganizationMembersList() {
     </Fragment>
   );
 }
-
-export default OrganizationMembersList;
 
 function InviteMembersButton({
   disabled,

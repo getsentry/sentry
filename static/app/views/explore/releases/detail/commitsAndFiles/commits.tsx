@@ -122,7 +122,7 @@ function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
   );
 }
 
-function Commits() {
+export default function Commits() {
   const organization = useOrganization();
   const params = useParams<{release: string}>();
   const releaseContext = useContext(ReleaseContext);
@@ -177,5 +177,3 @@ function Commits() {
     />
   );
 }
-
-export default Commits;

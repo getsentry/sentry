@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import * as Sentry from '@sentry/react';
-import noop from 'lodash/noop';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -119,14 +118,14 @@ export function WebAuthnAssert({
   // Trigger the webAuthn flow immediately
   useEffect(() => {
     if (!isSupported) {
-      return noop;
+      return () => {};
     }
 
     // Trigger immedialtey if the browser has focus
     if (document.hasFocus()) {
       // oxlint-disable-next-line react/set-state-in-effect
       triggerWebAuthn();
-      return noop;
+      return () => {};
     }
 
     // Trigger webauthn once the browser is focused. Browsers like safari do

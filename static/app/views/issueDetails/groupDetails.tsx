@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Navigate, Outlet} from 'react-router';
+import {Navigate, Outlet, useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
@@ -15,7 +15,6 @@ import {
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Container} from '@sentry/scraps/layout';
 
-import {FloatingFeedbackButton} from 'sentry/components/feedbackButton/floatingFeedbackButton';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -24,7 +23,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
 import {t} from 'sentry/locale';
-import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -40,7 +38,6 @@ import {
   getMessage,
   getTitle,
 } from 'sentry/utils/events';
-import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {getAnalyicsDataForProject} from 'sentry/utils/projects';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -48,11 +45,10 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -181,17 +177,17 @@ function getReprocessingNewRoute({
       });
     }
 
-    return normalizeUrl({
-      pathname: `/organizations/${orgSlug}/issues/${nextGroupId}/`,
-      query: location.query,
-    });
+    return {
+      pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${nextGroupId}/`),
+      search: location.search,
+    };
   }
 
   if (
     reprocessingStatus === ReprocessingStatus.REPROCESSING &&
     currentTab !== Tab.DETAILS
   ) {
-    return {pathname: baseUrl, query: location.query};
+    return {pathname: baseUrl, search: location.search};
   }
 
   if (
@@ -498,7 +494,7 @@ function useTrackView({
 }) {
   const location = useLocation();
   const {alert_date, alert_rule_id, alert_type, ref_fallback, query, notification_uuid} =
-    loadQueryParamsFromLocation(trackViewQueryParsers, location);
+    loadQueryParams(trackViewQueryParsers, location.query);
   const groupEventType = useLoadedEventType();
   const user = useUser();
 
@@ -650,10 +646,7 @@ function GroupDetailsContentInner({
   // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
   // are redirected there instead of opening the drawer. This reads the router
   // location, which updates with the redirect, so it renders only once.
-  const seerRedirectQuery = loadQueryParamsFromLocation(
-    seerRedirectQueryParsers,
-    location
-  );
+  const seerRedirectQuery = loadQueryParams(seerRedirectQueryParsers, location.query);
   const redirectToAutofixTab = autofixPage && seerRedirectQuery.seerDrawer === 'true';
 
   const {hasAutofixQuota} = useAiConfig(group, project);
@@ -726,14 +719,12 @@ function GroupDetailsContentInner({
     return (
       <Navigate
         replace
-        to={legacyLocationDescriptorToTo(
-          makeSeerLocation({
-            organization,
-            groupId: group.id,
-            action: seerRedirectQuery.seerDrawerAction ?? undefined,
-            query: location.query,
-          })
-        )}
+        to={makeSeerLocation({
+          organization,
+          groupId: group.id,
+          action: seerRedirectQuery.seerDrawerAction ?? undefined,
+          query: location.query,
+        })}
       />
     );
   }
@@ -865,8 +856,6 @@ function GroupDetails() {
     return `${title || message || defaultTitle} — ${eventDetails}`;
   };
 
-  const config = group && getConfigForIssueType(group, group.project);
-
   return (
     <SentryDocumentTitle noSuffix title={getGroupDetailsTitle()}>
       <PageFiltersContainer
@@ -874,7 +863,6 @@ function GroupDetails() {
         forceProject={group?.project}
         shouldForceProject
       >
-        {config?.showFeedbackWidget && <FloatingFeedbackButton />}
         <GroupDetailsPageContent {...fetchGroupDetailsProps} group={group}>
           <Outlet />
         </GroupDetailsPageContent>
@@ -883,17 +871,17 @@ function GroupDetails() {
   );
 }
 
-function GroupDetailsContainer() {
+export default function GroupDetailsContainer() {
   const params = useParams<{groupId: string}>();
 
   return (
-    <GroupIdProvider groupId={params.groupId}>
-      <GroupDetails />
-    </GroupIdProvider>
+    <Sentry.Profiler name="GroupDetailsContainer" updateProps={{}}>
+      <GroupIdProvider groupId={params.groupId}>
+        <GroupDetails />
+      </GroupIdProvider>
+    </Sentry.Profiler>
   );
 }
-
-export default Sentry.withProfiler(GroupDetailsContainer);
 
 function GroupLoadingError(props: React.ComponentProps<typeof LoadingError>) {
   return (

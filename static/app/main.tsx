@@ -2,7 +2,7 @@ import {lazy, Suspense, useEffect, useState} from 'react';
 import {createBrowserRouter} from 'react-router';
 import {RouterProvider} from 'react-router/dom';
 import {wrapCreateBrowserRouter} from '@sentry/react';
-import {MotionConfig} from 'framer-motion';
+import {MotionConfig} from 'motion/react';
 
 import {CommandPaletteProvider} from './components/commandPalette/ui/cmdk';
 import {FrontendVersionProvider} from './components/frontendVersionContext';

@@ -22,10 +22,10 @@ import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
 import type {ReplayPrefs} from 'sentry/components/replays/preferences/replayPreferences';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
 import {ReplayPreferencesContextProvider} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {ReplayReader} from 'sentry/utils/replays/replayReader';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {ReplayDetailsEntityHeader} from './replayDetailsEntityHeader';
 
@@ -90,6 +90,51 @@ describe('ReplayDetailsEntityHeader', () => {
     expect(
       screen.getByRole('heading', {name: 'Session replay, Deleted Replay'})
     ).toBeInTheDocument();
+  });
+
+  it('keeps the playlist and its referrer in click and error links', () => {
+    const replayRecord = replayRecordFixture();
+    mockViewedBy(replayRecord.id);
+    const query = {
+      referrer: 'transactionReplays',
+      project: ['1', '2'],
+      environment: ['prod', 'test'],
+      playlistStart: '2026-01-01T00:00:00',
+      playlistEnd: '2026-01-02T00:00:00',
+      t_main: 'network',
+      f_n_method: ['GET', 'POST'],
+    };
+    render(
+      <ReplayDetailsEntityHeader
+        readerResult={readerResultFixture({
+          replayRecord,
+          replay: ReplayReader.factory({
+            replayRecord,
+            errors: [],
+            fetching: false,
+            attachments: RRWebInitFrameEventsFixture({
+              timestamp: new Date(replayRecord.started_at),
+            }),
+          }),
+        })}
+      />,
+      {organization, initialRouterConfig: {location: {pathname: '/replays/id/', query}}}
+    );
+
+    for (const name of ['Dead Clicks', 'Rage Clicks', 'Errors']) {
+      const {href} = screen.getByRole<HTMLAnchorElement>('link', {name});
+      const {searchParams} = new URL(href);
+      expect(searchParams.getAll('project')).toEqual(query.project);
+      expect(searchParams.getAll('environment')).toEqual(query.environment);
+      expect(searchParams.get('playlistStart')).toBe(query.playlistStart);
+      expect(searchParams.get('playlistEnd')).toBe(query.playlistEnd);
+      expect(searchParams.get('referrer')).toBe(query.referrer);
+      expect(searchParams.get('t_main')).toBe(
+        name === 'Errors' ? 'errors' : 'breadcrumbs'
+      );
+      expect(searchParams.get('f_b_type')).toBe(name === 'Errors' ? null : 'rageOrDead');
+      expect(searchParams.has('f_n_method')).toBe(false);
+    }
   });
 
   it('links the title to the replay index filtered by the user', () => {

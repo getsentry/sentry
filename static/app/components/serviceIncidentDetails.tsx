@@ -5,7 +5,6 @@ import {IconFire} from '@sentry/icons/fire';
 import {IconInfo} from '@sentry/icons/info';
 import {IconOpen} from '@sentry/icons/open';
 import {IconWarning} from '@sentry/icons/warning';
-import sortBy from 'lodash/sortBy';
 import startCase from 'lodash/startCase';
 
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -116,14 +115,18 @@ export function ServiceIncidentDetails({incident}: Props) {
           <Text size="md">{affectedText}</Text>
           {incident.components.length > 0 && (
             <Grid columns="1fr 1fr" gap="xs md">
-              {sortBy(incident.components, i =>
-                COMPONENT_STATUS_SORT.indexOf(i.status)
-              ).map(({name, status}, key) => (
-                <Flex key={key} align="center" gap="sm">
-                  {getStatusSymbol(status)}
-                  <Text size="sm">{name}</Text>
-                </Flex>
-              ))}
+              {incident.components
+                .toSorted(
+                  (a, b) =>
+                    COMPONENT_STATUS_SORT.indexOf(a.status) -
+                    COMPONENT_STATUS_SORT.indexOf(b.status)
+                )
+                .map(({name, status}, key) => (
+                  <Flex key={key} align="center" gap="sm">
+                    {getStatusSymbol(status)}
+                    <Text size="sm">{name}</Text>
+                  </Flex>
+                ))}
             </Grid>
           )}
         </Stack>

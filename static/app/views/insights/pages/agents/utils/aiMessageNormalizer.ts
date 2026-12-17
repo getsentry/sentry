@@ -19,10 +19,12 @@ interface NormalizedResult {
 
 interface AIOutputResult {
   fixedInvalidJson: boolean;
+  otherParts: string | null;
   reasoningText: string | null;
   responseObject: string | null;
   responseText: string | null;
   toolCalls: string | null;
+  toolResults: string | null;
 }
 
 type RawMessage = {
@@ -37,13 +39,29 @@ type UnknownRecord = Record<string, unknown>;
 type PartBuckets = {
   hasRenderableTextPart: boolean;
   objectParts: unknown[];
+  otherParts: UnknownRecord[];
   reasoningParts: string[];
   textParts: string[];
   toolCalls: unknown[];
   toolResponses: UnknownRecord[];
 };
 
-// Keep this parser mirrored with src/sentry/utils/ai_message_normalizer.py.
+type OutputBuckets = {
+  objectParts: unknown[];
+  otherParts: unknown[];
+  reasoningParts: string[];
+  textParts: string[];
+  toolCallParts: unknown[];
+  toolResultParts: unknown[];
+};
+
+const TOOL_CALL_PART_TYPES = new Set(['tool_call', 'server_tool_call']);
+const TOOL_RESPONSE_PART_TYPES = new Set([
+  'tool_call_response',
+  'server_tool_call_response',
+]);
+
+// Keep this parser mirrored with src/sentry/ai_monitoring/message_normalizer.py.
 // AI SDKs emit inconsistent shapes and their specs keep changing, so update both
 // parsers together whenever adding or changing a supported format.
 
@@ -123,10 +141,12 @@ export function extractAssistantOutput(
 function emptyOutput(fixedInvalidJson: boolean): AIOutputResult {
   return {
     fixedInvalidJson,
+    otherParts: null,
     reasoningText: null,
     responseText: null,
     responseObject: null,
     toolCalls: null,
+    toolResults: null,
   };
 }
 
@@ -150,16 +170,29 @@ function outputFromMessages(
   messages: RawMessage[],
   fixedInvalidJson: boolean
 ): AIOutputResult {
-  const textParts: string[] = [];
-  const reasoningParts: string[] = [];
-  const toolCallParts: unknown[] = [];
-  const objectParts: unknown[] = [];
+  const buckets: OutputBuckets = {
+    objectParts: [],
+    otherParts: [],
+    reasoningParts: [],
+    textParts: [],
+    toolCallParts: [],
+    toolResultParts: [],
+  };
   for (const msg of messages) {
-    appendOutputFromMessage(msg, {textParts, reasoningParts, toolCallParts, objectParts});
+    appendOutputFromMessage(msg, buckets);
   }
 
+  const {
+    objectParts,
+    otherParts,
+    reasoningParts,
+    textParts,
+    toolCallParts,
+    toolResultParts,
+  } = buckets;
   return {
     fixedInvalidJson,
+    otherParts: otherParts.length > 0 ? JSON.stringify(otherParts) : null,
     reasoningText: reasoningParts.length > 0 ? reasoningParts.join('\n') : null,
     responseText: textParts.length > 0 ? textParts.join('\n') : null,
     responseObject:
@@ -167,6 +200,7 @@ function outputFromMessages(
         ? JSON.stringify(objectParts.length === 1 ? objectParts[0] : objectParts)
         : null,
     toolCalls: toolCallParts.length > 0 ? JSON.stringify(toolCallParts) : null,
+    toolResults: toolResultParts.length > 0 ? JSON.stringify(toolResultParts) : null,
   };
 }
 
@@ -330,8 +364,9 @@ function renderTextContent(content: unknown): unknown {
 
 /**
  * Collapses a parts array into the single content value a message should
- * render. Prefers text (plus file redaction placeholders); falls back to
- * structured objects, then tool_calls, then tool_call_responses.
+ * render. Prefers text (plus file placeholders); falls back to structured
+ * objects, then tool calls, then tool responses, then reasoning, then parts of
+ * any other type.
  */
 function collapseParts(parts: unknown[]): unknown {
   const buckets = bucketParts(parts);
@@ -350,15 +385,38 @@ function collapseParts(parts: unknown[]): unknown {
     return buckets.toolCalls;
   }
   if (buckets.toolResponses.length > 0) {
-    return buckets.toolResponses.map(getToolResponseValue).join('\n');
+    return collapseToolResponses(buckets.toolResponses);
+  }
+  if (buckets.reasoningParts.length > 0) {
+    return buckets.reasoningParts.join('\n');
+  }
+  if (buckets.otherParts.length > 0) {
+    return buckets.otherParts;
   }
 
   return undefined;
 }
 
+function collapseToolResponses(parts: UnknownRecord[]): unknown {
+  const values = parts.map(getToolResponseValue);
+  if (values.every(value => typeof value === 'string')) {
+    return values.join('\n') || EMPTY_TEXT_CONTENT;
+  }
+  if (values.length === 1) {
+    return values[0] ?? EMPTY_TEXT_CONTENT;
+  }
+  return values;
+}
+
 function getToolResponseValue(part: UnknownRecord): unknown {
   // OTel names this field `response`; older Sentry SDKs send `result`.
-  return 'response' in part ? part.response : part.result;
+  if ('response' in part) {
+    return part.response;
+  }
+  if ('server_tool_call_response' in part) {
+    return part.server_tool_call_response;
+  }
+  return part.result;
 }
 
 function bucketParts(parts: unknown[]): PartBuckets {
@@ -367,6 +425,7 @@ function bucketParts(parts: unknown[]): PartBuckets {
     reasoningParts: [],
     textParts: [],
     objectParts: [],
+    otherParts: [],
     toolCalls: [],
     toolResponses: [],
   };
@@ -378,7 +437,7 @@ function bucketParts(parts: unknown[]): PartBuckets {
     const partType = getPartType(part);
     if (isFileContentPartType(partType)) {
       buckets.hasRenderableTextPart = true;
-      buckets.textParts.push(redactedFileContent(part));
+      buckets.textParts.push(fileContentPlaceholder(part));
       continue;
     }
     if (partType === 'text') {
@@ -407,13 +466,17 @@ function bucketParts(parts: unknown[]): PartBuckets {
       buckets.objectParts.push(part);
       continue;
     }
-    if (partType === 'tool_call') {
+    if (TOOL_CALL_PART_TYPES.has(partType)) {
       buckets.toolCalls.push(part);
       continue;
     }
-    if (partType === 'tool_call_response') {
+    if (TOOL_RESPONSE_PART_TYPES.has(partType)) {
       buckets.toolResponses.push(part);
+      continue;
     }
+    // OTel parts are an open union: providers add part types, and SDKs send
+    // ones they don't model as provider-prefixed generic parts.
+    buckets.otherParts.push(part);
   }
 
   return buckets;
@@ -427,15 +490,7 @@ function selectAssistantMessages(rawMessages: RawMessage[]): RawMessage[] {
   return [rawMessages[rawMessages.length - 1]!];
 }
 
-function appendOutputFromMessage(
-  msg: RawMessage,
-  buckets: {
-    objectParts: unknown[];
-    reasoningParts: string[];
-    textParts: string[];
-    toolCallParts: unknown[];
-  }
-): void {
+function appendOutputFromMessage(msg: RawMessage, buckets: OutputBuckets): void {
   const {textParts, objectParts} = buckets;
 
   if (msg.parts) {
@@ -459,16 +514,15 @@ function appendOutputFromMessage(
   }
 }
 
-function appendOutputFromParts(
-  parts: unknown[],
-  buckets: {
-    objectParts: unknown[];
-    reasoningParts: string[];
-    textParts: string[];
-    toolCallParts: unknown[];
-  }
-): void {
-  const {textParts, reasoningParts, toolCallParts, objectParts} = buckets;
+function appendOutputFromParts(parts: unknown[], buckets: OutputBuckets): void {
+  const {
+    textParts,
+    reasoningParts,
+    toolCallParts,
+    toolResultParts,
+    objectParts,
+    otherParts,
+  } = buckets;
   let hasEmptyTextPart = false;
   const textPartsLengthBefore = textParts.length;
   for (const part of parts) {
@@ -489,8 +543,15 @@ function appendOutputFromParts(
       }
       continue;
     }
-    if (partType === 'tool_call') {
+    if (partType === undefined) {
+      continue;
+    }
+    if (TOOL_CALL_PART_TYPES.has(partType)) {
       toolCallParts.push(part);
+      continue;
+    }
+    if (TOOL_RESPONSE_PART_TYPES.has(partType)) {
+      toolResultParts.push(part);
       continue;
     }
     if (partType === 'object') {
@@ -498,8 +559,10 @@ function appendOutputFromParts(
       continue;
     }
     if (isFileContentPartType(partType) && isRecord(part)) {
-      textParts.push(redactedFileContent(part));
+      textParts.push(fileContentPlaceholder(part));
+      continue;
     }
+    otherParts.push(part);
   }
   // If there were empty text parts but no real text was added for this message's
   // parts, emit exactly one placeholder so the message still renders.
@@ -561,8 +624,10 @@ function isFileContentPartType(value: unknown): value is FileContentPartType {
   return typeof value === 'string' && FILE_CONTENT_PART_TYPES.has(value);
 }
 
-function getMimeType(record: UnknownRecord): string {
-  return getStringField(record, 'mime_type') ?? 'unknown';
+function getFileContentLabel(record: UnknownRecord): string {
+  return (
+    getStringField(record, 'mime_type') ?? getStringField(record, 'modality') ?? 'unknown'
+  );
 }
 
 function getTextPartContent(
@@ -573,6 +638,11 @@ function getTextPartContent(
   return options.trim ? text?.trim() : text;
 }
 
-function redactedFileContent(record: UnknownRecord): string {
-  return `\n\n[redacted content of type "${getMimeType(record)}"]\n\n`;
+function fileContentPlaceholder(record: UnknownRecord): string {
+  const label = getFileContentLabel(record);
+  const reference = getStringField(record, 'uri') ?? getStringField(record, 'file_id');
+  if (reference) {
+    return `\n\n[${label}: ${reference}]\n\n`;
+  }
+  return `\n\n[redacted content of type "${label}"]\n\n`;
 }

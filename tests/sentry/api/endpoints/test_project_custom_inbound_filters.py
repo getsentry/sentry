@@ -111,6 +111,7 @@ class CustomInboundFiltersTest(APITestCase):
             name="Release filter",
             data_type="all",
             conditions=[{"type": "release", "value": ["1.*"]}],
+            notes="Drops noise from the 1.x releases.",
         )
         second_filter = self.create_project_custom_inbound_filter(
             project=self.project,
@@ -137,6 +138,7 @@ class CustomInboundFiltersTest(APITestCase):
             "dataType": "all",
             "conditions": [{"type": "release", "value": ["1.*"]}],
             "legacyFilter": None,
+            "notes": "Drops noise from the 1.x releases.",
         }
         assert second_data == {
             "id": str(second_filter.id),
@@ -145,6 +147,7 @@ class CustomInboundFiltersTest(APITestCase):
             "dataType": "error",
             "conditions": [{"type": "error_message", "value": ["TypeError*"]}],
             "legacyFilter": None,
+            "notes": None,
         }
 
     def test_post(self) -> None:
@@ -162,6 +165,7 @@ class CustomInboundFiltersTest(APITestCase):
                 active=False,
                 dataType="error",
                 conditions=conditions,
+                notes="Raised by the legacy 1.x client.",
                 status_code=201,
             )
 
@@ -171,6 +175,8 @@ class CustomInboundFiltersTest(APITestCase):
         assert custom_filter.active is False
         assert custom_filter.data_type == "error"
         assert custom_filter.conditions == conditions
+        assert custom_filter.notes == "Raised by the legacy 1.x client."
+        assert response.data["notes"] == "Raised by the legacy 1.x client."
 
         with assume_test_silo_mode(SiloMode.CONTROL):
             audit_entry = AuditLogEntry.objects.get(
@@ -199,6 +205,69 @@ class CustomInboundFiltersTest(APITestCase):
         custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
         assert response.data["name"] is None
         assert custom_filter.name is None
+
+    def test_post_without_notes(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["notes"] is None
+        assert custom_filter.notes is None
+
+    def test_post_trims_notes(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                notes="  Raised by the legacy 1.x client.\n",
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert custom_filter.notes == "Raised by the legacy 1.x client."
+
+    def test_post_allows_notes_at_the_length_cap(self) -> None:
+        notes = "a" * 1500
+
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                notes=notes,
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert custom_filter.notes == notes
+
+    def test_rejects_notes_over_the_length_cap(self) -> None:
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                notes="a" * 1501,
+            )
+
+        assert str(response.data["notes"][0]) == (
+            "Ensure this field has no more than 1500 characters."
+        )
+        assert not CustomInboundFilter.objects.filter(project_id=self.project.id).exists()
 
     def test_post_requires_operator(self) -> None:
         with self.feature(self.features):
@@ -374,24 +443,10 @@ class CustomInboundFiltersTest(APITestCase):
                 f"{value} is not a release with a version such as 1.2.0 or myapp@1.2.0."
             )
 
-    def test_environment_condition_requires_feature(self) -> None:
+    def test_environment_condition_does_not_require_feature(self) -> None:
         conditions = [{"type": "environment", "operator": "equals", "value": ["staging"]}]
 
         with self.feature(self.features):
-            response = self.get_error_response(
-                self.organization.slug,
-                self.project.slug,
-                method="post",
-                status_code=400,
-                name="Staging",
-                dataType="error",
-                conditions=conditions,
-            )
-        assert str(response.data["conditions"][0]) == (
-            "The environment condition is not enabled for this organization."
-        )
-
-        with self.feature([*self.features, "organizations:inbound-filters-environment-condition"]):
             self.get_success_response(
                 self.organization.slug,
                 self.project.slug,
@@ -402,23 +457,20 @@ class CustomInboundFiltersTest(APITestCase):
                 conditions=conditions,
             )
 
-    def test_browser_conditions_require_feature(self) -> None:
+    def test_browser_conditions_return_successfully(self) -> None:
         for condition in [
             {"type": "browser_name", "operator": "starts_with", "value": ["Chrome"]},
             {"type": "browser_version", "operator": "lt", "value": ["110"]},
         ]:
             with self.feature(self.features):
-                response = self.get_error_response(
+                self.get_success_response(
                     self.organization.slug,
                     self.project.slug,
                     method="post",
-                    status_code=400,
+                    status_code=201,
                     dataType="error",
                     conditions=[condition],
                 )
-            assert str(response.data["conditions"][0]) == (
-                "The browser condition is not enabled for this organization."
-            )
 
     def test_post_browser_version_range(self) -> None:
         conditions = [
@@ -427,12 +479,11 @@ class CustomInboundFiltersTest(APITestCase):
             {"type": "browser_version", "operator": "lte", "value": ["122.0.6261"]},
         ]
 
-        for data_type in ["all", "error", "span", "log", "metric"]:
+        for data_type in ["all", "error", "span", "log", "metric", "replay"]:
             with (
                 self.feature(
                     [
                         *self.features,
-                        "organizations:inbound-filters-browser-condition",
                         "organizations:ourlogs-ingestion",
                         "organizations:tracemetrics-ingestion",
                     ]
@@ -464,7 +515,7 @@ class CustomInboundFiltersTest(APITestCase):
         ]
 
         with (
-            self.feature([*self.features, "organizations:inbound-filters-browser-condition"]),
+            self.feature(self.features),
             outbox_runner(),
         ):
             response = self.get_success_response(
@@ -485,7 +536,7 @@ class CustomInboundFiltersTest(APITestCase):
         cases = ["12*", "latest", "Chrome@120", "1.0/beta"]
 
         for value in cases:
-            with self.feature([*self.features, "organizations:inbound-filters-browser-condition"]):
+            with self.feature(self.features):
                 response = self.get_error_response(
                     self.organization.slug,
                     self.project.slug,
@@ -499,7 +550,7 @@ class CustomInboundFiltersTest(APITestCase):
             )
 
     def test_browser_name_takes_no_comparison(self) -> None:
-        with self.feature([*self.features, "organizations:inbound-filters-browser-condition"]):
+        with self.feature(self.features):
             response = self.get_error_response(
                 self.organization.slug,
                 self.project.slug,
@@ -698,11 +749,11 @@ class CustomInboundFiltersTest(APITestCase):
                 self.organization.slug,
                 self.project.slug,
                 method="post",
-                dataType="replay",
+                dataType="profile",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
             )
 
-        assert '"replay" is not a valid choice.' in str(response.data["dataType"][0])
+        assert '"profile" is not a valid choice.' in str(response.data["dataType"][0])
 
     def test_rejects_missing_data_type(self) -> None:
         with self.feature(self.features):
@@ -892,6 +943,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
             name="Original filter",
             data_type="error",
             conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+            notes="Original notes",
         )
         self.login_as(user=self.user)
 
@@ -1051,6 +1103,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
         assert response.data["conditions"] == [
             {"type": "release", "operator": "starts_with", "value": ["1."]}
         ]
+        assert response.data["notes"] == "Original notes"
 
     def test_put(self) -> None:
         new_conditions = [
@@ -1108,6 +1161,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
         assert self.custom_filter.conditions == [
             {"type": "release", "operator": "starts_with", "value": ["1."]}
         ]
+        assert self.custom_filter.notes == "Original notes"
 
         with assume_test_silo_mode(SiloMode.CONTROL):
             audit_entry = AuditLogEntry.objects.get(
@@ -1116,6 +1170,74 @@ class CustomInboundFilterDetailsTest(APITestCase):
             )
         assert audit_entry.data["operation"] == "edit"
         assert audit_entry.data["changes"] == {"active": {"old": True, "new": False}}
+
+    def test_put_notes(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                self.custom_filter.id,
+                notes="Updated notes",
+            )
+
+        self.custom_filter.refresh_from_db()
+        assert response.data["notes"] == "Updated notes"
+        assert self.custom_filter.notes == "Updated notes"
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.get(
+                organization_id=self.organization.id,
+                event=audit_log.get_event_id("CUSTOM_INBOUND_FILTER"),
+            )
+        assert audit_entry.data["operation"] == "edit"
+        assert audit_entry.data["changes"] == {
+            "notes": {"old": "Original notes", "new": "Updated notes"}
+        }
+
+    def test_put_clears_notes(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                self.custom_filter.id,
+                notes=None,
+            )
+
+        self.custom_filter.refresh_from_db()
+        assert response.data["notes"] is None
+        assert self.custom_filter.notes is None
+
+    def test_put_rejects_notes_over_the_length_cap(self) -> None:
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                self.custom_filter.id,
+                notes="a" * 1501,
+            )
+
+        assert str(response.data["notes"][0]) == (
+            "Ensure this field has no more than 1500 characters."
+        )
+        self.custom_filter.refresh_from_db()
+        assert self.custom_filter.notes == "Original notes"
+
+    def test_put_notes_only_change_skips_project_config_invalidation(self) -> None:
+        with (
+            self.feature(self.features),
+            outbox_runner(),
+            patch(
+                "sentry.api.endpoints.project_custom_inbound_filters.schedule_invalidate_project_config"
+            ) as mock_invalidate,
+        ):
+            self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                self.custom_filter.id,
+                notes="Updated notes",
+            )
+
+        mock_invalidate.assert_not_called()
 
     def test_put_requires_operator(self) -> None:
         """A partial update skips required fields, so the operator is checked by hand."""
@@ -1548,6 +1670,22 @@ class CustomInboundFilterAnnotationTest(APITestCase):
         with self.feature(self.features), outbox_runner():
             response = self.client.put(
                 self._details_url(custom_filter.id), {"name": "Renamed"}, format="json"
+            )
+        assert response.status_code == 200, response.data
+
+        assert not TimeseriesAnnotation.objects.filter(project_id=self.project.id).exists()
+
+    def test_notes_only_update_records_no_annotation(self) -> None:
+        custom_filter = self.create_project_custom_inbound_filter(
+            project=self.project,
+            data_type="error",
+            conditions=[{"type": "error_message", "value": ["TypeError*"]}],
+        )
+        with self.feature(self.features), outbox_runner():
+            response = self.client.put(
+                self._details_url(custom_filter.id),
+                {"notes": "Updated notes"},
+                format="json",
             )
         assert response.status_code == 200, response.data
 

@@ -57,6 +57,124 @@ describe('Tooltip', () => {
     });
   });
 
+  it('describes the trigger with the title when focused with the keyboard', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+
+    expect(
+      screen.getByRole('button', {name: 'My Button', description: 'test'})
+    ).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('test');
+  });
+
+  it('closes on Escape', async () => {
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'My Button'}));
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('button', {name: 'My Button'})
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('keeps Escape from the surrounding page while it is open', async () => {
+    const onKeyDown = jest.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Tooltip title="test">
+          <button>My Button</button>
+        </Tooltip>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
+  });
+
+  it('tabs through all trigger controls before entering the tooltip', async () => {
+    render(
+      <Fragment>
+        <Tooltip title={<a href="/learn/">Learn more</a>}>
+          <div>
+            <button>First</button>
+            <button>Second</button>
+          </div>
+        </Tooltip>
+        <button>Next</button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'First'})).toHaveFocus();
+    await userEvent.tab();
+    const second = screen.getByRole('button', {name: 'Second'});
+    expect(second).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Learn more'})).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(second).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
+  });
+
+  it.each([
+    ['{Tab}', 'Next'],
+    ['{Shift>}{Tab}{/Shift}', 'First'],
+    ['{Escape}', 'First'],
+  ])('moves focus on %s to %s after opening on hover', async (key, destination) => {
+    function Trigger() {
+      return (
+        <Fragment>
+          <button>First</button>
+          <button>Second</button>
+        </Fragment>
+      );
+    }
+
+    render(
+      <Fragment>
+        <Tooltip title={<button>Copy</button>}>
+          <Trigger />
+        </Tooltip>
+        <button>Next</button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'First'}));
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    await userEvent.click(copy);
+    expect(copy).toHaveFocus();
+    await userEvent.keyboard(key);
+    expect(screen.getByRole('button', {name: destination})).toHaveFocus();
+  });
+
   it('updates title', async () => {
     const {rerender} = render(
       <Tooltip title="test">

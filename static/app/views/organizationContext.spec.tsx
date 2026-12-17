@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TeamFixture} from 'sentry-fixture/team';
@@ -144,7 +145,7 @@ describe('OrganizationContext', () => {
   });
 
   it('opens sudo modal for superusers on 403s', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+    const errorSpy = jest.spyOn(Sentry.logger, 'error').mockImplementation();
     ConfigStore.set('user', UserFixture({isSuperuser: true}));
 
     getOrgMock = MockApiClient.addMockResponse({
@@ -162,7 +163,10 @@ describe('OrganizationContext', () => {
     await waitFor(() => !OrganizationStore.getState().loading);
 
     await waitFor(() => expect(openSudo).toHaveBeenCalled());
-    expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({status: 403}));
+    expect(errorSpy).toHaveBeenCalledWith('Failed to load organization', {
+      'error.type': 'RequestError',
+      'http.response_status_code': 403,
+    });
     errorSpy.mockRestore();
   });
 

@@ -56,7 +56,9 @@ export interface EntityHeaderProps {
   metadata?: {items: Array<EntityHeaderMetadataItemProps | null>; label: string};
   /**
    * People related to this entity — who viewed it, who is participating in it.
-   * Rendered as an avatar stack at the head of the stats row.
+   * Rendered as an avatar stack at the head of the stats row. Some can be muted
+   * beside the others, and `total` counts people who aren't loaded. The slot
+   * still renders nothing until at least one person is loaded.
    */
   people?: EntityHeaderPeopleProps;
   /**

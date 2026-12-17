@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.utils import timezone
 from pydantic import BaseModel, SecretStr

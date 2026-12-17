@@ -15,8 +15,9 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
-from sentry.issues.merge_completion import merge_samples_on_destination, unmerge_source_has_events
+from sentry.issues.merge_completion import samples_on_destination, unmerge_source_has_events
 from sentry.models.grouphash import GroupHash
+from sentry.snuba.referrer import Referrer
 
 
 class OperationStatus(models.TextChoices):
@@ -26,6 +27,22 @@ class OperationStatus(models.TextChoices):
     REFRESHING_SOURCE = "refreshing_source"
     COMPLETE = "complete"
     NEEDS_ATTENTION = "needs_attention"
+
+
+class OperationFailureReason(models.TextChoices):
+    MOVE_RETRIES_EXHAUSTED = "move_retries_exhausted"
+    SOURCE_REFRESH_RETRIES_EXHAUSTED = "source_refresh_retries_exhausted"
+    SNUBA_MOVE_CONFIRMATION_TIMED_OUT = "snuba_move_confirmation_timed_out"
+    SELECTED_FINGERPRINTS_UNAVAILABLE = "selected_fingerprints_unavailable"
+    NO_UNLOCKED_FINGERPRINT_WOULD_REMAIN = "no_unlocked_fingerprint_would_remain"
+    DESTINATION_MISSING = "destination_missing"
+    NO_MATCHING_EVENTS = "no_matching_events"
+    END_MERGE_UNSUPPORTED = "end_merge_unsupported"
+    END_UNMERGE_INPUTS_MISSING = "end_unmerge_inputs_missing"
+    SOURCE_ISSUE_MISSING_DURING_REFRESH = "source_issue_missing_during_refresh"
+    SOURCE_MISSING = "source_missing"
+    LEGACY_KILLSWITCH = "legacy_killswitch"
+    HISTORICAL_CUTOFF_MISSING = "historical_cutoff_missing"
 
 
 REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.REFRESHING_SOURCE) & (
@@ -57,6 +74,7 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
+    failure_reason = models.CharField(max_length=64, choices=OperationFailureReason, null=True)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
@@ -112,9 +130,10 @@ class BaseIssueOperation(DefaultFieldsModel):
         )
 
     def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
-        """Update the operation only if it is still waiting for Snuba.
+        """Return True if this worker moved the operation out of WAITING_FOR_SNUBA.
 
-        Return True if the row was updated, or False if it is no longer waiting.
+        Another poll can finish while this worker is querying Snuba. Only the worker
+        that updates the row should record completion or queue an unmerge source refresh.
         """
         return (
             type(self)
@@ -189,12 +208,16 @@ class IssueMergeOperation(BaseIssueOperation):
             if sample is not None:
                 retained.append(sample)
 
-        return not retained or merge_samples_on_destination(
-            self.project, self.destination_group_id, retained
+        return not retained or samples_on_destination(
+            self.project,
+            self.destination_group_id,
+            retained,
+            referrer=Referrer.ISSUES_MERGE_COMPLETION,
         )
 
     def on_snuba_completion(self) -> bool:
-        return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE)
+        # Complete the merge and clear the batch cursor holding the end_merge inputs.
+        return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE, batch_cursor={})
 
 
 @cell_silo_model
@@ -215,18 +238,87 @@ class IssueUnmergeOperation(BaseIssueOperation):
         owned = GroupHash.objects.filter(
             project_id=self.project_id, group_id=self.destination_group_id, hash__in=hashes
         ).count()
-        # The hashes can already point at the destination while Snuba is still moving events.
-        return owned == len(hashes) and not unmerge_source_has_events(
+        if owned != len(hashes):
+            return False
+
+        # New events can reach the destination as soon as the hashes move. Only
+        # events sampled on the source tell us the historical move has run.
+        samples = self.batch_cursor.get("samples_by_hash")
+        if samples:
+            return samples_on_destination(
+                self.project,
+                self.destination_group_id,
+                list(samples.values()),
+                referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
+            )
+
+        # Operations already in flight when sampling was introduced have no saved events.
+        return not unmerge_source_has_events(
             self.project, self.source_group_id, hashes, self.historical_cutoff
         )
 
     def on_snuba_completion(self) -> bool:
-        return self.update_if_waiting_for_snuba(status=OperationStatus.REFRESHING_SOURCE)
+        return self.update_if_waiting_for_snuba(
+            status=OperationStatus.REFRESHING_SOURCE, batch_cursor={}
+        )
+
+
+def _claimed_move(
+    operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID
+) -> models.QuerySet[IssueMergeOperation | IssueUnmergeOperation]:
+    return type(operation).objects.filter(
+        project_id=operation.project_id,
+        id=operation.id,
+        status=OperationStatus.MOVING,
+        worker_token=token,
+    )
+
+
+def release_claim(operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID) -> bool:
+    """Requeue a paused move, even if its lease expired, while this worker still owns it."""
+    updated = _claimed_move(operation, token).update(
+        status=OperationStatus.QUEUED,
+        failure_reason=None,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
+    )
+    return updated == 1
+
+
+def release_claim_with_failure(
+    operation: IssueMergeOperation | IssueUnmergeOperation,
+    token: UUID,
+    *,
+    failure_reason: OperationFailureReason,
+) -> bool:
+    """Record a failure only while the worker holds a live lease on the batch that failed."""
+    batch = _claimed_move(operation, token).filter(
+        lease_expires_at__gt=Now(),
+        batch_cursor=operation.batch_cursor,
+        destination_group_id=operation.destination_group_id,
+    )
+    updated = batch.update(
+        status=OperationStatus.NEEDS_ATTENTION,
+        failure_reason=failure_reason,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
+    )
+    return updated == 1
 
 
 class UnfinishedIssueOperations(NamedTuple):
     merges: list[IssueMergeOperation]
     unmerges: list[IssueUnmergeOperation]
+
+
+def unfinished_unmerges(project_id: int) -> models.QuerySet[IssueUnmergeOperation]:
+    # The destination and fingerprint locks commit together. A failure before
+    # that transaction leaves the source available for a new request.
+    return IssueUnmergeOperation.objects.filter(
+        project_id=project_id, status__in=UNFINISHED_STATUSES
+    ).exclude(status=OperationStatus.NEEDS_ATTENTION, destination_group_id__isnull=True)
 
 
 def unfinished_operations_for_group(*, project_id: int, group_id: int) -> UnfinishedIssueOperations:
@@ -235,9 +327,7 @@ def unfinished_operations_for_group(*, project_id: int, group_id: int) -> Unfini
         project_id=project_id,
         status__in=UNFINISHED_STATUSES,
     )
-    unmerges = IssueUnmergeOperation.objects.filter(
-        Q(source_group_id=group_id) | Q(destination_group_id=group_id),
-        project_id=project_id,
-        status__in=UNFINISHED_STATUSES,
+    unmerges = unfinished_unmerges(project_id).filter(
+        Q(source_group_id=group_id) | Q(destination_group_id=group_id)
     )
     return UnfinishedIssueOperations(merges=list(merges), unmerges=list(unmerges))

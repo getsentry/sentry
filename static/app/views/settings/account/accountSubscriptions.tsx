@@ -40,7 +40,7 @@ const subscriptionsOptions = apiOptions.as<Subscription[]>()(
   {path: {userId: 'me'}, staleTime: 2 * 60 * 1000}
 );
 
-function AccountSubscriptions() {
+export default function AccountSubscriptions() {
   const {
     data: subscriptions = [],
     isPending,
@@ -206,5 +206,3 @@ function AccountSubscriptions() {
     </div>
   );
 }
-
-export default AccountSubscriptions;

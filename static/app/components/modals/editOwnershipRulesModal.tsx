@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import type {EditOwnershipRulesModalOptions} from 'sentry/actionCreators/modal';
 import {t} from 'sentry/locale';
@@ -10,14 +9,16 @@ import {EditOwnershipRules} from 'sentry/views/settings/project/projectOwnership
 
 type Props = ModalRenderProps & EditOwnershipRulesModalOptions;
 
-function EditOwnershipRulesModal({Body, Header, onSave, closeModal, ...props}: Props) {
+export function EditOwnershipRulesModal({
+  Body,
+  Header,
+  onSave,
+  closeModal,
+  ...props
+}: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4" size="xl">
-          {t('Edit Ownership Rules')}
-        </Heading>
-      </Header>
+      <Header title={t('Edit Ownership Rules')} />
       <Body>
         <EditOwnershipRules {...props} onSave={onSave} onCancel={closeModal} />
       </Body>
@@ -33,5 +34,3 @@ export const modalCss = (theme: Theme) => css`
     overflow: initial;
   }
 `;
-
-export default EditOwnershipRulesModal;

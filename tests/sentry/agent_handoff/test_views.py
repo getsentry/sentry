@@ -62,7 +62,6 @@ class AgentHandoffViewTest(TestCase):
         context: ProjectSetupContext | None = None,
         *,
         ip_address: str | None = "127.0.0.1",
-        disable_ip_pinning: bool = False,
     ) -> str:
         issued = issue_handoff(
             flow=HandoffFlow.ONBOARDING,
@@ -71,7 +70,6 @@ class AgentHandoffViewTest(TestCase):
             application_id=self.application.id,
             scope_list=["org:read"],
             ip_address=ip_address,
-            disable_ip_pinning=disable_ip_pinning,
             context=context or self.onboarding_context,
         )
         self.handoff_id = issued.handoff_id
@@ -195,7 +193,7 @@ class AgentHandoffViewTest(TestCase):
             "detail": {
                 "code": "agent-handoff-expired",
                 "message": (
-                    "The handoff code expired. Codes must be used within 5 minutes; ask the "
+                    "The handoff code expired. Codes must be used within 15 minutes; ask the "
                     "user to copy a new handoff prompt from Sentry."
                 ),
                 "extra": {},
@@ -446,13 +444,6 @@ class AgentHandoffViewTest(TestCase):
 
     def test_oversized_code_is_rejected(self) -> None:
         assert self.claim_api("sntryh_" + "a" * 2000).status_code == 400
-
-    def test_legacy_opt_out_still_requires_device_auth(self) -> None:
-        code = self.issue(disable_ip_pinning=True)
-        response = self.claim_api(code, ip_address="192.0.2.2")
-
-        assert response.status_code == 200
-        assert "setupCode" not in json.loads(response.content)
 
     def issue_add_feature(self, project_id: int) -> str:
         issued = issue_handoff(

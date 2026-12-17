@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -21,7 +21,7 @@ interface Props extends ModalRenderProps {
 
 const schema = z.object({slug: z.string().min(1, t('Field is required'))});
 
-function CreateTeamModal({
+export function CreateTeamModal({
   Body,
   Footer,
   Header,
@@ -68,11 +68,7 @@ function CreateTeamModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h5" size="xl">
-          {t('Create Team')}
-        </Heading>
-      </Header>
+      <Header title={t('Create Team')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">
@@ -102,5 +98,3 @@ function CreateTeamModal({
     </form.AppForm>
   );
 }
-
-export default CreateTeamModal;

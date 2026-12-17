@@ -8,7 +8,7 @@ project of the organization. An issue is in at most one supergroup.
 
 from collections.abc import Sequence
 
-import orjson
+import meteorjson as orjson
 from urllib3.exceptions import MaxRetryError
 from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 

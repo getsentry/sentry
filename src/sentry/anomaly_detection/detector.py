@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from typing import override
 
-from sentry.anomaly_detection.contracts import AnomalyKey
+from sentry.anomaly_detection.contracts import AnomalyKey, Minute
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector.base import (
@@ -48,7 +47,7 @@ class MinuteDecisions:
     evaluator lost (a cold start, a replay that saw different data) can't stay open.
     """
 
-    minute: datetime  # UTC, like the evaluator.
+    minute: Minute  # UTC, like the evaluator.
     decisions: Mapping[AnomalyKey, AnomalyDecision]
     open_anomalies: frozenset[AnomalyKey] | None = None
 
@@ -82,7 +81,11 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         if packet.open_anomalies is not None:
             stranded = self._triggered_group_keys() - packet.open_anomalies - values.keys()
             if stranded:
-                metrics.incr("anomaly_detection.stranded_groups_resolved", amount=len(stranded))
+                metrics.incr(
+                    "anomaly_detection.stranded_groups_resolved",
+                    amount=len(stranded),
+                    sample_rate=1.0,
+                )
                 values.update(dict.fromkeys(stranded, DetectorPriorityLevel.OK))
         return DetectorGroupValues(values)
 
@@ -111,6 +114,7 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         minute = int(packet.minute.timestamp())
         state = self.state_manager.get_state_data(list(values))
         evaluations: dict[DetectorGroupKey, DetectorEvaluation] = {}
+        opened: list[AnomalyDecision] = []
 
         for group_key, priority in values.items():
             group_state = state[group_key]
@@ -126,6 +130,7 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
             if is_open:
                 assert group_key is not None, "extract_value always groups by anomaly key"
                 decision = packet.decisions[AnomalyKey(group_key)]
+                opened.append(decision)
                 evaluations[group_key] = DetectorEvaluation.create_issue(
                     group_key, priority
                 ).with_result(
@@ -137,6 +142,13 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
                 )
 
         self.state_manager.commit_state_updates()
+        # Count only committed opens: a retry replays these minutes, and dedupe skips them.
+        for decision in opened:
+            metrics.incr(
+                "anomaly_detection.anomalies_detected",
+                tags={"urgency": decision.urgency.value},
+                sample_rate=1.0,
+            )
         return DetectorEvaluations(evaluations=evaluations, tainted=False)
 
     @override

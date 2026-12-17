@@ -2,7 +2,6 @@ import {Link} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -51,7 +50,7 @@ function getOpenPeriodActivityTypeLabel(activity: GroupOpenPeriodActivity): stri
   }
 }
 
-function IssueOpenPeriodsList() {
+export default function IssueOpenPeriodsList() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor', parseAsString);
   const groupId = useGroupId();
@@ -83,11 +82,11 @@ function IssueOpenPeriodsList() {
 
   const data = openPeriods.flatMap((period, periodIndex) => {
     const candidate = candidates?.items[periodIndex];
-    const periodActivities = orderBy(
-      period.activities.filter(activity => activity.type !== 'closed'),
-      'dateCreated',
-      'desc'
-    );
+    const periodActivities = period.activities
+      .filter(activity => activity.type !== 'closed')
+      .toSorted((a, b) =>
+        b.dateCreated < a.dateCreated ? -1 : b.dateCreated > a.dateCreated ? 1 : 0
+      );
 
     return periodActivities.map((activity, index) => {
       const startDate = new Date(activity.dateCreated);
@@ -188,5 +187,3 @@ const EventIdLink = styled(Link)`
     }
   }
 `;
-
-export default IssueOpenPeriodsList;

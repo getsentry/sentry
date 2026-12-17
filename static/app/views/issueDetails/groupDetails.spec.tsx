@@ -1,3 +1,4 @@
+import {ActivityFeedFixture} from 'sentry-fixture/activityFeed';
 import {AutofixSetupFixture} from 'sentry-fixture/autofixSetupFixture';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {EnvironmentsFixture} from 'sentry-fixture/environments';
@@ -21,7 +22,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {IssueCategory} from 'sentry/types/group';
+import {GroupSubstatus, IssueCategory} from 'sentry/types/group';
 
 import GroupDetails from './groupDetails';
 import * as GroupDetailsLayoutModule from './groupDetailsLayout';
@@ -62,12 +63,7 @@ describe('groupDetails', () => {
   ) => {
     // Add project id to the url to skip over the _allp redirect
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
-    return render(
-      <GroupDetails>
-        <MockComponent />
-      </GroupDetails>,
-      {organization, initialRouterConfig: routerConfig}
-    );
+    return render(<GroupDetails />, {organization, initialRouterConfig: routerConfig});
   };
 
   beforeEach(() => {
@@ -370,6 +366,7 @@ describe('groupDetails', () => {
           ...initialRouterConfig.location,
           query: {
             project: group.project.id,
+            extra: ['z', '', 'a b'],
             seerDrawer: 'true',
             seerDrawerAction: 'retry_code_changes',
           },
@@ -385,6 +382,7 @@ describe('groupDetails', () => {
     });
     expect(router.location.query).toEqual({
       project: group.project.id,
+      extra: ['z', '', 'a b'],
       seerDrawerAction: 'retry_code_changes',
     });
     expect(router.historyAction).toBe('REPLACE');
@@ -517,12 +515,40 @@ describe('groupDetails', () => {
     );
   });
 
-  it('renders substatus badge', async () => {
+  it('shows Ongoing after posting a comment on a New issue', async () => {
+    const url = `/organizations/${defaultInit.organization.slug}/issues/${group.id}/`;
+    const text = 'Investigating';
+    const note = ActivityFeedFixture({data: {text}});
+    MockApiClient.addMockResponse({url, body: {...group, substatus: GroupSubstatus.NEW}});
     MockApiClient.addMockResponse({
-      url: `/organizations/${defaultInit.organization.slug}/issues/${group.id}/`,
-      body: {...group, status: 'unresolved', substatus: 'ongoing'},
+      url: `${url}comments/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({text})],
+      body: note,
     });
-    createWrapper();
+
+    setWindowLocation(`http://localhost/?project=${group.project.id}`);
+    render(<GroupDetails />, {
+      organization: defaultInit.organization,
+      initialRouterConfig,
+    });
+    expect(await screen.findByText('New')).toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url,
+      body: {
+        ...group,
+        substatus: GroupSubstatus.ONGOING,
+        numComments: 1,
+        activity: [note],
+      },
+    });
+    const editor = screen.getByRole('combobox', {name: 'Add a comment'});
+    // user-event does not yet recognize contenteditable="plaintext-only".
+    editor.setAttribute('contenteditable', 'true');
+    await userEvent.type(editor, text);
+    await userEvent.click(screen.getByRole('button', {name: 'Submit comment'}));
+
     expect(await screen.findByText('Ongoing')).toBeInTheDocument();
   });
 
@@ -644,9 +670,7 @@ describe('groupDetails', () => {
     setWindowLocation(`http://localhost/?project=${group.project.id}`);
     render(
       <DocumentTitleManager>
-        <GroupDetails>
-          <MockComponent />
-        </GroupDetails>
+        <GroupDetails />
       </DocumentTitleManager>,
       {organization: defaultInit.organization, initialRouterConfig}
     );

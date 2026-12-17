@@ -6,8 +6,8 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {toast} from '@sentry/scraps/toast';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import {DeleteReplays} from './deleteReplays';
 

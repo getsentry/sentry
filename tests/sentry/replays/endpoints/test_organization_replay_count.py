@@ -854,7 +854,7 @@ class OrganizationReplayCountEndpointTest(
         brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
         with (
             self.feature({**self.features, "organizations:legacy-datasets-api-brownout": True}),
-            self.settings(SENTRY_SELF_HOSTED=False),
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
             freeze_time(brownout),
         ):
             response = self.client.get(

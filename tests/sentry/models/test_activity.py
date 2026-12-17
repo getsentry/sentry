@@ -11,10 +11,11 @@ from sentry.incidents.grouptype import MetricIssue
 from sentry.issues.attributes import Operation
 from sentry.issues.comments import create_comment, delete_comment
 from sentry.models.activity import Activity
+from sentry.models.group import Group
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
-from sentry.types.group import PriorityLevel
+from sentry.types.group import GroupSubStatus, PriorityLevel
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.iterators import chunked
 from tests.sentry.event_manager.test_event_manager import make_event
@@ -512,11 +513,11 @@ class ActivityTest(TestCase):
 
 
 class CommentCommitTest(TestCase):
-    def test_counter_snapshots_and_notifications_follow_commit(self) -> None:
+    def test_comment_updates_search_and_sends_notification_after_commit(self) -> None:
         group = self.group
         user = self.user
         with (
-            patch("sentry.issues.attributes.bulk_send_snapshot_values") as snapshot,
+            patch("sentry.issues.attributes.produce_snapshot_to_kafka") as index_update,
             patch("sentry.issues.attributes._log_group_attributes_changed") as log_change,
             patch("sentry.tasks.activity.send_activity_notifications.delay") as notification,
             self.captureOnCommitCallbacks(execute=True),
@@ -530,11 +531,13 @@ class CommentCommitTest(TestCase):
                         source="email",
                         from_email=True,
                     )
-                    snapshot.assert_not_called()
+                    index_update.assert_not_called()
                     notification.assert_not_called()
                     raise RuntimeError("rollback")
-            snapshot.assert_not_called()
+            index_update.assert_not_called()
             notification.assert_not_called()
+            group.refresh_from_db()
+            assert group.substatus == GroupSubStatus.NEW
             log_change.reset_mock()
             with transaction.atomic(using=router.db_for_write(Activity)):
                 note = create_comment(
@@ -545,11 +548,15 @@ class CommentCommitTest(TestCase):
                     from_email=True,
                 )
                 assert note is not None
-                snapshot.assert_not_called()
+                index_update.assert_not_called()
                 notification.assert_not_called()
-        snapshot.assert_called_once_with([group.id], None)
+        index_update.assert_called_once()
+        issue_attributes = index_update.call_args.args[0]
+        assert issue_attributes["num_comments"] == 1
+        assert issue_attributes["substatus"] == GroupSubStatus.ONGOING
         notification.assert_called_once_with(note.id)
         log_change.assert_called_once_with(Operation.UPDATED, "group", "num_comments")
+        assert Group.objects.get_from_cache(id=group.id).substatus == GroupSubStatus.ONGOING
 
 
 @with_feature({"projects:issue-action-log-write-to-db": False})

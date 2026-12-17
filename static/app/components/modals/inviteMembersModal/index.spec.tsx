@@ -7,9 +7,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {selectEvent} from 'sentry-test/selectEvent';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
-import InviteMembersModal from 'sentry/components/modals/inviteMembersModal';
+import {InviteMembersModal} from 'sentry/components/modals/inviteMembersModal';
 import {ORG_ROLES} from 'sentry/constants';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Scope} from 'sentry/types/core';
@@ -43,7 +41,6 @@ describe('InviteMembersModal', () => {
     Header: (p: {children?: React.ReactNode}) => <span>{p.children}</span>,
     Footer: styledWrapper(),
     closeModal: () => {},
-    CloseButton: makeCloseButton(() => {}),
   };
 
   const setupView = ({
