@@ -56,7 +56,7 @@ function PermissionOption({
         />
         <Stack gap="xs">
           <Text bold>{label}</Text>
-          <Text size="sm" variant="muted">
+          <Text size="sm" variant="muted" bold={false}>
             {description}
           </Text>
         </Stack>
