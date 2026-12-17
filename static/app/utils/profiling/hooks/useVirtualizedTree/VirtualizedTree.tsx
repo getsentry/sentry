@@ -10,7 +10,11 @@ export class VirtualizedTree<T extends TreeLike> {
     flattenedList?: Array<VirtualizedTreeNode<T>>
   ) {
     this.roots = roots;
-    this.flattened = flattenedList || VirtualizedTree.toExpandedList(this.roots);
+    // Expanding a node changes the list in place, so copy it. useVirtualizedTree only
+    // updates its rows when a new tree comes with a new list.
+    this.flattened = flattenedList
+      ? [...flattenedList]
+      : VirtualizedTree.toExpandedList(this.roots);
   }
 
   // Rebuilds the tree
@@ -111,24 +115,15 @@ export class VirtualizedTree<T extends TreeLike> {
     return null;
   }
 
-  expandToNode(matcher: (item: T) => boolean) {
-    // When scrollTo is called, we need to first find a few things
-    // - does the element exist in the tree
-    // - if it does, what is the index of the element
-    // - if it exists, is it visible?
-    //   - if it is visible, scroll to it
-    //   - if it is not visible, expand its parents and scroll to it
-    const node = this.findNode(matcher);
-
-    if (!node) {
-      return;
+  // Expands every ancestor of a node so that the node is in the flattened list
+  expandToNode(node: VirtualizedTreeNode<T>) {
+    // An expanded ancestor can still be hidden by a collapsed one above it, so go all the
+    // way up to the root.
+    for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+      ancestor.expanded = true;
     }
 
-    let path = node.parent;
-    while (path && !path.expanded) {
-      this.expandNode(path, true);
-      path = path.parent;
-    }
+    this.flattened = VirtualizedTree.toExpandedList(this.roots);
   }
 
   expandNode(

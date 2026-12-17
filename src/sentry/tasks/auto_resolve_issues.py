@@ -76,7 +76,14 @@ def auto_resolve_project_issues(
     **kwargs: Any,
 ) -> None:
     deadline = monotonic() + WORK_BUDGET_SECONDS
-    project = Project.objects.get_from_cache(id=project_id)
+    try:
+        project = Project.objects.get_from_cache(id=project_id)
+    except Project.DoesNotExist:
+        # The project was deleted after scheduling, or the read replica does not
+        # have it yet. Nothing is written before this point, so the next
+        # scheduler run enqueues a lagging project again.
+        return
+
     age = project.get_option("sentry:resolve_age", None)
     if not age:
         return

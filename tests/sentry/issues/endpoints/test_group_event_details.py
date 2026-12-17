@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from typing import Any
 from unittest import mock
 from uuid import uuid4
@@ -6,9 +7,11 @@ from uuid import uuid4
 from sentry.models.group import GroupStatus
 from sentry.models.release import Release
 from sentry.search.events.constants import SEMVER_ALIAS
+from sentry.services import eventstore
 from sentry.services.eventstore.snuba.backend import SnubaEventStorage
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.utils.snuba import QueryOutsideRetentionError
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
 
@@ -228,6 +231,122 @@ class GroupEventDetailsEndpointTest(GroupEventDetailsEndpointTestBase, APITestCa
         assert response.status_code == 200, response.content
         assert response.data["previousEventID"] == str(self.event_a.event_id)
         assert response.data["nextEventID"] is None
+
+    def _event_url(self, event_id: str) -> str:
+        return f"/api/0/organizations/{self.organization.slug}/issues/{self.group_a.id}/events/{event_id}/"
+
+    def test_date_range_outside_retention(self) -> None:
+        now = before_now()
+        params = {
+            "start": (now - timedelta(days=30)).isoformat(),
+            "end": (now - timedelta(days=20)).isoformat(),
+        }
+        with mock.patch("sentry.quotas.backend.get_event_retention", return_value=7):
+            for event_id in ("latest", "oldest", "recommended"):
+                response = self.client.get(self._event_url(event_id), params, format="json")
+
+                assert response.status_code == 400, (event_id, response.content)
+                assert response.data == {
+                    "detail": "Invalid date range. Please try a more recent date range."
+                }
+
+    def test_retention_error_does_not_expose_exception_text(self) -> None:
+        with mock.patch.object(
+            SnubaEventStorage,
+            "get_events_snql",
+            side_effect=QueryOutsideRetentionError("internal query details"),
+        ):
+            for event_id in ("latest", "oldest", "recommended"):
+                response = self.client.get(self._event_url(event_id), {"statsPeriod": "1d"})
+
+                assert response.status_code == 400, (event_id, response.content)
+                assert response.json() == {
+                    "detail": "Invalid date range. Please try a more recent date range."
+                }
+
+    def test_expired_default_recommendation_falls_back_to_filtered_latest(self) -> None:
+        # The default window can expire between the retention check and the lookup.
+        with mock.patch.object(
+            SnubaEventStorage,
+            "get_events_snql",
+            wraps=eventstore.backend.get_events_snql,
+            side_effect=[QueryOutsideRetentionError, mock.DEFAULT],
+        ) as lookup:
+            response = self.client.get(
+                self._event_url("recommended"), {"environment": "production"}
+            )
+
+        assert response.status_code == 200, response.content
+        assert response.data["id"] == self.event_b.event_id
+        assert lookup.call_args.kwargs["start"] is None
+        assert lookup.call_args.kwargs["end"] is None
+
+    def test_expired_default_recommendation_without_a_latest_event(self) -> None:
+        with mock.patch.object(
+            SnubaEventStorage, "get_events_snql", side_effect=[QueryOutsideRetentionError, []]
+        ) as lookup:
+            response = self.client.get(self._event_url("recommended"))
+
+        assert response.status_code == 404, response.content
+        assert lookup.call_count == 2
+
+    def test_date_range_partially_outside_retention(self) -> None:
+        now = before_now()
+        params = {
+            "start": (now - timedelta(days=30)).isoformat(),
+            "end": now.isoformat(),
+        }
+        with mock.patch("sentry.quotas.backend.get_event_retention", return_value=7):
+            for event_id, expected in (
+                ("latest", self.event_c),
+                ("oldest", self.event_a),
+                ("recommended", self.event_c),
+            ):
+                response = self.client.get(self._event_url(event_id), params, format="json")
+
+                assert response.status_code == 200, (event_id, response.content)
+                assert response.data["id"] == str(expected.event_id)
+
+    def test_date_range_inside_retention_without_events(self) -> None:
+        now = before_now()
+        params = {
+            "start": (now - timedelta(days=5)).isoformat(),
+            "end": (now - timedelta(days=3)).isoformat(),
+        }
+        with mock.patch("sentry.quotas.backend.get_event_retention", return_value=7):
+            for event_id in ("latest", "oldest", "recommended"):
+                response = self.client.get(self._event_url(event_id), params, format="json")
+
+                assert response.status_code == 404, (event_id, response.content)
+                assert response.data == {
+                    "detail": "No matching event found. Try changing the environments, date range, or query."
+                }
+
+    def test_date_range_outside_retention_with_event_id(self) -> None:
+        now = before_now()
+        params = {
+            "start": (now - timedelta(days=30)).isoformat(),
+            "end": (now - timedelta(days=20)).isoformat(),
+        }
+        with mock.patch("sentry.quotas.backend.get_event_retention", return_value=7):
+            response = self.client.get(
+                self._event_url(self.event_b.event_id), params, format="json"
+            )
+
+        assert response.status_code == 200, response.content
+        assert response.data["id"] == str(self.event_b.event_id)
+        assert response.data["previousEventID"] is None
+        assert response.data["nextEventID"] is None
+
+    def test_unapplicable_query_is_unchanged(self) -> None:
+        with mock.patch.object(SnubaEventStorage, "get_events_snql", side_effect=ValueError):
+            for event_id in ("latest", "oldest", "recommended"):
+                response = self.client.get(self._event_url(event_id), format="json")
+
+                assert response.status_code == 400, (event_id, response.content)
+                assert response.data == {
+                    "detail": "Unable to apply query. Change or remove it and try again."
+                }
 
     def _build_interleaved_tag_group(self) -> tuple[Any, Any, Any, Any, Any]:
         m1 = self.store_event(

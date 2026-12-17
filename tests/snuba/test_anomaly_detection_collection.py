@@ -567,3 +567,25 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
             start + timedelta(minutes=1),
             10,
         )
+
+    def test_regression_after_the_scan_does_not_fail_the_run(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        end = start + timedelta(minutes=1)
+        # A run closes minutes behind the clock, so a group can regress after
+        # the last event time the run scans.
+        regressed_at = end + new_failures._MAX_FUTURE_SKEW + timedelta(seconds=42)
+        regressed = self._group(start - timedelta(days=3), "Payment failed")
+        regressed.update(
+            status=GroupStatus.UNRESOLVED,
+            substatus=GroupSubStatus.REGRESSED,
+            active_at=regressed_at,
+            last_seen=regressed_at,
+        )
+        group = self._group(start)
+        for i in range(10):
+            self._error(group, f"user-{i}", start)
+
+        (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)
+
+        assert episode.issue_ids == (group.id,)
+        assert (episode.start, episode.detected_at, episode.actual) == (start, end, 10)

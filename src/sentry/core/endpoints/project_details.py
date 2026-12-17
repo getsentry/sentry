@@ -671,7 +671,7 @@ E.g. `['release', 'environment']`""",
 
 class RelaxedProjectPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "project_meta:read"],
         "POST": ["project:write", "project:admin"],
         # PUT checks for permissions based on fields
         "PUT": ["project:read", "project:write", "project:admin"],
