@@ -32,7 +32,8 @@ class StaticDetectorEvaluationValues(MetricDetectorEvaluationValues):
 
 class PercentDetectorEvaluationValues(MetricDetectorEvaluationValues):
     # `value` is the current value as a percentage of the baseline
-    pass
+    current: float
+    baseline: float
 
 
 class AnomalyDetectionEvaluationValues(MetricDetectorEvaluationValues):
