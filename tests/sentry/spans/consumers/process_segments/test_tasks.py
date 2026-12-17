@@ -1,21 +1,27 @@
+from datetime import datetime, timedelta
 from typing import cast
 from unittest import mock
 
 from arroyo.types import Topic as ArroyoTopic
+from redis.exceptions import TimeoutError as RedisTimeoutError
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
+from sentry.ingest_health.counts import SPANS_HANDED_OFF
 from sentry.spans.consumers.process_segments.convert import convert_span_to_item
 from sentry.spans.consumers.process_segments.tasks import (
     _check_span_duplicates,
     process_segment_task,
 )
 from sentry.spans.consumers.process_segments.types import CompatibleSpan
+from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import json
 from tests.sentry.spans.consumers.process import build_mock_span
 
 
-@override_options({"spans.process-segments.dedupe-ttl": 0})
+@override_options(
+    {"spans.process-segments.dedupe-ttl": 0, "ingest_health.spans_handed_off.enabled": False}
+)
 @mock.patch(
     "sentry.spans.consumers.process_segments.tasks.process_segment",
     side_effect=lambda x, **kwargs: x,
@@ -46,6 +52,7 @@ def test_process_segment_task_produces_trace_item(mock_process_segment: mock.Mag
     {
         "spans.process-segments.dedupe-ttl": 300,
         "spans.process-segments.dedupe-filter-enable": True,
+        "ingest_health.spans_handed_off.enabled": False,
     }
 )
 @mock.patch(
@@ -81,7 +88,9 @@ def test_process_segment_task_filters_duplicate_spans(
     assert TraceItem.FromString(payload.value) == convert_span_to_item(span2)
 
 
-@override_options({"spans.process-segments.dedupe-ttl": 0})
+@override_options(
+    {"spans.process-segments.dedupe-ttl": 0, "ingest_health.spans_handed_off.enabled": False}
+)
 @mock.patch(
     "sentry.spans.consumers.process_segments.tasks.process_segment",
     side_effect=lambda x, **kwargs: x,
@@ -94,6 +103,50 @@ def test_process_segment_task_honors_skip_enrichment(mock_process_segment: mock.
         process_segment_task(segment_bytes)
 
     assert mock_process_segment.call_args.kwargs["skip_enrichment"] is True
+
+
+class TestCountForIngestHealth:
+    def _process(self, *received: datetime) -> mock.MagicMock:
+        spans = [
+            {**build_mock_span(project_id=1, is_segment=True), "received": time.timestamp()}
+            for time in received
+        ]
+        with (
+            override_options(
+                {
+                    "spans.process-segments.dedupe-ttl": 0,
+                    "ingest_health.spans_handed_off.enabled": True,
+                }
+            ),
+            mock.patch("sentry.ingest_health.counts.random", mock.Mock(random=lambda: 0.0)),
+            mock.patch(
+                "sentry.spans.consumers.process_segments.tasks.process_segment",
+                side_effect=lambda x, **kwargs: x,
+            ),
+            mock.patch(
+                "sentry.spans.consumers.process_segments.tasks._snuba_items_producer"
+            ) as mock_producer,
+        ):
+            process_segment_task(json.dumps({"spans": spans}).encode("utf-8"))
+        return mock_producer
+
+    def test_counts_spans_by_the_minute_they_were_received(self) -> None:
+        minute = before_now(minutes=20).replace(second=0, microsecond=0)
+        next_minute = minute + timedelta(minutes=1)
+
+        self._process(minute, minute + timedelta(seconds=59), next_minute)
+
+        # One in 10,000 spans is counted, so each stands in for 10,000.
+        assert SPANS_HANDED_OFF.get_counts([minute, next_minute]) == [20_000, 10_000]
+
+    def test_redis_failure_does_not_fail_the_task(self) -> None:
+        with mock.patch(
+            "sentry.ingest_health.counts.redis_client", side_effect=RedisTimeoutError
+        ) as mock_redis_client:
+            mock_producer = self._process(before_now(minutes=1))
+
+        mock_redis_client.assert_called_once()
+        mock_producer.produce.assert_called_once()
 
 
 class TestCheckSpanDuplicates:

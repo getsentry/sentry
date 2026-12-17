@@ -15,6 +15,7 @@ from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry import options
 from sentry.conf.types.kafka_definition import Topic
+from sentry.ingest_health.counts import SPANS_HANDED_OFF
 from sentry.silo.base import SiloMode
 from sentry.spans.consumers.process_segments.convert import convert_span_to_item
 from sentry.spans.consumers.process_segments.message import process_segment
@@ -100,15 +101,23 @@ def _serialize_payload(span: CompatibleSpan) -> KafkaPayload:
     )
 
 
-def _process_segment_bytes(segment_bytes: bytes) -> list[KafkaPayload]:
+def _process_segment_bytes(segment_bytes: bytes) -> list[CompatibleSpan]:
     segment = orjson.loads(segment_bytes)
     skip_enrichment = segment.get("skip_enrichment", False)
     processed = process_segment(
         segment["spans"],
         skip_enrichment=skip_enrichment,
     )
-    processed = _check_span_duplicates(processed)
-    return [_serialize_payload(span) for span in processed]
+    return _check_span_duplicates(processed)
+
+
+def _count_for_ingest_health(spans: list[CompatibleSpan]) -> None:
+    """Count spans towards the minute Relay received them, so a delay before here shows up."""
+    try:
+        SPANS_HANDED_OFF.count(span["received"] for span in spans)
+    except Exception:
+        # The spans are already on their way to Snuba, so don't fail or retry the task.
+        logger.exception("ingest_health.count_spans_failed")
 
 
 @instrumented_task(
@@ -120,5 +129,7 @@ def _process_segment_bytes(segment_bytes: bytes) -> list[KafkaPayload]:
     silo_mode=SiloMode.CELL,
 )
 def process_segment_task(segment_bytes: bytes) -> None:
-    for payload in _process_segment_bytes(segment_bytes):
+    spans = _process_segment_bytes(segment_bytes)
+    for payload in [_serialize_payload(span) for span in spans]:
         _snuba_items_producer.produce(_snuba_items_topic, payload)
+    _count_for_ingest_health(spans)
