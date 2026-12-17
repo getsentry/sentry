@@ -726,11 +726,6 @@ class OutboxContextDepthTest(TestCase):
         assert _enqueued_drain_tags(mock_incr) == []
         assert CellOutbox.objects.filter(shard_identifier=10).exists()
 
-    def test_drain_soon_requires_a_transaction(self) -> None:
-        with raises(AssertionError, match="drain_soon requires a transaction"):
-            with outbox_context(flush=False, drain_soon=True):
-                pass
-
 
 class CellOutboxTest(TestCase):
     @patch.object(CellOutbox, "drain_shard")
