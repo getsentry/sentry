@@ -60,8 +60,6 @@ def _strip_hostname(path: str) -> str:
     return path
 
 
-# XXX: Also change `extract_file_stem` in getsentry/symbolicator
-# (`crates/symbolicli/src/js_local_source.rs`).
 def extract_file_stem(path: str) -> str:
     """
     Extracts the file stem, such as `/path/to/file` from `https://example.com/path/to/file.min.js?a=b`.
@@ -72,6 +70,8 @@ def extract_file_stem(path: str) -> str:
     Older Symbolicator versions send stems that they computed themselves, so applying this to a
     stem must not lose matches.
     """
+    # XXX: Keep in sync with `extract_file_stem` in getsentry/symbolicator
+    # (`crates/symbolicli/src/js_local_source.rs`).
     path = _strip_hostname(path)
     prefix, slash, name = path.rpartition("/")
     if not slash:
