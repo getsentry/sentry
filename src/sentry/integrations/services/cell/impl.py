@@ -1,4 +1,4 @@
-from sentry.integrations.services.cell_integration.service import CellIntegrationService
+from sentry.integrations.services.cell.service import CellIntegrationService
 from sentry.integrations.slack.default_channel import clear_default_channels
 
 

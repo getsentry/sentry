@@ -11,7 +11,7 @@ class CellIntegrationService(RpcService):
 
     @classmethod
     def get_local_implementation(cls) -> RpcService:
-        from sentry.integrations.services.cell_integration.impl import (
+        from sentry.integrations.services.cell.impl import (
             DatabaseBackedCellIntegrationService,
         )
 

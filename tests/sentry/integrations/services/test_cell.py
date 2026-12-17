@@ -1,4 +1,4 @@
-from sentry.integrations.services.cell_integration import cell_integration_service
+from sentry.integrations.services.cell import cell_integration_service
 from sentry.integrations.slack.default_channel import SLACK_DEFAULT_CHANNEL_OPTION
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.options.project_option import ProjectOption
