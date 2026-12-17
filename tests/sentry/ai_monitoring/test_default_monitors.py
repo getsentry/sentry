@@ -28,7 +28,7 @@ from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 
 SEND_TO_SEER = "sentry.ai_monitoring.default_monitors.send_new_detector_data"
 COST, TOOLS, AI_CALLS = DEFAULT_AGENT_MONITORS
-NAMES = [name for _, _, _, name, _ in DEFAULT_AGENT_MONITORS]
+NAMES = [name for _, _, name, _ in DEFAULT_AGENT_MONITORS]
 
 
 def _monitor_names(project: Project) -> list[str]:
