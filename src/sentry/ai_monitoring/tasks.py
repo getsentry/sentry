@@ -172,7 +172,6 @@ def create_default_agent_monitors(project_id: int) -> None:
         project = Project.objects.get_from_cache(id=project_id)
     except Project.DoesNotExist:
         return
-    # Turning the flag off also stops runs that were queued or are retrying.
     if project.status != ObjectStatus.ACTIVE or not features.has(
         "organizations:default-agent-monitors", project.organization
     ):
