@@ -281,6 +281,10 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
 
         self._validate_classifier_id(config)
 
+        # Drop unknown keys here, before the base class runs schema validation, since the schema no
+        # longer allows them
+        self._clean_config(config)
+
     def _validate_comparison_delta(
         self, detection_type: AlertRuleDetectionType, config: dict[str, Any]
     ) -> None:
@@ -524,7 +528,6 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             self._enforce_enabled_detector_quota()
 
         if "config" in validated_data:
-            self._clean_config(validated_data["config"])
             # A monitor on classifier results always belongs to the classifier it was created for.
             if "classifier_id" in instance.config:
                 validated_data["config"]["classifier_id"] = instance.config["classifier_id"]
@@ -569,9 +572,6 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         return instance
 
     def create(self, validated_data: dict[str, Any]) -> Detector:
-        if "config" in validated_data:
-            self._clean_config(validated_data["config"])
-
         if "data_sources" in validated_data:
             config = validated_data.get("config", {})
             detection_type = config.get("detection_type")
