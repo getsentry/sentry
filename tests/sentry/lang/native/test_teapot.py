@@ -1114,31 +1114,24 @@ def test_apply_cuda_says_where_the_address_came_from() -> None:
     assert "lane_pc" not in crash
 
 
-def test_apply_cuda_keeps_a_frame_teapot_puts_outside_the_app() -> None:
-    # A device assert stops in the runtime's handler. teapot blames the kernel and
-    # marks the handler's frame as not the program's, so that the kernel's frame is
-    # the one Sentry takes for the crash.
+def test_apply_cuda_frames_are_in_the_app_and_symbolicated_only_with_a_function() -> None:
+    # The fault's address is in no function of the module: teapot gives the frame
+    # an address and nothing else.
     data = _relay_gpu_event()
     response = _cuda_response(
         frames=[
-            {"function": "dev_assert", "instruction_addr": "0x1300ea8200", "in_app": True},
-            {
-                "function": "_wassert",
-                "instruction_addr": "0x1300ea8580",
-                "in_app": False,
-                "data": {"faulted": True},
-            },
-            {"instruction_addr": "0x1300ea8600", "in_app": "no"},
+            {"function": "integrate", "instruction_addr": "0x1300ea8200", "in_app": False},
+            {"instruction_addr": "0x1300ea8580", "data": {"faulted": True}},
         ],
     )
 
     apply_gpu_crash_symbolication(data, response)
 
     frames = data["exception"]["values"][0]["stacktrace"]["frames"]
-    assert [f["in_app"] for f in frames] == [True, False, True]
-    # Only a frame with a function counts as symbolicated.
+    # Which frames are the program's is left to the project's stack trace rules.
+    assert [f["in_app"] for f in frames] == [True, True]
     assert frames[0]["data"]["symbolicator_status"] == "symbolicated"
-    assert "data" not in frames[2]
+    assert frames[1]["data"] == {"faulted": True}
 
 
 def test_apply_cuda_keeps_inlined_frames_that_share_an_address() -> None:

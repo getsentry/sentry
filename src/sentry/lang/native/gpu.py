@@ -700,7 +700,6 @@ def _normalize_gpu_frames(teapot_frames: list[Any]) -> list[dict[str, Any]]:
 
         if frame.get("function"):
             frame.setdefault("data", {}).setdefault("symbolicator_status", "symbolicated")
-        in_app = raw.get("in_app")
-        frame["in_app"] = in_app if isinstance(in_app, bool) else True
+        frame.setdefault("in_app", True)
         normalized.append(frame)
     return normalized
