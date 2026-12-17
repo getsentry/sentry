@@ -299,7 +299,7 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart} = useSeerExplorerChatState();
+  const {chatPrompt, newChatId, pendingRestart} = useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
 
   // Put back the question a failed reply answered, on every failure. The error only exists
@@ -972,6 +972,8 @@ export function SeerExplorerContent({
           ) : (
             <Fragment>
               <SeerExplorerTranscript
+                // Responses keep state such as their start time, so each chat needs its own.
+                key={newChatId}
                 blocks={blocks}
                 runId={runId}
                 getPageReferrer={getPageReferrer}

@@ -24,7 +24,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -55,7 +54,6 @@ import type {AutomationDetailOutletContext} from './configuration';
 export default function AutomationDetail() {
   const theme = useTheme();
   const {pageContentTop} = useTopOffset();
-  const pageHeader = useDimensions();
   const organization = useOrganization();
   const location = useLocation();
   const activeTab: 'configuration' | 'runs' = location.pathname.endsWith('/runs/')
@@ -310,14 +308,7 @@ export default function AutomationDetail() {
 
   return (
     <SentryDocumentTitle title={title} orgSlug={organization.slug}>
-      <Stack
-        ref={pageRef}
-        style={
-          {
-            '--automation-sticky-top': `calc(${pageContentTop} + ${pageHeader.height}px - 1px)`,
-          } as React.CSSProperties
-        }
-      >
+      <Stack ref={pageRef}>
         <TopBar.Slot
           name="breadcrumbs"
           title={{type: 'page-title', label: title}}
@@ -330,7 +321,6 @@ export default function AutomationDetail() {
           ]}
         />
         <Stack
-          ref={pageHeader.ref}
           gap="lg"
           padding="xl xl 0 xl"
           background="primary"

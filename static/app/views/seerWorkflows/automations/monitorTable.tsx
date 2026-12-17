@@ -1,11 +1,10 @@
 import {useState} from 'react';
-import {css} from '@emotion/react';
-import {IconChevron} from '@sentry/icons/chevron';
+import {css, type Theme} from '@emotion/react';
 import {IconFire} from '@sentry/icons/fire';
 import {useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
+import {Disclosure} from '@sentry/scraps/disclosure';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
@@ -25,7 +24,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
-import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
 import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
 
 import {AlertTargetTag, type AlertTarget} from './alertTargetTag';
@@ -172,7 +170,6 @@ export function MonitorTable({
 }: Props) {
   const alertTargets = useMonitorAlertTargets(monitors.map(monitor => monitor.id));
   const {projects} = useProjects();
-  const {pageContentTop} = useTopOffset();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const projectGroups = groupByProject
     ? Array.from(
@@ -185,10 +182,12 @@ export function MonitorTable({
       ).sort((a, b) => (a.project?.slug ?? a.id).localeCompare(b.project?.slug ?? b.id))
     : [];
 
-  const toggleProject = (projectId: string) =>
+  const setProjectExpanded = (projectId: string, expanded: boolean) =>
     setCollapsed(previous => {
       const next = new Set(previous);
-      if (!next.delete(projectId)) {
+      if (expanded) {
+        next.delete(projectId);
+      } else {
         next.add(projectId);
       }
       return next;
@@ -221,103 +220,95 @@ export function MonitorTable({
     </Table.Row>
   );
 
-  const isGrouped = !isError && pendingRows === 0 && projectGroups.length > 1;
+  const header = (
+    <Table.HeaderRow>
+      <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
+      <Table.HeaderCell
+        sort={lastBreachSort?.direction}
+        handleSortClick={lastBreachSort?.onSort}
+      >
+        {t('Last breach')}
+      </Table.HeaderCell>
+      <Table.HeaderCell>{t('Notifies')}</Table.HeaderCell>
+      <Table.HeaderCell />
+    </Table.HeaderRow>
+  );
 
-  return (
-    <Table columns={COLUMNS} customSections css={clipOverflow}>
-      <Table.Head>
-        <Table.HeaderRow>
-          <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
-          <Table.HeaderCell
-            sort={lastBreachSort?.direction}
-            handleSortClick={lastBreachSort?.onSort}
-          >
-            {t('Last breach')}
-          </Table.HeaderCell>
-          <Table.HeaderCell>{t('Notifies')}</Table.HeaderCell>
-          <Table.HeaderCell />
-        </Table.HeaderRow>
-      </Table.Head>
-      {isGrouped ? (
-        projectGroups.map(group => {
+  if (!isError && pendingRows === 0 && projectGroups.length > 1) {
+    return (
+      <Stack gap="2xl">
+        {projectGroups.map(group => {
           const isCollapsed = collapsed.has(group.id);
           return (
-            <Table.Body key={group.id}>
-              <Table.Row css={stickyGroupHeader(pageContentTop)}>
-                <Table.RowCell
-                  column="1 / -1"
-                  gap="sm"
-                  padding="sm xl"
-                  background="secondary"
-                >
-                  <Button
-                    size="zero"
-                    variant="transparent"
-                    aria-expanded={!isCollapsed}
-                    icon={<IconChevron direction={isCollapsed ? 'right' : 'down'} />}
-                    onClick={() => toggleProject(group.id)}
-                  >
-                    <Flex align="center" gap="sm">
-                      {group.project ? (
-                        <ProjectBadge
-                          project={group.project}
-                          avatarSize={16}
-                          disableLink
-                        />
-                      ) : (
-                        t('Project %s', group.id)
-                      )}
-                      <Text size="sm" variant="muted">
-                        {tn('%s monitor', '%s monitors', group.monitors.length)}
-                      </Text>
-                    </Flex>
-                  </Button>
-                </Table.RowCell>
-              </Table.Row>
-              {!isCollapsed && group.monitors.map(renderRow)}
-            </Table.Body>
+            <Disclosure
+              key={group.id}
+              width="100%"
+              expanded={!isCollapsed}
+              onExpandedChange={expanded => setProjectExpanded(group.id, expanded)}
+            >
+              <Disclosure.Title>
+                <Flex align="center" gap="md">
+                  <Text bold>
+                    {group.project ? (
+                      <ProjectBadge project={group.project} avatarSize={18} disableLink />
+                    ) : (
+                      t('Project %s', group.id)
+                    )}
+                  </Text>
+                  {isCollapsed && (
+                    <Text size="sm" variant="muted">
+                      {tn('%s monitor', '%s monitors', group.monitors.length)}
+                    </Text>
+                  )}
+                </Flex>
+              </Disclosure.Title>
+              <Disclosure.Content css={groupContent}>
+                {!isCollapsed && (
+                  <Table columns={COLUMNS} header={header}>
+                    {group.monitors.map(renderRow)}
+                  </Table>
+                )}
+              </Disclosure.Content>
+            </Disclosure>
           );
-        })
-      ) : (
-        <Table.Body>
-          {isError && <Table.Error />}
-          {!isError &&
-            pendingRows > 0 &&
-            Array.from({length: pendingRows}, (_, index) => (
-              <Table.Row key={index}>
-                <Table.RowCell>
-                  <Stack gap="xs" width="100%">
-                    <Placeholder height="20px" width="50%" />
-                    <Placeholder height="16px" width="70%" />
-                  </Stack>
-                </Table.RowCell>
-                <Table.RowCell>
-                  <Placeholder height="20px" />
-                </Table.RowCell>
-                <Table.RowCell>
-                  <Placeholder height="20px" />
-                </Table.RowCell>
-                <Table.RowCell />
-              </Table.Row>
-            ))}
-          {!isError && pendingRows === 0 && monitors.length === 0 && (
-            <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
-          )}
-          {!isError && pendingRows === 0 && monitors.map(renderRow)}
-        </Table.Body>
+        })}
+      </Stack>
+    );
+  }
+
+  return (
+    <Table columns={COLUMNS} header={header}>
+      {isError && <Table.Error />}
+      {!isError &&
+        pendingRows > 0 &&
+        Array.from({length: pendingRows}, (_, index) => (
+          <Table.Row key={index}>
+            <Table.RowCell>
+              <Stack gap="xs" width="100%">
+                <Placeholder height="20px" width="50%" />
+                <Placeholder height="16px" width="70%" />
+              </Stack>
+            </Table.RowCell>
+            <Table.RowCell>
+              <Placeholder height="20px" />
+            </Table.RowCell>
+            <Table.RowCell>
+              <Placeholder height="20px" />
+            </Table.RowCell>
+            <Table.RowCell />
+          </Table.Row>
+        ))}
+      {!isError && pendingRows === 0 && monitors.length === 0 && (
+        <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
       )}
+      {!isError && pendingRows === 0 && monitors.map(renderRow)}
     </Table>
   );
 }
 
-const clipOverflow = css`
-  overflow: clip;
+// Disclosure.Content pads every side evenly, which makes a title float between two tables
+const groupContent = (theme: Theme) => css`
+  padding-top: ${theme.space.xs};
+  padding-right: 0;
+  padding-bottom: 0;
 `;
-
-function stickyGroupHeader(fallbackTop: string) {
-  return css`
-    position: sticky;
-    top: var(--automation-sticky-top, ${fallbackTop});
-    z-index: 1;
-  `;
-}

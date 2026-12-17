@@ -3,6 +3,7 @@ from time import time
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db import OperationalError
 from django.utils import timezone
 
 from sentry.analytics.events.issue_auto_resolved import IssueAutoResolvedEvent
@@ -13,6 +14,7 @@ from sentry.issues.grouptype import (
 )
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
+from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
 from sentry.tasks.auto_resolve_issues import auto_resolve_project_issues, schedule_auto_resolution
 from sentry.tasks.clear_expired_snoozes import clear_expired_snoozes
@@ -42,6 +44,17 @@ def test_regression_escalation_and_auto_ongoing_do_not_reset_the_clock(
 
     group.refresh_from_db()
     assert group.status == GroupStatus.RESOLVED
+
+
+@django_db_all
+def test_deleted_project_is_skipped(default_project: Project) -> None:
+    default_project.update_option("sentry:resolve_age", 1)
+    project_id = default_project.id
+    default_project.delete()
+
+    auto_resolve_project_issues(project_id)
+
+    assert not ProjectOption.objects.filter(project_id=project_id).exists()
 
 
 class ScheduleAutoResolutionTest(TestCase):
@@ -178,6 +191,42 @@ class ScheduleAutoResolutionTest(TestCase):
             schedule_auto_resolution()
 
         assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
+    @patch("sentry.tasks.auto_resolve_issues.kick_off_status_syncs")
+    def test_project_missed_on_lookup_is_scheduled_again(
+        self, mock_kick_off_status_syncs: MagicMock
+    ) -> None:
+        project = self.create_project()
+        project.update_option("sentry:resolve_age", 1)
+        group = self.create_group(
+            project=project,
+            status=GroupStatus.UNRESOLVED,
+            last_seen=timezone.now() - timedelta(days=1),
+        )
+
+        # A read replica that does not have the project yet.
+        with patch.object(Project.objects, "get_from_cache", side_effect=Project.DoesNotExist):
+            auto_resolve_project_issues(project.id)
+
+        assert not project.get_option("sentry:_last_auto_resolve")
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
+        with self.tasks():
+            schedule_auto_resolution()
+
+        assert Group.objects.get(id=group.id).status == GroupStatus.RESOLVED
+
+    def test_project_lookup_database_error_propagates(self) -> None:
+        project = self.create_project()
+        project.update_option("sentry:resolve_age", 1)
+
+        with (
+            patch.object(Project.objects, "get_from_cache", side_effect=OperationalError),
+            pytest.raises(OperationalError),
+        ):
+            auto_resolve_project_issues(project.id)
+
+        assert not project.get_option("sentry:_last_auto_resolve")
 
 
 class AutoResolutionBatchTest(TestCase):

@@ -74,6 +74,8 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file
 # whose path starts with the prefix will trigger the listed tests.
 EXTRA_DIR_TO_TEST_MAPPING: dict[str, list[str]] = {
+    # test_client.py reads the published CloudFormation template JSON; coverage won't see it
+    "src/sentry/integrations/aws/cloudformation/": ["tests/sentry/integrations/aws/test_client.py"],
     # 74 parametrized JSON fixtures loaded via os.listdir(); coverage won't see them
     "fixtures/search-syntax/": ["tests/sentry/api/test_event_search.py"],
 }
