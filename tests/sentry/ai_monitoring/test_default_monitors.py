@@ -5,7 +5,6 @@ import pytest
 
 from sentry.ai_monitoring.default_monitors import (
     DEFAULT_AGENT_MONITORS,
-    AgentMonitorCreationError,
     _create_span_anomaly_monitor,
     ensure_default_agent_detectors,
 )
@@ -89,7 +88,7 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
     def test_creates_other_monitors_then_raises_on_failure(self, mock_send: mock.MagicMock) -> None:
         mock_send.side_effect = [None, Exception("Seer unavailable"), None]
 
-        with pytest.raises(AgentMonitorCreationError):
+        with pytest.raises(Exception, match="Seer unavailable"):
             ensure_default_agent_detectors(self.project)
 
         monitors = Detector.objects.filter(project=self.project, type=DetectorType.METRIC_ISSUE)

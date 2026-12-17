@@ -44,10 +44,6 @@ from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 logger = logging.getLogger(__name__)
 
 
-class AgentMonitorCreationError(Exception):
-    pass
-
-
 # Each monitor as (query, aggregate, name, description).
 DEFAULT_AGENT_MONITORS: tuple[tuple[str, str, str, str], ...] = (
     (
@@ -138,16 +134,8 @@ def _create_span_anomaly_monitor(
 
 def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     """
-    Create the project's agent monitors that don't exist yet, and return them.
-
-    A monitor exists when the project already has a metric monitor with the same query
-    and aggregate, including one a user created. Nothing is created when the org can't
-    run anomaly detection on spans, or when the missing monitors don't fit its monitor or
-    subscription limits.
-
-    Raises UnableToAcquireLock when another run keeps the org's lock too long. If a monitor
-    fails, the others are still created and AgentMonitorCreationError is raised at the
-    end. Either way, a retry creates only what's missing.
+    Create the project's missing agent monitors and return them. If one fails, the others
+    are still created and the error is raised, so a retry creates only what's missing.
     """
     organization = project.organization
     if not is_metric_subscription_allowed(
@@ -165,7 +153,7 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
         actor=Actor(type=ActorType.SYSTEM), organization_id=organization.id, project_id=project.id
     )
     created: list[Detector] = []
-    failed: list[str] = []
+    errors: list[Exception] = []
     with lock.blocking_acquire(initial_delay=0.1, timeout=10), viewer_context_scope(viewer):
         existing = _span_monitor_queries(project)
         missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor[:2] not in existing]
@@ -182,13 +170,13 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
                         project, query, aggregate, name, description, owner_team_id
                     )
                 )
-            except Exception:
+            except Exception as e:
                 logger.exception(
                     "ai_monitoring.default_agent_monitors.failed",
                     extra={"project_id": project.id, "monitor": name},
                 )
-                failed.append(name)
+                errors.append(e)
 
-    if failed:
-        raise AgentMonitorCreationError(f"Failed to create agent monitors: {failed}")
+    if errors:
+        raise errors[0]
     return created
