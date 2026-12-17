@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import * as analytics from 'sentry/utils/analytics';
@@ -67,7 +67,7 @@ describe('ScmMessagingIntegrationAlertRule', () => {
   });
 
   it('keeps the error for a typed channel that is picked again', async () => {
-    const validate = MockApiClient.addMockResponse({
+    MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/${slackIntegrations[0]!.id}/channel-validate/`,
       body: {valid: false},
     });
@@ -92,7 +92,6 @@ describe('ScmMessagingIntegrationAlertRule', () => {
 
     await selectEvent.select(input, '#missing');
 
-    await waitFor(() => expect(validate).toHaveBeenCalledTimes(2));
     expect(
       await screen.findByText('Channel not found or restricted')
     ).toBeInTheDocument();

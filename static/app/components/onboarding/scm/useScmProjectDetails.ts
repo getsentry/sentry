@@ -288,7 +288,6 @@ export function useScmProjectDetails({
       integrationId: notificationProps.integration?.id,
     }),
     enabled: isTypedChannel,
-    refetchOnWindowFocus: false,
   });
   const isCheckingChannel = isTypedChannel && channelValidation.isFetching;
   const isChannelNotFound =
