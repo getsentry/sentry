@@ -1,5 +1,8 @@
 from unittest import mock
 
+import pytest
+from django.db import router, transaction
+
 from sentry.integrations.slack.tasks.send_notifications_on_activity import (
     activity_created_receiver,
     send_activity_notifications_to_slack_threads,
@@ -36,6 +39,19 @@ class TestActivityCreatedReceiver(TestCase):
             self.mock_send_activity_notifications.apply_async.assert_called_with(
                 kwargs={"activity_id": mock_activity.id}
             )
+
+    def test_manual_resolution_propagates_dispatch_failure_on_commit(self) -> None:
+        activity = Activity(id=123, type=ActivityType.SET_RESOLVED.value)
+        with (
+            mock.patch.object(
+                send_activity_notifications_to_slack_threads,
+                "apply_async",
+                side_effect=RuntimeError("dispatch failed"),
+            ),
+            pytest.raises(RuntimeError, match="dispatch failed"),
+            transaction.atomic(using=router.db_for_write(Activity)),
+        ):
+            activity_created_receiver(activity, created=True)
 
     def test_receiver_signal(self) -> None:
         with mock.patch(

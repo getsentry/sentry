@@ -28,6 +28,7 @@ from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.types.activity import ActivityType
 
@@ -316,11 +317,15 @@ class AutoResolutionTransactionTest(TestCase):
             sync.apply_async.assert_not_called()
             signal.send_robust.assert_not_called()
 
-            with transaction.atomic(using=router.db_for_write(Group)):
-                auto_resolve_project_issues(self.project.id)
-                snapshot.assert_not_called()
-                sync.apply_async.assert_not_called()
-                signal.send_robust.assert_not_called()
+            with outbox_runner():
+                with transaction.atomic(using=router.db_for_write(Group)):
+                    auto_resolve_project_issues(self.project.id)
+                    snapshot.assert_not_called()
+                    sync.apply_async.assert_not_called()
+                    signal.send_robust.assert_not_called()
+
+                assert GroupActionLogOutbox.objects.filter(shard_identifier=group.id).exists()
+                assert not actions.exists()
 
         group.refresh_from_db()
         period.refresh_from_db()
@@ -331,6 +336,30 @@ class AutoResolutionTransactionTest(TestCase):
         assert snapshot.call_args.args[0]["status"] == GroupStatus.RESOLVED
         sync.apply_async.assert_called_once()
         signal.send_robust.assert_called_once()
+
+    def test_slack_failure_does_not_stop_the_batch(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        for _ in range(3):
+            self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with (
+            patch(
+                "sentry.integrations.slack.tasks.send_notifications_on_activity."
+                "send_activity_notifications_to_slack_threads.apply_async",
+                side_effect=RuntimeError("dispatch failed"),
+            ) as slack,
+            patch("sentry.tasks.auto_resolve_issues.kick_off_status_syncs") as sync,
+            patch("sentry.tasks.auto_resolve_issues.issue_resolved") as signal,
+            patch.object(auto_resolve_project_issues, "apply_async") as enqueue,
+            self.assertLogs("sentry.safe", level="ERROR"),
+        ):
+            auto_resolve_project_issues(self.project.id, chunk_size=2)
+
+        assert slack.call_count == 2
+        assert sync.apply_async.call_count == 2
+        assert signal.send_robust.call_count == 2
+        assert self.project.group_set.filter(status=GroupStatus.RESOLVED).count() == 2
+        enqueue.assert_called_once()
 
     def test_failed_action_log_insert_rolls_back_resolution(self) -> None:
         self.project.update_option("sentry:resolve_age", 1)

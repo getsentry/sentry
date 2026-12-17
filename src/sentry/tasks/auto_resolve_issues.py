@@ -13,6 +13,7 @@ from django.utils import timezone as django_timezone
 from sentry import analytics
 from sentry.analytics.events.issue_auto_resolved import IssueAutoResolvedEvent
 from sentry.db.models.manager.base_query_set import BaseQuerySet
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
 from sentry.issues import grouptype
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
@@ -170,14 +171,16 @@ def _resolve_group(group: Group, eligible: BaseQuerySet[Group], age: int) -> boo
             ),
             using=using,
         )
-        with action_context_scope(ActionSource.SYSTEM, SYSTEM_ACTOR):
+        # A synchronous drain failure would skip later commit hooks and stop the batch.
+        # Commit the outbox row with the issue and let the scheduled worker deliver it.
+        with action_context_scope(ActionSource.SYSTEM, SYSTEM_ACTOR), outbox_context(flush=False):
             Activity.objects.create(
                 group=group,
                 project=project,
                 type=ActivityType.SET_RESOLVED_BY_AGE.value,
                 data={"age": age},
             )
-            record_group_history(group, GroupHistoryStatus.AUTO_RESOLVED)
+        record_group_history(group, GroupHistoryStatus.AUTO_RESOLVED)
         update_group_open_period(
             group=group,
             new_status=GroupStatus.RESOLVED,
