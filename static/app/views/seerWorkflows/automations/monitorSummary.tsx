@@ -177,12 +177,22 @@ function describeSubject(snubaQuery: SnubaQuery): Subject {
   return subject ?? {kind: 'measure', title: aggregate, name: aggregate};
 }
 
+// getDuration rounds to whole units by default, which turns 1500ms into "2s"
+function formatDuration(milliseconds: number) {
+  const format = (precision: number) =>
+    getDuration(milliseconds / 1000, {precision, style: 'short'});
+  const exact = format(2);
+  return (
+    [0, 1].map(format).find(label => parseFloat(label) === parseFloat(exact)) ?? exact
+  );
+}
+
 function formatThreshold(aggregate: string, value: number) {
   const outputType = aggregateOutputType(aggregate);
   switch (outputType) {
     case 'duration':
     case 'date':
-      return getDuration(value / 1000, {style: 'short'});
+      return formatDuration(value);
     case 'percentage':
       // Session rates are stored as 5 for 5%, the rest as 0.05
       return isSessionPercentageOperation(aggregate)

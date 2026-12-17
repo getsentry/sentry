@@ -77,7 +77,7 @@ const MONITORS = [
     dataSources: source({...SPANS, aggregate: 'p75(span.duration)', environment: 'prod'}),
     conditionGroup: thresholds(DataConditionType.GREATER, [
       [HIGH, 2000],
-      [DetectorPriorityLevel.MEDIUM, 750],
+      [DetectorPriorityLevel.MEDIUM, 1500],
     ]),
   }),
   MetricDetectorFixture({
