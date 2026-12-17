@@ -66,6 +66,9 @@ class StubItemType[SubjectT](InboxItemType[SubjectT]):
     ) -> Mapping[str, InboxSubject]:
         raise NotImplementedError
 
+    def get_subject(self, *, organization: Organization, subject_id: str) -> SubjectT | None:
+        raise NotImplementedError
+
     def get_url(self, *, organization: Organization, subject_id: str) -> str:
         raise NotImplementedError
 

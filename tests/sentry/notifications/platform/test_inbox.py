@@ -12,6 +12,7 @@ from sentry.inbox.issue import (
     IssueMentionedData,
     IssuePRReadyForReviewData,
 )
+from sentry.inbox.registry import inbox_item_event_type_registry
 from sentry.inbox.types import SYSTEM_ACTOR, InboxActor, InboxEventType
 from sentry.models.activity import Activity
 from sentry.models.group import Group
@@ -26,6 +27,7 @@ from sentry.notifications.platform.inbox import (
     create_inbox_items,
     create_pr_ready_inbox_items,
     get_inbox_notified_user_ids,
+    send_inbox_notifications,
 )
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
@@ -153,6 +155,8 @@ class InboxNotificationsTest(TestCase):
         super().setUp()
         self.recipient = self.create_user(email="recipient@example.com")
         self.create_member(organization=self.organization, user=self.recipient)
+        # Notifications are sent by a task queued when the events commit.
+        self.enterContext(self.tasks())
 
     def _mention(
         self, event_type: InboxEventType[Group, IssueMentionedData] = ISSUE_USER_MENTIONED
@@ -321,9 +325,45 @@ class InboxNotificationsTest(TestCase):
     def test_records_without_notifying_when_event_type_has_no_notifier(
         self, notify_async: MagicMock
     ) -> None:
-        self._mention(replace(ISSUE_USER_MENTIONED, notifier=None))
+        without_notifier = replace(
+            ISSUE_USER_MENTIONED, event_type="issue.test_without_notifier", notifier=None
+        )
+        # The send task looks the event type up by name.
+        with patch.dict(
+            inbox_item_event_type_registry.registrations,
+            {without_notifier.event_type: without_notifier},
+        ):
+            self._mention(without_notifier)
 
         assert InboxItemEvent.objects.filter(inbox_item__user_id=self.recipient.id).exists()
+        assert _sent(notify_async) == []
+
+    @with_feature(INBOX_FEATURES)
+    def test_notifications_are_sent_by_a_task(self, notify_async: MagicMock) -> None:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay") as delay:
+            self._mention()
+
+        event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
+        delay.assert_called_once_with(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[event.id],
+        )
+        assert _sent(notify_async) == []
+
+    @with_feature(INBOX_FEATURES)
+    def test_events_about_a_deleted_subject_notify_no_one(self, notify_async: MagicMock) -> None:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
+            self._mention()
+        event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
+        self.group.delete()
+
+        send_inbox_notifications(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[event.id],
+        )
+
         assert _sent(notify_async) == []
 
     @with_feature("organizations:universal-inbox-recording")
