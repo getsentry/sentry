@@ -8,6 +8,7 @@ import pytest
 
 from sentry.anomaly_detection.checkpoint import capture
 from sentry.anomaly_detection.contracts import (
+    ChangeType,
     Episode,
     Metric,
     Minute,
@@ -204,6 +205,40 @@ class TestCapture(TestCase):
         recorded = [answer for run in captured.runs for answer in run.footprints]
         assert recorded
         assert all(answer.deferred and answer.footprint is None for answer in recorded)
+
+    def test_replay_answers_the_lookups_a_run_recorded(self) -> None:
+        footprint = TraceFootprint(
+            {ServiceSlice(Service(self.project.id, "production"), None, ""): SliceStats(1.0, None)},
+            Counter(),
+        )
+        observation_end = START + timedelta(minutes=10)
+        found = Episode(users_key(self.project), ChangeType.SPIKE, START, 200, 10, 0.9)
+        deferred = Episode(
+            users_key(self.project, "staging"), ChangeType.SPIKE, START, 200, 10, 0.9
+        )
+        found_key = footprint_key(found, observation_end)
+        deferred_key = footprint_key(deferred, observation_end)
+        assert found_key is not None and deferred_key is not None
+        recorded = [
+            capture.CapturedFootprint(found_key, footprint, deferred=False),
+            capture.CapturedFootprint(deferred_key, None, deferred=True),
+        ]
+        lookup = capture.ReplayLookup(
+            capture.CapturedRun(START, START, START + timedelta(minutes=1), [], [], recorded)
+        )
+
+        assert lookup.footprint(found, observation_end) == footprint
+        # Fields outside the lookup key don't matter.
+        assert lookup.footprint(found.replace(confidence=0.5), observation_end) == footprint
+        assert lookup.footprint(deferred, observation_end) is FOOTPRINT_DEFERRED
+        # An episode the real lookup wouldn't sample needs no recorded answer.
+        dropped = Episode(users_key(self.project), ChangeType.DROP, START, 1, 10, 0.9)
+        assert lookup.footprint(dropped, observation_end) is None
+        # A later detection samples a window the run never looked up.
+        with pytest.raises(ValueError, match="no footprint lookup"):
+            lookup.footprint(
+                found.replace(detected_at=START + timedelta(minutes=6)), observation_end
+            )
 
     def test_decode_rejects_another_version(self) -> None:
         envelope = capture._Envelope(

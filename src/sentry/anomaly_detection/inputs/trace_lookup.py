@@ -146,6 +146,10 @@ def _sample_window(episode: Episode, observation_end: datetime) -> tuple[datetim
 
 def footprint_key(episode: Episode, observation_end: datetime) -> LookupKey | None:
     """The lookup `TraceLookup.footprint` runs for the episode; None if it samples nothing."""
+    if episode.change_type in _UNTRACEABLE_CHANGES:
+        return None
+    if episode.series_key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
+        return None
     window = _sample_window(episode, observation_end)
     if window is None:
         return None
@@ -196,12 +200,10 @@ class TraceLookup:
         None if there is nothing to sample. `FOOTPRINT_DEFERRED` if the lookup budget
         is used up. See `FootprintResult`.
         """
-        if episode.change_type in _UNTRACEABLE_CHANGES or not self.span_projects:
+        if not self.span_projects:
             return None
         project = self.projects.get(episode.series_key.project_id)
         if project is None:
-            return None
-        if episode.series_key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
             return None
         lookup_key = footprint_key(episode, observation_end)
         if lookup_key is None:

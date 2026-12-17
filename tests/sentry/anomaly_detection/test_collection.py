@@ -734,6 +734,20 @@ class TestTraceLookup(TestCase):
         # A later detection samples a longer window, so it is another lookup.
         assert trace_lookup.footprint_key(detected_later, observation_end) != key
         assert trace_lookup.footprint_key(episode, START - MINUTE) is None
+        # Lookups TraceLookup never runs have no key.
+        dropped = episode.replace(change_type=ChangeType.DROP)
+        assert trace_lookup.footprint_key(dropped, observation_end) is None
+        issue = Episode(
+            SeriesKey(self.project.id, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+            detected_at=START + MINUTE,
+        )
+        assert trace_lookup.footprint_key(issue, observation_end) is None
+        assert trace_lookup.footprint_key(issue.replace(issue_ids=(1,)), observation_end)
         with (
             mock.patch.object(Spans, "filter_project", return_value=True),
             mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,

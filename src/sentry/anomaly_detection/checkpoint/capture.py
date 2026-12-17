@@ -115,6 +115,27 @@ class _RecordingLookup:
         return result
 
 
+class ReplayLookup:
+    """Answers footprints from one captured run, as the run's `TraceLookup` did.
+
+    Raises ValueError for a lookup the run never recorded, such as another sample window
+    after a detection timing change: answering None would read as a lookup that found no
+    traces.
+    """
+
+    def __init__(self, run: CapturedRun) -> None:
+        self._answers = {answer.key: answer for answer in run.footprints}
+
+    def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult:
+        key = footprint_key(episode, observation_end)
+        if key is None:
+            return None
+        answer = self._answers.get(key)
+        if answer is None:
+            raise ValueError(f"The capture has no footprint lookup for {key}")
+        return FOOTPRINT_DEFERRED if answer.deferred else answer.footprint
+
+
 @bypass_environment_cache()
 def capture(
     organization: Organization, projects: Sequence[Project], start: Minute, end: Minute
