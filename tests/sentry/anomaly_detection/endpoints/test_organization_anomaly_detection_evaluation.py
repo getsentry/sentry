@@ -13,6 +13,7 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.endpoints import (
     organization_anomaly_detection_evaluation as evaluation,
 )
+from sentry.anomaly_detection.inputs.shapes import DailyShapes, day_of, store
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.testutils.cases import APITestCase
@@ -97,6 +98,23 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
         assert opened[0]["ratio"] > data["minChangeRatio"]
         assert [o["timestamp"] for o in data["opens"]] == [opened[0]["timestamp"]]
         assert data["opens"][0]["series"] == data["series"]
+
+    def test_replay_ending_at_midnight_uses_replayed_days_shapes(self) -> None:
+        midnight = day_of(before_now(days=1))
+        self.detected_at = as_minute(
+            midnight - evaluation.MAX_DISPLAY + evaluation.BEFORE_DETECTION
+        )
+        replayed_day = midnight - timedelta(days=1)
+        store(
+            self.organization.id,
+            DailyShapes(replayed_day, frozenset({self.project.id}), {}, {}),
+        )
+
+        with patch.object(evaluation, "collect", side_effect=self.errors):
+            response = self.get_success_response(self.organization.slug, qs_params=self.params())
+
+        assert response.data["replayedTo"] == midnight.isoformat()
+        assert response.data["shapesAvailable"] is True
 
     def test_unknown_series_not_found(self) -> None:
         with patch.object(evaluation, "collect", side_effect=self.errors):

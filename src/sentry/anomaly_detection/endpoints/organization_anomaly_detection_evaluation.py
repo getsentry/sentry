@@ -197,7 +197,9 @@ def replay(
     series = build(rows)
     if key not in series:
         return None
-    shapes = load_shapes(organization.id, day_of(end))
+    # `end` is exclusive. The last replayed minute's shapes also cover the day before it, so
+    # they span the whole window; at midnight, `end` is on a day whose shapes may not exist yet.
+    shapes = load_shapes(organization.id, day_of(end - MINUTE))
     shapes_available = shapes is not None and project.id in shapes.projects
     tracker = _RecordingTracker(
         series, Baseline(shapes.series if shapes is not None and shapes_available else {})
