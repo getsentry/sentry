@@ -164,11 +164,6 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     with lock.blocking_acquire(initial_delay=0.1, timeout=10), viewer_context_scope(viewer):
         existing = _span_monitor_queries(project)
         missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor.key not in existing]
-        subscriptions = QuerySubscriptionDataSourceHandler.get_current_instance_count(organization)
-        if not can_enable_metric_detectors(
-            get_metric_detector_quota(organization), len(missing)
-        ) or subscriptions + len(missing) > get_max_metric_alert_subscriptions(organization):
-            return []
 
         for monitor in missing:
             try:
