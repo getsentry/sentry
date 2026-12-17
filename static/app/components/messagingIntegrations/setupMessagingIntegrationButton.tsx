@@ -4,6 +4,8 @@ import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 
+import {hasEveryAccess} from 'sentry/components/acl/access';
+import {IntegrationSetupCtaViewTracker} from 'sentry/components/integrations/integrationSetupCtaViewTracker';
 import {SCM_MESSAGING_PROVIDER_KEYS} from 'sentry/components/onboarding/scm/messagingProviders';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
@@ -133,6 +135,14 @@ export function SetupMessagingIntegrationButton({analyticsView, variant}: Props)
           >
             {t('Connect to messaging')}
           </Button>
+          {/* Without access, or on a plan without it, the button can't start an install, so it isn't counted. */}
+          {!disabled && hasEveryAccess(['org:integrations'], {organization}) && (
+            <IntegrationSetupCtaViewTracker
+              integration="messaging"
+              view={analyticsView}
+              variant={variant}
+            />
+          )}
         </div>
       )}
     </IntegrationFeatures>
