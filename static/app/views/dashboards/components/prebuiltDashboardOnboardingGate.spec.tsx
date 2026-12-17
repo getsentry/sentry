@@ -83,14 +83,21 @@ describe('PrebuiltDashboardOnboardingGate', () => {
 
   it.each([
     {
-      features: ['agent-handoff-empty-states-agent-tracing'],
-      heading: 'Agent Tracing in Sentry',
+      prebuiltId: PrebuiltDashboardId.AI_AGENTS_OVERVIEW,
+      heading: 'See What Your AI Agents Are Doing',
     },
-    {features: [], heading: 'Monitor AI Agents'},
+    {
+      prebuiltId: PrebuiltDashboardId.AI_AGENTS_MODELS,
+      heading: 'Compare the Models Behind Your Agents',
+    },
+    {
+      prebuiltId: PrebuiltDashboardId.AI_AGENTS_TOOLS,
+      heading: 'See How Your Agents Use Tools',
+    },
   ])(
-    'shows the $heading onboarding on the AI Agents dashboard without agent spans',
-    async ({features, heading}) => {
-      const organization = OrganizationFixture({features});
+    'shows "$heading" on its AI Agents dashboard without agent spans',
+    async ({prebuiltId, heading}) => {
+      const organization = OrganizationFixture();
       const project = ProjectFixture({
         platform: 'node',
         hasInsightsAgentMonitoring: false,
@@ -117,15 +124,13 @@ describe('PrebuiltDashboardOnboardingGate', () => {
       });
 
       render(
-        <PrebuiltDashboardOnboardingGate
-          prebuiltId={PrebuiltDashboardId.AI_AGENTS_OVERVIEW}
-        >
+        <PrebuiltDashboardOnboardingGate prebuiltId={prebuiltId}>
           <div>Dashboard Content</div>
         </PrebuiltDashboardOnboardingGate>,
         {organization}
       );
 
-      expect(await screen.findByText(heading)).toBeInTheDocument();
+      expect(await screen.findByRole('heading', {name: heading})).toBeInTheDocument();
       expect(screen.queryByText('Dashboard Content')).not.toBeInTheDocument();
     }
   );

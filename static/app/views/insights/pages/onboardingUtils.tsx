@@ -1,8 +1,6 @@
 import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 
-import {Container, type ContainerProps} from '@sentry/scraps/layout';
-
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {agentMonitoringPlatforms} from 'sentry/data/platformCategories';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
@@ -75,10 +73,6 @@ export const PulsingIndicator = styled('div')`
   ${pulsingIndicatorStyles};
   flex-shrink: 0;
 `;
-
-export function HeaderText(props: ContainerProps) {
-  return <Container flex={{zero: 1, xl: 0.65}} {...props} />;
-}
 
 export const SubTitle = styled('div')`
   margin-bottom: ${p => p.theme.space.md};

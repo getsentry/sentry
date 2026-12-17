@@ -118,61 +118,49 @@ describe('AgentsTable onboarding', () => {
     MockApiClient.clearMockResponses();
   });
 
-  it.each([
-    {
-      features: ['agent-handoff-empty-states-agent-tracing'],
-      role: 'radio',
-      name: 'Using my coding agent',
-      waiting: "Waiting for this project's first conversation",
-    },
-    {
-      features: [],
-      role: 'tab',
-      name: 'For your agent',
-      waiting: 'Listening for your first conversation...',
-    },
-  ] as const)(
-    'shows the Conversations onboarding with the $name $role without conversations',
-    async ({features, role, name, waiting}) => {
-      const flaggedOrganization = OrganizationFixture({features: [...features]});
-      const nodeProject = ProjectFixture({id: '2', slug: 'node-app', platform: 'node'});
-      ProjectsStore.loadInitialData([nodeProject]);
-      PageFiltersStore.onInitializeUrlState({
-        projects: [Number(nodeProject.id)],
-        environments: [],
-        datetime: {period: '14d', start: null, end: null, utc: null},
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${flaggedOrganization.slug}/events/`,
-        body: {data: []},
-      });
-      MockApiClient.addMockResponse({
-        url: `/projects/${flaggedOrganization.slug}/${nodeProject.slug}/keys/`,
-        body: ProjectKeysFixture(),
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${flaggedOrganization.slug}/sdks/`,
-        body: {},
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${flaggedOrganization.slug}/sdk-updates/`,
-        body: [],
-      });
+  it('shows the Conversations agent tracing setup without conversations', async () => {
+    const nodeProject = ProjectFixture({id: '2', slug: 'node-app', platform: 'node'});
+    ProjectsStore.loadInitialData([nodeProject]);
+    PageFiltersStore.onInitializeUrlState({
+      projects: [Number(nodeProject.id)],
+      environments: [],
+      datetime: {period: '14d', start: null, end: null, utc: null},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: []},
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nodeProject.slug}/keys/`,
+      body: ProjectKeysFixture(),
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdks/`,
+      body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdk-updates/`,
+      body: [],
+    });
 
-      render(
-        <AgentsTable
-          activeTab="conversations"
-          conversations={conversationsResult}
-          hasAgenticSpans
-          hasConversations={false}
-          onConversationOnboardingDismiss={jest.fn()}
-          onTabChange={jest.fn()}
-        />,
-        {organization: flaggedOrganization}
-      );
+    render(
+      <AgentsTable
+        activeTab="conversations"
+        conversations={conversationsResult}
+        hasAgenticSpans
+        hasConversations={false}
+        onConversationOnboardingDismiss={jest.fn()}
+        onTabChange={jest.fn()}
+      />,
+      {organization}
+    );
 
-      expect(await screen.findByText(waiting)).toBeInTheDocument();
-      expect(screen.getByRole(role, {name})).toBeInTheDocument();
-    }
-  );
+    expect(
+      await screen.findByText("Waiting for this project's first conversation")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {name: 'See Exactly What Your Agent Said'})
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', {name: 'Using my coding agent'})).toBeChecked();
+  });
 });
