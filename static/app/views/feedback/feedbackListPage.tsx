@@ -10,7 +10,6 @@ import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {FeedbackFilters} from 'sentry/components/feedback/feedbackFilters';
-import {FeedbackItemLoader} from 'sentry/components/feedback/feedbackItem/feedbackItemLoader';
 import {FeedbackSetupPanel} from 'sentry/components/feedback/feedbackSetupPanel';
 import {FeedbackList} from 'sentry/components/feedback/list/feedbackList';
 import {FeedbackSummaryCategories} from 'sentry/components/feedback/summaryCategories/feedbackSummaryCategories';
@@ -29,6 +28,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {serializeAutomationDraftParams} from 'sentry/views/automations/automationDraftParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
+import {FeedbackItemLoader} from './feedbackItem/feedbackItemLoader';
 import {FeedbackSearch} from './feedbackSearch';
 import {getFeedbackAlertDraft} from './getFeedbackAlertDraft';
 
