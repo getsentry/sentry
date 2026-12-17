@@ -117,7 +117,6 @@ def auto_resolve_project_issues(
             group_id=OuterRef("id")
         )
     )
-    # The reverse manager populates group.project for history and signal handlers.
     eligible = project.group_set.filter(
         last_seen__lte=cutoff_dt,
         status=GroupStatus.UNRESOLVED,
