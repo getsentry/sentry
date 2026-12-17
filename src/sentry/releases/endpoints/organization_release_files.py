@@ -97,7 +97,9 @@ class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, Release
             404: RESPONSE_NOT_FOUND,
         },
     )
-    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
+    # sentry-cli 2.4-2.12 fails source map uploads when this list errors, so it never browns
+    # out. Once release files are gone, keep answering 200 with an empty list (FS-678).
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, skip_brownouts=True)
     def get(
         self, request: Request, organization: Organization, version: str
     ) -> Response[list[ReleaseFileSerializerResponse]]:

@@ -347,6 +347,7 @@ def deprecated(
     gone_message: str | None = None,
     metric_attributes: Callable[..., MetricAttributes] | None = None,
     skip_session_brownouts: bool = False,
+    skip_brownouts: bool = False,
 ) -> Callable[[EndpointT[SelfT, P]], EndpointT[SelfT, P]]:
     """
     Deprecation decorator that handles all the overhead related to deprecated endpoints
@@ -385,6 +386,9 @@ def deprecated(
     :param skip_session_brownouts: Never answers session-authenticated requests, i.e the Sentry
                                    UI, with a brownout. They still get the headers and count in
                                    the metric. For endpoints the UI still calls.
+    :param skip_brownouts: Never answers any request with a brownout. Requests still get the
+                           headers and count in the metric. For endpoints that must keep
+                           answering old clients after the deprecation date.
     """
 
     def decorator(func: EndpointT[SelfT, P]) -> EndpointT[SelfT, P]:
@@ -406,6 +410,7 @@ def deprecated(
 
             blocked = (
                 now > deprecation_date
+                and not skip_brownouts
                 and not (skip_session_brownouts and get_request_auth_kind(request) == "session")
                 and _should_be_blocked(deprecation_date, now, key)
             )

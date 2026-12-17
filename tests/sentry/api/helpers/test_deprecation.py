@@ -72,6 +72,14 @@ class DummyEndpoint(Endpoint):
 dummy_endpoint = DummyEndpoint.as_view()
 
 
+class NoBrownoutDummyEndpoint(Endpoint):
+    permission_classes = ()
+
+    @deprecated(test_date, skip_brownouts=True)
+    def get(self, request: Request) -> Response:
+        return Response({"ok": True})
+
+
 class UiDummyEndpoint(Endpoint):
     permission_classes = ()
 
@@ -149,6 +157,15 @@ class TestDeprecationDecorator(APITestCase):
         assert session_response["X-Sentry-Deprecation-Date"] == test_date.isoformat()
         assert token_response.status_code == HTTP_410_GONE
         assert token_response["X-Sentry-Deprecation-Date"] == test_date.isoformat()
+
+    def test_skip_brownouts(self) -> None:
+        request = Request(self.make_request(method="GET"))
+        set_request_principal(request, self.user, AuthenticatedToken(kind="api_token"))
+        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(test_date.replace(hour=12)):
+            response = NoBrownoutDummyEndpoint().get(request)
+
+        assert response.status_code == HTTP_200_OK
+        assert response["X-Sentry-Deprecation-Date"] == test_date.isoformat()
 
     def test_self_hosted(self) -> None:
         with self.settings(SENTRY_SELF_HOSTED=True, ENVIRONMENT="production"):
