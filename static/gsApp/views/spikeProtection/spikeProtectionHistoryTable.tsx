@@ -2,12 +2,13 @@ import styled from '@emotion/styled';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconTelescope} from '@sentry/icons/telescope';
 import {useMutation} from '@tanstack/react-query';
+import {createSerializer, parseAsString} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -16,7 +17,6 @@ import {DocumentationHint} from 'sentry/components/documentationHint';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
 import type {ProjectSummaryWithOptions} from 'sentry/types/project';
@@ -24,7 +24,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
@@ -53,6 +52,12 @@ type Props = {
   spikes: SpikeDetails[];
   isLoading?: boolean;
 };
+
+const serializeSpike = createSerializer({
+  project: parseAsString,
+  start: parseAsString,
+  end: parseAsString,
+});
 
 const SPIKE_COLUMNS: TableColumnConfig[] = [
   {key: 'time', width: 'auto'},
@@ -150,11 +155,11 @@ function SpikeRow({
       ) * secondsPerMinute
     : null;
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <SpikeProtectionTimeDetails spike={spike} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {defined(spike.threshold)
           ? formatUsageWithUnits(
               spike.threshold,
@@ -162,11 +167,11 @@ function SpikeRow({
               getFormatUsageOptions(dataCategoryInfo.plural)
             )
           : '-'}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {duration ? getExactDuration(duration, true) : t('Ongoing')}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {spike.dropped
           ? formatUsageWithUnits(
               spike.dropped,
@@ -174,8 +179,8 @@ function SpikeRow({
               getFormatUsageOptions(dataCategoryInfo.plural)
             )
           : '-'}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <DiscoverButton
           icon={<IconTelescope size="sm" />}
           data-test-id="spike-protection-discover-button"
@@ -188,17 +193,17 @@ function SpikeRow({
           }
           to={{
             pathname: makeDiscoverPathname({organization, path: '/'}),
-            query: {
-              project: [project.id],
-              start: decodeScalar(spike.start),
-              end: decodeScalar(spike.end),
-            },
+            search: serializeSpike({
+              project: project.id,
+              start: spike.start,
+              end: spike.end,
+            }),
           }}
         >
           {t('Open in Explore')}
         </DiscoverButton>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -252,14 +257,14 @@ function SpikeHistoryContent({
   }
 
   return (
-    <SimpleTable
+    <Table
       columns={SPIKE_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           {HEADERS.map((header, i) => (
-            <SimpleTable.HeaderCell key={i}>{header}</SimpleTable.HeaderCell>
+            <Table.HeaderCell key={i}>{header}</Table.HeaderCell>
           ))}
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {spikes.map(spike => (
@@ -270,7 +275,7 @@ function SpikeHistoryContent({
           spike={spike}
         />
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 

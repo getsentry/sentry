@@ -37,6 +37,7 @@ from sentry.workflow_engine.types import (
     FeatureGate,
     UnsupportedActionEvent,
     WorkflowEventData,
+    WorkflowType,
 )
 from tests.sentry.workflow_engine.test_base import BaseWorkflowTest, OrganizationEvent
 
@@ -72,7 +73,20 @@ class TestGetEligibleActions(BaseWorkflowTest):
         assert not WorkflowActionGroupStatus.objects.exists()
 
         eligible = _get_eligible_action_workflows({self.action_group}, self.event_data)
-        assert eligible == {self.action.id: {self.workflow.id}}
+        assert eligible == {self.action: {self.workflow.id}}
+
+    def test_excludes_actions_being_deleted_before_frequency(self) -> None:
+        other_group, other_action = self.create_workflow_action(self.workflow)
+        self.action.update(status=ObjectStatus.PENDING_DELETION)
+        other_action.update(status=ObjectStatus.DELETION_IN_PROGRESS)
+
+        with self.assertNumQueries(1):
+            eligible = _get_eligible_action_workflows(
+                {self.action_group, other_group}, self.event_data
+            )
+
+        assert eligible == {}
+        assert not WorkflowActionGroupStatus.objects.exists()
 
     def test(self) -> None:
         status_1 = WorkflowActionGroupStatus.objects.create(
@@ -486,7 +500,7 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
         )
         with (
             patch.dict(action_handler_registry.registrations, {Action.Type.EMAIL: ActionHandler}),
-            self.assertNumQueries(2),  # Read associations, then load only eligible action models.
+            self.assertNumQueries(1),
         ):
             actions, action_to_workflow_id, _ = get_eligible_actions(
                 {supported_group, self.throttled_group}, event_data
@@ -499,29 +513,33 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
         for config in ({}, {"frequency": None}):
             Workflow.objects.filter(pk=self.throttled.pk).update(config=config)
             assert _get_eligible_action_workflows({self.throttled_group}, self.event_data) == {
-                self.throttled_action.id: {self.throttled.id}
+                self.throttled_action: {self.throttled.id}
             }
         assert not WorkflowActionGroupStatus.objects.exists()
 
     def test_unthrottled_dispatch_reuses_loaded_actions(self) -> None:
+        shared_group, _ = self.create_workflow_action(self.unthrottled, action=self.action)
+        groups = {self.unthrottled_group, shared_group}
         with (
             patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
-            self.assertNumQueries(2),  # Associations and eligible action models.
+            self.assertNumQueries(1),
         ):
-            actions, attribution, _ = get_eligible_actions(
-                {self.unthrottled_group}, self.event_data
+            actions, attribution, eligible_workflow_ids = get_eligible_actions(
+                groups, self.event_data
             )
             fire_actions(actions, self.event_data, {}, attribution)
+        assert actions == [self.action]
+        assert eligible_workflow_ids == {self.unthrottled.id}
         enqueue.assert_called_once()
 
     def test_shared_action_keeps_only_eligible_workflows(self) -> None:
         shared_group, _ = self.create_workflow_action(self.throttled, action=self.action)
         groups = {self.unthrottled_group, shared_group}
         assert _get_eligible_action_workflows(groups, self.event_data) == {
-            self.action.id: {self.unthrottled.id, self.throttled.id}
+            self.action: {self.unthrottled.id, self.throttled.id}
         }
         assert _get_eligible_action_workflows(groups, self.event_data) == {
-            self.action.id: {self.unthrottled.id}
+            self.action: {self.unthrottled.id}
         }
 
     def test_insert_conflict_does_not_drop_unthrottled_workflow(self) -> None:
@@ -537,7 +555,7 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
             eligible = _get_eligible_action_workflows(
                 {self.unthrottled_group, shared_group}, self.event_data
             )
-        assert eligible == {self.action.id: {self.unthrottled.id}}
+        assert eligible == {self.action: {self.unthrottled.id}}
 
     def test_equivalent_unthrottled_actions_dispatch_once_per_evaluation(self) -> None:
         duplicate = self.create_action(type=Action.Type.EMAIL, config=self.action.config)
@@ -565,7 +583,7 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
         assert not WorkflowActionGroupStatus.objects.exists()
 
     def test_mixed_activity_processing_preserves_throttle_and_notification_uuid(self) -> None:
-        self.unthrottled.update(type=Workflow.Type.INBOX)
+        self.unthrottled.update(type=WorkflowType.INBOX)
         # Prime only the alert's throttle, then evaluate both workflows normally.
         get_eligible_actions({self.throttled_group}, self.event_data)
         status = WorkflowActionGroupStatus.objects.get()

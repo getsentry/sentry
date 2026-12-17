@@ -2,6 +2,7 @@ import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {LazyRender} from 'sentry/components/lazyRender';
@@ -119,7 +120,9 @@ export function GroupStatusChart({
             tooltip={TOOLTIP_OPTIONS}
           />
         </ChartAnimationWrapper>
-        <GraphText>{groupStatus}</GraphText>
+        <Text as="div" size="sm" variant="muted">
+          {groupStatus}
+        </Text>
       </Stack>
     </LazyRender>
   );
@@ -136,9 +139,4 @@ const ChartAnimationWrapper = styled('div')`
       opacity: 100;
     }
   }
-`;
-
-const GraphText = styled('div')`
-  font-size: ${p => p.theme.font.size.sm};
-  color: ${p => p.theme.tokens.content.secondary};
 `;

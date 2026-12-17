@@ -351,13 +351,13 @@ export function SeerAutomationProjectList() {
               items={scanMenuItems}
               triggerLabel={t('Set Issue Scans to')}
               size="sm"
-              isDisabled={selected.size === 0}
+              disabled={selected.size === 0}
             />
             <ActionDropdownMenu
               items={actionMenuItems}
               triggerLabel={t('Set Issue Fixes to')}
               size="sm"
-              isDisabled={selected.size === 0}
+              disabled={selected.size === 0}
             />
             <Button size="sm" onClick={toggleSelectAll}>
               {allFilteredSelected ? t('Unselect All') : t('Select All')}
@@ -423,7 +423,7 @@ const SeerValue = styled('div')`
 
 const ActionDropdownMenu = styled(DropdownMenu)`
   [data-test-id='menu-list-item-label'] {
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
     text-transform: none;
     white-space: normal;
     word-break: break-word;

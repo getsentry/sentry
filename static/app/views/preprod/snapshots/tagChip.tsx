@@ -4,7 +4,7 @@ export const TagChip = styled('button')<{isActive: boolean}>`
   display: inline-flex;
   align-items: center;
   gap: ${p => p.theme.space.xs};
-  padding: 2px ${p => p.theme.space.md};
+  padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.md};
   border-radius: ${p => p.theme.radius.md};
   border: 1px solid
     ${p =>

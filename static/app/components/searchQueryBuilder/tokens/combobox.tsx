@@ -200,33 +200,54 @@ function menuIsOpen({
   return openState && totalOptions > hiddenOptions.size;
 }
 
-function useHiddenItems({
+function useComboboxItems<T extends SelectOptionOrSectionWithKey<string>>({
   items,
   filterValue,
+  hasStaticChildren,
   maxOptions,
   shouldFilterResults,
 }: {
   filterValue: string;
-  items: Array<SelectOptionOrSectionWithKey<string>>;
+  hasStaticChildren: boolean;
+  items: T[];
   maxOptions?: number;
   shouldFilterResults?: boolean;
 }) {
-  const hiddenOptions = useMemo(() => {
-    const {hidden} = getHiddenOptions(
+  return useMemo(() => {
+    const {hidden: hiddenOptions} = getHiddenOptions(
       items,
       shouldFilterResults ? filterValue : '',
       maxOptions
     );
 
-    return hidden;
-  }, [filterValue, items, maxOptions, shouldFilterResults]);
+    // Static children define the collection independently of the items prop.
+    // Disable hidden keys so keyboard navigation skips them as well.
+    if (hasStaticChildren || !hiddenOptions.size) {
+      return {
+        collectionItems: items,
+        hiddenOptions,
+        disabledKeys: [...getDisabledOptions(items), ...hiddenOptions],
+      };
+    }
 
-  const disabledKeys = useMemo(
-    () => [...getDisabledOptions(items), ...hiddenOptions],
-    [hiddenOptions, items]
-  );
-
-  return {hiddenOptions, disabledKeys};
+    // With a render function, omit hidden items before React Stately builds nodes.
+    const visible: T[] = [];
+    for (const item of items) {
+      if ('options' in item) {
+        const options = item.options.filter(option => !hiddenOptions.has(option.key));
+        if (options.length) {
+          visible.push({...item, options});
+        }
+      } else if (!hiddenOptions.has(item.key)) {
+        visible.push(item);
+      }
+    }
+    return {
+      collectionItems: visible,
+      hiddenOptions,
+      disabledKeys: getDisabledOptions(visible),
+    };
+  }, [filterValue, hasStaticChildren, items, maxOptions, shouldFilterResults]);
 }
 
 function OverlayContent<T extends SelectOptionOrSectionWithKey<string>>({
@@ -374,7 +395,8 @@ export function SearchQueryBuilderCombobox<
   const askSeerButtonRef = useRef<HTMLButtonElement>(null);
   const preventOverflowOptions = useMemo(() => ({boundary: document.body}), []);
 
-  const {hiddenOptions, disabledKeys} = useHiddenItems({
+  const {collectionItems, hiddenOptions, disabledKeys} = useComboboxItems({
+    hasStaticChildren: defined(children) && typeof children !== 'function',
     items,
     filterValue,
     maxOptions,
@@ -396,7 +418,7 @@ export function SearchQueryBuilderCombobox<
   );
 
   const comboBoxProps: Partial<AriaComboBoxProps<T>> = {
-    items,
+    items: collectionItems,
     autoFocus,
     inputValue: filterValue,
     value: null,
@@ -790,5 +812,5 @@ const DescriptionOverlay = styled(Overlay)`
   min-width: 200px;
   max-width: 400px;
   padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;

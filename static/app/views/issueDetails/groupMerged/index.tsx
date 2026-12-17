@@ -36,12 +36,21 @@ interface GroupMergedContentProps {
 
 export function GroupMergedView({project, groupId}: Props) {
   const organization = useOrganization();
-  const {dataUpdatedAt, error, fingerprints, loading, pageLinks, refetch} =
-    useGroupMergedHashes({groupId, organization});
+  const {error, fingerprints, loading, pageLinks, refetch} = useGroupMergedHashes({
+    groupId,
+    organization,
+  });
+
+  // Preserve selection and locally busy checkboxes when a refetch returns the same rows.
+  const contentKey = fingerprints
+    .map(({id, pendingOperation}) =>
+      pendingOperation ? `${id}:${pendingOperation.kind}:${pendingOperation.id}` : id
+    )
+    .join(',');
 
   return (
     <GroupMergedContent
-      key={`${groupId}:${dataUpdatedAt}`}
+      key={`${groupId}:${contentKey}`}
       error={error}
       fingerprints={fingerprints}
       groupId={groupId}
@@ -74,7 +83,7 @@ function GroupMergedContent({
     toggleSelected,
     unmerge,
     unmergeDisabled,
-  } = useGroupMergedState({fingerprints, groupId, organization});
+  } = useGroupMergedState({fingerprints, groupId, organization, refetch});
 
   const handleUnmerge = () => {
     unmerge({

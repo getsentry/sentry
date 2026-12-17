@@ -1,5 +1,11 @@
 import {Fragment} from 'react';
+import {IconCopy} from '@sentry/icons/copy';
+import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconInput} from '@sentry/icons/input';
+import {IconLink} from '@sentry/icons/link';
+import {IconOpen} from '@sentry/icons/open';
+import {IconSeer} from '@sentry/icons/seer';
 import {IconStack} from '@sentry/icons/stack';
 import {useQueryClient} from '@tanstack/react-query';
 
@@ -12,6 +18,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
+import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -21,10 +28,14 @@ import {
   useDuplicateInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useInvestigationAskSeer} from 'sentry/views/investigations/investigationLLMContext';
+import {useOpenRenameInvestigationModal} from 'sentry/views/investigations/renameInvestigationModal';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
+  getInvestigationAgentTraceUrl,
+  getInvestigationDisplayTitle,
   getInvestigationPath,
   getInvestigationsPath,
+  getRenameDisabledReason,
 } from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
@@ -34,7 +45,6 @@ import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLM
 import {InvestigationAccess} from './investigationAccess';
 import {InvestigationPageContent} from './investigationPageContent';
 import {useInvestigationDetail} from './useInvestigationDetail';
-import {useInvestigationTitle} from './useInvestigationTitle';
 
 function InvestigationDetailPageInner({
   investigation,
@@ -45,9 +55,16 @@ function InvestigationDetailPageInner({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const {copy} = useCopyToClipboard();
-  const title = useInvestigationTitle(investigation);
+  const displayedTitle = getInvestigationDisplayTitle(investigation);
+  const openRenameModal = useOpenRenameInvestigationModal();
+  const renameDisabledReason = getRenameDisabledReason(investigation);
   const {getLLMContext} = useLLMContext();
   const askSeer = useInvestigationAskSeer();
+  const isSentryEmployee = useIsSentryEmployee();
+  // The trace is an internal view, so only employees get the link.
+  const agentTraceUrl = isSentryEmployee
+    ? getInvestigationAgentTraceUrl(investigation)
+    : null;
   const duplicateMutation = useDuplicateInvestigationMutation(organization.slug, {
     onSuccess: duplicate => {
       toast.success(t('Investigation duplicated.'));
@@ -56,7 +73,6 @@ function InvestigationDetailPageInner({
     onError: () => toast.error(t('Unable to duplicate investigation.')),
   });
   const deleteMutation = useDeleteInvestigationMutation(organization.slug, {
-    onMutate: () => title.cancelPendingRename(),
     onSuccess: () => {
       queryClient.removeQueries({
         queryKey: getInvestigationDetailQueryOptions(organization.slug, investigation.id)
@@ -71,12 +87,12 @@ function InvestigationDetailPageInner({
 
   return (
     <Fragment>
-      <SentryDocumentTitle title={title.displayedTitle} orgSlug={organization.slug} />
+      <SentryDocumentTitle title={displayedTitle} orgSlug={organization.slug} />
       <TopBar.Slot
         name="breadcrumbs"
         title={{
           type: 'page-title',
-          label: title.displayedTitle,
+          label: displayedTitle,
           trailingActions: {
             type: 'menu',
             items: [
@@ -85,6 +101,7 @@ function InvestigationDetailPageInner({
                     {
                       key: 'ask-seer',
                       label: t('Ask Seer'),
+                      leadingItems: <IconSeer />,
                       onAction: () =>
                         askSeer({
                           prompt: t(
@@ -100,6 +117,7 @@ function InvestigationDetailPageInner({
               {
                 key: 'copy-link',
                 label: t('Copy link'),
+                leadingItems: <IconLink />,
                 onAction: () =>
                   copy(
                     `${window.location.origin}${getInvestigationPath(
@@ -109,14 +127,34 @@ function InvestigationDetailPageInner({
                     {successMessage: t('Investigation link copied.')}
                   ),
               },
+              ...(agentTraceUrl
+                ? [
+                    {
+                      key: 'agent-trace',
+                      label: t('Open agent trace'),
+                      leadingItems: <IconOpen />,
+                      externalHref: agentTraceUrl,
+                    },
+                  ]
+                : []),
+              {
+                key: 'rename',
+                label: t('Rename'),
+                leadingItems: <IconInput />,
+                disabled: Boolean(renameDisabledReason),
+                tooltip: renameDisabledReason,
+                onAction: () => openRenameModal(investigation, displayedTitle),
+              },
               {
                 key: 'duplicate',
                 label: t('Duplicate'),
+                leadingItems: <IconCopy />,
                 onAction: () => duplicateMutation.mutate(investigation),
               },
               {
                 key: 'delete',
                 label: t('Delete'),
+                leadingItems: <IconDelete />,
                 priority: 'danger',
                 onAction: () =>
                   openConfirmModal({
@@ -140,7 +178,7 @@ function InvestigationDetailPageInner({
           },
         ]}
       />
-      <InvestigationPageContent investigation={investigation} title={title} />
+      <InvestigationPageContent investigation={investigation} />
     </Fragment>
   );
 }

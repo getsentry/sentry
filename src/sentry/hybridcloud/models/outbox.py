@@ -88,6 +88,18 @@ def _current_caller() -> str:
     return "unknown"
 
 
+def _report_context_depth(depth: int) -> None:
+    # Reporting must never block the write.
+    try:
+        min_depth = options.get("hybridcloud.outbox.context_depth_metric.min_depth")
+        if min_depth <= 0 or depth < min_depth:
+            return
+        tags = {"depth": str(depth), "caller": _current_caller()}
+        metrics.incr("outbox.context.depth", tags=tags, sample_rate=1.0)
+    except Exception:
+        logger.exception("outbox.context_depth_metric.failed")
+
+
 class OutboxBase(Model):
     sharding_columns: Iterable[str]
     coalesced_columns: Iterable[str]
@@ -100,6 +112,12 @@ class OutboxBase(Model):
         if self.shard_scope == OutboxScope.USER_SCOPE:
             return self.shard_identifier in options.get(
                 "hybrid_cloud.authentication.disabled_user_shards"
+            )
+        if self.shard_scope == OutboxScope.ORG_AUTH_TOKEN_SCOPE:
+            # Sharded by token, so match the org from the payload to keep the org switch working.
+            organization_id = (self.payload or {}).get("organization_id")
+            return organization_id is not None and organization_id in options.get(
+                "hybrid_cloud.authentication.disabled_organization_shards"
             )
         return False
 
@@ -229,14 +247,40 @@ class OutboxBase(Model):
                 f"Outbox.category {self.category} ({OutboxCategory(self.category).name}) not configured for scope {self.shard_scope} ({OutboxScope(self.shard_scope).name})"
             )
 
+        using = router.db_for_write(type(self))
         if _outbox_context.flushing_enabled:
-            transaction.on_commit(
-                self._drain_shard_with_metrics, using=router.db_for_write(type(self))
-            )
+            transaction.on_commit(self._drain_shard_with_metrics, using=using)
+        elif _outbox_context.drain_soon:
+            transaction.on_commit(self._enqueue_shard_drain, using=using)
 
         tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
         metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
         super().save(*args, **kwargs)
+
+    def _enqueue_shard_drain(self) -> None:
+        # Circular import: the task module imports these models.
+        from sentry.hybridcloud.tasks.deliver_from_outbox import (
+            drain_outbox_shards,
+            drain_outbox_shards_control,
+        )
+
+        if isinstance(self, ControlOutboxBase):
+            drain_task = drain_outbox_shards_control
+        else:
+            drain_task = drain_outbox_shards
+
+        # The row is committed, so the scheduled drain delivers it if this fails.
+        try:
+            # An id range holding only this row drains only its shard.
+            drain_task.delay(
+                outbox_identifier_low=self.id,
+                outbox_identifier_hi=self.id + 1,
+                outbox_name=self._meta.label,
+            )
+            tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
+            metrics.incr("outbox.shard_drain.enqueued", tags=tags, sample_rate=1.0)
+        except Exception:
+            logger.exception("outbox.enqueue_shard_drain.failed")
 
     def _drain_shard_with_metrics(self) -> None:
         category = OutboxCategory(self.category).name
@@ -700,14 +744,17 @@ def outbox_silo_modes() -> list[SiloMode]:
 
 
 class OutboxContext(threading.local):
-    in_outbox_context: bool = False
+    depth: int = 0
+    """The number of outbox_context blocks open on this thread."""
     flush_override: bool | None = None
     """The flush flag a caller passed to an enclosing outbox_context, or None if none did."""
+    drain_soon: bool = False
+    """Whether this or an enclosing outbox_context asked for a drain task on commit."""
 
     @property
     def flushing_enabled(self) -> bool | None:
         """Whether outbox saves drain on commit; None outside any outbox_context."""
-        if not self.in_outbox_context:
+        if self.depth == 0:
             return None
 
         # 1. A flag was passed to this context, or 2. to an enclosing one: use it
@@ -728,32 +775,59 @@ def get_outbox_flush_override() -> bool | None:
 
 @contextlib.contextmanager
 def outbox_context(
-    inner: Atomic | None = None, flush: bool | None = None
+    inner: Atomic | None = None,
+    flush: bool | None = None,
+    check_constraints: bool = True,
+    drain_soon: bool = False,
 ) -> Generator[Atomic | None]:
-    original_in_outbox_context = _outbox_context.in_outbox_context
+    """
+    With *inner*, deferred constraints are checked when it exits so callers can catch
+    IntegrityErrors from their own writes. This checks every deferred constraint pending in
+    the whole transaction, not just those from writes in this block; pass
+    ``check_constraints=False`` to leave them to the outer commit.
+
+    With ``drain_soon=True``, each outbox saved here or in a nested context enqueues a
+    task on commit that drains its shard, instead of waiting for the next scheduled drain.
+    It has no effect on outboxes that flush, so pass ``flush=False`` unless the model
+    already defaults to it.
+    """
+    assert inner or not drain_soon, "drain_soon requires a transaction"
+
+    original_depth = _outbox_context.depth
     original_override = _outbox_context.flush_override
+    original_drain_soon = _outbox_context.drain_soon
+    depth = original_depth + 1
 
     # Without a flag of our own, keep the one an enclosing caller passed
     if flush is None:
         flush = original_override
+    if original_drain_soon:
+        drain_soon = True
 
     assert flush is False or inner, "Must either set a transaction or flush=False"
 
     if inner:
         assert inner.using is not None
-        with unguarded_write(using=inner.using), enforce_constraints(inner):
-            _outbox_context.in_outbox_context = True
+        txn = enforce_constraints(inner) if check_constraints else inner
+        with unguarded_write(using=inner.using), txn:
+            _report_context_depth(depth)
+            _outbox_context.depth = depth
             _outbox_context.flush_override = flush
+            _outbox_context.drain_soon = drain_soon
             try:
                 yield inner
             finally:
-                _outbox_context.in_outbox_context = original_in_outbox_context
+                _outbox_context.depth = original_depth
                 _outbox_context.flush_override = original_override
+                _outbox_context.drain_soon = original_drain_soon
     else:
-        _outbox_context.in_outbox_context = True
+        _report_context_depth(depth)
+        _outbox_context.depth = depth
         _outbox_context.flush_override = flush
+        _outbox_context.drain_soon = drain_soon
         try:
             yield None
         finally:
-            _outbox_context.in_outbox_context = original_in_outbox_context
+            _outbox_context.depth = original_depth
             _outbox_context.flush_override = original_override
+            _outbox_context.drain_soon = original_drain_soon

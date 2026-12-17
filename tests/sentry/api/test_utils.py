@@ -98,6 +98,12 @@ class GetDateRangeFromParamsTest(unittest.TestCase):
                 {"start": "2018-11-01T00:00:00", "end": "2018-11-01T00:00:00"}
             )
 
+    def test_date_range_out_of_range_unix_timestamp(self) -> None:
+        with pytest.raises(InvalidParams):
+            get_date_range_from_params(
+                {"start": "1795557600000000000", "end": "1795644000000000000"}
+            )
+
     @freeze_time("2018-12-11 03:21:34")
     def test_no_params(self) -> None:
         start, end = get_date_range_from_params({})

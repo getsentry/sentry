@@ -296,12 +296,14 @@ def test_token_claim_waits_for_registration_state(service: OnboardingProgressSer
 
     with (
         patch.object(service, "_load", return_value=None) as load,
-        patch("sentry.onboarding.agentic_progress.service.time.sleep") as sleep,
+        # Patch the module's own `time` reference. Patching `time.sleep` would also count the
+        # sleeps of every other thread in the test process.
+        patch("sentry.onboarding.agentic_progress.service.time") as mock_time,
     ):
         service._claim_token_index(key, "competing-run", 60)
 
     assert load.call_count == CLIENT_CLAIM_RETRIES
-    assert sleep.call_count == CLIENT_CLAIM_RETRIES - 1
+    assert mock_time.sleep.call_count == CLIENT_CLAIM_RETRIES - 1
     assert service.redis.get(key) == b"competing-run"
 
 

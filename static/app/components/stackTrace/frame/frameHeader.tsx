@@ -6,12 +6,6 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openNavigateToExternalLinkModal} from 'sentry/actionCreators/modal';
-import {
-  getLeadHint,
-  getPlatform,
-  isDotnet,
-  isPotentiallyThirdPartyFrame,
-} from 'sentry/components/events/interfaces/frame/utils';
 import {useStackTraceFrameContext} from 'sentry/components/stackTrace/stackTraceContext';
 import type {StackTraceFrameHeaderProps} from 'sentry/components/stackTrace/types';
 import {t} from 'sentry/locale';
@@ -19,6 +13,8 @@ import type {Event, Frame} from 'sentry/types/event';
 import type {PlatformKey} from 'sentry/types/platform';
 import {defined} from 'sentry/utils/defined';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+
+import {getLeadHint, getPlatform, isDotnet, isPotentiallyThirdPartyFrame} from './utils';
 
 function getFrameDisplayPath(frame: Frame, platform: PlatformKey, event: Event) {
   const framePlatform = getPlatform(frame.platform, platform);

@@ -57,7 +57,7 @@ export function DropdownButton({
       {prefix && <LabelText>{prefix}</LabelText>}
       {children}
       {showChevron && (
-        <ChevronWrap>
+        <ChevronWrap aria-hidden>
           <IconChevron
             variant={(props.variant ?? 'secondary') === 'secondary' ? 'muted' : undefined}
             direction={isOpen ? 'up' : 'down'}

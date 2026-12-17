@@ -13,7 +13,6 @@ from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import SCIMAzureTestCase, SCIMTestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
@@ -53,7 +52,6 @@ class SCIMMemberIndexTests(SCIMTestCase, HybridCloudTestMixin):
         assert response.data == correct_get_data
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_provision_users(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["member:read", "member:write"]

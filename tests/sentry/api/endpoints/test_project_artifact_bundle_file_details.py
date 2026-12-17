@@ -4,7 +4,7 @@ import zipfile
 from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 
 from sentry.models.artifactbundle import ArtifactBundle, ProjectArtifactBundle

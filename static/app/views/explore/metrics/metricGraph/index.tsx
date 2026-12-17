@@ -22,6 +22,10 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
 import {ConfidenceFooter} from 'sentry/views/explore/metrics/confidenceFooter';
@@ -267,11 +271,23 @@ function Graph({
         chartInfo.dataScanned
       )
     : null;
-  const {droppedData, layerControl, showConfidence} = useChartLayers({
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
     dataset: DiscoverDatasets.TRACEMETRICS,
     interval,
     plottables,
     source: 'explore',
+    enabled: showChart,
+  });
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
+    plottables,
     enabled: showChart,
   });
   const height = visualize.visible ? STACKED_GRAPH_HEIGHT : MINIMIZED_GRAPH_HEIGHT;
@@ -288,11 +304,16 @@ function Graph({
       <Widget
         Title={<Widget.WidgetTitle title={chartTitle} />}
         TitleBadges={
-          samplingWarning ? (
-            <SamplingWarning
-              yAxis={samplingWarning.yAxis}
-              reason={samplingWarning.reason}
-            />
+          samplingWarning || showLowConfidenceTimeSeriesBadge ? (
+            <Fragment>
+              {samplingWarning ? (
+                <SamplingWarning
+                  yAxis={samplingWarning.yAxis}
+                  reason={samplingWarning.reason}
+                />
+              ) : null}
+              {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
+            </Fragment>
           ) : null
         }
         Actions={
@@ -327,6 +348,10 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
+              onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
             />
           ) : undefined

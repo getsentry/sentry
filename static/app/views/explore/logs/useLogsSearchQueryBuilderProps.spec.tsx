@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
@@ -179,5 +179,114 @@ describe('useLogsSearchQueryBuilderProps', () => {
     expect(result.current.tracesItemSearchQueryBuilderProps.invalidFilterKeys).toEqual([
       'missing.key',
     ]);
+  });
+
+  it('does not add * as an attribute when events/validate reports it', () => {
+    const {result} = renderHookWithProviders(
+      () =>
+        useLogsSearchQueryBuilderProps({
+          booleanAttributes: {},
+          booleanSecondaryAliases: {},
+          numberAttributes: {},
+          numberSecondaryAliases: {},
+          stringAttributes: {},
+          stringSecondaryAliases: {},
+          validatedSearchQueryData: {
+            ...validationBody,
+            query: {
+              error: null,
+              fields: [{attrType: 'string', error: null, name: '*', valid: true}],
+              valid: true,
+            },
+          },
+        }),
+      {
+        additionalWrapper: Wrapper,
+        organization: {features: ['ourlogs-cross-attribute-searches']},
+      }
+    );
+
+    expect(result.current.tracesItemSearchQueryBuilderProps.stringAttributes).toEqual({});
+  });
+
+  it('replaces free text with cross-attribute filters when the cross-attribute flag is enabled', () => {
+    const {result} = renderHookWithProviders(
+      () =>
+        useLogsSearchQueryBuilderProps({
+          booleanAttributes: {},
+          booleanSecondaryAliases: {},
+          numberAttributes: {},
+          numberSecondaryAliases: {},
+          stringAttributes: {},
+          stringSecondaryAliases: {},
+        }),
+      {
+        additionalWrapper: Wrapper,
+        organization: {features: ['ourlogs-cross-attribute-searches']},
+      }
+    );
+
+    expect(result.current.searchQueryBuilderProviderProps).toEqual(
+      expect.objectContaining({allowCrossAttribute: true, replaceRawSearchKeys: ['*']})
+    );
+  });
+
+  it('replaces free text with message filters when the cross-attribute flag is disabled', () => {
+    const {result} = renderHookWithProviders(
+      () =>
+        useLogsSearchQueryBuilderProps({
+          booleanAttributes: {},
+          booleanSecondaryAliases: {},
+          numberAttributes: {},
+          numberSecondaryAliases: {},
+          stringAttributes: {},
+          stringSecondaryAliases: {},
+        }),
+      {additionalWrapper: Wrapper}
+    );
+
+    expect(result.current.searchQueryBuilderProviderProps).toEqual(
+      expect.objectContaining({
+        allowCrossAttribute: false,
+        replaceRawSearchKeys: ['message'],
+      })
+    );
+  });
+
+  it('round-trips a * filter whose value starts with an operator through the URL', async () => {
+    const {result, router} = renderHookWithProviders(
+      () =>
+        useLogsSearchQueryBuilderProps({
+          booleanAttributes: {},
+          booleanSecondaryAliases: {},
+          numberAttributes: {},
+          numberSecondaryAliases: {},
+          stringAttributes: {},
+          stringSecondaryAliases: {},
+        }),
+      {
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {pathname: '/explore/logs/', query: {logsQuery: '*:>5'}},
+        },
+        organization: {features: ['ourlogs-cross-attribute-searches']},
+      }
+    );
+
+    const initialQuery = result.current.tracesItemSearchQueryBuilderProps.initialQuery;
+
+    act(() =>
+      result.current.tracesItemSearchQueryBuilderProps.onSearch?.('*:>5 *:!=foo', {
+        parsedQuery: null,
+        queryIsValid: true,
+      })
+    );
+
+    await waitFor(() =>
+      expect(router.location.query).toEqual(
+        expect.objectContaining({logsQuery: '*:>5 *:!=foo'})
+      )
+    );
+    expect(initialQuery).toBe('*:>5');
   });
 });

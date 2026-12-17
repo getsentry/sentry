@@ -11,15 +11,14 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {UpgradeOrTrialButton} from 'getsentry/components/upgradeOrTrialButton';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {displayPlanName, getTrialDaysLeft} from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
-type Props = Pick<ModalRenderProps, 'closeModal'> & {
+type Props = Pick<ModalRenderProps, 'closeModal' | 'Header'> & {
   organization: Organization;
-  subscription: Subscription;
 };
 
 function WarningItem(text: string, index: number) {
@@ -40,7 +39,14 @@ function UpgradeItem(text: string, index: number) {
   );
 }
 
-function TrialEndingModal({organization, subscription, closeModal}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function TrialEndingModal({organization, closeModal, Header}: Props) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={organization} />;
+  }
+
   const daysLeft = getTrialDaysLeft(subscription);
 
   if (daysLeft < 0) {
@@ -79,13 +85,13 @@ function TrialEndingModal({organization, subscription, closeModal}: Props) {
         t('Access all features & integrations'),
       ];
 
+  const title = tn('Trial Ends in %s Day', 'Trial Ends in %s Days', daysLeft);
+
   return (
     <div data-test-id="trial-ending-modal">
+      <Header title={title} />
       <div>
         <TrialEndInfo>
-          <h2 data-test-id="trial-end-header">
-            {tn('Trial Ends in %s Day', 'Trial Ends in %s Days', daysLeft)}
-          </h2>
           <p data-test-id="trial-end-body">
             {tct(
               `Time flies when you're squashing bugs! Unless you say otherwise, we'll switch your account back to a
@@ -146,10 +152,6 @@ const TrialEndInfo = styled('div')`
     font-size: ${p => p.theme.font.size.lg};
     margin: 0;
   }
-
-  h2 {
-    font-size: 1.5em;
-  }
 `;
 
 const PathWrapper = styled('div')`
@@ -194,5 +196,3 @@ export const modalCss = css`
   width: 100%;
   max-width: 680px;
 `;
-
-export default withSubscription(TrialEndingModal);

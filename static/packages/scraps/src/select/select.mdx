@@ -23,25 +23,31 @@ import {Text} from '@sentry/scraps/text';
 import {IconGraphBar} from '@sentry/icons/graphBar';
 import * as Storybook from 'sentry/stories';
 
-export function SingleSelectDemo({initialValue = null, ...props}) {
+export function SingleSelectDemo(
+  /** @type {Record<string, any>} */ {initialValue = null, options, ...props}
+) {
   const [value, setValue] = useState(initialValue);
   return (
     <Select
       {...props}
+      options={options}
       value={value}
       onChange={option => setValue(option?.value ?? null)}
     />
   );
 }
 
-export function MultipleSelectDemo({initialValue = [], ...props}) {
+export function MultipleSelectDemo(
+  /** @type {Record<string, any>} */ {initialValue = [], options, ...props}
+) {
   const [value, setValue] = useState(initialValue);
   return (
     <Select
       {...props}
+      options={options}
       multiple
       value={value}
-      onChange={options => setValue(options.map(option => option.value))}
+      onChange={selected => setValue(selected.map(option => option.value))}
     />
   );
 }
@@ -587,7 +593,7 @@ option, and chip behavior; callers do not need implementation components or thei
 | `trailingItems`              | Add content beside the clear button and dropdown icon.       |
 | `dropdownIndicator`          | Replace the dropdown icon, or pass `null` to hide it.        |
 | `menuAlign`                  | Align the menu with the control’s start or end edge.         |
-| `maxMenuWidth`               | Cap width in pixels. Use `"100%"` for the control width.     |
+| `maxMenuWidth`               | Cap width in pixels or CSS. `"trigger"` matches the control. |
 | `menuFooter`                 | Add content after the options, outside the scroll container. |
 | `virtualizeThreshold`        | Option count above which to virtualize. Defaults to 150.     |
 
@@ -609,7 +615,7 @@ Set `blurInputOnSelect={false}` when focus must remain in the field, such as
 while saving a form. `openMenuOnClick` and `openMenuOnFocus` control whether
 those interactions open the menu; keyboard opening remains available.
 
-Fetch remote options outside the select, then pass `options`, `isLoading`, and
+Fetch remote options outside the select, then pass `options`, `loading`, and
 `onInputChange`. Set `filterOption={null}` when the server performs all filtering.
 `options` is required. Pass `options={[]}` when no options are available, including
 for creatable selects without predefined choices.

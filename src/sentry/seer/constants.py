@@ -8,10 +8,12 @@ SeerSCMProvider = Literal[
     "integrations:github_enterprise",
     "integrations:gitlab",
     "integrations:cursor_origin",
+    "integrations:bitbucket",
     "github",
     "github_enterprise",
     "gitlab",
     "cursor_origin",
+    "bitbucket",
 ]
 
 # GitHub providers (bare and `integrations:`-prefixed); mirrors frontend `isGitHubProvider`.
@@ -32,4 +34,9 @@ SEER_GITLAB_SCM_PROVIDERS = [
 SEER_CURSOR_ORIGIN_SCM_PROVIDERS = [
     "integrations:cursor_origin",
     IntegrationProviderSlug.CURSOR_ORIGIN.value,
+]
+
+SEER_BITBUCKET_SCM_PROVIDERS = [
+    "integrations:bitbucket",
+    IntegrationProviderSlug.BITBUCKET.value,
 ]

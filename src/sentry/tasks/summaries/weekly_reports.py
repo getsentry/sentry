@@ -19,6 +19,7 @@ from sentry_redis_tools.clients import RedisCluster, StrictRedis
 from sentry_sdk import traces
 from sentry_sdk.scope import Scope
 from taskbroker_client.retry import Retry
+from taskbroker_client.state import current_task
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry import analytics, features
@@ -50,6 +51,7 @@ from sentry.tasks.summaries.utils import (
 )
 from sentry.tasks.summaries.weekly_report_cache import cache_project_metrics
 from sentry.taskworker.namespaces import reports_tasks
+from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.types.group import GroupSubStatus
 from sentry.users.services.user_option import user_option_service
 from sentry.users.services.user_option.service import get_option_from_list
@@ -68,8 +70,8 @@ logger = logging.getLogger(__name__)
 class WeeklyReportProgressTracker:
     """
     This class is used to track the last processed org ID for a given
-    weekly report. It can either be configured with an explicit start time and
-    watermark TTL, or it will assume beginning of day, with a 7 day TTL.
+    weekly report, keyed by the report's start time. The duration defaults to
+    7 days.
     """
 
     beginning_of_day_timestamp: float
@@ -81,11 +83,7 @@ class WeeklyReportProgressTracker:
     # 3 days to outlive all possible retries of a weekly report schedule run
     MIN_ORG_ID_TTL: Final[timedelta] = timedelta(days=3)
 
-    def __init__(self, timestamp: float | None = None, duration: int | None = None):
-        if timestamp is None:
-            # The time that the report was generated
-            timestamp = floor_to_utc_day(timezone.now()).timestamp()
-
+    def __init__(self, timestamp: float, duration: int | None = None):
         self.beginning_of_day_timestamp = timestamp
 
         if duration is None:
@@ -112,6 +110,9 @@ class WeeklyReportProgressTracker:
         self._redis_connection.delete(self.min_org_id_redis_key)
 
 
+SCHEDULE_ORGANIZATIONS_TASK_KEY = "weekly_reports.schedule_organizations"
+
+
 # The entry point. This task is scheduled to run every week.
 @instrumented_task(
     name="sentry.tasks.summaries.weekly_reports.schedule_organizations",
@@ -129,6 +130,24 @@ class WeeklyReportProgressTracker:
 def schedule_organizations(
     dry_run: bool = False, timestamp: float | None = None, duration: int | None = None
 ) -> None:
+    if timestamp is None:
+        # Retries replay this activation's arguments. Pin the report date into a
+        # new activation so a retry after midnight UTC resumes this run's Redis
+        # checkpoint and report window instead of starting a second run.
+        # A redelivery of this activation must not pin a second, later date.
+        task_state = current_task()
+        activation_id = task_state.id if task_state else None
+        if activation_id and already_spawned(SCHEDULE_ORGANIZATIONS_TASK_KEY, activation_id):
+            return
+        schedule_organizations.delay(
+            dry_run=dry_run,
+            timestamp=floor_to_utc_day(timezone.now()).timestamp(),
+            duration=duration,
+        )
+        if activation_id:
+            mark_spawned(SCHEDULE_ORGANIZATIONS_TASK_KEY, activation_id)
+        return
+
     batching = WeeklyReportProgressTracker(timestamp, duration)
     minimum_organization_id = batching.get_last_processed_org_id()
 

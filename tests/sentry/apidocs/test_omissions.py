@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+from datetime import date
+from typing import TypedDict
+
 import pytest
 from drf_spectacular.drainage import get_override
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
-from sentry.apidocs.omissions import OMISSION_REASONS_OVERRIDE, sentry_schema_serializer
+from sentry.apidocs.omissions import (
+    DEPRECATED_FIELDS_OVERRIDE,
+    DEPRECATION_REASONS_OVERRIDE,
+    OMISSION_REASONS_OVERRIDE,
+    DeprecatedField,
+    sentry_schema_serializer,
+)
 
 
 @sentry_schema_serializer(
@@ -98,3 +107,98 @@ def test_deprecate_fields_merges_with_a_stacked_decorator() -> None:
 
 def test_omitting_without_deprecating_sets_no_deprecate_override() -> None:
     assert get_override(OmittingSerializer, "deprecate_fields") is None
+
+
+class _RoleBase(TypedDict):
+    orgRole: str
+
+
+class _Member(_RoleBase):
+    role: str
+
+
+def test_a_deprecated_field_records_its_declaration_and_reason() -> None:
+    field = DeprecatedField("Use orgRole.", replacement="orgRole", date=date(2027, 3, 1))
+
+    sentry_schema_serializer(deprecate={"role": field})(_Member)
+
+    assert get_override(_Member, DEPRECATED_FIELDS_OVERRIDE) == {"role": field}
+    assert get_override(_Member, DEPRECATION_REASONS_OVERRIDE) == {"role": "Use orgRole."}
+
+
+def test_a_replacement_from_a_base_typed_dict_is_accepted() -> None:
+    class Member(_RoleBase):
+        role: str
+
+    sentry_schema_serializer(
+        deprecate={"role": DeprecatedField("Use orgRole.", replacement="orgRole")}
+    )(Member)
+
+    assert get_override(Member, "deprecate_fields") == ["role"]
+
+
+def test_a_replacement_that_isnt_a_field_is_rejected() -> None:
+    class Member(_RoleBase):
+        role: str
+
+    decorator = sentry_schema_serializer(
+        deprecate={"role": DeprecatedField("Use orgRole.", replacement="orgRoll")}
+    )
+    with pytest.raises(ValueError) as exc:
+        decorator(Member)
+    assert "'orgRoll', which isn't a field of Member" in str(exc.value)
+
+
+@pytest.mark.parametrize("replacement", ["teamRoles[].role", "GET /members/"])
+def test_a_replacement_that_isnt_a_plain_field_name_is_rejected(replacement: str) -> None:
+    with pytest.raises(ValueError) as exc:
+        sentry_schema_serializer(
+            deprecate={"role": DeprecatedField("Use orgRole.", replacement=replacement)}
+        )
+    assert "not nested paths or endpoints" in str(exc.value)
+
+
+@pytest.mark.parametrize("no_replacement_reason", [None, "", "   "])
+def test_no_replacement_needs_a_reason(no_replacement_reason: str | None) -> None:
+    field = DeprecatedField(
+        "Going away.", replacement=None, no_replacement_reason=no_replacement_reason
+    )
+    with pytest.raises(ValueError) as exc:
+        sentry_schema_serializer(deprecate={"role": field})
+    assert "needs a no_replacement_reason" in str(exc.value)
+
+
+def test_a_replacement_and_a_no_replacement_reason_are_rejected_together() -> None:
+    field = DeprecatedField(
+        "Use orgRole.", replacement="orgRole", no_replacement_reason="Nothing replaces it."
+    )
+    with pytest.raises(ValueError) as exc:
+        sentry_schema_serializer(deprecate={"role": field})
+    assert "can't also have a no_replacement_reason" in str(exc.value)
+
+
+def test_a_request_serializer_checks_the_replacement_against_its_fields() -> None:
+    @sentry_schema_serializer(
+        deprecate={"old_name": DeprecatedField("Use name.", replacement="name")}
+    )
+    class Renaming(serializers.Serializer):
+        name = serializers.CharField(required=False)
+        old_name = serializers.CharField(required=False)
+
+    assert get_override(Renaming, "deprecate_fields") == ["old_name"]
+
+
+def test_a_date_on_a_request_serializer_is_rejected() -> None:
+    decorator = sentry_schema_serializer(
+        deprecate={
+            "old_name": DeprecatedField("Use name.", replacement="name", date=date(2027, 3, 1))
+        }
+    )
+    with pytest.raises(ValueError) as exc:
+
+        @decorator
+        class Renaming(serializers.Serializer):
+            name = serializers.CharField(required=False)
+            old_name = serializers.CharField(required=False)
+
+    assert "request fields have no brownout yet" in str(exc.value)

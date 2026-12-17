@@ -1,6 +1,4 @@
-import {isValidElement, memo, useRef, useState} from 'react';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
+import {isValidElement, memo, useMemo, useRef, useState} from 'react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {
   EChartsOption,
@@ -11,8 +9,9 @@ import type {
 } from 'echarts';
 import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
+import {parseAsString, useQueryState} from 'nuqs';
 
-import {resolveTheme} from '@sentry/scraps/theme';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {Client} from 'sentry/api';
 import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedDataBand';
@@ -21,6 +20,7 @@ import {t} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
 import type {ReactEchartsRef, Series} from 'sentry/types/echarts';
 import type {OrganizationSummary} from 'sentry/types/organization';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {
   axisLabelFormatter,
@@ -35,17 +35,27 @@ import {
   isEquation,
 } from 'sentry/utils/discover/fields';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {decodeList, decodeScalar} from 'sentry/utils/queryString';
+import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
+import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
+import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
+import type {
+  AnnotationClickHandler,
+  AnnotationCount,
+  AnnotationItem,
+} from './annotations/types';
+import {barsPerBucketForCount} from './bands/annotationBucketSize';
+import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
 import {useBandTooltips} from './bands/bandTooltip';
 import {mergeChartBands} from './bands/mergeChartBands';
+import {useAnnotationBand} from './bands/useAnnotationBand';
+import {useAnnotationMarkers} from './markers/useAnnotationMarkers';
 import type {AreaChartProps} from './areaChart';
 import {AreaChart} from './areaChart';
 import type {BarChartProps} from './barChart';
 import {BarChart} from './barChart';
-import type {ZoomRenderProps} from './chartZoom';
-import ChartZoom from './chartZoom';
+import type {BaseChartProps} from './baseChart';
 import {ErrorPanel} from './errorPanel';
 import {EventsRequest} from './eventsRequest';
 import type {LineChartProps} from './lineChart';
@@ -53,6 +63,7 @@ import {LineChart} from './lineChart';
 import {useReleaseSeries} from './releaseSeries';
 import {TransitionChart} from './transitionChart';
 import {TransparentLoadingMask} from './transparentLoadingMask';
+import {useChartZoom} from './useChartZoom';
 import {getInterval, RELEASE_LINES_THRESHOLD} from './utils';
 
 type ChartComponent =
@@ -66,11 +77,14 @@ type ChartProps = {
   previousSeriesNames: string[];
   reloading: boolean;
   stacked: boolean;
-  theme: Theme;
   timeseriesData: Series[];
   yAxis: string;
-  zoomRenderProps: ZoomRenderProps;
+  zoomRenderProps: Pick<
+    BaseChartProps,
+    'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'
+  >;
   additionalSeries?: LineSeriesOption[];
+  annotationCounts?: AnnotationCount[];
   chartComponent?: ChartComponent;
   chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
     xAxis?: XAXisComponentOption;
@@ -87,8 +101,11 @@ type ChartProps = {
   fromDiscover?: boolean;
   height?: number;
   interval?: string;
+  isAnnotationsLoading?: boolean;
   legendOptions?: LegendComponentOption;
   minutesThresholdToDisplaySeconds?: number;
+  onAnnotationClick?: AnnotationClickHandler;
+  pinnedAnnotations?: AnnotationItem[];
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;
   referrer?: string;
@@ -103,10 +120,10 @@ type ChartProps = {
   timeframe?: {end: number; start: number};
   timeseriesResultsTypes?: Record<string, AggregationOutputType>;
   topEvents?: number;
+  usePageZoom?: boolean;
 };
 
 function Chart({
-  theme: themeProp,
   loading: _loading,
   reloading: _reloading,
   yAxis,
@@ -132,13 +149,50 @@ function Chart({
   forceChartType,
   disableableSeries = [],
   droppedData,
+  annotationCounts,
+  pinnedAnnotations,
+  isAnnotationsLoading,
+  onAnnotationClick,
+  interval,
+  usePageZoom,
   ...props
 }: ChartProps) {
-  const theme = resolveTheme(themeProp);
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const chartZoomProps = useChartZoom({
+    onZoom: usePageZoom ? handlePageDateZoom : undefined,
+  });
+  const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
+
+  const hasAnnotations =
+    isAnnotationsLoading ||
+    (annotationCounts?.length ?? 0) > 0 ||
+    (pinnedAnnotations?.length ?? 0) > 0;
+  const bandBuckets = useMemo(
+    () => (hasAnnotations ? getBandBuckets(timeseriesData, interval) : []),
+    [hasAnnotations, timeseriesData, interval]
+  );
+  const annotationBand = useAnnotationBand({
+    buckets: bandBuckets,
+    barsPerBucket: barsPerBucketForCount(bandBuckets.length),
+    counts: annotationCounts,
+    isLoading: isAnnotationsLoading,
+    onClick: onAnnotationClick,
+  });
+  const annotationMarkers = useAnnotationMarkers({
+    buckets: bandBuckets,
+    chartRef,
+    items: pinnedAnnotations,
+    onClick: onAnnotationClick,
+    utc: zoomRenderProps.utc,
+  });
+
   const droppedDataBand = useDroppedDataBand({droppedData});
-  const bands = useBandTooltips([droppedDataBand], {chartRef, utc: zoomRenderProps.utc});
+  const bands = useBandTooltips([droppedDataBand, annotationBand], {
+    chartRef,
+    utc: zoomRenderProps.utc,
+  });
 
   function handleLegendSelectChanged(legendChange: any) {
     const {selected} = legendChange;
@@ -245,12 +299,20 @@ function Chart({
     },
   };
 
+  const mainYAxis = chartOptionsProp?.yAxis ?? defaultYAxis;
   const band = mergeChartBands(
     {
       grid: {left: '24px', right: '24px', top: '32px', bottom: 12},
       xAxis: timeframeXAxis,
-      yAxes: [chartOptionsProp?.yAxis ?? defaultYAxis],
-      series: additionalSeries,
+      yAxes: annotationMarkers ? [mainYAxis, BAND_Y_AXIS] : [mainYAxis],
+      series: annotationMarkers
+        ? [...(additionalSeries ?? []), {...annotationMarkers.series, yAxisIndex: 1}]
+        : additionalSeries,
+      onClick: event => {
+        if (annotationMarkers && event.seriesId === annotationMarkers.series.id) {
+          annotationMarkers.onClick(event.dataIndex);
+        }
+      },
     },
     bands
   );
@@ -286,6 +348,7 @@ function Chart({
   return (
     <ChartComponent
       {...props}
+      {...chartZoomProps}
       {...zoomRenderProps}
       {...chartOptions}
       ref={chartRef}
@@ -300,7 +363,7 @@ function Chart({
   );
 }
 
-const ThemedChart = memo(withTheme(Chart), (prevProps, nextProps) => {
+const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
   if (nextProps.reloading || !nextProps.timeseriesData) {
     return true;
   }
@@ -310,7 +373,11 @@ const ThemedChart = memo(withTheme(Chart), (prevProps, nextProps) => {
     isEqual(prevProps.releaseSeries, nextProps.releaseSeries) &&
     isEqual(prevProps.previousTimeseriesData, nextProps.previousTimeseriesData) &&
     isEqual(prevProps.additionalSeries, nextProps.additionalSeries) &&
-    isEqual(prevProps.droppedData, nextProps.droppedData)
+    isEqual(prevProps.droppedData, nextProps.droppedData) &&
+    isEqual(prevProps.annotationCounts, nextProps.annotationCounts) &&
+    isEqual(prevProps.pinnedAnnotations, nextProps.pinnedAnnotations) &&
+    prevProps.isAnnotationsLoading === nextProps.isAnnotationsLoading &&
+    prevProps.onAnnotationClick === nextProps.onAnnotationClick
   ) {
     return true;
   }
@@ -432,6 +499,10 @@ export type EventsChartProps = {
   | 'minutesThresholdToDisplaySeconds'
   | 'disableableSeries'
   | 'droppedData'
+  | 'annotationCounts'
+  | 'pinnedAnnotations'
+  | 'isAnnotationsLoading'
+  | 'onAnnotationClick'
   | 'legendOptions'
   | 'chartOptions'
   | 'chartComponent'
@@ -475,6 +546,10 @@ export function EventsChart(props: EventsChartProps) {
     releaseQueryExtra,
     disableableSeries,
     droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+    onAnnotationClick,
     chartComponent,
     usePageZoom,
     height,
@@ -493,7 +568,7 @@ export function EventsChart(props: EventsChartProps) {
   // Include previous only on relative dates (defaults to relative if no start and end)
   const includePrevious = !disablePrevious && !start && !end;
 
-  const forceChartType = decodeScalar(location.query.forceChartType);
+  const [forceChartType] = useQueryState('forceChartType', parseAsString.withDefault(''));
   const yAxisArray = decodeList(yAxis);
   const yAxisSeriesNames = yAxisArray.map(name => {
     const yAxisLabel = name && isEquation(name) ? getEquation(name) : name;
@@ -520,109 +595,121 @@ export function EventsChart(props: EventsChartProps) {
     enabled: !disableReleases,
   });
 
+  const zoomRenderProps = {
+    period,
+    start: start ? getUtcToLocalDateObject(start) : undefined,
+    end: end ? getUtcToLocalDateObject(end) : undefined,
+    utc: utc ?? undefined,
+    showTimeInTooltip: true,
+  };
+
   return (
-    <ChartZoom
+    <EventsRequest
+      {...restProps}
+      api={api}
+      organization={organization}
       period={period}
+      project={projects}
+      environment={environments}
       start={start}
       end={end}
-      utc={utc}
-      usePageDate={usePageZoom}
-      {...restProps}
+      interval={intervalVal}
+      query={query}
+      includePrevious={includePrevious}
+      currentSeriesNames={currentSeriesNames}
+      previousSeriesNames={previousSeriesNames}
+      yAxis={yAxis}
+      field={field}
+      orderby={orderby}
+      topEvents={topEvents}
+      confirmedQuery={confirmedQuery}
+      partial
+      dataset={dataset}
     >
-      {zoomRenderProps => {
+      {eventData => {
+        const {
+          errored,
+          loading,
+          reloading,
+          results,
+          timeseriesData,
+          previousTimeseriesData,
+          timeframe,
+          timeseriesResultsTypes,
+        } = eventData;
+
+        if (errored) {
+          return (
+            <ErrorPanel>
+              <IconWarning variant="muted" size="lg" />
+            </ErrorPanel>
+          );
+        }
+
+        const seriesData = results ?? timeseriesData;
+
         return (
-          <EventsRequest
-            {...restProps}
-            api={api}
-            organization={organization}
-            period={period}
-            project={projects}
-            environment={environments}
-            start={start}
-            end={end}
-            interval={intervalVal}
-            query={query}
-            includePrevious={includePrevious}
-            currentSeriesNames={currentSeriesNames}
-            previousSeriesNames={previousSeriesNames}
-            yAxis={yAxis}
-            field={field}
-            orderby={orderby}
-            topEvents={topEvents}
-            confirmedQuery={confirmedQuery}
-            partial
-            dataset={dataset}
+          <TransitionChart
+            loading={loading || !!loadingAdditionalSeries}
+            reloading={reloading || !!reloadingAdditionalSeries}
+            height={height ? `${height}px` : undefined}
           >
-            {eventData => {
-              const {
-                errored,
-                loading,
-                reloading,
-                results,
-                timeseriesData,
-                previousTimeseriesData,
-                timeframe,
-                timeseriesResultsTypes,
-              } = eventData;
+            <TransparentLoadingMask visible={reloading || !!reloadingAdditionalSeries} />
 
-              if (errored) {
-                return (
-                  <ErrorPanel>
-                    <IconWarning variant="muted" size="lg" />
-                  </ErrorPanel>
-                );
-              }
+            {isValidElement(chartHeader) && chartHeader}
 
-              const seriesData = results ?? timeseriesData;
-
-              return (
-                <TransitionChart
-                  loading={loading || !!loadingAdditionalSeries}
-                  reloading={reloading || !!reloadingAdditionalSeries}
-                  height={height ? `${height}px` : undefined}
-                >
-                  <TransparentLoadingMask
-                    visible={reloading || !!reloadingAdditionalSeries}
-                  />
-
-                  {isValidElement(chartHeader) && chartHeader}
-
-                  <ThemedChart
-                    forceChartType={forceChartType}
-                    zoomRenderProps={zoomRenderProps}
-                    loading={loading || !!loadingAdditionalSeries}
-                    reloading={reloading || !!reloadingAdditionalSeries}
-                    showLegend={showLegend}
-                    minutesThresholdToDisplaySeconds={minutesThresholdToDisplaySeconds}
-                    releaseSeries={releaseSeries}
-                    timeseriesData={seriesData ?? []}
-                    previousTimeseriesData={previousTimeseriesData}
-                    currentSeriesNames={currentSeriesNames}
-                    previousSeriesNames={previousSeriesNames}
-                    seriesTransformer={seriesTransformer}
-                    additionalSeries={additionalSeries}
-                    previousSeriesTransformer={previousSeriesTransformer}
-                    stacked={isStacked}
-                    yAxis={yAxisArray[0]!}
-                    showDaily={showDaily}
-                    colors={colors}
-                    legendOptions={legendOptions}
-                    chartOptions={chartOptions}
-                    disableableSeries={disableableSeries}
-                    droppedData={droppedData}
-                    chartComponent={chartComponent}
-                    height={height}
-                    timeframe={timeframe}
-                    topEvents={topEvents}
-                    fromDiscover={fromDiscover}
-                    timeseriesResultsTypes={timeseriesResultsTypes}
-                  />
-                </TransitionChart>
-              );
-            }}
-          </EventsRequest>
+            <MemoizedChart
+              forceChartType={forceChartType}
+              zoomRenderProps={zoomRenderProps}
+              loading={loading || !!loadingAdditionalSeries}
+              reloading={reloading || !!reloadingAdditionalSeries}
+              showLegend={showLegend}
+              minutesThresholdToDisplaySeconds={minutesThresholdToDisplaySeconds}
+              releaseSeries={releaseSeries}
+              timeseriesData={seriesData ?? []}
+              previousTimeseriesData={previousTimeseriesData}
+              currentSeriesNames={currentSeriesNames}
+              previousSeriesNames={previousSeriesNames}
+              seriesTransformer={seriesTransformer}
+              additionalSeries={additionalSeries}
+              previousSeriesTransformer={previousSeriesTransformer}
+              stacked={isStacked}
+              yAxis={yAxisArray[0]!}
+              showDaily={showDaily}
+              colors={colors}
+              legendOptions={legendOptions}
+              chartOptions={chartOptions}
+              disableableSeries={disableableSeries}
+              droppedData={droppedData}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
+              onAnnotationClick={onAnnotationClick}
+              interval={intervalVal}
+              chartComponent={chartComponent}
+              height={height}
+              timeframe={timeframe}
+              topEvents={topEvents}
+              fromDiscover={fromDiscover}
+              timeseriesResultsTypes={timeseriesResultsTypes}
+              usePageZoom={usePageZoom}
+            />
+          </TransitionChart>
         );
       }}
-    </ChartZoom>
+    </EventsRequest>
   );
+}
+
+function getBandBuckets(timeseriesData: Series[], interval?: string): BandBucket[] {
+  const intervalMs = interval ? parsePeriodToHours(interval) * 60 * 60 * 1000 : 0;
+  const [series] = timeseriesData;
+  if (!series || intervalMs <= 0) {
+    return [];
+  }
+
+  return series.data
+    .map(({name}) => Number(name))
+    .toSorted((a, b) => a - b)
+    .map(start => ({start, end: start + intervalMs}));
 }

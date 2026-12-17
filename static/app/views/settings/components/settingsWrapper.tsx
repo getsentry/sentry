@@ -1,11 +1,9 @@
-import {Outlet} from 'react-router';
+import {Outlet, useLocation, type Location} from 'react-router';
 import styled from '@emotion/styled';
-import type {Location} from 'history';
 
 import {Flex} from '@sentry/scraps/layout';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useScrollToTop} from 'sentry/utils/useScrollToTop';
 import {SettingsCommandPaletteActions} from 'sentry/views/settings/settingsCommandPaletteActions';
 
@@ -22,7 +20,7 @@ export function SettingsWrapper() {
   return (
     <AnalyticsArea name="settings">
       <SettingsBreadcrumbsProvider>
-        <StyledFlex flex="1" background="primary">
+        <StyledFlex flex="1">
           <SettingsCommandPaletteActions />
           <Outlet />
         </StyledFlex>

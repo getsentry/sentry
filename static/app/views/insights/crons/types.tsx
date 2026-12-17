@@ -79,7 +79,7 @@ export type MonitorIntervalUnit = 'year' | 'month' | 'week' | 'day' | 'hour' | '
 /**
  * The configuration object used when the schedule is an INTERVAL
  */
-export interface IntervalConfig extends BaseConfig {
+interface IntervalConfig extends BaseConfig {
   /**
    * The interval style schedule
    */
