@@ -1,3 +1,5 @@
+import memoize from 'lodash/memoize';
+
 import {findContrastingColorInHue} from 'sentry/utils/color/findContrastingColorInHue';
 
 /**
@@ -14,10 +16,9 @@ const LINE_CHROMA_BOOST = 1.15;
 
 /**
  * The color of the hatch lines on a mark: a shade of the mark's color with
- * `LINE_CONTRAST` against it
+ * `LINE_CONTRAST` against it. Memoized, because the contrast search is costly
+ * and charts reuse a small set of colors, such as a heat map's cells
  */
-export function markLineColor(markColor: string): string {
-  return findContrastingColorInHue(markColor, LINE_CONTRAST, {
-    chromaScale: LINE_CHROMA_BOOST,
-  });
-}
+export const markLineColor = memoize((markColor: string): string =>
+  findContrastingColorInHue(markColor, LINE_CONTRAST, {chromaScale: LINE_CHROMA_BOOST})
+);
