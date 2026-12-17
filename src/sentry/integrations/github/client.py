@@ -1006,7 +1006,7 @@ class GitHubBaseClient(
         ``page_number_limit`` while Github was still advertising more pages,
         raises ``ApiPaginationTruncated`` with the partial result attached.
         """
-        if page_number_limit is None or page_number_limit > self.page_number_limit:
+        if page_number_limit is None:
             page_number_limit = self.page_number_limit
 
         def page_items(response: Any) -> Sequence[Any]:
