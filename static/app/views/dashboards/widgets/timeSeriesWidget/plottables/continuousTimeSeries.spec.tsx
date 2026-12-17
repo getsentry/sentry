@@ -264,6 +264,18 @@ describe('ContinuousTimeSeries', () => {
 
       expect(plottable.lowConfidenceRanges).toEqual([]);
     });
+
+    it('covers complete buckets, including empty ones, in completeRanges', () => {
+      const plottable = timeSeriesWith([
+        {confidence: 'high'},
+        {confidence: 'low'},
+        {value: null},
+        {confidence: 'low'},
+        {incomplete: true},
+      ]);
+
+      expect(plottable.completeRanges).toEqual([{start: -500, end: 3_500}]);
+    });
   });
 
   describe('aggregates', () => {

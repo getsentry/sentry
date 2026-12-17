@@ -142,20 +142,46 @@ export abstract class ContinuousTimeSeries<
    * buckets merge into one range. Incomplete buckets don't count, as in `confidence`
    */
   get lowConfidenceRanges(): TimeRange[] {
+    return this.#toBucketRanges(
+      this.#completeValues.filter(isLowConfidenceTimeSeriesItem)
+    );
+  }
+
+  /**
+   * Stretches of time covered by complete buckets, including empty ones, so
+   * sparse data doesn't make a few low confidence buckets look like most of the
+   * chart. Incomplete buckets don't count, as in `confidence`
+   */
+  get completeRanges(): TimeRange[] {
+    return this.#toBucketRanges(this.#completeBuckets);
+  }
+
+  /**
+   * Values from complete buckets that have data
+   */
+  get #completeValues(): TimeSeriesItem[] {
+    return this.#completeBuckets.filter(datum => datum.value !== null);
+  }
+
+  /**
+   * Incomplete buckets are partial and drawn in their own style, so confidence
+   * calculations skip them
+   */
+  get #completeBuckets(): TimeSeriesItem[] {
+    return this.timeSeries.values.filter(datum => !datum.incomplete);
+  }
+
+  /**
+   * Converts bucket items into the merged time ranges they span
+   */
+  #toBucketRanges(items: readonly TimeSeriesItem[]): TimeRange[] {
     const {interval} = this.timeSeries.meta;
 
     return mergeTimeRanges(
-      this.timeSeries.values
-        .filter(
-          datum =>
-            datum.value !== null &&
-            !datum.incomplete &&
-            isLowConfidenceTimeSeriesItem(datum)
-        )
-        .map(({timestamp}) => ({
-          start: timestamp - interval / 2,
-          end: timestamp + interval / 2,
-        }))
+      items.map(({timestamp}) => ({
+        start: timestamp - interval / 2,
+        end: timestamp + interval / 2,
+      }))
     );
   }
 
