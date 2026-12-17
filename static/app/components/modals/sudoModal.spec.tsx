@@ -286,6 +286,41 @@ describe('Sudo Modal', () => {
       );
     }
 
+    it('retries a write interrupted by org authorization instead of reloading', async () => {
+      const authRequest = MockApiClient.addMockResponse({url: '/auth/', method: 'PUT'});
+      const retryRequest = jest.fn().mockResolvedValue(undefined);
+      const closeModal = jest.fn();
+
+      render(
+        <SudoModal
+          Header={makeClosableHeader(jest.fn())}
+          Body={ModalBody}
+          Footer={ModalFooter}
+          closeModal={closeModal}
+          accessMode="superuser"
+          orgSlug="org-slug"
+          retryRequest={retryRequest}
+        />
+      );
+
+      await userEvent.click(await screen.findByRole('radio', {name: 'Development'}));
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Reason for Access'}),
+        'Investigating an issue'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+      await waitFor(() => expect(closeModal).toHaveBeenCalled());
+      expect(authRequest).toHaveBeenCalledWith(
+        '/auth/',
+        expect.objectContaining({
+          data: expect.objectContaining({isSuperuserOrgAuth: true, orgSlug: 'org-slug'}),
+        })
+      );
+      expect(retryRequest).toHaveBeenCalledTimes(1);
+      expect(testableWindowLocation.reload).not.toHaveBeenCalled();
+    });
+
     it('captures access details before starting WebAuthn', async () => {
       MockApiClient.addMockResponse({
         url: '/authenticators/',
