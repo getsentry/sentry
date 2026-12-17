@@ -1,6 +1,3 @@
-from __future__ import annotations
-
-import contextlib
 import logging
 from datetime import timedelta
 
@@ -33,13 +30,7 @@ from sentry.snuba.models import (
     SnubaQueryEventType,
 )
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
-from sentry.viewer_context import (
-    Actor,
-    ActorType,
-    ViewerContext,
-    get_viewer_context,
-    viewer_context_scope,
-)
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (
     DataCondition,
     DataConditionGroup,
@@ -51,10 +42,6 @@ from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 
 logger = logging.getLogger(__name__)
-
-
-# Longer than the task's processing deadline, so a lock never expires during a run.
-LOCK_DURATION_SECONDS = 300
 
 
 class AgentMonitorCreationError(Exception):
@@ -86,16 +73,9 @@ _WINDOW = timedelta(minutes=15)
 
 
 def _span_monitor_queries(project: Project) -> set[tuple[str, str]]:
-    """The (query, aggregate) of every span monitor the project already has."""
-    monitors = Detector.objects.filter(project=project, type=DetectorType.METRIC_ISSUE)
-    subscription_ids = DataSource.objects.filter(
-        type=DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION, detectors__in=monitors
-    ).values_list("source_id", flat=True)
+    """The (query, aggregate) of every metric monitor the project already has."""
     return set(
-        SnubaQuery.objects.filter(
-            subscriptions__id__in=[int(id) for id in subscription_ids],
-            dataset=Dataset.EventsAnalyticsPlatform.value,
-        ).values_list("query", "aggregate")
+        SnubaQuery.objects.filter(subscriptions__project=project).values_list("query", "aggregate")
     )
 
 
@@ -107,12 +87,8 @@ def _create_span_anomaly_monitor(
     description: str,
     owner_team_id: int | None,
 ) -> Detector:
-    """Create a metric monitor that watches a span query with anomaly detection."""
     with transaction.atomic(router.db_for_write(Detector)):
-        condition_group = DataConditionGroup.objects.create(
-            logic_type=DataConditionGroup.Type.ANY,
-            organization_id=project.organization_id,
-        )
+        condition_group = DataConditionGroup.objects.create(organization_id=project.organization_id)
         DataCondition.objects.create(
             comparison={
                 "sensitivity": AnomalyDetectionSensitivity.MEDIUM,
@@ -164,14 +140,14 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     """
     Create the project's agent monitors that don't exist yet, and return them.
 
-    A monitor exists when the project already has a span monitor with the same query and
-    aggregate, including one a user created. Nothing is created when the org can't run
-    anomaly detection on spans, or when the missing monitors don't fit its monitor or
+    A monitor exists when the project already has a metric monitor with the same query
+    and aggregate, including one a user created. Nothing is created when the org can't
+    run anomaly detection on spans, or when the missing monitors don't fit its monitor or
     subscription limits.
 
-    Raises UnableToAcquireLock while another run holds the org's lock. If a monitor fails,
-    the others are still created and AgentMonitorCreationError is raised at the end. In
-    both cases a retry creates only what's missing.
+    Raises UnableToAcquireLock when another run keeps the org's lock too long. If a monitor
+    fails, the others are still created and AgentMonitorCreationError is raised at the
+    end. Either way, a retry creates only what's missing.
     """
     organization = project.organization
     if not is_metric_subscription_allowed(
@@ -182,30 +158,17 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     owner_team = project.teams.first()
     owner_team_id = owner_team.id if owner_team else None
 
-    # Seer requests need a viewer context. Tasks started from ingestion have none.
-    scope: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
-    if get_viewer_context() is None:
-        scope = viewer_context_scope(
-            ViewerContext(
-                actor=Actor(type=ActorType.SYSTEM),
-                organization_id=organization.id,
-                project_id=project.id,
-            )
-        )
-
     # The limits are per org, so projects of one org are handled one at a time.
-    lock = locks.get(
-        f"ai-monitoring-default-agent-monitors:{organization.id}",
-        duration=LOCK_DURATION_SECONDS,
-        name="ai_monitoring_default_agent_monitors",
+    lock = locks.get(f"ai-monitoring-default-agent-monitors:{organization.id}", duration=300)
+    # Seer requests need a viewer context. Tasks started from ingestion have none.
+    viewer = ViewerContext(
+        actor=Actor(type=ActorType.SYSTEM), organization_id=organization.id, project_id=project.id
     )
     created: list[Detector] = []
     failed: list[str] = []
-    with lock.acquire(), scope:
+    with lock.blocking_acquire(initial_delay=0.1, timeout=10), viewer_context_scope(viewer):
         existing = _span_monitor_queries(project)
         missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor[:2] not in existing]
-        if not missing:
-            return []
         subscriptions = QuerySubscriptionDataSourceHandler.get_current_instance_count(organization)
         if not can_enable_metric_detectors(
             get_metric_detector_quota(organization), len(missing)

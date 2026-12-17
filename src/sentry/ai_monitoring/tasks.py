@@ -16,11 +16,7 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
-from sentry.ai_monitoring.default_monitors import (
-    LOCK_DURATION_SECONDS,
-    AgentMonitorCreationError,
-    ensure_default_agent_detectors,
-)
+from sentry.ai_monitoring.default_monitors import ensure_default_agent_detectors
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.constants import ObjectStatus
 from sentry.models.project import Project
@@ -167,8 +163,7 @@ def spawn_conversation_title_generation(
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
     processing_deadline_duration=240,
-    retry=Retry(times=5, delay=LOCK_DURATION_SECONDS, on=(Exception,)),
-    silenced_exceptions=(AgentMonitorCreationError,),
+    retry=Retry(times=3, delay=5, on=(Exception,)),
 )
 def create_default_agent_monitors(project_id: int) -> None:
     try:
