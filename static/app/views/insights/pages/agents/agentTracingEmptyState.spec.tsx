@@ -54,26 +54,37 @@ describe('AgentTracingEmptyState on the AI Agents dashboards', () => {
     await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
   }
 
-  it('shows only a docs link, with no agent prompt, for an unsupported platform', async () => {
+  it('shows placeholder text for an unsupported platform without docs', async () => {
     const {organization} = setupProject('javascript');
 
     render(<AgentTracingEmptyState surface="overview" />, {organization});
 
     expect(
       await screen.findByText(
-        /Auto instrumentation of AI Agents is not available for your Browser JavaScript project/
+        /Agent tracing isn't available for Browser JavaScript projects yet/
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Go to Documentation'})).toHaveAttribute(
-      'href',
-      'https://docs.sentry.io/platforms/javascript/guides/node/agent-tracing/manual-instrumentation/'
-    );
-    expect(
-      screen.queryByRole('radio', {name: 'Using my coding agent'})
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', {name: 'Manually'})).not.toBeInTheDocument();
     expect(
       screen.queryByText("Waiting for this project's first agent events")
     ).not.toBeInTheDocument();
+  });
+
+  it('links the docs for an unsupported platform that has them', async () => {
+    const {organization} = setupProject('ruby-rails');
+
+    render(<AgentTracingEmptyState surface="overview" />, {organization});
+
+    expect(
+      await screen.findByRole('link', {name: 'Instrument Agents for Ruby'})
+    ).toHaveAttribute(
+      'href',
+      'https://docs.sentry.io/platforms/ruby/tracing/instrumentation/custom-instrumentation/ai-agents-module/'
+    );
+    expect(screen.queryByRole('radio', {name: 'Manually'})).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Waiting for this project's first agent events")
+    ).toBeInTheDocument();
   });
 
   it('keeps the agent prompt for a project with no known platform', async () => {

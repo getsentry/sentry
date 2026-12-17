@@ -43,6 +43,7 @@ import {
 import {
   AI_AGENTS_GETTING_STARTED_DOCS_LINK,
   AI_INSTRUMENTATION_DOCS_LINKS,
+  getUnsupportedPlatformAgentTracingDocs,
 } from './utils/docsLinks';
 import {getHasAiSpansFilter} from './utils/query';
 import {Referrer} from './utils/referrers';
@@ -216,17 +217,40 @@ function isUnsupportedAgentTracingPlatform(platform: Project['platform']): boole
   return !!platform && platform !== 'other' && !agentMonitoringPlatforms.has(platform);
 }
 
-function EmptyStatePanel({children}: {children: React.ReactNode}) {
+function UnsupportedPlatformSetup({
+  currentPlatform,
+  project,
+}: ManualInstrumentationDocsProps) {
+  const platformName = currentPlatform?.name ?? project.platform;
+  const docsLinks = getUnsupportedPlatformAgentTracingDocs(project.platform ?? '');
+
+  if (docsLinks.length === 0) {
+    return (
+      <Text as="p">
+        {tct(
+          "Agent tracing isn't available for [platform] projects yet. We're working on bringing it to more platforms.",
+          {platform: platformName}
+        )}
+      </Text>
+    );
+  }
+
   return (
-    <Container
-      width="100%"
-      background="primary"
-      borderColor="primary"
-      radius="md"
-      padding="0 xl xl"
-    >
-      {children}
-    </Container>
+    <Stack gap="md">
+      <Text as="p">
+        {tct(
+          'Agent tracing has no guided setup for [platform] projects yet. Follow these docs to instrument your agents:',
+          {platform: platformName}
+        )}
+      </Text>
+      <Stack as="ul" gap="sm" margin="0" padding="0 0 0 xl">
+        {docsLinks.map(link => (
+          <li key={link.href}>
+            <ExternalLink href={link.href}>{link.title}</ExternalLink>
+          </li>
+        ))}
+      </Stack>
+    </Stack>
   );
 }
 
@@ -389,41 +413,36 @@ export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
     return <div>{t('No project found')}</div>;
   }
 
-  if (isUnsupportedAgentTracingPlatform(project.platform)) {
-    return (
-      <EmptyStatePanel>
-        <Container padding="xl 0 0">
-          <ManualInstrumentationDocs
-            project={project}
-            currentPlatform={currentPlatform}
-          />
-        </Container>
-      </EmptyStatePanel>
-    );
-  }
+  const isUnsupportedPlatform = isUnsupportedAgentTracingPlatform(project.platform);
+  const canSendData =
+    !isUnsupportedPlatform ||
+    getUnsupportedPlatformAgentTracingDocs(project.platform ?? '').length > 0;
 
-  if (isLoading) {
+  if (isLoading && !isUnsupportedPlatform) {
     return <LoadingIndicator />;
   }
 
   return (
-    <EmptyStatePanel>
-      <ProductEmptyState
-        title={header.title}
-        benefits={header.benefits}
-        media={
-          <Container pointerEvents="none">
-            <Image src={agentTracingEmptyStateImg} alt="" height="180px" width="auto" />
-          </Container>
-        }
-        agentSteps={AGENT_TRACING_AGENT_STEPS}
-        product="agent_tracing"
-        productName={t('Agent Tracing')}
-        project={project}
-        feedbackSource={
-          isConversations ? 'conversations-onboarding' : 'agent-tracing-onboarding'
-        }
-        manualSetup={
+    <ProductEmptyState
+      title={header.title}
+      benefits={header.benefits}
+      media={
+        <Container pointerEvents="none">
+          <Image src={agentTracingEmptyStateImg} alt="" height="180px" width="auto" />
+        </Container>
+      }
+      agentSteps={AGENT_TRACING_AGENT_STEPS}
+      product="agent_tracing"
+      productName={t('Agent Tracing')}
+      project={project}
+      feedbackSource={
+        isConversations ? 'conversations-onboarding' : 'agent-tracing-onboarding'
+      }
+      manualOnly={isUnsupportedPlatform}
+      manualSetup={
+        isUnsupportedPlatform ? (
+          <UnsupportedPlatformSetup project={project} currentPlatform={currentPlatform} />
+        ) : (
           <AgentTracingManualSetup
             agentMonitoringDocs={docs?.agentMonitoringOnboarding}
             currentPlatform={currentPlatform}
@@ -432,16 +451,18 @@ export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
             projectKeyId={projectKeyId}
             withConversationSteps={isConversations}
           />
-        }
-        footer={
+        )
+      }
+      footer={
+        canSendData ? (
           props.surface === 'conversations' ? (
             <FirstConversationFooter project={project} onDismiss={props.onDismiss} />
           ) : (
             <FirstAgentEventFooter project={project} />
           )
-        }
-      />
-    </EmptyStatePanel>
+        ) : undefined
+      }
+    />
   );
 }
 
