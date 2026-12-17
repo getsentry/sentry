@@ -78,8 +78,7 @@ def test_repeated_episodes_become_routine_but_a_larger_one_is_rare() -> None:
         start = T0 + timedelta(minutes=144 * i)
         episode = _episode(FLAPPY, start, 9.0)
         verdicts.append(novelty.judge(episode, 9.0, start))
-        episode.ended_at = start + 5 * MINUTE
-        novelty.record(episode)
+        novelty.record(episode.replace(ended_at=start + 5 * MINUTE))
 
     assert verdicts[0].unusual
     assert all(not verdict.unusual for verdict in verdicts[3:])
@@ -91,7 +90,8 @@ def test_repeated_episodes_become_routine_but_a_larger_one_is_rare() -> None:
     assert not routine.unusual
     assert routine.similar == 30  # The episode cannot count itself as history.
 
-    latest.peak_ratio = 60.0
+    latest = latest.replace(peak_ratio=60.0)
+    novelty.refresh(latest)
     rare = novelty.judge(latest, 60.0, t + 5 * MINUTE)
     assert rare.unusual
     assert rare.similar == 0
@@ -127,7 +127,7 @@ def test_routine_size_can_become_unusual_by_duration() -> None:
         start = T0 + timedelta(minutes=144 * i)
         episode = _episode(FLAPPY, start, 9.0)
         novelty.record(episode)
-        episode.ended_at = start + 5 * MINUTE
+        novelty.refresh(episode.replace(ended_at=start + 5 * MINUTE))
 
     t = T0 + timedelta(days=3)
     latest = _episode(FLAPPY, t, 9.0)
@@ -219,9 +219,7 @@ def test_gaps_do_not_count_as_quiet_history_or_episode_duration() -> None:
     novelty = Novelty()
     later = T0 + timedelta(hours=2)
     observe_window(novelty, FLAPPY, T0, T0 + 5 * MINUTE)
-    observed = _episode(FLAPPY, T0, 4.0)
-    observed.ended_at = T0 + timedelta(hours=1)
-    novelty.record(observed)
+    novelty.record(_episode(FLAPPY, T0, 4.0).replace(ended_at=T0 + timedelta(hours=1)))
     episode = _episode(FLAPPY, later, 4.0)
 
     verdict = novelty.judge_duration(episode, 60, later)
@@ -235,9 +233,7 @@ def test_episodes_in_the_other_direction_are_not_similar() -> None:
     observe_window(novelty, FLAPPY, T0, T0 + timedelta(days=4))
     for i in range(30):
         start = T0 + timedelta(minutes=144 * i)
-        drop = _episode(FLAPPY, start, 1 / 9)
-        drop.ended_at = start + 60 * MINUTE
-        novelty.record(drop)
+        novelty.record(_episode(FLAPPY, start, 1 / 9).replace(ended_at=start + 60 * MINUTE))
     t = T0 + timedelta(days=3)
 
     routine_drop = novelty.judge(_episode(FLAPPY, t, 1 / 9), 9.0, t)

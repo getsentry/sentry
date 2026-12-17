@@ -2,9 +2,9 @@
 
 The evaluator's state is a tree of plain dataclasses, so msgspec encodes and type-checks
 it without per-type code, and no class names or callables are stored. Two things need
-help: episodes are shared by reference across subsystems, so each is stored once in
-an episode table and restored as one shared object; and deques/counters are stored with
-their bounds. Minute series are stored densely from their first minute.
+help: several subsystems hold the same episode snapshot, so each distinct snapshot is
+stored once in an episode table and restored as one object; and deques/counters are
+stored with their bounds. Minute series are stored densely from their first minute.
 """
 
 import logging
@@ -54,13 +54,14 @@ class _Envelope:
 
 def encode(checkpoint: Checkpoint) -> bytes:
     episodes: list[Episode] = []
-    indices: dict[int, int] = {}
+    # Episodes are immutable values, so equal snapshots can share a row.
+    indices: dict[Episode, int] = {}
 
     def enc_hook(obj: Any) -> Any:
         if isinstance(obj, Episode):
-            index = indices.get(id(obj))
+            index = indices.get(obj)
             if index is None:
-                index = indices[id(obj)] = len(episodes)
+                index = indices[obj] = len(episodes)
                 episodes.append(obj)
             return index
         if isinstance(obj, deque):
