@@ -192,7 +192,7 @@ def main() -> None:
         "obj": {},
         "max_content_width": 100,
     }
-    # This variable is *only* set as part of direnv/.envrc, thus, we cannot affect production
+    # This variable is *only* set by mise.toml's [env], thus, we cannot affect production
     if os.environ.get("SENTRY_DEVSERVICES_DSN"):
         import sentry_sdk
 

@@ -1,0 +1,45 @@
+min_version = "2026.12.8"
+
+[settings]
+minimum_release_age = "7d"
+# .node-version is read by actions/setup-node in CI and by the node_modules cache keys.
+# package.json packageManager is read by pnpm/setup in CI and by pnpm itself.
+idiomatic_version_file_enable_tools = ["node", "pnpm"]
+
+[tools]
+uv = "0.13.7"
+
+[env]
+_.file = ".env"
+PYTHONUNBUFFERED = "1"
+PYTHONPATH = false
+NODE_OPTIONS = "--max-old-space-size=5120"
+SENTRY_UI_HOT_RELOAD = "1"
+# Development environment errors are reported to Sentry.io. Set SENTRY_DEVENV_NO_REPORT to opt out.
+SENTRY_DEVSERVICES_DSN = "{% if env.SENTRY_DEVENV_NO_REPORT is undefined %}https://23670f54c6254bfd9b7de106637808e9@o1.ingest.sentry.io/1492057{% endif %}"
+
+# Environment variables that change what setup does, when set to any value:
+# SENTRY_SETUP_CI: for CI and other machines without a VM, credentials, or a TTY.
+#   Skips brew bundle, agent skills, prod feature flags, devservices,
+#   migrations, and getsentry sync. Works in a shallow clone.
+# SENTRY_DEVENV_FRONTEND_ONLY: skips devservices and migrations.
+# SENTRY_DEVENV_SKIP_FRONTEND: skips pnpm install.
+# SENTRY_SILO_DEVSERVER: migrates the region and control databases, not sentry.
+[tasks.setup]
+description = "Install sentry's dependencies and migrate its local databases"
+run = [
+  "git config blame.ignoreRevsFile .git-blame-ignore-revs",
+  "git config branch.autosetuprebase always",
+  { task = "setup:brew" },
+  { task = "setup:dependencies" },
+  { task = "setup:chrome-for-testing" },
+  { task = "setup:hooks" },
+  { task = "setup:agent-skills" },
+  { task = "setup:config" },
+  { task = "setup:migrations" },
+  { task = "setup:getsentry" },
+]
+
+[tasks.serve]
+description = "Run the development server with devservices and the environment from mise.toml"
+run = "uv run --no-sync devservices serve"

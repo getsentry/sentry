@@ -72,7 +72,7 @@ export async function limitWorkers(
 
 /**
  * V8 rarely collects garbage until it nears its heap limit, so each worker grows to
- * whatever limit it's given. `.envrc` sets a large one for builds.
+ * whatever limit it's given. `mise.toml` sets a large one for builds.
  */
 export function limitHeap(nodeOptions = '', local = isLocalRun) {
   if (!local) {
