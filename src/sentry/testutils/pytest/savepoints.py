@@ -42,7 +42,7 @@ SKIPPED_PATH_PARTS = (
     "sentry/utils/snowflake.py",
     "sentry/testutils/pytest/stale_database_reads.py",
 )
-SKIPPED_FUNCTIONS = (("sentry/hybridcloud/models/outbox.py", "outbox_context"),)
+SKIPPED_FUNCTIONS = (("sentry/hybridcloud/models/outbox/context.py", "outbox_context"),)
 PATH_MARKERS = ("/src/", "/tests/", "/getsentry/", "/site-packages/")
 
 SAVEPOINT_NAME_RE = re.compile(r"SAVEPOINT\s+\"?([\w$]+)\"?", re.IGNORECASE)
