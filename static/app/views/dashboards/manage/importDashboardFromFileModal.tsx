@@ -101,9 +101,7 @@ export function ImportDashboardFromFileModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Import Dashboard from JSON File')}</h4>
-      </Header>
+      <Header title={t('Import Dashboard from JSON File')} />
       <Body>
         <Wrapper>
           <input type="file" onChange={handleFileChange} />

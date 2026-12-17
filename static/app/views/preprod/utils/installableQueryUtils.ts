@@ -1,5 +1,5 @@
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 
 const INSTALLABLE_KEY = 'installable';
 const INSTALLABLE_VALUE = 'true';

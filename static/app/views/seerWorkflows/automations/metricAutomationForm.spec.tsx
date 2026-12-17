@@ -157,7 +157,10 @@ describe('MetricAutomationForm', () => {
     const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: '/organizations/org-slug/seer/automations/new/'},
+        location: {
+          pathname: '/organizations/org-slug/seer/automations/new/',
+          query: {start: 'breached_metrics'},
+        },
       },
     });
 

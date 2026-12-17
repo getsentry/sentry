@@ -15,7 +15,7 @@ interface Props {
   portalTarget?: HTMLElement | null;
 }
 
-function IssuesSearchBar({onClose, widgetQuery, portalTarget}: Props) {
+export function IssuesSearchBar({onClose, widgetQuery, portalTarget}: Props) {
   const organization = useOrganization();
   const onChange = useCallback<NonNullable<SearchQueryBuilderProps['onChange']>>(
     (query, state) => {
@@ -40,5 +40,3 @@ function IssuesSearchBar({onClose, widgetQuery, portalTarget}: Props) {
     </Container>
   );
 }
-
-export {IssuesSearchBar};

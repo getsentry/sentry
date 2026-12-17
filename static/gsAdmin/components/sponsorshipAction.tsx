@@ -3,8 +3,7 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
+import {Stack} from '@sentry/scraps/layout';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -69,11 +68,9 @@ export function SponsorshipAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          {subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
-        </Heading>
-      </Header>
+      <Header
+        title={subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
+      />
       <Body>
         <Stack gap="xl">
           {subscription.isSponsored && (
@@ -131,10 +128,8 @@ export function SponsorshipAction({
         </Stack>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Confirm</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

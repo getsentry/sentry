@@ -219,9 +219,7 @@ export function DataScrubFormModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <h5>{title}</h5>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>
           {traceItemDatasetsEnabled && (
@@ -538,10 +536,8 @@ export function DataScrubFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="lg">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

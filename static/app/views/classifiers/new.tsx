@@ -13,7 +13,7 @@ import {ConversationClassifierWizard} from './components/conversationClassifierW
 import {CLASSIFIER_DATASETS} from './constants';
 import {getClassifiersPath} from './utils';
 
-const PREVIEW_SELECTION = {datetime: {period: '7d', start: null, end: null, utc: null}};
+const DEFAULT_SELECTION = {datetime: {period: '7d', start: null, end: null, utc: null}};
 
 const datasetParser =
   parseAsStringLiteral(CLASSIFIER_DATASETS).withDefault('conversation');
@@ -39,7 +39,7 @@ export default function NewClassifier() {
         <PageFiltersContainer
           disablePersistence
           skipLoadLastUsed
-          defaultSelection={PREVIEW_SELECTION}
+          defaultSelection={DEFAULT_SELECTION}
         >
           <ConversationClassifierWizard />
         </PageFiltersContainer>

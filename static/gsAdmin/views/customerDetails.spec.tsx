@@ -1971,6 +1971,7 @@ describe('Customer Details', () => {
     });
 
     it('forks a customer', async () => {
+      const successMessage = jest.spyOn(toast, 'success');
       setUpMocks(organization);
 
       MockApiClient.addMockResponse({
@@ -2039,6 +2040,88 @@ describe('Customer Details', () => {
           '/_admin/relocations/bar/d39f84fc-554a-4d7d-95b7-78f983bcba73/'
         )
       );
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(successMessage).toHaveBeenCalledWith('The relocation job has started!');
+    });
+
+    it('shows an error when no region is selected', async () => {
+      setUpMocks(organization);
+
+      const forkingMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/fork/`,
+        method: 'POST',
+        body: {uuid: 'd39f84fc-554a-4d7d-95b7-78f983bcba73'},
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Fork Customer'));
+
+      const confirmButton = screen.getByRole('button', {
+        name: 'Fork Customer into Another Region',
+      });
+      expect(confirmButton).toBeEnabled();
+      await userEvent.click(confirmButton);
+
+      expect(await screen.findByText('Region is required')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(forkingMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        name: 'with a detail message',
+        body: {detail: 'This organization is already being forked'},
+        message: 'This organization is already being forked',
+      },
+      {
+        name: 'without a JSON body',
+        body: '',
+        message: 'Unable to update the customer account',
+      },
+    ])('keeps the modal open when the request fails $name', async ({body, message}) => {
+      const errorMessage = jest.spyOn(toast, 'error');
+      setUpMocks(organization);
+
+      const forkingMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/fork/`,
+        method: 'POST',
+        statusCode: 500,
+        body,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      const {router} = renderGlobalModal();
+      const initialPathname = router.location.pathname;
+      await userEvent.click(screen.getByText('Fork Customer'));
+      await selectEvent.select(
+        screen.getByRole('combobox', {name: 'Duplicate into Region'}),
+        'bar'
+      );
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Fork Customer into Another Region'})
+      );
+
+      await waitFor(() => expect(errorMessage).toHaveBeenCalledWith(message));
+      expect(forkingMock).toHaveBeenCalledTimes(1);
+      expect(within(screen.getByRole('dialog')).getByText('bar')).toBeInTheDocument();
+      expect(router.location.pathname).toBe(initialPathname);
     });
   });
 
@@ -3022,65 +3105,6 @@ describe('Customer Details', () => {
       expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(apiMock).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('delete billing metric history', () => {
-    // Add afterEach to clean up after tests
-    afterEach(() => {
-      MockApiClient.clearMockResponses();
-      jest.restoreAllMocks();
-    });
-
-    it('shows option when feature flag is enabled', async () => {
-      // Set up organization with the required feature flag
-      const orgWithDeleteFeature = OrganizationFixture({
-        features: ['delete-billing-metric-history-admin'],
-      });
-      setUpMocks(orgWithDeleteFeature);
-
-      render(<CustomerDetails />, {
-        initialRouterConfig: {
-          location: {pathname: `/customers/${orgWithDeleteFeature.slug}`},
-          route: '/customers/:orgId',
-        },
-        organization: orgWithDeleteFeature,
-      });
-
-      await screen.findByRole('heading', {name: 'Customers'});
-      renderGlobalModal();
-
-      // Open the actions dropdown
-      await userEvent.click(
-        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
-      );
-
-      // The delete option should be present
-      expect(screen.getByText('Delete Billing Metric History')).toBeInTheDocument();
-    });
-
-    it('does not show option when feature flag is missing', async () => {
-      // Set up organization without the feature flag
-      const orgWithoutDeleteFeature = OrganizationFixture({features: []});
-      setUpMocks(orgWithoutDeleteFeature);
-
-      render(<CustomerDetails />, {
-        initialRouterConfig: {
-          location: {pathname: `/customers/${orgWithoutDeleteFeature.slug}`},
-          route: '/customers/:orgId',
-        },
-        organization: orgWithoutDeleteFeature,
-      });
-
-      await screen.findByRole('heading', {name: 'Customers'});
-
-      // Open the actions dropdown
-      await userEvent.click(
-        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
-      );
-
-      // The delete option should not be present
-      expect(screen.queryByText('Delete Billing Metric History')).not.toBeInTheDocument();
     });
   });
 });

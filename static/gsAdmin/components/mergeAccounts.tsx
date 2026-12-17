@@ -2,9 +2,9 @@ import {queryOptions, useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -71,9 +71,7 @@ export function MergeAccountsModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Merge Accounts</Heading>
-      </Header>
+      <Header title="Merge Accounts" />
       <Body>
         <Stack gap="sm">
           <Text as="p">Selected accounts will be merged into this user.</Text>
@@ -113,9 +111,7 @@ export function MergeAccountsModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end">
-          <form.SubmitButton>Merge Account(s)</form.SubmitButton>
-        </Flex>
+        <form.SubmitButton>Merge Account(s)</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -46,7 +46,7 @@ import {decodeScalar} from 'sentry/utils/queryString';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {type DashboardFilters, type Widget} from 'sentry/views/dashboards/types';
 import {
   findLinkedDashboardForField,
@@ -112,7 +112,7 @@ import {ViewReplayLink} from './viewReplayLink';
  */
 export type RenderFunctionBaggage = {
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: {pathname: string; search: string}) => void;
   organization: Organization;
   theme: Theme;
   /**
@@ -1236,7 +1236,10 @@ export const spanOperationRelativeBreakdownRenderer = (
                   });
                   navigate({
                     pathname: location.pathname,
-                    query: {...location.query, ...filterToLocationQuery(filter)},
+                    search: qs.stringifySearch({
+                      ...location.query,
+                      ...filterToLocationQuery(filter),
+                    }),
                   });
                 }}
               />

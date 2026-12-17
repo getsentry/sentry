@@ -1,5 +1,13 @@
 import type * as React from 'react';
-import {createContext, Fragment, useContext, useMemo, useRef, useState} from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {Overlay} from '@react-aria/overlays';
@@ -14,6 +22,7 @@ import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 import type {DrawerOptions} from './globalDrawer';
@@ -40,12 +49,18 @@ export function useDrawerContentContext() {
 /**
  * Rendering props for the inner DrawerPanel component. Inherits the shared
  * panel-configuration props directly from DrawerOptions so the two interfaces
- * can't drift. GlobalDrawer-only options (shouldClose*, onClose
- * callback) are consumed before reaching this component.
+ * can't drift. GlobalDrawer-only options (shouldCloseOnLocationChange, onOpen)
+ * are consumed before reaching this component.
  */
 export interface DrawerPanelProps extends Pick<
   DrawerOptions,
-  'ariaLabel' | 'drawerKey' | 'drawerWidth' | 'drawerMaxWidth' | 'resizable' | 'onClose'
+  | 'ariaLabel'
+  | 'drawerKey'
+  | 'drawerWidth'
+  | 'drawerMaxWidth'
+  | 'resizable'
+  | 'onClose'
+  | 'shouldCloseOnInteractOutside'
 > {
   children: React.ReactNode;
   /** Required — GlobalDrawer applies the default before passing it down. */
@@ -58,24 +73,68 @@ export interface DrawerPanelProps extends Pick<
 }
 
 export function DrawerPanel(props: DrawerPanelProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const setContainerRef = useCallback((element: HTMLDivElement | null) => {
+    containerRef.current = element;
+    setContainer(element);
+  }, []);
   const isBlocking = props.mode === 'blocking';
   const isPresent = useIsPresent();
 
   // Keep the drawer in its fixed-position container when Overlay creates its portal.
   return (
-    <DrawerContainer ref={setContainer}>
+    <DrawerContainer
+      ref={setContainerRef}
+      data-test-id={isBlocking ? 'drawer-backdrop' : undefined}
+      isBlocking={isBlocking}
+    >
       {container && (
         <Overlay
           portalContainer={container}
-          shouldContainFocus={isBlocking}
           disableFocusManagement={!isBlocking}
           isExiting={!isPresent}
         >
-          <DrawerPanelContent {...props} />
+          {isBlocking ? (
+            <BlockingDrawerPanelContent {...props} containerRef={containerRef} />
+          ) : (
+            <DrawerPanelContent {...props} />
+          )}
         </Overlay>
       )}
     </DrawerContainer>
+  );
+}
+
+function BlockingDrawerPanelContent({
+  containerRef,
+  ref,
+  shouldCloseOnInteractOutside,
+  ...props
+}: DrawerPanelProps & {containerRef: React.RefObject<HTMLDivElement | null>}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const {modalProps} = useModalOverlay({
+    panelRef,
+    underlayRef: containerRef,
+    onEscape: props.onClose,
+    onBackdropClick(element) {
+      if (shouldCloseOnInteractOutside?.(element) === false) {
+        // A backdrop press can move focus to the body before Escape reaches the drawer.
+        if (element.ownerDocument.activeElement === element.ownerDocument.body) {
+          panelRef.current?.focus({preventScroll: true});
+        }
+        return;
+      }
+      props.onClose?.();
+    },
+  });
+
+  return (
+    <DrawerPanelContent
+      {...props}
+      ref={mergeRefs(panelRef, ref)}
+      onKeyDown={modalProps.onKeyDown}
+    />
   );
 }
 
@@ -85,13 +144,14 @@ function DrawerPanelContent({
   ariaLabel,
   children,
   onClose,
+  onKeyDown,
   drawerWidth,
   drawerMaxWidth,
   drawerKey,
   minPanelWidth,
   topOffset,
   resizable = true,
-}: DrawerPanelProps) {
+}: DrawerPanelProps & {onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>}) {
   const {panelRef, resizeHandleRef, handleResizeStart, persistedWidthPercent, enabled} =
     useDrawerResizing({drawerKey, drawerWidth, drawerMaxWidth, enabled: resizable});
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
@@ -106,6 +166,7 @@ function DrawerPanelContent({
     <DrawerWidthContext.Provider value={actualDrawerWidth}>
       <DrawerSlidePanel
         mode={mode}
+        onKeyDown={onKeyDown}
         tabIndex={isBlocking ? -1 : undefined}
         minPanelWidth={minPanelWidth}
         topOffset={topOffset === undefined ? undefined : `${topOffset}px`}
@@ -258,11 +319,12 @@ const DrawerBodyElement = styled('aside')`
   font-size: ${p => p.theme.font.size.md};
 `;
 
-const DrawerContainer = styled('div')`
+const DrawerContainer = styled('div')<{isBlocking: boolean}>`
   position: fixed;
   inset: 0;
   z-index: ${p => p.theme.zIndex.drawer};
-  pointer-events: none;
+  /* A blocking drawer takes backdrop clicks here, because the real backdrop is inert. */
+  pointer-events: ${p => (p.isBlocking ? 'auto' : 'none')};
 
   @media (max-width: ${p => p.theme.breakpoints.sm}) {
     overflow-x: auto;

@@ -6,7 +6,7 @@ import {Button} from '@sentry/scraps/button';
 import {Hotkey, Kbd} from '@sentry/scraps/hotkey';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -145,9 +145,7 @@ function openKeyboardShortcutsModal() {
   openModal(
     ({Header, Body}) => (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h3">{t('Keyboard shortcuts')}</Heading>
-        </Header>
+        <Header title={t('Keyboard shortcuts')} />
         <Body>
           <KeyboardShortcutsList columns={{zero: '1fr', sm: '1fr 1fr'}} />
         </Body>

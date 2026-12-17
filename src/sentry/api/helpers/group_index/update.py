@@ -40,6 +40,7 @@ from sentry.issues.action_log.request import resolve_action_actor, resolve_actio
 from sentry.issues.action_log.types import MergeIntoOtherAction
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.ignored import (
+    IGNORED_CONDITION_FIELDS,
     handle_archived_until_escalating,
     handle_ignored,
     prepare_ignored,
@@ -81,9 +82,16 @@ from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
 from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
-from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERROR_CODES
+from .validators.error_codes import (
+    NOT_MANUALLY_RESOLVABLE,
+    RESOLVED_STATUS_LOCKED,
+    STATUS_DETAILS_ERROR_CODES,
+)
 
 logger = logging.getLogger(__name__)
+
+# Clients can also send archive conditions as top-level fields.
+STATUS_ONLY_FIELDS = frozenset({"status", "substatus", "statusDetails", *IGNORED_CONDITION_FIELDS})
 
 
 class MultipleProjectsError(Exception):
@@ -249,6 +257,9 @@ def update_groups(
 
     result = dict(serializer.validated_data)
 
+    # Single-issue callers may reload the group. Sharing and merging need the full list.
+    skip_missing_groups = len(groups) > 1 and result.keys() <= STATUS_ONLY_FIELDS
+
     # Bookmarks and subscriptions belong to a user; checked before any group changes.
     if acting_user is None and ("isBookmarked" in result or "isSubscribed" in result):
         raise UserRequired()
@@ -272,10 +283,32 @@ def update_groups(
         status_details = result.pop("statusDetails", result)
         status = result.get("status")
         res_type = None
+
+        # Run every check before changing anything, so a rejected request changes nothing.
+        if status in ("resolved", "resolvedInNextRelease"):
+            if any(not group.issue_type.enable_user_resolution for group in groups):
+                return Response(
+                    {
+                        "detail": "Cannot manually resolve one or more issues.",
+                        "code": NOT_MANUALLY_RESOLVABLE,
+                    },
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+
+        if status and any(
+            group.status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution
+            for group in groups
+        ):
+            return Response(
+                {
+                    "detail": "Cannot manually change the status of one or more resolved issues.",
+                    "code": RESOLVED_STATUS_LOCKED,
+                },
+                status=HTTPStatus.BAD_REQUEST,
+            )
+
         if "priority" in result:
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
+            if any(not group.issue_type.enable_user_priority_changes for group in groups):
                 return Response(
                     {"detail": "Cannot manually set priority of one or more issues."},
                     status=HTTPStatus.BAD_REQUEST,
@@ -288,17 +321,6 @@ def update_groups(
                 project_lookup=project_lookup,
             )
         if status in ("resolved", "resolvedInNextRelease"):
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
-                return Response(
-                    {
-                        "detail": "Cannot manually resolve one or more issues.",
-                        "code": NOT_MANUALLY_RESOLVABLE,
-                    },
-                    status=HTTPStatus.BAD_REQUEST,
-                )
-
             try:
                 result, res_type = handle_resolve_in_release(
                     status,
@@ -321,6 +343,7 @@ def update_groups(
                 project_lookup,
                 status_details,
                 acting_user,
+                skip_missing_groups=skip_missing_groups,
             )
 
         return prepare_response(
@@ -736,6 +759,7 @@ def handle_other_status_updates(
     project_lookup: Mapping[int, Project],
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
+    skip_missing_groups: bool = False,
 ) -> dict[str, Any]:
     group_ids = [group.id for group in group_list]
     queryset = Group.objects.filter(id__in=group_ids)
@@ -785,6 +809,7 @@ def handle_other_status_updates(
             acting_user=acting_user,
             status_details=result.get("statusDetails", {}),
             sender=update_groups,
+            skip_missing_groups=skip_missing_groups,
         )
     return result
 
