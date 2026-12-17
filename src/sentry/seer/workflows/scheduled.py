@@ -518,7 +518,7 @@ def _start_autofix_workflow(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "autofix", "requestId": str(request_id), "input": issue},
+                data={"workflow": "agentic_triage", "requestId": str(request_id), "input": issue},
                 user=principal,
                 auth=credential,
             )

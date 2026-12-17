@@ -215,7 +215,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert kwargs["path"] == (
             f"/organizations/{self.organization.id}/investigation-workflows/runs/"
         )
-        assert kwargs["data"]["workflow"] == "autofix"
+        assert kwargs["data"]["workflow"] == "agentic_triage"
         assert kwargs["data"]["input"] == TOP_ISSUE
         # Only the automation's selected projects are searched.
         top_issue.assert_called_once_with(self.organization.id, [self.project])
