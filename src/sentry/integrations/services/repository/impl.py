@@ -19,6 +19,7 @@ from sentry.integrations.services.repository.model import (
     RpcRepositoryRename,
 )
 from sentry.integrations.services.repository.serial import serialize_repository
+from sentry.integrations.slack.default_channel import clear_slack_default_channels
 from sentry.integrations.source_code_management.auto_link_repos import auto_link_repos_by_name
 from sentry.models.code_review_event import CodeReviewEvent
 from sentry.models.commit import Commit
@@ -451,6 +452,10 @@ class DatabaseBackedRepositoryService(RepositoryService):
                     "sentry:seer_automation_handoff_auto_create_pr",
                 },
             ).delete()
+
+            clear_slack_default_channels(
+                organization_id=organization_id, integration_id=integration_id
+            )
 
     def schedule_update_gitlab_project_webhooks(
         self,
