@@ -1,8 +1,6 @@
 import {useEffect, useEffectEvent} from 'react';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {FeedbackEmptyDetails} from 'sentry/components/feedback/details/feedbackEmptyDetails';
-import {FeedbackErrorDetails} from 'sentry/components/feedback/details/feedbackErrorDetails';
 import {useFeedbackSlug} from 'sentry/components/feedback/useFeedbackSlug';
 import {useFetchFeedbackData} from 'sentry/components/feedback/useFetchFeedbackData';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -11,6 +9,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {isAgentFeedback} from 'sentry/utils/feedback/isAgentFeedback';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {FeedbackEmptyDetails} from './feedbackEmptyDetails';
+import {FeedbackErrorDetails} from './feedbackErrorDetails';
 import {FeedbackItem} from './feedbackItem';
 
 interface Props {

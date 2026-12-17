@@ -382,22 +382,6 @@
   "components/featureFlags/hooks/useFlagSeries.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
-  "components/feedback/feedbackItem/feedbackItemSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/feedback/feedbackItem/feedbackScreenshot.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/feedback/feedbackItem/feedbackShortId.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2}
-  },
-  "components/feedback/feedbackItem/feedbackUrl.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "components/feedback/feedbackItem/screenshotSection.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
   "components/feedback/list/feedbackList.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
@@ -2438,6 +2422,22 @@
   "views/explore/toolbar/toolbarVisualize.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/feedback/feedbackItem/feedbackItemSection.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/feedback/feedbackItem/feedbackScreenshot.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
+  "views/feedback/feedbackItem/feedbackShortId.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 2}
+  },
+  "views/feedback/feedbackItem/feedbackUrl.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 1}
+  },
+  "views/feedback/feedbackItem/screenshotSection.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "views/inbox/inboxIssuePreview.tsx": {"@sentry/scraps/no-direct-tooltip": {"count": 1}},
   "views/inbox/inboxIssueStackTrace.tsx": {
