@@ -107,6 +107,28 @@ ruleTester.run('no-duplicate-modal-sections', noDuplicateModalSections, {
         return items.map(item => <Body key={item}>{item}</Body>);
       }`,
     },
+    {
+      code: `function Card({title: Header}) {
+        return (
+          <Fragment>
+            <Header />
+            <Header />
+          </Fragment>
+        );
+      }`,
+    },
+    {
+      code: `import {Header} from './eventListTable';
+      function List() {
+        const Title = Header;
+        return (
+          <Fragment>
+            <Header />
+            <Title />
+          </Fragment>
+        );
+      }`,
+    },
   ],
   invalid: [
     {
@@ -183,6 +205,54 @@ ruleTester.run('no-duplicate-modal-sections', noDuplicateModalSections, {
         );
       }`,
       errors: [{messageId: 'duplicate', data: {name: 'Footer'}}],
+    },
+    {
+      code: `function Modal({Header: Title}) {
+        return (
+          <Fragment>
+            <Title text="First" />
+            <Title text="Second" />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
+    {
+      code: `function Modal(props) {
+        const {Footer: Actions = DefaultFooter} = props;
+        return (
+          <Fragment>
+            <Actions />
+            <props.Footer />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Footer'}}],
+    },
+    {
+      code: `function Modal({Header}) {
+        const Title = Header as ComponentType;
+        return (
+          <Fragment>
+            <Header />
+            <Title />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
+    {
+      code: `function Modal(props) {
+        const modal = props;
+        const Content = modal.Body;
+        return (
+          <Fragment>
+            <Content />
+            <modal.Body />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Body'}}],
     },
     {
       // Only one Header renders at a time, but the rule cannot tell that the
