@@ -11,6 +11,8 @@ from sentry.integrations.slack.work_objects.investigations import (
 from sentry.web.frontend.base import internal_cell_silo_view
 from sentry.web.frontend.debug.charts.anomaly_investigation_example import (
     ANOMALY_INVESTIGATION_EXAMPLE,
+    ANOMALY_INVESTIGATION_INCIDENT_WINDOW_EXAMPLE,
+    ANOMALY_PERIOD_INSIDE_CHART_EXAMPLE,
 )
 from sentry.web.frontend.debug.mail import MailPreview
 
@@ -476,6 +478,20 @@ class DebugChartRendererView(View):
                 "Slack anomaly investigation card, higher resolution",
                 ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
                 ANOMALY_INVESTIGATION_EXAMPLE,
+            )
+        )
+        ret.append(
+            render_higher_resolution_chart(
+                "Slack anomaly investigation card, higher resolution, incident window shaded",
+                ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+                ANOMALY_INVESTIGATION_INCIDENT_WINDOW_EXAMPLE,
+            )
+        )
+        ret.append(
+            render_higher_resolution_chart(
+                "Slack Discover total period, higher resolution, anomaly period inside the chart",
+                ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+                ANOMALY_PERIOD_INSIDE_CHART_EXAMPLE,
             )
         )
         ret.extend(

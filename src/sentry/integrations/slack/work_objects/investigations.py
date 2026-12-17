@@ -185,6 +185,13 @@ def get_anomaly_chart_style_and_size(
     return ChartType.SLACK_DISCOVER_TOTAL_PERIOD, size
 
 
+def get_anomaly_period(incident_start: str, end: datetime) -> dict[str, int]:
+    return {
+        "start": int(datetime.fromisoformat(incident_start).timestamp()),
+        "end": int(end.timestamp()),
+    }
+
+
 def _anomaly_chart(
     notebook: Notebook, highlight: dict[str, Any], style: ChartType, size: ChartSize
 ) -> str | None:
@@ -250,11 +257,12 @@ def _anomaly_chart(
     if not any(row.get(column) is not None for row in result.data["data"]):
         return None
     stats = SnubaTSResultSerializer(organization, None, None).serialize(result, column)
-    return charts.generate_chart(
-        style,
-        {"seriesName": highlight["title"], "stats": stats},
-        size=size,
-    )
+    chart_data: dict[str, Any] = {"seriesName": highlight["title"], "stats": stats}
+    incident_start = highlight.get("incidentStart")
+    # Sent with the higher resolution style only, so the standard chart stays as it is.
+    if incident_start and style == ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD:
+        chart_data["anomalyPeriod"] = get_anomaly_period(incident_start, end)
+    return charts.generate_chart(style, chart_data, size=size)
 
 
 def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:

@@ -348,6 +348,7 @@ class BuildInvestigationEntityTest(TestCase):
                     "title": "Failed requests",
                     "start": start.isoformat(),
                     "end": end.isoformat(),
+                    "incidentStart": (end - timedelta(minutes=5)).isoformat(),
                     "snubaQuery": {
                         "dataset": Dataset.EventsAnalyticsPlatform.value,
                         "query": "is_transaction:true",
@@ -375,6 +376,7 @@ class BuildInvestigationEntityTest(TestCase):
         assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 0}])
         assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_TOTAL_PERIOD
         assert render.call_args.kwargs["size"] == {"width": 600, "height": 130}
+        assert "anomalyPeriod" not in render.call_args.args[1]
         get.return_value = SnubaTSResult(
             {"data": [{"time": start.timestamp(), "count()": None}]}, start, end, 60
         )
@@ -467,6 +469,52 @@ class BuildInvestigationEntityTest(TestCase):
         render.assert_called_once()
         assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD
         assert render.call_args.kwargs["size"] == {"width": 600, "height": 200}
+        assert "anomalyPeriod" not in render.call_args.args[1]
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
+    )
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    @with_feature("organizations:higher-resolution-discover-charts")
+    def test_higher_resolution_anomaly_chart_shades_the_anomaly_period(
+        self, get: MagicMock, render: MagicMock, enabled: MagicMock
+    ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        incident_start = end - timedelta(minutes=5)
+        self.notebook.evidence_project_links.create(project=self.project)
+        self.notebook.update(
+            source={
+                "highlightQuery": {
+                    "projectId": str(self.project.id),
+                    "title": "Failed requests",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "incidentStart": incident_start.isoformat(),
+                    "snubaQuery": {
+                        "dataset": Dataset.EventsAnalyticsPlatform.value,
+                        "query": "is_transaction:true",
+                        "aggregate": "count()",
+                        "timeWindow": 60,
+                        "environment": "",
+                    },
+                }
+            }
+        )
+        get.return_value = SnubaTSResult(
+            {"data": [{"time": start.timestamp(), "count()": 0}]}, start, end, 60
+        )
+
+        assert get_investigation_chart(self.notebook) == CHART_URL
+
+        assert render.call_args.args[1]["anomalyPeriod"] == {
+            "start": int(incident_start.timestamp()),
+            "end": int(end.timestamp()),
+        }
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
