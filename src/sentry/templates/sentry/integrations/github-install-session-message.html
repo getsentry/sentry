@@ -1,0 +1,31 @@
+{% extends "sentry/bases/auth.html" %}
+
+{% load i18n %}
+
+{% block title %}{{ heading }} | {{ block.super }}{% endblock %}
+
+{% block auth_main %}
+<h3>{{ heading }}</h3>
+<p>{{ body }}</p>
+
+{% if github_login %}
+  <p>{% blocktrans %}You signed in to GitHub as <strong>{{ github_login }}</strong>. If that's the wrong account, switch accounts on GitHub and start again.{% endblocktrans %}</p>
+{% endif %}
+
+{% if github_account %}
+  <dl>
+    <dt>{% trans "GitHub account" %}</dt>
+    <dd>{{ github_account }}</dd>
+    <dt>{% trans "Sentry organization" %}</dt>
+    <dd>{{ organization.name }} ({{ organization.slug }})</dd>
+  </dl>
+{% endif %}
+
+{% if resume_session %}
+  <form action="{% url 'sentry-github-install-session-confirm' resume_session.id %}" method="post">
+    {% csrf_token %}
+    <button type="submit" name="decision" value="approve" class="btn btn-primary">{% trans "Continue to GitHub" %}</button>
+    <button type="submit" name="decision" value="deny" class="btn btn-default">{% trans "Cancel" %}</button>
+  </form>
+{% endif %}
+{% endblock %}
