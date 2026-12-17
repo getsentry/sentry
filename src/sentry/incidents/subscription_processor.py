@@ -60,7 +60,19 @@ class SubscriptionProcessor:
         Use the `process` classmethod rather than calling this directly.
         """
         self.subscription = subscription
+        self.subscription_id = str(subscription.id)
         self.detector = detector
+        self.snuba_query = self.subscription.snuba_query
+        self.dataset = self.snuba_query.dataset
+        self.project = self.subscription.project
+        self.organization = self.project.organization
+
+        # The subscription's `subscription_id` field is nullable (since it's only set once Snuba
+        # accepts the subscription), but we wouldn't get here if it weren't set, as the subscription
+        # update consumer only calls this processor once it's used the id to found the subscription
+        # record.
+        assert self.subscription.subscription_id is not None
+        self.snuba_subscription_id = self.subscription.subscription_id
 
     @classmethod
     def process(
@@ -124,7 +136,7 @@ class SubscriptionProcessor:
         # crashed sessions directly or users experiencing at least one crashed session. Either way,
         # snuba returns the counts, not the rate, so we have to do the percentage calculation
         # ourselves.
-        if self.subscription.snuba_query.dataset == Dataset.Metrics.value:
+        if self.dataset == Dataset.Metrics.value:
             total_count = raw_data.get("count", 0)
             crash_count = raw_data.get("crashed", 0)
 
@@ -149,16 +161,12 @@ class SubscriptionProcessor:
         window: tuple[datetime, datetime],
         referrer: str,
     ) -> float | None:
-        # The subscription's `subscription_id` field is only null until Snuba accepts the
-        # subscription, and we only get updates for accepted subscriptions
-        assert self.subscription.subscription_id is not None
-
         window_start, window_end = window
         return run_query_for_window(
-            snuba_query=self.subscription.snuba_query,
-            subscription_id=self.subscription.subscription_id,
-            org_id=self.subscription.project.organization.id,
-            project_ids=[self.subscription.project_id],
+            snuba_query=self.snuba_query,
+            subscription_id=self.snuba_subscription_id,
+            org_id=self.organization.id,
+            project_ids=[self.project.id],
             window_start=window_start,
             window_end=window_end,
             referrer=referrer,
@@ -173,16 +181,15 @@ class SubscriptionProcessor:
             # TODO: We have a handful of (broken) crash rate detectors which are wrongly stored with
             # `detection_type: 'percent'`. Once we fix those bad detectors (and add validation to
             # make sure no such detectors ever reappear), we can remove this branch in the logic.
-            if self.subscription.snuba_query.dataset == Dataset.Metrics.value:
+            if self.dataset == Dataset.Metrics.value:
                 percent_value = extracted_value
             else:
                 # Only the current value is included in the subscription update, so we have to query
                 # snuba for the baseline value
                 detector_config: MetricIssueDetectorConfig = self.detector.config
-                snuba_query = self.subscription.snuba_query
 
                 baseline_query_window = get_window_for_query(
-                    snuba_query,
+                    self.snuba_query,
                     subscription_update,
                     offset_seconds=detector_config["comparison_delta"],
                 )
@@ -214,17 +221,17 @@ class SubscriptionProcessor:
         if detector_cfg["detection_type"] == AlertRuleDetectionType.DYNAMIC.value:
             anomaly_detection_packet = AnomalyDetectionUpdate(
                 entity=subscription_update.get("entity", ""),
-                subscription_id=subscription_update["subscription_id"],
+                subscription_id=self.snuba_subscription_id,
                 values={
                     "value": evaluation_value,
-                    "source_id": str(self.subscription.id),
-                    "subscription_id": subscription_update["subscription_id"],
+                    "source_id": self.subscription_id,
+                    "subscription_id": self.snuba_subscription_id,
                     "timestamp": timestamp,
                 },
                 timestamp=timestamp,
             )
             anomaly_detection_data_packet = DataPacket[AnomalyDetectionUpdate](
-                source_id=str(self.subscription.id), packet=anomaly_detection_packet
+                source_id=self.subscription_id, packet=anomaly_detection_packet
             )
             results = process_data_packet(
                 anomaly_detection_data_packet, DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
@@ -232,12 +239,12 @@ class SubscriptionProcessor:
         else:
             metric_packet = ProcessedSubscriptionUpdate(
                 entity=subscription_update.get("entity", ""),
-                subscription_id=subscription_update["subscription_id"],
+                subscription_id=self.snuba_subscription_id,
                 values={"value": evaluation_value},
                 timestamp=timestamp,
             )
             metric_data_packet = DataPacket[ProcessedSubscriptionUpdate](
-                source_id=str(self.subscription.id), packet=metric_packet
+                source_id=self.subscription_id, packet=metric_packet
             )
             results = process_data_packet(metric_data_packet, DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION)
 
@@ -248,34 +255,28 @@ class SubscriptionProcessor:
         Core processing method. Assumes subscription has cached project/organization
         and detector exists (enforced by the `process` classmethod).
         """
-        dataset = self.subscription.snuba_query.dataset
-        organization = self.subscription.project.organization
-
-        if not is_metric_subscription_allowed(dataset, organization):
+        if not is_metric_subscription_allowed(self.dataset, self.organization):
             metrics.incr(
                 "incidents.alert_rules.ignore_update_not_enabled",
-                tags={"dataset": dataset},
+                tags={"dataset": self.dataset},
             )
             return False
 
         # Subscriptions updates are delivered via Kafka, which can lead to them arriving out of
         # order and/or multiple times. To prevent processing out-of-date/duplicate data, we store
         # the timestamp of the latest update we processed, and check it against incoming updates.
-        last_update_date = get_detector_last_update(self.detector, self.subscription.project_id)
+        last_update_date = get_detector_last_update(self.detector, self.project.id)
         if subscription_update["timestamp"] <= last_update_date:
             metrics.incr("incidents.alert_rules.skipping_already_processed_update")
             return False
 
-        if (
-            len(subscription_update["values"]["data"]) > 1
-            and self.subscription.snuba_query.dataset != Dataset.Metrics.value
-        ):
+        if len(subscription_update["values"]["data"]) > 1 and self.dataset != Dataset.Metrics.value:
             logger.warning(
                 "Subscription returned more than 1 row of data",
                 extra={
-                    "subscription_id": self.subscription.id,
-                    "dataset": self.subscription.snuba_query.dataset,
-                    "snuba_subscription_id": self.subscription.subscription_id,
+                    "subscription_id": self.subscription_id,
+                    "dataset": self.dataset,
+                    "snuba_subscription_id": self.snuba_subscription_id,
                     "result": subscription_update,
                 },
             )
@@ -298,9 +299,7 @@ class SubscriptionProcessor:
         # Whether or not the value was valid, we processed the update, so bump the stored last
         # update time to avoid reprocessing it. This happens after processing, not before, so an
         # update interrupted partway through can still be redelivered and reprocessed.
-        store_detector_last_update(
-            self.detector, self.subscription.project_id, subscription_update["timestamp"]
-        )
+        store_detector_last_update(self.detector, self.project.id, subscription_update["timestamp"])
 
         return evaluation_value is not None
 
