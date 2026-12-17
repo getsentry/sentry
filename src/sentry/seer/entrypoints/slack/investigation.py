@@ -585,20 +585,20 @@ def _announce_once(
 
 def get_investigation_channel(*, organization: Organization) -> str | None:
     """The channel Seer announces investigations in, falling back to the default Slack channel."""
-    from sentry.integrations.slack.default_channel import get_slack_default_channel
+    from sentry.integrations.slack.default_channel import get_default_channel
 
     if channel_id := organization.get_option("sentry:first_class_slack_seer_channel"):
         return channel_id
-    default_channel = get_slack_default_channel(organization=organization)
+    default_channel = get_default_channel(organization=organization)
     return default_channel["channel_id"] if default_channel else None
 
 
 def get_investigation_integration_id(*, organization: Organization) -> int | None:
     """The Slack install that posts in the investigation channel."""
-    from sentry.integrations.slack.default_channel import get_slack_default_channel
+    from sentry.integrations.slack.default_channel import get_default_channel
 
     if not organization.get_option("sentry:first_class_slack_seer_channel") and (
-        default_channel := get_slack_default_channel(organization=organization)
+        default_channel := get_default_channel(organization=organization)
     ):
         return default_channel["integration_id"]
     integrations = integration_service.get_integrations(
