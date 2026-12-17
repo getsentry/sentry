@@ -379,6 +379,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/scim/v2/ServiceProviderConfig'
   | '/organizations/$organizationIdOrSlug/scim/v2/Users'
   | '/organizations/$organizationIdOrSlug/scim/v2/Users/$memberId'
+  | '/organizations/$organizationIdOrSlug/sdk-defaults/'
   | '/organizations/$organizationIdOrSlug/sdk-deprecations/'
   | '/organizations/$organizationIdOrSlug/sdk-updates/'
   | '/organizations/$organizationIdOrSlug/sdks/'

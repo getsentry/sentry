@@ -15,10 +15,15 @@ import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/ty
 import type {ReleaseRegistrySdk} from 'sentry/components/onboarding/gettingStartedDoc/useSourcePackageRegistries';
 import type {Organization} from 'sentry/types/organization';
 import type {DeepPartial} from 'sentry/types/utils';
+import {
+  DEFAULT_REPLAY_SAMPLE_RATES,
+  type ReplaySampleRates,
+} from 'sentry/utils/replays/useReplaySampleRates';
 
 interface Options<PlatformOptions extends BasePlatformOptions = BasePlatformOptions> {
   configType?: ConfigType;
   releaseRegistry?: DeepPartial<ReleaseRegistrySdk>;
+  replaySampleRates?: ReplaySampleRates;
   selectedOptions?: Partial<SelectedPlatformOptions<PlatformOptions>>;
   selectedProducts?: ProductSolution[];
 }
@@ -35,6 +40,7 @@ export function renderWithOnboardingLayout<
   const {
     configType,
     releaseRegistry = {},
+    replaySampleRates = DEFAULT_REPLAY_SAMPLE_RATES,
     selectedProducts = [
       ProductSolution.PERFORMANCE_MONITORING,
       ProductSolution.PROFILING,
@@ -59,6 +65,14 @@ export function renderWithOnboardingLayout<
   MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/sdks/`,
     body: releaseRegistry,
+  });
+
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/sdk-defaults/`,
+    body: {
+      replaysSessionSampleRate: replaySampleRates.sessionSampleRate,
+      replaysOnErrorSampleRate: replaySampleRates.onErrorSampleRate,
+    },
   });
 
   MockApiClient.addMockResponse({

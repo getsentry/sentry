@@ -360,6 +360,10 @@ describe('Onboarding', () => {
       url: `/organizations/${organization.slug}/sdks/`,
       body: {},
     });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdk-defaults/`,
+      body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+    });
 
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${nextJsProject.slug}/docs/javascript-nextjs-with-error-monitoring/`,
@@ -442,6 +446,10 @@ describe('Onboarding', () => {
       body: {},
     });
     MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdk-defaults/`,
+      body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+    });
+    MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${nextJsProject.slug}/docs/javascript-nextjs-with-error-monitoring/`,
       body: null,
     });
@@ -498,6 +506,10 @@ describe('Onboarding', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sdks/`,
       body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdk-defaults/`,
+      body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
     });
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${nextJsProject.slug}/docs/javascript-nextjs-with-error-monitoring/`,
@@ -570,6 +582,10 @@ describe('Onboarding', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/sdks/`,
       body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdk-defaults/`,
+      body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
     });
 
     MockApiClient.addMockResponse({
@@ -1178,6 +1194,10 @@ describe('Onboarding', () => {
         body: {},
       });
       MockApiClient.addMockResponse({
+        url: `/organizations/${controlOrganization.slug}/sdk-defaults/`,
+        body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+      });
+      MockApiClient.addMockResponse({
         url: `/projects/${controlOrganization.slug}/${createdProject.slug}/keys/`,
         body: [],
       });
@@ -1314,6 +1334,10 @@ describe('Onboarding', () => {
           body: {},
         });
         MockApiClient.addMockResponse({
+          url: `/organizations/${scmOrganization.slug}/sdk-defaults/`,
+          body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+        });
+        MockApiClient.addMockResponse({
           url: `/projects/${scmOrganization.slug}/${nextJsProject.slug}/keys/`,
           body: [ProjectKeysFixture()[0]],
         });
@@ -1368,6 +1392,10 @@ describe('Onboarding', () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${scmOrganization.slug}/sdks/`,
         body: {},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/sdk-defaults/`,
+        body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
       });
       MockApiClient.addMockResponse({
         url: `/projects/${scmOrganization.slug}/${nextJsProject.slug}/keys/`,
@@ -1436,6 +1464,10 @@ describe('Onboarding', () => {
         MockApiClient.addMockResponse({
           url: `/organizations/${scmOrganization.slug}/sdks/`,
           body: {},
+        });
+        MockApiClient.addMockResponse({
+          url: `/organizations/${scmOrganization.slug}/sdk-defaults/`,
+          body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
         });
         MockApiClient.addMockResponse({
           url: `/projects/${scmOrganization.slug}/${project.slug}/keys/`,

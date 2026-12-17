@@ -1,8 +1,17 @@
-import {getOverride} from 'sentry/overrideRegistry';
+import {useMemo} from 'react';
+import {useQuery} from '@tanstack/react-query';
+
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 export interface ReplaySampleRates {
   onErrorSampleRate: number;
   sessionSampleRate: number;
+}
+
+interface SdkDefaults {
+  replaysOnErrorSampleRate: number;
+  replaysSessionSampleRate: number;
 }
 
 export const DEFAULT_REPLAY_SAMPLE_RATES: ReplaySampleRates = {
@@ -10,16 +19,30 @@ export const DEFAULT_REPLAY_SAMPLE_RATES: ReplaySampleRates = {
   onErrorSampleRate: 1,
 };
 
-const useDefaultReplaySampleRates = () => DEFAULT_REPLAY_SAMPLE_RATES;
-
 /**
  * Replay sample rates that onboarding snippets write into the user's SDK config.
  *
- * gsApp returns on-error-only rates for plans that have only the included replays,
- * so those replays go to sessions with an error. Self-hosted uses the defaults.
+ * The server picks them from the organization's plan: plans with only the included
+ * replays record replays only on errors. The defaults apply while the request loads
+ * or when it fails.
  */
 export function useReplaySampleRates(): ReplaySampleRates {
-  const useImpl =
-    getOverride('react-hook:use-replay-sample-rates') ?? useDefaultReplaySampleRates; // oxlint-disable-line react/hooks -- Hook comes from the override registry, which is populated before React renders.
-  return useImpl(); // oxlint-disable-line react/hooks -- Hook comes from the override registry, which is populated before React renders.
+  const organization = useOrganization();
+  const {data} = useQuery({
+    ...apiOptions.as<SdkDefaults>()(
+      '/organizations/$organizationIdOrSlug/sdk-defaults/',
+      {path: {organizationIdOrSlug: organization.slug}, staleTime: 5 * 60_000}
+    ),
+    retry: false,
+  });
+  return useMemo(
+    () =>
+      data
+        ? {
+            sessionSampleRate: data.replaysSessionSampleRate,
+            onErrorSampleRate: data.replaysOnErrorSampleRate,
+          }
+        : DEFAULT_REPLAY_SAMPLE_RATES,
+    [data]
+  );
 }

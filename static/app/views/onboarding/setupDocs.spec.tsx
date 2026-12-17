@@ -61,6 +61,10 @@ function renderMockRequests({
       },
     },
   });
+  MockApiClient.addMockResponse({
+    url: `/organizations/${orgSlug}/sdk-defaults/`,
+    body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+  });
 }
 
 describe('Onboarding Setup Docs', () => {
