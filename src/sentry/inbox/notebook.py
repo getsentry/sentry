@@ -32,6 +32,11 @@ class NotebookItemType(InboxItemType[Notebook]):
     def get_organization_id(self, subject: Notebook) -> int:
         return subject.organization_id
 
+    def get_subject(self, *, organization: Organization, subject_id: str) -> Notebook | None:
+        if not subject_id.isdecimal():
+            return None
+        return Notebook.objects.get_or_none(id=int(subject_id), organization=organization)
+
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> dict[str, NotebookSubject]:

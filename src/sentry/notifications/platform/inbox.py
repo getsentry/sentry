@@ -12,6 +12,7 @@ from sentry.inbox.issue import (
     ISSUE_USER_PR_READY_FOR_REVIEW,
     IssuePRReadyForReviewData,
 )
+from sentry.inbox.registry import inbox_item_event_type_registry
 from sentry.inbox.types import InboxActor, InboxEventType
 from sentry.models.activity import Activity
 from sentry.models.group import Group
@@ -20,9 +21,11 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.platform.strategies.issue_owners import IssueOwnersActivityAlertStrategy
 from sentry.notifications.platform.threading import ThreadingOptions
+from sentry.silo.base import SiloMode
+from sentry.tasks.base import instrumented_task
+from sentry.taskworker.namespaces import notifications_tasks
 from sentry.types.activity import ActivityType
 from sentry.types.actor import ActorType
-from sentry.utils.safe import safe_execute
 
 _INBOX_NOTIFIED_ACTIVITY_TYPES = frozenset(
     {
@@ -64,18 +67,52 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
         subject=subject, data=data, recipient_user_ids=recipient_user_ids, actor=actor
     )
     if events and features.has("organizations:universal-inbox-notifications", organization):
+        # Building a notification can look things up slowly, such as rendering a chart, so it
+        # runs in a task rather than in the request or task that recorded the events.
         transaction.on_commit(
             partial(
-                safe_execute,
-                _send_notifications,
-                organization=organization,
-                event_type=event_type,
-                subject=subject,
-                data=data,
-                events=events,
+                send_inbox_notifications.delay,
+                organization_id=organization.id,
+                event_type=event_type.event_type,
+                event_ids=[event.id for event in events],
             ),
             using=router.db_for_write(InboxItemEvent),
         )
+
+
+@instrumented_task(
+    name="sentry.notifications.platform.inbox.send_inbox_notifications",
+    namespace=notifications_tasks,
+    silo_mode=SiloMode.CELL,
+)
+def send_inbox_notifications(
+    *, organization_id: int, event_type: str, event_ids: list[int]
+) -> None:
+    """
+    Notifies the recipients of new inbox events, all of one type and about one subject, per
+    their settings. Events whose subject is gone since are dropped.
+    """
+    inbox_event_type = inbox_item_event_type_registry.get(event_type)
+    events = list(
+        InboxItemEvent.objects.filter(
+            id__in=event_ids, inbox_item__organization_id=organization_id
+        ).select_related("inbox_item")
+    )
+    if not events:
+        return
+    organization = Organization.objects.get_from_cache(id=organization_id)
+    subject = inbox_event_type.item_type.get_subject(
+        organization=organization, subject_id=events[0].inbox_item.subject_id
+    )
+    if subject is None:
+        return
+    _send_notifications(
+        organization=organization,
+        event_type=inbox_event_type,
+        subject=subject,
+        data=inbox_event_type.data_class.from_payload(events[0].data),
+        events=events,
+    )
 
 
 def create_pr_ready_inbox_items(

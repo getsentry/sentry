@@ -60,6 +60,13 @@ class IssueItemType(InboxItemType[Group]):
     def get_organization_id(self, subject: Group) -> int:
         return subject.project.organization_id
 
+    def get_subject(self, *, organization: Organization, subject_id: str) -> Group | None:
+        if not subject_id.isdecimal():
+            return None
+        return Group.objects.select_related("project").get_or_none(
+            id=int(subject_id), project__organization_id=organization.id
+        )
+
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> dict[str, IssueSubject]:

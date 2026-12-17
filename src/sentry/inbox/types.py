@@ -97,6 +97,10 @@ class InboxItemType[SubjectT](ABC):
         """Subjects keyed by subject ID, scoped to organization. Omit missing subjects."""
 
     @abstractmethod
+    def get_subject(self, *, organization: Organization, subject_id: str) -> SubjectT | None:
+        """The subject itself, scoped to organization, or None if it no longer exists."""
+
+    @abstractmethod
     def get_url(self, *, organization: Organization, subject_id: str) -> str:
         """Subject's inbox URL, independent of recorded inbox items or events."""
 
