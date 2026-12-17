@@ -145,6 +145,56 @@ describe('useScmProjectDetails', () => {
     expect(result.current.missingFields.notificationChannel).toBe(false);
   });
 
+  it('blocks submit while a typed channel is unverified or invalid', async () => {
+    TeamStore.loadInitialData([adminTeam]);
+    ProjectsStore.loadInitialData([]);
+    const slackIntegration = OrganizationIntegrationsFixture({id: '10'});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [slackIntegration],
+      match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+    });
+    const validate = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/10/channel-validate/`,
+      body: {valid: false, detail: 'Channel not found'},
+    });
+
+    const {result} = renderDetails();
+    await waitFor(() =>
+      expect(result.current.notificationProps.integration?.id).toBe('10')
+    );
+
+    act(() => {
+      result.current.notificationProps.setActions([
+        MultipleCheckboxOptions.EMAIL,
+        MultipleCheckboxOptions.INTEGRATION,
+      ]);
+      result.current.notificationProps.setChannel({
+        label: '#missing',
+        value: '#missing',
+        new: true,
+      });
+    });
+
+    expect(result.current.missingFields.notificationChannel).toBe(false);
+    expect(result.current.canSubmit).toBe(false);
+    await waitFor(() => expect(validate).toHaveBeenCalled());
+    expect(result.current.canSubmit).toBe(false);
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/10/channel-validate/`,
+      body: {valid: true},
+    });
+    act(() => {
+      result.current.notificationProps.setChannel({
+        label: '#alerts',
+        value: '#alerts',
+        new: true,
+      });
+    });
+    await waitFor(() => expect(result.current.canSubmit).toBe(true));
+  });
+
   it('does not report the team as missing while teams are still loading', () => {
     // TeamStore starts in its loading state with no teams, as during the
     // initial fetch. The team is unresolved only because firstAdminTeam isn't

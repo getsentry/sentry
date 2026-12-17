@@ -1,4 +1,5 @@
 import {useCallback, useRef, useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 
 import {toast} from '@sentry/scraps/toast';
@@ -28,6 +29,7 @@ import {
   type AlertRuleOptions,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
+import {validateChannelQueryOptions} from 'sentry/views/projectInstall/useValidateChannel';
 
 import {linkProjectToRepository} from './linkProjectToRepository';
 import type {ProjectDetailsFormState} from './scmProjectDetailsTypes';
@@ -259,9 +261,7 @@ export function useScmProjectDetails({
   );
 
   // When notifying via a messaging integration, a channel must be picked before
-  // the project can be created. Mirrors the classic flow's active gate (its
-  // useValidateChannel is wired with enabled:false, so live validation is off
-  // there too; this is the real check). Irrelevant when alerts are turned off.
+  // the project can be created. Irrelevant when alerts are turned off.
   const isMissingNotificationChannel =
     alertRuleConfig.alertSetting !== RuleAction.CREATE_ALERT_LATER &&
     notificationProps.actions.includes(MultipleCheckboxOptions.INTEGRATION) &&
@@ -272,6 +272,25 @@ export function useScmProjectDetails({
   const hasNotificationAction =
     alertRuleConfig.alertSetting !== RuleAction.CREATE_ALERT_LATER &&
     notificationProps.actions.includes(MultipleCheckboxOptions.INTEGRATION);
+
+  // Shares its cache entry with the picker's validation of a typed channel. The
+  // workflow is created after the project, so an unresolvable channel would
+  // otherwise only fail once the project exists and has to be rolled back.
+  const shouldValidateChannel =
+    hasNotificationAction &&
+    !!notificationProps.integration?.id &&
+    !!notificationProps.channel?.new;
+  const channelValidation = useQuery({
+    ...validateChannelQueryOptions({
+      organizationSlug: organization.slug,
+      channel: notificationProps.channel,
+      integrationId: notificationProps.integration?.id,
+    }),
+    enabled: shouldValidateChannel,
+  });
+  const isNotificationChannelUnverified =
+    shouldValidateChannel &&
+    (channelValidation.isPending || channelValidation.data?.valid === false);
 
   const missingFields = {
     notificationChannel: isMissingNotificationChannel,
@@ -303,6 +322,7 @@ export function useScmProjectDetails({
     !missingFields.team &&
     !missingFields.platform &&
     !missingFields.notificationChannel &&
+    !isNotificationChannelUnverified &&
     !isCompleting &&
     !isLoadingTeams &&
     projectsLoaded &&
