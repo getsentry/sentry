@@ -97,11 +97,20 @@ else
   package_changed=true
 fi
 
-# Spec updates are minor releases, as they were in sentry-api-schema. Package
-# changes take craft's bump from their commits. RPC schema changes alone are
-# patches.
+# Spec updates are minor releases, as they were in sentry-api-schema, unless a
+# breaking change since the last release makes them a major: a minor must not
+# remove exports. Package changes take craft's bump from their commits. RPC
+# schema changes alone are patches.
 if [ "$spec_changed" = true ]; then
-  bump='minor'
+  head=$(git rev-parse HEAD)
+  breaking=$(timeout 120 node "$package_dir/test/consumers/pending-major.mjs" "$base" "$head")
+  if [ -n "$breaking" ]; then
+    printf '::notice::Breaking changes since %s make this a major.\n' "$base"
+    printf '%s\n' "$breaking"
+    bump='major'
+  else
+    bump='minor'
+  fi
 elif [ "$package_changed" = true ]; then
   bump='auto'
 elif [ "$rpc_changed" = true ]; then

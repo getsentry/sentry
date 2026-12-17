@@ -9,7 +9,6 @@ import {Input} from '@sentry/scraps/input';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -86,9 +85,7 @@ export function DashboardWidgetQuerySelectorModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{widget.title}</Heading>
-      </Header>
+      <Header title={widget.title} />
       <Body>
         <p>
           {t(

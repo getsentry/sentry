@@ -1,5 +1,6 @@
 import {IconChat} from '@sentry/icons/chat';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
+import {IconClock} from '@sentry/icons/clock';
 import {IconFilter} from '@sentry/icons/filter';
 import {IconGroup} from '@sentry/icons/group';
 import {IconList} from '@sentry/icons/list';
@@ -23,10 +24,11 @@ const INBOX_OPTIONS_BY_RECIPIENT = {
 } satisfies {[Recipient in InboxFilters['recipient']]: SelectOption<Recipient>};
 const INBOX_OPTIONS = Object.values(INBOX_OPTIONS_BY_RECIPIENT);
 
-const STATUS_OPTIONS = [
-  {value: 'all', label: t('Unread & read'), leadingItems: <IconList size="xs" />},
+const SHOW_OPTIONS = [
+  {value: 'all', label: t('All items'), leadingItems: <IconList size="xs" />},
   {value: 'unread', label: t('Unread'), leadingItems: <IconMail size="xs" />},
-] satisfies Array<SelectOption<InboxFilters['status']>>;
+  {value: 'archived', label: t('Archived'), leadingItems: <IconClock size="xs" />},
+] satisfies Array<SelectOption<InboxFilters['status'] | 'archived'>>;
 
 const TYPE_OPTIONS = [
   {
@@ -68,7 +70,11 @@ export function InboxFilterMenu({filters, setFilters}: InboxFilterControlProps) 
           {...props}
           variant="transparent"
           icon={<IconFilter />}
-          aria-label={t('Filters, %s', inbox.label)}
+          aria-label={
+            filters.archived
+              ? t('Filters, Archived, %s', inbox.label)
+              : t('Filters, %s', inbox.label)
+          }
         />
       )}
     >
@@ -80,11 +86,17 @@ export function InboxFilterMenu({filters, setFilters}: InboxFilterControlProps) 
         onChange={({value}) => setFilters({recipient: value})}
       />
       <CompositeSelect.Region
-        label={t('Status')}
-        options={STATUS_OPTIONS}
-        value={filters.status}
+        label={t('Show')}
+        options={SHOW_OPTIONS}
+        value={filters.archived ? 'archived' : filters.status}
         closeOnSelect={false}
-        onChange={({value}) => setFilters({status: value})}
+        onChange={({value}) =>
+          setFilters(
+            value === 'archived'
+              ? {archived: true, status: 'all'}
+              : {archived: false, status: value}
+          )
+        }
       />
       <CompositeSelect.Region
         label={t('Subject')}

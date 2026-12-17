@@ -218,7 +218,8 @@ class OrganizationEventPermission(OrganizationPermission):
 
 class OrganizationTelemetryPermission(OrganizationPermission):
     """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
-    metrics, profiles, and issue occurrences, such as performance issues and user feedback.
+    metrics, profiles, release health sessions, and issue occurrences, such as performance
+    issues and user feedback.
 
     Issues themselves, such as their status and assignment, aren't telemetry.
     """
@@ -226,6 +227,12 @@ class OrganizationTelemetryPermission(OrganizationPermission):
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
+
+
+class OrganizationTelemetryAndStaffPermission(
+    StaffPermissionMixin, OrganizationTelemetryPermission
+):
+    pass
 
 
 # The scope that reads each trace item type, besides the broad org or project scopes. Every type
@@ -355,10 +362,35 @@ class OrganizationTraceItemPermission(TraceItemTypePermission):
 # associated with projects people have access to
 class OrganizationReleasePermission(OrganizationPermission):
     """
+    For release, commit and deploy endpoints. release:read reads them, and release:write
+    creates, updates and deletes them. Build artifacts, such as release files and source
+    maps, use the artifact permissions instead.
+
     Includes org:ci so CI org-auth-tokens (e.g. sentry-cli) can manage releases.
     Use only for release endpoints. Do not reuse an org:ci permission for endpoints
     exposing data a CI token should not read.
     """
+
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "release:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "DELETE": ["project:admin", "project:releases", "release:write"],
+    }
+
+
+class OrganizationArtifactPermission(OrganizationPermission):
+    """For build artifact endpoints: release files, artifact bundles, chunk uploads and
+    preprod snapshots. They hold source code and builds, so release scopes don't reach them.
+    Release file downloads keep their own check. Includes org:ci so CI org auth tokens
+    (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],
@@ -1026,7 +1058,7 @@ class OrganizationEndpoint(Endpoint):
 
 
 class OrganizationReleasesBaseEndpoint(OrganizationEndpoint):
-    permission_classes = (OrganizationReleasePermission,)
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationReleasePermission,)
 
     def get_projects(
         self,
@@ -1046,9 +1078,10 @@ class OrganizationReleasesBaseEndpoint(OrganizationEndpoint):
         if is_api_key_auth(request.auth):
             if request.auth.organization_id != organization.id:
                 return []
-            has_valid_api_key = request.auth.has_scope(
-                "project:releases"
-            ) or request.auth.has_scope("project:write")
+            has_valid_api_key = any(
+                request.auth.has_scope(scope)
+                for scope in ("project:releases", "project:write", "release:read", "release:write")
+            )
 
         if is_org_auth_token_auth(request.auth):
             if request.auth.organization_id != organization.id:

@@ -1,3 +1,4 @@
+from datetime import date
 import importlib
 from types import SimpleNamespace
 
@@ -19,6 +20,7 @@ class BackfillServiceAccountPublicUserIdTest(TestMigrations):
     app = "service_accounts"
     # The accounts and the user id sequence live in the control database.
     connection = "control"
+    run_until = date(2026, 12, 30)
     migrate_from = "0009_add_serviceaccount_public_user_id"
     migrate_to = "0010_backfill_serviceaccount_public_user_id"
 

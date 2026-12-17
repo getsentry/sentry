@@ -5,6 +5,8 @@ import {Stack} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
+import {NoRowRenderer} from 'sentry/components/replays/layout/noRowRenderer';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {t} from 'sentry/locale';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
@@ -32,8 +34,6 @@ import {
   useQueryParamsSearch,
   useSetQueryParamsSearch,
 } from 'sentry/views/explore/queryParams/context';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
-import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
 
 import {OurLogFilters} from './ourlogFilters';
 import {ourlogsAsFrames} from './ourlogsAsFrames';

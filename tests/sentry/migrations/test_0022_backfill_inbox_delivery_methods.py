@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from django.db.migrations.state import StateApps
@@ -10,6 +11,7 @@ from sentry.testutils.silo import control_silo_test
 class BackfillInboxDeliveryMethodsTest(TestMigrations):
     app = "notifications"
     connection = "control"
+    run_until = date(2026, 12, 31)
     migrate_from = "0021_rename_inbox_completion_status"
     migrate_to = "0022_backfill_inbox_delivery_methods"
 

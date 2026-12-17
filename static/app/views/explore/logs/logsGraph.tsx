@@ -170,11 +170,8 @@ function Graph({
   timeseriesResult,
   visualize,
 }: GraphProps) {
-  const organization = useOrganization();
   const showTransformationControls =
-    visualize.visible &&
-    visualize.chartType !== ChartType.HEATMAP &&
-    organization.features.includes('explore-interpolation-and-smoothing');
+    visualize.visible && visualize.chartType !== ChartType.HEATMAP;
   const isShortViewport = useIsShortViewport();
   const {isEmpty: tableIsEmpty, isPending: tableIsPending} = useLogsPageDataQueryResult();
 

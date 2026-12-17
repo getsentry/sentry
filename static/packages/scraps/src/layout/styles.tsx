@@ -452,8 +452,7 @@ function resolveResponsiveProp<T>(
   // Read each axis with the same prop keys rc() emits — bare for the container
   // axis, `screen:`-prefixed for the viewport axis.
   const cascade = (keys: readonly string[], activeIndex: number) => {
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
+    for (const [i, key] of keys.entries()) {
       if (key === undefined) {
         continue;
       }

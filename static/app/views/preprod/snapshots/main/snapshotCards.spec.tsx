@@ -1,8 +1,12 @@
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {useTheme} from '@emotion/react';
 
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {ThemeAndStyleProvider} from 'sentry/components/themeAndStyleProvider';
+import {ConfigStore} from 'sentry/stores/configStore';
 import type {SnapshotImage} from 'sentry/views/preprod/types/snapshotTypes';
 
-import {ImageCard} from './snapshotCards';
+import {DarkAware, ImageCard} from './snapshotCards';
 
 const mockZoom = {
   containerRef: {current: null},
@@ -69,6 +73,30 @@ describe('ImageCard canvas theme', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Light preview'}));
     expectLightCanvas();
+  });
+});
+
+describe('DarkAware', () => {
+  afterEach(() => {
+    act(() => ConfigStore.set('theme', 'light'));
+  });
+
+  it('keeps a light canvas light when the site theme turns dark', () => {
+    function CanvasTheme() {
+      return <div>{useTheme().type}</div>;
+    }
+
+    render(
+      <ThemeAndStyleProvider>
+        <DarkAware isDark={false}>
+          <CanvasTheme />
+        </DarkAware>
+      </ThemeAndStyleProvider>
+    );
+    expect(screen.getByText('light')).toBeInTheDocument();
+
+    act(() => ConfigStore.set('theme', 'dark'));
+    expect(screen.getByText('light')).toBeInTheDocument();
   });
 });
 
