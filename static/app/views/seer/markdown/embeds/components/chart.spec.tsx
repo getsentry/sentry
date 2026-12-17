@@ -1,6 +1,6 @@
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
@@ -427,17 +427,25 @@ describe('Chart embed', () => {
 
     const formatter = (props.tooltip as {formatter: (params: unknown[]) => string})
       .formatter;
-    const tooltipAt = (timestamp: string) =>
-      formatter(
-        ['seer-chart-series-0', 'seer-chart-series-1'].map((seriesName, seriesIndex) => ({
-          seriesName,
-          seriesIndex,
-          value: [Date.parse(timestamp), 1],
-          data: [Date.parse(timestamp), 1],
-          axisValue: Date.parse(timestamp),
-          marker: '',
-        }))
-      );
+    // The tooltip renders outside React's tree, so it's wrapped in `act`
+    const tooltipAt = (timestamp: string) => {
+      let html = '';
+      act(() => {
+        html = formatter(
+          ['seer-chart-series-0', 'seer-chart-series-1'].map(
+            (seriesName, seriesIndex) => ({
+              seriesName,
+              seriesIndex,
+              value: [Date.parse(timestamp), 1],
+              data: [Date.parse(timestamp), 1],
+              axisValue: Date.parse(timestamp),
+              marker: '',
+            })
+          )
+        );
+      });
+      return html;
+    };
     expect(tooltipAt(t0)).toContain('p95: smoothed value');
     expect(tooltipAt(t1)).toContain('p95: filled value');
     expect(tooltipAt(t1)).not.toContain('p50: ');
