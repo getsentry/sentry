@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from rest_framework import status
 
@@ -153,6 +154,18 @@ class OrganizationAuthTokenCreateTest(APITestCase):
         assert token_payload.get("region_url", None)
         assert token_payload.get("region_url") == get_cell_by_name(name="us").address
         assert token_payload.get("url") == options.get("system.url-prefix")
+
+    def test_model_validation_error_does_not_save_token(self) -> None:
+        self.login_as(self.user)
+        with patch.object(
+            OrgAuthToken, "full_clean", side_effect=ValidationError("Invalid token.")
+        ):
+            response = self.get_error_response(
+                self.organization.slug, name="test token", status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        assert response.data == {"detail": ["Invalid token."]}
+        assert not OrgAuthToken.objects.filter(organization_id=self.organization.id).exists()
 
     def test_no_name(self) -> None:
         payload: dict[str, str] = {}
