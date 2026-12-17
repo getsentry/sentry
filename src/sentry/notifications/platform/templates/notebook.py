@@ -1,12 +1,11 @@
 """
 Notifications about notebooks (investigations).
 
-The templates give every provider the short copy and a link. Slack and email draw the
-investigation itself with their own renderers (see `slack/renderers/notebook.py` and
-`email/renderers/notebook.py`), since there's no generic card yet.
+Every notification goes through its template, which provides the copy, the link, the email
+subject and plain-text part, and the example data for previews. Slack and email renderers
+(`slack/renderers/notebook.py`, `email/renderers/notebook.py`) add the investigation itself
+on top of that, since the platform has no generic card yet.
 """
-
-from django.utils.text import Truncator
 
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.types import (
@@ -71,7 +70,15 @@ def get_mention_lead(data: NotebookMentioned) -> str:
 
 
 def get_comment_excerpt(data: NotebookMentioned) -> str:
-    return Truncator(data.comment_text.strip()).chars(COMMENT_EXCERPT_LENGTH)
+    """The comment, cut after the last whole word that fits in COMMENT_EXCERPT_LENGTH."""
+    text = data.comment_text.strip()
+    if len(text) <= COMMENT_EXCERPT_LENGTH:
+        return text
+    excerpt = text[:COMMENT_EXCERPT_LENGTH]
+    if not text[COMMENT_EXCERPT_LENGTH].isspace():
+        # The cut falls inside a word. A comment without spaces keeps the hard cut.
+        excerpt = excerpt.rsplit(maxsplit=1)[0]
+    return f"{excerpt.rstrip()}…"
 
 
 def _quote(text: str) -> NotificationSection:
