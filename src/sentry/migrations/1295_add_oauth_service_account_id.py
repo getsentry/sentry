@@ -22,7 +22,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1293_retire_projectkeymapping"),
+        ("sentry", "1294_drop_projectkeymapping_table"),
     ]
 
     operations = [
