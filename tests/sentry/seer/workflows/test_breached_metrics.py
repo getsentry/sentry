@@ -614,6 +614,8 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert list(SeerWorkflowOutputLink.objects.values_list("execution_id", "notebook_id")) == [
             (execution.id, notebook.id)
         ]
+        assert notebook.started_by_automation is not None
+        assert notebook.started_by_automation["runId"] == run.id
 
         def accept(*args: Any, **kwargs: Any) -> Response:
             viewer = get_viewer_context()
@@ -777,6 +779,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert SeerWorkflowOutputLink.objects.filter(
             execution=execution, notebook=notebook
         ).exists()
+        # The run reused it, so the automation didn't start it.
+        notebook.refresh_from_db()
+        assert notebook.started_by_automation is None
 
     def create_active_investigation(self, status: str | None = None) -> Notebook:
         open_period = get_latest_open_period(self.group)

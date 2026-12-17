@@ -31,9 +31,12 @@ from sentry.notebooks.models import (
 )
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
 from sentry.seer.models.workflow import SeerWorkflowStrategy
+from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.users.models.user import User
 from sentry.workflow_engine.types import DetectorType
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
@@ -111,8 +114,46 @@ class NotebookSerializerTest(TestCase):
                 "id": str(config.id),
                 "name": "Checkout latency",
                 "strategy": SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+                "isDeleted": False,
             },
             "runId": str(first_run.id),
+        }
+
+    def test_keeps_the_automation_after_it_is_deleted(self) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.notebook.update(created_by_id=None, created_by_service_account_id=account.id)
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            service_account_id=account.id,
+        )
+        assert config.backing_workflow is not None
+        config.backing_workflow.update(name="Weekly errors")
+        run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        SeerWorkflowRunLifecycle(run_id=run.id, organization_id=self.organization.id).link_output(
+            execution_id=Factories.create_seer_workflow_run_execution(run).id,
+            notebook_id=self.notebook.id,
+            started_notebook=True,
+        )
+        config.backing_workflow.update(name="Daily errors")
+        self.notebook.refresh_from_db()
+
+        automation = {
+            "id": str(config.id),
+            "name": "Daily errors",
+            "strategy": SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            "isDeleted": False,
+        }
+        trigger = {"type": "automation", "automation": automation, "runId": str(run.id)}
+        assert serialize(self.notebook, self.user, NotebookSerializer())["trigger"] == trigger
+
+        with outbox_runner():
+            SeerWorkflow(config_id=config.id, organization_id=self.organization.id).delete()
+
+        assert serialize(self.notebook, self.user, NotebookSerializer())["trigger"] == {
+            **trigger,
+            "automation": {**automation, "name": "Weekly errors", "isDeleted": True},
         }
 
     def test_keeps_the_user_who_started_it_when_an_automation_reuses_it(self) -> None:

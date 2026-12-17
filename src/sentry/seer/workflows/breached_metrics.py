@@ -262,7 +262,7 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
                     )
                 # Automations run as a service account, which the action log records as the system.
                 with action_context_scope(ActionSource.SYSTEM, SYSTEM_ACTOR):
-                    notebook, _ = create_agentic_breached_metric_investigation(
+                    notebook, created = create_agentic_breached_metric_investigation(
                         organization=group.organization,
                         creator=ActorId(ActorType.SERVICE_ACCOUNT, config.service_account_id),
                         title=None,
@@ -273,7 +273,9 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
                     )
                 SeerWorkflowRunLifecycle(
                     run_id=execution.run_id, organization_id=config.organization_id
-                ).link_output(execution_id=execution.id, notebook_id=notebook.id)
+                ).link_output(
+                    execution_id=execution.id, notebook_id=notebook.id, started_notebook=created
+                )
         except Exception:
             logger.exception(
                 "seer.workflow.investigation_dispatch_failed",

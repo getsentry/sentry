@@ -26,9 +26,12 @@ from django.db.models import (
     Value,
     When,
 )
+from django.db.models.fields.json import KT
+from django.db.models.functions import Coalesce
 
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.notebooks.models import Notebook, NotebookSourceType, StartingAutomation
+from sentry.seer.models.workflow import SeerWorkflowConfig
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
@@ -45,8 +48,16 @@ class NotebookUserTriggerResponse(TypedDict):
 
 class NotebookTriggerAutomationResponse(TypedDict):
     id: Annotated[str, ApiDescription("The ID of the automation")]
-    name: Annotated[str | None, ApiDescription("The automation's name, if it has one")]
+    name: Annotated[
+        str | None,
+        ApiDescription(
+            "The automation's name, if it has one. Once the automation is deleted, the name it had when it started the notebook"
+        ),
+    ]
     strategy: Annotated[str, ApiDescription("The automation's strategy")]
+    isDeleted: Annotated[
+        bool, ApiDescription("Whether the automation and its runs have been deleted")
+    ]
 
 
 class NotebookAutomationTriggerResponse(TypedDict):
@@ -123,9 +134,11 @@ class UserTrigger(NotebookTrigger):
 
 class AutomationTrigger(NotebookTrigger):
     """
-    An automation creates its notebook as its config's service account and later runs only
-    reuse it, so the earliest link from that account's config is the run that started it.
-    A link from any other config is a reuse of a notebook something else started.
+    A run saves a copy of its automation on each notebook it starts, which outlives the
+    automation. Notebooks from before that have only their output links. An automation creates
+    its notebook as its config's service account and later runs only reuse it, so the earliest
+    link from that account's config is the run that started it. A link from any other config
+    is a reuse of a notebook something else started.
     """
 
     type = "automation"
@@ -142,24 +155,34 @@ class AutomationTrigger(NotebookTrigger):
         )
 
     def condition(self) -> Q:
-        return Q(Exists(self.starting_links()))
+        return Q(started_by_automation__isnull=False) | Q(Exists(self.starting_links()))
 
     @classmethod
-    def strategy(cls) -> Subquery:
+    def strategy(cls) -> Coalesce:
         """The strategy of the automation that started the notebook, if one did."""
-        return Subquery(
-            cls.starting_links()
-            .order_by("id")
-            .values("execution__run__workflow_config__strategy")[:1]
+        return Coalesce(
+            KT("started_by_automation__strategy"),
+            Subquery(
+                cls.starting_links()
+                .order_by("id")
+                .values("execution__run__workflow_config__strategy")[:1]
+            ),
+            output_field=CharField(),
         )
 
     def serialize_many(
         self, notebooks: Sequence[Notebook], user: User | RpcUser | AnonymousUser
     ) -> Mapping[int, NotebookTriggerResponse]:
-        triggers: dict[int, NotebookTriggerResponse] = {}
-        for notebook_id, run_id, config_id, strategy, name in (
+        started: dict[int, StartingAutomation] = {}
+        unsaved = []
+        for notebook in notebooks:
+            if notebook.started_by_automation is None:
+                unsaved.append(notebook.id)
+            else:
+                started[notebook.id] = notebook.started_by_automation
+        for notebook_id, run_id, config_id, strategy in (
             SeerWorkflowOutputLink.objects.filter(
-                notebook_id__in=[notebook.id for notebook in notebooks],
+                notebook_id__in=unsaved,
                 execution__run__workflow_config__isnull=False,
                 execution__run__organization_id=F("notebook__organization_id"),
                 notebook__created_by_service_account_id=F(
@@ -172,18 +195,32 @@ class AutomationTrigger(NotebookTrigger):
                 "execution__run_id",
                 "execution__run__workflow_config_id",
                 "execution__run__workflow_config__strategy",
-                "execution__run__workflow_config__backing_workflow__name",
             )
         ):
-            triggers.setdefault(
+            started.setdefault(
                 notebook_id,
-                {
-                    "type": "automation",
-                    "automation": {"id": str(config_id), "name": name, "strategy": strategy},
-                    "runId": str(run_id),
-                },
+                {"id": config_id, "name": None, "strategy": strategy, "runId": run_id},
             )
-        return triggers
+        # The automation may have been renamed since, so prefer its current name.
+        current_names = dict(
+            SeerWorkflowConfig.objects.filter(
+                id__in={automation["id"] for automation in started.values()},
+                organization_id__in={notebook.organization_id for notebook in notebooks},
+            ).values_list("id", "backing_workflow__name")
+        )
+        return {
+            notebook_id: {
+                "type": "automation",
+                "automation": {
+                    "id": str(automation["id"]),
+                    "name": current_names.get(automation["id"]) or automation["name"],
+                    "strategy": automation["strategy"],
+                    "isDeleted": automation["id"] not in current_names,
+                },
+                "runId": str(automation["runId"]),
+            }
+            for notebook_id, automation in started.items()
+        }
 
 
 class DetectorTrigger(NotebookTrigger):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 from django.db import models
 from django.db.models import Q
@@ -26,6 +26,15 @@ class NotebookSourceType(models.TextChoices):
     DETECTOR = "detector", "Detector"
     # One run of a Seer automation. The key is the run's workflow request ID.
     AUTOMATION = "automation", "Automation"
+
+
+class StartingAutomation(TypedDict):
+    """The automation that started a notebook, as it was then."""
+
+    id: int
+    name: str | None
+    strategy: str
+    runId: int
 
 
 @cell_silo_model
@@ -133,6 +142,11 @@ class Notebook(CreatorReferenceModel, DefaultFieldsModel):
     # source reuses the active notebook, or starts a new revision once it's archived.
     source_key = models.CharField(max_length=256, null=True)
     source_revision = BoundedPositiveIntegerField(null=True)
+    # A copy, not a foreign key: deleting an automation deletes its runs and their output
+    # links, and its notebooks must still say what started them.
+    started_by_automation: models.Field[StartingAutomation | None, StartingAutomation | None] = (
+        models.JSONField(null=True)
+    )
 
     # Saved defaults, like a dashboard's filters. Access is still checked against the
     # viewer when a block runs or an output is returned.
