@@ -1,7 +1,7 @@
 import socket
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple, cast
 
 import pymemcache
@@ -12,7 +12,7 @@ from sentry.utils import metrics
 
 class _ThreadClient(NamedTuple):
     created_at: float
-    client: pymemcache.HashClient
+    client: pymemcache.Client
 
 
 class _ThreadClients(threading.local):
@@ -40,7 +40,7 @@ def _is_unusable(sock: socket.socket) -> bool:
     return True
 
 
-def _close_dropped_connections(client: pymemcache.HashClient) -> None:
+def _close_dropped_connections(client: pymemcache.Client) -> None:
     for server_client in client.clients.values():
         sock = getattr(server_client, "sock", None)
         if sock is not None and _is_unusable(sock):
@@ -57,7 +57,7 @@ class ReconnectingMemcache(PyMemcacheCache):
     client, shared by every backend with the same servers and options.
     """
 
-    _class: Callable[..., pymemcache.HashClient]
+    _class: pymemcache.Client
     _options: Mapping[str, str] | None = None
 
     def __init__(self, server: str | Sequence[str], params: dict[str, object]) -> None:
@@ -71,7 +71,7 @@ class ReconnectingMemcache(PyMemcacheCache):
         self._client_key = repr((self.client_servers, sorted((self._options or {}).items())))
 
     @property
-    def _cache(self) -> pymemcache.HashClient:
+    def _cache(self) -> pymemcache.Client:
         """
         Return this thread's client, replacing it once it reaches reconnect_age.
         Connections the server closed are dropped, so the command reconnects.
