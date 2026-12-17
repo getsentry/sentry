@@ -739,6 +739,57 @@ describe('ScheduledInvestigationForm', () => {
       );
     });
 
+    it('sends enabled only when the toggle was changed', async () => {
+      const enabledConfig = {...config, enabled: true};
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: enabledConfig,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      // The refetch after saving returns the enabled config
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [enabledConfig]}});
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Enable'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith(
+          `${configsUrl}42/`,
+          expect.objectContaining({data: expect.objectContaining({enabled: true})})
+        )
+      );
+      expect(await screen.findByRole('button', {name: 'Edit'})).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', {name: 'Enable'})).toBeChecked();
+    });
+
+    it('shows the saved enabled state and follows it when the header toggles it', async () => {
+      const enabledConfig = {...config, enabled: true};
+      MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: enabledConfig,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      expect(await screen.findByRole('checkbox', {name: 'Enable'})).not.toBeChecked();
+
+      // The refetch after enabling returns the enabled config
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [enabledConfig]}});
+      await userEvent.click(screen.getByRole('button', {name: 'Enable'}));
+
+      await waitFor(() =>
+        expect(screen.getByRole('checkbox', {name: 'Enable'})).toBeChecked()
+      );
+    });
+
     it('discards changes when cancelled', async () => {
       const update = MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,

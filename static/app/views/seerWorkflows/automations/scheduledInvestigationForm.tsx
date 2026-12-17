@@ -237,6 +237,8 @@ export function ScheduledInvestigationForm(
       ...fields,
       ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
       environments,
+      // Only sent when the toggle was changed
+      enabled: value.enabled === props.config.enabled ? undefined : value.enabled,
       name: props.name,
     });
     toast.success(t('Automation saved.'));
@@ -414,6 +416,20 @@ export function ScheduledInvestigationForm(
                       ))}
                     </Stack>
                   </Flex>
+                )}
+              </form.AppField>
+              <form.AppField name="enabled">
+                {field => (
+                  <field.Layout.Row
+                    label={t('Enable')}
+                    hintText={t('Enable this automation.')}
+                  >
+                    <field.Switch
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                      disabled={readOnly}
+                    />
+                  </field.Layout.Row>
                 )}
               </form.AppField>
             </form.FieldGroup>

@@ -135,7 +135,12 @@ export function MetricAutomationForm(props: Props) {
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
-    const config = await updateConfig.mutateAsync({...fields, name: props.name});
+    const config = await updateConfig.mutateAsync({
+      ...fields,
+      // Only sent when the toggle was changed
+      enabled: value.enabled === props.config.enabled ? undefined : value.enabled,
+      name: props.name,
+    });
     toast.success(t('Automation saved.'));
     props.onSaved();
     return config;
@@ -284,6 +289,20 @@ export function MetricAutomationForm(props: Props) {
                   </Tag>
                 </Flex>
               </DisplayField.Row>
+              <form.AppField name="enabled">
+                {field => (
+                  <field.Layout.Row
+                    label={t('Enable')}
+                    hintText={t('Enable this automation.')}
+                  >
+                    <field.Switch
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                      disabled={readOnly}
+                    />
+                  </field.Layout.Row>
+                )}
+              </form.AppField>
             </form.FieldGroup>
           </FormSection>
 
