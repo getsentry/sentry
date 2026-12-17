@@ -49,9 +49,8 @@ KNOWN_MISLEADING = {
     "favicon\\.ico",
 }
 KNOWN_MISROUTED = {
-    # The loader cell is resolved from the SDK public key, which apigw cannot
-    # do yet; route to control and rely on its django gateway middleware
-    # (SdkPublicKeyResolver) until apigw grows public-key-based resolution
+    # The loader cell would have to come from the SDK public key, which apigw
+    # can't resolve; loader traffic goes straight to cells in production
     "js-sdk-loader/(?P<public_key>[^/\\.]+)(?:(?P<minified>\\.min))?\\.js": (
         "cell view routed to control; deferred public-key-based cell resolution"
     ),

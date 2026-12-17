@@ -1,10 +1,11 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -13,7 +14,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {PromoCode} from 'admin/types';
 
@@ -428,10 +428,8 @@ export function AddPromoCodeModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>{promoCode ? 'Update' : 'Create'}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>{promoCode ? 'Update' : 'Create'}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -9,7 +9,11 @@ import type {
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import {BAND_Z} from 'sentry/components/charts/bands/bandShapes';
+import {
+  BAND_HEIGHT,
+  BAND_STACK_PADDING_BOTTOM,
+  BAND_Z,
+} from 'sentry/components/charts/bands/bandShapes';
 import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
@@ -104,6 +108,37 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(series?.find(({name}) => name === 'Releases')).toBeUndefined();
   });
 
+  it('keeps the annotations band space while counts load, then fills it in', () => {
+    const {rerender} = render(<TimeSeriesWidgetVisualization plottables={plottables} />);
+    const withoutBand = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    expect(
+      withoutBand.series?.find(({id}) => id === ANNOTATION_BAND_SERIES_ID)
+    ).toBeUndefined();
+
+    rerender(
+      <TimeSeriesWidgetVisualization plottables={plottables} isAnnotationsLoading />
+    );
+    const loading = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const loadingBand = loading.series?.find(({id}) => id === ANNOTATION_BAND_SERIES_ID);
+    expect(loadingBand).toEqual(expect.objectContaining({silent: true}));
+    expect(loadingBand).not.toHaveProperty('tooltip');
+    const {bottom} = withoutBand.grid as {bottom: number};
+    expect(loading.grid).toEqual(
+      expect.objectContaining({bottom: bottom + BAND_HEIGHT + BAND_STACK_PADDING_BOTTOM})
+    );
+
+    rerender(
+      <TimeSeriesWidgetVisualization
+        plottables={plottables}
+        annotationCounts={annotationCounts}
+      />
+    );
+    const loaded = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const loadedBand = loaded.series?.find(({id}) => id === ANNOTATION_BAND_SERIES_ID);
+    expect(loadedBand?.data).toHaveLength(sampleThroughputTimeSeries.values.length);
+    expect(loaded.grid).toEqual(loading.grid);
+  });
+
   it('draws the bands above the plotted series so their highlight covers them', () => {
     const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
 
@@ -159,7 +194,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(fromAnnotations).toContain('Release');
   });
 
-  it('calls onAnnotationClick with the bucket of a clicked pinned marker', () => {
+  it('calls onAnnotationClick with the bucket and contents of a clicked pinned marker', () => {
     const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
     const pinned: AnnotationItem = {
       id: 'timeseriesAnnotation:1',
@@ -193,7 +228,8 @@ describe('TimeSeriesWidgetVisualization', () => {
         start,
         end: start + sampleThroughputTimeSeries.meta.interval,
         items: [pinned],
-      })
+      }),
+      {element: 'marker', categories: ['infrastructure_change'], count: 1}
     );
   });
 

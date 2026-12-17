@@ -29,7 +29,7 @@ from sentry.notifications.platform.inbox import create_pr_ready_inbox_items
 from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
-from sentry.seer.agent.client_utils import fetch_run_status
+from sentry.seer.agent.client_utils import SlackThread, fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
@@ -619,6 +619,7 @@ class SeerAgentOperator[CachePayloadT]:
         user: User | RpcUser | None,
         prompt: str,
         on_page_context: str | None = None,
+        slack_thread: SlackThread | None = None,
         category_key: str,
         category_value: str,
         enable_turn_queue: bool = False,
@@ -707,6 +708,7 @@ class SeerAgentOperator[CachePayloadT]:
                         run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
                             if is_token_billed_chat
@@ -718,6 +720,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         enable_turn_queue=enable_turn_queue,
                         billing_feature=(
                             SEER_BILLING_FEATURE_SEER_AGENT_SLACK

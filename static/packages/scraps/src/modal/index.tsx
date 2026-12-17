@@ -1,15 +1,8 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
-import {
-  ariaHideOutside,
-  Overlay,
-  UNSAFE_PortalProvider,
-  useOverlay,
-  usePreventScroll,
-} from '@react-aria/overlays';
+import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
-import {useOverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -28,6 +21,7 @@ import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
+import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
@@ -119,18 +113,16 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   const backdrop = options.backdrop ?? true;
 
   const allowBackdropClickClose =
-    closeEvents === 'all' || closeEvents === 'backdrop-click';
+    backdrop && (closeEvents === 'all' || closeEvents === 'backdrop-click');
+  const allowEscape = closeEvents === 'all' || closeEvents === 'escape-key';
 
+  const panelRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const setContainerRef = useCallback((element: HTMLDivElement | null) => {
     containerRef.current = element;
     setContainer(element);
   }, []);
-  const clickClose = (e: React.MouseEvent) =>
-    containerRef.current === e.target &&
-    allowBackdropClickClose &&
-    closeModal('backdrop-click');
 
   const onCloseButtonClick = useCallback(() => closeModal('close-button'), [closeModal]);
 
@@ -165,8 +157,11 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
             )}
             <ModalUnderlay
               restoreFocus={restoreFocus}
-              onEscape={() => closeModal('escape-key')}
-              dismissOnEscape={closeEvents === 'all' || closeEvents === 'escape-key'}
+              panelRef={panelRef}
+              onEscape={allowEscape ? () => closeModal('escape-key') : undefined}
+              onBackdropClick={
+                allowBackdropClickClose ? () => closeModal('backdrop-click') : undefined
+              }
               data-test-id="modal-backdrop"
               ref={setContainerRef}
               position="fixed"
@@ -180,7 +175,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               css={css`
                 z-index: ${theme.zIndex.modal};
               `}
-              onClick={backdrop ? clickClose : undefined}
             >
               {/* Keep nested React Aria overlays, such as BottomSheet, inside the
                   modal's focus scope. */}
@@ -188,16 +182,19 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                 {/* Render tooltips inside the modal so users can click links and
                     select text in them. */}
                 <TooltipContext value={{container}}>
+                  {/* Let clicks on the transparent padding reach the backdrop. */}
                   <MotionContainer
+                    ref={panelRef}
                     role="dialog"
                     aria-modal
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
-                    pointerEvents="auto"
+                    pointerEvents="none"
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
                       css`
+                        outline: none;
                         margin-top: 64px;
                         @container (min-width: ${theme.container['3xl']}) {
                           margin-top: 50px;
@@ -219,6 +216,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                         <Container
                           role="document"
                           position="relative"
+                          pointerEvents="auto"
                           padding={{zero: '3xl 2xl', '3xl': '3xl'}}
                           {...p}
                         >
@@ -227,7 +225,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                             onDismiss={onCloseButtonClick}
                             header={
                               <Header>
-                                <Heading as="h2">{t('Something went wrong')}</Heading>
+                                <Heading as="h4">{t('Something went wrong')}</Heading>
                               </Header>
                             }
                           >
@@ -254,56 +252,34 @@ function ModalOverlay({
   const isPresent = useIsPresent();
 
   return (
-    <Overlay portalContainer={portal} isExiting={!isPresent} shouldContainFocus>
+    <Overlay portalContainer={portal} isExiting={!isPresent}>
       {children}
     </Overlay>
   );
 }
 
 function ModalUnderlay({
-  dismissOnEscape,
+  panelRef,
+  onBackdropClick,
   onEscape,
   ref,
   restoreFocus,
   ...props
 }: FlexProps & {
-  dismissOnEscape: boolean;
-  onEscape: () => void;
+  panelRef: React.RefObject<HTMLDivElement | null>;
   restoreFocus: () => void;
+  onBackdropClick?: () => void;
+  onEscape?: () => void;
 }) {
   const isPresent = useIsPresent();
   const underlayRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(underlayRef, ref), [ref]);
-  const state = useOverlayTriggerState({
-    isOpen: isPresent,
-    onOpenChange: open => {
-      if (!open) {
-        onEscape();
-      }
-    },
+  const {modalProps} = useModalOverlay({
+    panelRef,
+    underlayRef,
+    onBackdropClick,
+    onEscape,
   });
-  // useModalOverlay would make everything outside the modal inert, including
-  // nodes added later. Browser extensions such as password managers inject
-  // their prompts into the body, and inert makes them unclickable. Hide the
-  // page from assistive tech with aria-hidden instead. FocusScope in Overlay
-  // still keeps focus inside the modal.
-  const {overlayProps: modalProps} = useOverlay(
-    {
-      isOpen: state.isOpen,
-      onClose: state.close,
-      isKeyboardDismissDisabled: !isPresent || !dismissOnEscape,
-    },
-    underlayRef
-  );
-  usePreventScroll({isDisabled: !state.isOpen});
-
-  useEffect(() => {
-    const underlay = underlayRef.current;
-    if (!state.isOpen || !underlay) {
-      return;
-    }
-    return ariaHideOutside([underlay]);
-  }, [state.isOpen]);
 
   useOverlayInitialFocus(underlayRef, {target: 'first-tabbable-or-focusable'});
 
@@ -314,18 +290,7 @@ function ModalUnderlay({
   }, [isPresent, restoreFocus]);
 
   return (
-    <Flex
-      {...props}
-      {...modalProps}
-      ref={mergedRef}
-      tabIndex={-1}
-      inert={!isPresent}
-      onKeyDown={event => {
-        if (!event.defaultPrevented) {
-          modalProps.onKeyDown?.(event);
-        }
-      }}
-    />
+    <Flex {...props} {...modalProps} ref={mergedRef} tabIndex={-1} inert={!isPresent} />
   );
 }
 

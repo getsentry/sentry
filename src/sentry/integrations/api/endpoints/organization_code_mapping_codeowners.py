@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationIntegrationsPermission
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationRepositoryPermission
 from sentry.api.utils import to_valid_int_id
 from sentry.constants import ObjectStatus
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
@@ -43,7 +43,7 @@ class OrganizationCodeMappingCodeOwnersEndpoint(OrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (OrganizationIntegrationsPermission,)
+    permission_classes = (OrganizationRepositoryPermission,)
 
     def convert_args(
         self,

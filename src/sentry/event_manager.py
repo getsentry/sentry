@@ -1898,13 +1898,16 @@ def _handle_regression(
     if not group.is_resolved():
         return None
 
-    # we only mark it as a regression if the event's release is newer than
-    # the release which we originally marked this as resolved
-    elif GroupResolution.has_resolution(group, release):
-        return None
+    # Releases and commits can't resolve these issue types, so don't let them
+    # hold back a regression.
+    if group.issue_type.enable_user_resolution:
+        # we only mark it as a regression if the event's release is newer than
+        # the release which we originally marked this as resolved
+        if GroupResolution.has_resolution(group, release):
+            return None
 
-    elif has_pending_commit_resolution(group):
-        return None
+        if has_pending_commit_resolution(group):
+            return None
 
     # we now think its a regression, rely on the database to validate that
     # no one beat us to this
@@ -1941,6 +1944,10 @@ def _handle_regression(
             transition_type="automatic",
             sender="handle_regression",
         )
+        if not group.issue_type.enable_user_resolution:
+            # A leftover release resolution would make the issue show as resolved in that
+            # release the next time its detector resolves it.
+            GroupResolution.objects.filter(group=group).delete()
 
     follows_semver = False
     resolved_in_activity = None

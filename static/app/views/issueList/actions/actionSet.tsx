@@ -15,7 +15,10 @@ import {GroupStore} from 'sentry/stores/groupStore';
 import type {BaseGroup} from 'sentry/types/group';
 import {GroupStatus} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import {
+  BULK_DELETE_CATEGORIES,
+  getConfigForIssueType,
+} from 'sentry/utils/issueTypeConfig';
 import type {IssueTypeConfig} from 'sentry/utils/issueTypeConfig/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {IssueUpdateData} from 'sentry/views/issueList/types';
@@ -116,9 +119,13 @@ export function ActionSet({
 
   // Members may or may not have access to delete events based on organization settings
   const hasDeleteAccess = organization.access.includes('event:admin');
-  const {enabled: deleteSupported, disabledReason: deleteDisabledReason} = hasDeleteAccess
-    ? isActionSupported(selectedIssues, 'delete')
-    : {enabled: false, disabledReason: t('You do not have permission to delete issues')};
+  const deleteAction = allInQuerySelected
+    ? {
+        enabled: selectedIssues.some(issue =>
+          BULK_DELETE_CATEGORIES.includes(issue.issueCategory)
+        ),
+      }
+    : isActionSupported(selectedIssues, 'delete');
 
   const mergeDisabled =
     !multiSelected || multipleIssueProjectsSelected || !mergeSupported;
@@ -205,8 +212,10 @@ export function ActionSet({
       key: 'delete',
       label: t('Delete'),
       priority: 'danger',
-      disabled: !deleteSupported,
-      details: deleteDisabledReason,
+      disabled: !hasDeleteAccess || !deleteAction.enabled,
+      details: hasDeleteAccess
+        ? deleteAction.disabledReason
+        : t('You do not have permission to delete issues'),
       onAction: () => {
         openConfirmModal({
           bypass: !onShouldConfirm(ConfirmAction.DELETE),
@@ -295,7 +304,7 @@ export function ActionSet({
             size="xs"
           />
         )}
-        isDisabled={!anySelected}
+        disabled={!anySelected}
       />
     </Fragment>
   );

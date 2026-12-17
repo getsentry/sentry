@@ -451,10 +451,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new EapSpanNode(
+          parent,
+          value,
+          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
+          'append'
+        );
 
         tree.eap_spans_count++;
 
@@ -482,6 +484,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
         for (const child of node.value.children) {
           visit(node, child);
         }
+        // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
+        if (node.children.length > 1) {
+          node.children.sort(traceChronologicalSort);
+        }
       }
     }
 
@@ -490,7 +496,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
       visit(traceNode, item);
     }
 
-    // Moves the pageload of a server rendered page above the server handler that rendered it.
+    // Moves the pageload of a server rendered page above the server handler that rendered it,
+    // and above the middleware that ran before it.
     traceNode.forEachChild(c => {
       if (
         c.parent &&
@@ -501,12 +508,17 @@ export class TraceTree extends TraceTreeEventDispatcher {
       ) {
         // The swap can occur at a later point when new transactions are fetched,
         // which means we need to invalidate the tree and re-render the UI.
-        const parent = c.parent.parent;
-        TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
-        parent!.invalidate();
-        parent!.forEachChild(child => {
-          child.invalidate();
+        const serverHandler = c.parent;
+        const documentRequest = getDocumentRequestRoot(serverHandler);
+        const parent = documentRequest.parent;
+        TraceTree.Swap({
+          parent: documentRequest,
+          child: c,
+          reason: 'pageload server handler',
         });
+        // With a middleware, the swap only marks the middleware
+        serverHandler.reparent_reason = 'pageload server handler';
+        parent!.invalidateSubtreeVisibleState();
       }
     });
 
@@ -574,6 +586,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
     TraceTree.AddServerRenderPlaceholders(tree.root);
 
     TraceTree.ApplyPreferences(tree.root, options);
+
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidateSubtreeVisibleState();
 
     return tree;
   }
@@ -714,13 +729,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     }
 
-    // We need to invalidate the data in the last node of the tree
-    // so that the connectors are updated and pointing to the sibling nodes
+    // Appending siblings changes connector paths throughout the last trace subtree.
     const last = this.root.children[this.root.children.length - 1]!;
-    last.invalidate();
-    last.forEachChild(c => {
-      c.invalidate();
-    });
+    last.invalidateSubtreeVisibleState();
 
     const previousStart = this.root.space[0];
     const previousDuration = this.root.space[1];
@@ -1236,7 +1247,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
     return Promise.resolve();
   }
 
-  // Only supports parent/child swaps (the only ones we need)
+  // Moves the child above the parent, which can also be a more distant ancestor. The nodes between
+  // them stay below the parent.
   // E.g. needed for swapping SSR spans: https://github.com/getsentry/rfcs/blob/main/text/0138-achieving-order-between-pageload-and-srr-spans.md
   static Swap({
     parent,
@@ -1298,8 +1310,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
   }
 
   rebuild() {
-    this.root.invalidate();
-    this.root.forEachChild(node => node.invalidate());
+    this.root.invalidateSubtreeVisibleState();
     this.list = this.toList();
     return this;
   }
@@ -1427,7 +1438,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
   fetchAdditionalTraces(options: {
     api: Client;
-    filters: any;
     organization: Organization;
     replayTraces: ReplayTrace[];
     rerender: () => void;
@@ -1435,7 +1445,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
     preferences?: TraceTreePreferences;
   }): () => void {
     let cancelled = false;
-    const {organization, api, urlParams, filters, rerender, replayTraces} = options;
+    const {organization, api, urlParams, rerender, replayTraces} = options;
     const clonedTraceIds = [...replayTraces];
 
     const root = this.root.children[0];
@@ -1453,9 +1463,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
             return fetchTrace(api, {
               orgSlug: organization.slug,
               query: qs.stringify(
-                getTraceQueryParams(urlParams, filters.selection, {
-                  timestamp: batchTraceData.timestamp,
-                })
+                getTraceQueryParams(urlParams, {timestamp: batchTraceData.timestamp})
               ),
               traceId: batchTraceData.traceSlug,
             });
@@ -1517,6 +1525,25 @@ function printTraceTreeNode(node: BaseNode, offset: number): string {
   // +1 because we may be printing from the root which is -1 indexed
   const padding = '  '.repeat(TraceTree.depth(node) + offset);
   return padding + node.printNode();
+}
+
+/**
+ * The topmost server span of a document request. Usually the server handler, but a middleware (e.g.
+ * the Next.js proxy) can run in its own transaction and be the parent of the server handler.
+ */
+function getDocumentRequestRoot(serverHandler: BaseNode): BaseNode {
+  const parent = serverHandler.parent;
+  if (
+    parent &&
+    isEAPSpanNode(parent) &&
+    parent.value.is_transaction &&
+    parent.op === 'middleware' &&
+    // With more pageloads, we can't tell which one the middleware ran for
+    parent.findAllChildren(child => child.op === 'pageload').length === 1
+  ) {
+    return parent;
+  }
+  return serverHandler;
 }
 
 const CANDIDATE_TRACE_TITLE_OPS = ['pageload', 'navigation', 'ui.load'];

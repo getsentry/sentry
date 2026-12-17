@@ -171,7 +171,7 @@ function SidebarContent() {
       project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
             <StyledIdBadge project={project} avatarSize={16} hideOverflow disableLink />
           ),
@@ -183,7 +183,7 @@ function SidebarContent() {
       project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
             <StyledIdBadge project={project} avatarSize={16} hideOverflow disableLink />
           ),
