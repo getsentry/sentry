@@ -63,7 +63,7 @@ class NotebookEmailRenderer(EmailRenderer):
             return email
 
         if isinstance(data, NotebookMentioned):
-            lead = get_mention_lead(data) + (":" if data.comment_text else "")
+            lead = f"{get_mention_lead(data)}:"
             comment = get_comment_excerpt(data)
             action_label = REPLY_LABEL
         else:
