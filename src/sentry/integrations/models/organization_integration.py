@@ -108,12 +108,12 @@ class OrganizationIntegration(ReplicatedControlModel):
         shard_identifier: int,
         payload: Mapping[str, Any] | None,
     ) -> None:
-        from sentry.integrations.services.cell import cell_integration_service
+        from sentry.integrations.services.cell import integration_cell_service
 
         # Outboxes written before the payload existed have none.
         if not payload or payload.get("integration_id") is None:
             return
-        cell_integration_service.clear_integration_references(
+        integration_cell_service.clear_integration_references(
             organization_id=shard_identifier, integration_id=payload["integration_id"]
         )
 
