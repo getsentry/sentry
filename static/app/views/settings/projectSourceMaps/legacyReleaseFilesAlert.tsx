@@ -35,7 +35,7 @@ function getMigrationGuideLink(project: Project): string {
     platform === 'javascript' || platform === 'react-native'
       ? JAVASCRIPT_DOCS_URL
       : `${JAVASCRIPT_DOCS_URL}/guides/${platform}`;
-  return `${baseUrl}/sourcemaps/troubleshooting_js/migrate-from-release-files/`;
+  return `${baseUrl}/sourcemaps/migrate-to-artifact-bundles/`;
 }
 
 function getRemovalDate(deprecationDate: string | undefined): string | undefined {

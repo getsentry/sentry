@@ -196,7 +196,7 @@ describe('ProjectSourceMaps', () => {
         screen.getByRole('link', {name: 'Read the migration guide'})
       ).toHaveAttribute(
         'href',
-        'https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/troubleshooting_js/migrate-from-release-files/'
+        'https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/migrate-to-artifact-bundles/'
       );
     });
 
