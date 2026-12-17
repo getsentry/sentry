@@ -780,6 +780,16 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Moves organizations from a Bitbucket workspace's Connect integration to its Forge
+# integration. Off pauses every move where it stands; the cell must also allow the
+# `bitbucket_connect_to_forge` op in `repository.repoint-integration-data.enabled-ops`.
+register(
+    "bitbucket.forge.connect-migration.enabled",
+    default=False,
+    type=Bool,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Slack Integration
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
