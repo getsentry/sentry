@@ -18,7 +18,7 @@ import type {
 } from 'sentry/components/backendJsonFormAdapter/types';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {
   GroupIntegration,
@@ -136,6 +136,7 @@ export function ExternalIssueForm({
   onChange,
   closeModal,
   CloseButton,
+  Header,
   Body,
   Footer,
 }: ExternalIssueFormProps) {
@@ -156,7 +157,7 @@ export function ExternalIssueForm({
   const [hasTrackedLoad, setHasTrackedLoad] = useState(false);
   const loadSpanRef = useRef<Span | null>(null);
   const [action, setAction] = useState<ExternalIssueAction>('create');
-  const title = tct('[action] [integration] Issue', {
+  const title = t('%(action)s %(integration)s Issue', {
     action: action === 'create' ? t('Create') : t('Link'),
     integration: integration.provider.name,
   });
@@ -380,6 +381,7 @@ export function ExternalIssueForm({
         borderBottomColor="primary"
       >
         <Stack area="content" align="stretch" gap="lg" minWidth={0}>
+          <Header aria-label={title} />
           <Heading as="h2">{title}</Heading>
           <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
             {({TabList}) => (

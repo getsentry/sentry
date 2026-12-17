@@ -7,7 +7,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
+import {makeClosableHeader, makeCloseButton} from '@sentry/scraps/modal';
 
 import type {InviteMissingMembersModalProps} from 'sentry/components/modals/inviteMissingMembersModal';
 import {InviteMissingMembersModal} from 'sentry/components/modals/inviteMissingMembersModal';
@@ -30,7 +30,7 @@ describe('InviteMissingMembersModal', () => {
   const styledWrapper = styled((c: PropsWithChildren) => c.children);
   const modalProps: InviteMissingMembersModalProps = {
     Body: styledWrapper(),
-    Header: p => <span>{p.children}</span>,
+    Header: makeClosableHeader(jest.fn()),
     Footer: styledWrapper(),
     closeModal: () => {},
     CloseButton: makeCloseButton(() => {}),

@@ -21,7 +21,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Separator} from '@sentry/scraps/separator';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
@@ -194,9 +194,7 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{title}</Heading>
-      </Header>
+      <Header title={title} />
       <form.AppForm form={form}>
         <Body>
           <Stack gap="xl">

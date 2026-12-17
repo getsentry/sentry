@@ -15,7 +15,6 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -90,10 +89,7 @@ import {
 } from 'sentry/views/dashboards/utils/getWidgetExploreUrl';
 import {getWidgetMetricsUrl} from 'sentry/views/dashboards/utils/getWidgetMetricsUrl';
 import {widgetCanUseTimeSeriesVisualization} from 'sentry/views/dashboards/utils/widgetCanUseTimeSeriesVisualization';
-import {
-  SESSION_DURATION_ALERT,
-  WidgetDescription,
-} from 'sentry/views/dashboards/widgetCard';
+import {SESSION_DURATION_ALERT} from 'sentry/views/dashboards/widgetCard';
 import type {
   GenericWidgetQueriesResult,
   OnDataFetchedProps,
@@ -675,23 +671,7 @@ export function DataWidgetViewerModal(props: Props) {
 
   return (
     <SavedDashboardQueryPriorityProvider priority={queryPriority}>
-      <Header closeButton>
-        <Stack gap="md">
-          <Flex align="center" gap="sm">
-            <Heading as="h4">{widget.title}</Heading>
-          </Flex>
-          {widget.description && (
-            <Tooltip
-              title={widget.description}
-              containerDisplayMode="grid"
-              showOnlyOnOverflow
-              position="bottom"
-            >
-              <WidgetDescription>{widget.description}</WidgetDescription>
-            </Tooltip>
-          )}
-        </Stack>
-      </Header>
+      <Header title={widget.title} description={widget.description} />
       <Body>
         {widget.displayType === DisplayType.AGENTS_TRACES_TABLE ? (
           <Stack height="100%">

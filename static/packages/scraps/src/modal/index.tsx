@@ -1,5 +1,13 @@
 import type * as React from 'react';
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
@@ -16,7 +24,6 @@ import {
   type FlexProps,
 } from '@sentry/scraps/layout';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
-import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -130,9 +137,11 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     () => makeCloseButton(onCloseButtonClick),
     [onCloseButtonClick]
   );
+  const titleId = useId();
+  const descriptionId = useId();
   const Header = useMemo(
-    () => makeClosableHeader(onCloseButtonClick),
-    [onCloseButtonClick]
+    () => makeClosableHeader(onCloseButtonClick, titleId, descriptionId),
+    [onCloseButtonClick, titleId, descriptionId]
   );
 
   const renderProps: ModalRenderProps = {
@@ -187,6 +196,8 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     ref={panelRef}
                     role="dialog"
                     aria-modal
+                    aria-labelledby={titleId}
+                    aria-describedby={descriptionId}
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
@@ -223,11 +234,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                           <Boundary
                             resetKey={modalId}
                             onDismiss={onCloseButtonClick}
-                            header={
-                              <Header>
-                                <Heading as="h4">{t('Something went wrong')}</Heading>
-                              </Header>
-                            }
+                            header={<Header title={t('Something went wrong')} />}
                           >
                             <ModalContent renderer={renderer} renderProps={renderProps} />
                           </Boundary>
@@ -302,7 +309,7 @@ function ModalUnderlay({
  *
  * openModal(({Header, Body, Footer, closeModal}) => (
  *   <Fragment>
- *     <Header closeButton>Title</Header>
+ *     <Header title="Title" />
  *     <Body>Content</Body>
  *     <Footer>
  *       <Button onClick={closeModal}>Done</Button>

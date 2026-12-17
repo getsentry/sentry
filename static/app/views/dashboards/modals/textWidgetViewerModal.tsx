@@ -3,7 +3,6 @@ import {Fragment} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct} from 'sentry/locale';
@@ -60,9 +59,7 @@ export function TextWidgetViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{widget.title}</Heading>
-      </Header>
+      <Header title={widget.title} />
       <Body>
         <Flex height="100%" overflowY="auto">
           <WidgetCardChartContainer selection={selection} widget={widget} noPadding />

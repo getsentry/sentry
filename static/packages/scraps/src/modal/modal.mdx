@@ -39,7 +39,7 @@ function MyPage() {
       onClick={() =>
         openModal(({Header, Body, Footer, closeModal}) => (
           <Fragment>
-            <Header closeButton>My Modal</Header>
+            <Header title="My Modal" />
             <Body>Hello, world!</Body>
             <Footer>
               <Button variant="primary" onClick={closeModal}>
@@ -55,6 +55,10 @@ function MyPage() {
   );
 }
 ```
+
+## Accessibility
+
+Give every `Header` a `title`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`. A modal that lays out its own heading and close button, like a hero or a command palette, renders `<Header aria-label="..." />` instead. That names the dialog and draws no header bar or close button. `Header` takes either `title` or `aria-label`, never both.
 
 ## `useModal`
 
@@ -74,27 +78,27 @@ function MyPage() {
 
 The `renderer` function receives a `ModalRenderProps` object with sub-components:
 
-| Prop                | Type                                | Description                                               |
-| ------------------- | ----------------------------------- | --------------------------------------------------------- |
-| `Header`            | `Component`                         | Modal header. Pass `closeButton` prop to show close icon. |
-| `Body`              | `Component`                         | Scrollable body container.                                |
-| `Footer`            | `Component`                         | Footer for action buttons.                                |
-| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.    |
-| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                |
-| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                       |
+| Prop                | Type                                | Description                                                                       |
+| ------------------- | ----------------------------------- | --------------------------------------------------------------------------------- |
+| `Header`            | `Component`                         | Modal header with a close button. Takes `title`, or `aria-label` to draw nothing. |
+| `Body`              | `Component`                         | Scrollable body container.                                                        |
+| `Footer`            | `Component`                         | Footer for action buttons.                                                        |
+| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.                            |
+| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                                        |
+| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                                               |
 
 ### Options
 
-| Option        | Type                                                  | Default | Description                                                                                          |
-| ------------- | ----------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `backdrop`    | `boolean \| BackdropProps`                            | `true`  | Show a translucent backdrop. Set to `false` to disable.                                              |
-| `closeEvents` | `'all' \| 'none' \| 'backdrop-click' \| 'escape-key'` | `'all'` | Controls which user interactions dismiss the modal.                                                  |
-| `modalCss`    | `Interpolation<Theme>`                                | —       | Custom CSS applied to the `role="dialog"` element.                                                   |
-| `onClose`     | `(reason?) => void`                                   | —       | Callback when the modal closes. `reason` is `'close-button'`, `'backdrop-click'`, or `'escape-key'`. |
+| Option        | Type                                                  | Default | Description                                                                                                        |
+| ------------- | ----------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `backdrop`    | `boolean \| BackdropProps`                            | `true`  | Show a translucent backdrop. Set to `false` to disable.                                                            |
+| `closeEvents` | `'all' \| 'none' \| 'backdrop-click' \| 'escape-key'` | `'all'` | Controls whether a backdrop click or the escape key dismisses the modal. The header close button always closes it. |
+| `modalCss`    | `Interpolation<Theme>`                                | —       | Custom CSS applied to the `role="dialog"` element.                                                                 |
+| `onClose`     | `(reason?) => void`                                   | —       | Callback when the modal closes. `reason` is `'close-button'`, `'backdrop-click'`, or `'escape-key'`.               |
 
 ## Close Events
 
-By default (`closeEvents: 'all'`), the modal closes on backdrop click or escape key. Override for specific use cases:
+By default (`closeEvents: 'all'`), the modal closes on backdrop click or escape key. Override it for specific use cases. `closeEvents` doesn't affect the `Header` close button: every modal header shows it, and it always closes the modal.
 
 <Storybook.Demo>
   <CloseEventsDemo />
@@ -104,7 +108,7 @@ By default (`closeEvents: 'all'`), the modal closes on backdrop click or escape 
 // Only close on Escape — useful for modals with form inputs
 openModal(renderer, {closeEvents: 'escape-key'});
 
-// Only close via explicit action — use sparingly
+// Only close via the header close button or an explicit action. Use sparingly.
 openModal(renderer, {closeEvents: 'none'});
 ```
 
@@ -117,7 +121,7 @@ import {openModal, closeModal} from '@sentry/scraps/modal';
 
 openModal(({Header, Body}) => (
   <Fragment>
-    <Header closeButton>Title</Header>
+    <Header title="Title" />
     <Body>Content</Body>
   </Fragment>
 ));

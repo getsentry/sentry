@@ -841,14 +841,12 @@
   },
   "components/replays/breadcrumbs/openReplayComparisonButton.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
+    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/replays/breadcrumbs/replayComparisonModal.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-legacy-colors": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 2},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
+    "@sentry/scraps/no-raw-values": {"count": 2}
   },
   "components/replays/breadcrumbs/replayTimelineEvents.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
@@ -1627,7 +1625,7 @@
     "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "views/dashboards/modals/dataWidgetViewerModal.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 3}
+    "@sentry/scraps/no-direct-tooltip": {"count": 2}
   },
   "views/dashboards/releasesSelectControl.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 2}
@@ -1928,7 +1926,7 @@
   "views/detectors/components/uptime/uptimeAlertForm.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/detectors/components/uptime/uptimeChecksGrid.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
