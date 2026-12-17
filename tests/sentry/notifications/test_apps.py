@@ -42,8 +42,6 @@ class NotificationsDjangoAppTest(TestCase):
             (NotificationProviderKey.DISCORD, NotificationSource.ISSUE),
             (NotificationProviderKey.DISCORD, NotificationSource.METRIC_ALERT),
             (NotificationProviderKey.EMAIL, NotificationSource.DEPLOY_RELEASE),
-            (NotificationProviderKey.EMAIL, NotificationSource.NOTEBOOK_MENTIONED),
-            (NotificationProviderKey.EMAIL, NotificationSource.NOTEBOOK_PARTICIPANT_ADDED),
             (NotificationProviderKey.SLACK, NotificationSource.NOTEBOOK_MENTIONED),
             (NotificationProviderKey.SLACK, NotificationSource.NOTEBOOK_PARTICIPANT_ADDED),
             (NotificationProviderKey.MSTEAMS, NotificationSource.ISSUE),
