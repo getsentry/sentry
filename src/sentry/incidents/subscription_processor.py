@@ -16,10 +16,12 @@ from sentry.incidents.utils.query_helpers import (
 )
 from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
 from sentry.incidents.utils.types import (
-    AnomalyDetectionUpdate,
-    MetricUpdate,
-    ProcessedSubscriptionUpdate,
+    AnomalyDetectionProcessedSubscriptionUpdate,
+    MetricDetectorDataPacket,
+    MetricDetectorProcessedSubscriptionUpdate,
+    PercentDetectorProcessedSubscriptionUpdate,
     QuerySubscriptionUpdate,
+    StaticDetectorProcessedSubscriptionUpdate,
 )
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -30,7 +32,7 @@ from sentry.utils import metrics, redis
 from sentry.utils.dates import to_datetime
 from sentry.utils.memory import track_memory_usage
 from sentry.workflow_engine.caches.detector import get_detectors_by_data_source
-from sentry.workflow_engine.models import DataPacket, Detector
+from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.processors.data_packet import process_data_packet
 
 logger = logging.getLogger(__name__)
@@ -167,7 +169,7 @@ class SubscriptionProcessor:
 
     def _create_data_packet(
         self, subscription_update: QuerySubscriptionUpdate
-    ) -> DataPacket[MetricUpdate] | None:
+    ) -> MetricDetectorDataPacket | None:
         extracted_value = self._extract_value_from_update(subscription_update)
 
         if extracted_value is None:
@@ -176,10 +178,10 @@ class SubscriptionProcessor:
         entity = subscription_update.get("entity", "")
         timestamp = subscription_update["timestamp"]
         detection_type = self.detector.config["detection_type"]
-        processed_subscription_update: MetricUpdate
+        processed_subscription_update: MetricDetectorProcessedSubscriptionUpdate
 
         if detection_type == AlertRuleDetectionType.STATIC.value:
-            processed_subscription_update = ProcessedSubscriptionUpdate(
+            processed_subscription_update = StaticDetectorProcessedSubscriptionUpdate(
                 entity=entity,
                 subscription_id=self.snuba_subscription_id,
                 values={"value": extracted_value},
@@ -212,7 +214,7 @@ class SubscriptionProcessor:
                 # decrease gives a value of 25
                 percent_value = (extracted_value / baseline_value) * 100
 
-            processed_subscription_update = ProcessedSubscriptionUpdate(
+            processed_subscription_update = PercentDetectorProcessedSubscriptionUpdate(
                 entity=entity,
                 subscription_id=self.snuba_subscription_id,
                 values={"value": percent_value},
@@ -220,7 +222,7 @@ class SubscriptionProcessor:
             )
 
         elif detection_type == AlertRuleDetectionType.DYNAMIC.value:
-            processed_subscription_update = AnomalyDetectionUpdate(
+            processed_subscription_update = AnomalyDetectionProcessedSubscriptionUpdate(
                 entity=entity,
                 subscription_id=self.snuba_subscription_id,
                 values={
@@ -239,7 +241,9 @@ class SubscriptionProcessor:
             )
             return None
 
-        return DataPacket(source_id=self.subscription_id, packet=processed_subscription_update)
+        return MetricDetectorDataPacket(
+            source_id=self.subscription_id, packet=processed_subscription_update
+        )
 
     def process_update(self, subscription_update: QuerySubscriptionUpdate) -> bool:
         """

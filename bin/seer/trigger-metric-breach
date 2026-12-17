@@ -20,7 +20,10 @@ from sentry import features, options
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
 from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.incidents.utils.types import ProcessedSubscriptionUpdate
+from sentry.incidents.utils.types import (
+    StaticDetectorDataPacket,
+    StaticDetectorProcessedSubscriptionUpdate,
+)
 from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.models.team import Team
@@ -44,7 +47,7 @@ from sentry.snuba.models import QuerySubscription, SnubaQuery
 from sentry.snuba.referrer import Referrer
 from sentry.users.models.user import User
 from sentry.utils import json
-from sentry.workflow_engine.models import DataPacket, DataSourceDetector, Detector, DetectorGroup
+from sentry.workflow_engine.models import DataSourceDetector, Detector, DetectorGroup
 from sentry.workflow_engine.processors.data_packet import process_data_packet
 
 AUTOMATION_NAME = "Script-triggered metric breaches"
@@ -128,9 +131,9 @@ class MetricBreachTrigger:
             f"> Evaluating the monitor with {subscription.snuba_query.aggregate} = {value}..."
         )
         process_data_packet(
-            DataPacket[ProcessedSubscriptionUpdate](
+            StaticDetectorDataPacket(
                 source_id=str(subscription.id),
-                packet=ProcessedSubscriptionUpdate(
+                packet=StaticDetectorProcessedSubscriptionUpdate(
                     entity="events",
                     subscription_id=subscription.subscription_id or str(subscription.id),
                     values={"value": value},
