@@ -17,7 +17,7 @@ import click
 import sentry_sdk
 from django.conf import settings
 from django.db import router as db_router
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from sentry_sdk import capture_exception, traces
 from sentry_sdk.scope import Scope
@@ -668,8 +668,11 @@ def remove_expired_values_for_lost_passwords(
     else:
         debug_output("Removing expired values for LostPasswordHash")
         models_attempted.add(LostPasswordHash.__name__.lower())
+        now = timezone.now()
+        # Links with their own expiry can outlast the 48 hours kept for the rest.
         LostPasswordHash.objects.filter(
-            date_added__lte=timezone.now() - timedelta(hours=48)
+            Q(expires_at__isnull=True, date_added__lte=now - timedelta(hours=48))
+            | Q(expires_at__lte=now)
         ).delete()
 
 

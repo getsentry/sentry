@@ -44,6 +44,13 @@ class LostPasswordHash(Model):
     def set_hash(self) -> None:
         self.hash = get_secure_token()
 
+    def renew(self) -> None:
+        """Replace the hash with a new one that lasts the default hour."""
+        self.date_added = timezone.now()
+        self.expires_at = None
+        self.set_hash()
+        self.save()
+
     def is_valid(self) -> bool:
         if self.expires_at is not None:
             return self.expires_at > timezone.now()
