@@ -313,9 +313,11 @@ class IntegrationProvider(PipelineProvider["IntegrationPipeline"], abc.ABC):
         request: HttpRequest,
         action: str,
         extra: Any | None = None,
+        extra_data: dict[str, Any] | None = None,
     ) -> None:
         """
-        Creates an audit log entry for the newly installed integration.
+        Creates an audit log entry for the newly installed integration. `extra_data`
+        is stored on the entry and can't replace the provider or name.
         """
         if action == "install":
             create_audit_entry(
@@ -323,7 +325,11 @@ class IntegrationProvider(PipelineProvider["IntegrationPipeline"], abc.ABC):
                 organization=organization,
                 target_object=integration.id,
                 event=audit_log.get_event_id("INTEGRATION_ADD"),
-                data={"provider": integration.provider, "name": integration.name},
+                data={
+                    **(extra_data or {}),
+                    "provider": integration.provider,
+                    "name": integration.name,
+                },
             )
 
     def get_pipeline_views(self) -> Sequence[PipelineView[IntegrationPipeline]]:
