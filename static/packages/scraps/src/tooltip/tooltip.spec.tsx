@@ -115,6 +115,34 @@ describe('Tooltip', () => {
     expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
   });
 
+  it('tabs through all trigger controls before entering the tooltip', async () => {
+    render(
+      <Fragment>
+        <Tooltip title={<a href="/learn/">Learn more</a>}>
+          <div>
+            <button>First</button>
+            <button>Second</button>
+          </div>
+        </Tooltip>
+        <button>Next</button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'First'})).toHaveFocus();
+    await userEvent.tab();
+    const second = screen.getByRole('button', {name: 'Second'});
+    expect(second).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Learn more'})).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(second).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
+  });
+
   it.each(['{Escape}', '{Shift>}{Tab}{/Shift}'])(
     'returns to a wrapped button on %s after opening on hover',
     async key => {

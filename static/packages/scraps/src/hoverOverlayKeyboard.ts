@@ -27,7 +27,17 @@ export function handleTriggerTab(event: KeyboardEvent, overlay: HTMLElement) {
     return;
   }
   const first = firstTabbable(overlay);
-  if (first) {
+  if (
+    !first ||
+    !(event.target instanceof HTMLElement) ||
+    !event.currentTarget.contains(event.target)
+  ) {
+    return;
+  }
+
+  const walker = getFocusableTreeWalker(event.currentTarget, {tabbable: true});
+  walker.currentNode = event.target;
+  if (!walker.nextNode()) {
     moveFocus(event, first);
   }
 }
