@@ -7,7 +7,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 export type AdminConfirmParams = {
   /**
@@ -64,13 +64,13 @@ export type AdminConfirmRenderProps = {
 
 type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
-  header?: React.ReactNode;
+  header?: string;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
-  priority?: ButtonProps['variant'];
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
   showAuditFields?: boolean;
   showTicketURL?: boolean;
+  variant?: ButtonProps['variant'];
 };
 
 function AdminConfirmModal({
@@ -82,10 +82,10 @@ function AdminConfirmModal({
   header,
   modalSpecificContent,
   onConfirm,
-  priority = 'primary',
   renderModalSpecificContent,
   showAuditFields = true,
   showTicketURL = true,
+  variant = 'primary',
 }: ModalRenderProps & AdminConfirmOptions) {
   // Registered by content that decides whether to call onConfirm.
   const [actionConfirm, setActionConfirm] = useState<AdminConfirmCallback | null>(null);
@@ -111,11 +111,7 @@ function AdminConfirmModal({
 
   return (
     <form.AppForm form={form}>
-      {header && (
-        <Header closeButton>
-          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
-        </Header>
-      )}
+      {header && <Header title={header} />}
       <Body>
         <Stack gap="xl">
           <Container>
@@ -164,7 +160,7 @@ function AdminConfirmModal({
       </Body>
       <Footer>
         <Button onClick={closeModal}>Cancel</Button>
-        <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
+        <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

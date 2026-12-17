@@ -8,6 +8,7 @@ import pytest
 
 from sentry.issue_detection.detectors.utils import (
     get_numeric_value_from_span,
+    get_url_from_span,
     is_redis_span,
     parameterize_url_with_result,
     safer_urlparse,
@@ -297,3 +298,54 @@ class TestGetNumericValueFromSpan:
 )
 def test_is_redis_span(span: Span, expected: bool) -> None:
     assert is_redis_span(span) is expected
+
+
+class TestGetUrlFromSpan:
+    def test_uses_url(self) -> None:
+        span = create_span("http.client", data={"url": "https://dogs.com/dogs_are_great"})
+        assert get_url_from_span(cast(Span, span)) == "https://dogs.com/dogs_are_great"
+
+    def test_falls_back_to_url_full(self) -> None:
+        span = create_span("http.client", data={"url.full": "https://dogs.com/dogs_are_great"})
+        assert get_url_from_span(cast(Span, span)) == "https://dogs.com/dogs_are_great"
+
+    def test_prefers_url_over_url_full(self) -> None:
+        span = create_span(
+            "http.client",
+            data={
+                "url": "https://dogs.com/dogs_are_great",
+                "url.full": "https://dogs.com/adopt_dont_shop",
+            },
+        )
+        assert get_url_from_span(cast(Span, span)) == "https://dogs.com/dogs_are_great"
+
+    def test_appends_http_query(self) -> None:
+        span = create_span(
+            "http.client",
+            data={"url": "https://dogs.com/dogs_are_great", "http.query": "trick=kangaroo"},
+        )
+        assert (
+            get_url_from_span(cast(Span, span)) == "https://dogs.com/dogs_are_great?trick=kangaroo"
+        )
+
+    def test_appends_url_query(self) -> None:
+        span = create_span(
+            "http.client",
+            data={"url.full": "https://dogs.com/dogs_are_great", "url.query": "trick=kangaroo"},
+        )
+        assert (
+            get_url_from_span(cast(Span, span)) == "https://dogs.com/dogs_are_great?trick=kangaroo"
+        )
+
+    def test_prefers_url_query_over_http_query(self) -> None:
+        span = create_span(
+            "http.client",
+            data={
+                "url": "https://dogs.com/dogs_are_great",
+                "url.query": "trick=kangaroo",
+                "http.query": "trick=spin",
+            },
+        )
+        assert (
+            get_url_from_span(cast(Span, span)) == "https://dogs.com/dogs_are_great?trick=kangaroo"
+        )

@@ -8,7 +8,6 @@ import {Input} from '@sentry/scraps/input';
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
@@ -239,9 +238,7 @@ export function TransactionThresholdModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Transaction Settings')}</Heading>
-      </Header>
+      <Header title={t('Transaction Settings')} />
       <Body>
         <Instruction>
           {tct(

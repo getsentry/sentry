@@ -104,6 +104,7 @@ export function DebugFileCustomRepository({
 
         return (
           <Fragment>
+            <Header aria-label={t('Custom Symbol Sources')} />
             <CloseButton />
             <HookedCustomSymbolSources organization={organization}>
               <FeatureDisabled

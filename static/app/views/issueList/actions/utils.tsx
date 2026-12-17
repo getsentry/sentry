@@ -47,7 +47,7 @@ function getBulkConfirmMessage(action: string, queryCount: number) {
   );
 }
 
-function PerformanceIssueAlert({
+function BulkActionAlert({
   allInQuerySelected,
   children,
 }: {
@@ -112,9 +112,9 @@ export function getConfirm({
                 }
               )}
             </p>
-            <PerformanceIssueAlert allInQuerySelected={allInQuerySelected}>
-              {t('Deleting performance issues is not yet supported and will be skipped.')}
-            </PerformanceIssueAlert>
+            <BulkActionAlert allInQuerySelected={allInQuerySelected}>
+              {t('Monitor, regression, and configuration issues will be skipped.')}
+            </BulkActionAlert>
           </Fragment>
         );
         break;
@@ -122,9 +122,9 @@ export function getConfirm({
         message = (
           <Fragment>
             <p>{t('Note that unmerging is currently an experimental feature.')}</p>
-            <PerformanceIssueAlert allInQuerySelected={allInQuerySelected}>
+            <BulkActionAlert allInQuerySelected={allInQuerySelected}>
               {t('Merging performance issues is not yet supported and will be skipped.')}
-            </PerformanceIssueAlert>
+            </BulkActionAlert>
           </Fragment>
         );
         break;

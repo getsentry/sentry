@@ -42,11 +42,13 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   opsBreakdown: TraceTree.OpsBreakdown = [];
 
   private showInitialTransactionSummary: boolean;
+  private _cachedCollapsedTransactionChildren: BaseNode[] | undefined;
 
   constructor(
     parent: BaseNode | null,
     value: TraceTree.EAPSpan,
-    extra: TraceTreeNodeExtra
+    extra: TraceTreeNodeExtra,
+    insertionOrder: 'chronological' | 'append' = 'chronological'
   ) {
     super(parent, value, extra);
 
@@ -79,7 +81,9 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     this._updateAncestorOpsBreakdown(this, value.op);
 
     parent?.children.push(this);
-    parent?.children.sort(traceChronologicalSort);
+    if (insertionOrder === 'chronological') {
+      parent?.children.sort(traceChronologicalSort);
+    }
   }
 
   private _updateAncestorOpsBreakdown(node: EapSpanNode, op: string) {
@@ -261,7 +265,9 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
 
   get directVisibleChildren(): BaseNode[] {
     if (this.showInitialTransactionSummary && !this.expanded) {
-      return this.getCollapsedTransactionChildren();
+      // Row depth and connector lookups repeatedly request this subtree summary.
+      this._cachedCollapsedTransactionChildren ??= this.getCollapsedTransactionChildren();
+      return this._cachedCollapsedTransactionChildren;
     }
 
     return super.directVisibleChildren;
@@ -271,14 +277,25 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     return this.expanded || this.hasDirectVisibleChildren();
   }
 
-  private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {
-    const serverRequestHandler = node.parent?.children.find(n => n.op === 'http.server');
+  invalidateVisibleState() {
+    super.invalidateVisibleState();
+    this._cachedCollapsedTransactionChildren = undefined;
+  }
 
-    if (serverRequestHandler?.reparent_reason === 'pageload server handler') {
-      serverRequestHandler.parent!.children =
-        serverRequestHandler.parent!.children.filter(n => n !== serverRequestHandler);
-      node.children.push(serverRequestHandler);
-      serverRequestHandler.parent = node;
+  private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {
+    // The server handler, or the middleware that ran before it
+    const serverRequest = node.parent?.children.find(
+      n =>
+        (n.op === 'http.server' || n.op === 'middleware') &&
+        n.reparent_reason === 'pageload server handler'
+    );
+
+    if (serverRequest) {
+      serverRequest.parent!.children = serverRequest.parent!.children.filter(
+        n => n !== serverRequest
+      );
+      node.children.push(serverRequest);
+      serverRequest.parent = node;
     }
   }
 
@@ -317,8 +334,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
 
     tree.list.splice(index + 1, visibleChildrenCount, ...this.visibleChildren);
 
-    this.invalidate();
-    this.forEachChild(child => child.invalidate());
+    this.invalidateSubtreeVisibleState();
     return true;
   }
 

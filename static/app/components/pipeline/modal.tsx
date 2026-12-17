@@ -9,7 +9,7 @@ import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {ProgressRing} from '@sentry/scraps/progressRing';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -102,28 +102,23 @@ export function PipelineModal<
   );
 
   const loading = pipeline.isInitializing || pipeline.isAdvancing;
-  const titleText = <Heading as="h4">{title ?? pipeline.definition.actionTitle}</Heading>;
-
   return (
     <Fragment>
-      <Header closeButton>
-        {onBack ? (
-          <Flex align="center" gap="sm">
-            <Button
-              size="zero"
-              variant="transparent"
-              icon={<IconArrow direction="left" />}
-              aria-label={t('Back')}
-              onClick={onBack}
-            />
-            {titleText}
-          </Flex>
-        ) : (
-          titleText
-        )}
-      </Header>
+      <Header title={title ?? pipeline.definition.actionTitle} />
       <Body>
         <Stack gap="2xl">
+          {onBack && (
+            <Flex>
+              <Button
+                size="xs"
+                variant="transparent"
+                icon={<IconArrow direction="left" />}
+                onClick={onBack}
+              >
+                {t('Back')}
+              </Button>
+            </Flex>
+          )}
           {!pipeline.isComplete && pipeline.totalSteps > 1 && (
             <Grid columns="1fr max-content">
               <Flex gap="md" align="center">

@@ -239,7 +239,7 @@ function UptimeAlertFormContent({handleDelete, rule}: Props) {
                 'Are you sure you want to delete "%s"? Once deleted, this alert cannot be recreated automatically.',
                 rule.name
               )}
-              header={<h5>{t('Delete Uptime Rule?')}</h5>}
+              header={t('Delete Uptime Rule?')}
               priority="danger"
               confirmText={t('Delete Rule')}
               onConfirm={handleDelete}

@@ -21,7 +21,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 type Props = ModalRenderProps & {tour: string};
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) {
+export default function DemoEndingModal({tour, closeModal, CloseButton, Header}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
 
@@ -94,6 +94,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
 
   return (
     <EndModal>
+      <Header aria-label={t('Tour Complete')} />
       <CloseButton
         size="zero"
         onClick={() => {

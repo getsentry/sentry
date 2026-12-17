@@ -1,11 +1,11 @@
 import {createContext, useCallback, useContext, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 
 import {useMedia} from '@sentry/scraps/useMedia';
 
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {PRIMARY_NAVIGATION_OVERLAY_OFFSET} from './constants';

@@ -1,16 +1,17 @@
 import {Component} from 'react';
+import {useNavigate, type NavigateFunction} from 'react-router';
 import type {
   DataZoomComponentOption,
   ECharts,
   ToolboxComponentOption,
   XAXisComponentOption,
 } from 'echarts';
-import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment, {type MomentInput} from 'moment-timezone';
 import {parseAsString, useQueryStates, type SetValues, type Values} from 'nuqs';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -19,9 +20,6 @@ import type {
   EChartRestoreHandler,
 } from 'sentry/types/echarts';
 import {getUtcDateString, getUtcToLocalDateObject} from 'sentry/utils/dates';
-import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {dataZoomInside} from './components/dataZoomInside';
 import {getToolBox} from './components/toolBox';
@@ -63,8 +61,8 @@ export interface ZoomRenderProps extends Pick<Props, ZoomPropKeys> {
 
 type Props = {
   children: (props: ZoomRenderProps) => React.ReactNode;
-  location: Location;
-  navigate: ReactRouter3Navigate;
+  getLocation: ReturnType<typeof useGetPageFilterLocation>;
+  navigate: NavigateFunction;
   pageDate: PageDate;
   setPageDate: SetValues<typeof pageDateParsers>;
   disabled?: boolean;
@@ -149,8 +147,15 @@ class ChartZoomInner extends Component<Props> {
    * Saves a callback function to be called after chart animation is completed
    */
   setPeriod = ({period, start, end}: any, saveHistory = false) => {
-    const {location, navigate, onZoom, pageDate, setPageDate, usePageDate, saveOnZoom} =
-      this.props;
+    const {
+      getLocation,
+      navigate,
+      onZoom,
+      pageDate,
+      setPageDate,
+      usePageDate,
+      saveOnZoom,
+    } = this.props;
     const startFormatted = getDate(start);
     const endFormatted = getDate(end);
 
@@ -187,7 +192,7 @@ class ChartZoomInner extends Component<Props> {
             : startFormatted,
           end: endFormatted ? getUtcToLocalDateObject(endFormatted) : endFormatted,
         },
-        location,
+        getLocation,
         navigate,
         {save: saveOnZoom}
       );
@@ -362,16 +367,16 @@ class ChartZoomInner extends Component<Props> {
  * @deprecated use useChartZoom instead
  */
 export function ChartZoom(
-  props: Omit<Props, 'navigate' | 'location' | 'pageDate' | 'setPageDate'>
+  props: Omit<Props, 'navigate' | 'getLocation' | 'pageDate' | 'setPageDate'>
 ) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const [pageDate, setPageDate] = useQueryStates(pageDateParsers, {history: 'push'});
   return (
     <ChartZoomInner
       {...props}
       navigate={navigate}
-      location={location}
+      getLocation={getLocation}
       pageDate={pageDate}
       setPageDate={setPageDate}
     />
