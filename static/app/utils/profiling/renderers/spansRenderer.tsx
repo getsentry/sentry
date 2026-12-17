@@ -1,19 +1,18 @@
 import type {mat3, vec2} from 'gl-matrix';
 
-import {makeSpansColorMapByOpAndDescription} from 'sentry/utils/profiling/colors/utils';
+import {
+  colorComponentsToRGBA,
+  makeSpansColorMapByOpAndDescription,
+} from 'sentry/utils/profiling/colors/utils';
 import type {FlamegraphSearch} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphSearch';
-import type {FlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
+import type {
+  ColorChannels,
+  FlamegraphTheme,
+} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
 import {getContext, resizeCanvasToDisplaySize} from 'sentry/utils/profiling/gl/utils';
 import type {SpanChart, SpanChartNode} from 'sentry/utils/profiling/spanChart';
 import {Rect} from 'sentry/utils/profiling/speedscope';
 import {SpanFields} from 'sentry/views/insights/types';
-
-// Convert color component from 0-1 to 0-255 range
-function colorComponentsToRgba(color: number[] | undefined): string {
-  return `rgba(${Math.floor(color?.[0]! * 255)}, ${Math.floor(color?.[1]! * 255)}, ${Math.floor(
-    color?.[2]! * 255
-  )}, ${color?.[3] ?? 1})`;
-}
 
 /**
  * Creates a striped canvas pattern used to fill missing instrumentation
@@ -94,7 +93,7 @@ export class SpanChartRenderer2D {
     resizeCanvasToDisplaySize(this.canvas);
   }
 
-  getColorForFrame(span: SpanChartNode): number[] | CanvasPattern {
+  getColorForFrame(span: SpanChartNode): ColorChannels | CanvasPattern {
     if (span.node.span[SpanFields.SPAN_OP] === 'missing-instrumentation') {
       return this.pattern;
     }
@@ -208,8 +207,8 @@ export class SpanChartRenderer2D {
 
         this.context.fillStyle =
           this.isSearching && !this.searchResults.has(span.node.span[SpanFields.SPAN_ID])
-            ? colorComponentsToRgba(this.theme.COLORS.FRAME_FALLBACK_COLOR)
-            : colorComponentsToRgba(color);
+            ? colorComponentsToRGBA(this.theme.COLORS.FRAME_FALLBACK_COLOR)
+            : colorComponentsToRGBA(color);
 
         this.context.fillRect(
           rect.x + BORDER_WIDTH / 2,

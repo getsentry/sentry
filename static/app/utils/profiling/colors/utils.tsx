@@ -57,60 +57,31 @@ function uniqueBy<T>(arr: readonly T[], predicate: (t: T) => unknown): T[] {
 
 export function makeColorBufferForNodes(
   frames: readonly FlamegraphFrame[],
-  colorMap: Map<any, ColorChannels>,
+  colorMap: ReadonlyMap<FlamegraphFrame['node'], ColorChannels>,
   fallbackColor: ColorChannels
 ): number[] {
-  const length = frames.length;
-  // Length * number of frames * color components
-  const colorBuffer = Array.from<number>({length: length * 4 * 6});
-
-  for (let index = 0; index < length; index++) {
-    const frame = frames[index];
-
-    if (!frame) {
-      continue;
-    }
-
-    const c = colorMap.get(frame.node);
-    const colorWithAlpha = c?.length === 3 ? c.concat(1) : c ? c : fallbackColor;
-
-    for (let i = 0; i < 6; i++) {
-      const offset = index * 6 * 4 + i * 4;
-      colorBuffer[offset] = colorWithAlpha[0]!;
-      colorBuffer[offset + 1] = colorWithAlpha[1]!;
-      colorBuffer[offset + 2] = colorWithAlpha[2]!;
-      colorBuffer[offset + 3] = colorWithAlpha[3]!;
-    }
-  }
-
-  return colorBuffer;
+  return makeColorBuffer(frames, frame => colorMap.get(frame.node) ?? fallbackColor);
 }
 
 function makeColorBuffer(
   frames: readonly FlamegraphFrame[],
-  colorMap: Map<any, ColorChannels>,
-  fallbackColor: ColorChannels
+  getColor: (frame: FlamegraphFrame) => ColorChannels
 ): number[] {
-  const length = frames.length;
-  // Length * number of frames * color components
-  const colorBuffer = Array.from<number>({length: length * 4 * 6});
+  // Each frame has six vertices with four color components each.
+  const colorBuffer = Array.from<number>({length: frames.length * 6 * 4});
 
-  for (let index = 0; index < length; index++) {
-    const frame = frames[index];
-
+  for (const [index, frame] of frames.entries()) {
     if (!frame) {
       continue;
     }
 
-    const c = colorMap.get(frame.key);
-    const colorWithAlpha = c?.length === 3 ? c.concat(1) : c ? c : fallbackColor;
-
+    const [red, green, blue, alpha = 1] = getColor(frame);
     for (let i = 0; i < 6; i++) {
       const offset = index * 6 * 4 + i * 4;
-      colorBuffer[offset] = colorWithAlpha[0]!;
-      colorBuffer[offset + 1] = colorWithAlpha[1]!;
-      colorBuffer[offset + 2] = colorWithAlpha[2]!;
-      colorBuffer[offset + 3] = colorWithAlpha[3]!;
+      colorBuffer[offset] = red;
+      colorBuffer[offset + 1] = green;
+      colorBuffer[offset + 2] = blue;
+      colorBuffer[offset + 3] = alpha;
     }
   }
 
@@ -127,7 +98,10 @@ export const makeStackToColor = (
     theme: FlamegraphTheme
   ) => {
     const colorMap = generateColorMap(frames, colorBucket, theme);
-    const colorBuffer = makeColorBuffer(frames, colorMap, fallbackColor);
+    const colorBuffer = makeColorBuffer(
+      frames,
+      frame => colorMap.get(frame.key) ?? fallbackColor
+    );
     return {colorBuffer, colorMap};
   };
 };
@@ -162,9 +136,7 @@ export function makeColorMapBySymbolName(
   const sortedFrames = frames.toSorted(defaultFrameSort);
   const uniqueCount = uniqueCountBy(sortedFrames, t => defaultFrameKey(t));
 
-  for (let i = 0; i < sortedFrames.length; i++) {
-    const frame = sortedFrames[i]!;
-
+  for (const [i, frame] of sortedFrames.entries()) {
     const key = defaultFrameKey(frame);
 
     if (!colorCache.has(key)) {
@@ -188,11 +160,10 @@ export function makeColorMapByRecursion(
   const sortedFrames = frames.toSorted(defaultFrameSort);
   const uniqueCount = uniqueCountBy(sortedFrames, t => !!t.node.recursive);
 
-  for (let i = 0; i < sortedFrames.length; i++) {
-    if (!sortedFrames[i]!.node.recursive) {
+  for (const [i, frame] of sortedFrames.entries()) {
+    if (!frame.node.recursive) {
       continue;
     }
-    const frame = sortedFrames[i]!;
     const key = defaultFrameKey(frame);
 
     if (!colorCache.has(key)) {
@@ -219,9 +190,7 @@ export function makeColorMapByLibrary(
 
   const uniqueCount = uniqueCountBy(sortedFrames, t => frameLibraryKey(t));
 
-  for (let i = 0; i < sortedFrames.length; i++) {
-    const frame = sortedFrames[i]!;
-
+  for (const [i, frame] of sortedFrames.entries()) {
     const key = frameLibraryKey(frame);
 
     if (!key) {
@@ -250,18 +219,18 @@ export function makeColorMapBySystemFrame(
   });
 
   const uniqueCount = uniqueCountBy(sortedFrames, t => defaultFrameKey(t));
-  for (let i = 0; i < sortedFrames.length; i++) {
-    if (sortedFrames[i]!.frame.is_application) {
+  for (const [i, frame] of sortedFrames.entries()) {
+    if (frame.frame.is_application) {
       continue;
     }
 
-    const key = defaultFrameKey(sortedFrames[i]!);
+    const key = defaultFrameKey(frame);
     if (!colorCache.has(key)) {
       const color = colorBucket(Math.floor((255 * i) / uniqueCount) / 256);
       colorCache.set(key, color);
     }
 
-    colors.set(sortedFrames[i]!.key, colorCache.get(key)!);
+    colors.set(frame.key, colorCache.get(key)!);
   }
 
   return colors;
@@ -306,18 +275,18 @@ export function makeColorMapByApplicationFrame(
   });
 
   const uniqueCount = uniqueCountBy(sortedFrames, t => defaultFrameKey(t));
-  for (let i = 0; i < sortedFrames.length; i++) {
-    if (!sortedFrames[i]!.frame.is_application) {
+  for (const [i, frame] of sortedFrames.entries()) {
+    if (!frame.frame.is_application) {
       continue;
     }
 
-    const key = defaultFrameKey(sortedFrames[i]!);
+    const key = defaultFrameKey(frame);
     if (!colorCache.has(key)) {
       const color = colorBucket(Math.floor((255 * i) / uniqueCount) / 256);
       colorCache.set(key, color);
     }
 
-    colors.set(sortedFrames[i]!.key, colorCache.get(key)!);
+    colors.set(frame.key, colorCache.get(key)!);
   }
 
   return colors;
@@ -364,8 +333,8 @@ export function makeSpansColorMapByOpAndDescription(
   const colors = new Map<string, ColorChannels>();
   const uniqueSpans = uniqueBy(spans, s => s.node.span[SpanFields.SPAN_OP] ?? '');
 
-  for (let i = 0; i < uniqueSpans.length; i++) {
-    const key = uniqueSpans[i]!.node.span[SpanFields.SPAN_OP] ?? '';
+  for (const [i, span] of uniqueSpans.entries()) {
+    const key = span.node.span[SpanFields.SPAN_OP] ?? '';
     if (key === 'missing span instrumentation') {
       continue;
     }
@@ -383,8 +352,8 @@ export function makeSpansColorMapByOpAndDescription(
 }
 
 // Convert color component from 0-1 to 0-255 range
-export function colorComponentsToRGBA(color: number[]): string {
-  return `rgba(${Math.floor(color[0]! * 255)}, ${Math.floor(color[1]! * 255)}, ${Math.floor(
-    color[2]! * 255
+export function colorComponentsToRGBA(color: ColorChannels): string {
+  return `rgba(${Math.floor(color[0] * 255)}, ${Math.floor(color[1] * 255)}, ${Math.floor(
+    color[2] * 255
   )}, ${color[3] ?? 1})`;
 }

@@ -12,10 +12,7 @@ import {resolveFlamegraphSamplesProfileIds} from './utils';
  */
 const MAX_PROFILE_REFERENCES_PER_NODE = 100;
 
-function sortStacks(
-  a: {stack: number[]; weight: number | undefined},
-  b: {stack: number[]; weight: number | undefined}
-) {
+function sortStacks(a: Sample, b: Sample) {
   const max = Math.max(a.stack.length, b.stack.length);
 
   for (let i = 0; i < max; i++) {
@@ -39,7 +36,7 @@ type Sample = {
   aggregate_sample_duration: number;
   references: Profiling.ProfileReference[];
   stack: number[];
-  weight: number | undefined;
+  weight: number;
 };
 
 function stacksWithWeights(
@@ -48,9 +45,13 @@ function stacksWithWeights(
   frameFilter?: (i: number) => boolean
 ): Sample[] {
   return profile.samples.map((stack, index) => {
+    const weight = profile.weights[index];
+    if (weight === undefined) {
+      throw new Error(`Missing weight for sample ${index}`);
+    }
     return {
       stack: frameFilter ? stack.filter(frameFilter) : stack,
-      weight: profile.weights[index],
+      weight,
       aggregate_sample_duration: profile.sample_durations_ns?.[index] ?? 0,
       references: profiles[index] || [],
     };
@@ -113,84 +114,53 @@ export class SampledProfile extends Profile {
       return resolvedFrame;
     }
 
+    function getGCFrame(stack: number[]) {
+      // Node records GC either at the root or directly under it.
+      if (stack.length > 2) {
+        return;
+      }
+      const index = stack.at(-1);
+      const frame = index === undefined ? undefined : frameIndex[index];
+      return frame?.name === '(garbage collector) [native code]' ? frame : undefined;
+    }
+
+    const {frameFilter} = options;
     const samples =
       options.type === 'flamegraph'
         ? sortSamples(
             sampledProfile,
             resolvedProfileIds,
-            options.frameFilter ? i => options.frameFilter!(resolveFrame(i)) : undefined
+            frameFilter ? i => frameFilter(resolveFrame(i)) : undefined
           )
         : stacksWithWeights(sampledProfile);
 
-    // We process each sample in the profile while maintaining a resolved stack of frames.
-    // There is a special case for GC frames where they are appended on top of the previos stack.
-    // By reusing the stack buffer, we avoid creating a new array for each sample and for GC case,
-    // also avoid re-resolving the previous stack frames as they are already in the buffer.
-
-    // If we encounter multiple consecutive GC frames, we will merge them into a single sample
-    // and sum their weights so that only one of them is processed.
-
-    // After we resolve the stack, we call appendSampleWithWeight with the stack buffer, weight
-    // and size of the stack to process. The size indicates how many items from the buffer we want
-    // to process.
-
+    // Reuse the stack buffer across samples. Only the first `size` entries are current.
     const resolvedStack = Array.from<Frame>({length: 256}); // stack size limit
     let size = 0;
-    let frame: Frame | null = null;
-
     for (let i = 0; i < samples.length; i++) {
-      const sample = samples[i]!;
-      const stack = sample.stack;
-      let weight = sample.weight!;
-      let aggregate_duration_ns = samples[i]!.aggregate_sample_duration;
+      const sample = samples[i];
+      if (!sample) {
+        throw new Error(`Missing sample at index ${i}`);
+      }
+      let weight = sample.weight;
+      let aggregate_duration_ns = sample.aggregate_sample_duration;
+      const gcFrame =
+        options.type === 'flamechart' && i > 0 ? getGCFrame(sample.stack) : undefined;
 
-      const isGCStack =
-        options.type === 'flamechart' &&
-        i > 0 &&
-        // We check for size <= 2 because we have so far only seen node profiles
-        // where GC is either marked as the root node or is directly under the root node.
-        // There is a good chance that this logic will at some point live on the backend
-        // and when that happens, we do not want to enter this case as the GC will already
-        // be placed at the top of the previous stack and the new stack length will be > 2
-        stack.length <= 2 &&
-        frameIndex[stack[stack.length - 1]!]?.name ===
-          '(garbage collector) [native code]';
-
-      if (isGCStack) {
-        // The next stack we will process will be the previous stack + our new gc frame.
-        // We write the GC frame on top of the previous stack and set the size to the new stack length.
-        frame = resolveFrame(stack[stack.length - 1]!);
-        if (frame) {
-          resolvedStack[samples[i - 1]!.stack.length] =
-            frameIndex[stack[stack.length - 1]!]!;
-          size += 1; // size of previous stack + new gc frame
-
-          // Now collect all weights of all the consecutive gc frames and skip the samples
-          while (
-            samples[i + 1] &&
-            // We check for size <= 2 because we have so far only seen node profiles
-            // where GC is either marked as the root node or is directly under the root node.
-            // There is a good chance that this logic will at some point live on the backend
-            // and when that happens, we do not want to enter this case as the GC will already
-            // be placed at the top of the previous stack and the new stack length will be > 2
-            samples[i + 1]!.stack.length <= 2 &&
-            frameIndex[samples[i + 1]!.stack[samples[i + 1]!.stack.length - 1]!]?.name ===
-              '(garbage collector) [native code]'
-          ) {
-            weight += samples[++i]!.weight!;
-            aggregate_duration_ns += samples[i]!.aggregate_sample_duration;
-          }
+      if (gcFrame) {
+        // Append GC to the previous stack and merge consecutive GC samples.
+        resolvedStack[size++] = gcFrame;
+        let next = samples[i + 1];
+        while (next && getGCFrame(next.stack)) {
+          weight += next.weight;
+          aggregate_duration_ns += next.aggregate_sample_duration;
+          i++;
+          next = samples[i + 1];
         }
       } else {
         size = 0;
-        // If we are using the current stack, then we need to resolve the frames,
-        // else the processed frames will be the frames that were previously resolved
-        for (const index of stack) {
-          frame = resolveFrame(index);
-          if (!frame) {
-            continue;
-          }
-          resolvedStack[size++] = frame;
+        for (const index of sample.stack) {
+          resolvedStack[size++] = resolveFrame(index);
         }
       }
 
@@ -252,7 +222,10 @@ export class SampledProfile extends Profile {
     let node = this.callTree;
     const framesInStack: CallTreeNode[] = [];
     for (let i = 0; i < end; i++) {
-      const frame = stack[i]!;
+      const frame = stack[i];
+      if (!frame) {
+        throw new Error(`Missing frame at stack index ${i}`);
+      }
       const last = node.children[node.children.length - 1];
       // Find common frame between two stacks
       if (last && !last.isLocked() && last.frame === frame) {
@@ -284,15 +257,14 @@ export class SampledProfile extends Profile {
       // TODO: This is On^2, because we iterate over all frames in the stack to check if our
       // frame is a recursive frame. We could do this in O(1) by keeping a map of frames in the stack
       // We check the stack in a top-down order to find the first recursive frame.
-      let start = framesInStack.length - 1;
-      while (start >= 0) {
-        if (framesInStack[start]!.frame === node.frame) {
+      for (let j = framesInStack.length - 1; j >= 0; j--) {
+        const ancestor = framesInStack[j];
+        if (ancestor?.frame === node.frame) {
           // The recursion edge is bidirectional
-          framesInStack[start]!.recursive = node;
-          node.recursive = framesInStack[start]!;
+          ancestor.recursive = node;
+          node.recursive = ancestor;
           break;
         }
-        start--;
       }
 
       framesInStack[i] = node;
@@ -313,8 +285,10 @@ export class SampledProfile extends Profile {
     }
 
     // If node is the same as the previous sample, add the weight to the previous sample
-    if (node === this.samples[this.samples.length - 1]) {
-      this.weights[this.weights.length - 1]! += weight;
+    const lastIndex = this.samples.length - 1;
+    const lastWeight = this.weights[lastIndex];
+    if (node === this.samples[lastIndex] && lastWeight !== undefined) {
+      this.weights[lastIndex] = lastWeight + weight;
     } else {
       this.samples.push(node);
       this.weights.push(weight);

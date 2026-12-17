@@ -3,6 +3,18 @@ import {firstCallee, makeTestingBoilerplate, nthCallee} from './testUtils';
 import {createFrameIndex} from './utils';
 
 describe('jsSelfProfile', () => {
+  it('rejects a trace without an initial sample', () => {
+    const trace: JSSelfProfiling.Trace = {
+      resources: [],
+      frames: [],
+      samples: [],
+      stacks: [],
+    };
+    expect(() => JSSelfProfile.FromProfile(trace, {}, {type: 'flamechart'})).toThrow(
+      'Expected at least one sample in a JS self profile'
+    );
+  });
+
   it('imports the base properties', () => {
     const trace: JSSelfProfiling.Trace = {
       resources: ['app.js', 'vendor.js'],
@@ -25,6 +37,30 @@ describe('jsSelfProfile', () => {
     expect(profile.endedAt).toBe(1000);
     expect(profile.callTree.children[0]!.frame.name).toBe('ReactDOM.render');
     expect(profile.callTree.children[0]!.frame.resource).toBe('app.js');
+  });
+
+  it('keeps the original time range when a flamegraph sorts samples by stack', () => {
+    const trace: JSSelfProfiling.Trace = {
+      resources: [],
+      frames: [{name: 'main'}, {name: 'render'}],
+      samples: [
+        {timestamp: 10, stackId: 1},
+        {timestamp: 20, stackId: 0},
+        {timestamp: 40, stackId: 1},
+      ],
+      stacks: [{frameId: 0}, {frameId: 1}],
+    };
+
+    const profile = JSSelfProfile.FromProfile(
+      trace,
+      createFrameIndex('javascript', trace.frames, trace),
+      {type: 'flamegraph'}
+    );
+
+    expect(profile.startedAt).toBe(10);
+    expect(profile.endedAt).toBe(40);
+    // In stack order the timestamps are 20, 10, 40. The two render weights merge.
+    expect(profile.weights).toEqual([20]);
   });
 
   it('tracks discarded samples', () => {
@@ -270,7 +306,7 @@ describe('jsSelfProfile', () => {
       ],
       samples: [
         {stackId: 0, timestamp: 0},
-        {timestamp: 10, marker: 'gc', stackId: 0},
+        {timestamp: 10, marker: 'gc', stackId: 1},
       ],
       stacks: [
         {frameId: 0, parentId: 1},

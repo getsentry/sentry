@@ -6,6 +6,7 @@ import type {FlamegraphFrame} from 'sentry/utils/profiling/flamegraphFrame';
 import {Frame} from 'sentry/utils/profiling/frame';
 
 import {
+  makeColorBufferForNodes,
   makeColorMapByLibrary,
   makeColorMapByRecursion,
   makeColorMapBySymbolName,
@@ -83,25 +84,33 @@ describe('makeStackToColor', () => {
   });
 
   it('sets alpha component if none is set by the colorMap fn', () => {
-    // Bright red color fallback
-    const fallback = [1, 0, 0, 1] as [number, number, number, number];
-
-    const makeFn = makeStackToColor(fallback);
-    const frames = [f(0, 'a')];
+    const makeFn = makeStackToColor([0, 0, 0, 1]);
+    const frame = f(0, 'a');
 
     const {colorBuffer} = makeFn(
-      frames,
-      () => {
-        const m = new Map();
-        // Only set rgb
-        m.set('a', [1, 0, 0]);
-        return m;
-      },
+      [frame],
+      () => new Map([[frame.key, [1, 0, 0]]]),
       theme.COLORS.COLOR_BUCKET,
       theme
     );
     expect(colorBuffer.slice(0, 4)).toEqual([1, 0, 0, 1]);
     expect(colorBuffer).toHaveLength(24);
+  });
+});
+
+describe('makeColorBufferForNodes', () => {
+  it('keeps zero alpha and fills in the missing alpha for an RGB fallback', () => {
+    const frame = f(0, 'a');
+    const buffer = makeColorBufferForNodes(
+      [frame, f(1, 'b')],
+      new Map([[frame.node, [1, 0, 0, 0]]]),
+      [0, 1, 0]
+    );
+
+    expect(buffer.slice(0, 24)).toEqual(
+      Array.from({length: 6}, () => [1, 0, 0, 0]).flat()
+    );
+    expect(buffer.slice(24)).toEqual(Array.from({length: 6}, () => [0, 1, 0, 1]).flat());
   });
 });
 

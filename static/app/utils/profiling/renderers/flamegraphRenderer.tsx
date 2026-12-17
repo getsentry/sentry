@@ -4,7 +4,10 @@ import {DifferentialFlamegraph} from 'sentry/utils/profiling/differentialFlamegr
 import type {Flamegraph} from 'sentry/utils/profiling/flamegraph';
 import type {FlamegraphColorCodings} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphPreferences';
 import type {FlamegraphSearch} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphSearch';
-import type {FlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
+import type {
+  ColorChannels,
+  FlamegraphTheme,
+} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
 import type {FlamegraphFrame} from 'sentry/utils/profiling/flamegraphFrame';
 
 export type FlamegraphRendererOptions = {
@@ -35,7 +38,7 @@ export abstract class FlamegraphRenderer {
   roots: readonly FlamegraphFrame[];
 
   colorBuffer: number[];
-  colorMap: Map<string | number | FlamegraphFrame['node'], number[]>;
+  colorMap: Map<string | number | FlamegraphFrame['node'], ColorChannels>;
 
   isDifferentialFlamegraph = false;
 
@@ -70,7 +73,7 @@ export abstract class FlamegraphRenderer {
     }
   }
 
-  getColorForFrame(frame: FlamegraphFrame): number[] {
+  getColorForFrame(frame: FlamegraphFrame): ColorChannels {
     if (this.isDifferentialFlamegraph) {
       return this.colorMap.get(frame.node) ?? this.theme.COLORS.FRAME_FALLBACK_COLOR;
     }

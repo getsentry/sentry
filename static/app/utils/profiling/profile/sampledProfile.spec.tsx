@@ -1,7 +1,7 @@
 import {Frame} from 'sentry/utils/profiling/frame';
 
 import {SampledProfile} from './sampledProfile';
-import {firstCallee, makeTestingBoilerplate} from './testUtils';
+import {firstCallee, makeTestingBoilerplate, nthCallee} from './testUtils';
 import {createFrameIndex} from './utils';
 
 describe('SampledProfile', () => {
@@ -308,6 +308,7 @@ describe('SampledProfile', () => {
       threadID: 0,
       type: 'sampled',
       weights: [1, 2, 2, 2],
+      sample_durations_ns: [10, 20, 30, 40],
       samples: [
         [0, 1],
         [0, 2],
@@ -326,8 +327,9 @@ describe('SampledProfile', () => {
       {type: 'flamechart'}
     );
 
-    // There are no other children than the GC call meaning merge happened
-    expect(profile.callTree.children[0]!.children[0]!.children[1]).toBeUndefined();
+    const parent = nthCallee(nthCallee(profile.callTree, 0), 0);
+    expect(parent.children).toMatchObject([{aggregate_duration_ns: 90}]);
+    expect(profile.weights).toEqual([1, 6]);
   });
 
   it('flamegraph tracks node occurrences', () => {

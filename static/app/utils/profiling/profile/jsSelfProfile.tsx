@@ -41,8 +41,13 @@ export class JSSelfProfile extends Profile {
       );
     }
 
-    const startedAt = profile.samples[0]!.timestamp;
-    const endedAt = profile.samples[profile.samples.length - 1]?.timestamp!;
+    const firstSample = profile.samples[0];
+    const lastSample = profile.samples.at(-1);
+    if (!firstSample || !lastSample) {
+      throw new Error('Expected at least one sample in a JS self profile');
+    }
+    const startedAt = firstSample.timestamp;
+    const endedAt = lastSample.timestamp;
 
     const jsSelfProfile = new JSSelfProfile({
       duration: endedAt - startedAt,
@@ -60,48 +65,34 @@ export class JSSelfProfile extends Profile {
         : profile.samples;
 
     if (options.type === 'flamechart') {
-      // Because JS self profiling takes an initial sample when we call new Profiler(),
-      // it means that the first sample weight will always be zero. We want to append the sample with 0 weight,
-      //  because the 2nd sample may part of the first sample's stack. This way we keep the most information we can of the stack trace
+      // Keep the initial zero-weight stack because the next sample can share its frames.
       jsSelfProfile.appendSample(
         resolveJSSelfProfilingStack(
           profile,
-          profile.samples[0]!.stackId,
+          firstSample.stackId,
           frameIndex,
-          profile.samples[0]!.marker
+          firstSample.marker
         ),
         0
       );
     }
 
-    // We start at stack 1, because we've already appended stack 0 above. The weight of each sample is the
-    // difference between the current sample and the previous one.
-    for (let i = 1; i < samples.length; i++) {
-      // When gc is triggered, the stack may be indicated as empty. In that case, the thread was not idle
-      // and we should append gc to the top of the previous stack.
-      // https://github.com/WICG/js-self-profiling/issues/59
-      if (samples[i]!.marker === 'gc' && options.type === 'flamechart') {
+    // Weights use adjacent samples in display order, which can differ from timestamp order.
+    let previous: JSSelfProfiling.Sample | undefined;
+    for (const sample of samples) {
+      if (previous) {
+        // A GC sample can have an empty stack. Show it on top of the previous stack.
+        // https://github.com/WICG/js-self-profiling/issues/59
+        const stackId =
+          sample.marker === 'gc' && options.type === 'flamechart'
+            ? previous.stackId
+            : sample.stackId;
         jsSelfProfile.appendSample(
-          resolveJSSelfProfilingStack(
-            profile,
-            // use the previous sample
-            samples[i - 1]!.stackId,
-            frameIndex,
-            samples[i]!.marker
-          ),
-          samples[i]!.timestamp - samples[i - 1]!.timestamp
-        );
-      } else {
-        jsSelfProfile.appendSample(
-          resolveJSSelfProfilingStack(
-            profile,
-            samples[i]!.stackId,
-            frameIndex,
-            samples[i]!.marker
-          ),
-          samples[i]!.timestamp - samples[i - 1]!.timestamp
+          resolveJSSelfProfilingStack(profile, stackId, frameIndex, sample.marker),
+          sample.timestamp - previous.timestamp
         );
       }
+      previous = sample;
     }
 
     return jsSelfProfile.build();
@@ -129,16 +120,14 @@ export class JSSelfProfile extends Profile {
       // TODO: This is On^2, because we iterate over all frames in the stack to check if our
       // frame is a recursive frame. We could do this in O(1) by keeping a map of frames in the stack
       // We check the stack in a top-down order to find the first recursive frame.
-      let stackHeight = framesInStack.length - 1;
-
-      while (stackHeight >= 0) {
-        if (framesInStack[stackHeight]!.frame === node.frame) {
+      for (let j = framesInStack.length - 1; j >= 0; j--) {
+        const ancestor = framesInStack[j];
+        if (ancestor?.frame === node.frame) {
           // The recursion edge is bidirectional
-          framesInStack[stackHeight]!.recursive = node;
-          node.recursive = framesInStack[stackHeight]!;
+          ancestor.recursive = node;
+          node.recursive = ancestor;
           break;
         }
-        stackHeight--;
       }
 
       framesInStack.push(node);
@@ -162,8 +151,10 @@ export class JSSelfProfile extends Profile {
     }
 
     // If node is the same as the previous sample, add the weight to the previous sample
-    if (node === this.samples[this.samples.length - 1]) {
-      this.weights[this.weights.length - 1]! += weight;
+    const lastIndex = this.samples.length - 1;
+    const lastWeight = this.weights[lastIndex];
+    if (node === this.samples[lastIndex] && lastWeight !== undefined) {
+      this.weights[lastIndex] = lastWeight + weight;
     } else {
       this.samples.push(node);
       this.weights.push(weight);
