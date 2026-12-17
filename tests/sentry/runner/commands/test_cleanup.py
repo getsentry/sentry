@@ -24,6 +24,7 @@ from sentry.notifications.models.notificationrecord import NotificationRecord
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService
 from sentry.notifications.platform.types import NotificationProviderKey, NotificationSource
+from sentry.preprod.models import PreprodArtifact
 from sentry.runner.commands.cleanup import (
     CleanupExecutionAborted,
     _cleanup,
@@ -646,6 +647,64 @@ class ExpiryDeletionsCodePathTest(TestCase):
 
         assert not EventAttachment.objects.filter(id=expired.id).exists()
         assert EventAttachment.objects.filter(id=fresh.id).exists()
+
+
+@patch("sentry.preprod.helpers.deletion.snuba_rpc.delete_trace_items_rpc")
+class PreprodArtifactCleanupTest(TestCase):
+    """A `PreprodArtifact` is deleted when it expires, whatever --days is."""
+
+    def run_cleanup(self) -> None:
+        # The two passes `cleanup --days=90 --model=PreprodArtifact` makes over the models
+        # with a deletion task.
+        queue = SynchronousTaskQueue()
+        for deletes, days in (
+            (models_which_use_deletions_code_path(), 90),
+            (models_which_use_expiry_deletions(), 0),
+        ):
+            run_bulk_deletes_in_deletes(
+                queue,  # type: ignore[arg-type]  # It partially implements the queue protocol
+                deletes,
+                lambda model: model is not PreprodArtifact,
+                days,
+                None,
+                None,
+                set(),
+            )
+
+    def is_deleted(self, artifact: PreprodArtifact) -> bool:
+        return not PreprodArtifact.objects.filter(id=artifact.id).exists()
+
+    def test_artifact_is_only_in_expiry_path(self, mock_delete_eap: Any) -> None:
+        assert PreprodArtifact not in [m for m, _, _ in models_which_use_deletions_code_path()]
+        assert (PreprodArtifact, "date_expires", "date_expires") in (
+            models_which_use_expiry_deletions()
+        )
+
+    def test_deletes_artifact_past_its_expiry(self, mock_delete_eap: Any) -> None:
+        # Younger than --days, and expired.
+        artifact = self.create_preprod_artifact(
+            project=self.project,
+            date_added=before_now(days=31),
+            date_expires=before_now(days=1),
+        )
+
+        self.run_cleanup()
+
+        assert self.is_deleted(artifact)
+        mock_delete_eap.assert_called_once()
+
+    def test_keeps_artifact_until_its_expiry(self, mock_delete_eap: Any) -> None:
+        # Older than --days, and not expired.
+        artifact = self.create_preprod_artifact(
+            project=self.project,
+            date_added=before_now(days=300),
+            date_expires=before_now(days=300 - 396),
+        )
+
+        self.run_cleanup()
+
+        assert not self.is_deleted(artifact)
+        mock_delete_eap.assert_not_called()
 
 
 class RemoveOldNotificationMessagesTest(TestCase):

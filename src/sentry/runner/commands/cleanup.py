@@ -778,7 +778,6 @@ def models_which_use_deletions_code_path() -> list[tuple[type[BaseModel], str, s
     )
     from sentry.models.release import Release
     from sentry.monitors.models import MonitorCheckIn
-    from sentry.preprod.models import PreprodArtifact
     from sentry.replays.models import ReplayRecordingSegment
     from sentry.seer.models.run import SeerRun
     from sentry.uptime.models import UptimeResponseCapture
@@ -790,7 +789,6 @@ def models_which_use_deletions_code_path() -> list[tuple[type[BaseModel], str, s
         (ReplayRecordingSegment, "date_added", "date_added"),
         (ArtifactBundle, "date_added", "date_added"),
         (MonitorCheckIn, "date_added", "date_added"),
-        (PreprodArtifact, "date_added", "date_added"),
         (PullRequest, "date_added", "date_added"),
         (PullRequestActivity, "date_added", "date_added"),
         # Keyed on ``date_updated``: the doc is rewritten in place on every webhook,
@@ -808,6 +806,7 @@ def models_which_use_deletions_code_path() -> list[tuple[type[BaseModel], str, s
 def models_which_use_expiry_deletions() -> list[tuple[type[BaseModel], str, str]]:
     from sentry.models.eventattachment import EventAttachment, PendingEventAttachment
     from sentry.models.profilechunkattachment import ProfileChunkAttachment
+    from sentry.preprod.models import PreprodArtifact
 
     # Models deleted based on their per-record expiry date, independent of --days.
     # Always run with days=0 so records are deleted exactly when they expire,
@@ -816,6 +815,7 @@ def models_which_use_expiry_deletions() -> list[tuple[type[BaseModel], str, str]
         (EventAttachment, "date_expires", "date_expires"),
         (PendingEventAttachment, "date_expires", "date_expires"),
         (ProfileChunkAttachment, "date_expires", "date_expires"),
+        (PreprodArtifact, "date_expires", "date_expires"),
     ]
 
 
