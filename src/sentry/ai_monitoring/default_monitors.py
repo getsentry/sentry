@@ -4,7 +4,6 @@ from datetime import timedelta
 
 from django.db import router, transaction
 
-from sentry import features
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
@@ -136,9 +135,7 @@ def ensure_default_agent_detectors(project: Project) -> None:
     created and an error is raised, so a retry creates only what's missing.
     """
     organization = project.organization
-    if not is_metric_subscription_allowed(
-        Dataset.EventsAnalyticsPlatform.value, organization
-    ) or not features.has("organizations:anomaly-detection-alerts", organization):
+    if not is_metric_subscription_allowed(Dataset.EventsAnalyticsPlatform.value, organization):
         return
 
     existing = _span_monitor_queries(project)

@@ -1,4 +1,3 @@
-from contextlib import AbstractContextManager, ExitStack
 from dataclasses import replace
 from unittest import mock
 
@@ -24,7 +23,7 @@ NAMES = [monitor.name for monitor in DEFAULT_AGENT_MONITORS]
 
 
 @mock.patch(SEND_TO_SEER)
-@with_feature(["organizations:visibility-explore-view", "organizations:anomaly-detection-alerts"])
+@with_feature("organizations:visibility-explore-view")
 class EnsureDefaultAgentDetectorsTest(TestCase):
     def monitor_names(self) -> list[str]:
         return sorted(
@@ -75,19 +74,10 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
 
         assert self.monitor_names() == sorted(["Mine", *NAMES[1:]])
 
-    def test_skips_orgs_that_cant_have_the_monitors(self, mock_send: mock.MagicMock) -> None:
-        cases: dict[str, list[AbstractContextManager[object]]] = {
-            "no span monitors": [self.feature({"organizations:visibility-explore-view": False})],
-            "no anomaly detection": [
-                self.feature({"organizations:anomaly-detection-alerts": False})
-            ],
-        }
-        for case, contexts in cases.items():
-            with self.subTest(case), ExitStack() as stack:
-                for context in contexts:
-                    stack.enter_context(context)
-                ensure_default_agent_detectors(self.project)
-                assert self.monitor_names() == []
+    @with_feature({"organizations:visibility-explore-view": False})
+    def test_skips_orgs_without_span_monitors(self, mock_send: mock.MagicMock) -> None:
+        ensure_default_agent_detectors(self.project)
+        assert self.monitor_names() == []
 
     def test_creates_other_monitors_then_raises_on_failure(self, mock_send: mock.MagicMock) -> None:
         mock_send.side_effect = [None, Exception("Seer unavailable"), None]
