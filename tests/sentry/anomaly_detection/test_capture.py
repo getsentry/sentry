@@ -8,6 +8,7 @@ import pytest
 
 from sentry.anomaly_detection.checkpoint import capture
 from sentry.anomaly_detection.contracts import (
+    Episode,
     Hour,
     Metric,
     Minute,
@@ -30,7 +31,7 @@ from sentry.anomaly_detection.correlation.footprint import (
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs import measurements, runs, shapes
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, build_shapes, compute, load
-from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
+from sentry.anomaly_detection.inputs.trace_lookup import LookupKey, TraceLookup, footprint_key
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase
@@ -154,18 +155,58 @@ class TestCapture(TestCase):
 
         captured, _, _ = self.run_capture(START, START + timedelta(minutes=2), footprint)
 
-        assert captured.footprints
-        recorded = captured.footprints[0]
-        assert recorded.episode.series_key in {users_key(self.project, env) for env in ENVIRONMENTS}
-        assert recorded.footprint == footprint
-        assert not recorded.deferred
+        recorded = [answer for run in captured.runs for answer in run.footprints]
+        assert recorded
+        assert {answer.key[0] for answer in recorded} <= {
+            users_key(self.project, env) for env in ENVIRONMENTS
+        }
+        assert all(answer.footprint == footprint and not answer.deferred for answer in recorded)
         assert capture.decode(capture.encode(captured)) == captured
+
+    def test_records_each_runs_lookups_by_footprint_key(self) -> None:
+        asked: list[set[LookupKey]] = []
+
+        def collect(
+            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+        ) -> list[SeriesRow[Minute]]:
+            asked.append(set())
+            return users_spike(self.project, fetch_start, run_end)
+
+        def footprint(
+            lookup: TraceLookup, episode: Episode, observation_end: datetime
+        ) -> FootprintResult:
+            key = footprint_key(episode, observation_end)
+            if key is not None:
+                asked[-1].add(key)
+            return None
+
+        with (
+            patch.object(runs, "collect", side_effect=collect),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
+            patch.object(
+                capture,
+                "collect_shapes",
+                side_effect=lambda org, projects, day: shaped(self.project, day),
+            ),
+            patch.object(TraceLookup, "footprint", side_effect=footprint, autospec=True),
+        ):
+            captured = capture.capture(
+                self.organization, [self.project], START, START + timedelta(minutes=3)
+            )
+
+        assert any(asked)
+        # Each run holds every key it asked for, once.
+        for run, keys in zip(captured.runs, asked, strict=True):
+            recorded = [answer.key for answer in run.footprints]
+            assert len(recorded) == len(set(recorded))
+            assert set(recorded) == keys
 
     def test_records_a_deferred_lookup(self) -> None:
         captured, _, _ = self.run_capture(START, START + timedelta(minutes=2), FOOTPRINT_DEFERRED)
 
-        assert captured.footprints
-        assert all(f.deferred and f.footprint is None for f in captured.footprints)
+        recorded = [answer for run in captured.runs for answer in run.footprints]
+        assert recorded
+        assert all(answer.deferred and answer.footprint is None for answer in recorded)
 
     def test_collect_shapes_matches_build_shapes_without_storing(self) -> None:
         other = self.create_project(organization=self.organization)

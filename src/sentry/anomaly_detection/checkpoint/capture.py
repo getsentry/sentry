@@ -37,7 +37,7 @@ from sentry.anomaly_detection.inputs.measurements import bypass_environment_cach
 from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute, day_of, shape_projects
-from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
+from sentry.anomaly_detection.inputs.trace_lookup import LookupKey, TraceLookup, footprint_key
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP, _evaluator_config
 
 if TYPE_CHECKING:
@@ -50,6 +50,19 @@ CAPTURE_VERSION = 1
 _EPISODE_ROW = GenericAlias(tuple, tuple(_EPISODE_FIELDS.values()))
 
 
+class CapturedFootprint(msgspec.Struct, frozen=True):
+    """A lookup the evaluator asked for, keyed like `TraceLookup`'s cache.
+
+    The key is all a lookup depends on, so a replay whose episodes differ elsewhere, such
+    as in confidence, still finds the answer.
+    """
+
+    key: LookupKey
+    footprint: TraceFootprint | None
+    # The lookup's query budget was used up; replay answers FOOTPRINT_DEFERRED.
+    deferred: bool
+
+
 class CapturedRun(msgspec.Struct, frozen=True):
     """One worker run: inputs collected over [fetch_start, end), evaluated from `publish_from`."""
 
@@ -58,16 +71,9 @@ class CapturedRun(msgspec.Struct, frozen=True):
     end: Minute
     rows: list[SeriesRow[Minute]]
     new_issues: list[Episode]
-
-
-class CapturedFootprint(msgspec.Struct, frozen=True):
-    """A footprint the evaluator asked for, with the episode as it was when it asked."""
-
-    episode: Episode
-    observation_end: Minute
-    footprint: TraceFootprint | None
-    # The lookup's query budget was used up; replay answers FOOTPRINT_DEFERRED.
-    deferred: bool
+    # Each run has its own lookup budget, so a key deferred in one run can be answered in
+    # the next.
+    footprints: list[CapturedFootprint]
 
 
 class Capture(msgspec.Struct, frozen=True):
@@ -80,7 +86,6 @@ class Capture(msgspec.Struct, frozen=True):
     config: EvaluatorConfig
     shapes: list[DailyShapes]
     runs: list[CapturedRun]
-    footprints: list[CapturedFootprint]
 
 
 class _Envelope(msgspec.Struct, frozen=True):
@@ -89,23 +94,25 @@ class _Envelope(msgspec.Struct, frozen=True):
 
 
 class _RecordingLookup:
-    """Answers footprints from `lookup` and records each answer in `answers`."""
+    """Answers footprints from `lookup` and records each key's answer in `answers`."""
 
-    def __init__(self, lookup: FootprintSource, answers: list[CapturedFootprint]) -> None:
+    def __init__(
+        self, lookup: FootprintSource, answers: dict[LookupKey, CapturedFootprint]
+    ) -> None:
         self._lookup = lookup
         self._answers = answers
 
     def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult:
         result = self._lookup.footprint(episode, observation_end)
-        self._answers.append(
-            CapturedFootprint(
-                # The evaluator keeps updating the episode after it asks.
-                episode=episode.replace(),
-                observation_end=observation_end,
+        key = footprint_key(episode, observation_end)
+        # Without a key there is nothing to sample, so replay needs no answer. Within a run a
+        # key's answer doesn't change: lookups are cached and the budget only runs out.
+        if key is not None and key not in self._answers:
+            self._answers[key] = CapturedFootprint(
+                key=key,
                 footprint=None if result is FOOTPRINT_DEFERRED else result,
                 deferred=result is FOOTPRINT_DEFERRED,
             )
-        )
         return result
 
 
@@ -135,7 +142,6 @@ def capture(
     project_ids = sorted(project.id for project in projects)
     shapes_by_day: dict[Hour, DailyShapes] = {}
     runs: list[CapturedRun] = []
-    answers: list[CapturedFootprint] = []
     checkpoint: Checkpoint | None = None
 
     fetch_start: datetime = start - _MINUTE_WARMUP
@@ -148,15 +154,8 @@ def capture(
             shapes = shapes_by_day[day] = collect_shapes(organization, projects, day)
         rows, new_issues = collect_run_inputs(organization, projects, fetch_start, run_end, shapes)
         # The evaluator updates the episodes it is given, so keep them as collected.
-        runs.append(
-            CapturedRun(
-                fetch_start=fetch_start,
-                publish_from=publish_from,
-                end=run_end,
-                rows=rows,
-                new_issues=[episode.replace() for episode in new_issues],
-            )
-        )
+        collected_issues = [episode.replace() for episode in new_issues]
+        answers: dict[LookupKey, CapturedFootprint] = {}
         _, checkpoint = advance_org(
             rows=rows,
             shapes=shapes.series,
@@ -169,6 +168,16 @@ def capture(
             projects=project_ids,
             config=config,
         )
+        runs.append(
+            CapturedRun(
+                fetch_start=fetch_start,
+                publish_from=publish_from,
+                end=run_end,
+                rows=rows,
+                new_issues=collected_issues,
+                footprints=list(answers.values()),
+            )
+        )
         fetch_start = publish_from = run_end
 
     return Capture(
@@ -180,7 +189,6 @@ def capture(
         config=config,
         shapes=[shapes_by_day[day] for day in sorted(shapes_by_day)],
         runs=runs,
-        footprints=answers,
     )
 
 

@@ -715,6 +715,34 @@ class TestTraceLookup(TestCase):
         assert referrer == Referrer.ANOMALY_DETECTION_ENRICH
         spans.assert_not_called()
 
+    def test_rescored_episode_reuses_its_lookup(self) -> None:
+        episode = Episode(
+            SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+        )
+        rescored = episode.replace(confidence=0.5, actual=20)
+        detected_later = episode.replace(detected_at=START + 6 * MINUTE)
+        observation_end = START + 10 * MINUTE
+
+        key = trace_lookup.footprint_key(episode, observation_end)
+        assert key is not None
+        assert trace_lookup.footprint_key(rescored, observation_end) == key
+        # A later detection samples a longer window, so it is another lookup.
+        assert trace_lookup.footprint_key(detected_later, observation_end) != key
+        assert trace_lookup.footprint_key(episode, START - MINUTE) is None
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            assert lookup.footprint(episode, observation_end) is None
+            assert lookup.footprint(rescored, observation_end) is None
+        spans.assert_called_once()
+
     def test_exhausted_footprint_budget_does_not_cache_misses(self) -> None:
         episode = Episode(
             SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT),

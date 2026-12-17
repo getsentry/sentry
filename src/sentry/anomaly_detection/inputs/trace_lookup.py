@@ -99,8 +99,8 @@ _SUMMARY_SIGNALS = (REQUESTS, *SPAN_SLICES)
 
 # Span filters as (attribute, allowed values) pairs.
 _SpanFilters = tuple[tuple[str, tuple[str, ...]], ...]
-# Identifies one lookup in the cache.
-_LookupKey = tuple[SeriesKey, ChangeType, datetime, datetime, tuple[int, ...]]
+# Identifies one lookup: everything a footprint depends on besides the stored data.
+LookupKey = tuple[SeriesKey, ChangeType, datetime, datetime, tuple[int, ...]]
 
 
 def _trace_ids(rows: Sequence[SnubaRow], column: str) -> list[str]:
@@ -144,6 +144,15 @@ def _sample_window(episode: Episode, observation_end: datetime) -> tuple[datetim
     return (start, end) if start < end else None
 
 
+def footprint_key(episode: Episode, observation_end: datetime) -> LookupKey | None:
+    """The lookup `TraceLookup.footprint` runs for the episode; None if it samples nothing."""
+    window = _sample_window(episode, observation_end)
+    if window is None:
+        return None
+    start, end = window
+    return episode.series_key, episode.change_type, start, end, episode.issue_ids
+
+
 def _table_query(
     name: str,
     resolver: SearchResolver,
@@ -179,7 +188,7 @@ class TraceLookup:
         self.span_projects = [
             project for project in self.projects.values() if Spans.filter_project(project)
         ]
-        self._finished_lookups: dict[_LookupKey, TraceFootprint | None] = {}
+        self._finished_lookups: dict[LookupKey, TraceFootprint | None] = {}
 
     def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
         """The episode's trace footprint, using only data from before `observation_end`.
@@ -194,15 +203,14 @@ class TraceLookup:
             return None
         if episode.series_key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
             return None
-        window = _sample_window(episode, observation_end)
-        if window is None:
+        lookup_key = footprint_key(episode, observation_end)
+        if lookup_key is None:
             return None
-        start, end = window
-        lookup_key = (episode.series_key, episode.change_type, start, end, episode.issue_ids)
         if lookup_key in self._finished_lookups:
             return self._finished_lookups[lookup_key]
         if len(self._finished_lookups) >= _MAX_LOOKUPS:
             return FOOTPRINT_DEFERRED
+        _, _, start, end, _ = lookup_key
         footprint = self._lookup(episode, project, start, end)
         self._finished_lookups[lookup_key] = footprint
         return footprint
