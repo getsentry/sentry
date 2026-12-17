@@ -168,7 +168,6 @@ def spawn_conversation_title_generation(
     silo_mode=SiloMode.CELL,
     # Fits three monitors whose Snuba history query and Seer call are both slow.
     processing_deadline_duration=240,
-    # Creating monitors is idempotent, so a retry only creates the ones that are missing.
     # The signal fires once per project, so retry long enough to ride out a Seer outage.
     retry=Retry(times=5, delay=LOCK_DURATION_SECONDS, on=(Exception,)),
     # Each failed monitor is already logged with its cause, which reports it to Sentry.

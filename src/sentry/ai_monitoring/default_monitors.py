@@ -87,7 +87,6 @@ DEFAULT_AGENT_MONITORS: tuple[tuple[str, str, str, str, str], ...] = (
         "Automatically monitors for anomalous spikes in failed AI calls",
     ),
 )
-# Anomaly detection evaluates one point per window.
 _WINDOW = timedelta(minutes=15)
 
 
@@ -146,6 +145,7 @@ def _create_agent_detector(
             query=query,
             aggregate=aggregate,
             time_window=_WINDOW,
+            # Anomaly detection evaluates one point per window.
             resolution=_WINDOW,
             environment=None,
             event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_SPAN],
