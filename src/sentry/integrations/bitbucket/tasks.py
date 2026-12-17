@@ -49,6 +49,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_control_tasks, integrations_tasks
 from sentry.utils import redis
+from sentry.utils.query import RangeQuerySetWrapper
 
 logger = logging.getLogger(__name__)
 
@@ -297,13 +298,15 @@ def backfill_repository_webhooks() -> None:
     start = int(client.get(BACKFILL_CURSOR_KEY) or 0)
     end = start + BACKFILL_SCAN_WINDOW
     # provider isn't indexed and config is JSON text, so bound the scan by primary key.
-    repos = [
-        repo
-        for repo in Repository.objects.filter(
-            id__gt=start, id__lte=end, provider=REPOSITORY_PROVIDER, status=ObjectStatus.ACTIVE
-        ).order_by("id")
-        if _needs_webhook(repo)
-    ][:limit]
+    window = Repository.objects.filter(
+        id__gt=start, id__lte=end, provider=REPOSITORY_PROVIDER, status=ObjectStatus.ACTIVE
+    )
+    repos: list[Repository] = []
+    for repo in RangeQuerySetWrapper(window, step=1000):
+        if _needs_webhook(repo):
+            repos.append(repo)
+            if len(repos) == limit:
+                break
     cursor = repos[-1].id if len(repos) == limit else end
 
     integrations: dict[int, RpcIntegration | None] = {}
