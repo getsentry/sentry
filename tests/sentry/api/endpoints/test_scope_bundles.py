@@ -23,8 +23,16 @@ class ScopeBundlesTest(APITestCase):
         assert bundle["label"] == "Read-only bundle"
         assert bundle["description"].startswith("Read-only access to")
         assert bundle["permissions"] == [
-            {"label": "Teams", "description": "View teams and their membership."},
-            {"label": "Seer", "description": "Read access to Seer-generated work."},
+            {
+                "label": "Teams",
+                "description": "View teams and their membership.",
+                "scopes": ["team:read"],
+            },
+            {
+                "label": "Seer",
+                "description": "Read access to Seer-generated work.",
+                "scopes": ["seer:read"],
+            },
         ]
 
     def test_describes_every_bundled_scope(self) -> None:

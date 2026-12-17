@@ -15,6 +15,7 @@ from sentry.api.permissions import SentryIsAuthenticated
 class ScopeBundlePermission(TypedDict):
     label: str
     description: str
+    scopes: list[str]
 
 
 class ScopeBundleResponse(TypedDict):
@@ -29,6 +30,7 @@ def _describe_permission(group: OAuthPermissionGroup) -> ScopeBundlePermission:
         "label": group["label"],
         "description": group["description"]
         or " ".join(descriptions[action] for action in group["actions"] if action in descriptions),
+        "scopes": group["scopes"],
     }
 
 
