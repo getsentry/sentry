@@ -58,6 +58,11 @@ jobs:
       - name: Inject debug IDs
         run: sentry-cli sourcemaps inject src/sentry/static/sentry/dist
 
+      # The build wrote .gz copies before inject changed the JS, and servers
+      # with precompressed assets serve those copies.
+      - name: Refresh .gz copies
+        run: python3 .github/workflows/scripts/refresh_gzip.py src/sentry/static/sentry/dist
+
       - name: Package
         run: tar -czf "$RUNNER_TEMP/frontend-bundle.tar.gz" src/sentry/static/sentry/dist config/chartcuterie/config.js
 
