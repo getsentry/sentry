@@ -29,7 +29,7 @@ from sentry.constants import ObjectStatus
 from sentry.db.models.base import Model
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.ingest_health.counts import ERRORS_STORED, SPANS_HANDED_OFF
-from sentry.ingest_health.readiness import get_incomplete_minutes
+from sentry.ingest_health.readiness import Readiness, get_incomplete_minutes, get_readiness
 from sentry.locks import locks
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.silo.base import SiloMode
@@ -52,6 +52,9 @@ _INGEST_DELAY = timedelta(minutes=2)
 _MINUTE_WARMUP = timedelta(hours=5)
 # Error rates divide errors by requests counted from spans, so a minute needs both.
 _INGEST_SOURCES = (ERRORS_STORED, SPANS_HANDED_OFF)
+# When to give up on a minute. Holding starts right away. Keep this well under
+# max_resume_lag_minutes, or a long delay restarts the evaluator cold.
+_INGEST_MAX_WAIT = timedelta(minutes=30)
 _RESOLVED_STATE_RETENTION = timedelta(days=30)
 _CLEANUP_BATCH_SIZE = 1000
 _CLEANUP_MAX_BATCHES = 50
@@ -237,6 +240,23 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         max_catchup = timedelta(minutes=options.get("anomaly_detection.max_catchup_minutes"))
         end = min(end, publish_from + max_catchup)
 
+    missing: set[datetime] = set()
+    if options.get("anomaly_detection.ingest_health.pause_enabled"):
+        readiness = get_readiness(_INGEST_SOURCES, fetch_start, end, _INGEST_MAX_WAIT)
+        waiting = [
+            minute
+            for minute, state in readiness.items()
+            if state == Readiness.WAIT and minute >= publish_from
+        ]
+        if waiting:
+            # Stop before the first minute still filling in. A later scheduled run resumes there.
+            metrics.incr("anomaly_detection.ingest_hold", sample_rate=1.0)
+            target = end = as_minute(waiting[0])
+            if end <= publish_from:
+                return False
+        # Minutes before publish_from only warm up the evaluator, so they're never waited for.
+        missing = {minute for minute, state in readiness.items() if state != Readiness.READY}
+
     # The day's shapes cover it and the day before, so every evaluated minute and every
     # observation closing by `end`. Evaluating without them would misjudge seasonality.
     day = day_of(end)
@@ -252,6 +272,8 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
     # Check before reading the data, which may still be arriving.
     incomplete = _incomplete_minutes(publish_from, end)
     rows, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
+    # The evaluator reads a minute without rows as missing, not as zero.
+    rows = [row for row in rows if row.ts not in missing]
     decisions, next_checkpoint = advance_org(
         rows=rows,
         shapes=shapes.series,
@@ -276,7 +298,10 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
 
 
 def _incomplete_minutes(start: Minute, end: Minute) -> set[datetime]:
-    if not options.get("anomaly_detection.ingest_health.report_enabled"):
+    # Pausing already left these minutes out.
+    if options.get("anomaly_detection.ingest_health.pause_enabled") or not options.get(
+        "anomaly_detection.ingest_health.report_enabled"
+    ):
         return set()
     return get_incomplete_minutes(_INGEST_SOURCES, start, end)
 

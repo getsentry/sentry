@@ -3341,6 +3341,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Wait for those minutes, then skip them, instead of evaluating them. Replaces the report.
+register(
+    "anomaly_detection.ingest_health.pause_enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Optional evaluator stages. Off until their precision is proven in production.
 register(
     "anomaly_detection.rate_shifts.enabled",
