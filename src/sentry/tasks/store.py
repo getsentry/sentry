@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any, cast
 import meteorjson as orjson
 from sentry_relay.processing import StoreNormalizer
 from sentry_sdk import traces
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 
@@ -520,7 +519,6 @@ def do_process_event(
     namespace=ingest_errors_tasks,
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
 )
 def process_event(
     cache_key: str | None = None,
@@ -561,7 +559,6 @@ def process_event(
     namespace=issues_tasks,
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
 )
 def process_event_from_reprocessing(
     cache_key: str | None = None,
@@ -781,7 +778,6 @@ def _do_save_event(
     namespace=ingest_errors_tasks,
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
 )
 def save_event(
     cache_key: str | None = None,
@@ -806,7 +802,6 @@ def save_event(
     namespace=ingest_errors_tasks,
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
     retry=Retry(
         times=PERSIST_RETRY_ATTEMPTS,
         delay=PERSIST_RETRY_DELAY_SECONDS,
@@ -834,7 +829,6 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
     namespace=ingest_transactions_tasks,
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
     retry=Retry(
         times=PERSIST_RETRY_ATTEMPTS,
         delay=PERSIST_RETRY_DELAY_SECONDS,
@@ -934,7 +928,6 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
     name="sentry.tasks.store.save_event_transaction",
     namespace=ingest_transactions_tasks,
     processing_deadline_duration=65,
-    compression_type=CompressionType.ZSTD,
     silo_mode=SiloMode.CELL,
 )
 def save_event_transaction(
@@ -987,7 +980,6 @@ def save_event_feedback(
     namespace=ingest_attachments_tasks,
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
 )
 def save_event_attachments(
     cache_key: str | None = None,
