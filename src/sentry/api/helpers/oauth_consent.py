@@ -143,6 +143,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "member_directory",
+        "Member directory",
+        ("member_directory:read",),
+        access_descriptions={
+            "read": "View organization members, including their emails and teams, and pending invite requests.",
+        },
+    ),
+    OAuthPermissionResource(
         "membership",
         "Organization and team membership",
         ("membership:read", "membership:write", "membership:admin", "membership:invite"),

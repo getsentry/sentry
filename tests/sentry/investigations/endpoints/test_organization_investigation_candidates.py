@@ -192,6 +192,26 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             "items": [{"status": "investigate", "workflowInvestigationId": launched.data["id"]}]
         }
 
+    def test_an_old_engine_notebook_does_not_block_a_new_investigation(self) -> None:
+        group, open_period = self.create_metric_open_period()
+        source = {
+            "type": "metric_open_period",
+            "ref": {"groupId": str(group.id), "openPeriodId": str(open_period.id)},
+        }
+        notebook = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+            source=source,
+            source_key=f"metric_open_period:{group.id}:{open_period.id}",
+            source_revision=1,
+        )
+        self.create_investigation_orchestration_run(investigation=notebook)
+
+        response = self.client.post(self.candidates_url, {"sources": [source]}, format="json")
+
+        assert response.status_code == 200
+        assert response.data == {"items": [{"status": "investigate"}]}
+
     def test_workflow_start_reopens_its_own_notebook(self) -> None:
         group, period = self.create_metric_open_period()
         end = timezone.now() - timedelta(minutes=1)
@@ -271,7 +291,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
                 f"/api/0/organizations/{self.organization.slug}/notebooks/{beta.data['id']}/"
             )
             assert detail.data["workflowReport"]["active"]
-            assert detail.data["orchestration"] is None
 
     def test_direct_workflow_and_monitor_reuse_the_same_open_period_notebook(self) -> None:
         group, period = self.create_metric_open_period()
@@ -453,7 +472,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         )
         assert launched.data["template"] is None
         assert launched.data["source"]["ref"] == source["ref"]
-        assert launched.data["orchestration"] is None
         investigation = Notebook.objects.get(id=launched.data["id"])
         assert investigation.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
         assert not InvestigationOrchestrationRun.objects.filter(

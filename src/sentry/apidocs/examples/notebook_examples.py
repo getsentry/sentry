@@ -52,7 +52,6 @@ NOTEBOOK: dict[str, object] = {
     "version": 2,
     "blockCount": 1,
     "isFavorited": False,
-    "orchestration": None,
     "trigger": {
         "type": "user",
         "user": {

@@ -39,7 +39,6 @@ from sentry.notebooks.models import (
     NotebookSourceType,
 )
 from sentry.notebooks.services.action_requests import STALE
-from sentry.notebooks.services.producer import orchestration_summaries
 from sentry.notebooks.services.workflow import block_revision
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -93,20 +92,10 @@ class NotebookSourceSerializerResponse(NotebookSourceSerializerResponseOptional)
     ]
 
 
-class NotebookOrchestrationSerializerResponse(TypedDict):
-    phase: Annotated[str, ApiDescription("The phase the agent's run is in")]
-    status: Annotated[str, ApiDescription("The status of the agent's run")]
-    heartbeatAt: Annotated[datetime | None, ApiDescription("When the run last reported progress")]
-    notebookRevision: Annotated[
-        int, ApiDescription("How many times the run has changed the notebook's report")
-    ]
-
-
 class NotebookSerializerResponse(TypedDict):
     """
-    Investigation summary. version is the notebook concurrency token;
-    orchestration.notebookRevision tracks agent report updates independently. IDs are strings
-    and dates are ISO-8601 timestamps.
+    Investigation summary. version is the notebook concurrency token. IDs are strings and
+    dates are ISO-8601 timestamps.
     """
 
     id: Annotated[str, ApiDescription("The notebook ID")]
@@ -142,10 +131,6 @@ class NotebookSerializerResponse(TypedDict):
     ]
     workflowStatus: NotRequired[
         Annotated[str, ApiDescription("Status of the latest bound workflow run")]
-    ]
-    orchestration: Annotated[
-        NotebookOrchestrationSerializerResponse | None,
-        ApiDescription("The agent's run for the notebook, if it has one"),
     ]
     trigger: Annotated[
         NotebookTriggerResponse | None,
@@ -230,14 +215,12 @@ class NotebookSerializer(Serializer):
                 ).values_list("notebook_id", flat=True)
             )
 
-        orchestration_by_notebook = orchestration_summaries(item_list)
         triggers = serialize_triggers(item_list, user)
 
         return {
             notebook: {
                 "block_count": block_counts.get(notebook.id, 0),
                 "is_favorited": notebook.id in favorited_ids,
-                "orchestration": orchestration_by_notebook.get(notebook.id),
                 "trigger": triggers.get(notebook.id),
             }
             for notebook in item_list
@@ -274,7 +257,6 @@ class NotebookSerializer(Serializer):
             "version": obj.version,
             "blockCount": attrs["block_count"],
             "isFavorited": attrs["is_favorited"],
-            "orchestration": attrs["orchestration"],
             "trigger": attrs["trigger"],
         }
         if workflow_status := getattr(obj, "workflow_run_status", None):
