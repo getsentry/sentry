@@ -63,6 +63,14 @@ def test_an_old_org_that_rarely_votes_isnt_chronic() -> None:
     assert is_chronic(rate, BUCKET + 120, SETTINGS)
 
 
+def test_an_org_that_stops_voting_isnt_chronic_once_its_windows_decay() -> None:
+    last_vote = BUCKET - 24 * HOUR
+    rate = FailureRate(last_vote, 21.0, 21.0, last_vote - 24 * HOUR)
+    assert is_chronic(rate, last_vote, SETTINGS)
+    # Two half-lives later its 21 windows count about 5.
+    assert not is_chronic(rate, BUCKET, SETTINGS)
+
+
 def test_a_new_org_isnt_chronic() -> None:
     assert not is_chronic(None, BUCKET, SETTINGS)
 

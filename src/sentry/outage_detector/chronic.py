@@ -26,13 +26,17 @@ class FailureRate:
         return self.failures / self.weight if self.weight else 0.0
 
 
+def _decay(rate: FailureRate, bucket: int, settings: ClassSettings) -> float:
+    age = max(0, bucket - rate.bucket)
+    return 0.5 ** (age / (settings.chronic_half_life_hours * 3600))
+
+
 def add_vote(
     rate: FailureRate | None, bucket: int, failing: bool, settings: ClassSettings
 ) -> FailureRate:
     if rate is None:
         return FailureRate(bucket, 1.0, float(failing), bucket)
-    age = max(0, bucket - rate.bucket)
-    decay = 0.5 ** (age / (settings.chronic_half_life_hours * 3600))
+    decay = _decay(rate, bucket, settings)
     return FailureRate(
         bucket, rate.weight * decay + 1, rate.failures * decay + failing, rate.first_seen
     )
@@ -42,7 +46,7 @@ def is_chronic(rate: FailureRate | None, bucket: int, settings: ClassSettings) -
     return (
         rate is not None
         and bucket - rate.first_seen >= settings.chronic_min_history_hours * 3600
-        and rate.weight >= settings.chronic_min_windows
+        and rate.weight * _decay(rate, bucket, settings) >= settings.chronic_min_windows
         and rate.rate >= settings.chronic_min_rate
     )
 
