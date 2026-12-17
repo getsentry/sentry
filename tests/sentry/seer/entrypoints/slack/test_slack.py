@@ -118,7 +118,6 @@ from sentry.testutils.asserts import assert_halt_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
@@ -693,7 +692,6 @@ class SlackAutofixEntrypointTest(TestCase):
             slack_user_id=self.slack_user_id,
         )
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
         return_value=True,
@@ -1121,7 +1119,6 @@ class SlackAutofixEntrypointTest(TestCase):
 
         mock_update_message.assert_called_once()
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_update_existing_message_records_sent(
@@ -1343,7 +1340,6 @@ class SlackAgentEntrypointTest(TestCase):
         assert payload["thread"]["channel_id"] == self.channel_id
         assert payload["slack_user_id"] == self.slack_user_id
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AGENT_RESPONSE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_edit_thread_message_records_sent(
@@ -2452,9 +2448,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert state["status_message_ts"] == self.status_ts
         assert state["last_sent_state"] is not None
 
-    @override_options(
-        {"notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_STATUS]}
-    )
     @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
     def test_status_message_links_are_tracked(self, mock_record_sent: Mock) -> None:
         self._set_cache(status_message_ts=None)

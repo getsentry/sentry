@@ -238,6 +238,34 @@ describe('ApiNewToken', () => {
     );
   });
 
+  it('submits saved query scopes', async () => {
+    MockApiClient.clearMockResponses();
+    const assignMock = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+
+    render(<ApiNewToken />);
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Saved Queries'}),
+      'Read & Write'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            scopes: ['saved_query:read', 'saved_query:write'],
+          }),
+        })
+      )
+    );
+  });
+
   it('submits user preference scopes', async () => {
     MockApiClient.clearMockResponses();
     const assignMock = MockApiClient.addMockResponse({

@@ -218,7 +218,8 @@ class OrganizationEventPermission(OrganizationPermission):
 
 class OrganizationTelemetryPermission(OrganizationPermission):
     """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
-    metrics, profiles, and issue occurrences, such as performance issues and user feedback.
+    metrics, profiles, release health sessions, and issue occurrences, such as performance
+    issues and user feedback.
 
     Issues themselves, such as their status and assignment, aren't telemetry.
     """
@@ -226,6 +227,12 @@ class OrganizationTelemetryPermission(OrganizationPermission):
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
+
+
+class OrganizationTelemetryAndStaffPermission(
+    StaffPermissionMixin, OrganizationTelemetryPermission
+):
+    pass
 
 
 # The scope that reads each trace item type, besides the broad org or project scopes. Every type

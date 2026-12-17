@@ -385,14 +385,8 @@
   "components/featureFlags/hooks/useFlagSeries.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
-  "components/feedback/feedbackItem/feedbackActions.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 3}
-  },
   "components/feedback/feedbackItem/feedbackItemSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/feedback/feedbackItem/feedbackItemUsername.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 2}
   },
   "components/feedback/feedbackItem/feedbackScreenshot.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
@@ -403,10 +397,6 @@
   },
   "components/feedback/feedbackItem/feedbackUrl.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "components/feedback/feedbackItem/messageSection.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/feedback/feedbackItem/screenshotSection.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
