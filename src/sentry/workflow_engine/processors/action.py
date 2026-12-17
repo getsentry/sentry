@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from django.db import IntegrityError, connections, router, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from sentry import features
@@ -311,38 +312,48 @@ def _filter_by_group_frequency(
 
 def _get_eligible_action_workflows(
     filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
-) -> dict[ActionId, set[WorkflowId]]:
+) -> dict[Action, set[WorkflowId]]:
     """Return eligible workflow IDs per action, applying per-group frequency where configured."""
     organization = event_data.get_organization()
     if not filtered_action_groups:
         return {}
 
-    associations = DataConditionGroupAction.objects.filter(
-        condition_group__in=filtered_action_groups,
-        condition_group__workflowdataconditiongroup__workflow__organization_id=organization.id,
-    ).values_list(
-        "action_id",
-        "action__type",
-        "action__status",
-        "condition_group__workflowdataconditiongroup__workflow_id",
-        "condition_group__workflowdataconditiongroup__workflow__config",
+    associations = (
+        DataConditionGroupAction.objects.filter(
+            condition_group__in=filtered_action_groups,
+            condition_group__workflowdataconditiongroup__workflow__organization_id=organization.id,
+        )
+        # select_related bypasses the deletion filter on Action.objects.
+        .exclude(
+            action__status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS)
+        )
+        .select_related("action")
+        .annotate(
+            workflow_id=F("condition_group__workflowdataconditiongroup__workflow_id"),
+            workflow_config=F("condition_group__workflowdataconditiongroup__workflow__config"),
+        )
     )
     supported_by_action_id: dict[ActionId, bool] = {}
-    eligible_actions: dict[ActionId, set[WorkflowId]] = defaultdict(set)
+    eligible_actions: dict[Action, set[WorkflowId]] = defaultdict(set)
+    actions_by_id: dict[ActionId, Action] = {}
     actions_with_frequency: dict[ActionId, set[WorkflowId]] = defaultdict(set)
     workflow_frequencies: dict[WorkflowId, timedelta] = {}
     group = event_data.group
-    for action_id, action_type, status, workflow_id, config in associations:
+    for association in associations:
+        action = association.action
+        action_id = action.id
         # Inactive actions count towards frequency and history, but may have retired handler types.
-        if status == ObjectStatus.ACTIVE:
+        if action.status == ObjectStatus.ACTIVE:
             if action_id not in supported_by_action_id:
-                supported_by_action_id[action_id] = _action_supports_event(action_type, event_data)
+                supported_by_action_id[action_id] = _action_supports_event(action.type, event_data)
             if not supported_by_action_id[action_id]:
                 continue
-        frequency = config.get("frequency") or 0
+        workflow_id = association.workflow_id
+        frequency = association.workflow_config.get("frequency") or 0
         if group is None or frequency == 0:
-            eligible_actions[action_id].add(workflow_id)
+            eligible_actions[action].add(workflow_id)
         else:
+            actions_by_id[action_id] = action
             actions_with_frequency[action_id].add(workflow_id)
             workflow_frequencies[workflow_id] = timedelta(minutes=frequency)
 
@@ -350,7 +361,7 @@ def _get_eligible_action_workflows(
         for action_id, workflow_ids in _filter_by_group_frequency(
             actions_with_frequency, workflow_frequencies, group
         ).items():
-            eligible_actions[action_id].update(workflow_ids)
+            eligible_actions[actions_by_id[action_id]].update(workflow_ids)
 
     return dict(eligible_actions)
 
@@ -359,15 +370,14 @@ def get_eligible_actions(
     filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
 ) -> tuple[list[Action], dict[ActionId, WorkflowId]]:
     """Apply group frequency and return eligible actions with their workflow attribution."""
-    action_to_workflows_ids = _get_eligible_action_workflows(filtered_action_groups, event_data)
+    workflows_by_action = _get_eligible_action_workflows(filtered_action_groups, event_data)
 
     # Dispatch shared actions on behalf of the lowest eligible workflow ID.
     action_to_workflow_id: dict[ActionId, WorkflowId] = {
-        action_id: min(wf_ids) for action_id, wf_ids in action_to_workflows_ids.items()
+        action.id: min(workflow_ids) for action, workflow_ids in workflows_by_action.items()
     }
 
-    actions = list(Action.objects.filter(id__in=action_to_workflow_id.keys()))
-    return actions, action_to_workflow_id
+    return list(workflows_by_action), action_to_workflow_id
 
 
 def get_available_action_integrations_for_org(organization: Organization) -> list[RpcIntegration]:
