@@ -4,8 +4,7 @@ devenv 1.40.0 and older run this file on `devenv sync` and `devenv fetch`.
 Newer releases find mise.toml and run mise themselves, so they skip it.
 Delete this directory when no one runs devenv 1.40.0 or older.
 
-Based on https://github.com/getsentry/devenv/blob/main/examples/mise/devenv/sync.py,
-with mise pinned to one release by sha256.
+Source: https://github.com/getsentry/devenv/blob/main/examples/mise/devenv/sync.py
 """
 
 from __future__ import annotations
@@ -18,44 +17,45 @@ import subprocess
 import tempfile
 import urllib.request
 
-MISE_VERSION = "2026.12.8"
-# The raw mise-v<version>-<platform> binaries in the release's SHASUMS256.txt.
-MISE_SHA256 = {
-    "macos-arm64": "1941b8ff0f17bbe138f724200fedfa9e58e4d91557f168c8e2f32060ff2fc66d",
-    "linux-arm64": "75b611916d658173af128abce62c8b9ed1614e1e902d65b036098db0366f6b8b",
-    "linux-x64": "c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d",
+# The same pin as devenv/lib/mise.py in getsentry/devenv: the version and the
+# sha256 of each raw binary from the release's SHASUMS256.txt.
+VERSION = "2026.12.8"
+ASSETS = {
+    ("Darwin", "arm64"): (
+        "macos-arm64",
+        "1941b8ff0f17bbe138f724200fedfa9e58e4d91557f168c8e2f32060ff2fc66d",
+    ),
+    ("Darwin", "x86_64"): (
+        "macos-x64",
+        "9df7cbba3e5ff56192997bcd6427f8e79fef4bcdda03d2ef61898dc36980dd73",
+    ),
+    ("Linux", "aarch64"): (
+        "linux-arm64",
+        "75b611916d658173af128abce62c8b9ed1614e1e902d65b036098db0366f6b8b",
+    ),
+    ("Linux", "x86_64"): (
+        "linux-x64",
+        "c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d",
+    ),
 }
+# The same place a newer devenv installs mise, which is on PATH.
+DEVENV_ROOT = os.path.expanduser("~/.local/share/sentry-devenv")
 
 
-def mise_platform() -> str:
-    system = {"Darwin": "macos", "Linux": "linux"}.get(platform.system())
-    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64"}.get(platform.machine())
-    name = f"{system}-{arch}"
-    if name not in MISE_SHA256:
-        raise SystemExit(
-            f"No pinned mise for {platform.system()} {platform.machine()}. "
-            f"Install mise {MISE_VERSION} yourself: https://mise.jdx.dev/installing-mise.html"
-        )
-    return name
-
-
-def sha256(path: str) -> str | None:
+def sha256(path: str) -> str:
     digest = hashlib.sha256()
-    try:
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                digest.update(chunk)
-    except FileNotFoundError:
-        return None
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
     return digest.hexdigest()
 
 
 def find_mise(want: str) -> str | None:
-    home = os.path.expanduser("~")
+    # Only the pinned mise counts, not another version or a self-updated one.
     for path in (
         *os.get_exec_path(),
-        f"{home}/.local/bin",
-        f"{home}/.local/share/sentry-devenv/bin",
+        os.path.expanduser("~/.local/bin"),
+        f"{DEVENV_ROOT}/bin",
     ):
         binary = shutil.which("mise", path=path or os.curdir)
         if binary is not None and sha256(binary) == want:
@@ -63,39 +63,50 @@ def find_mise(want: str) -> str | None:
     return None
 
 
-def install_mise(name: str, want: str) -> str:
-    # The same place a newer devenv installs mise, which is on PATH.
-    bindir = os.path.expanduser("~/.local/share/sentry-devenv/bin")
-    mise = f"{bindir}/mise"
+def install_mise(target: str, want: str) -> str:
+    bindir = f"{DEVENV_ROOT}/bin"
     os.makedirs(bindir, exist_ok=True)
-    print(f"Installing mise {MISE_VERSION} into {bindir}...")
-    url = (
-        f"https://github.com/jdx/mise/releases/download/v{MISE_VERSION}/mise-v{MISE_VERSION}-{name}"
-    )
+    print(f"Installing mise {VERSION} into {bindir}...")
+    release = f"https://github.com/jdx/mise/releases/download/v{VERSION}"
+    url = f"{release}/mise-v{VERSION}-{target}"
     with tempfile.TemporaryDirectory(dir=bindir) as tmpd:
-        download = f"{tmpd}/mise"
-        urllib.request.urlretrieve(url, download)
-        got = sha256(download)
+        staged = f"{tmpd}/mise"
+        urllib.request.urlretrieve(url, staged)
+        got = sha256(staged)
         if got != want:
-            raise SystemExit(f"mise checksum mismatch: got {got}, want {want}")
-        os.chmod(download, 0o755)
-        os.replace(download, mise)
-    # With this file under its install prefix, two levels above the binary, mise
-    # refuses `mise self-update` and self_update.auto (https://mise.jdx.dev/packaging.html).
-    lib = f"{os.path.dirname(bindir)}/lib/mise"
+            raise SystemExit(
+                f"mise checksum mismatch for {url}: got {got}, want {want}",
+            )
+        os.chmod(staged, 0o755)
+        os.replace(staged, f"{bindir}/mise")
+    return f"{bindir}/mise"
+
+
+def disable_self_update() -> None:
+    # mise refuses `mise self-update` when this file is under its install
+    # prefix, two levels above the binary (https://mise.jdx.dev/packaging.html).
+    lib = f"{DEVENV_ROOT}/lib/mise"
     os.makedirs(lib, exist_ok=True)
     with open(f"{lib}/mise-self-update-instructions.toml", "w") as f:
         f.write(
-            f'message = "devenv/sync.py pins mise {MISE_VERSION} by sha256. '
-            'To change it, update MISE_VERSION and MISE_SHA256 there and rerun devenv sync."\n'
+            f'message = "devenv pins mise {VERSION} by sha256. To change it, '
+            'update devenv/lib/mise.py in getsentry/devenv."\n'
         )
-    return mise
 
 
 def main(context: dict[str, str]) -> int:
-    name = mise_platform()
-    want = MISE_SHA256[name]
-    mise = find_mise(want) or install_mise(name, want)
+    asset = ASSETS.get((platform.system(), platform.machine()))
+    if asset is None:
+        raise SystemExit(
+            f"No pinned mise for {platform.system()} {platform.machine()}. "
+            "Upgrade devenv: https://github.com/getsentry/devenv"
+        )
+    target, want = asset
+    mise = find_mise(want)
+    if mise is None:
+        mise = install_mise(target, want)
+    if mise == f"{DEVENV_ROOT}/bin/mise":
+        disable_self_update()
     for args in (("install",), ("run", "setup")):
         rc = subprocess.call((mise, *args), cwd=context["reporoot"])
         if rc:
