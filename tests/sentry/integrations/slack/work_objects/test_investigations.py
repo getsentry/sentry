@@ -523,6 +523,24 @@ class BuildInvestigationEntityTest(TestCase):
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
         "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    @with_feature("organizations:higher-resolution-metric-monitor-chart")
+    def test_higher_resolution_breached_metric_chart_has_one_size_on_the_card_and_in_the_details(
+        self, mock_chart: MagicMock, mock_enabled: MagicMock
+    ) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+
+        self.payload()
+        build_alert_details(notebook=self.notebook, integration=self.integration)
+
+        mock_chart.assert_called_once()
+        assert mock_chart.call_args.kwargs["size"] == {"width": 600, "height": 200}
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
         side_effect=Exception("chartcuterie is down"),
     )
     def test_breached_metric_without_a_chart(
