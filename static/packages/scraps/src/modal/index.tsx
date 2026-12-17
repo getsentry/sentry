@@ -141,8 +141,14 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   const titleId = useId();
   const descriptionId = useId();
   const Header = useMemo(
-    () => makeClosableHeader(onCloseButtonClick, titleId, descriptionId),
-    [onCloseButtonClick, titleId, descriptionId]
+    () =>
+      makeClosableHeader(
+        // A modal that can't be dismissed closes only through its own actions.
+        closeEvents === 'none' ? undefined : onCloseButtonClick,
+        titleId,
+        descriptionId
+      ),
+    [closeEvents, onCloseButtonClick, titleId, descriptionId]
   );
 
   const renderProps: ModalRenderProps = {

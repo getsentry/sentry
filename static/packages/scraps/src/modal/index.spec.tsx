@@ -519,17 +519,13 @@ it("ignores backdrop click and escape key when with closeEvents: 'none'", async 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
-it("closes from the header close button even with closeEvents: 'none'", async () => {
+it("draws no header close button with closeEvents: 'none'", () => {
   render(<GlobalModal />, {wrapper});
-  const onClose = jest.fn();
 
-  act(() =>
-    openModal(({Header}) => <Header title="Required" />, {closeEvents: 'none', onClose})
-  );
+  act(() => openModal(({Header}) => <Header title="Required" />, {closeEvents: 'none'}));
 
-  await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
-  expect(onClose).toHaveBeenCalledWith('close-button');
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('dialog', {name: 'Required'})).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name: 'Close Modal'})).not.toBeInTheDocument();
 });
 
 it('restores focus to the button that opened the modal', async () => {

@@ -53,8 +53,8 @@ export function CloseEventsDemo() {
               <Fragment>
                 <Header title="No Auto-Close" />
                 <Body>
-                  This modal ignores the backdrop and the escape key. Close it with the X
-                  or the button below.
+                  This modal ignores the backdrop and the escape key and has no close
+                  button in its header. Close it with the button below.
                 </Body>
                 <Footer>
                   <Button variant="primary" onClick={closeModal}>
