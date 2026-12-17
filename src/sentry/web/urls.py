@@ -1306,6 +1306,11 @@ urlpatterns += [
         name="sentry-oauth-authorization-server",
     ),
     re_path(
+        r"^\.well-known/seer-mcp-client\.json$",
+        api.seer_mcp_client,
+        name="sentry-seer-mcp-client",
+    ),
+    re_path(
         r"^\.well-known/oauth-protected-resource$",
         api.oauth_protected_resource,
         name="sentry-oauth-protected-resource",
