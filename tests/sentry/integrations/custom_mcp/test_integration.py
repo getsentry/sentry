@@ -72,13 +72,20 @@ class CustomMcpTest(APITestCase):
         assert not provider.build_connection(self.create_organization())
 
         self.start()
-        edit = {**self.data, "integrationId": connections[0].integration_id, "token": ""}
+        integration_id = connections[0].integration_id
+        edit = {**self.data, "integrationId": integration_id, "token": ""}
         moved = self.client.post(
             self.url, {**edit, "url": "https://different.example.com/mcp"}, format="json"
         )
         assert moved.status_code == 400
-        assert self.client.post(self.url, edit, format="json").status_code == 200
-        assert len(provider.build_connection(self.organization)) == 2
+        renamed = self.client.post(self.url, {**edit, "name": "Handbook"}, format="json")
+        assert renamed.status_code == 200
+        servers = {
+            c.integration_id: c.custom_mcp for c in provider.build_connection(self.organization)
+        }
+        assert len(servers) == 2
+        assert servers[integration_id]["name"] == "Handbook"
+        assert servers[integration_id]["initial_name"] == "Docs"
 
     @responses.activate
     def test_automatic_authorization_and_retry(self) -> None:
