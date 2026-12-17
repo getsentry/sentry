@@ -316,11 +316,12 @@ def combine_release_history(obj: GroupRelease | GroupEnvironment, destination: G
             == 1
         )
 
-    # The first release belongs to the earliest event, even if it had no release.
     existing = GroupEnvironment.objects.filter(
         group_id=destination.id, environment_id=obj.environment_id
     )
     if obj.first_seen is not None:
+        # Ingestion sets first_release only when the issue first appears in
+        # this environment. Keep it paired with first_seen, even when null.
         updated = existing.filter(
             Q(first_seen__isnull=True) | Q(first_seen__gt=obj.first_seen)
         ).update(first_seen=obj.first_seen, first_release_id=obj.first_release_id)
