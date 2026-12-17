@@ -53,7 +53,9 @@ class SeerInvestigationActionHandler(ActionHandler):
     @staticmethod
     @override
     def execute(invocation: ActionInvocation) -> None:
-        group = invocation.event_data.require_group()
+        group = invocation.event_data.group
+        if group is None:
+            return
         extra: dict[str, object] = {
             "organization_id": group.project.organization_id,
             "group_id": group.id,

@@ -1980,6 +1980,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "seededDefault": None,
             "actionSettings": PROMPT,
             "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
+            "triggers": None,
             "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
