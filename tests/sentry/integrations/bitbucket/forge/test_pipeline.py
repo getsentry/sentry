@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from django.urls import reverse
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.forge.configure_link_endpoint import (
     FORGE_CONFIGURE_LINK_SALT,
     build_forge_configure_link,
@@ -86,14 +87,20 @@ class BitbucketForgeConfirmInstallStepTest(TestCase):
         )
         assert self.confirm()
 
-    def test_rejects_a_workspace_linked_to_another_organization(self) -> None:
+    def test_links_a_workspace_already_linked_to_another_organization(self) -> None:
         other = self.create_organization()
         self.create_organization_integration(organization_id=other.id, integration=self.integration)
-        assert not self.confirm()
+        assert self.confirm()
 
     def test_rejects_bad_state_and_missing_integrations(self) -> None:
         assert not self.confirm(state="other")
         assert not self.confirm(external_id="{11111111-2222-3333-4444-555555555555}")
+
+    def test_rejects_an_inactive_or_non_forge_integration(self) -> None:
+        self.integration.update(status=ObjectStatus.DISABLED)
+        assert not self.confirm()
+        self.integration.update(status=ObjectStatus.ACTIVE, metadata={"domain_name": "acme"})
+        assert not self.confirm()
 
 
 @control_silo_test
@@ -145,12 +152,70 @@ class BitbucketForgeLinkPipelineTest(APITestCase):
         assert self.integration.metadata == self.metadata
         assert self.integration.name == "acme"
 
-    def test_does_not_link_a_workspace_connected_to_another_organization(self) -> None:
-        resp = self.initialize()
+    def link(self, external_id: str = WORKSPACE_UUID) -> Any:
+        query = parse_qs(urlparse(build_forge_configure_link(external_id)).query)
+        resp = self.post(
+            {
+                "action": "initialize",
+                "provider": "bitbucket",
+                "initialData": {"signedParams": query["signed_params"][0]},
+            }
+        )
+        assert resp.status_code == 200, resp.data
+        return self.post({"state": resp.data["data"]["state"]})
+
+    def linked_organization_ids(self, integration: Any) -> list[int]:
+        return sorted(
+            OrganizationIntegration.objects.filter(integration=integration).values_list(
+                "organization_id", flat=True
+            )
+        )
+
+    def test_links_a_workspace_to_another_organization_too(self) -> None:
         other = self.create_organization()
         self.create_organization_integration(organization_id=other.id, integration=self.integration)
 
+        resp = self.link()
+        assert resp.status_code == 200, resp.data
+        assert resp.data["status"] == "complete"
+        assert self.linked_organization_ids(self.integration) == sorted(
+            [other.id, self.organization.id]
+        )
+
+    def test_relinking_keeps_one_organization_integration(self) -> None:
+        assert self.link().status_code == 200
+        resp = self.link()
+        assert resp.status_code == 200, resp.data
+        assert resp.data["status"] == "complete"
+        assert self.linked_organization_ids(self.integration) == [self.organization.id]
+
+    def test_links_several_workspaces_to_one_organization(self) -> None:
+        second_uuid = "{11111111-2222-3333-4444-555555555555}"
+        second = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=second_uuid,
+            name="other",
+            metadata={"domain_name": "bitbucket.org/other", "forge": {"installation_id": "def"}},
+        )
+
+        assert self.link().status_code == 200
+        assert self.link(second_uuid).status_code == 200
+        assert self.linked_organization_ids(self.integration) == [self.organization.id]
+        assert self.linked_organization_ids(second) == [self.organization.id]
+
+    def test_does_not_link_an_uninstalled_workspace(self) -> None:
+        resp = self.initialize()
+        self.integration.update(status=ObjectStatus.DISABLED)
+
         resp = self.post({"state": resp.data["data"]["state"]})
         assert resp.status_code == 400
-        org_integration = OrganizationIntegration.objects.get(integration=self.integration)
-        assert org_integration.organization_id == other.id
+        assert not OrganizationIntegration.objects.filter(integration=self.integration).exists()
+
+    def test_does_not_link_a_workspace_no_longer_installed_through_forge(self) -> None:
+        resp = self.initialize()
+        # Still active, but no longer a Forge installation, which only the confirm step checks.
+        self.integration.update(metadata={"domain_name": "bitbucket.org/acme"})
+
+        resp = self.post({"state": resp.data["data"]["state"]})
+        assert resp.status_code == 400
+        assert not OrganizationIntegration.objects.filter(integration=self.integration).exists()
