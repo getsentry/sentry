@@ -1,9 +1,8 @@
-import type {Location, LocationDescriptor} from 'history';
+import type {Location} from 'history';
 
 import type {SelectValue} from '@sentry/scraps/select';
 
 import {openAddToDashboardModal} from 'sentry/actionCreators/modal';
-import {hasEveryAccess} from 'sentry/components/acl/access';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
@@ -13,7 +12,6 @@ import type {Project} from 'sentry/types/project';
 import {toArray} from 'sentry/utils/array/toArray';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
-import {isDemoModeActive} from 'sentry/utils/demoMode';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import type {EventData, EventView} from 'sentry/utils/discover/eventView';
 import type {Aggregation, Column, ColumnType, Field} from 'sentry/utils/discover/fields';
@@ -31,14 +29,8 @@ import {
 import {DisplayModes, SavedQueryDatasets, TOP_N} from 'sentry/utils/discover/types';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {DISCOVER_FIELDS, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {unparseCsv} from 'sentry/utils/unparseCsv';
-import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
-import {
-  AlertWizardRuleTemplates,
-  DEFAULT_WIZARD_TEMPLATE,
-} from 'sentry/views/alerts/wizard/options';
 import {
   DEFAULT_WIDGET_NAME,
   DisplayType,
@@ -52,7 +44,6 @@ import {
   type QueryTransformations,
 } from 'sentry/views/dashboards/utils/transformations';
 import {convertWidgetToQueryParams} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
-import {getMetricMonitorUrl} from 'sentry/views/insights/common/utils/getMetricMonitorUrl';
 import {transactionSummaryRouteWithQuery} from 'sentry/views/performance/transactionSummary/utils';
 
 import {getAllViews} from './results/data';
@@ -819,51 +810,3 @@ export const SAVED_QUERY_DATASET_TO_WIDGET_TYPE: Partial<
   [SavedQueryDatasets.ERRORS]: WidgetType.ERRORS,
   [SavedQueryDatasets.TRANSACTIONS]: WidgetType.TRANSACTIONS,
 };
-
-/**
- * Builds the metric monitor creation URL for a Discover event view.
- */
-export function getCreateAlertFromViewUrl({
-  projects,
-  eventView,
-  organization,
-  referrer,
-  alertType,
-}: {
-  eventView: EventView;
-  organization: Organization;
-  projects: Project[];
-  alertType?: MetricAlertType;
-  referrer?: string;
-}): LocationDescriptor {
-  const project = projects.find(p => p.id === `${eventView.project[0]}`);
-  const queryParams = eventView.generateQueryStringObject();
-
-  let query = decodeScalar(queryParams.query);
-  if (project && query?.includes(`project:${project.slug}`)) {
-    query = query.replace(`project:${project.slug}`, '');
-  }
-
-  const alertTemplate = alertType
-    ? AlertWizardRuleTemplates[alertType]
-    : DEFAULT_WIZARD_TEMPLATE;
-
-  return getMetricMonitorUrl({
-    project,
-    environment: queryParams.environment,
-    aggregate: decodeScalar(queryParams.yAxis) ?? alertTemplate.aggregate,
-    dataset: alertTemplate.dataset,
-    organization,
-    query,
-    referrer,
-    eventTypes: [alertTemplate.eventTypes],
-  });
-}
-
-export function canCreateAlerts(organization: Organization, projects: Project[]) {
-  return (
-    isDemoModeActive() ||
-    hasEveryAccess(['alerts:write'], {organization}) ||
-    projects.some(p => hasEveryAccess(['alerts:write'], {project: p}))
-  );
-}
