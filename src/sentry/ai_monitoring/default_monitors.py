@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from datetime import timedelta
 
 from django.db import router, transaction
@@ -44,25 +45,36 @@ from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 logger = logging.getLogger(__name__)
 
 
-# Each monitor as (query, aggregate, name, description).
-DEFAULT_AGENT_MONITORS: tuple[tuple[str, str, str, str], ...] = (
-    (
-        "gen_ai.operation.type:ai_client",
-        "sum(gen_ai.cost.total_tokens)",
-        "High AI Cost (Default)",
-        "Automatically monitors for anomalous spikes in AI cost",
+@dataclass(frozen=True)
+class AgentMonitor:
+    query: str
+    aggregate: str
+    name: str
+    description: str
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (self.query, self.aggregate)
+
+
+DEFAULT_AGENT_MONITORS: tuple[AgentMonitor, ...] = (
+    AgentMonitor(
+        query="gen_ai.operation.type:ai_client",
+        aggregate="sum(gen_ai.cost.total_tokens)",
+        name="High AI Cost (Default)",
+        description="Automatically monitors for anomalous spikes in AI cost",
     ),
-    (
-        "gen_ai.operation.type:tool",
-        "failure_rate()",
-        "High Tool Call Failure Rate (Default)",
-        "Automatically monitors for anomalous spikes in failed tool calls",
+    AgentMonitor(
+        query="gen_ai.operation.type:tool",
+        aggregate="failure_rate()",
+        name="High Tool Call Failure Rate (Default)",
+        description="Automatically monitors for anomalous spikes in failed tool calls",
     ),
-    (
-        "gen_ai.operation.type:ai_client",
-        "failure_rate()",
-        "High AI Call Failure Rate (Default)",
-        "Automatically monitors for anomalous spikes in failed AI calls",
+    AgentMonitor(
+        query="gen_ai.operation.type:ai_client",
+        aggregate="failure_rate()",
+        name="High AI Call Failure Rate (Default)",
+        description="Automatically monitors for anomalous spikes in failed AI calls",
     ),
 )
 _WINDOW = timedelta(minutes=15)
@@ -76,12 +88,7 @@ def _span_monitor_queries(project: Project) -> set[tuple[str, str]]:
 
 
 def _create_span_anomaly_monitor(
-    project: Project,
-    query: str,
-    aggregate: str,
-    name: str,
-    description: str,
-    owner_team_id: int | None,
+    project: Project, monitor: AgentMonitor, owner_team_id: int | None
 ) -> Detector:
     with transaction.atomic(router.db_for_write(Detector)):
         condition_group = DataConditionGroup.objects.create(organization_id=project.organization_id)
@@ -97,8 +104,8 @@ def _create_span_anomaly_monitor(
         )
         detector = Detector.objects.create(
             project=project,
-            name=name,
-            description=description,
+            name=monitor.name,
+            description=monitor.description,
             workflow_condition_group=condition_group,
             type=DetectorType.METRIC_ISSUE,
             config={"detection_type": AlertRuleDetectionType.DYNAMIC.value},
@@ -107,8 +114,8 @@ def _create_span_anomaly_monitor(
         snuba_query = create_snuba_query(
             query_type=SnubaQuery.Type.PERFORMANCE,
             dataset=Dataset.EventsAnalyticsPlatform,
-            query=query,
-            aggregate=aggregate,
+            query=monitor.query,
+            aggregate=monitor.aggregate,
             time_window=_WINDOW,
             # Anomaly detection evaluates one point per window.
             resolution=_WINDOW,
@@ -156,24 +163,20 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     errors: list[Exception] = []
     with lock.blocking_acquire(initial_delay=0.1, timeout=10), viewer_context_scope(viewer):
         existing = _span_monitor_queries(project)
-        missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor[:2] not in existing]
+        missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor.key not in existing]
         subscriptions = QuerySubscriptionDataSourceHandler.get_current_instance_count(organization)
         if not can_enable_metric_detectors(
             get_metric_detector_quota(organization), len(missing)
         ) or subscriptions + len(missing) > get_max_metric_alert_subscriptions(organization):
             return []
 
-        for query, aggregate, name, description in missing:
+        for monitor in missing:
             try:
-                created.append(
-                    _create_span_anomaly_monitor(
-                        project, query, aggregate, name, description, owner_team_id
-                    )
-                )
+                created.append(_create_span_anomaly_monitor(project, monitor, owner_team_id))
             except Exception as e:
                 logger.exception(
                     "ai_monitoring.default_agent_monitors.failed",
-                    extra={"project_id": project.id, "monitor": name},
+                    extra={"project_id": project.id, "monitor": monitor.name},
                 )
                 errors.append(e)
 

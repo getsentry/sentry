@@ -1,4 +1,5 @@
 from contextlib import AbstractContextManager, ExitStack
+from dataclasses import replace
 from unittest import mock
 
 import pytest
@@ -19,7 +20,7 @@ from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 
 SEND_TO_SEER = "sentry.ai_monitoring.default_monitors.send_new_detector_data"
 COST, TOOLS, _ = DEFAULT_AGENT_MONITORS
-NAMES = [name for _, _, name, _ in DEFAULT_AGENT_MONITORS]
+NAMES = [monitor.name for monitor in DEFAULT_AGENT_MONITORS]
 
 
 @mock.patch(SEND_TO_SEER)
@@ -53,15 +54,15 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
         }
         data_source = DataSource.objects.get(detectors=detector)
         snuba_query = QuerySubscription.objects.get(id=int(data_source.source_id)).snuba_query
-        assert (snuba_query.query, snuba_query.aggregate) == COST[:2]
+        assert (snuba_query.query, snuba_query.aggregate) == COST.key
         assert snuba_query.dataset == Dataset.EventsAnalyticsPlatform.value
         assert snuba_query.time_window == snuba_query.resolution == 15 * 60
 
     def test_skips_monitor_a_user_already_has(self, mock_send: mock.MagicMock) -> None:
-        _create_span_anomaly_monitor(self.project, *COST[:2], "Mine", "", None)
+        _create_span_anomaly_monitor(self.project, replace(COST, name="Mine"), None)
         # The same query in another project doesn't count.
         other = self.create_project(organization=self.organization)
-        _create_span_anomaly_monitor(other, *TOOLS[:2], "Mine", "", None)
+        _create_span_anomaly_monitor(other, replace(TOOLS, name="Mine"), None)
 
         created = ensure_default_agent_detectors(self.project)
 
@@ -93,9 +94,10 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
 
         monitors = Detector.objects.filter(project=self.project, type=DetectorType.METRIC_ISSUE)
         assert sorted(monitors.values_list("name", flat=True)) == sorted([NAMES[0], NAMES[2]])
-        query, aggregate = TOOLS[:2]
         assert not QuerySubscription.objects.filter(
-            project=self.project, snuba_query__query=query, snuba_query__aggregate=aggregate
+            project=self.project,
+            snuba_query__query=TOOLS.query,
+            snuba_query__aggregate=TOOLS.aggregate,
         ).exists()
 
         mock_send.side_effect = None
