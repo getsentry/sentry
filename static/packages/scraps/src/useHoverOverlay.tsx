@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -33,6 +34,7 @@ import {
 } from '@sentry/scraps/overlayPositioning';
 import type {Theme} from '@sentry/scraps/theme';
 
+import {getFocusTarget, handleOverlayTab, handleTriggerTab} from './hoverOverlayKeyboard';
 import {useStableMergeRef} from './useStableMergeRef';
 
 function makeDefaultMiddleware(offset: number, position: OverlayPlacement) {
@@ -305,6 +307,10 @@ export function useHoverOverlay({
     }
   }, []);
 
+  // TODO: Use a ref callback instead of holding the overlay element in state
+  const [overlayElement, setOverlayElement] = useState<HTMLElement | null>(null);
+  const hasOverlayFocus = useEffectEvent(() => overlayElement?.matches(':focus-within'));
+
   // Subscribe to group-open events. Only overlays that are currently visible
   // or mid-exit-animation need to snap shut — idle overlays that have never
   // opened have nothing to unmount. When snapping a 'cooling' overlay, also
@@ -325,7 +331,7 @@ export function useHoverOverlay({
       if (origin === selfTokenRef.current) {
         return;
       }
-      if (!mayBeAnimatingOutRef.current) {
+      if (!mayBeAnimatingOutRef.current || hasOverlayFocus()) {
         return;
       }
       maybeClearRefTimeout(openTimerRef);
@@ -375,10 +381,9 @@ export function useHoverOverlay({
 
   // TODO: Use ref callbacks instead of holding the trigger element in state
   const [triggerElement, setTriggerElement] = useState<HTMLElement | null>(null);
+  const lastFocusedTriggerControl = useRef<HTMLElement | null>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const isOverflowingRef = useRef(false);
-  // TODO: Use a ref callback instead of holding the overlay element in state
-  const [overlayElement, setOverlayElement] = useState<HTMLElement | null>(null);
 
   const onOverflowChangeRef = useRef(onOverflowChange);
   useLayoutEffect(() => {
@@ -494,6 +499,10 @@ export function useHoverOverlay({
   );
 
   const handleMouseLeave = useCallback(() => {
+    if (overlayElement?.matches(':focus-within')) {
+      return;
+    }
+
     maybeClearRefTimeout(openTimerRef);
     maybeClearRefTimeout(hideTimerRef);
 
@@ -511,7 +520,7 @@ export function useHoverOverlay({
       commitStatus('idle');
       startGroupCoolDown(group);
     }, displayTimeout ?? CLOSE_DELAY);
-  }, [displayTimeout, commitStatus, group]);
+  }, [displayTimeout, commitStatus, group, overlayElement]);
 
   const previousForceVisibleRef = useRef<boolean | 'delayed' | undefined>(undefined);
   useEffect(() => {
@@ -525,6 +534,9 @@ export function useHoverOverlay({
 
     previousForceVisibleRef.current = forceVisible;
   }, [forceVisible, handleMouseEnter, handleMouseLeave]);
+
+  // A forced-open portal stays in the tab order. Redirecting Tab would revisit it.
+  const shouldHandleTab = isOpen && forceVisible !== true;
 
   /**
    * Wraps the passed in react elements with a container that has the proper
@@ -542,7 +554,15 @@ export function useHoverOverlay({
         // The following props are composed from the componentProps trigger props
         // Keyboard focus skips the delay so the description exists when a
         // screen reader reads it, as in React Aria's useTooltipTrigger
-        onFocus: () => handleMouseEnter(isFocusVisible()),
+        onFocus(event: React.FocusEvent<HTMLElement>) {
+          lastFocusedTriggerControl.current = event.target;
+          handleMouseEnter(isFocusVisible());
+        },
+        onKeyDown(event: React.KeyboardEvent) {
+          if (shouldHandleTab && overlayElement) {
+            handleTriggerTab(event, overlayElement);
+          }
+        },
         onBlur: handleMouseLeave,
         onPointerEnter: () => handleMouseEnter(),
         onPointerLeave: handleMouseLeave,
@@ -605,6 +625,8 @@ export function useHoverOverlay({
       handleMouseEnter,
       handleMouseLeave,
       isOpen,
+      overlayElement,
+      shouldHandleTab,
       showUnderline,
       skipWrapper,
       describeById,
@@ -626,17 +648,32 @@ export function useHoverOverlay({
     }
   }, [commitStatus, group]);
 
+  const dismiss = useCallback(() => {
+    reset();
+    // Remove the portal from the tab order before the next key press.
+    setSnapClosed(true);
+  }, [reset]);
+
+  function onEscape() {
+    if (overlayElement?.matches(':focus-within')) {
+      if (triggerElement) {
+        getFocusTarget(triggerElement, lastFocusedTriggerControl.current)?.focus();
+      }
+      dismiss();
+    } else {
+      reset();
+    }
+  }
+
   // Forced overlays are the caller's to close, and cooling ones are already
   // leaving, so Escape goes to whatever took focus
   const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
   // Capture so an open overlay takes Escape before an enclosing modal or
   // drawer closes itself.
-  useHotkeys([{hotkey: 'Escape', callback: reset, options: {enabled: isDismissable}}], {
-    capture: true,
-    stopPropagation: true,
-    ignoreInputs: false,
-    preventDefault: false,
-  });
+  useHotkeys(
+    [{hotkey: 'Escape', callback: onEscape, options: {enabled: isDismissable}}],
+    {capture: true, stopPropagation: true, ignoreInputs: false, preventDefault: false}
+  );
 
   useEffect(() => {
     if (showOnlyOnOverflow && !isOverflowing) {
@@ -652,6 +689,22 @@ export function useHoverOverlay({
       role: 'tooltip',
       ref: setOverlayElement,
       style: anchoredStyles(floatingStyles, anchor),
+      onFocus: () => handleMouseEnter(true),
+      onBlur(event: React.FocusEvent<HTMLElement>) {
+        if (!event.currentTarget.matches(':hover')) {
+          handleMouseLeave();
+        }
+      },
+      onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+        if (shouldHandleTab && triggerElement) {
+          handleOverlayTab(
+            event,
+            triggerElement,
+            lastFocusedTriggerControl.current,
+            dismiss
+          );
+        }
+      },
       onMouseEnter: () => handleMouseEnter(),
       onMouseLeave: handleMouseLeave,
     };
@@ -660,6 +713,9 @@ export function useHoverOverlay({
     setOverlayElement,
     floatingStyles,
     anchor,
+    triggerElement,
+    shouldHandleTab,
+    dismiss,
     handleMouseEnter,
     handleMouseLeave,
   ]);
