@@ -872,10 +872,6 @@ class ServiceAccountAccess(DbAccess):
         super().__init__(sso_is_valid=True, scopes=frozenset(scopes))
 
     @property
-    def organization_id(self) -> int:
-        return self._organization_id
-
-    @property
     def has_all_projects(self) -> bool:
         """Whether the account explicitly has access to current and future active projects."""
         return self._all_projects
