@@ -132,9 +132,39 @@ function getCategoryLabel(category: FaultCategory | undefined): string {
       return t('Device stopped');
     case 'device_removed':
       return t('Device removed');
+    case 'illegal_instruction':
+      return t('Illegal instruction');
+    case 'misaligned_access':
+      return t('Misaligned access');
+    case 'gpu_assert':
+      return t('Device assert');
+    case 'stack_overflow':
+      return t('Stack overflow');
     default:
       return t('Unknown GPU fault');
   }
+}
+
+// A CUDA core dump has no shaders and no graphics pipeline. Its fault is in a
+// function of a kernel, the function the application launched on the GPU.
+function isCudaCrash(crash: GPUCrashContext): boolean {
+  return crash.handler === 'cuda';
+}
+
+function getCudaSummary(crash: GPUCrashContext): string {
+  const fault = crash.fault_type ?? getCategoryLabel(crash.fault_category);
+  if (crash.function && crash.kernel && crash.function !== crash.kernel) {
+    return t(
+      '%s in the function %s of the CUDA kernel %s.',
+      fault,
+      crash.function,
+      crash.kernel
+    );
+  }
+  const kernel = crash.function ?? crash.kernel;
+  return kernel
+    ? t('%s in the CUDA kernel %s.', fault, kernel)
+    : t('%s in a CUDA program.', fault);
 }
 
 function getSummary(crash: GPUCrashContext, shader: string | null | undefined): string {
@@ -638,6 +668,7 @@ export function EventGpuCrashReport({event}: {event: Event}) {
   }
 
   const frame = value.stacktrace?.frames?.at(-1);
+  const isCuda = isCudaCrash(crash);
   const crumbs = (breadcrumbs ?? []).filter(c => c.category?.startsWith('gpu.'));
   const lastOperation = crash.last_gpu_operation;
   const operationMarkers = crumbs.filter(
@@ -661,7 +692,7 @@ export function EventGpuCrashReport({event}: {event: Event}) {
         <Grid columns={lastOperation ? '1fr auto' : '1fr'} gap="xl" align="start">
           <Stack gap="md">
             <Text size="lg" density="comfortable">
-              {getSummary(crash, frame?.function)}
+              {isCuda ? getCudaSummary(crash) : getSummary(crash, frame?.function)}
             </Text>
             <Flex gap="xs" wrap="wrap">
               <Tag variant="danger">{getCategoryLabel(crash.fault_category)}</Tag>
@@ -682,7 +713,7 @@ export function EventGpuCrashReport({event}: {event: Event}) {
 
         <Container background="secondary" borderColor="primary" radius="md" padding="lg">
           <Stack gap="lg">
-            <Pipeline crash={crash} />
+            {isCuda ? null : <Pipeline crash={crash} />}
             <Flow steps={getFlow(crash)} />
           </Stack>
         </Container>
@@ -707,32 +738,45 @@ export function EventGpuCrashReport({event}: {event: Event}) {
             title={
               HANGS.has(crash.fault_category) ? t('Where it hung') : t('Where it faulted')
             }
-            contentItems={rows([
-              ['shader', t('Shader'), frame?.function],
-              ['shader_type', t('Stage'), crash.shader_type],
-              ['shader_hash', t('Shader hash'), crash.shader_hash],
-              [
-                'faulting_pc',
-                t('Program counter'),
-                crash.faulting_pc ?? frame?.instructionAddr,
-              ],
-              ['active_warps', t('Warps in flight'), crash.active_warps],
-              [
-                'source',
-                t('Source'),
-                frame?.filename && defined(frame.lineNo)
-                  ? `${frame.filename}:${frame.lineNo}`
-                  : frame?.filename,
-              ],
-              ['shader_debug_info_uid', t('Debug info UID'), crash.shader_debug_info_uid],
-              [
-                'shader_size',
-                t('Shader size'),
-                defined(crash.shader_size)
-                  ? formatBytesBase2(crash.shader_size)
-                  : undefined,
-              ],
-            ])}
+            contentItems={rows(
+              isCuda
+                ? [
+                    ['function', t('Function'), crash.function],
+                    ['kernel', t('Kernel'), crash.kernel],
+                    ['faulting_pc', t('Program counter'), crash.faulting_pc],
+                    ['source', t('Source'), crash.source],
+                  ]
+                : [
+                    ['shader', t('Shader'), frame?.function],
+                    ['shader_type', t('Stage'), crash.shader_type],
+                    ['shader_hash', t('Shader hash'), crash.shader_hash],
+                    [
+                      'faulting_pc',
+                      t('Program counter'),
+                      crash.faulting_pc ?? frame?.instructionAddr,
+                    ],
+                    ['active_warps', t('Warps in flight'), crash.active_warps],
+                    [
+                      'source',
+                      t('Source'),
+                      frame?.filename && defined(frame.lineNo)
+                        ? `${frame.filename}:${frame.lineNo}`
+                        : frame?.filename,
+                    ],
+                    [
+                      'shader_debug_info_uid',
+                      t('Debug info UID'),
+                      crash.shader_debug_info_uid,
+                    ],
+                    [
+                      'shader_size',
+                      t('Shader size'),
+                      defined(crash.shader_size)
+                        ? formatBytesBase2(crash.shader_size)
+                        : undefined,
+                    ],
+                  ]
+            )}
           />
           <KeyValueTableCard
             title={t('GPU & Environment')}
@@ -741,7 +785,7 @@ export function EventGpuCrashReport({event}: {event: Event}) {
               ['chip', t('Chip'), gpu?.brand ? gpu?.name : undefined],
               ['generation', t('Architecture'), gpu?.generation],
               ['driver', t('Driver'), gpu?.driver_version],
-              ['api', t('Graphics API'), gpu?.api_type],
+              ['api', isCuda ? t('API') : t('Graphics API'), gpu?.api_type],
               ['os', t('Operating system'), os?.raw_description ?? unreal?.os],
               ['cpu', t('CPU'), unreal?.cpu_brand],
               [

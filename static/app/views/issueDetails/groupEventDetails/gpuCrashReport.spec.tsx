@@ -1,5 +1,6 @@
 import {EventFixture} from 'sentry-fixture/event';
 import {
+  GpuCudaAssertEventFixture,
   GpuHangEventFixture,
   GpuPageFaultEventFixture,
 } from 'sentry-fixture/gpuCrashEvent';
@@ -93,6 +94,45 @@ describe('EventGpuCrashReport', () => {
     expect(screen.getByText('Partial decode')).toBeInTheDocument();
     expect(
       screen.getByText(/2 shader debug info files \(\.nvdbg\) referenced by this crash/)
+    ).toBeInTheDocument();
+  });
+
+  it('describes a CUDA fault by its kernel and function, without a pipeline', () => {
+    render(<EventGpuCrashReport event={GpuCudaAssertEventFixture()} />);
+
+    expect(
+      screen.getByText('Warp Assert in the CUDA kernel dev_assert.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Device assert')).not.toHaveLength(0);
+    expect(screen.getByText('Function')).toBeInTheDocument();
+    expect(screen.getByText('Kernel')).toBeInTheDocument();
+    expect(screen.getByText('crash.cu:24')).toBeInTheDocument();
+    expect(screen.getByText('API')).toBeInTheDocument();
+
+    // Nothing of a graphics dump: no pipeline, no shader, and not the frame the
+    // assert stopped in.
+    expect(screen.queryByText(/GPU pipeline/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/shader/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Graphics API')).not.toBeInTheDocument();
+    expect(screen.queryByText(/_wassert/)).not.toBeInTheDocument();
+  });
+
+  it('names the function apart from the CUDA kernel it ran in', () => {
+    render(
+      <EventGpuCrashReport
+        event={GpuCudaAssertEventFixture({
+          fault_category: 'page_fault',
+          fault_type: 'Warp MMU Fault',
+          kernel: 'integrate',
+          function: 'sample_field',
+        })}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        'Warp MMU Fault in the function sample_field of the CUDA kernel integrate.'
+      )
     ).toBeInTheDocument();
   });
 });
