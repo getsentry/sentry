@@ -32,7 +32,6 @@ from sentry.notifications.models.notificationthread import (
     NotificationThreadObjectType,
 )
 from sentry.notifications.platform.tracking import NotificationLink
-from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.entrypoints.cache import SeerOperatorInvestigationCache
 from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.entrypoints.slack.investigation import (
@@ -46,7 +45,6 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.tasks.seer.investigation import dispatch_metric_workflow
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.options import override_options
 from sentry.viewer_context import ActorType, get_viewer_context
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
@@ -273,9 +271,6 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         assert not Notebook.objects.exists()
 
     @with_feature(FEATURES)
-    @override_options(
-        {"notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_STARTED]}
-    )
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
     def test_creates_investigation(

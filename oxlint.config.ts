@@ -32,6 +32,7 @@ const tableComponentFiles = [
 export const incubator = defineConfig({
   rules: {
     '@sentry/prefer-nuqs': 'error',
+    '@sentry/scraps/no-direct-tooltip': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
     '@sentry/scraps/no-raw-values': 'error',
@@ -43,6 +44,7 @@ export const incubator = defineConfig({
     {
       files: coreComponentFiles,
       rules: {
+        '@sentry/scraps/no-direct-tooltip': 'off',
         '@sentry/scraps/no-dom-coupling': 'off',
         '@sentry/scraps/prefer-primitives': 'off',
       },
@@ -58,7 +60,11 @@ export const incubator = defineConfig({
     },
     {
       files: testFiles,
-      rules: {...fakeTimerRules, '@sentry/scraps/prefer-primitives': 'off'},
+      rules: {
+        ...fakeTimerRules,
+        '@sentry/scraps/no-direct-tooltip': 'off',
+        '@sentry/scraps/prefer-primitives': 'off',
+      },
     },
   ],
 });
@@ -279,6 +285,7 @@ const config = defineConfig({
       },
     ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/no-duplicate-modal-sections': 'error',
     '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',

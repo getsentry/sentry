@@ -9,7 +9,7 @@ import {omit} from 'sentry/utils/object/omit';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import type {
   RoutableModuleNames,
@@ -126,7 +126,7 @@ function getPerformanceBreadCrumbs(
 
 function getIssuesBreadCrumbs(organization: Organization, location: Location) {
   const crumbs: TraceParentCrumb[] = [];
-  const {groupId} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+  const {groupId} = loadQueryParams(breadcrumbParsers, location.query);
 
   crumbs.push({
     label: t('Issues'),
@@ -151,10 +151,7 @@ function getIssuesBreadCrumbs(organization: Organization, location: Location) {
 
 function getDashboardsBreadCrumbs(organization: Organization, location: Location) {
   const crumbs: TraceParentCrumb[] = [];
-  const {dashboardId, widgetId} = loadQueryParamsFromLocation(
-    breadcrumbParsers,
-    location
-  );
+  const {dashboardId, widgetId} = loadQueryParams(breadcrumbParsers, location.query);
 
   crumbs.push({
     label: t('Dashboards'),
@@ -196,7 +193,7 @@ function getInsightsModuleBreadcrumbs(
   view?: DomainView
 ) {
   const crumbs: TraceParentCrumb[] = [];
-  const {groupId, source} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+  const {groupId, source} = loadQueryParams(breadcrumbParsers, location.query);
 
   if (view && DOMAIN_VIEW_TITLES[view]) {
     crumbs.push({
@@ -327,7 +324,7 @@ function getKnownSourceParentCrumbs({
   moduleURLBuilder,
   view,
 }: TraceParentCrumbsOptions): TraceParentCrumb[] | undefined {
-  const {source} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+  const {source} = loadQueryParams(breadcrumbParsers, location.query);
 
   if (getInsightsModuleName(source)) {
     return getInsightsModuleBreadcrumbs(location, organization, moduleURLBuilder, view);

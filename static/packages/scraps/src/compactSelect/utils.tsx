@@ -177,6 +177,9 @@ export function getHiddenOptions<Value extends SelectKey>(
   ) => SearchMatchResult
 ): {hidden: Set<SelectKey>; scores: Map<SelectKey, number>} {
   const scores = new Map<SelectKey, number>();
+  if (!search && limit === Infinity) {
+    return {hidden: new Set(), scores};
+  }
   const matcher = searchMatcher ?? defaultSearchMatcher;
 
   // First, filter options using `search` value
@@ -222,10 +225,11 @@ export function getHiddenOptions<Value extends SelectKey>(
     })
     .filter((item): item is SelectOptionOrSectionWithKey<Value> => !!item);
 
-  //
-  // Sort remaining items by score before applying the size limit, so that higher-scored
-  // (more relevant) items are kept visible when the limit is reached.
-  //
+  // The list sorts for display. We only need to sort here to apply a size limit.
+  if (limit === Infinity) {
+    return {hidden: hiddenOptionsSet, scores};
+  }
+
   const orderedRemainingItems =
     scores.size > 0 ? getSortedItems(remainingItems, scores) : remainingItems;
 
