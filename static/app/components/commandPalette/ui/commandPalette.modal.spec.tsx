@@ -21,12 +21,7 @@ jest.mock('@tanstack/react-virtual', () => ({
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeCloseButton,
-  makeClosableHeader,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
 
@@ -44,7 +39,6 @@ function makeRenderProps(closeModal: jest.Mock) {
     Body: ModalBody,
     Footer: ModalFooter,
     Header: makeClosableHeader(closeModal),
-    CloseButton: makeCloseButton(closeModal),
   };
 }
 

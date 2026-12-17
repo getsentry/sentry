@@ -316,15 +316,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             if top_events > 0 and comparison_delta is not None:
                 raise ParseError(detail="comparisonDelta is not supported with topEvents")
 
-            if transformations and not features.has(
-                "organizations:explore-interpolation-and-smoothing",
-                organization,
-                actor=request.user,
-            ):
-                raise ParseError(
-                    detail="Timeseries transformations are not enabled for this organization"
-                )
-
             if transformations and dataset not in RPC_DATASETS:
                 raise ParseError(
                     detail="Timeseries transformations are not supported for dataset "

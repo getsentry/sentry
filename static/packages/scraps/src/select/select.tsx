@@ -32,10 +32,9 @@ import {
 } from '@sentry/scraps/useVirtualCollection';
 
 import {SelectChips} from './chips';
-import {createFilter} from './filter';
 import {SelectIndicators} from './indicators';
 import {MENU_GAP, SelectMenu} from './menu';
-import {CREATE_KEY, useOptionIndex, type OptionRow} from './options';
+import {CREATE_KEY, useOptionIndex} from './options';
 import {getSelectStyles} from './styles';
 import {applyStyleSlot} from './types';
 import type {
@@ -195,8 +194,6 @@ export type SelectOverloadProps<
   TCreatable extends boolean = boolean,
 > = SelectVariantProps<TValue, TOption, TCreatable> & NoInfer<MenuConstraints>;
 
-const defaultFilter = createFilter();
-
 function optionText(option: SelectValue<unknown>) {
   return (
     option.textValue ??
@@ -323,8 +320,9 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     },
   });
 
-  const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
+  const {visibleEntries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
+    filterOption: props.filterOption,
     loading,
     isValueEqual,
     query,
@@ -396,31 +394,21 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     inputRef.current?.focus();
   }
 
-  const matches = (row: OptionRow<TOption>) =>
-    props.filterOption === null ||
-    (props.filterOption ?? defaultFilter)(row.option, query);
-
-  const collection = entries
-    .map((entry, index) => {
-      if (!('rows' in entry)) {
-        return matches(entry) ? (
-          <Item key={entry.key} textValue={optionText(entry.option)}>
-            {entry.option.label}
+  const collection = visibleEntries.map(entry =>
+    'rows' in entry ? (
+      <Section key={entry.key} title={entry.label}>
+        {entry.rows.map(({key, option}) => (
+          <Item key={key} textValue={optionText(option)}>
+            {option.label}
           </Item>
-        ) : null;
-      }
-      const children = entry.rows.filter(matches).map(({key, option}) => (
-        <Item key={key} textValue={optionText(option)}>
-          {option.label}
-        </Item>
-      ));
-      return children.length > 0 ? (
-        <Section key={`section:${index}`} title={entry.label}>
-          {children}
-        </Section>
-      ) : null;
-    })
-    .filter(child => child !== null);
+        ))}
+      </Section>
+    ) : (
+      <Item key={entry.key} textValue={optionText(entry.option)}>
+        {entry.option.label}
+      </Item>
+    )
+  );
   if (canCreate) {
     collection.push(
       <Item key={CREATE_KEY} textValue={query}>
