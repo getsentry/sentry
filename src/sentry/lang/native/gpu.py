@@ -164,6 +164,24 @@ def apply_gpu_crash_symbolication(
     return data
 
 
+# What the error event type keeps of an exception's type, which is the issue title.
+_MAX_EXCEPTION_TYPE_LENGTH = 128
+
+
+def _fit_function(prefix: str, function: str, suffix: str, limit: int) -> str:
+    """`<prefix><function><suffix>` in `limit` characters, by shortening the function.
+
+    A C++ name can be longer than the title by itself. Cutting the line at its end
+    loses what follows the name (the source line) and the end of the name, which is
+    the function's own part of it. The middle of the name goes instead.
+    """
+    room = limit - len(prefix) - len(suffix)
+    if len(function) > room >= 8:
+        tail = room // 3
+        function = f"{function[: room - tail - 1]}…{function[len(function) - tail :]}"
+    return truncatechars(f"{prefix}{function}{suffix}", limit)
+
+
 def _cuda_coordinates(value: Any) -> str | None:
     """`[5, 0, 0]` as CUDA writes a block or a thread index: `(5,0,0)`."""
     if not isinstance(value, (list, tuple)) or not value:
@@ -258,6 +276,8 @@ def _apply_cuda_symbolication(
         part for part in (block and f"block {block}", thread and f"thread {thread}") if part
     )
     title = to_single_line_str(response.get("title") or f"CUDA {fault_type or 'fault'}")
+    if function and title.endswith(function):
+        title = _fit_function(title[: -len(function)], function, "", _MAX_EXCEPTION_TYPE_LENGTH)
     # The issue title is the exception's type and value joined, and teapot's title
     # already has the fault type in it.
     subtitle_parts = (
@@ -302,8 +322,9 @@ def _apply_cuda_symbolication(
         ),
     }
     if function:
-        culprit = f"{function} ({source})" if source else function
-        update["culprit"] = truncatechars(culprit, MAX_CULPRIT_LENGTH)
+        update["culprit"] = _fit_function(
+            "", function, f" ({source})" if source else "", MAX_CULPRIT_LENGTH
+        )
     data.update(update)
 
     metrics.incr(

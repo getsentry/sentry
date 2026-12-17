@@ -1019,6 +1019,28 @@ def test_apply_cuda_does_not_take_a_symbol_teapot_left_out() -> None:
     assert "symbol" not in crash
 
 
+def test_apply_cuda_shortens_a_long_function_in_the_title_and_the_culprit() -> None:
+    function = "solver::" + "Stage<" * 40 + "float" + ">" * 40 + "::integrate"
+    data = _relay_gpu_event()
+    response = _cuda_response(title=f"CUDA Warp MMU Fault in {function}")
+    response["fault"]["function"] = function
+
+    apply_gpu_crash_symbolication(data, response)
+
+    # The fault type and both ends of the name stay in what the issue title keeps.
+    title = data["exception"]["values"][0]["type"]
+    assert len(title) == 128
+    assert title.startswith("CUDA Warp MMU Fault in solver::Stage<")
+    assert title.endswith(">::integrate")
+    assert "…" in title
+    # The source line stays at the end of the culprit.
+    assert len(data["culprit"]) == 200
+    assert data["culprit"].startswith("solver::Stage<")
+    assert data["culprit"].endswith(">::integrate (sample.cu:41)")
+    # Nothing else is shortened.
+    assert data["contexts"]["gpu_crash"]["function"] == function
+
+
 def test_apply_cuda_carries_the_drivers_message() -> None:
     data = _relay_gpu_event()
     response = _cuda_response()
