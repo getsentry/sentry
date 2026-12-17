@@ -257,6 +257,62 @@ def test_collect_config() -> None:
             set(),
             {"boto3_parent": 1},
         ),
+        *(
+            (
+                _span(
+                    {
+                        "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                        "http.response.status_code": None,
+                        "sentry.sdk.name": sdk_name,
+                        "sentry.description": "aws.s3.GetObject",
+                    }
+                ),
+                set(),
+                set(),
+                {"boto3_parent": 1},
+            )
+            for sdk_name in ("sentry.python", "sentry.python.aws_lambda")
+        ),
+        (
+            _span(
+                {
+                    "url.full": None,
+                    "http.response.status_code": 200,
+                    "sentry.sdk.name": "sentry.python.aws_lambda",
+                    "sentry.description": "GET https://s3.us-east-1.amazonaws.com/bucket/key",
+                }
+            ),
+            {(S3_KEY, "1:12:ok:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": None,
+                    "sentry.sdk.name": "sentry.python",
+                    "sentry.origin": "manual",
+                    "sentry.description": "aws.s3.GetObject",
+                }
+            ),
+            {(S3_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": None,
+                    "sentry.sdk.name": "sentry.javascript.node",
+                    "sentry.description": "aws.s3.GetObject",
+                }
+            ),
+            {(S3_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
         (
             _span(
                 {

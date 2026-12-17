@@ -51,6 +51,9 @@ HTTP_CLIENT_OP = "http.client"
 # The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
 # has the status code. Count the call from that one.
 BOTO3_ORIGIN = "auto.http.boto3"
+# Python SDKs before 2.7.0 set no origin on that span, but always name it `aws.{service}.{operation}`.
+PYTHON_SDK_PREFIX = "sentry.python"
+OLD_BOTO3_DESCRIPTION_PREFIX = "aws."
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
@@ -120,6 +123,20 @@ def is_http_client(span: OutageDetectorSpanEvent) -> bool:
         attributes is not None
         and attributes.op is not None
         and attributes.op.value == HTTP_CLIENT_OP
+    )
+
+
+def is_boto3_parent(attributes: OutageDetectorSpanAttributes) -> bool:
+    origin = attributes.origin.value if attributes.origin else None
+    if origin:
+        return origin == BOTO3_ORIGIN
+    sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
+    description = attributes.description.as_str if attributes.description else None
+    return (
+        sdk_name is not None
+        and sdk_name.startswith(PYTHON_SDK_PREFIX)
+        and description is not None
+        and description.startswith(OLD_BOTO3_DESCRIPTION_PREFIX)
     )
 
 
@@ -331,7 +348,7 @@ def count_span(
     if age_skip is not None:
         counts.skipped[age_skip] += 1
         return
-    if attributes.origin is not None and attributes.origin.value == BOTO3_ORIGIN:
+    if is_boto3_parent(attributes):
         counts.skipped[SkipReason.BOTO3_PARENT] += 1
         return
 
