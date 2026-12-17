@@ -137,7 +137,6 @@ def ensure_default_agent_detectors(project: Project) -> None:
     """
     organization = project.organization
     # Span monitors need `organizations:visibility-explore-view`, which only am1-am3 plans have.
-    # Without it, their updates are dropped and the monitor page 404s.
     if not is_metric_subscription_allowed(Dataset.EventsAnalyticsPlatform.value, organization):
         metrics.incr(
             "ai_monitoring.default_agent_monitors.skip", tags={"reason": "spans_not_allowed"}
