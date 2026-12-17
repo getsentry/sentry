@@ -280,7 +280,7 @@ describe('artifactToMarkdown', () => {
         [
           '# Coding Agents',
           '',
-          '## Cursor Cloud Agent',
+          '## Grok Build Cloud Agent',
           '',
           '[Fix null pointer](https://cursor.com/agent/1)',
         ].join('\n')
@@ -301,7 +301,7 @@ describe('artifactToMarkdown', () => {
         [
           '# Coding Agents',
           '',
-          '## Cursor Cloud Agent',
+          '## Grok Build Cloud Agent',
           '',
           '[Fix null pointer](https://cursor.com/agent/1)',
           '## Claude Agent',
@@ -320,7 +320,7 @@ describe('artifactToMarkdown', () => {
         [
           '# Coding Agents',
           '',
-          '## Cursor Cloud Agent',
+          '## Grok Build Cloud Agent',
           '',
           '[Valid agent](https://cursor.com/agent/1)',
         ].join('\n')

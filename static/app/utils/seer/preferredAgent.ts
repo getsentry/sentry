@@ -101,7 +101,7 @@ export function knownAgentIntegrationsQueryOptions({
  *
  * This returns options like:
  * ```[
- *   {value: 'cursor_background_agent', label: 'Cursor Cloud Agent'},
+ *   {value: 'cursor_background_agent', label: 'Grok Build Cloud Agent'},
  *   {value: 'claude_code_agent', label: 'Claude Code Agent'}
  * ]
  * ```
@@ -116,7 +116,7 @@ export function seerAgentProviderNameSelectQueryOptions({
   organization: Organization;
 }) {
   const labels = {
-    [CodingAgentProvider.CURSOR_BACKGROUND_AGENT]: t('Cursor Cloud Agent'),
+    [CodingAgentProvider.CURSOR_BACKGROUND_AGENT]: t('Grok Build Cloud Agent'),
     [CodingAgentProvider.CLAUDE_CODE_AGENT]: t('Claude Code Agent'),
 
     // included for completeness & typechecks, but it's filtered out.
@@ -143,7 +143,7 @@ export function seerAgentProviderNameSelectQueryOptions({
  *
  * This returns options like:
  * ```[
- *   {value: 'cursor_background_agent::123', label: 'Cursor Cloud Agent - <email_idenfitier>'},
+ *   {value: 'cursor_background_agent::123', label: 'Grok Build Cloud Agent - <email_idenfitier>'},
  *   {value: 'claude_code_agent::456', label: 'Claude Code Agent'}
  * ]
  * ```

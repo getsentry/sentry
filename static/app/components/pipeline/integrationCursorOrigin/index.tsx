@@ -65,7 +65,7 @@ function CursorOriginInstallStep({
       <Stack gap="sm">
         <Text>
           {t(
-            'Choose the codebase and repositories Sentry can read, then approve the install in Cursor Origin.'
+            'Choose the codebase and repositories Sentry can read, then approve the install in Origin.'
           )}
         </Text>
         {isWaitingForCallback && (
@@ -105,7 +105,7 @@ function CursorOriginInstallStep({
 export const cursorOriginIntegrationPipeline = {
   type: 'integration',
   provider: 'cursor_origin',
-  actionTitle: t('Installing Cursor Origin'),
+  actionTitle: t('Installing Origin'),
   getCompletionData: pipelineComplete<IntegrationWithConfig>,
   completionView: null,
   steps: [

@@ -47,7 +47,7 @@ const PULL_REQUEST_ACTIVITY_TYPES = new Set([
 ]);
 
 const CODING_AGENT_NAMES: Record<PullRequestAttributionAgent, string> = {
-  cursor: 'Cursor Cloud Agent',
+  cursor: 'Grok Build Cloud Agent',
   github_copilot: 'GitHub Copilot',
   claude_code: 'Claude Code',
   unknown: 'a coding agent',

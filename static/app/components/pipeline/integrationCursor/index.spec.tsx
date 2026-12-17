@@ -13,14 +13,17 @@ describe('CursorApiKeyStep', () => {
     render(<CursorApiKeyStep {...makeStepProps({stepData: {}})} />);
 
     expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
-    expect(screen.getByLabelText('Cursor API Key')).toBeInTheDocument();
+    expect(screen.getByLabelText('Grok Build API Key')).toBeInTheDocument();
   });
 
   it('calls advance with API key on submit', async () => {
     const advance = jest.fn();
     render(<CursorApiKeyStep {...makeStepProps({stepData: {}, advance})} />);
 
-    await userEvent.type(screen.getByLabelText('Cursor API Key'), 'cursor-api-key-123');
+    await userEvent.type(
+      screen.getByLabelText('Grok Build API Key'),
+      'cursor-api-key-123'
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
     await waitFor(() => {

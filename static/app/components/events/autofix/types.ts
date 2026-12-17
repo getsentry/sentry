@@ -187,7 +187,7 @@ export const AUTOFIX_USER_CONTEXT_MAX_LENGTH = 10000;
 export function getCodingAgentName(provider: string | undefined): string {
   switch (provider) {
     case CodingAgentProvider.CURSOR_BACKGROUND_AGENT:
-      return t('Cursor Cloud Agent');
+      return t('Grok Build Cloud Agent');
     case CodingAgentProvider.CLAUDE_CODE_AGENT:
       return t('Claude Agent');
     case CodingAgentProvider.GITHUB_COPILOT_AGENT:

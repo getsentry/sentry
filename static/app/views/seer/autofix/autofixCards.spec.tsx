@@ -2665,7 +2665,7 @@ describe('ArtifactCard', () => {
         />
       );
 
-      expect(screen.getByText('Cursor Cloud Agent')).toBeInTheDocument();
+      expect(screen.getByText('Grok Build Cloud Agent')).toBeInTheDocument();
     });
 
     it('renders agent name based on Claude provider', () => {

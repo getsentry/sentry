@@ -131,8 +131,10 @@ function CodingAgentSettings({
   const target = setting.agent;
 
   const isClaude = target === CodingAgentProvider.CLAUDE_CODE_AGENT;
-  const agentName = isClaude ? t('Claude') : t('Cursor Cloud Agent');
-  const sectionTitle = isClaude ? t('Claude Agent Settings') : t('Cursor Agent Settings');
+  const agentName = isClaude ? t('Claude') : t('Grok Build Cloud Agent');
+  const sectionTitle = isClaude
+    ? t('Claude Agent Settings')
+    : t('Grok Build Cloud Agent Settings');
 
   const integrationOptions = codingAgentIntegrations.map(integration => ({
     value: String(integration.id),
@@ -341,9 +343,11 @@ function ProjectSeerGeneralForm({project}: {project: DetailedProject}) {
     ? [
         {
           value: 'cursor_handoff',
-          label: <SeerSelectLabel>{t('Hand off to Cursor Cloud Agent')}</SeerSelectLabel>,
+          label: (
+            <SeerSelectLabel>{t('Hand off to Grok Build Cloud Agent')}</SeerSelectLabel>
+          ),
           details: t(
-            "Seer will identify the root cause and hand off the fix to Cursor's cloud agent."
+            'Seer will identify the root cause and hand off the fix to a Grok Build cloud agent.'
           ),
         },
       ]

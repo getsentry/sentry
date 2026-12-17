@@ -25,7 +25,10 @@ import type {IntegrationFeature, SentryAppInstallation} from 'sentry/types/integ
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getSpecialPermissions, toPermissions} from 'sentry/utils/consolidatedScopes';
-import {getSentryAppInstallStatus} from 'sentry/utils/integrationUtil';
+import {
+  getSentryAppForDirectory,
+  getSentryAppInstallStatus,
+} from 'sentry/utils/integrationUtil';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
@@ -60,6 +63,7 @@ export default function SentryAppDetailedView() {
     isError: isSentryAppError,
   } = useQuery({
     ...sentryAppApiOptions({appSlug: integrationSlug}),
+    select: ({json}) => getSentryAppForDirectory(json),
     retry: false,
     staleTime: Infinity,
   });

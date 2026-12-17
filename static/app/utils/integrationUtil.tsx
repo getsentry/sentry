@@ -114,6 +114,20 @@ export const getCategoriesForIntegration = (
   return getCategories(integration.metadata.features);
 };
 
+// The publisher still lists Grok Build Automations as Cursor. Keep the original
+// app identity for authorization and developer settings.
+export function getSentryAppForDirectory(app: SentryApp): SentryApp {
+  if (app.status !== 'published' || app.slug !== 'cursor' || app.name !== 'Cursor') {
+    return app;
+  }
+  return {
+    ...app,
+    name: 'Grok Build Automations',
+    overview:
+      app.overview === 'Cursor automations' ? 'Grok Build Automations' : app.overview,
+  };
+}
+
 export function isSentryApp(
   integration: AppOrProviderOrPlugin
 ): integration is SentryApp {

@@ -36,6 +36,7 @@ import {
   getCategoriesForIntegration,
   getIntegrationStatus,
   getProviderIntegrationStatus,
+  getSentryAppForDirectory,
   getSentryAppInstallStatus,
   integrationRequiresUpgrade,
   isDocIntegration,
@@ -210,7 +211,12 @@ function useIntegrationList() {
   }, [orgOwnedApps, extraApp, publishedApps]);
 
   const list = useMemo(() => {
-    return [...publishedApps, ...sentryAppList, ...config.providers, ...docIntegrations];
+    return [
+      ...publishedApps.map(getSentryAppForDirectory),
+      ...sentryAppList,
+      ...config.providers,
+      ...docIntegrations,
+    ];
   }, [config.providers, publishedApps, sentryAppList, docIntegrations]);
 
   return {

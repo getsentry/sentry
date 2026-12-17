@@ -73,12 +73,14 @@ describe('CursorIntegrationCta', () => {
     it('shows install stage when cursor integration is not installed', async () => {
       render(<CursorIntegrationCta project={project} />, {organization});
 
-      expect(await screen.findByText('Cursor Agent Integration')).toBeInTheDocument();
       expect(
-        screen.getByText(/Connect Cursor to automatically hand off/)
+        await screen.findByText('Grok Build Cloud Agent Integration')
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('button', {name: 'Install Cursor Integration'})
+        screen.getByText(/Connect Grok Build to automatically hand off/)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Install Grok Build Integration'})
       ).toBeInTheDocument();
     });
 
@@ -86,7 +88,7 @@ describe('CursorIntegrationCta', () => {
       render(<CursorIntegrationCta project={project} />, {organization});
 
       const installLink = await screen.findByRole('button', {
-        name: 'Install Cursor Integration',
+        name: 'Install Grok Build Integration',
       });
       expect(installLink).toHaveAttribute(
         'href',
@@ -97,7 +99,7 @@ describe('CursorIntegrationCta', () => {
     it('includes documentation link', async () => {
       render(<CursorIntegrationCta project={project} />, {organization});
 
-      await screen.findByText('Cursor Agent Integration');
+      await screen.findByText('Grok Build Cloud Agent Integration');
       const docsLink = screen.getByRole('link', {name: 'Read the docs'});
       expect(docsLink).toHaveAttribute(
         'href',
@@ -120,12 +122,14 @@ describe('CursorIntegrationCta', () => {
     it('shows configure stage when integration installed but not configured', async () => {
       render(<CursorIntegrationCta project={project} />, {organization});
 
-      expect(await screen.findByText('Cursor Agent Integration')).toBeInTheDocument();
       expect(
-        screen.getByText(/You have the Cursor integration installed/)
+        await screen.findByText('Grok Build Cloud Agent Integration')
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('button', {name: 'Set Seer to hand off to Cursor'})
+        screen.getByText(/You have the Grok Build integration installed/)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Set Seer to hand off to Grok Build'})
       ).toBeInTheDocument();
     });
 
@@ -139,7 +143,7 @@ describe('CursorIntegrationCta', () => {
       render(<CursorIntegrationCta project={project} />, {organization});
 
       const setupButton = await screen.findByRole('button', {
-        name: 'Set Seer to hand off to Cursor',
+        name: 'Set Seer to hand off to Grok Build',
       });
       await userEvent.click(setupButton);
 
@@ -163,7 +167,7 @@ describe('CursorIntegrationCta', () => {
     it('includes link to project seer settings', async () => {
       render(<CursorIntegrationCta project={project} />, {organization});
 
-      await screen.findByText('Cursor Agent Integration');
+      await screen.findByText('Grok Build Cloud Agent Integration');
       const settingsLink = screen.getByRole('link', {
         name: 'Configure in Seer project settings',
       });
@@ -206,7 +210,7 @@ describe('CursorIntegrationCta', () => {
       render(<CursorIntegrationCta project={projectWithoutAutomation} />, {organization});
 
       const setupButton = await screen.findByRole('button', {
-        name: 'Set Seer to hand off to Cursor',
+        name: 'Set Seer to hand off to Grok Build',
       });
       await userEvent.click(setupButton);
 
@@ -271,7 +275,7 @@ describe('CursorIntegrationCta', () => {
       render(<CursorIntegrationCta project={projectWithAutomation} />, {organization});
 
       const setupButton = await screen.findByRole('button', {
-        name: 'Set Seer to hand off to Cursor',
+        name: 'Set Seer to hand off to Grok Build',
       });
       await userEvent.click(setupButton);
 
@@ -315,16 +319,18 @@ describe('CursorIntegrationCta', () => {
       render(<CursorIntegrationCta project={projectWithoutAutomation} />, {organization});
 
       // Should show configure stage, not configured stage
-      expect(await screen.findByText('Cursor Agent Integration')).toBeInTheDocument();
       expect(
-        screen.getByText(/You have the Cursor integration installed/)
+        await screen.findByText('Grok Build Cloud Agent Integration')
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('button', {name: 'Set Seer to hand off to Cursor'})
+        screen.getByText(/You have the Grok Build integration installed/)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Set Seer to hand off to Grok Build'})
       ).toBeInTheDocument();
 
       // Should NOT show the configured message
-      expect(screen.queryByText(/Cursor handoff is active/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Grok Build handoff is active/)).not.toBeInTheDocument();
     });
   });
 
@@ -354,10 +360,12 @@ describe('CursorIntegrationCta', () => {
 
       render(<CursorIntegrationCta project={projectWithAutomation} />, {organization});
 
-      expect(await screen.findByText('Cursor Agent Integration')).toBeInTheDocument();
-      expect(screen.getByText(/Cursor handoff is active/)).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', {name: 'Set Seer to hand off to Cursor'})
+        await screen.findByText('Grok Build Cloud Agent Integration')
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Grok Build handoff is active/)).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Set Seer to hand off to Grok Build'})
       ).not.toBeInTheDocument();
     });
 
@@ -373,10 +381,12 @@ describe('CursorIntegrationCta', () => {
 
       render(<CursorIntegrationCta project={projectWithAutomation} />, {organization});
 
-      expect(await screen.findByText('Cursor Agent Integration')).toBeInTheDocument();
-      expect(screen.getByText(/Cursor handoff is active/)).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', {name: 'Set Seer to hand off to Cursor'})
+        await screen.findByText('Grok Build Cloud Agent Integration')
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Grok Build handoff is active/)).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Set Seer to hand off to Grok Build'})
       ).not.toBeInTheDocument();
     });
 
@@ -392,9 +402,9 @@ describe('CursorIntegrationCta', () => {
 
       render(<CursorIntegrationCta project={projectWithAutomation} />, {organization});
 
-      await screen.findByText('Cursor Agent Integration');
+      await screen.findByText('Grok Build Cloud Agent Integration');
       expect(
-        screen.queryByRole('button', {name: 'Set Seer to hand off to Cursor'})
+        screen.queryByRole('button', {name: 'Set Seer to hand off to Grok Build'})
       ).not.toBeInTheDocument();
     });
   });

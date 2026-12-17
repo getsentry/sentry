@@ -118,7 +118,7 @@ describe('LinkedPullRequests', () => {
 
     expect(
       await screen.findByRole('img', {
-        name: 'Pull request created by Cursor Cloud Agent via Seer',
+        name: 'Pull request created by Grok Build Cloud Agent via Seer',
       })
     ).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'cursor'})).toHaveAttribute(

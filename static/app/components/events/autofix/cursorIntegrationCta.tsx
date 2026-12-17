@@ -5,7 +5,7 @@ export const CursorIntegrationCta = makeCodingAgentIntegrationCta({
   provider: 'cursor',
   target: CodingAgentProvider.CURSOR_BACKGROUND_AGENT,
   pluginId: 'cursor',
-  displayName: 'Cursor',
-  headingName: 'Cursor Agent',
+  displayName: 'Grok Build',
+  headingName: 'Grok Build Cloud Agent',
   docsUrl: 'https://docs.sentry.io/organization/integrations/coding-agents/cursor/',
 });

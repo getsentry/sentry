@@ -18,12 +18,12 @@ export function AutofixCursorGithubAccessModal({
   return (
     <Fragment>
       <Header closeButton>
-        <Heading as="h4">{t('Grant Cursor GitHub Access')}</Heading>
+        <Heading as="h4">{t('Grant Grok Build GitHub Access')}</Heading>
       </Header>
       <Body>
         <Text as="p">
           {tct(
-            'Cursor does not have access to this repository. To use Cursor as a coding agent, you need to install the [link:Cursor GitHub App] and grant it access to your repository.',
+            'Grok Build does not have access to this repository. Install the [link:Cursor GitHub App] and grant it access to your repository.',
             {link: <ExternalLink href={CURSOR_GITHUB_APP_URL} />}
           )}
         </Text>

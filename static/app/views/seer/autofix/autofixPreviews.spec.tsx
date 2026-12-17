@@ -412,7 +412,7 @@ describe('CodingAgentPreview', () => {
       />
     );
 
-    expect(screen.getByText('Cursor Cloud Agent')).toBeInTheDocument();
+    expect(screen.getByText('Grok Build Cloud Agent')).toBeInTheDocument();
   });
 
   it('renders provider-specific title for Claude', () => {

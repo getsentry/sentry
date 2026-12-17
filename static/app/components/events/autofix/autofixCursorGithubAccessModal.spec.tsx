@@ -12,7 +12,7 @@ describe('AutofixCursorGithubAccessModal', () => {
       openModal(deps => <AutofixCursorGithubAccessModal {...deps} />);
     });
 
-    expect(await screen.findByText('Grant Cursor GitHub Access')).toBeInTheDocument();
+    expect(await screen.findByText('Grant Grok Build GitHub Access')).toBeInTheDocument();
     expect(
       screen.getByText(/does not have access to this repository/)
     ).toBeInTheDocument();

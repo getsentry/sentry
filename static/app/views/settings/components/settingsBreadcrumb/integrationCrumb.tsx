@@ -11,6 +11,7 @@ import {t} from 'sentry/locale';
 import type {Integration, IntegrationProvider} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getSentryAppForDirectory} from 'sentry/utils/integrationUtil';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -64,7 +65,9 @@ export function IntegrationCrumb({
   const activeProvider = providers.find(
     provider => provider.key === activeProviderKey || provider.slug === activeProviderKey
   );
-  const activeProviderName = activeProvider?.name ?? sentryApp?.name ?? activeProviderKey;
+  const activeProviderName = sentryApp
+    ? getSentryAppForDirectory(sentryApp).name
+    : (activeProvider?.name ?? activeProviderKey);
   const configuredItemSelected = Boolean(params.integrationId);
   const isIconPending =
     (isSentryAppRoute && isSentryAppPending) ||

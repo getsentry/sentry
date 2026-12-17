@@ -41,16 +41,17 @@ function CursorApiKeyStep({
     <form.AppForm form={form}>
       <Stack gap="lg">
         <Text>
-          {t('Enter your Cursor API key to connect Cursor Agents with Sentry.')}
+          {t(
+            'Enter your Grok Build API key to connect Grok Build Cloud Agents to Sentry.'
+          )}
         </Text>
         <form.AppField name="apiKey">
           {field => (
-            <field.Layout.Stack label={t('Cursor API Key')} required>
+            <field.Layout.Stack label={t('Grok Build API Key')} required>
               <field.Input
                 type="password"
                 value={field.state.value}
                 onChange={field.handleChange}
-                placeholder="crsr_..."
               />
             </field.Layout.Stack>
           )}
@@ -68,7 +69,7 @@ function CursorApiKeyStep({
 export const cursorIntegrationPipeline = {
   type: 'integration',
   provider: 'cursor',
-  actionTitle: t('Installing Cursor Agent'),
+  actionTitle: t('Installing Grok Build Cloud Agent'),
   getCompletionData: pipelineComplete<IntegrationWithConfig>,
   completionView: null,
   steps: [
