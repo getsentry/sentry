@@ -43,8 +43,10 @@ export function useLayerElevation(): LayerElevation | undefined {
 interface LayerBaseProps {
   /**
    * How deep this Layer is. Overlay Surfaces inside it take their shadow from
-   * it, and a `raised` Layer paints above `raised` siblings with a lower
-   * elevation. Layers without one inherit it from their parent.
+   * it, and Layers inside it without their own elevation inherit it for their
+   * Surfaces. A `raised` Layer paints above `raised` siblings with a lower
+   * elevation, using only the elevation set on it, so changing a parent's
+   * shadow never reorders its children.
    */
   elevation?: LayerElevation;
   /**
@@ -122,16 +124,13 @@ function layerStyles(
 export function Layer(props: LayerProps) {
   const parentElevation = useLayerElevation();
   const elevation = props.elevation ?? parentElevation;
+  const styles = layerStyles(props.placement, props.elevation);
 
   if (isRenderProps(props)) {
     const {children} = props;
     return (
       <LayerElevationContext value={elevation}>
-        <ClassNames>
-          {({css: cx}) =>
-            children({className: cx(layerStyles(props.placement, elevation))})
-          }
-        </ClassNames>
+        <ClassNames>{({css: cx}) => children({className: cx(styles)})}</ClassNames>
       </LayerElevationContext>
     );
   }
@@ -141,7 +140,7 @@ export function Layer(props: LayerProps) {
     <LayerElevationContext value={elevation}>
       {/* JSX would check `ref` against one element's instance type; the
           HTMLElement ref covers every LayerElement. */}
-      {jsx(as, {...rest, css: layerStyles(props.placement, elevation)})}
+      {jsx(as, {...rest, css: styles})}
     </LayerElevationContext>
   );
 }

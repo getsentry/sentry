@@ -45,6 +45,18 @@ describe('Layer', () => {
     expect(screen.getByTestId('layer')).toHaveStyle({zIndex: '1'});
   });
 
+  it('orders a raised Layer by its own elevation, not an inherited one', () => {
+    render(
+      <Layer elevation="high">
+        <Layer placement="raised" data-test-id="layer">
+          Content
+        </Layer>
+      </Layer>
+    );
+
+    expect(screen.getByTestId('layer')).toHaveStyle({zIndex: '1'});
+  });
+
   it('keeps a Layer with only an elevation in DOM order', () => {
     render(
       <Layer elevation="high" data-test-id="layer">
