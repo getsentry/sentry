@@ -1,7 +1,7 @@
+import type {EnhancedCrumb} from 'sentry/components/events/breadcrumbs/utils';
 import {BreadcrumbLevelType, BreadcrumbType} from 'sentry/types/breadcrumbs';
 
 import {formatBreadcrumbsAsMarkdown, formatBreadcrumbsAsText} from './copyBreadcrumbs';
-import type {EnhancedCrumb} from './utils';
 
 function createMockCrumb(
   overrides: Partial<EnhancedCrumb['breadcrumb']> = {}

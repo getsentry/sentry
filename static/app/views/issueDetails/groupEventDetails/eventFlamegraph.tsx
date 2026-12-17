@@ -6,6 +6,7 @@ import {Container, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {parseFlamegraphAttachment} from 'sentry/components/events/flamegraphAttachment/utils';
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -19,11 +20,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
-import {parseFlamegraphAttachment} from './flamegraphAttachment/utils';
-
 // The renderer only loads once there's an attachment to show
 const FlamegraphAttachment = lazy(() =>
-  import('./flamegraphAttachment').then(module => ({
+  import('sentry/components/events/flamegraphAttachment').then(module => ({
     default: module.FlamegraphAttachment,
   }))
 );
