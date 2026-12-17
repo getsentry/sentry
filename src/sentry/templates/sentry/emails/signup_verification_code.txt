@@ -1,9 +1,7 @@
-Thanks for signing up for Sentry!
-
-Enter this code to confirm your email ({{ confirm_email|safe }}):
+Your Sentry verification code is:
 
 {{ code }}
 
-This code will expire in {{ expiry_text }}.
+Enter it to confirm your email ({{ confirm_email|safe }}). This code will expire in {{ expiry_text }}.
 
-If you did not sign up, you may simply ignore this email.
+If you did not sign up for Sentry, you may simply ignore this email.

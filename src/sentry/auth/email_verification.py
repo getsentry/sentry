@@ -137,7 +137,7 @@ def send_signup_verification_code_email(
     issued = issue_signup_code(email, ttl=timedelta(minutes=max_age_minutes))
 
     msg = MessageBuilder(
-        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Confirm Email",
+        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Your verification code",
         template="sentry/emails/signup_verification_code.txt",
         html_template="sentry/emails/signup_verification_code.html",
         type="user.confirm_email",
