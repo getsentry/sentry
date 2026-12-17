@@ -115,7 +115,7 @@ function SudoModalContent({
   retryRequest,
   Body,
   Footer,
-}: Omit<Props, 'Header' | 'Title'>) {
+}: Omit<Props, 'Header'>) {
   const user = useUser();
   const params = useParams<{orgId?: string}>();
   const api = useApi();
