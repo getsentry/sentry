@@ -90,14 +90,14 @@ def test_a_recovering_org_stops_being_chronic() -> None:
 
 def test_only_voting_orgs_are_chronic_or_get_a_vote() -> None:
     old = BUCKET - 48 * HOUR
-    rates = {org_id: FailureRate(BUCKET - 30, 20.0, 20.0, old) for org_id in (1, 2, 3)}
+    rates = {org_id: FailureRate(BUCKET - 30, 25.0, 25.0, old) for org_id in (1, 2, 3)}
     window = WindowCounts("stripe", BUCKET, {1: FAILING, 2: HEALTHY, 3: QUIET, 4: FAILING})
 
     assert chronic_orgs(window, rates, SETTINGS) == {1, 2}
     votes = add_votes(window, rates, SETTINGS)
     assert sorted(votes) == [1, 2, 4]
-    assert votes[2].failures == pytest.approx(20.0, rel=1e-3)
-    assert votes[2].weight == pytest.approx(21.0, rel=1e-3)
+    assert votes[2].failures == pytest.approx(25.0, rel=1e-3)
+    assert votes[2].weight == pytest.approx(26.0, rel=1e-3)
     assert votes[4] == FailureRate(BUCKET, 1.0, 1.0, BUCKET)
 
 
