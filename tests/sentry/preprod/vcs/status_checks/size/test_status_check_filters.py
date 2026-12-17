@@ -19,6 +19,7 @@ from sentry.preprod.vcs.status_checks.size.tasks import (
 )
 from sentry.preprod.vcs.status_checks.size.types import RuleArtifactType, StatusCheckRule
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -55,6 +56,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_filter_context_includes_build_configuration(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -72,6 +74,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_filter_context_without_build_configuration(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.AAB,
@@ -88,6 +91,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_rule_matches_build_configuration_single_value(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -119,6 +123,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_rule_matches_build_configuration_multiple_values(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -141,6 +146,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_rule_matches_build_configuration_negated(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -172,6 +178,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_rule_matches_combined_filters(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -212,6 +219,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_rule_matches_same_key_positive_and_negated_filters(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -249,6 +257,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_status_check_fails_when_rule_matches_and_exceeds_threshold(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -288,6 +297,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_status_check_succeeds_when_rule_matches_but_under_threshold(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -326,6 +336,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_status_check_succeeds_when_rule_does_not_match(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -1212,6 +1223,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_filters_on_missing_fields_do_not_match(self) -> None:
         artifact_no_build_config = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -1250,6 +1262,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_negated_filters_still_work_when_field_present(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,
@@ -1280,6 +1293,7 @@ class StatusCheckFiltersTest(TestCase):
 
     def test_combined_filters_fail_when_any_field_missing(self) -> None:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=PreprodArtifact.ArtifactType.XCARCHIVE,

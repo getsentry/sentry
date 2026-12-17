@@ -27,6 +27,7 @@ from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
+from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import cell_silo_test
 from sentry.utils import json
 
@@ -51,6 +52,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
     ) -> PreprodArtifact:
         """Helper to create PreprodArtifact with optional CommitComparison."""
         preprod_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=state,
             error_message=error_message,
@@ -152,6 +154,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
     def test_create_preprod_status_check_task_missing_git_info(self) -> None:
         """Test task handles missing git info in CommitComparison and makes no API calls."""
         preprod_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             app_id="com.example.app",
@@ -182,6 +185,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
     def test_create_preprod_status_check_task_missing_head_repo_name(self) -> None:
         """Test task handles missing head_repo_name in CommitComparison and makes no API calls."""
         preprod_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             app_id="com.example.app",
@@ -500,6 +504,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
         )
 
         processed_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             app_id="com.example.processed",
@@ -517,6 +522,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
         )
 
         uploading_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADING,
             app_id="com.example.uploading",
@@ -530,6 +536,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
         )
 
         failed_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.FAILED,
             app_id="com.example.failed",
@@ -855,6 +862,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
         for i in range(150):
             long_app_id = f"com.example.very.long.app.identifier.number.{i}" + "x" * 200
             artifact = PreprodArtifact.objects.create(
+                date_expires=before_now(days=-90),
                 project=self.project,
                 state=PreprodArtifact.ArtifactState.FAILED,
                 app_id=long_app_id,
@@ -1650,6 +1658,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
 
         # Snapshot artifact: UPLOADED state, no artifact_type, no size metrics
         PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.snapshot",
@@ -1684,6 +1693,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
 
         # Normal artifact still in UPLOADING state but with size metrics already created
         uploading_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADING,
             app_id="com.example.uploading",

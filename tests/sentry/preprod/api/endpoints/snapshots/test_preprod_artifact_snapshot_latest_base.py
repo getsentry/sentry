@@ -8,6 +8,7 @@ from sentry.preprod.models import PreprodArtifact
 from sentry.preprod.snapshots.models import PreprodSnapshotMetrics
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import before_now
 
 MOCK_TARGET = "sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot_latest_base.get_snapshot_storage"
 
@@ -30,6 +31,7 @@ class OrganizationPreprodLatestBaseSnapshotTest(APITestCase):
     ) -> tuple[PreprodArtifact, str, bytes]:
         """Create a base snapshot (no commit_comparison) with a manifest."""
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id=app_id,

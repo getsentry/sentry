@@ -5,6 +5,7 @@ from sentry.preprod.models import (
     PreprodBuildConfiguration,
 )
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -21,6 +22,7 @@ class IsInstallableArtifactTest(TestCase):
             project=self.project, name="Release"
         )
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=artifact_type,

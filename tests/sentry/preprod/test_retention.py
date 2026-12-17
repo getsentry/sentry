@@ -171,9 +171,10 @@ class ExpiredArtifactsTest(TestCase):
         self.assert_expired(artifact, expired=True, size_analysis_expired=True)
 
     @patch("sentry.quotas.backend.get_event_retention", return_value=30)
-    def test_artifact_without_expiry_follows_the_current_retention(
+    def test_size_analysis_without_expiry_follows_the_current_retention(
         self, mock_retention: MagicMock
     ) -> None:
+        # Like a snapshot, which never has a `date_size_analysis_expires`.
         recent = self.create_preprod_artifact(project=self.project, date_added=before_now(days=10))
         old = self.create_preprod_artifact(project=self.project, date_added=before_now(days=60))
 

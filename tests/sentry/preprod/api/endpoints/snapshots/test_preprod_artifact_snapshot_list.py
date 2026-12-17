@@ -7,6 +7,7 @@ from sentry.models.project import Project
 from sentry.preprod.models import PreprodArtifact
 from sentry.preprod.snapshots.models import PreprodSnapshotMetrics
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import before_now
 
 
 class OrganizationPreprodSnapshotListTest(APITestCase):
@@ -34,6 +35,7 @@ class OrganizationPreprodSnapshotListTest(APITestCase):
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id=app_id,
             commit_comparison=commit_comparison,
+            date_expires=before_now(days=-90),
         )
         artifact.update(date_added=timezone.now() - timedelta(minutes=minutes_ago))
         PreprodSnapshotMetrics.objects.create(preprod_artifact=artifact, image_count=3)
@@ -61,7 +63,9 @@ class OrganizationPreprodSnapshotListTest(APITestCase):
 
     def test_skips_builds_without_snapshots(self) -> None:
         PreprodArtifact.objects.create(
-            project=self.project, state=PreprodArtifact.ArtifactState.UPLOADED
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.UPLOADED,
+            date_expires=before_now(days=-90),
         )
         snapshot = self._create_snapshot()
 

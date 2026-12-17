@@ -31,7 +31,7 @@ from sentry.preprod.snapshots.precompute import build_head_images_payload
 from sentry.preprod.vcs.status_checks.snapshots.config import ENABLED_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
-from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.users.models.user_avatar import UserAvatar, UserAvatarType
@@ -701,6 +701,7 @@ class ProjectPreprodSnapshotTest(APITestCase):
             base_repo_name=repo_name,
         )
         head_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id=app_id,
@@ -779,6 +780,7 @@ class ProjectPreprodSnapshotTest(APITestCase):
             head_ref="main",
         )
         base_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id=app_id,
@@ -917,6 +919,7 @@ class ProjectPreprodSnapshotTest(APITestCase):
             base_repo_name=repo_name,
         )
         base_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id=app_id,
@@ -1005,6 +1008,7 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
             }
 
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
@@ -1244,6 +1248,7 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         )
 
         base_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
@@ -1357,6 +1362,7 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         other_org = self.create_organization()
         other_project = self.create_project(organization=other_org)
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=other_project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.other.app",
@@ -1396,6 +1402,7 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
     def test_get_snapshot_no_metrics(self) -> None:
         """Artifact without snapshot metrics should return 404."""
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
@@ -1449,6 +1456,7 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
             ),
         )
         base_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
@@ -1606,6 +1614,7 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
             commit_comparison=head_comparison,
         )
         base_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
@@ -1670,6 +1679,7 @@ class OrganizationPreprodLatestBaseSnapshotTest(APITestCase):
             }
         }
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
@@ -1837,6 +1847,7 @@ class ProjectPreprodSnapshotDeleteTest(APITestCase):
 
     def _create_snapshot_artifact(self) -> PreprodArtifact:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.UPLOADED,
             app_id="com.example.app",
