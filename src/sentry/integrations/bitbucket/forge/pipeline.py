@@ -84,8 +84,8 @@ class BitbucketForgeConfirmInstallStep:
     Asks the user to confirm the workspace and organization before linking them. A
     copied link could otherwise connect someone else's workspace to the user's org.
 
-    A workspace is linked to one organization. The link can't move it to another one, so
-    whoever gets hold of a link can't take over a workspace that's already connected.
+    A workspace can be linked to several organizations, and an organization to several
+    workspaces. Linking only adds the user's organization; it never removes another one.
     """
 
     step_name = "bitbucket_forge_confirm_install"
@@ -109,31 +109,22 @@ class BitbucketForgeConfirmInstallStep:
     ) -> PipelineStepResult:
         if validated_data["state"] != pipeline.signature:
             return PipelineStepResult.error("An error occurred while validating your request.")
-        if pipeline.organization is None or _linked_to_other_organization(
-            pipeline.fetch_state("external_id"), pipeline.organization.id
+        # The app may have been uninstalled since the link was opened.
+        if pipeline.organization is None or not _is_active_forge_integration(
+            pipeline.fetch_state("external_id")
         ):
             return PipelineStepResult.error(
-                "This Bitbucket workspace is already connected to another Sentry organization."
+                "This installation no longer exists. Reinstall the app and try again."
             )
         return PipelineStepResult.advance()
 
 
-def _linked_to_other_organization(external_id: str | None, organization_id: int) -> bool:
-    """Whether the workspace's integration belongs to an organization other than this one.
-    A missing integration counts, so the link fails closed.
-    """
+def _is_active_forge_integration(external_id: str | None) -> bool:
+    if external_id is None:
+        return False
     integration = integration_service.get_integration(
         provider=IntegrationProviderSlug.BITBUCKET.value,
         external_id=external_id,
         status=ObjectStatus.ACTIVE,
     )
-    if integration is None:
-        return True
-    org_integrations = integration_service.get_organization_integrations(
-        integration_id=integration.id
-    )
-    return any(
-        oi.organization_id != organization_id
-        and oi.status in (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
-        for oi in org_integrations
-    )
+    return integration is not None and forge_installation_id(integration) is not None
