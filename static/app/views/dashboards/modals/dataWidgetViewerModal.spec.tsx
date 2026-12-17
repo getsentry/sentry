@@ -147,6 +147,48 @@ describe('Modals -> DataWidgetViewerModal', () => {
     MockApiClient.clearMockResponses();
   });
 
+  it('applies the dashboard agent filter to the fullscreen traces request', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: []},
+    });
+    const {organization} = initialData;
+    const widget = WidgetFixture({
+      displayType: DisplayType.AGENTS_TRACES_TABLE,
+      widgetType: WidgetType.SPANS,
+    });
+
+    render(
+      <DataWidgetViewerModal
+        {...modalProps}
+        organization={organization}
+        widget={widget}
+        dashboardFilters={{
+          globalFilter: [
+            {
+              dataset: WidgetType.SPANS,
+              tag: {key: 'gen_ai.agent.name', name: 'gen_ai.agent.name'},
+              value: 'gen_ai.agent.name:support-bot',
+            },
+          ],
+        }}
+      />,
+      {organization}
+    );
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({
+            field: expect.arrayContaining(['trace']),
+            query: expect.stringContaining('gen_ai.agent.name:support-bot'),
+          }),
+        })
+      );
+    });
+  });
+
   it('uses a saved faster priority when the url does not set one', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
@@ -583,6 +625,28 @@ describe('Modals -> DataWidgetViewerModal', () => {
         expect(await screen.findByText('Another Query Name')).toBeInTheDocument();
       });
 
+      it('shows the column names of the selected query', async () => {
+        mockEvents();
+        const firstQuery = {...mockQuery, orderby: '-timestamp'};
+        const secondQuery = {
+          ...additionalMockQuery,
+          columns: ['title'],
+          fields: ['title', 'count()'],
+          fieldAliases: ['Error title', 'Occurrences'],
+        };
+        await renderModal({
+          initialData,
+          widget: {...mockWidget, queries: [firstQuery, secondQuery]},
+        });
+
+        await userEvent.click(screen.getByText('Query Name'));
+        await userEvent.click(screen.getByText('Another Query Name'));
+
+        expect(
+          await screen.findByRole('columnheader', {name: 'Occurrences'})
+        ).toBeInTheDocument();
+      });
+
       it('renders the first query if the query index is invalid', async () => {
         mockEvents();
         const initialRouterConfig = {
@@ -652,21 +716,32 @@ describe('Modals -> DataWidgetViewerModal', () => {
         expect(await screen.findByText('transaction')).toBeInTheDocument();
       });
 
-      it('includes order by in widget viewer table if not explicitly selected', async () => {
-        mockEvents();
-        mockWidget.queries = [
-          {
-            conditions: 'title:/organizations/:orgId/insights/summary/',
-            fields: ['count()'],
-            aggregates: ['count()'],
-            columns: ['transaction'],
-            name: 'Query Name',
-            orderby: 'count_unique(user)',
-          },
-        ];
-        await renderModal({initialData, widget: mockWidget});
-        expect(await screen.findByText('count_unique(user)')).toBeInTheDocument();
-      });
+      it.each([undefined, '-count()'])(
+        'includes the saved sort field in the table when the URL sort is %s',
+        async sort => {
+          mockEvents();
+          mockWidget.queries = [
+            {
+              conditions: 'title:/organizations/:orgId/insights/summary/',
+              fields: ['count()'],
+              aggregates: ['count()'],
+              columns: ['transaction'],
+              name: 'Query Name',
+              orderby: 'count_unique(user)',
+            },
+          ];
+          await renderModal({
+            initialData: {
+              ...initialData,
+              initialRouterConfig: {
+                location: {pathname: '/mock-pathname/', query: sort ? {sort} : {}},
+              },
+            },
+            widget: mockWidget,
+          });
+          expect(await screen.findByText('count_unique(user)')).toBeInTheDocument();
+        }
+      );
 
       it('includes a custom equation order by in widget viewer table if not explicitly selected', async () => {
         mockEvents();
@@ -720,7 +795,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
         ];
         await renderModal({initialData: initialDataWithFlag, widget: mockWidget});
 
-        const link = await screen.findByTestId('widget-viewer-transaction-link');
+        const link = await screen.findByRole('link', {name: '/discover/homepage/'});
         expect(link).toHaveAttribute(
           'href',
           expect.stringMatching(
