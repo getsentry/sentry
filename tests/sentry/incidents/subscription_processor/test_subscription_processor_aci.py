@@ -15,7 +15,13 @@ from urllib3.response import HTTPResponse
 
 from sentry.constants import ObjectStatus
 from sentry.incidents.subscription_processor import SubscriptionProcessor
-from sentry.incidents.utils.types import QuerySubscriptionUpdate
+from sentry.incidents.utils.types import (
+    PercentDetectorDataPacket,
+    PercentDetectorProcessedSubscriptionUpdate,
+    QuerySubscriptionUpdate,
+    StaticDetectorDataPacket,
+    StaticDetectorProcessedSubscriptionUpdate,
+)
 from sentry.seer.anomaly_detection.types import (
     AnomalyDetectionSeasonality,
     AnomalyDetectionSensitivity,
@@ -32,6 +38,7 @@ from sentry.testutils.factories import DEFAULT_EVENT_DATA
 from sentry.testutils.helpers.features import with_feature
 from sentry.workflow_engine.models.data_condition import Condition, DataCondition
 from sentry.workflow_engine.models.detector import Detector
+from sentry.workflow_engine.processors.data_packet import process_data_packet
 from sentry.workflow_engine.types import DetectorPriorityLevel
 from tests.sentry.incidents.subscription_processor.test_subscription_processor_base import (
     ProcessUpdateBaseClass,
@@ -52,6 +59,17 @@ class ProcessUpdateTest(ProcessUpdateBaseClass):
         """
         self.send_update(self.critical_threshold + 1)
         assert self.get_detector_state(self.metric_detector) == DetectorPriorityLevel.HIGH
+
+    def test_static_packet(self) -> None:
+        with patch(
+            "sentry.incidents.subscription_processor.process_data_packet",
+            wraps=process_data_packet,
+        ) as mock_process_data_packet:
+            self.send_update(self.critical_threshold + 1)
+
+        data_packet: StaticDetectorDataPacket = mock_process_data_packet.call_args.args[0]
+        assert type(data_packet.packet) is StaticDetectorProcessedSubscriptionUpdate
+        assert data_packet.packet.values == {"value": self.critical_threshold + 1}
 
     @patch("sentry.incidents.subscription_processor.metrics")
     def test_missing_project(self, mock_metrics: MagicMock) -> None:
@@ -452,6 +470,32 @@ class PercentDetectorProcessUpdateTest(ProcessUpdateBaseClass):
         # Check that we successfully resolve
         self.send_update(6, timedelta(minutes=-5))
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
+
+    def test_percent_packet(self) -> None:
+        detector = self.increase_detector
+        baseline_window_end = timezone.now() - timedelta(
+            seconds=detector.config["comparison_delta"]
+        )
+        for i in range(4):
+            self.store_event(
+                data={
+                    "timestamp": (baseline_window_end - timedelta(minutes=30 + i)).isoformat(),
+                    "environment": self.environment.name,
+                },
+                project_id=self.project.id,
+            )
+
+        with patch(
+            "sentry.incidents.subscription_processor.process_data_packet",
+            wraps=process_data_packet,
+        ) as mock_process_data_packet:
+            self.send_update(7, timedelta(minutes=-6))
+
+        data_packet: PercentDetectorDataPacket = mock_process_data_packet.call_args.args[0]
+        assert type(data_packet.packet) is PercentDetectorProcessedSubscriptionUpdate
+        assert data_packet.packet.values == {"value": 175.0, "current": 7.0, "baseline": 4.0}
+        # Conditions still see the percentage: 7/4 == 175% > 150%
+        assert self.get_detector_state(detector) == DetectorPriorityLevel.HIGH
 
 
 class ProcessUpdateUpsampledCountTest(ProcessUpdateBaseClass):
