@@ -115,11 +115,13 @@ class NotebookSlackRendererTest(TestCase):
         )
 
         with patch(VISIBLE_URL) as visible_url:
-            renderable = self.render(NotebookMentioned(**self.fields(actor_name="Jane Doe")))
+            renderable = self.render(
+                NotebookMentioned(**self.fields(actor_name="Jane Doe", comment_text="take a look"))
+            )
 
         visible_url.assert_not_called()
         text = self.text(renderable)
-        assert text.startswith("*Jane Doe mentioned you* <http://testserver/")
+        assert text.startswith("*Jane Doe mentioned you:* “take a look” <http://testserver/")
         assert text.endswith("|Reply in Sentry>")
         assert "metadata" not in renderable
 

@@ -102,10 +102,7 @@ class NotebookSlackRenderer(NotificationRenderer[SlackRenderable]):
         if not isinstance(data, NotebookMentioned):
             return f"*{PARTICIPANT_ADDED_TEXT}*"
         mention = escape_slack_text(get_mention_lead(data))
-        excerpt = get_comment_excerpt(data)
-        if excerpt is None:
-            return f"*{mention}*"
-        return f"*{mention}:* “{escape_slack_text(excerpt)}”"
+        return f"*{mention}:* “{escape_slack_text(get_comment_excerpt(data))}”"
 
     @classmethod
     def _message(cls, text: str, fallback: str) -> SlackRenderable:
