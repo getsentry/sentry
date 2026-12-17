@@ -162,7 +162,11 @@ function ComposerAlertContent({
           icon={<IconWarning />}
           data-test-id="seer-explorer-link-prompt-notice"
         >
-          <Text>{t('This prompt is unverified, read it before continuing.')}</Text>
+          <Text>
+            {t(
+              'This prompt came from the internet. Like all things, make sure it says what you want it to do.'
+            )}
+          </Text>
         </Alert>
       );
     case 'request error':
