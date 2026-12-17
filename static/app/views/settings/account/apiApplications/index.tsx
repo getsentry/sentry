@@ -7,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {useModal} from '@sentry/scraps/modal';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
@@ -162,9 +161,7 @@ function CreateApplicationModal({
         onSubmit(clientType === 'public');
       }}
     >
-      <Header closeButton>
-        <Heading as="h4">{t('Create New Application')}</Heading>
-      </Header>
+      <Header title={t('Create New Application')} />
       <Body>
         <p>
           {t(

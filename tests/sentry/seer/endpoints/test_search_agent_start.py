@@ -329,20 +329,18 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
         )
 
     def test_capabilities_reach_seer(self) -> None:
-        for interpolation, spans, logs, metrics, expected in [
-            (True, True, True, True, ["spans", "logs", "tracemetrics"]),
-            (False, True, True, True, []),
-            (True, True, False, False, ["spans"]),
-            (True, False, True, False, ["logs"]),
-            (True, False, False, True, ["tracemetrics"]),
-            (True, False, False, False, []),
+        for spans, logs, metrics, expected in [
+            (True, True, True, ["spans", "logs", "tracemetrics"]),
+            (True, False, False, ["spans"]),
+            (False, True, False, ["logs"]),
+            (False, False, True, ["tracemetrics"]),
+            (False, False, False, []),
         ]:
             with (
-                self.subTest(expected=expected, interpolation=interpolation),
+                self.subTest(expected=expected),
                 self.feature(
                     {
                         "organizations:seer-assisted-query-codemode": True,
-                        "organizations:explore-interpolation-and-smoothing": interpolation,
                         "organizations:visibility-explore-view": spans,
                         "organizations:ourlogs-enabled": logs,
                         "organizations:tracemetrics-enabled": metrics,
@@ -361,7 +359,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
         with self.feature(
             {
                 "organizations:seer-assisted-query-codemode": False,
-                "organizations:explore-interpolation-and-smoothing": True,
             }
         ):
             response = self._post(options={"code_mode": True})
@@ -390,7 +387,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
                 self.feature(
                     {
                         "organizations:seer-assisted-query-codemode": True,
-                        "organizations:explore-interpolation-and-smoothing": False,
                     }
                 ),
             ):
@@ -409,7 +405,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
         with self.feature(
             {
                 "organizations:seer-assisted-query-codemode": True,
-                "organizations:explore-interpolation-and-smoothing": True,
                 "organizations:tracemetrics-enabled": True,
             }
         ):

@@ -207,6 +207,12 @@ def test_collect_config() -> None:
                     "sentry.description": "GET https://example.com/",
                     "http.url": "https://api.stripe.com/v1/charges",
                 },
+                {"http.url": 1, "url": "https://api.stripe.com/v1/charges"},
+                {"url": 1, "sentry.description": "POST https://api.stripe.com/v1/charges"},
+                {
+                    "url": ["https://example.com/"],
+                    "sentry.description": "POST https://api.stripe.com/v1/charges",
+                },
             )
         ),
         (

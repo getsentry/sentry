@@ -43,7 +43,10 @@ export type EditFormProps = ModalRenderProps & {
 
 // Inner component — only mounted once seeded mappings and the repo default
 // branch are both ready. This lets useScrapsForm receive stable defaultValues.
-interface EditRepositoryFormBodyProps extends Omit<EditFormProps, 'CloseButton'> {
+interface EditRepositoryFormBodyProps
+  extends
+    Omit<EditFormProps, keyof ModalRenderProps>,
+    Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer' | 'closeModal'> {
   defaultBranch: string | null;
   invalidateQueries: () => Promise<unknown[]>;
   leftField: ReactNode;

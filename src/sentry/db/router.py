@@ -123,6 +123,7 @@ class SiloRouter:
         "sentry_pagerdutyservice": SiloMode.CELL,
         "sentry_perfstringindexer": SiloMode.CELL,
         "sentry_projectavatar": SiloMode.CELL,
+        "sentry_projectkeymapping": SiloMode.CONTROL,
         "sentry_scheduledjob": SiloMode.CONTROL,
         "sentry_projecttemplate": SiloMode.CELL,
         "sentry_projecttemplateoption": SiloMode.CELL,

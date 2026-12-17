@@ -510,6 +510,121 @@ describe('GroupActions', () => {
     });
   });
 
+  describe('merge by ID', () => {
+    const other = GroupFixture({id: '42', shortId: 'WEB-2', project});
+    const initialPath = `/organizations/${organization.slug}/issues/${group.id}/`;
+
+    it.each([
+      {name: 'follows the other issue when it survives', parent: other.id},
+      {name: 'stays on the current issue when it survives', parent: group.id},
+      {name: 'stays on the current issue when the merge fails', parent: null},
+    ])('$name', async ({parent}) => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/shortids/WEB-2/`,
+        body: {group: other},
+      });
+      const merge = MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/issues/`,
+        method: 'PUT',
+        statusCode: parent ? 200 : 400,
+        body: parent ? {merge: {parent}} : {detail: 'Cannot merge issues'},
+      });
+      const {router} = render(
+        <Fragment>
+          <GlobalModal />
+          <GroupActions group={group} project={project} event={null} showMerge />
+        </Fragment>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: initialPath, query: {environment: 'production'}},
+            route: '/organizations/:orgId/issues/:groupId/',
+          },
+        }
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'More Actions'}));
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', {name: 'Merge with...'})
+      );
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText(group.shortId)).toBeInTheDocument();
+      await userEvent.type(
+        dialog.getByRole('textbox', {name: 'Merge with'}),
+        other.shortId
+      );
+      expect(await dialog.findByText(other.shortId)).toBeInTheDocument();
+      expect(merge).not.toHaveBeenCalled();
+      await userEvent.click(dialog.getByRole('button', {name: 'Merge'}));
+
+      expect(merge).toHaveBeenCalledWith(
+        `/projects/${organization.slug}/${project.slug}/issues/`,
+        expect.objectContaining({
+          query: expect.objectContaining({id: [group.id, other.id]}),
+          data: {merge: 1},
+        })
+      );
+      expect(
+        await screen.findByText(
+          parent ? 'Merged 2 Issues' : 'Unable to merge events. Please try again.'
+        )
+      ).toBeInTheDocument();
+      if (parent === other.id) {
+        await waitFor(() =>
+          expect(router.location.pathname).toBe(
+            `/organizations/${organization.slug}/issues/42/`
+          )
+        );
+      } else {
+        expect(router.location.pathname).toBe(initialPath);
+        expect(router.location.query).toEqual({environment: 'production'});
+      }
+    });
+
+    it.each([
+      {name: 'in inbox previews', issue: group, showMerge: false},
+      {name: 'for unsupported issues', issue: issuePlatformGroup, showMerge: true},
+    ])('hides Merge with... $name', async ({issue, showMerge}) => {
+      render(
+        <GroupActions
+          group={issue}
+          project={project}
+          event={null}
+          showMerge={showMerge}
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'More Actions'}));
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Bookmark'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Merge with...'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('opens the same dialog from the command palette', async () => {
+      ConfigStore.set('user', UserFixture());
+      render(
+        <Fragment>
+          <CommandPaletteHotkeys />
+          <GlobalModal />
+          <GroupActions group={group} project={project} event={null} showMerge />
+          <SlotOutlets />
+        </Fragment>,
+        {organization}
+      );
+
+      await userEvent.keyboard('{Control>}k{/Control}');
+      await userEvent.click(await screen.findByRole('option', {name: 'Merge with...'}));
+      expect(
+        await screen.findByRole('textbox', {name: 'Merge with'})
+      ).toBeInTheDocument();
+      expect(screen.getByText(group.shortId)).toBeInTheDocument();
+    });
+  });
+
   describe('delete', () => {
     it('opens delete confirm modal from more actions dropdown', async () => {
       const org = OrganizationFixture({

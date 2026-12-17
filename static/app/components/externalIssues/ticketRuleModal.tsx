@@ -7,7 +7,6 @@ import {Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {BackendJsonSubmitForm} from 'sentry/components/backendJsonFormAdapter/backendJsonSubmitForm';
@@ -380,9 +379,7 @@ export function TicketRuleModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{title}</Heading>
-      </Header>
+      <Header title={title} />
       <Body>
         <Container marginBottom="2xl">
           {link

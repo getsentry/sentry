@@ -145,11 +145,9 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
           options.options?.model_name === undefined;
         let newRunId: number | string | null | undefined;
         if (usesHarnessV2AssistedQuery) {
-          const datasets = features.includes('explore-interpolation-and-smoothing')
-            ? Object.entries(TRANSFORMATION_DATASET_FLAGS)
-                .filter(([, flag]) => features.includes(flag))
-                .map(([dataset]) => dataset)
-            : [];
+          const datasets = Object.entries(TRANSFORMATION_DATASET_FLAGS)
+            .filter(([, flag]) => features.includes(flag))
+            .map(([dataset]) => dataset);
           const response = await fetchMutation<{conversation: {id: string}}>({
             method: 'POST',
             url: getApiUrl(

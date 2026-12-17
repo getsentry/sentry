@@ -282,7 +282,6 @@ export function AnnotationsChart({
             onAnnotationClick={focusMarker}
             showLegend="never"
             disableZoom
-            showTooltip={false}
             cursor="crosshair"
             yAxisMinInterval={1}
           />
