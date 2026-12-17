@@ -274,6 +274,7 @@ class TestCapture(TestCase):
             detected_at=START,
             issue_ids=(1,),
         )
+        original_issue = issue.replace()
         made: list[AnomalyDecision] = []
 
         def advance_org(**kwargs: Any) -> Any:
@@ -295,7 +296,7 @@ class TestCapture(TestCase):
         assert capture.replay(capture.decode(capture.encode(captured))) == made
         # Evaluating a new issue doesn't change the episode the capture holds.
         assert capture.replay(captured) == made
-        assert captured.runs[0].new_issues == [issue]
+        assert captured.runs[0].new_issues == [original_issue]
 
     def test_decode_rejects_another_version(self) -> None:
         envelope = capture._Envelope(
