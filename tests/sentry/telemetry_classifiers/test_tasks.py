@@ -9,8 +9,10 @@ from sentry.exceptions import InvalidSearchQuery
 from sentry.telemetry_classifiers.definitions import resolve_prebuilt_definition
 from sentry.telemetry_classifiers.inference import ClassifierExecutionError
 from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.previews import create_preview, get_preview_scores
 from sentry.telemetry_classifiers.tasks import (
     classify_entity,
+    preview_entity,
     schedule_classifiers,
     select_entities,
 )
@@ -302,4 +304,24 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
         with pytest.raises(ClassifierExecutionError):
             classify_entity(classifier_id=classifier.id, entity_id="conversation")
 
+        self.write_result.assert_not_called()
+
+    def test_preview_saves_scores_and_failures(self) -> None:
+        create_preview(
+            "preview",
+            {
+                "project_id": self.project.id,
+                "dataset": Dataset.CONVERSATION,
+                "prebuilt_classifier_key": "conversation_user_frustration",
+            },
+        )
+        self.classify.side_effect = [
+            self.classify.return_value,
+            ClassifierExecutionError("seer_unavailable", retryable=True),
+        ]
+
+        preview_entity(preview_id="preview", entity_id="classified")
+        preview_entity(preview_id="preview", entity_id="failed")
+
+        assert get_preview_scores("preview") == {"classified": 0.8, "failed": None}
         self.write_result.assert_not_called()

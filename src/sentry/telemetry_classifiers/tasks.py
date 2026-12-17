@@ -21,6 +21,7 @@ from sentry.telemetry_classifiers.datasets import DATASETS
 from sentry.telemetry_classifiers.definitions import (
     InvalidClassifierDefinition,
     resolve_classifier_definition,
+    resolve_prebuilt_definition,
 )
 from sentry.telemetry_classifiers.inference import (
     ClassifierExecutionError,
@@ -29,6 +30,7 @@ from sentry.telemetry_classifiers.inference import (
 )
 from sentry.telemetry_classifiers.inputs import fit_events
 from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.previews import get_preview, save_preview_score
 from sentry.telemetry_classifiers.results import write_result
 from sentry.telemetry_classifiers.types import (
     TelemetryClassifierOutputType,
@@ -87,7 +89,7 @@ def select_entities(classifier_id: int) -> None:
     classifier = _get_enabled_classifier(classifier_id)
     if classifier is None:
         return
-    if _is_org_killswitched(classifier):
+    if _is_org_killswitched(classifier.project.organization_id):
         _count_selection("org_killswitched", classifier.dataset)
         return
     dataset = DATASETS.get(classifier.dataset)
@@ -136,7 +138,7 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
         _count_classification("classifier_missing", None)
         return
     # Classifications enqueued before the organization was killswitched stop here.
-    if _is_org_killswitched(classifier):
+    if _is_org_killswitched(classifier.project.organization_id):
         _count_classification("org_killswitched", classifier.dataset)
         return
     dataset = DATASETS.get(classifier.dataset)
@@ -202,6 +204,40 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
     )
 
 
+@instrumented_task(
+    name="sentry.telemetry_classifiers.tasks.preview_entity",
+    namespace=telemetry_classifiers_tasks,
+    expires=timedelta(minutes=5),
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CELL,
+)
+def preview_entity(preview_id: str, entity_id: str) -> None:
+    """Classify one entity's telemetry for a preview, keeping the result out of EAP."""
+    preview = get_preview(preview_id)
+    if preview is None:
+        return
+    project = Project.objects.select_related("organization").get(id=preview["project_id"])
+    if _is_org_killswitched(project.organization_id):
+        return
+
+    dataset = preview["dataset"]
+    definition = resolve_prebuilt_definition(preview["prebuilt_classifier_key"], dataset)
+    score = None
+    try:
+        source = DATASETS[dataset].load(project, entity_id)
+        events = fit_events(definition.processor(source.events)).events if source else ()
+        if events:
+            score = parse_binary_result(classify(definition, events, project.organization))
+    except ClassifierExecutionError as error:
+        logger.warning(
+            "telemetry_classifiers.preview.failed",
+            extra={"preview_id": preview_id, "entity_id": entity_id, "reason": error.reason},
+        )
+    finally:
+        # Saved after any failure, so the preview doesn't wait for this entity.
+        save_preview_score(preview_id, entity_id, score)
+
+
 def _get_enabled_classifier(classifier_id: int) -> TelemetryClassifier | None:
     return (
         TelemetryClassifier.objects.filter(
@@ -212,9 +248,8 @@ def _get_enabled_classifier(classifier_id: int) -> TelemetryClassifier | None:
     )
 
 
-def _is_org_killswitched(classifier: TelemetryClassifier) -> bool:
-    killswitched = options.get("telemetry-classifiers.killswitch-organization-ids")
-    return classifier.project.organization_id in killswitched
+def _is_org_killswitched(organization_id: int) -> bool:
+    return organization_id in options.get("telemetry-classifiers.killswitch-organization-ids")
 
 
 def _enqueue_classifications(classifier_id: int, entity_ids: Sequence[str], limit: int) -> int:
