@@ -269,4 +269,65 @@ describe('CustomerHistory', () => {
     expect(screen.queryByText(/Jul 19, 2026 › Aug 18, 2026/)).not.toBeInTheDocument();
     expect(second).toHaveBeenCalledTimes(1);
   });
+
+  it('shows the open period again after Next, then Previous', async () => {
+    // The cursors the receipts list's ChainPaginator sends: ten a page, the page
+    // number, then 1 for a previous link. Previous from page 1 is 10:0:1, a
+    // cursor, so the panel cannot tell the first page by a missing cursor.
+    const link = (
+      previous: string,
+      hasPrevious: boolean,
+      next: string,
+      hasNext: boolean
+    ) =>
+      `<https://sentry.io/api/0/customers/org/invoices/?cursor=${previous}>; rel="previous"; results="${hasPrevious}"; cursor="${previous}", ` +
+      `<https://sentry.io/api/0/customers/org/invoices/?cursor=${next}>; rel="next"; results="${hasNext}"; cursor="${next}"`;
+    const firstPage = [
+      billed('newer', '2026-07-19T00:00:00Z', {
+        periodStart: '2026-06-19',
+        periodEnd: '2026-07-18',
+      }),
+    ];
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/history/current/`,
+      body: BillingHistoryFixture({
+        periodStart: '2026-07-19',
+        periodEnd: '2026-08-18',
+        isCurrent: true,
+      }),
+    });
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/invoices/`,
+      match: [MockApiClient.matchQuery({usage: '1'})],
+      body: firstPage,
+      headers: {Link: link('10:-1:1', false, '10:1:0', true)},
+    });
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/invoices/`,
+      match: [MockApiClient.matchQuery({usage: '1', cursor: '10:1:0'})],
+      body: [
+        billed('older', '2026-06-19T00:00:00Z', {
+          periodStart: '2026-05-19',
+          periodEnd: '2026-06-18',
+        }),
+      ],
+      headers: {Link: link('10:0:1', true, '10:2:0', false)},
+    });
+    const back = MockApiClient.addMockResponse({
+      url: `/customers/${slug}/invoices/`,
+      match: [MockApiClient.matchQuery({usage: '1', cursor: '10:0:1'})],
+      body: firstPage,
+      headers: {Link: link('10:-1:1', false, '10:1:0', true)},
+    });
+
+    render(<CustomerHistory orgId={slug} />);
+    expect(await screen.findByText(/Jul 19, 2026 › Aug 18, 2026/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+    expect(await screen.findByText('May 19, 2026 › Jun 18, 2026')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+
+    expect(await screen.findByText('Jun 19, 2026 › Jul 18, 2026')).toBeInTheDocument();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Jul 19, 2026 › Aug 18, 2026/)).toBeInTheDocument();
+  });
 });
