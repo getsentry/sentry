@@ -36,6 +36,10 @@ type SeerExplorerChatState = {
   draftQuery: string | null;
   /** The new chat whose composer a link filled in, until it's sent. Never persisted. */
   linkPromptChatId: string | null;
+  /**
+   * Changes whenever another conversation opens. Unlike `runId`, it stays the same when the
+   * unsaved chat on screen is created on the server.
+   */
   newChatId: string;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
@@ -90,7 +94,9 @@ function chatStateReducer(
     case 'set run id': {
       const newChatId = action.newChatId ?? state.newChatId;
       if (state.runId === action.payload) {
-        return state.newChatId === newChatId ? state : {...state, newChatId};
+        return state.runId !== null || state.newChatId === newChatId
+          ? state
+          : {...state, newChatId};
       }
       // A pending question belongs to the conversation it was asked in.
       return {
@@ -168,7 +174,7 @@ export function SeerExplorerChatStateProvider({children}: {children: ReactNode})
   const dispatch = useCallback(
     (action: ChatStateAction) =>
       dispatchToReducer(
-        (action.type === 'set run id' && action.payload === null) ||
+        action.type === 'set run id' ||
           (action.type === 'set draft query' && action.payload !== null)
           ? {newChatId: uniqueId(), ...action}
           : action

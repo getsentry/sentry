@@ -48,7 +48,6 @@ const LARGE_INPUT_WIDTH = '300px';
 export interface SpendLimitSettingsProps {
   activePlan: Plan;
   currentReserved: Partial<Record<DataCategory, number>>;
-  header: React.ReactNode;
   onDemandBudgets: OnDemandBudgets;
   onUpdate: ({onDemandBudgets}: {onDemandBudgets: OnDemandBudgets}) => void;
   organization: Organization;
@@ -59,7 +58,7 @@ export interface SpendLimitSettingsProps {
 
 interface InnerSpendLimitSettingsProps extends Omit<
   SpendLimitSettingsProps,
-  'header' | 'subscription'
+  'subscription'
 > {}
 
 function PerCategoryWarning({productName}: {productName: string}) {
@@ -316,7 +315,6 @@ function InnerSpendLimitSettings({
 }
 
 export function SpendLimitSettings({
-  header,
   activePlan,
   onDemandBudgets,
   onUpdate,
@@ -328,7 +326,6 @@ export function SpendLimitSettings({
 }: SpendLimitSettingsProps) {
   return (
     <Stack gap="sm">
-      {header}
       <Grid gap="2xl">
         <Text variant="muted">
           {tct(

@@ -139,6 +139,7 @@ export function SeerExplorerContent({
   autoFocusComposer = true,
   onClose,
   onPopOut,
+  onUse,
   renderHeader,
   sidebarPosition,
   onSidebarPositionChange,
@@ -157,6 +158,12 @@ export function SeerExplorerContent({
    */
   onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
+  /**
+   * Called when the user types in the composer, sends a message (before Seer
+   * responds), starts a new chat, or opens a session from the chat history or
+   * a link.
+   */
+  onUse?: () => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
   renderHeader?: RenderHeader;
   sidebarPosition?: SeerExplorerSidebarPosition;
@@ -249,11 +256,13 @@ export function SeerExplorerContent({
   // An explicit `null` run id starts a new chat. If `use-harness-v2-for-ask-seer` is
   // enabled, that chat goes to harness v2 even from an Explorer chat.
   const sendMessage = useCallback(
-    (...args: Parameters<typeof sendToOpenChat>) =>
-      args[2] === null && isHarnessV2Enabled
+    (...args: Parameters<typeof sendToOpenChat>) => {
+      onUse?.();
+      return args[2] === null && isHarnessV2Enabled
         ? sendHarnessV2Message(...args)
-        : sendToOpenChat(...args),
-    [isHarnessV2Enabled, sendHarnessV2Message, sendToOpenChat]
+        : sendToOpenChat(...args);
+    },
+    [isHarnessV2Enabled, onUse, sendHarnessV2Message, sendToOpenChat]
   );
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -290,7 +299,7 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart, draftQuery, linkPromptChatId, newChatId} =
+  const {chatPrompt, draftQuery, linkPromptChatId, newChatId, pendingRestart} =
     useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
 
@@ -640,6 +649,11 @@ export function SeerExplorerContent({
     [sessionData?.repo_pr_states]
   );
 
+  const startNewChat = useCallback(() => {
+    onUse?.();
+    startNewSession();
+  }, [onUse, startNewSession]);
+
   // Menu component
   const {menu, toolbarMenu, closeMenu} = useExplorerMenu({
     clearInput,
@@ -649,7 +663,7 @@ export function SeerExplorerContent({
     composerRef,
     panelSize: 'max',
     slashCommandHandlers: {
-      onNew: startNewSession,
+      onNew: startNewChat,
       canInvestigate: startInvestigation !== undefined,
       onFeedback: openFeedbackForm ? handleFeedback : undefined,
       onConversations: conversationsUrl ? handleOpenConversations : undefined,
@@ -694,6 +708,7 @@ export function SeerExplorerContent({
     if (pendingRestart) {
       if (!restartInFlightRef.current) {
         restartInFlightRef.current = true;
+        onUse?.();
         pendingRestart
           .onSubmit(text)
           .then(clearInput, () => {})
@@ -714,6 +729,7 @@ export function SeerExplorerContent({
     startInvestigation,
     sendMessage,
     clearInput,
+    onUse,
   ]);
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -730,6 +746,9 @@ export function SeerExplorerContent({
   };
 
   const handleInputChange = (value: ComposerValue) => {
+    if (value.text.trim()) {
+      onUse?.();
+    }
     setInputValue(value);
     if (linkPromptChatId !== null && !value.text.trim()) {
       chatDispatch({type: 'clear link prompt'});
@@ -743,7 +762,7 @@ export function SeerExplorerContent({
   };
 
   const handleStartNewChat = useCallback(() => {
-    startNewSession();
+    startNewChat();
     if (readOnly || showLoadError) {
       // Exactly when `InputSection` renders its disabled branch - a different
       // textarea that never takes `composerRef` - so focusing now would be a
@@ -753,7 +772,7 @@ export function SeerExplorerContent({
       return;
     }
     focusInput();
-  }, [startNewSession, focusInput, readOnly, showLoadError]);
+  }, [startNewChat, focusInput, readOnly, showLoadError]);
 
   const handleRetry = useCallback(() => {
     if (!retryTarget || readOnly || isSendBlocked) {
@@ -853,8 +872,15 @@ export function SeerExplorerContent({
     return;
   }, []);
 
-  // Deep link effect
-  useSeerExplorerDeepLink({callback: switchToRun});
+  // Opening a session from the chat history or a link.
+  const openRun = useCallback(
+    (openRunId: SeerExplorerRunId) => {
+      onUse?.();
+      switchToRun(openRunId);
+    },
+    [onUse, switchToRun]
+  );
+  useSeerExplorerDeepLink({callback: openRun});
 
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
@@ -918,7 +944,7 @@ export function SeerExplorerContent({
     <SeerExplorerHeader
       disableNewChatButton={runId === null}
       onNewChatClick={handleStartNewChat}
-      onChangeSession={switchToRun}
+      onChangeSession={openRun}
       onCopySessionClick={copySessionEnabled ? copySessionToClipboard : undefined}
       onCopyLinkClick={runId === null ? undefined : handleCopyLink}
       isPipSupported={isPipSupported}
@@ -968,6 +994,8 @@ export function SeerExplorerContent({
           ) : (
             <Fragment>
               <SeerExplorerTranscript
+                // Responses keep state such as their start time, so each chat needs its own.
+                key={newChatId}
                 blocks={blocks}
                 runId={runId}
                 getPageReferrer={getPageReferrer}

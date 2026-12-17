@@ -30,13 +30,12 @@ export const BAND_STACK_PADDING_BOTTOM = 3;
 export const BAND_Z = 4;
 
 /**
- * The low confidence hatch shares `BAND_Z - 1` with line and area series, so
- * `z2` puts it over every element they draw, including symbols (100) and end
- * labels (200). Annotation markers go one above it, so the hatch doesn't fade
- * them.
+ * ECharts stacks elements by their series' `z`, then by each element's `z2`.
+ * The annotation marker series shares its `z` with line and area series, so
+ * its elements need a `z2` above everything those series draw, such as
+ * symbols (100) and end labels (200).
  */
-export const HATCH_Z2 = 1000;
-export const ANNOTATION_MARKER_Z2 = HATCH_Z2 + 1;
+export const ANNOTATION_MARKER_Z2 = 1000;
 
 const HIGHLIGHT_DIM_OPACITY = 0.6;
 const HIGHLIGHT_WASH_OPACITY = 0.1;

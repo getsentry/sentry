@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {css} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import type {Theme} from '@sentry/scraps/theme';
 
 import {IssueDiff} from 'sentry/components/issueDiff';
@@ -36,9 +35,7 @@ export function DiffModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Issue Diff')}</Heading>
-      </Header>
+      <Header title={t('Issue Diff')} />
       <Body>
         <IssueDiff
           hasSimilarityEmbeddingsProjectFeature={similarityEmbeddingsProjectFeature}

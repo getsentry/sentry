@@ -12,6 +12,8 @@ import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {Breadcrumbs} from 'sentry/components/replays/breadcrumbs';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {ReplayCurrentScreen} from 'sentry/components/replays/replayCurrentScreen';
 import {ReplayCurrentUrl} from 'sentry/components/replays/replayCurrentUrl';
@@ -33,8 +35,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useFullscreen} from 'sentry/utils/window/useFullscreen';
 import {useIsFullscreen} from 'sentry/utils/window/useIsFullscreen';
-import {Breadcrumbs} from 'sentry/views/explore/replays/detail/breadcrumbs';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 
 export function ReplayPreviewPlayer({
   query,

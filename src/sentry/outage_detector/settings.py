@@ -70,8 +70,8 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     # with at least fast_confirm_min_share of orgs failing get max_full_outage_seconds instead.
     max_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 24 * 60 * 60
     max_full_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 72 * 60 * 60
-    # Log windows that score this much or aren't healthy, so we can replay other thresholds from
-    # the logs.
+    # Log windows that aren't healthy, or that score this much with at least min_failing_orgs
+    # failing, so we can replay other thresholds from the logs.
     log_score: Annotated[float, msgspec.Meta(ge=0)] = 2.0
     # Also log this share of the other windows, marked as sampled.
     log_sample_rate: Annotated[float, msgspec.Meta(ge=0, le=1)] = 0.01

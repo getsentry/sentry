@@ -121,9 +121,8 @@ WINDOW = 30
 T0 = 1_800_000_000 - 1_800_000_000 % 3600
 EVENT_MINUTE = 70
 TICK = 10
-SETTINGS = ClassSettings(
-    baseline_min_hours=1, baseline_min_windows=60, log_score=0.0, log_sample_rate=0.0
-)
+# Log every window, since the tests read scores and baselines from the window logs.
+SETTINGS = ClassSettings(baseline_min_hours=1, baseline_min_windows=60, log_sample_rate=1.0)
 
 
 def at(minutes: float) -> int:
@@ -297,7 +296,7 @@ def simulate(
     settings: ClassSettings = SETTINGS,
 ) -> Run:
     """Write each window's counts as they'd arrive and run the detector every 10 s."""
-    detector = ClassDetector(client, client_class, settings, WINDOW, FAILURES, lambda: 1.0)
+    detector = ClassDetector(client, client_class, settings, WINDOW, FAILURES, lambda: 0.0)
     name = client_class.name
     rng = Rng(7)
     capture = Capture()

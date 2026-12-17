@@ -5,7 +5,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -69,9 +68,7 @@ export function TrialSubscriptionAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{title}</Heading>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="xl">
           {startEnterpriseTrial && (

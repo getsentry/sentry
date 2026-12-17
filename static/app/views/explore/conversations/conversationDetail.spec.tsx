@@ -15,6 +15,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import type {ConversationStats} from './hooks/useConversation';
+import type {ConversationClassifier} from './hooks/useConversations';
 import ConversationDetailPage from './conversationDetail';
 import {CONVERSATIONS_SIDEBAR_LABEL} from './settings';
 
@@ -82,7 +83,11 @@ function mockApis(
   title: string | null = null,
   spans: Array<Record<string, unknown>> = CONVERSATION_BODY,
   statOverrides: Partial<ConversationStats> = {},
-  {cursor, nextCursor}: {cursor?: string; nextCursor?: string} = {}
+  {
+    cursor,
+    nextCursor,
+    classifiers,
+  }: {classifiers?: ConversationClassifier[]; cursor?: string; nextCursor?: string} = {}
 ) {
   const url = `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`;
   const request = MockApiClient.addMockResponse({
@@ -93,6 +98,7 @@ function mockApis(
       title,
       spans,
       stats: {...DEFAULT_STATS, ...statOverrides},
+      classifiers,
     },
     headers: nextCursor
       ? {
@@ -634,6 +640,27 @@ describe('ConversationDetailPage summary stats', () => {
 
     expect(within(tools).getAllByText(/^tool_/)).toHaveLength(6);
     expect(within(tools).getByText('tool_f')).toBeInTheDocument();
+  });
+
+  it('shows the classifiers that the conversation matches', async () => {
+    const classifier = {
+      classifierId: '1',
+      name: 'User frustration',
+      resultAttribute: 'user_frustration',
+      outputType: 'binary' as const,
+      label: 'true',
+    };
+    mockApis(null, CONVERSATION_BODY, undefined, {
+      classifiers: [
+        classifier,
+        {...classifier, classifierId: '2', name: 'Agent refused', label: 'false'},
+      ],
+    });
+    renderPage();
+
+    const classifiers = await screen.findByRole('list', {name: 'Classifiers'});
+    expect(within(classifiers).getByText('User frustration')).toBeInTheDocument();
+    expect(screen.queryByText('Agent refused')).not.toBeInTheDocument();
   });
 
   it('shows the user when the spans carry one', async () => {
