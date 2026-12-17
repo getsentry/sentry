@@ -49,7 +49,7 @@ import {Referrer} from './utils/referrers';
 import {useAgentOnboardingOptions} from './utils/useAgentOnboardingOptions';
 
 export type AgentDashboardSurface = 'overview' | 'models' | 'tools';
-export type AgentTracingSurface = AgentDashboardSurface | 'conversations';
+type AgentTracingSurface = AgentDashboardSurface | 'conversations';
 
 interface SurfaceHeader {
   benefits: string[];
