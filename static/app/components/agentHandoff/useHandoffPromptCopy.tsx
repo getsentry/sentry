@@ -1,9 +1,11 @@
-import {toast} from '@sentry/scraps/toast';
+import {useState} from 'react';
 
-import {t} from 'sentry/locale';
+import {useTimeout} from 'sentry/utils/useTimeout';
 
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 import {useAgentHandoff} from './useAgentHandoff';
+
+const COPIED_FEEDBACK_MS = 2000;
 
 interface UseHandoffPromptCopyOptions<Flow extends AgentHandoffFlow> {
   context: AgentHandoffContext<Flow> | null;
@@ -17,6 +19,11 @@ export function useHandoffPromptCopy<Flow extends AgentHandoffFlow>({
   onCopySuccess,
 }: UseHandoffPromptCopyOptions<Flow>) {
   const handoff = useAgentHandoff(flow, context);
+  const [isCopied, setIsCopied] = useState(false);
+  const copiedTimeout = useTimeout({
+    timeMs: COPIED_FEEDBACK_MS,
+    onTimeout: () => setIsCopied(false),
+  });
   // Minting the code is near-instant, so a busy or disabled state while it runs
   // only flashes. copyPrompt ignores clicks until the request settles.
   const copyDisabled = !context;
@@ -28,11 +35,12 @@ export function useHandoffPromptCopy<Flow extends AgentHandoffFlow>({
     void handoff
       .copyPrompt()
       .then(handoffId => {
-        toast.success(t('Agent prompt copied to clipboard'));
+        setIsCopied(true);
+        copiedTimeout.start();
         onCopySuccess?.(handoffId);
       })
       .catch(() => null);
   }
 
-  return {copyPrompt, copyDisabled, handoff};
+  return {copyPrompt, copyDisabled, handoff, isCopied};
 }

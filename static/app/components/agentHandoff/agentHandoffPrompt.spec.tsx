@@ -70,6 +70,7 @@ describe('AgentHandoffPrompt', () => {
 
     await waitFor(() => expect(onCopySuccess).toHaveBeenCalledTimes(1));
     expect(onCopySuccess).toHaveBeenCalledWith(handoffId);
+    expect(screen.getByRole('button', {name: 'Copied prompt'})).toBeInTheDocument();
     expect(mint).toHaveBeenCalledWith(
       url,
       expect.objectContaining({data: {context, flow: 'onboarding'}})
