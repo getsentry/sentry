@@ -903,6 +903,36 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
         )
 
     @responses.activate
+    def test_fetches_pages_in_parallel(self, _: MagicMock) -> None:
+        url = self.base_url + "/installation/repositories"
+        # Only the parallel path reads rel="last"; the serial one follows rel="next".
+        responses.add(
+            responses.GET,
+            url,
+            match=[responses.matchers.query_param_matcher({"per_page": "100"})],
+            json={
+                "total_count": 2,
+                "repositories": [{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}],
+            },
+            headers={"Link": f'<{url}?per_page=100&page=2>; rel="last"'},
+        )
+        responses.add(
+            responses.GET,
+            url,
+            match=[responses.matchers.query_param_matcher({"per_page": "100", "page": "2"})],
+            json={
+                "total_count": 2,
+                "repositories": [{"id": 2, "full_name": "getsentry/snuba", "name": "snuba"}],
+            },
+        )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert set(Repository.objects.values_list("external_id", flat=True)) == {"1", "2"}
+
+    @responses.activate
     def test_daily_sync_has_no_status(self, _: MagicMock) -> None:
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
 

@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
+import {Outlet} from 'react-router';
 import {QueryClientProvider, type QueryClient} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -10,6 +11,7 @@ import {UserFixture} from 'sentry-fixture/user';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
+  cleanup,
   isInaccessible,
   render,
   screen,
@@ -31,6 +33,11 @@ import {
   seerCreditCheckApiOptions,
   type SeerCreditDenialReason,
 } from 'sentry/utils/seer/useSeerCreditCheck';
+import InvestigationDetailView from 'sentry/views/investigations/detail';
+import {
+  InvestigationBlockFixture,
+  InvestigationDetailFixture,
+} from 'sentry/views/investigations/fixtures';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import * as useSeerExplorerModule from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
@@ -2536,6 +2543,96 @@ describe('SeerExplorerContent', () => {
         })
       );
       expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    describe('opening the new notebook', () => {
+      afterEach(async () => {
+        try {
+          cleanup();
+          await act(() => jest.runOnlyPendingTimersAsync());
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('shows live progress and new blocks without a reload', async () => {
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        const {slug} = investigationsOrganization;
+        const notebook = InvestigationDetailFixture({id: '4567', blocks: []});
+        const detailUrl = `/organizations/${slug}/notebooks/${notebook.id}/`;
+        const running = InvestigationDetailFixture({
+          ...notebook,
+          workflowReport: {
+            runId: 'workflow-1',
+            status: 'running',
+            phase: 'broad_scan',
+            active: true,
+            activity: [],
+            hypotheses: [],
+            hypothesisBlockKeys: [],
+            summary: null,
+          },
+        });
+
+        // Once Seer accepts the run, only the notebook GET includes its workflow report.
+        MockApiClient.addMockResponse({
+          url: `/organizations/${slug}/investigations/`,
+          method: 'POST',
+          body: notebook,
+        });
+        MockApiClient.addMockResponse({url: detailUrl, body: running});
+        MockApiClient.addMockResponse({url: `${detailUrl}comment-counts/`, body: {}});
+        MockApiClient.addMockResponse({url: `${detailUrl}comments/`, body: []});
+        MockApiClient.addMockResponse({
+          url: `${detailUrl}presence/`,
+          method: 'PUT',
+          body: {viewers: [], total: 0, heartbeatIntervalMs: 5000},
+        });
+
+        render(
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+              <Outlet />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>,
+          {
+            organization: investigationsOrganization,
+            initialRouterConfig: {
+              location: {pathname: '/'},
+              route: '/',
+              children: [
+                {
+                  path: 'organizations/:orgId/seer/investigations/:investigationId/',
+                  Component: InvestigationDetailView,
+                },
+              ],
+            },
+          }
+        );
+
+        await user.type(await getSeerExplorerInput(), '/investigate why?{Enter}');
+        expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
+
+        MockApiClient.addMockResponse({
+          url: detailUrl,
+          body: {
+            ...running,
+            blockCount: 1,
+            blocks: [
+              InvestigationBlockFixture({content: 'Checkout queries slowed down.'}),
+            ],
+          },
+        });
+        await act(() => jest.advanceTimersByTimeAsync(2000));
+        expect(
+          await screen.findByText('Checkout queries slowed down.')
+        ).toBeInTheDocument();
+      });
     });
 
     it('uses a question typed after the command as the prompt', async () => {

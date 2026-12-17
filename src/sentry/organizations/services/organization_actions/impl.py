@@ -6,7 +6,7 @@ from django.db import router, transaction
 from django.db.models.expressions import CombinedExpression
 from django.utils.text import slugify
 
-from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.hybridcloud.models.outbox import outbox_context, outbox_flush_override_or
 from sentry.models.organization import Organization, OrganizationStatus
 
 
@@ -40,7 +40,9 @@ def upsert_organization_by_org_id_with_outbox_message(
 def mark_organization_as_pending_deletion_with_outbox_message(
     *, org_id: int
 ) -> Organization | None:
-    with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+    with outbox_context(
+        transaction.atomic(router.db_for_write(Organization)), flush=outbox_flush_override_or(False)
+    ):
         update_count = Organization.objects.filter(
             id=org_id,
             status__in=[OrganizationStatus.ACTIVE, OrganizationStatus.RELOCATION_PENDING_APPROVAL],
@@ -58,7 +60,9 @@ def mark_organization_as_pending_deletion_with_outbox_message(
 def unmark_organization_as_pending_deletion_with_outbox_message(
     *, org_id: int
 ) -> Organization | None:
-    with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+    with outbox_context(
+        transaction.atomic(router.db_for_write(Organization)), flush=outbox_flush_override_or(False)
+    ):
         update_count = Organization.objects.filter(
             id=org_id,
             status__in=[
