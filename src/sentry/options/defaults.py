@@ -3896,6 +3896,13 @@ register(
     default=1.0,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Fraction of calls to unlisted domains we sample for the domain ranking.
+register(
+    "outage_detector.domain_ranking.sample_rate",
+    type=Float,
+    default=0.01,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
 register(
     "outage_detector.window_seconds",

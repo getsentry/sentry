@@ -922,6 +922,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
     "sentry.outage_detector.detector_tasks",
+    "sentry.outage_detector.domain_tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
     "sentry.feedback.tasks.spam_shadow",
@@ -1093,6 +1094,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "cadence-sweep": {
         "task": "cadence:sentry.cadence.tasks.cadence_sweep",
         "schedule": crontab("*/1", "*", "*", "*", "*"),
+    },
+    "outage-detector-trim-domain-ranking": {
+        "task": "outage_detector:sentry.outage_detector.domain_tasks.trim_domain_ranking",
+        "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "outage-detector-log-domain-ranking": {
+        "task": "outage_detector:sentry.outage_detector.domain_tasks.log_domain_ranking",
+        "schedule": crontab("0", "15", "*", "*", "*"),
     },
     "flush-buffers": {
         "task": "buffer:sentry.tasks.process_buffer.process_pending",
