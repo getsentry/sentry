@@ -81,7 +81,6 @@ from sentry.seer.workflows.prompt import (
     start_automation_prompt_workflow,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
-from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
 from sentry.snuba.referrer import Referrer
@@ -418,8 +417,8 @@ def start_automation_prompt(
                 project_ids=project_ids,
             )
             # The finished workflow run finds the execution through this link.
-            SeerWorkflowOutputLink.objects.get_or_create(
-                execution_id=execution_id, notebook=notebook
+            SeerWorkflowRunLifecycle(run_id=run_id, organization_id=organization_id).link_output(
+                execution_id=execution_id, notebook_id=notebook.id
             )
         if not start_automation_prompt_workflow(
             notebook=notebook, prompt=prompt, request_id=UUID(request_id)
@@ -534,9 +533,7 @@ def _start_autofix_workflow(
                 ),
             )
             return
-        SeerWorkflowOutputLink.objects.get_or_create(
-            execution_id=execution.id, notebook_id=int(notebook_id)
-        )
+        run.link_output(execution_id=execution.id, notebook_id=int(notebook_id))
         logger.info(
             "scheduled_automation.autofix.started",
             extra={**log_extra, "notebook_id": notebook_id},

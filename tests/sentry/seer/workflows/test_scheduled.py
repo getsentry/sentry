@@ -40,6 +40,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
+from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
     SCHEDULED_EXECUTION_FEATURE,
     SeerWorkflowTriggerHandler,
@@ -503,11 +504,52 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert send.call_count == 2
         target, message = send.call_args.args
         assert target.resource_id == "C123"
-        assert (
-            message["blocks"][-1]
-            .elements[0]
-            .url.endswith(f"/seer/automations/{self.config.id}/runs/")
+        (section,) = message["blocks"]
+        assert section.text.text.endswith("* started a run")
+        assert section.accessory.text.text == "View runs"
+        assert section.accessory.url.endswith(f"/seer/automations/{self.config.id}/runs/")
+
+    @override_options(
+        {TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AUTOMATION_RUN_STARTED]}
+    )
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.send_notification",
+        return_value={"ts": "10.1", "channel": "C123"},
+    )
+    def test_run_message_links_its_investigation_once_linked(
+        self, send: MagicMock, update: MagicMock, _: MagicMock
+    ) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
         )
+        self.configure_slack(integration.id)
+        self.run_task()
+        (run,) = self.runs()
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+        send.assert_called_once()
+
+        execution = Factories.create_seer_workflow_run_execution(run)
+        notebook = self.create_notebook(organization=self.organization)
+        with (
+            patch.object(announce_workflow_run, "delay") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            SeerWorkflowRunLifecycle(
+                run_id=run.id, organization_id=self.organization.id
+            ).link_output(execution_id=execution.id, notebook_id=notebook.id)
+        enqueue.assert_called_once_with(organization_id=self.organization.id, run_id=run.id)
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+
+        send.assert_called_once()
+        update.assert_called_once()
+        assert update.call_args.kwargs["channel_id"] == "C123"
+        assert update.call_args.kwargs["message_ts"] == "10.1"
+        (section,) = update.call_args.kwargs["renderable"]["blocks"]
+        assert section.accessory.text.text == "View investigation"
+        assert section.accessory.url == notebook.get_absolute_url()
 
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_notification")
     def test_run_skips_foreign_workspace(self, send: MagicMock) -> None:

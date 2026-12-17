@@ -683,7 +683,8 @@ class NotificationControllerTest(TestCase):
             }
         }
 
-    def test_get_participants_inbox_falls_back_to_workflow_providers(self) -> None:
+    def test_get_participants_inbox_ignores_workflow_providers(self) -> None:
+        # Workflow delivery methods were backfilled into Inbox, so Inbox no longer reads them.
         add_notification_setting_provider(
             scope_type=NotificationScopeEnum.USER,
             scope_identifier=self.user.id,
@@ -698,51 +699,6 @@ class NotificationControllerTest(TestCase):
 
         assert controller.get_participants() == {
             Actor.from_object(self.user): {
-                ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
-            }
-        }
-
-    def test_get_participants_inbox_providers_override_workflow(self) -> None:
-        for provider, value in (
-            (ExternalProviderEnum.EMAIL, NotificationSettingsOptionEnum.NEVER),
-            (ExternalProviderEnum.SLACK, NotificationSettingsOptionEnum.ALWAYS),
-        ):
-            add_notification_setting_provider(
-                scope_type=NotificationScopeEnum.USER,
-                scope_identifier=self.user.id,
-                provider=provider,
-                type=NotificationSettingEnum.INBOX,
-                value=value,
-                user_id=self.user.id,
-            )
-        controller = NotificationController(
-            recipients=[self.user], type=NotificationSettingEnum.INBOX
-        )
-
-        assert controller.get_participants() == {
-            Actor.from_object(self.user): {
-                ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
-            }
-        }
-
-    def test_get_participants_inbox_ignores_workflow_overrides(self) -> None:
-        new_user = self.create_user()
-        add_notification_setting_provider(
-            scope_type=NotificationScopeEnum.ORGANIZATION,
-            scope_identifier=self.organization.id,
-            provider=ExternalProviderEnum.SLACK,
-            type=NotificationSettingEnum.WORKFLOW,
-            value=NotificationSettingsOptionEnum.NEVER,
-            user_id=new_user.id,
-        )
-        controller = NotificationController(
-            recipients=[new_user],
-            organization_id=self.organization.id,
-            type=NotificationSettingEnum.INBOX,
-        )
-
-        assert controller.get_participants() == {
-            Actor.from_object(new_user): {
                 ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
                 ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
             }

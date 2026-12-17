@@ -5,7 +5,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -77,9 +76,7 @@ export function SendWeeklyEmailAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Send Weekly Report</Heading>
-      </Header>
+      <Header title="Send Weekly Report" />
       <Body>
         <Stack gap="xl">
           <form.AppField name="targetEmail">

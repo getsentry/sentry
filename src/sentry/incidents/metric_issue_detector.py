@@ -277,8 +277,13 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         detection_type = config.get("detection_type")
         if not detection_type:
             raise serializers.ValidationError({"config": ["`detectionType` is required."]})
-
         self._validate_comparison_delta(detection_type, config)
+
+        self._validate_classifier_id(config)
+
+        # Drop unknown keys here, before the base class runs schema validation, since the schema no
+        # longer allows them
+        self._clean_config(config)
 
     def _validate_comparison_delta(
         self, detection_type: AlertRuleDetectionType, config: dict[str, Any]
@@ -302,6 +307,7 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 }
             )
 
+    def _validate_classifier_id(self, config: dict[str, Any]) -> None:
         if "classifier_id" in config:
             # `config` is raw JSON, so the value can be of any type.
             classifier_id = to_valid_int_id("config", str(config["classifier_id"]))
@@ -309,6 +315,10 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 id=classifier_id, project=self.context["project"]
             ).exists():
                 raise serializers.ValidationError({"config": ["Classifier not found in project."]})
+
+            # Store the validated integer, so that an id sent as a string (e.g. "5") doesn't fail
+            # the config schema, which requires an integer
+            config["classifier_id"] = classifier_id
 
     def _clean_config(self, config: dict[str, Any]) -> None:
         """
@@ -522,7 +532,6 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             self._enforce_enabled_detector_quota()
 
         if "config" in validated_data:
-            self._clean_config(validated_data["config"])
             # A monitor on classifier results always belongs to the classifier it was created for.
             if "classifier_id" in instance.config:
                 validated_data["config"]["classifier_id"] = instance.config["classifier_id"]
@@ -567,9 +576,6 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         return instance
 
     def create(self, validated_data: dict[str, Any]) -> Detector:
-        if "config" in validated_data:
-            self._clean_config(validated_data["config"])
-
         if "data_sources" in validated_data:
             config = validated_data.get("config", {})
             detection_type = config.get("detection_type")

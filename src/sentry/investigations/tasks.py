@@ -21,6 +21,7 @@ from sentry.investigations.types import (
     JUDGE_NODE,
     NEXT_STEPS_NODE,
     PARTICIPANTS_NODE,
+    QUERY_SUMMARY_NODE,
     REPORT_READY_NODE,
     SKEPTIC_NODE,
     SkepticResult,
@@ -176,7 +177,7 @@ def enqueue_work_object_update(
     run: WorkflowRun, events: list[WorkflowRunEvent], *, status_changed: bool
 ) -> None:
     if not status_changed and _get_succeeded_nodes(events).isdisjoint(
-        {PARTICIPANTS_NODE, REPORT_READY_NODE}
+        {PARTICIPANTS_NODE, QUERY_SUMMARY_NODE, REPORT_READY_NODE}
     ):
         return
     try:
@@ -221,12 +222,45 @@ def handle_workflow_run_events(run_id: int) -> None:
 
 
 def handle_alert_events(*, run_id: int, succeeded: set[str]) -> None:
+    if QUERY_SUMMARY_NODE in succeeded:
+        _materialize_query_summary(run_id)
     if JUDGE_NODE in succeeded:
         announce_investigation_alert.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         send_investigation_alert_replies.delay(run_id)
     if PARTICIPANTS_NODE in succeeded:
         record_participant_inbox_items.delay(run_id)
+
+
+def _materialize_query_summary(run_id: int) -> None:
+    """Copy the early workflow artifact into the reusable trigger source."""
+    run = WorkflowRun.objects.get_or_none(id=run_id)
+    if run is None:
+        return
+    binding = NotebookWorkflowRun.objects.select_related("notebook").get_or_none(
+        organization_id=run.organization_id, run_id=run.uuid
+    )
+    if binding is None:
+        return
+    node = WorkflowNodeRun.objects.get_or_none(
+        run_id=run.id,
+        checkpoint__node_id=QUERY_SUMMARY_NODE,
+        checkpoint__status="succeeded",
+    )
+    output = node.checkpoint.get("state", {}).get("output") if node else None
+    summary = output.get("summary") if isinstance(output, dict) else None
+    highlight = binding.notebook.source.get("highlightQuery")
+    # The frontend treats any highlightQuery as a chart, so a summary can't create one.
+    if (
+        not isinstance(summary, str)
+        or not summary
+        or not isinstance(highlight, dict)
+        or not highlight
+    ):
+        return
+    binding.notebook.update(
+        source={**binding.notebook.source, "highlightQuery": {**highlight, "summary": summary}}
+    )
 
 
 @instrumented_task(

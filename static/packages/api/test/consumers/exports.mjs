@@ -86,6 +86,10 @@ try {
   const report = `Compared with ${baseline}, this package no longer exports:\n${missing.map(item => `  ${item}`).join("\n")}`;
   if (missing.length > 0 && (newMajor || isBreakingChange(changeMessage(event)))) {
     console.log(`${report}\nThis is a breaking change, so it releases as a major and may remove them.`);
+    // An annotation shows on the PR, so the author sees this before merging.
+    if (!newMajor) {
+      console.log(`::warning title=@sentry/api major release::This change removes ${missing.length} export(s) of @sentry/api, so its next release is a major. See the "api client" job log for the list.`);
+    }
   } else if (missing.length > 0) {
     console.error(`${report}\nMark the change breaking (\`type(scope)!:\`) if it should release as a major.`);
     process.exitCode = 1;

@@ -101,23 +101,21 @@ export function PolicyRow({
     openModal(
       ({Header, Footer, Body, closeModal}) => (
         <Fragment>
-          <Header>
-            {curPolicy.slug === policy.slug ? (
-              <Flex justify="between" align="center">
-                <Heading as="h4">{curPolicy.name}</Heading>
-                <Button size="sm" onClick={showPolicy}>
-                  {t('Download')}
-                </Button>
-              </Flex>
-            ) : (
-              <div style={{textAlign: 'center'}}>
-                {tct("You must first agree to Sentry's [policy]", {
-                  policy: <a onClick={showPolicy}>{curPolicy.name}</a>,
-                })}
-              </div>
+          <Header title={curPolicy.name}>
+            {curPolicy.slug === policy.slug && (
+              <Button size="sm" onClick={showPolicy}>
+                {t('Download')}
+              </Button>
             )}
           </Header>
           <Body>
+            {curPolicy.slug !== policy.slug && (
+              <p>
+                {tct("You must first agree to Sentry's [policy]", {
+                  policy: <a onClick={showPolicy}>{curPolicy.name}</a>,
+                })}
+              </p>
+            )}
             <PolicyFrame
               src={policyUrl ? policyUrl.toString() : undefined}
               data-test-id="policy-iframe"

@@ -11,7 +11,7 @@ import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
@@ -129,21 +129,6 @@ function AutoTopUpModal(props: AutoTopUpModalProps) {
     return <AutoTopUpContactAdmin {...props} />;
   }
   return <AutoTopUpSettingsLoader {...props} />;
-}
-
-function AutoTopUpHeader({Header}: Pick<ModalRenderProps, 'Header'>) {
-  return (
-    <Header closeButton>
-      <Stack gap="xs">
-        <Heading as="h4">{t('Auto-reload credit')}</Heading>
-        <Text size="lg" variant="muted">
-          {t(
-            'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
-          )}
-        </Text>
-      </Stack>
-    </Header>
-  );
 }
 
 // Members can't read auto-reload, so the message says only what stopped Seer.
@@ -315,7 +300,7 @@ function AutoTopUpContactAdmin(props: AutoTopUpModalProps) {
   // button while the subscription loads or if it fails to.
   return (
     <Fragment>
-      <AutoTopUpHeader Header={props.Header} />
+      <props.Header title={t('Auto-reload credit')} />
       <ContactAdminContent {...props} />
     </Fragment>
   );
@@ -354,9 +339,12 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Auto-reload credit')}</Heading>
-      </Header>
+      <Header
+        title={t('Auto-reload credit')}
+        description={t(
+          'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
+        )}
+      />
       <Body>
         {isError ? (
           <LoadingError
@@ -500,11 +488,11 @@ function AutoTopUpForm({
     };
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h4">
-            {pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')}
-          </Heading>
-        </Header>
+        <Header
+          title={
+            pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')
+          }
+        />
         <Body>
           {pendingPayment.verification ? (
             <StripeWrapper>
@@ -535,9 +523,7 @@ function AutoTopUpForm({
   if (isConfirmingTurnOff) {
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h4">{t('Turn off auto-reload?')}</Heading>
-        </Header>
+        <Header title={t('Turn off auto-reload?')} />
         <Body>
           <Text as="p" size="lg">
             <TurnOffMessage purchased={purchased} creditPriceCents={creditPriceCents} />
@@ -564,7 +550,12 @@ function AutoTopUpForm({
 
   return (
     <Fragment>
-      <AutoTopUpHeader Header={Header} />
+      <Header
+        title={t('Auto-reload credit')}
+        description={t(
+          'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
+        )}
+      />
       <Body>
         <Stack gap="2xl">
           {error && (
