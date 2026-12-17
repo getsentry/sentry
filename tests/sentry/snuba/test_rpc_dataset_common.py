@@ -236,6 +236,22 @@ def test_top_event_conditions_match_case_when_ignoring_case() -> None:
     )
 
 
+def test_top_event_conditions_without_groupby() -> None:
+    resolver = SearchResolver(
+        params=SnubaParams(),
+        config=SearchResolverConfig(),
+        definitions=OURLOG_DEFINITIONS,
+    )
+
+    # No group-by columns means one aggregate row for the whole query; the
+    # conditions must be None rather than empty and/or filters Snuba rejects.
+    assert RPCBase.build_top_event_conditions(
+        resolver,
+        {"data": [{"count()": 2}], "meta": {"fields": {}}, "confidence": []},
+        [],
+    ) == (None, None)
+
+
 class TestProcessColumnValuesTruncation(TestCase):
     def test_truncates_long_strings(self) -> None:
         long_str = "x" * 100
