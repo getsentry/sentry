@@ -88,8 +88,10 @@ def refresh_oauth_token(application: ApiApplication, refresh_token: str) -> Issu
     issued: IssuedOAuthToken | None = None
     try:
         with outbox_context(transaction.atomic(using=router.db_for_write(ServiceAccountToken))):
+            # Lock only the token: deactivate() locks the account and then its tokens, so
+            # locking the account here too would take the same rows in the other order.
             token = (
-                ServiceAccountToken.objects.select_for_update()
+                ServiceAccountToken.objects.select_for_update(of=("self",))
                 .select_related("service_account")
                 .get_or_none(
                     application=application,
