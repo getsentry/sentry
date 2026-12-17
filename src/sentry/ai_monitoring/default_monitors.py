@@ -135,6 +135,7 @@ def ensure_default_agent_detectors(project: Project) -> None:
     created and an error is raised, so a retry creates only what's missing.
     """
     organization = project.organization
+    # Orgs on older plans can't use span monitors: their updates are dropped and the page 404s.
     if not is_metric_subscription_allowed(Dataset.EventsAnalyticsPlatform.value, organization):
         return
 
