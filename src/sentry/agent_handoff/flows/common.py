@@ -2,9 +2,24 @@ from typing import Any
 
 from rest_framework import serializers
 
+from sentry import features
 from sentry.agent_handoff.codes import ProjectSetupContext
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
+from sentry.organizations.services.organization.model import RpcUserOrganizationContext
 from sentry.organizations.services.organization.service import organization_service
+from sentry.users.models.user import User
+
+
+def can_connect_github(user: User, organization_context: RpcUserOrganizationContext) -> bool:
+    """Whether the user could create and approve a GitHub install session for the organization."""
+    member = organization_context.member
+    return (
+        member is not None
+        and "org:integrations" in member.scopes
+        and features.has(
+            "organizations:github-headless-install", organization_context.organization, actor=user
+        )
+    )
 
 
 class ProjectSetupContextSerializer(CamelSnakeSerializer[ProjectSetupContext]):
