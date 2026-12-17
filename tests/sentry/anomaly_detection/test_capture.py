@@ -28,7 +28,7 @@ from sentry.anomaly_detection.correlation.footprint import (
     TraceFootprint,
 )
 from sentry.anomaly_detection.evaluation.series import build
-from sentry.anomaly_detection.inputs import shapes
+from sentry.anomaly_detection.inputs import measurements, shapes
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, build_shapes, compute, load
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
@@ -111,6 +111,31 @@ class TestCapture(TestCase):
             START + timedelta(minutes=2),
         ]
         collect_shapes.assert_called_once()
+
+    def test_collects_without_the_environment_cache(self) -> None:
+        cache_enabled: list[bool] = []
+
+        def collect(
+            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+        ) -> list[SeriesRow[Minute]]:
+            cache_enabled.append(measurements._ENVIRONMENT_CACHE_ENABLED.get())
+            return users_spike(self.project, fetch_start, run_end)
+
+        def collect_shapes(org: object, projects: object, day: datetime) -> DailyShapes:
+            cache_enabled.append(measurements._ENVIRONMENT_CACHE_ENABLED.get())
+            return shaped(self.project, day)
+
+        with (
+            patch.object(capture, "collect", side_effect=collect),
+            patch.object(capture, "collect_new_failure_modes", return_value=[]),
+            patch.object(capture, "collect_shapes", side_effect=collect_shapes),
+            patch.object(TraceLookup, "footprint", return_value=None),
+        ):
+            capture.capture(self.organization, [self.project], START, START + timedelta(minutes=2))
+
+        # One shapes build and two minute runs, none of them through the cache.
+        assert cache_enabled == [False, False, False]
+        assert measurements._ENVIRONMENT_CACHE_ENABLED.get()
 
     def test_collects_shapes_for_each_day_it_crosses(self) -> None:
         start = utc_minute(2025, 1, 1, 23, 58)

@@ -33,7 +33,7 @@ from sentry.anomaly_detection.correlation.footprint import (
 )
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
-from sentry.anomaly_detection.inputs.measurements import collect
+from sentry.anomaly_detection.inputs.measurements import bypass_environment_cache, collect
 from sentry.anomaly_detection.inputs.new_failures import (
     collect_new_failure_modes,
     new_failure_thresholds,
@@ -122,12 +122,15 @@ def collect_shapes(
     return shapes
 
 
+@bypass_environment_cache()
 def capture(
     organization: Organization, projects: Sequence[Project], start: Minute, end: Minute
 ) -> Capture:
     """Collect what the worker reads to evaluate every minute in [start, end).
 
-    Queries Snuba like the worker does, but publishes nothing and stores no state.
+    Queries Snuba like the worker does, but publishes nothing and stores no state. It
+    skips the environment cache, which the live worker shares and which doesn't know
+    which window it was built for, so every run scans its own lookback instead.
     """
     if start >= end:
         raise ValueError("A capture needs at least one minute")
