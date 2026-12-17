@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from sentry import options
 from sentry.ingest_health.counts import SOURCES, Source
 from sentry.ingest_health.scoring import Score, Verdict, score_minutes, store_verdicts
+from sentry.ingest_health.span_storage import get_span_storage_lag
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import workflow_engine_tasks
@@ -43,6 +45,24 @@ def score_ingest_health() -> None:
         scores = score_minutes(source, now - timedelta(minutes=SCORED_MINUTES), now)
         store_verdicts(source, scores)
         _report(source, scores, now)
+
+
+@instrumented_task(
+    name="sentry.ingest_health.tasks.measure_span_storage_lag",
+    namespace=workflow_engine_tasks,
+    processing_deadline_duration=50,
+    silo_mode=SiloMode.CELL,
+)
+def measure_span_storage_lag() -> None:
+    """Report how far behind Snuba is at storing spans. Nothing acts on this yet."""
+    organization_id = settings.SENTRY_INGEST_HEALTH_ORGANIZATION_ID
+    if organization_id is None or not options.get("ingest_health.span_storage_lag.enabled"):
+        return
+    lag = get_span_storage_lag(organization_id, timezone.now())
+    if lag is not None:
+        metrics.distribution(
+            "ingest_health.span_storage_lag", lag.total_seconds(), unit="second", sample_rate=1.0
+        )
 
 
 def _report(source: Source, scores: list[Score], now: datetime) -> None:

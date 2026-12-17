@@ -202,6 +202,8 @@ SENTRY_SNOWFLAKE_REDIS_CLUSTER = "default"
 SENTRY_SCM_REDIS_CLUSTER = "default"
 SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER = "default"
 SENTRY_INGEST_HEALTH_REDIS_CLUSTER = "default"
+# A busy organization of ours, whose newest stored span shows how far behind Snuba is.
+SENTRY_INGEST_HEALTH_ORGANIZATION_ID: int | None = None
 # Ephemeral dedup markers for self-chaining tasks (e.g. merge_groups, unmerge).
 SENTRY_SELFCHAIN_IDEMPOTENCY_REDIS_CLUSTER = "default"
 
@@ -1114,6 +1116,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     },
     "score-ingest-health": {
         "task": "workflow_engine:sentry.ingest_health.tasks.score_ingest_health",
+        "schedule": timedelta(minutes=1),
+    },
+    "measure-span-storage-lag": {
+        "task": "workflow_engine:sentry.ingest_health.tasks.measure_span_storage_lag",
         "schedule": timedelta(minutes=1),
     },
     "schedule-anomaly-detectors": {

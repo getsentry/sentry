@@ -3896,6 +3896,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Measure how far behind Snuba is at storing spans (SENTRY_INGEST_HEALTH_ORGANIZATION_ID).
+register(
+    "ingest_health.span_storage_lag.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # OUTAGE DETECTOR
 # Count outbound calls to third-party dependencies in process-spans and post_process.
