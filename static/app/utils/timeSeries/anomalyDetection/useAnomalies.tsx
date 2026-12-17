@@ -29,7 +29,7 @@ const SEER_CONFIG = {
   sensitivity: 'medium',
 } as const;
 
-const ANOMALIES_NAME = '__anomalies__';
+const ANOMALIES_NAME = 'anomalies';
 
 /**
  * An anomaly with Prophet's expected range for its bucket. Seer flags anomalies
