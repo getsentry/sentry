@@ -5,7 +5,8 @@ import type {Plottable} from './timeSeriesWidget/plottables/plottable';
 
 /**
  * Whether low confidence buckets of any plottable cover more than `threshold`
- * (a share between 0 and 1) of the time the plottables have complete data for.
+ * (a share between 0 and 1) of the time the plottables' complete buckets span,
+ * empty buckets included.
  */
 export function plottablesAreMostlyLowConfidence(
   plottables: Plottable[],

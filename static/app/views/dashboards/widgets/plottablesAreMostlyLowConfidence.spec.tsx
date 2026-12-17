@@ -57,6 +57,15 @@ describe('plottablesAreMostlyLowConfidence', () => {
     ).toBe(true);
   });
 
+  it('counts empty buckets toward the time range', () => {
+    const sparse = makeLine([
+      {confidence: 'low'},
+      ...Array.from({length: 99}, () => ({value: null})),
+    ]);
+
+    expect(plottablesAreMostlyLowConfidence([sparse], threshold)).toBe(false);
+  });
+
   it('ignores incomplete buckets', () => {
     expect(
       plottablesAreMostlyLowConfidence(

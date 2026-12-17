@@ -126,21 +126,27 @@ export abstract class ContinuousTimeSeries<
   }
 
   /**
-   * Stretches of time covered by complete buckets that have data: the most that
-   * `lowConfidenceRanges` can cover
+   * Stretches of time covered by complete buckets, including empty ones, so
+   * sparse data doesn't make a few low confidence buckets look like most of the
+   * chart. Incomplete buckets don't count, as in `confidence`
    */
   get completeRanges(): TimeRange[] {
-    return this.#toBucketRanges(this.#completeValues);
+    return this.#toBucketRanges(this.#completeBuckets);
   }
 
   /**
-   * Values from complete buckets that have data. Incomplete buckets are partial
-   * and drawn in their own style, so confidence calculations skip them
+   * Values from complete buckets that have data
    */
   get #completeValues(): TimeSeriesItem[] {
-    return this.timeSeries.values.filter(
-      datum => datum.value !== null && !datum.incomplete
-    );
+    return this.#completeBuckets.filter(datum => datum.value !== null);
+  }
+
+  /**
+   * Incomplete buckets are partial and drawn in their own style, so confidence
+   * calculations skip them
+   */
+  get #completeBuckets(): TimeSeriesItem[] {
+    return this.timeSeries.values.filter(datum => !datum.incomplete);
   }
 
   /**

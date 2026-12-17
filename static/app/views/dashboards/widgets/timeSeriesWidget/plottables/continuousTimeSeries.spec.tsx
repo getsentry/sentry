@@ -265,7 +265,7 @@ describe('ContinuousTimeSeries', () => {
       expect(plottable.lowConfidenceRanges).toEqual([]);
     });
 
-    it('covers complete buckets with data in completeRanges', () => {
+    it('covers complete buckets, including empty ones, in completeRanges', () => {
       const plottable = timeSeriesWith([
         {confidence: 'high'},
         {confidence: 'low'},
@@ -274,10 +274,7 @@ describe('ContinuousTimeSeries', () => {
         {incomplete: true},
       ]);
 
-      expect(plottable.completeRanges).toEqual([
-        {start: -500, end: 1_500},
-        {start: 2_500, end: 3_500},
-      ]);
+      expect(plottable.completeRanges).toEqual([{start: -500, end: 3_500}]);
     });
   });
 
