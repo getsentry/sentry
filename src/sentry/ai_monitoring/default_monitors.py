@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from dataclasses import dataclass
 from datetime import timedelta
 
 from django.db import router, transaction
@@ -64,43 +63,32 @@ class AgentMonitorCreationError(Exception):
     pass
 
 
-@dataclass(frozen=True)
-class AgentMonitorConfig:
-    """What an agent monitor measures and how it detects a problem."""
-
-    key: str  # Short identifier for metrics and logs.
-    name: str
-    description: str
-    query: str
-    aggregate: str
-    time_window: timedelta = timedelta(minutes=15)
-    sensitivity: AnomalyDetectionSensitivity = AnomalyDetectionSensitivity.MEDIUM
-    threshold_type: AnomalyDetectionThresholdType = AnomalyDetectionThresholdType.ABOVE
-
-
-DEFAULT_AGENT_MONITORS: tuple[AgentMonitorConfig, ...] = (
-    AgentMonitorConfig(
-        key="cost",
-        name="High AI Cost (Default)",
-        description="Automatically monitors for anomalous spikes in AI cost",
-        query="gen_ai.operation.type:ai_client",
-        aggregate="sum(gen_ai.cost.total_tokens)",
+# Each monitor as (query, aggregate, key for metrics and logs, name, description).
+DEFAULT_AGENT_MONITORS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "gen_ai.operation.type:ai_client",
+        "sum(gen_ai.cost.total_tokens)",
+        "cost",
+        "High AI Cost (Default)",
+        "Automatically monitors for anomalous spikes in AI cost",
     ),
-    AgentMonitorConfig(
-        key="tool_failure_rate",
-        name="High Tool Call Failure Rate (Default)",
-        description="Automatically monitors for anomalous spikes in failed tool calls",
-        query="gen_ai.operation.type:tool",
-        aggregate="failure_rate()",
+    (
+        "gen_ai.operation.type:tool",
+        "failure_rate()",
+        "tool_failure_rate",
+        "High Tool Call Failure Rate (Default)",
+        "Automatically monitors for anomalous spikes in failed tool calls",
     ),
-    AgentMonitorConfig(
-        key="ai_call_failure_rate",
-        name="High AI Call Failure Rate (Default)",
-        description="Automatically monitors for anomalous spikes in failed AI calls",
-        query="gen_ai.operation.type:ai_client",
-        aggregate="failure_rate()",
+    (
+        "gen_ai.operation.type:ai_client",
+        "failure_rate()",
+        "ai_call_failure_rate",
+        "High AI Call Failure Rate (Default)",
+        "Automatically monitors for anomalous spikes in failed AI calls",
     ),
 )
+# Anomaly detection evaluates one point per window.
+_WINDOW = timedelta(minutes=15)
 
 
 def _existing_span_queries(project: Project) -> set[tuple[str, str]]:
@@ -121,7 +109,12 @@ def _existing_span_queries(project: Project) -> set[tuple[str, str]]:
 
 
 def _create_agent_detector(
-    project: Project, monitor: AgentMonitorConfig, owner_team_id: int | None
+    project: Project,
+    query: str,
+    aggregate: str,
+    name: str,
+    description: str,
+    owner_team_id: int | None,
 ) -> Detector:
     with transaction.atomic(router.db_for_write(Detector)):
         condition_group = DataConditionGroup.objects.create(
@@ -130,9 +123,9 @@ def _create_agent_detector(
         )
         DataCondition.objects.create(
             comparison={
-                "sensitivity": monitor.sensitivity,
+                "sensitivity": AnomalyDetectionSensitivity.MEDIUM,
                 "seasonality": AnomalyDetectionSeasonality.AUTO,
-                "threshold_type": monitor.threshold_type,
+                "threshold_type": AnomalyDetectionThresholdType.ABOVE,
             },
             condition_result=DetectorPriorityLevel.HIGH,
             type=Condition.ANOMALY_DETECTION,
@@ -140,8 +133,8 @@ def _create_agent_detector(
         )
         detector = Detector.objects.create(
             project=project,
-            name=monitor.name,
-            description=monitor.description,
+            name=name,
+            description=description,
             workflow_condition_group=condition_group,
             type=DetectorType.METRIC_ISSUE,
             config={"detection_type": AlertRuleDetectionType.DYNAMIC.value},
@@ -150,11 +143,10 @@ def _create_agent_detector(
         snuba_query = create_snuba_query(
             query_type=SnubaQuery.Type.PERFORMANCE,
             dataset=Dataset.EventsAnalyticsPlatform,
-            query=monitor.query,
-            aggregate=monitor.aggregate,
-            time_window=monitor.time_window,
-            # Anomaly detection evaluates one point per window.
-            resolution=monitor.time_window,
+            query=query,
+            aggregate=aggregate,
+            time_window=_WINDOW,
+            resolution=_WINDOW,
             environment=None,
             event_types=[SnubaQueryEventType.EventType.TRACE_ITEM_SPAN],
         )
@@ -227,7 +219,7 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     failed: list[str] = []
     with lock.acquire(), scope:
         existing = _existing_span_queries(project)
-        missing = [m for m in DEFAULT_AGENT_MONITORS if (m.query, m.aggregate) not in existing]
+        missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor[:2] not in existing]
         if not missing:
             return []
         if not can_enable_metric_detectors(get_metric_detector_quota(organization), len(missing)):
@@ -236,27 +228,25 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
         if subscriptions + len(missing) > get_max_metric_alert_subscriptions(organization):
             return _skip("subscription_limit", log_extra)
 
-        for monitor in missing:
+        for query, aggregate, key, name, description in missing:
             try:
-                detector = _create_agent_detector(project, monitor, owner_team_id)
+                detector = _create_agent_detector(
+                    project, query, aggregate, name, description, owner_team_id
+                )
             except Exception:
                 logger.exception(
                     "ai_monitoring.default_agent_monitors.failed",
-                    extra={**log_extra, "monitor": monitor.key},
+                    extra={**log_extra, "monitor": key},
                 )
-                metrics.incr(
-                    "ai_monitoring.default_agent_monitors.failed", tags={"monitor": monitor.key}
-                )
-                failed.append(monitor.key)
+                metrics.incr("ai_monitoring.default_agent_monitors.failed", tags={"monitor": key})
+                failed.append(key)
                 continue
             created.append(detector)
             logger.info(
                 "ai_monitoring.default_agent_monitors.created",
-                extra={**log_extra, "monitor": monitor.key, "detector_id": detector.id},
+                extra={**log_extra, "monitor": key, "detector_id": detector.id},
             )
-            metrics.incr(
-                "ai_monitoring.default_agent_monitors.created", tags={"monitor": monitor.key}
-            )
+            metrics.incr("ai_monitoring.default_agent_monitors.created", tags={"monitor": key})
 
     if failed:
         raise AgentMonitorCreationError(f"Failed to create agent monitors: {failed}")
