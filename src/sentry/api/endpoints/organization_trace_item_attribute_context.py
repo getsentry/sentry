@@ -458,8 +458,11 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         # A wrong attribute type or project scope matches nothing, so tell the
         # caller instead of reporting a delete that never happened.
         if not deleted:
+            datasets = ", ".join(f"`{dataset}`" for dataset in sorted(internal_names))
+            scope = f"project `{scope_project.slug}`" if scope_project else "all projects"
             raise NotFound(
-                f"No context found for `{key}` with the given dataset, attributeType, and project."
+                f"No context found for `{key}` in {datasets} with attributeType "
+                f"`{data['attribute_type']}` for {scope}."
             )
 
         return Response(status=204)

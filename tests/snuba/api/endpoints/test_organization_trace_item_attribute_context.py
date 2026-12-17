@@ -966,8 +966,19 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 404, response.data
         assert response.data["detail"] == (
-            "No context found for `my_custom_attr` with the given dataset, attributeType, "
-            "and project."
+            "No context found for `my_custom_attr` in `spans` with attributeType `string` "
+            f"for project `{self.project.slug}`."
+        )
+
+    def test_delete_404_names_every_dataset_and_org_wide_scope(self) -> None:
+        response = self.do_delete(
+            "my_custom_attr", dataset=["spans", "logs"], attributeType="number", project=-1
+        )
+
+        assert response.status_code == 404, response.data
+        assert response.data["detail"] == (
+            "No context found for `my_custom_attr` in `logs`, `spans` with attributeType "
+            "`number` for all projects."
         )
 
     def test_delete_returns_404_when_context_is_in_another_scope(self) -> None:
