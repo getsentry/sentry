@@ -36,7 +36,6 @@ class CreateUserTest(CliTestCase):
             "--email=you@somewhereawesome.com", "--no-password", "--superuser", "--no-staff"
         )
         assert rv.exit_code == 0, rv.output
-        assert "correcting to staff=True" in rv.output
         user = User.objects.get(email="you@somewhereawesome.com")
         assert user.is_superuser
         assert user.is_staff

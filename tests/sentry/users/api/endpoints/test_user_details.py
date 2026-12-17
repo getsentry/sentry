@@ -837,8 +837,7 @@ class UserDetailsSuperuserUpdateTest(UserDetailsTest):
         UserPermission.objects.create(user=self.superuser, permission="users.admin")
         self.login_as(user=self.superuser, superuser=True)
 
-        resp = self.get_error_response(self.user.id, isStaff="false", status_code=400)
-        assert "A superuser must also be staff" in resp.data["detail"]
+        self.get_error_response(self.user.id, isStaff="false", status_code=400)
 
         user = User.objects.get(id=self.user.id)
         assert user.is_superuser

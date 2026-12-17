@@ -458,6 +458,35 @@ class SyncScimTeamPrivilegesTaskTest(TestCase):
         assert not user.is_staff
         assert not user.is_superuser
 
+    def test_sync_keeps_manual_grant_of_the_other_privilege(self) -> None:
+        self.add_to_team(self.user_one, "snty-staff")
+        self.add_to_team(self.user_two, "snty-superuser-read")
+        for user in (self.user_one, self.user_two):
+            user_service.update_user(
+                user_id=user.id, attrs={"is_staff": True, "is_superuser": True}
+            )
+
+        with override_settings(SUPERUSER_ORG_ID=self.organization.id):
+            sync_scim_team_privileges(
+                team_slug="snty-staff",
+                organization_id=self.organization.id,
+                user_ids_to_grant=[self.user_one.id],
+                user_ids_to_revoke=[],
+            )
+            sync_scim_team_privileges(
+                team_slug="snty-superuser-read",
+                organization_id=self.organization.id,
+                user_ids_to_grant=[self.user_two.id],
+                user_ids_to_revoke=[],
+            )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            manual_superuser = User.objects.get(id=self.user_one.id)
+            manual_staff = User.objects.get(id=self.user_two.id)
+        assert manual_superuser.is_superuser
+        assert manual_staff.is_staff
+        assert not manual_staff.is_superuser
+
     def test_superuser_team_counts_once_user_joins_staff(self) -> None:
         self.add_to_team(self.user_one, "snty-superuser-read")
         with override_settings(SUPERUSER_ORG_ID=self.organization.id):
