@@ -7,6 +7,12 @@ import {HotkeysProvider} from '@tanstack/react-hotkeys';
  */
 export const MODAL_HOTKEY_SCOPE = 'modal';
 
+/**
+ * Scope of hotkeys registered inside a bottom sheet. It works like the modal
+ * scope, with its own name so a sheet can open inside a modal.
+ */
+export const BOTTOM_SHEET_HOTKEY_SCOPE = 'bottom-sheet';
+
 /** Scope of hotkeys that keep working while a modal is open. */
 export const ALWAYS_AVAILABLE_HOTKEY_SCOPE = 'always-available';
 
