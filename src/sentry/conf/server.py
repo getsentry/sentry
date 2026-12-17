@@ -1086,6 +1086,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
+    "backfill-bitbucket-repository-webhooks": {
+        "task": "integrations:sentry.integrations.bitbucket.tasks.backfill_repository_webhooks",
+        "schedule": crontab("15", "*", "*", "*", "*"),
+    },
     "cadence-tick": {
         "task": "cadence:sentry.cadence.tasks.cadence_tick",
         "schedule": timedelta(seconds=10),
