@@ -20,7 +20,9 @@ import {
   type PermissionObj,
 } from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
+import type {PermissionValue} from 'sentry/types/permissions';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
+import {toResourcePermissions} from 'sentry/utils/consolidatedScopes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {SeerServiceAccountResponse} from 'sentry/views/seerWorkflows/types';
@@ -123,31 +125,11 @@ export const PERMISSIONS = [
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
-const HIERARCHICAL_SCOPE_LEVELS = new Set(['read', 'write', 'admin']);
-
-function isChoiceGranted(choiceScopes: string[], scopes: Set<string>): boolean {
-  // Like the backend's scope hierarchy, a resource's highest scope implies the lower ones
-  const highest = choiceScopes.findLast(scope =>
-    HIERARCHICAL_SCOPE_LEVELS.has(scope.split(':')[1] ?? '')
-  );
-  return (
-    (highest !== undefined && scopes.has(highest)) ||
-    choiceScopes.every(scope => scopes.has(scope))
-  );
-}
-
-/**
- * Choices ascend, so the last one granted is the current level
- */
 export function getPermissionLevel(
   permission: PermissionObj,
   scopes: Set<string>
-): string {
-  return (
-    Object.entries(permission.choices).findLast(
-      ([, choice]) => choice.scopes.length > 0 && isChoiceGranted(choice.scopes, scopes)
-    )?.[0] ?? 'no-access'
-  );
+): PermissionValue {
+  return toResourcePermissions([...scopes])[permission.resource] ?? 'no-access';
 }
 
 export function ServiceAccountSummary({
