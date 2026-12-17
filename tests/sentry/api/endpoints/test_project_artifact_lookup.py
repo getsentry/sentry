@@ -8,11 +8,13 @@ from unittest import mock
 from uuid import uuid4
 
 import meteorjson as orjson
+import pytest
 import requests
 from django.core.files.base import ContentFile
 from django.urls import reverse
 
 from sentry.api.endpoints.artifact_lookup import (
+    extract_file_stem,
     get_legacy_release_bundles,
     get_legacy_releasefile_by_file_url,
 )
@@ -91,6 +93,31 @@ def upload_bundle(
         checksum=total_checksum,
         chunks=[blob1.checksum],
     )
+
+
+@pytest.mark.parametrize(
+    ("path", "stem"),
+    [
+        ("https://example.com/bundle.js", "/bundle"),
+        ("https://example.com/bundle.min.js", "/bundle"),
+        ("https://example.com/assets/bundle.js", "/assets/bundle"),
+        ("https://example.com/assets/bundle.min.js", "/assets/bundle"),
+        ("https://example.com/assets/bundle.min.js?foo=1&bar=baz", "/assets/bundle"),
+        ("https://example.com/assets/bundle.min.js#wat", "/assets/bundle"),
+        ("https://example.com/assets/bundle.min.js?foo=1&bar=baz#wat", "/assets/bundle"),
+        ("https://example.com/assets/bundle.js.map", "/assets/bundle"),
+        ("app:///_next/server/pages/_error.js", "/_next/server/pages/_error"),
+        ("app:///polyfills.e9f8f1606b76a9c9.js", "/polyfills.e9f8f1606b76a9c9"),
+        ("~/path/to/app.js", "/path/to/app"),
+        ("https://example.com", "example.com"),
+        ("application.js", "application.js"),
+        ("", ""),
+    ],
+)
+def test_extract_file_stem(path: str, stem: str) -> None:
+    assert extract_file_stem(path) == stem
+    # Symbolicator sends stems until it leaves normalization to Sentry.
+    assert extract_file_stem(stem) == stem
 
 
 @requires_objectstore
@@ -391,6 +418,18 @@ class ArtifactLookupTest(APITestCase):
         assert response[0]["abs_path"] == "http://example.com/application.js"
         assert response[0]["headers"] == file_headers
         self.assert_download_matches_file(response[0]["url"], b"wat")
+
+        # query by a full url, which is reduced to its file stem
+        response = self.client.get(
+            url,
+            {
+                "release": self.release.version,
+                "url": "https://cdn.example.org/application.min.js?v=1",
+            },
+        ).json()
+
+        assert len(response) == 1
+        assert response[0]["abs_path"] == "http://example.com/application.js"
 
     def test_query_by_url_from_legacy_bundle(self) -> None:
         self.login_as(user=self.user)
