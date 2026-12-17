@@ -222,30 +222,6 @@ describe('ProjectSourceMaps', () => {
       expect(screen.getByText('Mar 1, 2027')).toBeInTheDocument();
     });
 
-    it('leaves out the placeholder deprecation date', async () => {
-      const {organization, project, routerProps} = initializeOrg();
-
-      renderReleaseBundlesMockRequests({
-        orgSlug: organization.slug,
-        projectSlug: project.slug,
-        deprecationDate: '2099-01-01T00:00:00+00:00',
-      });
-      renderDebugIdBundlesMockRequests({
-        orgSlug: organization.slug,
-        projectSlug: project.slug,
-        empty: true,
-      });
-
-      render(<SourceMapsList project={project} {...routerProps} />, {organization});
-
-      expect(
-        await screen.findByText(
-          /uploaded as release files are deprecated and will be removed\. Upload/
-        )
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/2099/)).not.toBeInTheDocument();
-    });
-
     it('links unsupported project platforms to the JavaScript source maps docs', async () => {
       const {organization, project, routerProps} = initializeOrg({
         project: {platform: 'python'},

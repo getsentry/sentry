@@ -12,10 +12,6 @@ import {defined} from 'sentry/utils/defined';
 
 const JAVASCRIPT_DOCS_URL = 'https://docs.sentry.io/platforms/javascript';
 
-// TODO(FS-4): the release file endpoints send this placeholder until the removal date is
-// announced. Remove once they send the real date.
-const PLACEHOLDER_DEPRECATION_DATE = Date.parse('2099-01-01T00:00:00Z');
-
 function getDocsPlatform(project: Project): string {
   return (
     (defined(project.platform)
@@ -42,11 +38,7 @@ function getRemovalDate(deprecationDate: string | undefined): string | undefined
   if (!deprecationDate) {
     return undefined;
   }
-  const time = Date.parse(deprecationDate);
-  if (Number.isNaN(time) || time >= PLACEHOLDER_DEPRECATION_DATE) {
-    return undefined;
-  }
-  return deprecationDate;
+  return Number.isNaN(Date.parse(deprecationDate)) ? undefined : deprecationDate;
 }
 
 interface Props {
