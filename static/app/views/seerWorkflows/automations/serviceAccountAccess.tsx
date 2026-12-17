@@ -123,8 +123,21 @@ export const PERMISSIONS = [
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
+const HIERARCHICAL_SCOPE_LEVELS = new Set(['read', 'write', 'admin']);
+
+function isChoiceGranted(choiceScopes: string[], scopes: Set<string>): boolean {
+  // Like the backend's scope hierarchy, a resource's highest scope implies the lower ones
+  const highest = choiceScopes.findLast(scope =>
+    HIERARCHICAL_SCOPE_LEVELS.has(scope.split(':')[1] ?? '')
+  );
+  return (
+    (highest !== undefined && scopes.has(highest)) ||
+    choiceScopes.every(scope => scopes.has(scope))
+  );
+}
+
 /**
- * Choices ascend, so the last one fully granted is the current level
+ * Choices ascend, so the last one granted is the current level
  */
 export function getPermissionLevel(
   permission: PermissionObj,
@@ -132,8 +145,7 @@ export function getPermissionLevel(
 ): string {
   return (
     Object.entries(permission.choices).findLast(
-      ([, choice]) =>
-        choice.scopes.length > 0 && choice.scopes.every(scope => scopes.has(scope))
+      ([, choice]) => choice.scopes.length > 0 && isChoiceGranted(choice.scopes, scopes)
     )?.[0] ?? 'no-access'
   );
 }
