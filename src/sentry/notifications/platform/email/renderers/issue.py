@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import Any
+
 from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.models.group import Group
 from sentry.notifications.platform.email.provider import EmailRenderable
@@ -15,7 +19,17 @@ from sentry.notifications.platform.types import (
 )
 from sentry.notifications.types import ActionTargetType, FallthroughChoiceType
 from sentry.types.actor import Actor, ActorType
+from sentry.utils.http import absolute_uri
 from sentry.workflow_engine.tasks.utils import fetch_event
+
+# The Sentry links in the legacy issue alert email context, besides each rule's `status_url`. The
+# unsubscribe link is left alone: it's a signed link that isn't an engagement with the alert.
+TRACKED_CONTEXT_LINKS = (
+    "link",
+    "issue_replays_url",
+    "notification_settings_link",
+    "slack_link",
+)
 
 
 @renderer_registry.register(NotificationProviderKey.EMAIL, sources=[NotificationSource.ISSUE])
@@ -62,13 +76,36 @@ class IssueEmailRenderer(NotificationRenderer[EmailRenderable]):
             ),
             notification_uuid=data.notification_uuid,
         )
-        context = get_context(
-            notification,
-            Actor(id=recipient.user_id, actor_type=ActorType.USER),
-            notification.get_context(),
-            {},
+        context = cls._decorate_links(
+            get_context(
+                notification,
+                Actor(id=recipient.user_id, actor_type=ActorType.USER),
+                notification.get_context(),
+                {},
+            ),
+            link_decorator,
         )
         # MessageBuilder adds the same GroupEmailThread, List-Id, and Reply-To headers as legacy.
         return MessageBuilder(**get_builder_args_from_context(notification, context)).build(
             to=recipient.email
         )
+
+    @classmethod
+    def _decorate_links(
+        cls, context: Mapping[str, Any], link_decorator: NotificationLinkDecorator
+    ) -> dict[str, Any]:
+        """
+        The service only decorates links for default renderers, so the Sentry links in the legacy
+        context get the platform's tracking params here, replacing their legacy `referrer`.
+        """
+        decorated = dict(context)
+        for key in TRACKED_CONTEXT_LINKS:
+            if url := decorated.get(key):
+                decorated[key] = link_decorator.decorate_url(url)
+        # A rule's `status_url` is a path, which the template makes absolute. It's made absolute
+        # here first, since only absolute Sentry URLs are decorated.
+        decorated["rules"] = [
+            replace(rule, status_url=link_decorator.decorate_url(absolute_uri(rule.status_url)))
+            for rule in decorated.get("rules", [])
+        ]
+        return decorated

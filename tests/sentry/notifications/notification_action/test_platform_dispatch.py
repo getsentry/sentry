@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import html
+import re
 import uuid
 from dataclasses import replace
 from typing import Any
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from django.core import mail
 from django.core.mail.message import EmailMultiAlternatives
@@ -31,7 +34,8 @@ from sentry.notifications.notifications.rules import AlertRuleNotification
 from sentry.notifications.platform.email.renderers.issue import IssueEmailRenderer
 from sentry.notifications.platform.provider import SendSuccessResult
 from sentry.notifications.platform.service import NotificationService
-from sentry.notifications.platform.types import NotificationProviderKey
+from sentry.notifications.platform.tracking import NotificationLink, parse_referrer
+from sentry.notifications.platform.types import NotificationProviderKey, NotificationSource
 from sentry.notifications.types import TEST_NOTIFICATION_ID, ActionTargetType, NotificationOrigin
 from sentry.plugins.base import Notification
 from sentry.silo.base import SiloMode
@@ -501,7 +505,7 @@ class IssueAlertEmailPlatformDispatchTest(TestCase):
             notification_uuid="test-uuid",
         )
 
-    def _send_email(self, platform: bool) -> EmailMultiAlternatives:
+    def _send_email(self, platform: bool, tracking: bool = True) -> EmailMultiAlternatives:
         mail.outbox = []
         providers = ["email"] if platform else []
         with (
@@ -509,6 +513,7 @@ class IssueAlertEmailPlatformDispatchTest(TestCase):
                 {
                     **ISSUE_EMAIL_OPTIONS,
                     "notifications.platform.alert-providers": {"issue": providers},
+                    "notifications.tracking.killswitch.sources": [] if tracking else ["issue"],
                 }
             ),
             self.tasks(),
@@ -526,7 +531,8 @@ class IssueAlertEmailPlatformDispatchTest(TestCase):
         with mock.patch.object(
             IssueEmailRenderer, "render", wraps=IssueEmailRenderer.render
         ) as mock_render:
-            platform = self._send_email(platform=True)
+            # With tracking off the platform keeps the legacy links, so the emails match exactly.
+            platform = self._send_email(platform=True, tracking=False)
 
         mock_render.assert_called_once()
         assert platform.to == legacy.to == [self.user.email]
@@ -539,6 +545,47 @@ class IssueAlertEmailPlatformDispatchTest(TestCase):
         legacy_headers = {k: v for k, v in legacy.extra_headers.items() if k != "Message-Id"}
         platform_headers = {k: v for k, v in platform.extra_headers.items() if k != "Message-Id"}
         assert platform_headers == legacy_headers
+
+    @mock.patch("sentry.notifications.platform.service.record_sent")
+    def test_tracks_links(self, mock_record_sent: mock.MagicMock) -> None:
+        message = self._send_email(platform=True)
+
+        # Every link that identifies the notification carries the platform referrer. Promo links
+        # hardcoded in the template, such as the tracing banner, don't identify it and aren't tracked.
+        for content in (str(message.body), html.unescape(str(message.alternatives[0][0]))):
+            tracked = [
+                url
+                for url in re.findall(r"https?://[^\s\"'<>]+", content)
+                if "notification_uuid=" in url
+            ]
+            assert tracked
+            for url in tracked:
+                assert parse_qs(urlsplit(url).query)["referrer"] == ["issue-email"], url
+                assert parse_qs(urlsplit(url).query)["notification_uuid"] == ["test-uuid"], url
+
+        mock_record_sent.assert_called_once()
+        context = mock_record_sent.call_args.args[0]
+        assert context.source == NotificationSource.ISSUE
+        assert context.provider == NotificationProviderKey.EMAIL
+        assert context.notification_uuid == "test-uuid"
+        assert {
+            NotificationLink.ISSUE,
+            NotificationLink.ALERT,
+            NotificationLink.SETTINGS,
+        } <= set(mock_record_sent.call_args.kwargs["links"])
+
+    def test_tracked_links_load_as_engagement(self) -> None:
+        message = self._send_email(platform=True)
+        [issue_link] = {
+            url
+            for url in re.findall(r'href="([^"]+)"', str(message.alternatives[0][0]))
+            if f"/issues/{self.group.id}/" in url and "referrer=issue-email" in url
+        }
+        referrer = parse_qs(urlsplit(html.unescape(issue_link)).query)["referrer"][0]
+        parsed = parse_referrer(referrer)
+        assert parsed is not None
+        assert parsed.source == NotificationSource.ISSUE
+        assert parsed.provider == "email"
 
     def test_replies_to_the_issue_thread(self) -> None:
         first = self._send_email(platform=True)
