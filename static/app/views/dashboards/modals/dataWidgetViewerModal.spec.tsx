@@ -784,7 +784,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
         ];
         await renderModal({initialData: initialDataWithFlag, widget: mockWidget});
 
-        const link = await screen.findByTestId('widget-viewer-transaction-link');
+        const link = await screen.findByRole('link', {name: '/discover/homepage/'});
         expect(link).toHaveAttribute(
           'href',
           expect.stringMatching(

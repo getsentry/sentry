@@ -1036,7 +1036,6 @@ function ViewerTableV2({
           return function (cellData, baggage) {
             return (
               <TransactionLink
-                data-test-id="widget-viewer-transaction-link"
                 to={getTargetForTransactionSummaryLink(
                   dataRow,
                   organization,
