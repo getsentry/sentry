@@ -94,6 +94,9 @@ class OrganizationIntegration(ReplicatedControlModel):
                 outbox.save()
             return oi
 
+    def payload_for_update(self) -> dict[str, Any] | None:
+        return {"integration_id": self.integration_id}
+
     def handle_async_replication(self, cell_name: str, shard_identifier: int) -> None:
         pass
 
@@ -105,7 +108,14 @@ class OrganizationIntegration(ReplicatedControlModel):
         shard_identifier: int,
         payload: Mapping[str, Any] | None,
     ) -> None:
-        pass
+        from sentry.integrations.services.cell import cell_integration_service
+
+        # Outboxes written before the payload existed have none.
+        if not payload or payload.get("integration_id") is None:
+            return
+        cell_integration_service.clear_integration_references(
+            organization_id=shard_identifier, integration_id=payload["integration_id"]
+        )
 
     @classmethod
     def sanitize_relocation_json(

@@ -5,7 +5,9 @@ from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
+from sentry.integrations.slack.default_channel import SLACK_DEFAULT_CHANNEL_OPTION
 from sentry.models.options.project_option import ProjectOption
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectcodeowners import ProjectCodeOwners
 from sentry.models.repository import Repository
@@ -186,3 +188,35 @@ class DeleteOrganizationIntegrationTest(TransactionTestCase, HybridCloudTestMixi
                 == other_integration.id
             )
             assert other_project.get_option("sentry:seer_automation_handoff_point") == "root_cause"
+
+    def test_default_channel_options(self) -> None:
+        org = self.create_organization()
+        project = self.create_project(organization=org)
+        other_project = self.create_project(organization=org)
+        integration = self.create_provider_integration(provider="slack", external_id="T1")
+        other_integration = self.create_provider_integration(provider="slack", external_id="T2")
+        organization_integration = integration.add_organization(org, self.user)
+        assert organization_integration is not None
+        channel = {"integration_id": integration.id, "channel_id": "C1", "channel_name": "a"}
+        other_channel = {
+            "integration_id": other_integration.id,
+            "channel_id": "C2",
+            "channel_name": "b",
+        }
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            org.update_option(SLACK_DEFAULT_CHANNEL_OPTION, channel)
+            project.update_option(SLACK_DEFAULT_CHANNEL_OPTION, channel)
+            other_project.update_option(SLACK_DEFAULT_CHANNEL_OPTION, other_channel)
+
+        organization_integration.update(status=ObjectStatus.PENDING_DELETION)
+        ScheduledDeletion.schedule(instance=organization_integration, days=0)
+
+        with self.tasks(), outbox_runner():
+            run_scheduled_deletions_control()
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            org = Organization.objects.get(id=org.id)
+            assert org.get_option(SLACK_DEFAULT_CHANNEL_OPTION) is None
+            assert project.get_option(SLACK_DEFAULT_CHANNEL_OPTION) is None
+            assert other_project.get_option(SLACK_DEFAULT_CHANNEL_OPTION) == other_channel
