@@ -152,6 +152,7 @@ function useSourceMapUploads({
         })),
     pageLinks:
       debugIdBundlesResponse?.headers.Link ?? archivesResponse?.headers.Link ?? '',
+    releaseFilesDeprecationDate: archivesResponse?.headers['X-Sentry-Deprecation-Date'],
     isPending: archivesLoading || debugIdBundlesLoading,
     refetch: () => {
       archivesRefetch();
@@ -173,6 +174,7 @@ export function SourceMapsList({project}: Props) {
   const {
     data: sourceMapUploads,
     pageLinks,
+    releaseFilesDeprecationDate,
     isPending,
     refetch,
   } = useSourceMapUploads({organization, project, query, cursor});
@@ -199,7 +201,12 @@ export function SourceMapsList({project}: Props) {
           {link: <ExternalLink href={docsLink} />}
         )}
       />
-      {hasReleaseFiles && <LegacyReleaseFilesAlert project={project} />}
+      {hasReleaseFiles && (
+        <LegacyReleaseFilesAlert
+          project={project}
+          deprecationDate={releaseFilesDeprecationDate}
+        />
+      )}
       <SearchBarWithMarginBottom
         placeholder={t('Filter by Debug ID or Upload ID')}
         onSearch={handleSearch}

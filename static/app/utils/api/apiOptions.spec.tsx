@@ -162,6 +162,7 @@ describe('apiOptions', () => {
       Link?: string;
       'X-Hits'?: number;
       'X-Max-Hits'?: number;
+      'X-Sentry-Deprecation-Date'?: string;
       'X-Sentry-Direct-Hit'?: string;
     }>();
   });

@@ -230,7 +230,12 @@ export function SourceMapsDetails({bundleId, project}: Props) {
           )
         }
       />
-      {!isDebugIdBundle && <LegacyReleaseFilesAlert project={project} />}
+      {!isDebugIdBundle && !artifactsLoading && (
+        <LegacyReleaseFilesAlert
+          project={project}
+          deprecationDate={artifactsResponse?.headers['X-Sentry-Deprecation-Date']}
+        />
+      )}
       {isDebugIdBundle && debugIdBundlesArtifactsData && (
         <DebugIdBundleDetails
           debugIdBundle={debugIdBundlesArtifactsData}
