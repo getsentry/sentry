@@ -669,6 +669,7 @@ export function EventGpuCrashReport({event}: {event: Event}) {
 
   const frame = value.stacktrace?.frames?.at(-1);
   const isCuda = isCudaCrash(crash);
+  const flow = getFlow(crash);
   const crumbs = (breadcrumbs ?? []).filter(c => c.category?.startsWith('gpu.'));
   const lastOperation = crash.last_gpu_operation;
   const operationMarkers = crumbs.filter(
@@ -711,12 +712,19 @@ export function EventGpuCrashReport({event}: {event: Event}) {
           ) : null}
         </Grid>
 
-        <Container background="secondary" borderColor="primary" radius="md" padding="lg">
-          <Stack gap="lg">
-            {isCuda ? null : <Pipeline crash={crash} />}
-            <Flow steps={getFlow(crash)} />
-          </Stack>
-        </Container>
+        {isCuda && !flow.length ? null : (
+          <Container
+            background="secondary"
+            borderColor="primary"
+            radius="md"
+            padding="lg"
+          >
+            <Stack gap="lg">
+              {isCuda ? null : <Pipeline crash={crash} />}
+              <Flow steps={flow} />
+            </Stack>
+          </Container>
+        )}
 
         <FaultPanel crash={crash} />
 
