@@ -66,8 +66,9 @@ export type ModalRenderProps = {
    */
   Footer: typeof ModalFooter;
   /**
-   * The modal header. Always shows a close button. Pass `title` to render the
-   * heading that names the dialog, or `aria-label` when it has no visible title.
+   * The modal header with a close button. Its `title` renders the heading that
+   * names the dialog. `visuallyHidden` keeps only that heading, for screen
+   * readers, in modals with their own layout.
    */
   Header: ReturnType<typeof makeClosableHeader>;
   /**

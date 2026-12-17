@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconClose} from '@sentry/icons/close';
 
 import type {ButtonProps} from '@sentry/scraps/button';
@@ -57,30 +58,28 @@ export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => 
   );
 })``;
 
-type ModalHeaderProps = Omit<
-  React.HTMLAttributes<HTMLElement>,
-  'title' | 'aria-label' | 'id'
-> &
-  (
-    | {
-        /** Renders the heading and names the dialog. */
-        title: string;
-        'aria-label'?: never;
-      }
-    | {
-        /** Names the dialog when the header has no visible title. */
-        'aria-label': string;
-        title?: never;
-      }
-  );
+type ModalHeaderProps = Omit<React.HTMLAttributes<HTMLElement>, 'title' | 'id'> & {
+  /** Renders the heading and names the dialog. */
+  title: string;
+  /**
+   * Hides the header, so the modal keeps its own layout and close button. The
+   * title still names the dialog for assistive technology.
+   */
+  visuallyHidden?: boolean;
+};
 
 export const makeClosableHeader = (closeModal: () => void, titleId?: string) => {
-  function ClosableHeader({
-    title,
-    'aria-label': ariaLabel,
-    children,
-    ...props
-  }: ModalHeaderProps) {
+  function ClosableHeader({title, visuallyHidden, children, ...props}: ModalHeaderProps) {
+    if (visuallyHidden) {
+      return (
+        <VisuallyHidden>
+          <Heading as="h2" id={titleId}>
+            {title}
+          </Heading>
+        </VisuallyHidden>
+      );
+    }
+
     return (
       <Flex
         {...props}
@@ -112,15 +111,9 @@ export const makeClosableHeader = (closeModal: () => void, titleId?: string) => 
         borderBottomColor="primary"
         padding={{zero: '2xl', '3xl': '2xl 3xl'}}
       >
-        {title === undefined ? (
-          <span id={titleId} hidden>
-            {ariaLabel}
-          </span>
-        ) : (
-          <Heading as="h2" id={titleId}>
-            {title}
-          </Heading>
-        )}
+        <Heading as="h2" id={titleId}>
+          {title}
+        </Heading>
         {children}
         <CloseButton onClick={closeModal} />
       </Flex>

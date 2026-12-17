@@ -58,7 +58,7 @@ function MyPage() {
 
 ## Accessibility
 
-Give every `Header` a `title`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`. A header without a visible title takes an `aria-label` instead. `Header` requires one of the two.
+Give every `Header` a `title`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`. A modal that lays out its own heading and close button, like a hero or a command palette, renders `<Header title="..." visuallyHidden />`. That keeps the `h2` for screen readers and draws no header bar or close button.
 
 ## `useModal`
 
@@ -78,14 +78,14 @@ Give every `Header` a `title`. It renders an `h2` and names the dialog for scree
 
 The `renderer` function receives a `ModalRenderProps` object with sub-components:
 
-| Prop                | Type                                | Description                                                                                         |
-| ------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `Header`            | `Component`                         | Modal header with a close button. Takes a `title`, or an `aria-label` when it has no visible title. |
-| `Body`              | `Component`                         | Scrollable body container.                                                                          |
-| `Footer`            | `Component`                         | Footer for action buttons.                                                                          |
-| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.                                              |
-| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                                                          |
-| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                                                                 |
+| Prop                | Type                                | Description                                                                                  |
+| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `Header`            | `Component`                         | Modal header with a close button. Takes a required `title`. Add `visuallyHidden` to hide it. |
+| `Body`              | `Component`                         | Scrollable body container.                                                                   |
+| `Footer`            | `Component`                         | Footer for action buttons.                                                                   |
+| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.                                       |
+| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                                                   |
+| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                                                          |
 
 ### Options
 

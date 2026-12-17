@@ -3,22 +3,22 @@ import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Stack, Grid} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
 import {InstallDetailsContent} from './installDetailsContent';
 
-interface InstallModalProps {
+interface InstallModalProps extends Pick<ModalRenderProps, 'closeModal' | 'Header'> {
   artifactId: string;
-  closeModal: () => void;
   projectSlug: string;
 }
 
-function InstallModal({artifactId, closeModal, projectSlug}: InstallModalProps) {
+function InstallModal({artifactId, closeModal, Header, projectSlug}: InstallModalProps) {
   return (
     <Stack>
+      <Header title={t('Download Build')} visuallyHidden />
       <Grid display="grid" columns="1fr auto 1fr" align="center">
         <Container />
         <Heading as="h2" style={{textAlign: 'center'}}>
@@ -43,13 +43,7 @@ function InstallModal({artifactId, closeModal, projectSlug}: InstallModalProps) 
 
 export function openInstallModal(artifactId: string, projectSlug: string) {
   openModal(
-    ({closeModal}) => (
-      <InstallModal
-        artifactId={artifactId}
-        closeModal={closeModal}
-        projectSlug={projectSlug}
-      />
-    ),
+    deps => <InstallModal {...deps} artifactId={artifactId} projectSlug={projectSlug} />,
     {
       modalCss: css`
         max-width: 500px;

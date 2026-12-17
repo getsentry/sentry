@@ -58,7 +58,7 @@ type RemoveModalProps = ModalRenderProps & {
   user: User;
 };
 
-function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps) {
+function RemoveUserModal({user, onRemove, closeModal, Header, Footer}: RemoveModalProps) {
   const [deleteType, setDeleteType] = useState<DeleteType>('disable');
 
   const handleRemove = () => {
@@ -68,6 +68,7 @@ function RemoveUserModal({user, onRemove, closeModal, Footer}: RemoveModalProps)
 
   return (
     <Fragment>
+      <Header title={t('Remove user')} visuallyHidden />
       <RadioGroup
         value={deleteType}
         label={t('Remove user %s', user.email)}

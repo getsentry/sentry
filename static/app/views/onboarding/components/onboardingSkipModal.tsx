@@ -19,6 +19,7 @@ interface OnboardingSkipModalProps extends ModalRenderProps {
 
 function OnboardingSkipModal({
   Body,
+  Header,
   CloseButton,
   closeModal,
   onConfirm,
@@ -65,6 +66,7 @@ function OnboardingSkipModal({
 
   return (
     <Body>
+      <Header title={t('Skipping ahead?')} visuallyHidden />
       <Stack gap="2xl" paddingBottom="xl">
         <Stack gap="md">
           <Flex justify="between" align="center" gap="md">

@@ -31,6 +31,7 @@ type Props = ModalRenderProps & {
 };
 
 export function UpgradeNowModal({
+  Header,
   onComplete,
   organization,
   plan,
@@ -48,10 +49,11 @@ export function UpgradeNowModal({
 
   return (
     <HighlightModalContainer>
+      <Header title={t('Performance that scales & Session Replay')} visuallyHidden />
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>
-          <Header>{t('Performance that scales & Session Replay')}</Header>
+          <Headline>{t('Performance that scales & Session Replay')}</Headline>
           <p>
             {t(
               'Get full visibility into the performance and stability of your application'
@@ -114,7 +116,7 @@ const SubheaderPrimary = styled(Subheader)`
   color: ${p => p.theme.tokens.content.accent};
 `;
 
-const Header = styled('h1')`
+const Headline = styled('h1')`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: bold;
   margin: ${p => p.theme.space.md} 0;

@@ -30,7 +30,7 @@ export default function InsightChartModal({
   return (
     <Fragment>
       <Container fullscreen={fullscreen}>
-        {title ? <Header title={title} /> : <Header aria-label={t('Chart')} />}
+        <Header title={title ?? t('Chart')} />
 
         <ContentArea fullscreen={fullscreen}>
           <ChartRenderingContext value={{height, isFullscreen: true}}>

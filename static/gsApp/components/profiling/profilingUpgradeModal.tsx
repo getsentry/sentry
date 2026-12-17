@@ -42,7 +42,7 @@ type Props = ModalRenderProps &
   };
 
 export function UpsellModal(props: Props) {
-  const {organization, subscription} = props;
+  const {organization, subscription, Header} = props;
   const hasBillingAccess = organization.access?.includes('org:billing');
 
   const navigate = useNavigate();
@@ -76,10 +76,14 @@ export function UpsellModal(props: Props) {
 
   return (
     <HighlightModalContainer>
+      <Header
+        title={t('Performance Monitoring and Profiling that scales')}
+        visuallyHidden
+      />
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>
-          <Header>{t('Performance Monitoring and Profiling that scales')}</Header>
+          <Headline>{t('Performance Monitoring and Profiling that scales')}</Headline>
           <p>
             {t(
               'Get full visibility into the performance and stability of your application'
@@ -140,7 +144,7 @@ const SubheaderPrimary = styled(Subheader)`
   color: ${p => p.theme.tokens.content.accent};
 `;
 
-const Header = styled('h1')`
+const Headline = styled('h1')`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: bold;
   margin: ${p => p.theme.space.md} 0;

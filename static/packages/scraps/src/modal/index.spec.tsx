@@ -189,11 +189,14 @@ it('names the dialog with its title', () => {
   ).toBeInTheDocument();
 });
 
-it('names the dialog with aria-label when the header has no visible title', () => {
+it('names the dialog with a visually hidden header', () => {
   render(<GlobalModal />, {wrapper});
-  act(() => openModal(({Header}) => <Header aria-label="Delete project" />));
+  act(() => openModal(({Header}) => <Header title="Delete project" visuallyHidden />));
   expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
-  expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', {level: 2, name: 'Delete project'})
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name: 'Close Modal'})).not.toBeInTheDocument();
 });
 
 it('leaves the dialog unnamed when it has no header', () => {

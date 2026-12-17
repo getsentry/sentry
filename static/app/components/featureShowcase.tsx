@@ -125,6 +125,7 @@ type FeatureShowcaseProps = ModalRenderProps & {
  */
 export function FeatureShowcase({
   closeModal,
+  Header,
   children,
   onStepChange,
 }: FeatureShowcaseProps) {
@@ -167,6 +168,7 @@ export function FeatureShowcase({
 
   return (
     <Stack data-test-id="feature-showcase" gap="md">
+      <Header title={t('Feature tour')} visuallyHidden />
       <Flex justify="end">
         <Button
           variant="transparent"

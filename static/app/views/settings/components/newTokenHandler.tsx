@@ -9,8 +9,9 @@ import {t} from 'sentry/locale';
 
 export function displayNewToken(token: string, onClose: () => void) {
   openModal(
-    ({Body, Footer, closeModal}) => (
+    ({Header, Body, Footer, closeModal}) => (
       <Fragment>
+        <Header title={t('New token')} visuallyHidden />
         <Body>
           <Alert.Container>
             <Alert variant="warning" showIcon={false}>
