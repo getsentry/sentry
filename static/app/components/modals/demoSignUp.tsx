@@ -27,7 +27,7 @@ export function DemoSignUpModal({closeModal, Header}: Props) {
 
   return (
     <HighlightCornerContainer>
-      <Header title={t('Hey, like what you see?')} visuallyHidden />
+      <Header aria-label={t('Hey, like what you see?')} />
       <CloseButton
         icon={<IconClose />}
         size="xs"

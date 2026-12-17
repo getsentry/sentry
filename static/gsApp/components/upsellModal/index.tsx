@@ -52,7 +52,7 @@ export default function UpsellModal({source, organization, Header}: Props) {
 
   return (
     <HighlightModalContainer>
-      <Header title={title} visuallyHidden />
+      <Header aria-label={title} />
       <div data-test-id="try-business-modal">
         {headerMessage}
         <Details

@@ -66,7 +66,7 @@ function OnboardingSkipModal({
 
   return (
     <Body>
-      <Header title={t('Skipping ahead?')} visuallyHidden />
+      <Header aria-label={t('Skipping ahead?')} />
       <Stack gap="2xl" paddingBottom="xl">
         <Stack gap="md">
           <Flex justify="between" align="center" gap="md">

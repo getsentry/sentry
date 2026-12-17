@@ -168,7 +168,7 @@ export function FeatureShowcase({
 
   return (
     <Stack data-test-id="feature-showcase" gap="md">
-      <Header title={t('Feature tour')} visuallyHidden />
+      <Header aria-label={t('Feature tour')} />
       <Flex justify="end">
         <Button
           variant="transparent"

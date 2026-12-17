@@ -17,7 +17,7 @@ function MissingDsymModal({binaries, closeModal, Header}: MissingDsymModalProps)
   const title = tn('Missing Debug Symbol', 'Missing Debug Symbols', binaries.length);
   return (
     <Stack gap="lg">
-      <Header title={title} visuallyHidden />
+      <Header aria-label={title} />
       <Flex justify="center" align="center" width="100%" position="relative">
         <Heading as="h2">{title}</Heading>
         <Container

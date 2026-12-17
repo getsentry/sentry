@@ -88,10 +88,7 @@ import {
 } from 'sentry/views/dashboards/utils/getWidgetExploreUrl';
 import {getWidgetMetricsUrl} from 'sentry/views/dashboards/utils/getWidgetMetricsUrl';
 import {widgetCanUseTimeSeriesVisualization} from 'sentry/views/dashboards/utils/widgetCanUseTimeSeriesVisualization';
-import {
-  SESSION_DURATION_ALERT,
-  WidgetDescription,
-} from 'sentry/views/dashboards/widgetCard';
+import {SESSION_DURATION_ALERT} from 'sentry/views/dashboards/widgetCard';
 import type {
   GenericWidgetQueriesResult,
   OnDataFetchedProps,
@@ -730,20 +727,8 @@ export function DataWidgetViewerModal(props: Props) {
 
   return (
     <SavedDashboardQueryPriorityProvider priority={queryPriority}>
-      <Header title={widget.title} />
-      <Body>
-        {widget.description && (
-          <Tooltip
-            title={widget.description}
-            containerDisplayMode="grid"
-            showOnlyOnOverflow
-            position="bottom"
-          >
-            <WidgetDescription>{widget.description}</WidgetDescription>
-          </Tooltip>
-        )}
-        {widgetViewer}
-      </Body>
+      <Header title={widget.title} description={widget.description} />
+      <Body>{widgetViewer}</Body>
       <Footer>
         <Flex align="center" justify="between" gap="md" flex="1">
           {renderTotalResults(totalResults, widget.widgetType)}

@@ -68,7 +68,7 @@ function RemoveUserModal({user, onRemove, closeModal, Header, Footer}: RemoveMod
 
   return (
     <Fragment>
-      <Header title={t('Remove user')} visuallyHidden />
+      <Header aria-label={t('Remove user')} />
       <RadioGroup
         value={deleteType}
         label={t('Remove user %s', user.email)}

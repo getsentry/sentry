@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {closeModal} from '@sentry/scraps/modal';
@@ -42,9 +41,11 @@ export function SentryAppRuleModal({
 
   return (
     <Fragment>
-      <Header title={t('%(name)s Settings', {name: appName})} />
+      <Header
+        title={t('%(name)s Settings', {name: appName})}
+        description={config.description}
+      />
       <Body>
-        {config.description && <Description>{config.description}</Description>}
         <SentryAppExternalForm
           sentryAppInstallationUuid={sentryAppInstallationUuid}
           appName={appName}
@@ -58,8 +59,3 @@ export function SentryAppRuleModal({
     </Fragment>
   );
 }
-
-const Description = styled('div')`
-  padding-top: 0;
-  color: ${p => p.theme.tokens.content.secondary};
-`;

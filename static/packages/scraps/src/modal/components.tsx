@@ -1,13 +1,12 @@
 import type * as React from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconClose} from '@sentry/icons/close';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Heading, Text} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 function CloseButton(p: Omit<ButtonProps, 'aria-label'>) {
@@ -58,25 +57,47 @@ export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => 
   );
 })``;
 
-type ModalHeaderProps = Omit<React.HTMLAttributes<HTMLElement>, 'title' | 'id'> & {
-  /** Renders the heading and names the dialog. */
-  title: string;
-  /**
-   * Hides the header, so the modal keeps its own layout and close button. The
-   * title still names the dialog for assistive technology.
-   */
-  visuallyHidden?: boolean;
-};
+type ModalHeaderProps = Omit<
+  React.HTMLAttributes<HTMLElement>,
+  'title' | 'id' | 'aria-label'
+> &
+  (
+    | {
+        /** Renders the heading and names the dialog. */
+        title: string;
+        'aria-label'?: never;
+        /** Renders a line under the title and describes the dialog. */
+        description?: string;
+      }
+    | {
+        /**
+         * Names the dialog without drawing a header, for modals with their own
+         * layout and close button.
+         */
+        'aria-label': string;
+        description?: never;
+        title?: never;
+      }
+  );
 
-export const makeClosableHeader = (closeModal: () => void, titleId?: string) => {
-  function ClosableHeader({title, visuallyHidden, children, ...props}: ModalHeaderProps) {
-    if (visuallyHidden) {
+export const makeClosableHeader = (
+  closeModal: () => void,
+  titleId?: string,
+  descriptionId?: string
+) => {
+  function ClosableHeader({
+    title,
+    'aria-label': ariaLabel,
+    description,
+    children,
+    ...props
+  }: ModalHeaderProps) {
+    if (ariaLabel !== undefined) {
+      // `aria-labelledby` reads hidden elements, so the dialog keeps its name.
       return (
-        <VisuallyHidden>
-          <Heading as="h2" id={titleId}>
-            {title}
-          </Heading>
-        </VisuallyHidden>
+        <span id={titleId} hidden>
+          {ariaLabel}
+        </span>
       );
     }
 
@@ -111,9 +132,20 @@ export const makeClosableHeader = (closeModal: () => void, titleId?: string) => 
         borderBottomColor="primary"
         padding={{zero: '2xl', '3xl': '2xl 3xl'}}
       >
-        <Heading as="h2" id={titleId}>
-          {title}
-        </Heading>
+        {description ? (
+          <Stack gap="xs" minWidth={0}>
+            <Heading as="h2" id={titleId}>
+              {title}
+            </Heading>
+            <Text id={descriptionId} variant="muted" size="sm">
+              {description}
+            </Text>
+          </Stack>
+        ) : (
+          <Heading as="h2" id={titleId}>
+            {title}
+          </Heading>
+        )}
         {children}
         <CloseButton onClick={closeModal} />
       </Flex>

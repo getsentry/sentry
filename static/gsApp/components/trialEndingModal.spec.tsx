@@ -74,7 +74,9 @@ describe('TrialEndingModal', () => {
     );
 
     expect(screen.getByTestId('trial-ending-modal')).toBeInTheDocument();
-    expect(screen.getByText('Trial Ends in 3 Days')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {name: 'Trial Ends in 3 Days'})
+    ).toBeInTheDocument();
     expect(screen.getByText(/Developer Plan in 3 days/)).toBeInTheDocument();
   });
 
@@ -91,7 +93,9 @@ describe('TrialEndingModal', () => {
       />
     );
 
-    expect(screen.getByText('Trial Ends in 1 Day')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {name: 'Trial Ends in 1 Day'})
+    ).toBeInTheDocument();
     expect(screen.getByText(/Developer Plan in 1 day/)).toBeInTheDocument();
   });
 

@@ -18,7 +18,7 @@ interface InstallModalProps extends Pick<ModalRenderProps, 'closeModal' | 'Heade
 function InstallModal({artifactId, closeModal, Header, projectSlug}: InstallModalProps) {
   return (
     <Stack>
-      <Header title={t('Download Build')} visuallyHidden />
+      <Header aria-label={t('Download Build')} />
       <Grid display="grid" columns="1fr auto 1fr" align="center">
         <Container />
         <Heading as="h2" style={{textAlign: 'center'}}>

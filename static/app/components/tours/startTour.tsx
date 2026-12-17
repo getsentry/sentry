@@ -34,7 +34,7 @@ export function StartTourModal({
   const invertedTheme = useInvertedTheme();
   return (
     <ThemeProvider theme={invertedTheme}>
-      <Header title={title} visuallyHidden />
+      <Header aria-label={title} />
       <Container
         radius="md"
         background="primary"

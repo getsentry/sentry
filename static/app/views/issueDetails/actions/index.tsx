@@ -422,7 +422,7 @@ export function GroupActions({
       >
         {({hasFeature, renderDisabled, ...innerProps}) => (
           <Fragment>
-            <Header title={t('Discard future events')} visuallyHidden />
+            <Header aria-label={t('Discard future events')} />
             <Body>
               {!hasFeature &&
                 typeof renderDisabled === 'function' &&

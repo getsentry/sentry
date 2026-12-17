@@ -76,10 +76,7 @@ export function UpsellModal(props: Props) {
 
   return (
     <HighlightModalContainer>
-      <Header
-        title={t('Performance Monitoring and Profiling that scales')}
-        visuallyHidden
-      />
+      <Header aria-label={t('Performance Monitoring and Profiling that scales')} />
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>

@@ -89,7 +89,7 @@ export default function TrialEndingModal({organization, closeModal, Header}: Pro
 
   return (
     <div data-test-id="trial-ending-modal">
-      <Header title={title} visuallyHidden />
+      <Header aria-label={title} />
       <div>
         <TrialEndInfo>
           <h2 data-test-id="trial-end-header">{title}</h2>

@@ -49,7 +49,7 @@ export function UpgradeNowModal({
 
   return (
     <HighlightModalContainer>
-      <Header title={t('Performance that scales & Session Replay')} visuallyHidden />
+      <Header aria-label={t('Performance that scales & Session Replay')} />
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>

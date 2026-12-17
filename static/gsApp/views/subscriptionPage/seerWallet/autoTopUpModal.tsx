@@ -131,16 +131,6 @@ function AutoTopUpModal(props: AutoTopUpModalProps) {
   return <AutoTopUpSettingsLoader {...props} />;
 }
 
-function AutoTopUpDescription() {
-  return (
-    <Text as="p" size="lg" variant="muted">
-      {t(
-        'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
-      )}
-    </Text>
-  );
-}
-
 // Members can't read auto-reload, so the message says only what stopped Seer.
 const MEMBER_MESSAGE: Record<SeerCreditDenialReason | 'unknown', string> = {
   not_enough_credits: t(
@@ -349,7 +339,12 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
 
   return (
     <Fragment>
-      <Header title={t('Auto-reload credit')} />
+      <Header
+        title={t('Auto-reload credit')}
+        description={t(
+          'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
+        )}
+      />
       <Body>
         {isError ? (
           <LoadingError
@@ -555,10 +550,14 @@ function AutoTopUpForm({
 
   return (
     <Fragment>
-      <Header title={t('Auto-reload credit')} />
+      <Header
+        title={t('Auto-reload credit')}
+        description={t(
+          'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
+        )}
+      />
       <Body>
         <Stack gap="2xl">
-          <AutoTopUpDescription />
           {error && (
             <Alert variant="danger" showIcon={false}>
               {error}

@@ -36,7 +36,7 @@ export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModal
 
   return (
     <Fragment>
-      <Header title={t('Request team access')} visuallyHidden />
+      <Header aria-label={t('Request team access')} />
       <Body>
         {tct(
           'You do not have permission to add members to the #[team] team, but we will send a request to your organization admins for approval.',

@@ -98,7 +98,7 @@ export function UpgradeNowModal({
 
   return (
     <UpsellContent>
-      <Header title={t('Get to the root cause of an error faster')} visuallyHidden />
+      <Header aria-label={t('Get to the root cause of an error faster')} />
       <Subheader>{t('Enable Session Replays Now')}</Subheader>
       <Headline>{t('Get to the root cause of an error faster')}</Headline>
       <p>

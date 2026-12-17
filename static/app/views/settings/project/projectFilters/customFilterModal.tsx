@@ -1175,17 +1175,17 @@ function CustomFilterModal({
 
   return (
     <form.AppForm form={form}>
-      <Header title={getModalTitle(isReadOnly, !!filter)} />
+      <Header
+        title={getModalTitle(isReadOnly, !!filter)}
+        description={getModalDescription(
+          legacyCondition,
+          isReadOnly,
+          filter ? undefined : draftSource,
+          project
+        )}
+      />
       <Body>
         <Stack gap="xl">
-          <Text variant="muted" size="sm">
-            {getModalDescription(
-              legacyCondition,
-              isReadOnly,
-              filter ? undefined : draftSource,
-              project
-            )}
-          </Text>
           <Grid columns={{zero: '1fr', md: '3fr minmax(180px, 1fr)'}} gap="md">
             <form.AppField name="name">
               {field => (

@@ -36,7 +36,7 @@ function SpendLimitsPricingModal({
   });
   return (
     <Stack gap="xl">
-      <Header title={title} visuallyHidden />
+      <Header aria-label={title} />
       <Heading as="h2">{title}</Heading>
       <Text variant="muted">
         {tct(

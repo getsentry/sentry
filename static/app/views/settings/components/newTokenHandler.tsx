@@ -11,7 +11,7 @@ export function displayNewToken(token: string, onClose: () => void) {
   openModal(
     ({Header, Body, Footer, closeModal}) => (
       <Fragment>
-        <Header title={t('New token')} visuallyHidden />
+        <Header aria-label={t('New token')} />
         <Body>
           <Alert.Container>
             <Alert variant="warning" showIcon={false}>

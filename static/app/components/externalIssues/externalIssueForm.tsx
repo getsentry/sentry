@@ -381,7 +381,7 @@ export function ExternalIssueForm({
         borderBottomColor="primary"
       >
         <Stack area="content" align="stretch" gap="lg" minWidth={0}>
-          <Header title={title} visuallyHidden />
+          <Header aria-label={title} />
           <Heading as="h2">{title}</Heading>
           <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
             {({TabList}) => (

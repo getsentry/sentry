@@ -165,7 +165,7 @@ export function SpendLimitsEditModal({
 
   return (
     <Fragment>
-      <Header title={title} visuallyHidden />
+      <Header aria-label={title} />
       <Container
         css={theme => css`
           margin: -${theme.space['2xl']};

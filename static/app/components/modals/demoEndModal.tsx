@@ -94,7 +94,7 @@ export default function DemoEndingModal({tour, closeModal, CloseButton, Header}:
 
   return (
     <EndModal>
-      <Header title={t('Tour Complete')} visuallyHidden />
+      <Header aria-label={t('Tour Complete')} />
       <CloseButton
         size="zero"
         onClick={() => {

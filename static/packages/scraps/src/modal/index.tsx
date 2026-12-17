@@ -138,9 +138,10 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     [onCloseButtonClick]
   );
   const titleId = useId();
+  const descriptionId = useId();
   const Header = useMemo(
-    () => makeClosableHeader(onCloseButtonClick, titleId),
-    [onCloseButtonClick, titleId]
+    () => makeClosableHeader(onCloseButtonClick, titleId, descriptionId),
+    [onCloseButtonClick, titleId, descriptionId]
   );
 
   const renderProps: ModalRenderProps = {
@@ -196,6 +197,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     role="dialog"
                     aria-modal
                     aria-labelledby={titleId}
+                    aria-describedby={descriptionId}
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"

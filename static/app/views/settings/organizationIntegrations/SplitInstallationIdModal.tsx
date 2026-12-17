@@ -42,7 +42,7 @@ export function SplitInstallationIdModal(props: Props) {
   // no need to translate this temporary component
   return (
     <div>
-      <props.Header title="Split Installation ID" visuallyHidden />
+      <props.Header aria-label="Split Installation ID" />
       <ItemHolder>
         Copy this Installation ID and click to continue. You will use it to finish setup
         on Split.io.

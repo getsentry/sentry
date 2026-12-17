@@ -696,7 +696,7 @@ export function CommandPalette({
 
   return (
     <Fragment>
-      <Header title={t('Command palette')} visuallyHidden />
+      <Header aria-label={t('Command palette')} />
       <Body>{content}</Body>
     </Fragment>
   );
