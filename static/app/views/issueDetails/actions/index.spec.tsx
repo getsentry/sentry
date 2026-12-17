@@ -547,7 +547,7 @@ describe('GroupActions', () => {
       await userEvent.click(
         await screen.findByRole('menuitemradio', {name: 'Merge with...'})
       );
-      const dialog = within(screen.getByRole('dialog'));
+      const dialog = within(screen.getByRole('dialog', {name: 'Merge issues'}));
       expect(dialog.getByText(group.shortId)).toBeInTheDocument();
       await userEvent.type(
         dialog.getByRole('textbox', {name: 'Merge with'}),
