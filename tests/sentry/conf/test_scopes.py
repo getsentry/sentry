@@ -171,6 +171,24 @@ class ScopesTest(TestCase):
                     if "project_meta:read" in role["scopes"]:
                         assert other_scopes & role["scopes"], role["id"]
 
+    def test_project_create_granted_where_roles_could_create(self) -> None:
+        # Both project creation endpoints accept project:read, so every role holding
+        # project:create could already create projects where the organization allows it.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            granted = {role["id"] for role in roles if "project:create" in role["scopes"]}
+            assert granted == {"member", "admin", "manager", "owner"}
+        team_granted = {
+            r["id"] for r in settings.SENTRY_TEAM_ROLES if "project:create" in r["scopes"]
+        }
+        assert team_granted == {"contributor", "admin"}
+        for role in (
+            *settings.SENTRY_ROLES,
+            *settings.SENTRY_GRANULAR_ROLES,
+            *settings.SENTRY_TEAM_ROLES,
+        ):
+            if "project:create" in role["scopes"]:
+                assert "project:read" in role["scopes"], role["id"]
+
     def test_integration_scopes_granted_where_roles_had_access(self) -> None:
         # A role holds the integration scope of a method exactly when it already held another
         # scope that the method accepts, so no role gains or loses access.

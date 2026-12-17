@@ -164,6 +164,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "project_creation",
+        "Project creation",
+        ("project:create",),
+        access_descriptions={
+            "create": "Create projects on teams you can access, where the organization allows you to.",
+        },
+    ),
+    OAuthPermissionResource(
         "project_meta",
         "Project details",
         ("project_meta:read",),
@@ -335,7 +343,8 @@ _PERMISSION_ACTIONS = {
     "create": ("read", "create"),
     "delete": ("read", "create", "write", "delete"),
     "invite": ("invite",),
-    # Granular write scopes do not imply read.
+    # Granular scopes do not imply read.
+    "project:create": ("create",),
     "attachment:write": ("write",),
     "dashboard:write": ("write",),
     "inbox:write": ("write",),
