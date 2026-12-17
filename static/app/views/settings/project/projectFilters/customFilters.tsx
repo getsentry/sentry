@@ -480,10 +480,7 @@ export type CustomFilterSortField =
   | 'created'
   | 'edited';
 
-export type CustomFilterSort = {
-  direction: SortDirection;
-  field: CustomFilterSortField;
-};
+export type CustomFilterSort = {direction: SortDirection; field: CustomFilterSortField};
 
 // The direction a column sorts in on its first click: names read A to Z,
 // while the columns people scan for "most" or "newest" start descending.

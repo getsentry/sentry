@@ -35,11 +35,7 @@ describe('sortCustomFilters', () => {
   const ids = (sorted: CustomInboundFilter[]) => sorted.map(filter => filter.id);
 
   it('keeps creation order without a sort', () => {
-    expect(ids(sortCustomFilters(filters, null, filteredTotal))).toEqual([
-      '1',
-      '2',
-      '3',
-    ]);
+    expect(ids(sortCustomFilters(filters, null, filteredTotal))).toEqual(['1', '2', '3']);
   });
 
   it('sorts by name, with unnamed filters first ascending', () => {
