@@ -190,7 +190,9 @@ def _apply_cuda_symbolication(
     faulted = _faulted_frame(response)
 
     kernel = to_single_line_str(fault.get("kernel") or "") or None
-    function = to_single_line_str(fault.get("function") or faulted.get("function") or "") or None
+    # teapot names the function whenever it can blame one. A frame is no substitute:
+    # without a stack teapot sends a placeholder frame whose function is a label.
+    function = to_single_line_str(fault.get("function") or "") or None
     source = None
     if faulted.get("filename") and faulted.get("lineno"):
         source = to_single_line_str(f"{faulted['filename']}:{faulted['lineno']}")
@@ -205,11 +207,10 @@ def _apply_cuda_symbolication(
         gpu_ctx["name"] = gpu_state["device_name"]
     if gpu_state.get("sm_arch"):
         gpu_ctx["sm_arch"] = gpu_state["sm_arch"]
-    # The dump records the driver that wrote it. A version the SDK put in the
-    # context stays: it describes the same machine and can say more (a full
-    # version). An empty one does not count.
+    # The dump is from the GPU that faulted and records the driver that wrote it,
+    # so its values replace what the SDK reported, as for an Aftermath dump.
     dump_driver = gpu_state.get("driver_version")
-    if isinstance(dump_driver, str) and dump_driver and not gpu_ctx.get("driver_version"):
+    if isinstance(dump_driver, str) and dump_driver:
         gpu_ctx["driver_version"] = dump_driver
     gpu_ctx.setdefault("type", "gpu")
 
@@ -226,10 +227,11 @@ def _apply_cuda_symbolication(
         "function_offset": fault.get("function_offset"),
         "source": source,
         "message": to_single_line_str(message) if isinstance(message, str) and message else None,
-        "error_pc": fault.get("pc"),
+        # `pc_source` says whether the hardware reported the address or it is where
+        # the lane stopped; `lane_pc` is given when the two differ.
+        "faulting_pc": fault.get("pc"),
         "pc_source": fault.get("pc_source"),
         "lane_pc": fault.get("lane_pc"),
-        "faulting_pc": faulted.get("instruction_addr"),
         "faulting_warps": fault.get("faulting_warps"),
         "module_signature": fault.get("module_signature"),
         "device_type": gpu_state.get("device_type"),
@@ -255,8 +257,11 @@ def _apply_cuda_symbolication(
     position = " ".join(
         part for part in (block and f"block {block}", thread and f"thread {thread}") if part
     )
+    title = to_single_line_str(response.get("title") or f"CUDA {fault_type or 'fault'}")
+    # The issue title is the exception's type and value joined, and teapot's title
+    # already has the fault type in it.
     subtitle_parts = (
-        fault_type,
+        fault_type if fault_type and fault_type not in title else None,
         position,
         gpu_ctx.get("name"),
         gpu_ctx.get("driver_version") and f"driver {gpu_ctx['driver_version']}",
@@ -283,9 +288,7 @@ def _apply_cuda_symbolication(
         "exception": {
             "values": [
                 {
-                    "type": to_single_line_str(
-                        response.get("title") or f"CUDA {fault_type or 'fault'}"
-                    ),
+                    "type": title,
                     "value": " · ".join(str(part) for part in subtitle_parts if part) or category,
                     "stacktrace": {"frames": _normalize_gpu_frames(response.get("frames") or [])},
                     "mechanism": {"type": "gpu_crash", "handled": False},
@@ -695,8 +698,9 @@ def _normalize_gpu_frames(teapot_frames: list[Any]) -> list[dict[str, Any]]:
         if isinstance(group, str) and group and not frame.get("filename"):
             frame["filename"] = group
 
-        frame.setdefault("data", {})
-        frame["data"].setdefault("symbolicator_status", "symbolicated")
-        frame.setdefault("in_app", True)
+        if frame.get("function"):
+            frame.setdefault("data", {}).setdefault("symbolicator_status", "symbolicated")
+        in_app = raw.get("in_app")
+        frame["in_app"] = in_app if isinstance(in_app, bool) else True
         normalized.append(frame)
     return normalized
