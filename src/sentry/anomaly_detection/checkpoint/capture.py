@@ -16,13 +16,17 @@ from __future__ import annotations
 import zlib
 from collections.abc import Sequence
 from datetime import datetime
-from types import GenericAlias
 from typing import TYPE_CHECKING, Any
 
 import msgspec
 
 from sentry import get_revision
-from sentry.anomaly_detection.checkpoint.codec import _EPISODE_FIELDS, _containers
+from sentry.anomaly_detection.checkpoint.codec import (
+    EPISODE_ROW,
+    episode_from_row,
+    episode_row,
+    restore_containers,
+)
 from sentry.anomaly_detection.checkpoint.replay import advance_org
 from sentry.anomaly_detection.contracts import Episode, Hour, Minute, SeriesRow
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
@@ -49,8 +53,6 @@ if TYPE_CHECKING:
 
 # Bump whenever a captured type changes shape; replay rejects other versions.
 CAPTURE_VERSION = 1
-
-_EPISODE_ROW = GenericAlias(tuple, tuple(_EPISODE_FIELDS.values()))
 
 
 class CapturedFootprint(msgspec.Struct, frozen=True):
@@ -227,15 +229,14 @@ def capture(
 
 def _enc_hook(obj: Any) -> Any:
     if isinstance(obj, Episode):
-        return tuple(getattr(obj, name) for name in _EPISODE_FIELDS)
+        return episode_row(obj)
     raise NotImplementedError(f"Cannot capture {type(obj).__name__}")
 
 
 def _dec_hook(type_: Any, obj: Any) -> Any:
     if type_ is Episode:
-        row = msgspec.convert(obj, _EPISODE_ROW, dec_hook=_dec_hook)
-        return Episode(**dict(zip(_EPISODE_FIELDS, row)))
-    return _containers(type_, obj, _dec_hook)
+        return episode_from_row(msgspec.convert(obj, EPISODE_ROW, dec_hook=_dec_hook))
+    return restore_containers(type_, obj, _dec_hook)
 
 
 def encode(captured: Capture) -> bytes:
