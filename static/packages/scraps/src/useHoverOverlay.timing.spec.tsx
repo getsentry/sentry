@@ -181,6 +181,32 @@ describe('useHoverOverlay timing', () => {
     expect(copy).toHaveFocus();
   });
 
+  it.each(['Tab', 'Escape'])(
+    'skips the closing tooltip when pressing Tab immediately after %s',
+    async key => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      renderInGroup(
+        <Fragment>
+          <Tooltip title={<a href="/learn/">Learn more</a>}>
+            <button>Details</button>
+          </Tooltip>
+          {key === 'Tab' && <button>Next</button>}
+        </Fragment>
+      );
+
+      await user.tab();
+      await user.tab();
+      expect(screen.getByRole('link', {name: 'Learn more'})).toHaveFocus();
+      await user.keyboard(`{${key}}`);
+      expect(
+        screen.getByRole('button', {name: key === 'Tab' ? 'Next' : 'Details'})
+      ).toHaveFocus();
+
+      await user.tab();
+      expect(document.body).toHaveFocus();
+    }
+  );
+
   it('keeps the open delay when a pointer focuses the trigger', async () => {
     const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     renderInGroup(<Trigger label="a" />);
