@@ -162,6 +162,30 @@ class OrganizationAnomalyDetectionOpenAnomaliesTest(APITestCase):
 
         assert response.data["anomalies"] == []
 
+    def test_includes_accessible_projects_without_membership(self) -> None:
+        project = self.create_project(organization=self.organization, teams=[self.create_team()])
+        decision = _decision(project.id)
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member", teams=[])
+        self.login_as(member)
+
+        with (
+            patch(
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.get_state"
+            ) as mock_get_state,
+            patch(
+                "sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies.decode"
+            ) as mock_decode,
+        ):
+            mock_get_state.return_value = AnomalyDetectionState(
+                next_minute=as_minute(datetime(2024, 1, 1, 12, 1, tzinfo=UTC)), checkpoint=b""
+            )
+            mock_decode.return_value.state.published = {decision.group_key: decision}
+
+            response = self.get_success_response(self.organization.slug)
+
+        assert [a["groupKey"] for a in response.data["anomalies"]] == [decision.group_key]
+
     def test_requires_feature(self) -> None:
         with self.feature({"organizations:anomaly-detector": False}):
             self.get_error_response(self.organization.slug, status_code=404)

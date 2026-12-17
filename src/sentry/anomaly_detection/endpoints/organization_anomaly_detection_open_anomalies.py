@@ -47,7 +47,9 @@ class OrganizationAnomalyDetectionOpenAnomaliesEndpoint(OrganizationEndpoint):
 
         open_decisions: dict[str, AnomalyDecision] = {}
         if checkpoint is not None:
-            accessible_project_ids = {p.id for p in self.get_projects(request, organization)}
+            # The default is only projects the user is a member of.
+            projects = self.get_projects(request, organization, include_all_accessible=True)
+            accessible_project_ids = {project.id for project in projects}
             open_decisions = {
                 key: decision
                 for key, decision in checkpoint.state.published.items()
