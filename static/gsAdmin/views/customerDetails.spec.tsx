@@ -519,10 +519,6 @@ function setUpMocks(
     url: `/organizations/${organization.slug}/projects/`,
     body: [{...ProjectFixture({}), stats: []}],
   });
-  MockApiClient.addMockResponse({
-    url: `/customers/${organization.slug}/history/`,
-    body: [BillingHistoryFixture()],
-  });
   // The Usage panel starts with the open period.
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/history/current/`,

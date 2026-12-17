@@ -100,7 +100,10 @@ describe('CustomerHistory', () => {
     render(<CustomerHistory orgId={slug} />);
 
     expect(await screen.findByText('Jun 19, 2026 › Jul 18, 2026')).toBeInTheDocument();
-    const [, open, platform, deletedPackage] = screen.getAllByRole('row');
+    const rows = screen.getAllByRole('row');
+    // The header, the open period and the two receipts.
+    expect(rows).toHaveLength(4);
+    const [, open, platform, deletedPackage] = rows;
     expect(open).toHaveTextContent('Jul 19, 2026 › Aug 18, 2026Business — Current');
     const [period, payg, reserved, gifted, usage] = within(platform!).getAllByRole(
       'cell'
@@ -110,10 +113,12 @@ describe('CustomerHistory', () => {
     expect(reserved).toHaveTextContent(/^50,000\s*errors0\s*UI profile hours$/);
     expect(gifted).toHaveTextContent(/^2,000\s*errors0\s*UI profile hours$/);
     expect(usage).toHaveTextContent(/^1,234\s*errors2\s*UI profile hours$/);
-    // Unknown, not zero.
-    expect(within(deletedPackage!).getAllByRole('cell')[2]).toHaveTextContent(
-      /^—\s*errors$/
+    // No plan name, and a reservation that is unknown, not zero.
+    const [deletedPeriod, , deletedReserved] = within(deletedPackage!).getAllByRole(
+      'cell'
     );
+    expect(deletedPeriod).toHaveTextContent(/Receipt of Jun 19, 2026$/);
+    expect(deletedReserved).toHaveTextContent(/^—\s*errors$/);
     expect(receipts).toHaveBeenCalledTimes(1);
   });
 
