@@ -48,7 +48,7 @@ def serialize_scope_bundle(bundle: str) -> ScopeBundleResponse:
 class ScopeBundlesEndpoint(Endpoint):
     """List the scope bundles Sentry manages and the permissions each one includes today."""
 
-    owner = ApiOwner.SECURITY
+    owner = ApiOwner.OWNERS_API
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
     authentication_classes = (SessionNoAuthTokenAuthentication,)
     permission_classes = (SentryIsAuthenticated,)
