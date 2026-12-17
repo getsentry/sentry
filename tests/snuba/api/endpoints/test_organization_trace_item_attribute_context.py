@@ -830,6 +830,18 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert response.status_code == 204, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
+    def test_delete_lists_datasets_without_context(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+
+        response = self.do_delete("my_custom_attr", dataset=["spans", "logs"])
+
+        assert response.status_code == 200, response.data
+        assert response.data == {"missingDatasets": ["logs"]}
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
     def test_deletes_context_only_for_the_requested_dataset_and_type(self) -> None:
         self.store_attribute(my_custom_attr="value")
         self.store_log_attribute(my_custom_attr="value")
