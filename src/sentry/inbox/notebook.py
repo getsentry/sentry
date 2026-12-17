@@ -173,17 +173,19 @@ class NotebookMentionedNotifier(InboxNotifier[Notebook, NotebookMentionedData]):
         url: str,
         target: NotificationTarget,
     ) -> NotificationData:
-        comment = NotebookComment.objects.get_or_none(id=data.comment_id, notebook=subject)
+        # A mention is only worth sending with its comment. Comments are deleted outright, so
+        # one deleted before this runs raises, and no one is notified, as for issue activity.
+        comment = NotebookComment.objects.get(id=data.comment_id, notebook=subject)
         author = (
             user_service.get_user(user_id=comment.author_id)
-            if comment is not None and comment.author_id is not None
+            if comment.author_id is not None
             else None
         )
         return NotebookMentioned(
             **_get_common_fields(subject=subject, url=url, target=target),
             actor_name=author.get_display_name() if author is not None else None,
             team_mention=self.recipient == "team",
-            comment_text=comment.body if comment is not None else None,
+            comment_text=comment.body,
         )
 
 

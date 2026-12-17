@@ -1,8 +1,11 @@
 from unittest.mock import MagicMock, patch
 
+from django.db import router, transaction
+
 from sentry.inbox.notebook import NOTEBOOK_PARTICIPANT_ADDED, NotebookParticipantAddedData
 from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.notebooks.comments import create_comment
+from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
 from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.service import NotificationService
@@ -163,6 +166,20 @@ class NotebookInboxNotificationsTest(TestCase):
         assert slack.slack_integration_id == integration.id
         assert slack.slack_user_id == "U123"
         assert email.slack_integration_id is None
+
+    @with_feature(FEATURES)
+    def test_mention_of_a_deleted_comment_notifies_no_one(self, notify_async: MagicMock) -> None:
+        # Notifications go out when the transaction that records the mention commits.
+        with transaction.atomic(using=router.db_for_write(InboxItemEvent)):
+            comment = create_comment(
+                notebook=self.notebook,
+                author_id=self.author.id,
+                body="take a look",
+                mentions=[Actor.from_object(self.recipient)],
+            )
+            comment.delete()
+
+        assert _sent(notify_async) == []
 
     @with_feature(FEATURES[1:])
     def test_no_notification_without_investigations_access(self, notify_async: MagicMock) -> None:
