@@ -1,9 +1,7 @@
 import {useMemo} from 'react';
-import styled from '@emotion/styled';
 
 import {Select, type SelectValue} from '@sentry/scraps/select';
 
-import {FormField} from 'sentry/components/forms/formField';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -130,6 +128,7 @@ type ChannelSelectProps = {
   className?: string;
   /** Lets a visible `label` reference the select through `htmlFor`. */
   inputId?: string;
+  invalid?: boolean;
 };
 
 /**
@@ -143,6 +142,7 @@ export function ChannelSelect({
   autoFocus,
   className,
   inputId,
+  invalid,
   provider,
   options,
   value,
@@ -163,6 +163,7 @@ export function ChannelSelect({
       id={inputId}
       autoFocus={autoFocus}
       aria-label={t('channel')}
+      aria-invalid={invalid}
       placeholder={providerDetails[provider as keyof typeof providerDetails]?.placeholder}
       searchable
       options={optionsWithSelectedValue ?? []}
@@ -181,8 +182,3 @@ export function ChannelSelect({
     />
   );
 }
-
-/** @public Consumed by the SCM layout in a downstream PR. */
-export const ChannelField = styled(FormField)`
-  padding: 0;
-`;

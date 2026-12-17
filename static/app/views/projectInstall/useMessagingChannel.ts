@@ -120,9 +120,12 @@ export function useMessagingChannel({
   });
   const channelError =
     validateChannel.data?.valid === false
-      ? (validateChannel.data.detail ?? t('Channel not found or restricted'))
+      ? (validateChannel.data.detail ??
+        t(
+          "We can't find this channel, or Sentry doesn't have access to it. Check the name, or choose a different channel."
+        ))
       : validateChannel.isLoadingError
-        ? t('Unexpected integration channel validation error')
+        ? t("We couldn't check this channel. Make sure the name is right.")
         : undefined;
   const clearChannelValidation = () =>
     queryClient.removeQueries({queryKey: validateChannelOptions.queryKey});
@@ -163,7 +166,9 @@ export function useMessagingChannel({
     channelError,
     clearChannelValidation,
     onChannelChange: (option: IntegrationChannel | null) => {
-      setChannel(option ? {...option, new: false} : undefined);
+      // The picker also lists the typed channel, so picking it again must leave
+      // it marked as typed: only then is it validated.
+      setChannel(option ? {...option, new: option.new ?? false} : undefined);
       clearChannelValidation();
       if (option) {
         onChannelSelected?.('list');

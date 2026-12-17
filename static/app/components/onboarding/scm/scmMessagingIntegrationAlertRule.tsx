@@ -2,6 +2,7 @@ import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {
@@ -9,7 +10,6 @@ import {
   providerDetails,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
-  ChannelField,
   ChannelSelect,
   useMessagingIntegrationAlertRule,
 } from 'sentry/views/projectInstall/messagingIntegrationAlertRule';
@@ -78,27 +78,23 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
           />
         ),
         target: (
-          // flexibleControlStateSize collapses the (empty) control-state column
-          // that otherwise reserves a fixed 24px, so the full-width select can
-          // fill the row.
-          <ChannelField
-            name="channel"
-            error={channelError}
-            inline={false}
-            flexibleControlStateSize
-          >
-            {() => (
-              <FullWidthChannelSelect
-                provider={provider}
-                options={channelOptions}
-                value={channel}
-                isLoading={isChannelLoading}
-                disabled={!integration}
-                onChange={onChannelChange}
-                onCreateOption={onCreateChannel}
-              />
+          <Stack gap="xs">
+            <FullWidthChannelSelect
+              provider={provider}
+              options={channelOptions}
+              value={channel}
+              isLoading={isChannelLoading}
+              disabled={!integration}
+              invalid={!!channelError}
+              onChange={onChannelChange}
+              onCreateOption={onCreateChannel}
+            />
+            {channelError && (
+              <Text role="alert" variant="danger" size="sm">
+                {channelError}
+              </Text>
             )}
-          </ChannelField>
+          </Stack>
         ),
       })}
     </Stack>

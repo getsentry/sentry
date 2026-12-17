@@ -287,10 +287,13 @@ export function useScmProjectDetails({
       integrationId: notificationProps.integration?.id,
     }),
     enabled: shouldValidateChannel,
+    // Users often fix an invalid channel outside Sentry, by giving it access to
+    // the channel, so check again when they come back.
+    refetchOnWindowFocus: query => query.state.data?.json.valid === false,
   });
-  const isNotificationChannelUnverified =
-    shouldValidateChannel &&
-    (channelValidation.isPending || channelValidation.data?.valid === false);
+  const isCheckingChannel = shouldValidateChannel && channelValidation.isPending;
+  const isInvalidChannel =
+    shouldValidateChannel && channelValidation.data?.valid === false;
 
   const missingFields = {
     notificationChannel: isMissingNotificationChannel,
@@ -313,7 +316,15 @@ export function useScmProjectDetails({
   const isCompletingRef = useRef(false);
   const [isCompleting, setIsCompleting] = useState(false);
 
-  const submitTooltipText = getSubmitTooltipText(missingFields);
+  const submitTooltipText =
+    getSubmitTooltipText(missingFields) ??
+    (isCheckingChannel
+      ? t('Checking your notification channel. This can take a few seconds.')
+      : isInvalidChannel
+        ? t(
+            "We can't find your notification channel, or Sentry doesn't have access to it. Choose a different channel to continue."
+          )
+        : undefined);
 
   // Block submission until teams, the projects store and any saved notification
   // selection have loaded, so the reuse check below can't be bypassed by a race.
@@ -322,7 +333,8 @@ export function useScmProjectDetails({
     !missingFields.team &&
     !missingFields.platform &&
     !missingFields.notificationChannel &&
-    !isNotificationChannelUnverified &&
+    !isCheckingChannel &&
+    !isInvalidChannel &&
     !isCompleting &&
     !isLoadingTeams &&
     projectsLoaded &&

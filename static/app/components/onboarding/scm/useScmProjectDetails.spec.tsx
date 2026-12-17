@@ -145,19 +145,16 @@ describe('useScmProjectDetails', () => {
     expect(result.current.missingFields.notificationChannel).toBe(false);
   });
 
-  it('blocks submit while a typed channel is unverified or invalid', async () => {
+  it('blocks submit until a typed channel is found', async () => {
     TeamStore.loadInitialData([adminTeam]);
     ProjectsStore.loadInitialData([]);
-    const slackIntegration = OrganizationIntegrationsFixture({id: '10'});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/`,
-      body: [slackIntegration],
+      body: [OrganizationIntegrationsFixture({id: '10'})],
       match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
     });
-    const validate = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/integrations/10/channel-validate/`,
-      body: {valid: false, detail: 'Channel not found'},
-    });
+    const validateUrl = `/organizations/${organization.slug}/integrations/10/channel-validate/`;
+    MockApiClient.addMockResponse({url: validateUrl, body: {valid: false}});
 
     const {result} = renderDetails();
     await waitFor(() =>
@@ -170,29 +167,30 @@ describe('useScmProjectDetails', () => {
         MultipleCheckboxOptions.INTEGRATION,
       ]);
       result.current.notificationProps.setChannel({
-        label: '#missing',
-        value: '#missing',
-        new: true,
-      });
-    });
-
-    expect(result.current.missingFields.notificationChannel).toBe(false);
-    expect(result.current.canSubmit).toBe(false);
-    await waitFor(() => expect(validate).toHaveBeenCalled());
-    expect(result.current.canSubmit).toBe(false);
-
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/integrations/10/channel-validate/`,
-      body: {valid: true},
-    });
-    act(() => {
-      result.current.notificationProps.setChannel({
         label: '#alerts',
         value: '#alerts',
         new: true,
       });
     });
+
+    expect(result.current.submitTooltipText).toMatch(
+      'Checking your notification channel'
+    );
+    expect(result.current.canSubmit).toBe(false);
+
+    await waitFor(() =>
+      expect(result.current.submitTooltipText).toMatch(
+        "We can't find your notification channel"
+      )
+    );
+    expect(result.current.canSubmit).toBe(false);
+
+    // The user gives Sentry access to the channel, then comes back to this tab.
+    MockApiClient.addMockResponse({url: validateUrl, body: {valid: true}});
+    act(() => window.dispatchEvent(new Event('visibilitychange')));
+
     await waitFor(() => expect(result.current.canSubmit).toBe(true));
+    expect(result.current.submitTooltipText).toBeUndefined();
   });
 
   it('does not report the team as missing while teams are still loading', () => {
