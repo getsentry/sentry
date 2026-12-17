@@ -7,6 +7,7 @@ from django.db.models import Q
 from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 
+from sentry import features
 from sentry.ai_monitoring.conversation_titles import (
     clamp_conversation_id_for_storage,
     clamp_user_message,
@@ -16,10 +17,12 @@ from sentry.ai_monitoring.conversation_titles import (
     generate_conversation_title,
 )
 from sentry.ai_monitoring.default_monitors import (
+    LOCK_DURATION_SECONDS,
     AgentMonitorCreationError,
     ensure_default_agent_detectors,
 )
 from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.constants import ObjectStatus
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.silo.base import SiloMode
@@ -163,17 +166,23 @@ def spawn_conversation_title_generation(
     name="sentry.ai_monitoring.tasks.create_default_agent_monitors",
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
-    processing_deadline_duration=150,
-    # Creating monitors is idempotent, so a retry only creates the ones that failed.
+    # Fits three monitors whose Snuba history query and Seer call are both slow.
+    processing_deadline_duration=240,
+    # Creating monitors is idempotent, so a retry only creates the ones that are missing.
     # The signal fires once per project, so retry long enough to ride out a Seer outage.
-    retry=Retry(times=5, delay=300, on=(Exception,)),
-    # Each failed monitor is already reported with its cause.
+    retry=Retry(times=5, delay=LOCK_DURATION_SECONDS, on=(Exception,)),
+    # Each failed monitor is already logged with its cause, which reports it to Sentry.
     silenced_exceptions=(AgentMonitorCreationError,),
 )
 def create_default_agent_monitors(project_id: int) -> None:
     try:
         project = Project.objects.get_from_cache(id=project_id)
     except Project.DoesNotExist:
+        return
+    # Turning the flag off also stops runs that were queued or are retrying.
+    if project.status != ObjectStatus.ACTIVE or not features.has(
+        "organizations:default-agent-monitors", project.organization
+    ):
         return
 
     ensure_default_agent_detectors(project)

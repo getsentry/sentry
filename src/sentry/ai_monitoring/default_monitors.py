@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
-import sentry_sdk
 from django.db import router, transaction
 
 from sentry import features
@@ -16,7 +14,10 @@ from sentry.incidents.metric_detector_quota import (
 )
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
-from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
+from sentry.incidents.utils.subscription_limits import (
+    get_max_metric_alert_subscriptions,
+    is_metric_subscription_allowed,
+)
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.locks import locks
 from sentry.models.project import Project
@@ -27,9 +28,14 @@ from sentry.seer.anomaly_detection.types import (
     AnomalyDetectionThresholdType,
 )
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
+from sentry.snuba.models import (
+    QuerySubscription,
+    QuerySubscriptionDataSourceHandler,
+    SnubaQuery,
+    SnubaQueryEventType,
+)
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
-from sentry.utils.locking import UnableToAcquireLock
+from sentry.utils import metrics
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -50,6 +56,10 @@ from sentry.workflow_engine.types import DetectorPriorityLevel, DetectorType
 logger = logging.getLogger(__name__)
 
 
+# Longer than the task's processing deadline, so a lock never expires during a run.
+LOCK_DURATION_SECONDS = 300
+
+
 class AgentMonitorCreationError(Exception):
     pass
 
@@ -58,6 +68,7 @@ class AgentMonitorCreationError(Exception):
 class AgentMonitorConfig:
     """What an agent monitor measures and how it detects a problem."""
 
+    key: str  # Short identifier for metrics and logs.
     name: str
     description: str
     query: str
@@ -69,18 +80,21 @@ class AgentMonitorConfig:
 
 DEFAULT_AGENT_MONITORS: tuple[AgentMonitorConfig, ...] = (
     AgentMonitorConfig(
+        key="cost",
         name="High AI Cost (Default)",
         description="Automatically monitors for anomalous spikes in AI cost",
         query="gen_ai.operation.type:ai_client",
         aggregate="sum(gen_ai.cost.total_tokens)",
     ),
     AgentMonitorConfig(
+        key="tool_failure_rate",
         name="High Tool Call Failure Rate (Default)",
         description="Automatically monitors for anomalous spikes in failed tool calls",
         query="gen_ai.operation.type:tool",
         aggregate="failure_rate()",
     ),
     AgentMonitorConfig(
+        key="ai_call_failure_rate",
         name="High AI Call Failure Rate (Default)",
         description="Automatically monitors for anomalous spikes in failed AI calls",
         query="gen_ai.operation.type:ai_client",
@@ -107,7 +121,7 @@ def _existing_span_queries(project: Project) -> set[tuple[str, str]]:
 
 
 def _create_agent_detector(
-    project: Project, monitor: AgentMonitorConfig, owner_team_id: int | None, enabled: bool
+    project: Project, monitor: AgentMonitorConfig, owner_team_id: int | None
 ) -> Detector:
     with transaction.atomic(router.db_for_write(Detector)):
         condition_group = DataConditionGroup.objects.create(
@@ -132,7 +146,6 @@ def _create_agent_detector(
             type=DetectorType.METRIC_ISSUE,
             config={"detection_type": AlertRuleDetectionType.DYNAMIC.value},
             owner_team_id=owner_team_id,
-            enabled=enabled,
         )
         snuba_query = create_snuba_query(
             query_type=SnubaQuery.Type.PERFORMANCE,
@@ -162,27 +175,34 @@ def _create_agent_detector(
     return detector
 
 
-def ensure_default_agent_detectors(
-    project: Project, monitors: Sequence[AgentMonitorConfig] = DEFAULT_AGENT_MONITORS
-) -> list[Detector]:
-    """
-    Create the project's agent monitors that don't exist yet.
+def _skip(reason: str, log_extra: dict[str, int]) -> list[Detector]:
+    logger.info(
+        "ai_monitoring.default_agent_monitors.skipped", extra={**log_extra, "reason": reason}
+    )
+    metrics.incr("ai_monitoring.default_agent_monitors.skipped", tags={"reason": reason})
+    return []
 
-    A monitor exists when the project already has a span monitor with the same
-    query and aggregate, including one a user created. Monitors are created disabled
-    when the org lacks anomaly detection or they would exceed its monitor limit.
-    Returns the created detectors. A monitor that fails is reported to Sentry, the others
-    are still created, and AgentMonitorCreationError is raised at the end so the caller
-    can retry.
+
+def ensure_default_agent_detectors(project: Project) -> list[Detector]:
+    """
+    Create the project's agent monitors that don't exist yet, and return them.
+
+    A monitor exists when the project already has a span monitor with the same query and
+    aggregate, including one a user created. Nothing is created when the org can't run
+    anomaly detection on spans, or when the missing monitors don't fit its monitor or
+    subscription limits.
+
+    Raises UnableToAcquireLock while another run holds the org's lock. If a monitor fails,
+    the others are still created and AgentMonitorCreationError is raised at the end. In
+    both cases a retry creates only what's missing.
     """
     organization = project.organization
     log_extra = {"project_id": project.id, "organization_id": organization.id}
     if not is_metric_subscription_allowed(Dataset.EventsAnalyticsPlatform.value, organization):
-        logger.info("ai_monitoring.default_agent_detectors.not_allowed", extra=log_extra)
-        return []
+        return _skip("spans_not_allowed", log_extra)
+    if not features.has("organizations:anomaly-detection-alerts", organization):
+        return _skip("no_anomaly_detection", log_extra)
 
-    has_anomaly_detection = features.has("organizations:anomaly-detection-alerts", organization)
-    quota = get_metric_detector_quota(organization)
     owner_team = project.teams.first()
     owner_team_id = owner_team.id if owner_team else None
 
@@ -197,46 +217,45 @@ def ensure_default_agent_detectors(
             )
         )
 
+    # The limits are per org, so projects of one org are handled one at a time.
     lock = locks.get(
-        f"ai-monitoring-default-agent-detectors:{project.id}",
-        duration=180,
-        name="ai_monitoring_default_agent_detectors",
+        f"ai-monitoring-default-agent-monitors:{organization.id}",
+        duration=LOCK_DURATION_SECONDS,
+        name="ai_monitoring_default_agent_monitors",
     )
-    try:
-        acquired = lock.acquire()
-    except UnableToAcquireLock:
-        # Another run is creating this project's monitors and retries its own failures.
-        logger.info("ai_monitoring.default_agent_detectors.locked", extra=log_extra)
-        return []
-
     created: list[Detector] = []
     failed: list[str] = []
-    with scope, acquired:
+    with lock.acquire(), scope:
         existing = _existing_span_queries(project)
-        for monitor in monitors:
-            if (monitor.query, monitor.aggregate) in existing:
-                continue
-            enabled = has_anomaly_detection and can_enable_metric_detectors(
-                quota, sum(d.enabled for d in created) + 1
-            )
+        missing = [m for m in DEFAULT_AGENT_MONITORS if (m.query, m.aggregate) not in existing]
+        if not missing:
+            return []
+        if not can_enable_metric_detectors(get_metric_detector_quota(organization), len(missing)):
+            return _skip("monitor_limit", log_extra)
+        subscriptions = QuerySubscriptionDataSourceHandler.get_current_instance_count(organization)
+        if subscriptions + len(missing) > get_max_metric_alert_subscriptions(organization):
+            return _skip("subscription_limit", log_extra)
+
+        for monitor in missing:
             try:
-                detector = _create_agent_detector(project, monitor, owner_team_id, enabled)
-            except Exception as e:
+                detector = _create_agent_detector(project, monitor, owner_team_id)
+            except Exception:
                 logger.exception(
-                    "ai_monitoring.default_agent_detector.failed",
-                    extra={**log_extra, "monitor": monitor.name},
+                    "ai_monitoring.default_agent_monitors.failed",
+                    extra={**log_extra, "monitor": monitor.key},
                 )
-                with sentry_sdk.new_scope() as sentry_scope:
-                    sentry_scope.set_tag("monitor", monitor.name)
-                    sentry_scope.set_tag("project_id", project.id)
-                    sentry_scope.set_tag("organization_id", organization.id)
-                    sentry_sdk.capture_exception(e)
-                failed.append(monitor.name)
+                metrics.incr(
+                    "ai_monitoring.default_agent_monitors.failed", tags={"monitor": monitor.key}
+                )
+                failed.append(monitor.key)
                 continue
             created.append(detector)
             logger.info(
-                "ai_monitoring.default_agent_detector.created",
-                extra={**log_extra, "detector_id": detector.id, "enabled": enabled},
+                "ai_monitoring.default_agent_monitors.created",
+                extra={**log_extra, "monitor": monitor.key, "detector_id": detector.id},
+            )
+            metrics.incr(
+                "ai_monitoring.default_agent_monitors.created", tags={"monitor": monitor.key}
             )
 
     if failed:
