@@ -7,35 +7,41 @@ describe('sanitizePromptParam', () => {
     );
   });
 
-  it('keeps newlines, tabs, emoji, and non-Latin text', () => {
-    expect(sanitizePromptParam('Line one\n\tLine two ❤️ 日本語')).toBe(
-      'Line one\n\tLine two ❤️ 日本語'
-    );
-  });
-
-  it('keeps markup as plain text', () => {
-    expect(sanitizePromptParam('<img src=x onerror=alert(1)>')).toBe(
-      '<img src=x onerror=alert(1)>'
+  it('keeps line breaks, emoji, and non-Latin text', () => {
+    expect(sanitizePromptParam('Line one\nLine two ❤️ 日本語')).toBe(
+      'Line one\nLine two ❤️ 日本語'
     );
   });
 
   it('rejects missing and empty values', () => {
     expect(sanitizePromptParam(null)).toBeNull();
     expect(sanitizePromptParam('')).toBeNull();
-    expect(sanitizePromptParam(' \n\u200B ')).toBeNull();
+    expect(sanitizePromptParam(' \n\u200B\u3164 ')).toBeNull();
   });
 
-  it('rejects a prompt over the length limit instead of cutting it', () => {
+  it('rejects a prompt that would not fit in view instead of cutting it', () => {
     expect(sanitizePromptParam('a'.repeat(MAX_PROMPT_PARAM_LENGTH))).toHaveLength(
       MAX_PROMPT_PARAM_LENGTH
     );
     expect(sanitizePromptParam('a'.repeat(MAX_PROMPT_PARAM_LENGTH + 1))).toBeNull();
+    expect(sanitizePromptParam('one\ntwo\nthree')).toBe('one\ntwo\nthree');
+    expect(sanitizePromptParam('one\ntwo\nthree\nfour')).toBeNull();
+    expect(sanitizePromptParam('top\n \n\u2028\u2029\nbottom')).toBeNull();
+  });
+
+  it('rejects slash commands', () => {
+    expect(sanitizePromptParam('/investigate checkout errors')).toBeNull();
+    expect(sanitizePromptParam(' \u200B/investigate checkout errors')).toBeNull();
   });
 
   it('removes control characters and normalizes line endings', () => {
     expect(sanitizePromptParam('one\r\ntwo\rthree\u0000\u001B[31m\u007F')).toBe(
       'one\ntwo\nthree[31m'
     );
+  });
+
+  it('collapses runs of spaces and tabs', () => {
+    expect(sanitizePromptParam(`top${' '.repeat(200)}\t\tbottom`)).toBe('top bottom');
   });
 
   it('removes characters that hide or reorder text', () => {
@@ -48,11 +54,13 @@ describe('sanitizePromptParam', () => {
       String.fromCodePoint(0xe0000 + char.charCodeAt(0))
     ).join('');
     expect(sanitizePromptParam(`visible${hidden}`)).toBe('visible');
-    // Variation selectors used to smuggle data.
-    expect(sanitizePromptParam('x\uFE00\u{E0100}y')).toBe('xy');
+    // Variation selectors used to smuggle data, and fillers that render blank.
+    expect(
+      sanitizePromptParam('x\uFE00\u{E0100}\u034F\u115F\u1160\u2800\u3164\uFFA0y')
+    ).toBe('xy');
   });
 
-  it('collapses runs of blank lines', () => {
-    expect(sanitizePromptParam('top\n\n\n\n\n\nbottom')).toBe('top\n\nbottom');
+  it('normalizes the result to NFC', () => {
+    expect(sanitizePromptParam('e\u200B\u0301')).toBe('\u00E9');
   });
 });

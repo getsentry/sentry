@@ -293,12 +293,17 @@ export function SeerExplorerContent({
   const {chatPrompt, pendingRestart, draftQuery} = useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
 
-  // Show forwarded text in the new chat's composer for the user to review and send.
+  // Show forwarded text in the new chat's composer for the user to review and send. It goes
+  // above anything they already typed, so it stays in view while they review it.
   useEffect(() => {
     if (draftQuery === null || runId !== null) {
       return;
     }
-    setInputValue({text: draftQuery, mentions: []});
+    setInputValue(current => {
+      // Backwards compatibility for drafts saved as a string in sessionStorage.
+      const typed = (typeof current === 'string' ? current : current.text).trim();
+      return {text: typed ? `${draftQuery}\n\n${typed}` : draftQuery, mentions: []};
+    });
     chatDispatch({type: 'set draft query', payload: null});
     focusInput();
   }, [draftQuery, runId, setInputValue, chatDispatch, focusInput]);

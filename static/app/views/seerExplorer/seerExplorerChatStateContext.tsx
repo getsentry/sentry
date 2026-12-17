@@ -46,7 +46,8 @@ type ChatStateAction =
   /** The unsaved chat on screen was created on the server; it's the same conversation. */
   | {newChatId: string; payload: SeerExplorerRunId; type: 'set created run id'}
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
-  | {payload: string | null; type: 'set draft query'}
+  /** Text from outside the chat starts a new one, unless a new chat is already showing. */
+  | {payload: string | null; type: 'set draft query'; newChatId?: string}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
   | {payload: ChatPrompt; type: 'restore chat prompt'};
@@ -108,10 +109,20 @@ function chatStateReducer(
       return {...state, chatPrompt: action.payload};
     }
     case 'set draft query': {
-      if (state.draftQuery === action.payload) {
-        return state;
+      if (action.payload === null) {
+        return state.draftQuery === null ? state : {...state, draftQuery: null};
       }
-      return {...state, draftQuery: action.payload};
+      // Like a run switch, drop what belongs to the chat on screen. Keep a new chat's
+      // id, since its first message may still be on its way to becoming a run.
+      return {
+        ...state,
+        draftQuery: action.payload,
+        chatPrompt: null,
+        pendingRestart: null,
+        ...(state.runId === null
+          ? {}
+          : {runId: null, newChatId: action.newChatId ?? state.newChatId}),
+      };
     }
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
@@ -146,7 +157,8 @@ export function SeerExplorerChatStateProvider({children}: {children: ReactNode})
   const dispatch = useCallback(
     (action: ChatStateAction) =>
       dispatchToReducer(
-        action.type === 'set run id' && action.payload === null
+        (action.type === 'set run id' && action.payload === null) ||
+          (action.type === 'set draft query' && action.payload !== null)
           ? {newChatId: uniqueId(), ...action}
           : action
       ),

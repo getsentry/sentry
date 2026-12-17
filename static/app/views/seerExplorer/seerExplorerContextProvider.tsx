@@ -200,9 +200,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
         }
         dispatch({type: 'set chat prompt', payload: drawerOptions.chatPrompt});
       }
-      // Always a new chat, so the text can't be sent into an unrelated conversation.
       if (drawerOptions?.draftQuery) {
-        dispatch({type: 'set run id', payload: null});
         dispatch({type: 'set draft query', payload: drawerOptions.draftQuery});
       }
       if (pipWindow) {
