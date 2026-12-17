@@ -76,7 +76,7 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
         assert data["watched"] is True
         assert data["changeType"] == "spike"
         assert data["quorumRequired"] == 3
-        assert data["shapesAvailable"] is False
+        assert data["shapesStatus"] == "unavailable"
         assert data["displayStart"] == (self.detected_at - evaluation.BEFORE_DETECTION).isoformat()
         assert data["replayedTo"] == end.isoformat()
         minutes = {row["timestamp"]: row for row in data["minutes"]}
@@ -114,7 +114,7 @@ class OrganizationAnomalyDetectionEvaluationTest(APITestCase):
             response = self.get_success_response(self.organization.slug, qs_params=self.params())
 
         assert response.data["replayedTo"] == midnight.isoformat()
-        assert response.data["shapesAvailable"] is True
+        assert response.data["shapesStatus"] == "available"
 
     def test_unknown_series_not_found(self) -> None:
         with patch.object(evaluation, "collect", side_effect=self.errors):

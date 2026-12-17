@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import timedelta
-from typing import Any, NamedTuple, NotRequired, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -105,7 +105,8 @@ class EvaluationResponse(TypedDict):
     quorumWindow: int | None
     zscoreThreshold: float
     minChangeRatio: float
-    shapesAvailable: bool
+    # Whether the replay had daily shapes; without them it ran without seasonality.
+    shapesStatus: Literal["available", "unavailable"]
     displayStart: str
     replayedTo: str
     minutes: list[MinuteResponse]
@@ -119,7 +120,7 @@ class OrganizationAnomalyDetectionEvaluationEndpoint(OrganizationEndpoint):
 
     The evaluation starts cold from current Snuba data, so it can differ from what the
     live evaluator saw. Daily shapes are only kept for a couple of days; older evaluations
-    run without seasonality (see `shapesAvailable`).
+    run without seasonality (see `shapesStatus`).
     """
 
     owner = ApiOwner.ISSUES
@@ -239,7 +240,7 @@ def replay(
         "quorumWindow": rule.open_quorum.window_minutes if rule else None,
         "zscoreThreshold": tracker.baseline.cfg.k,
         "minChangeRatio": tracker.config.min_change_ratio,
-        "shapesAvailable": shapes_available,
+        "shapesStatus": "available" if shapes_available else "unavailable",
         "displayStart": display_start.isoformat(),
         "replayedTo": end.isoformat(),
         "minutes": minutes,
