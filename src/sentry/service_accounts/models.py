@@ -8,6 +8,7 @@ from django.contrib.postgres.fields.array import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import connections, models, router, transaction
 from django.db.models import Q
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from sentry.backup.dependencies import PrimaryKeyMap
@@ -126,6 +127,9 @@ class ServiceAccount(ReplicatedControlModel):
 
     __relocation_scope__ = RelocationScope.Organization
     category = OutboxCategory.SERVICE_ACCOUNT_UPDATE
+    default_flush = True
+    # 2: replicas copy `date_added` and `public_user_id`.
+    replication_version = 2
 
     organization_id = HybridCloudForeignKey("sentry.Organization", null=False, on_delete="CASCADE")
     name = models.CharField(max_length=MAX_NAME_LENGTH)
@@ -304,6 +308,7 @@ class ServiceAccountProject(DefaultFieldsModel, ControlOutboxProducingModel):
     """
 
     __relocation_scope__ = RelocationScope.Organization
+    default_flush = True
 
     objects: ClassVar[ControlOutboxProducingManager[Self]] = ControlOutboxProducingManager()
 
@@ -348,6 +353,13 @@ class ServiceAccountReplica(Model):
     scope_list = ArrayField(models.TextField(), default=list)
     is_active = models.BooleanField(default=True, db_default=True)
     all_projects = models.BooleanField(default=False, db_default=False)
+    # When the account was created on control. Not `date_added`, which replication keeps as
+    # the replica's own creation time. Replicas written before this was copied get the
+    # migration's time until the replication_version backfill rewrites them.
+    account_date_added = models.DateTimeField(default=timezone.now, db_default=Now())
+    # `ServiceAccount.public_user_id`, so the cell can show and recognize the account as a user.
+    # Unique on control; replication forbids unique indexes that aren't scoped by org.
+    public_user_id = BoundedBigIntegerField(null=True, db_index=True)
 
     class Meta:
         app_label = "service_accounts"
@@ -400,6 +412,7 @@ class ServiceAccountToken(ReplicatedControlModel):
     # A relocated token would need a new secret, so admins create new tokens instead.
     __relocation_scope__ = RelocationScope.Excluded
     category = OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE
+    default_flush = True
 
     service_account = FlexibleForeignKey(
         "service_accounts.ServiceAccount", on_delete=models.CASCADE

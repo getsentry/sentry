@@ -7,6 +7,7 @@ import pytest
 
 from sentry.locks import locks
 from sentry.outage_detector import detector as detector_module
+from sentry.outage_detector.chronic import FailureRate, failure_rates_key, record_failure_rates
 from sentry.outage_detector.client_classes import BACKEND, MOBILE, ClientClass
 from sentry.outage_detector.detector import (
     MAX_LEAD_UPS_PER_RUN,
@@ -335,6 +336,21 @@ def test_abnormal_windows_dont_feed_the_baseline(client: Client) -> None:
     assert states(client) == {}
     result = baseline(client, "stripe")
     assert (result.windows, result.active, result.failing) == (4, 200_400 + 201, 2_004 + 1)
+
+
+def test_windows_with_too_few_failing_orgs_feed_the_baseline(client: Client) -> None:
+    records = [WindowRecord("openai", 20, 0, usable=True)]
+    record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
+    # 2 of 20 scores over abnormal_score at the floored baseline.
+    for i in range(4):
+        write_window(client, "openai", W0 + i * WINDOW, healthy=18, failing=2)
+    start_at(client, W0)
+
+    detector(client).score_ready_windows(NOW)
+
+    assert states(client) == {}
+    result = baseline(client, "openai")
+    assert (result.windows, result.active, result.failing) == (5, 20 + 80, 8)
 
 
 def test_open_outage_without_calls_pauses_then_expires(
@@ -1006,6 +1022,31 @@ def test_logs_a_sample_of_the_other_windows(
     assert (logs[0]["state"], logs[0]["failing"], logs[0]["active"]) == ("healthy", 0, 200)
 
 
+@pytest.mark.parametrize("failing,logged", [(2, False), (SETTINGS.abnormal_min_failing_orgs, True)])
+def test_logs_healthy_windows_with_enough_failing_orgs_to_be_abnormal(
+    client: Client, caplog: pytest.LogCaptureFixture, failing: int, logged: bool
+) -> None:
+    # With no baseline the state stays healthy, and any failing org scores over log_score.
+    write_window(client, "stripe", W0, healthy=0, failing=failing)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    logs = [r.__dict__ for r in caplog.records if r.message == "outage_detector.window"]
+    assert [(log["state"], log["failing"]) for log in logs] == (
+        [("healthy", failing)] if logged else []
+    )
+    assert bool(org_logs(caplog)) is logged
+
+
+@pytest.mark.parametrize("status", [s for s in Status if s is not Status.HEALTHY])
+def test_logs_windows_that_arent_healthy(client: Client, status: Status) -> None:
+    score = score_window(0, 200, 0.01, None, SETTINGS)
+    assert score.score < SETTINGS.log_score
+    assert detector(client).logs_window(OutageState(status=status), score)
+
+
 def org_logs(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
     return [r.__dict__ for r in caplog.records if r.message == "outage_detector.window_orgs"]
 
@@ -1031,9 +1072,9 @@ def test_logs_each_org_of_a_logged_window(client: Client, caplog: pytest.LogCapt
     assert (log["bucket"], log["readiness"], log["lead_up"]) == (W0, "timed_out", False)
     assert (log["part"], log["parts"]) == (0, 1)
     assert sorted(log["orgs"]) == [
-        [1, 10, 0, 10, 0, 0, 0, None],
-        [2, 5, 5, 5, 5, 0, 0, None],
-        [3, 0, 3, 0, 3, 0, 0, 4.0],
+        [1, 10, 0, 10, 0, 0, 0, None, False],
+        [2, 5, 5, 5, 5, 0, 0, None, False],
+        [3, 0, 3, 0, 3, 0, 0, 4.0, False],
     ]
 
 
@@ -1077,9 +1118,9 @@ def test_logs_the_orgs_of_the_windows_before_an_outage(
         (W0 + 3 * WINDOW, False),
     ]
     assert logs[1]["readiness"] == "ready"
-    assert [1, 10, 0, 10, 0, 0, 0, 1.9] in logs[1]["orgs"]
+    assert [1, 10, 0, 10, 0, 0, 0, 1.9, False] in logs[1]["orgs"]
     assert logs[2]["readiness"] is None
-    assert [1, 10, 0, 10, 0, 0, 0, None] in logs[2]["orgs"]
+    assert [1, 10, 0, 10, 0, 0, 0, None, False] in logs[2]["orgs"]
 
 
 def test_logs_the_lead_up_of_the_highest_scores_when_many_outages_start(
@@ -1200,3 +1241,154 @@ def test_run_isolates_classes_and_skips_locked_ones() -> None:
     assert cursor(default) == W0 - WINDOW
     assert cursor(default, "mobile") is None
     assert cursor(default, "browser") == W0 - WINDOW
+
+
+CHRONIC_SETTINGS = ClassSettings(baseline_min_windows=1, exclude_chronic_orgs=True)
+
+
+def make_chronic(client: Client, dependency: str, org_ids: range) -> None:
+    """These orgs have failed in every window for two days."""
+    rates = {org_id: FailureRate(W0 - WINDOW, 100.0, 100.0, W0 - 48 * 3600) for org_id in org_ids}
+    record_failure_rates(client, WINDOW, "backend", W0 - WINDOW, {dependency: rates})
+
+
+def stored_failure_rates(client: Client, dependency: str) -> dict[str, str]:
+    return client.hgetall(failure_rates_key(WINDOW, "backend", dependency, W0))
+
+
+def window_logs(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    return [r.__dict__ for r in caplog.records if r.message == "outage_detector.window"]
+
+
+def test_chronic_orgs_are_logged_but_still_vote_by_default(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    write_window(client, "stripe", W0, healthy=190, failing=10)
+    make_chronic(client, "stripe", range(191, 201))
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    assert states(client) == {"stripe": Status.ABNORMAL}
+    [log] = window_logs(caplog)
+    assert (log["active"], log["failing"], log["chronic"], log["chronic_failing"]) == (
+        200,
+        10,
+        10,
+        10,
+    )
+    rows = [row for log in org_logs(caplog) for row in log["orgs"]]
+    assert sorted(row[0] for row in rows if row[-1]) == list(range(191, 201))
+
+
+def test_excluded_chronic_orgs_leave_the_score_and_baseline_but_stay_active(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    warm_baseline(client, "stripe")
+    write_window(client, "stripe", W0, healthy=190, failing=10)
+    make_chronic(client, "stripe", range(191, 201))
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client, settings=CHRONIC_SETTINGS, sample=lambda: 0.0).score_ready_windows(
+            W0 + WINDOW + 10
+        )
+
+    assert states(client) == {}
+    [log] = window_logs(caplog)
+    assert (log["active"], log["failing"], log["chronic"], log["chronic_failing"]) == (
+        190,
+        0,
+        10,
+        10,
+    )
+    stripe = baseline(client, "stripe")
+    assert (stripe.windows, stripe.active, stripe.failing) == (4, 200_400 + 190, 2_004)
+    assert stripe.recent_active == (200, 200, 200, 200_000)
+    # Chronic orgs keep getting votes, so they can recover.
+    assert len(stored_failure_rates(client, "stripe")) == 200
+
+
+def test_chronic_orgs_count_toward_min_active_orgs(client: Client) -> None:
+    # Usually 20 active orgs, at a 1% failing share.
+    for active, failing in ((20_000, 200), (20, 0), (20, 0)):
+        records = [WindowRecord("stripe", active, failing, usable=True)]
+        record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
+    # 40 active orgs, but only 28 without the chronic ones.
+    write_window(client, "stripe", W0, healthy=30, failing=10)
+    make_chronic(client, "stripe", range(1, 13))
+    start_at(client, W0)
+
+    detector(client, settings=CHRONIC_SETTINGS).score_ready_windows(W0 + WINDOW + 10)
+
+    assert states(client) == {"stripe": Status.SUSPECTED}
+
+
+def test_a_confirmed_outage_with_only_chronic_orgs_left_doesnt_resolve(client: Client) -> None:
+    # Usually 20 active orgs.
+    for active, failing in ((20_000, 200), (20, 0), (20, 0)):
+        records = [WindowRecord("stripe", active, failing, usable=True)]
+        record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
+    confirmed = OutageState(status=Status.CONFIRMED, started_at=W0 - 600, scored_at=W0 - WINDOW)
+    save_states(client, state_key(WINDOW, "backend"), W0 - WINDOW, {"stripe": confirmed})
+    # The other orgs stop calling it, and the chronic ones keep failing past resolve_seconds.
+    make_chronic(client, "stripe", range(1, 13))
+    windows = 12
+    for i in range(windows):
+        write_window(client, "stripe", W0 + i * WINDOW, healthy=0, failing=12)
+    start_at(client, W0)
+
+    for i in range(windows):
+        detector(client, settings=CHRONIC_SETTINGS).score_ready_windows(W0 + (i + 1) * WINDOW + 10)
+
+    assert windows * WINDOW > CHRONIC_SETTINGS.resolve_seconds
+    assert states(client) == {"stripe": Status.CONFIRMED}
+
+
+@pytest.mark.parametrize(
+    "old_status,failing,frozen",
+    [
+        (Status.HEALTHY, 0, False),
+        # The window turns it abnormal.
+        (Status.HEALTHY, 10, True),
+        (Status.ABNORMAL, 0, True),
+        (Status.SUSPECTED, 0, True),
+        (Status.CONFIRMED, 0, True),
+    ],
+)
+def test_failure_rates_stay_put_while_a_dependency_is_open(
+    client: Client, old_status: Status, failing: int, frozen: bool
+) -> None:
+    warm_baseline(client, "stripe")
+    if old_status is not Status.HEALTHY:
+        old = OutageState(
+            status=old_status, started_at=W0 - 600, scored_at=W0 - WINDOW, suspect_at=W0 - WINDOW
+        )
+        save_states(client, state_key(WINDOW, "backend"), W0 - WINDOW, {"stripe": old})
+    write_window(client, "stripe", W0, healthy=200 - failing, failing=failing)
+    start_at(client, W0)
+
+    detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    assert bool(stored_failure_rates(client, "stripe")) is not frozen
+
+
+def test_a_failed_save_doesnt_write_failure_rates(client: Client) -> None:
+    write_window(client, "stripe", W0, healthy=1, failing=1)
+    start_at(client, W0)
+
+    with (
+        mock.patch.object(detector_module, "save_states", side_effect=TimeoutError),
+        pytest.raises(TimeoutError),
+    ):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+    assert stored_failure_rates(client, "stripe") == {}
+
+    detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    assert stored_failure_rates(client, "stripe") == {
+        "1": f"{W0}:1.0000:0.0000:{W0}",
+        "2": f"{W0}:1.0000:1.0000:{W0}",
+    }

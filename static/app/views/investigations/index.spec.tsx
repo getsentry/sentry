@@ -24,7 +24,7 @@ import {
   getInvestigationDetailQueryOptions,
 } from './api';
 import {InvestigationListItemFixture as InvestigationFixture} from './fixtures';
-import type {InvestigationDetail} from './types';
+import type {InvestigationDetail, InvestigationListItem} from './types';
 
 const organization = OrganizationFixture({
   features: ['investigations'],
@@ -149,6 +149,50 @@ describe('Explore Investigations', () => {
       'href',
       '/organizations/org-slug/seer/automations/8/runs/'
     );
+  });
+
+  it('shows the monitor that triggered an investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({
+          id: '1',
+          trigger: {
+            type: 'detector',
+            detector: {id: '9', name: 'Checkout latency', type: 'anomaly_detection'},
+          },
+        }),
+        InvestigationFixture({
+          id: '2',
+          trigger: {type: 'detector', detector: {id: '10', name: null, type: null}},
+        }),
+      ],
+    });
+
+    renderView();
+
+    expect(await screen.findByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/monitors/9/'
+    );
+    expect(screen.getByText('Deleted monitor')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Deleted monitor'})).not.toBeInTheDocument();
+  });
+
+  it('shows nothing for a trigger type it does not know', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({
+          title: 'Future trigger',
+          trigger: {type: 'webhook'} as unknown as InvestigationListItem['trigger'],
+        }),
+      ],
+    });
+
+    renderView();
+
+    expect(await screen.findByText('Future trigger')).toBeInTheDocument();
   });
 
   it('does not link automations the organization cannot open', async () => {

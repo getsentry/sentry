@@ -2,6 +2,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -97,7 +98,7 @@ async def hello_world(request):
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [] as any[];
+    const steps: NextStep[] = [];
     if (params.isLogsSelected) {
       steps.push({
         id: 'logs',

@@ -2,10 +2,8 @@ import type {Location, Query} from 'history';
 
 import type {Organization} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
-import {
-  SPAN_OP_BREAKDOWN_FIELDS,
-  SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
-} from 'sentry/utils/discover/fields';
+import {SPAN_OP_BREAKDOWN_FIELDS} from 'sentry/utils/discover/fields';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/utils';
 
@@ -48,11 +46,10 @@ export function generateTransactionReplaysEventView({
   const fields = [
     'replayId',
     'count()',
-    'transaction.duration',
+    'span.duration',
     'trace',
     'timestamp',
     ...SPAN_OP_BREAKDOWN_FIELDS,
-    SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
   ];
 
   return EventView.fromSavedQuery({
@@ -60,7 +57,8 @@ export function generateTransactionReplaysEventView({
     name: 'Replay events within a transaction',
     version: 2,
     fields,
-    query: `event.type:transaction transaction:"${transactionName}" !replayId:""`,
+    query: `is_transaction:true transaction:"${transactionName}" !replayId:""`,
     projects: [Number(location.query.project)],
+    dataset: DiscoverDatasets.SPANS,
   });
 }

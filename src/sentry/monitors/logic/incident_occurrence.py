@@ -19,8 +19,6 @@ from sentry import options
 from sentry.conf.types.kafka_definition import Topic, get_topic_codec
 from sentry.issues.issue_occurrence import IssueEvidence, IssueOccurrence
 from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
-from sentry.issues.status_change_message import StatusChangeMessage
-from sentry.models.group import GroupStatus
 from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.monitors.models import (
     CheckInStatus,
@@ -285,17 +283,3 @@ def get_monitor_environment_context(
         "config": config,
         "status": monitor_environment.get_status_display(),
     }
-
-
-def resolve_incident_group(incident: MonitorIncident, project_id: int) -> None:
-    status_change = StatusChangeMessage(
-        fingerprint=[incident.grouphash],
-        project_id=project_id,
-        new_status=GroupStatus.RESOLVED,
-        new_substatus=None,
-        update_date=incident.resolving_timestamp,
-    )
-    produce_occurrence_to_kafka(
-        payload_type=PayloadType.STATUS_CHANGE,
-        status_change=status_change,
-    )

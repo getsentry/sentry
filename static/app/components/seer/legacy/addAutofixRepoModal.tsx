@@ -8,7 +8,6 @@ import {Button} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
@@ -108,9 +107,7 @@ export function AddAutofixRepoModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Add Repositories')}</Heading>
-      </Header>
+      <Header title={t('Add Repositories')} />
       <Body>
         {showMaxLimitAlert && (
           <Alert variant="info">

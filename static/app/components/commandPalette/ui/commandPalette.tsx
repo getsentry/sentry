@@ -92,6 +92,7 @@ interface CommandPaletteProps extends ModalRenderProps {
 
 export function CommandPalette({
   Body,
+  Header,
   closeModal,
   openSeerExplorer,
 }: CommandPaletteProps) {
@@ -693,7 +694,12 @@ export function CommandPalette({
     </Fragment>
   );
 
-  return <Body>{content}</Body>;
+  return (
+    <Fragment>
+      <Header aria-label={t('Command palette')} />
+      <Body>{content}</Body>
+    </Fragment>
+  );
 }
 
 /**
