@@ -1048,8 +1048,7 @@ EXTENSION_LANGUAGE_MAP = {
 # will begin periodic brownouts.
 CELL_API_DEPRECATION_DATE = datetime(2026, 5, 15, 0, 0, 0, tzinfo=UTC)
 
-# After this date the legacy release file APIs (individual source map uploads tied to a release)
-# will begin periodic brownouts. Upload artifact bundles instead.
-# TODO(FS-4): placeholder, far enough out that no brownout can start. Set the real date once the
-# deprecation is announced.
-RELEASE_FILES_API_DEPRECATION_DATE = datetime(2099, 1, 1, 0, 0, 0, tzinfo=UTC)
+# The legacy release file APIs (individual source map uploads tied to a release) are removed on
+# this date, 3 months after the deprecation is announced. Brownouts start then, as a grace period
+# until the endpoints are actually removed. Upload artifact bundles instead.
+RELEASE_FILES_API_DEPRECATION_DATE = datetime(2027, 4, 11, 0, 0, 0, tzinfo=UTC)
