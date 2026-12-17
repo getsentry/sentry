@@ -19,6 +19,7 @@ class DatabaseLostPasswordHashService(LostPasswordHashService):
         password_hash, created = LostPasswordHash.objects.get_or_create(user_id=user_id)
         if not password_hash.is_valid():
             password_hash.date_added = timezone.now()
+            password_hash.expires_at = None
             password_hash.set_hash()
             password_hash.save()
         return serialize_lostpasswordhash(password_hash)
