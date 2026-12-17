@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -67,9 +67,7 @@ export function CreateTeamModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Create Team')}</Heading>
-      </Header>
+      <Header title={t('Create Team')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">

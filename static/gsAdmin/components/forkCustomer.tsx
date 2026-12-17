@@ -1,10 +1,10 @@
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Organization} from 'sentry/types/organization';
@@ -16,7 +16,6 @@ import {
 } from 'sentry/utils/cells';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
 
@@ -68,9 +67,7 @@ export function ForkCustomerAction({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Fork Customer</Heading>
-      </Header>
+      <Header title="Fork Customer" />
       <Body>
         <form.Field name="regionUrl">
           {field => (

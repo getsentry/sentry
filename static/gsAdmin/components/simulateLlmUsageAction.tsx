@@ -6,7 +6,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -138,9 +138,7 @@ function SimulateLlmUsageModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h4">Simulate LLM Usage</Heading>
-        </Header>
+        <Header title="Simulate LLM Usage" />
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
         </Body>
@@ -155,9 +153,7 @@ function SimulateLlmUsageModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Simulate LLM Usage</Heading>
-      </Header>
+      <Header title="Simulate LLM Usage" />
       <Body>
         <Stack gap="lg">
           <Text>

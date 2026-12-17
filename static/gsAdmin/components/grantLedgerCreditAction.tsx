@@ -6,7 +6,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -152,9 +152,7 @@ function GrantLedgerCreditModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h4">Grant Ledger Credit</Heading>
-        </Header>
+        <Header title="Grant Ledger Credit" />
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
         </Body>
@@ -169,9 +167,7 @@ function GrantLedgerCreditModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Grant Ledger Credit</Heading>
-      </Header>
+      <Header title="Grant Ledger Credit" />
       <Body>
         <Stack gap="lg">
           <Text>

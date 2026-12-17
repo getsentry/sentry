@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -25,7 +26,6 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {selectText} from 'sentry/utils/selectText';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   makeFetchSecretOptions,

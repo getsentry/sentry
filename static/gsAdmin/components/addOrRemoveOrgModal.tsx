@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ORG_ROLES} from 'sentry/constants';
@@ -66,9 +66,7 @@ export function AddToOrgModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Add Member to an Organization</Heading>
-      </Header>
+      <Header title="Add Member to an Organization" />
       <Body>
         <Stack gap="lg">
           <form.Field name="organizationSlug">
@@ -139,9 +137,7 @@ export function RemoveFromOrgModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Remove Member from an Organization</Heading>
-      </Header>
+      <Header title="Remove Member from an Organization" />
       <Body>
         <Stack gap="lg">
           <form.Field name="organizationSlug">

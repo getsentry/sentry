@@ -4,7 +4,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -53,9 +52,7 @@ export function RenameIssueViewModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header>
-        <Heading as="h4">{t('Rename Issue View')}</Heading>
-      </Header>
+      <Header title={t('Rename Issue View')} />
 
       <Body>
         {isError && (

@@ -6,7 +6,7 @@ import {useScrapsForm, defaultFormValidators, ScrapsForm} from '@sentry/scraps/f
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {DataCategory} from 'sentry/types/core';
@@ -87,9 +87,7 @@ function AddGiftBudgetModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Add Gift Budget</Heading>
-      </Header>
+      <Header title="Add Gift Budget" />
       <Body>
         <form.Field name="selectedBudgetId">
           {budgetField => (

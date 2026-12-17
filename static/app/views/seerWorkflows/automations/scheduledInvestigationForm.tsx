@@ -1,27 +1,23 @@
 import {useEffect, useImperativeHandle} from 'react';
-import {IconAdd} from '@sentry/icons/add';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {
   ScrapsForm,
   defaultFormValidators,
-  DisplayField,
   useScrapsForm,
   useSelector,
 } from '@sentry/scraps/form';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {ExternalLink} from '@sentry/scraps/link';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
-import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {timezoneOptions} from 'sentry/data/timezones';
-import {t, tct, tn} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -44,7 +40,7 @@ import {
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
-import {hasDuplicateCrontabs, isValidCrontab, ScheduleField} from './scheduleField';
+import {isValidCrontab, ScheduleField, ScheduleSummary} from './scheduleField';
 import {
   DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getServiceAccountProjectIds,
@@ -67,6 +63,9 @@ import {SlackNotificationsField} from './slackNotificationsField';
  * multiple crons but we simplify to 1 cron per config for now.
  */
 const MAX_SCHEDULES = 1;
+
+// Matches the backend's limit
+const MAX_PROMPT_LENGTH = 4096;
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -103,6 +102,13 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  prompt: z
+    .string()
+    .trim()
+    .max(
+      MAX_PROMPT_LENGTH,
+      t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
+    ),
   slackChannel: slackChannelSchema,
 });
 
@@ -136,8 +142,12 @@ const ENVIRONMENTS = ['production', 'staging', 'development'];
  */
 const ALL_ENVIRONMENTS = '__all__';
 
+type CreateScheduledAutomationFormProps = CreateAutomationFormProps & {
+  kind: 'custom' | 'agentic_triage';
+};
+
 export function ScheduledInvestigationForm(
-  props: CreateAutomationFormProps | EditAutomationFormProps
+  props: CreateScheduledAutomationFormProps | EditAutomationFormProps
 ) {
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -146,6 +156,11 @@ export function ScheduledInvestigationForm(
     props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
+  const savedPrompt = props.mode === 'edit' ? getSavedPrompt(props.config) : '';
+  const isCustom =
+    props.mode === 'create'
+      ? props.kind === 'custom'
+      : 'prompt' in props.config.actionSettings;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -206,6 +221,7 @@ export function ScheduledInvestigationForm(
     if (props.mode === 'create') {
       const config = await createConfig.mutateAsync({
         ...fields,
+        actionSettings: isCustom ? {prompt: value.prompt} : {skill: 'agentic_triage'},
         environments,
         enabled: value.enabled,
         strategy: 'scheduled_investigation',
@@ -217,6 +233,7 @@ export function ScheduledInvestigationForm(
     }
     const config = await updateConfig.mutateAsync({
       ...fields,
+      ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
       environments,
       name: props.name,
     });
@@ -231,12 +248,15 @@ export function ScheduledInvestigationForm(
       enabled: props.mode === 'edit' ? props.config.enabled : false,
       name:
         props.mode === 'create'
-          ? t('Scheduled Investigation')
+          ? isCustom
+            ? t('Custom automation')
+            : t('Agentic Triage')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
       crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
+      prompt: savedPrompt,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
@@ -247,9 +267,10 @@ export function ScheduledInvestigationForm(
     },
     validators: defaultFormValidators(schema),
     onSubmit: async ({value, formApi, createValidationError}) => {
-      if (hasDuplicateCrontabs(value.crontabs)) {
-        toast.error(t('Each crontab must be different. Remove the duplicates to save.'));
-        return;
+      if (isCustom && !value.prompt.trim()) {
+        return createValidationError({
+          fields: {prompt: {message: t('Write a prompt for Seer to run.')}},
+        });
       }
       try {
         const config = await saveConfig(schema.parse(value));
@@ -262,6 +283,7 @@ export function ScheduledInvestigationForm(
             timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
+            prompt: getSavedPrompt(config),
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
             ),
@@ -293,6 +315,7 @@ export function ScheduledInvestigationForm(
     state => state.values.serviceAccountProjects
   );
   const scopes = useSelector(form.atom, state => state.values.scopes);
+  const crontabs = useSelector(form.atom, state => state.values.crontabs);
   // Projects in the automation's scope are always granted to its service account
   const scopeProjects = useSelector(form.atom, state => state.values.projects);
   const scopeProjectIds = scopeProjects.allProjects ? [] : scopeProjects.projectIds;
@@ -322,87 +345,76 @@ export function ScheduledInvestigationForm(
                   )}
                 </form.Field>
               )}
-              <Container padding="lg xl">
-                <Text variant="muted">
-                  {STRATEGY_META.scheduled_investigation.description}
-                </Text>
-              </Container>
+              {props.mode === 'edit' && (
+                <Container padding="lg xl">
+                  <Text variant="muted">
+                    {STRATEGY_META.scheduled_investigation.description}
+                  </Text>
+                </Container>
+              )}
             </form.FieldGroup>
           </FormSection>
 
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
               <form.ArrayField name="crontabs">
-                {field => {
-                  const atMax = field.value.length >= MAX_SCHEDULES;
-                  return (
-                    <DisplayField.Row
-                      label={t('Schedule')}
-                      hintText={tct(
-                        'Runs on a schedule. Use [link:the crontab syntax].',
-                        {link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />}
-                      )}
-                    >
-                      <Stack gap="md" flexGrow={1}>
-                        {field.value.map((_, index) => (
-                          <form.Field key={index} name={`crontabs[${index}]`}>
-                            {crontabField => (
-                              <crontabField.Base<HTMLInputElement>>
-                                {({disabled: _disabled, ...inputProps}) => (
-                                  <ScheduleField
-                                    value={crontabField.value}
-                                    onChange={crontabField.handleChange}
-                                    onRemove={() => field.removeValue(index)}
-                                    // An automation always has at least one schedule
-                                    canRemove={field.value.length > 1}
-                                    disabled={readOnly}
-                                    inputProps={inputProps}
-                                  />
-                                )}
-                              </crontabField.Base>
+                {field => (
+                  <Flex
+                    direction={{zero: 'column', md: 'row'}}
+                    align={{zero: 'stretch', md: 'start'}}
+                    justify="between"
+                    gap={{zero: 'md', md: 'xl'}}
+                  >
+                    <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
+                      <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
+                      <field.Meta.HintText>
+                        {t('How often Seer runs this automation.')}
+                      </field.Meta.HintText>
+                    </Stack>
+                    <Stack gap="md" flexGrow={1}>
+                      {field.value.map((_, index) => (
+                        <form.Field key={index} name={`crontabs[${index}]`}>
+                          {crontabField => (
+                            <crontabField.Base<HTMLInputElement>>
+                              {({disabled: _disabled, ...inputProps}) => (
+                                <ScheduleField
+                                  // Leaving edit mode can reset the crontab under the picker
+                                  key={String(readOnly)}
+                                  value={crontabField.value}
+                                  onChange={crontabField.handleChange}
+                                  disabled={readOnly}
+                                  inputProps={inputProps}
+                                />
+                              )}
+                            </crontabField.Base>
+                          )}
+                        </form.Field>
+                      ))}
+                      <form.Field name="timezone">
+                        {timezoneField => (
+                          <timezoneField.Base>
+                            {() => (
+                              <Stack width="100%">
+                                <Select
+                                  aria-label={t('Timezone')}
+                                  value={timezoneField.value}
+                                  options={timezoneOptions}
+                                  disabled={readOnly}
+                                  onChange={option =>
+                                    timezoneField.handleChange(option.value)
+                                  }
+                                />
+                              </Stack>
                             )}
-                          </form.Field>
-                        ))}
-                        <Grid columns="minmax(0, 1fr) max-content" gap="md">
-                          <form.Field name="timezone">
-                            {timezoneField => (
-                              <timezoneField.Base>
-                                {() => (
-                                  <Stack width="100%">
-                                    <Select
-                                      aria-label={t('Timezone')}
-                                      value={timezoneField.value}
-                                      options={timezoneOptions}
-                                      disabled={readOnly}
-                                      onChange={option =>
-                                        timezoneField.handleChange(option.value)
-                                      }
-                                    />
-                                  </Stack>
-                                )}
-                              </timezoneField.Base>
-                            )}
-                          </form.Field>
-                          <Button
-                            aria-label={t('Add schedule')}
-                            icon={<IconAdd />}
-                            disabled={readOnly || atMax}
-                            tooltipProps={{
-                              title: atMax
-                                ? tn(
-                                    'An automation can have up to %s crontab.',
-                                    'An automation can have up to %s crontabs.',
-                                    MAX_SCHEDULES
-                                  )
-                                : t('Add a crontab'),
-                            }}
-                            onClick={() => field.pushValue(DEFAULT_CRONTAB)}
-                          />
-                        </Grid>
-                      </Stack>
-                    </DisplayField.Row>
-                  );
-                }}
+                          </timezoneField.Base>
+                        )}
+                      </form.Field>
+                      {crontabs.map((crontab, index) => (
+                        <ScheduleSummary key={index} crontab={crontab} />
+                      ))}
+                    </Stack>
+                  </Flex>
+                )}
               </form.ArrayField>
             </form.FieldGroup>
           </FormSection>
@@ -474,13 +486,30 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Actions')}>
             <form.FieldGroup>
-              {/* Not configurable yet, so this shows the fixed behavior */}
-              <DisplayField.Row
-                label={t('Start investigations')}
-                hintText={t('(mock) Automatically investigate new issues')}
-              >
-                <Switch checked disabled aria-label={t('Start investigations')} />
-              </DisplayField.Row>
+              {isCustom && (
+                <form.Field name="prompt">
+                  {field => (
+                    <field.Layout.Stack
+                      label={t('Prompt')}
+                      required
+                      hintText={t(
+                        'What Seer does on each run, as the service account below.'
+                      )}
+                    >
+                      <field.TextArea
+                        value={field.value}
+                        onChange={field.handleChange}
+                        placeholder={t(
+                          'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
+                        )}
+                        rows={5}
+                        maxLength={MAX_PROMPT_LENGTH}
+                        disabled={readOnly}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.Field>
+              )}
               <SlackNotificationsField
                 form={form}
                 fields={{slackChannel: 'slackChannel'}}
@@ -585,6 +614,10 @@ export function ScheduledInvestigationForm(
       </ScrapsForm>
     </Container>
   );
+}
+
+function getSavedPrompt({actionSettings}: SeerWorkflowConfigResponse): string {
+  return 'prompt' in actionSettings ? actionSettings.prompt : '';
 }
 
 function getProjectSelection(projectIds: number[]): ProjectSelection {

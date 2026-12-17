@@ -5,14 +5,13 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {
   DEBUG_SOURCE_CASINGS,
   DEBUG_SOURCE_LAYOUTS,
   DEBUG_SOURCE_TYPES,
 } from 'sentry/data/debugFileSources';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {CustomRepoFormData, CustomRepoHttp} from 'sentry/types/debugFiles';
 import {CustomRepoType} from 'sentry/types/debugFiles';
 import {uniqueId} from 'sentry/utils/guid';
@@ -91,13 +90,13 @@ export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          {isEditing
-            ? tct('Update [name] Repository', {name: DEBUG_SOURCE_TYPES.http})
-            : tct('Add [name] Repository', {name: DEBUG_SOURCE_TYPES.http})}
-        </Heading>
-      </Header>
+      <Header
+        title={
+          isEditing
+            ? t('Update %(name)s Repository', {name: DEBUG_SOURCE_TYPES.http})
+            : t('Add %(name)s Repository', {name: DEBUG_SOURCE_TYPES.http})
+        }
+      />
       <Body>
         <Stack gap="xl">
           <form.Field name="name">

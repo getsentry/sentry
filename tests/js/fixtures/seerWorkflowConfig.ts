@@ -15,6 +15,7 @@ export function SeerWorkflowConfigFixture(
     environments: [],
     filters: {},
     outputPolicy: {},
+    actionSettings: {},
     seededDefault: null,
     serviceAccount: null,
     slackChannel: null,

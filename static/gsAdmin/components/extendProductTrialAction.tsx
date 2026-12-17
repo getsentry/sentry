@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {upperFirst} from 'sentry/utils/string/upperFirst';
 
@@ -65,9 +65,7 @@ export function ExtendProductTrialAction({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Extend {trialName} Trial</Heading>
-      </Header>
+      <Header title={`Extend ${trialName} Trial`} />
       <Body>
         <Stack gap="lg">
           <Text as="p">

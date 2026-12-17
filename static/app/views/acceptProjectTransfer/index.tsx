@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {useQueryState} from 'nuqs';
 import {z} from 'zod';
@@ -21,7 +22,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
-import {useLocation} from 'sentry/utils/useLocation';
+import {parse} from 'sentry/utils/url/qs';
 
 type TransferDetails = {organizations: Organization[]; project: Project};
 
@@ -141,7 +142,7 @@ export default function AcceptProjectTransfer() {
     refetch,
   } = useQuery(
     apiOptions.as<TransferDetails>()('/accept-transfer/', {
-      query: location.query,
+      query: parse(location.search),
       host: getRegionHost(),
       staleTime: 0,
     })

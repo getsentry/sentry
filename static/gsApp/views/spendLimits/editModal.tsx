@@ -9,7 +9,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -88,6 +88,7 @@ function BudgetUpdateError({error, plan}: {error: UpdateError; plan: Plan}) {
 
 export function SpendLimitsEditModal({
   Footer,
+  Header,
   closeModal,
   organization,
   subscription,
@@ -158,8 +159,13 @@ export function SpendLimitsEditModal({
       .map(([category, categoryInfo]) => [category, categoryInfo.reserved ?? 0])
   );
 
+  const title = t('Set your %(budgetTerm)s limit', {
+    budgetTerm: displayBudgetName(subscription.planDetails),
+  });
+
   return (
     <Fragment>
+      <Header aria-label={title} />
       <Container
         css={theme => css`
           margin: -${theme.space['2xl']};
@@ -176,9 +182,7 @@ export function SpendLimitsEditModal({
             subscription={subscription}
             header={
               <Heading as="h2" size="xl">
-                {tct('Set your [budgetTerm] limit', {
-                  budgetTerm: displayBudgetName(subscription.planDetails),
-                })}
+                {title}
               </Heading>
             }
             activePlan={subscription.planDetails}

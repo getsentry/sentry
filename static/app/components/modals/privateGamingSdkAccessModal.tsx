@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {ExternalLink} from '@sentry/scraps/link';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Prose} from '@sentry/scraps/text';
+import {Prose} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -190,9 +190,7 @@ export function PrivateGamingSdkAccessModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{tct('Request [sdkName] SDK Access', {sdkName})}</Heading>
-      </Header>
+      <Header title={t('Request %(sdkName)s SDK Access', {sdkName})} />
       <Body>
         <Fragment>
           {showSuccessView ? (

@@ -8,7 +8,7 @@ import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/f
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {Panel} from 'sentry/components/panels/panel';
@@ -87,9 +87,7 @@ function GDPREditModal({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">{sectionTitles[prefix]}</Heading>
-      </Header>
+      <Header title={sectionTitles[prefix]} />
       <ScrapsForm form={form}>
         <Stack gap="lg">
           <form.Field name="name">

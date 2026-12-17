@@ -11,7 +11,7 @@ import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -248,9 +248,7 @@ function ToggleConsolePlatformsModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Toggle Console Platforms</Heading>
-      </Header>
+      <Header title="Toggle Console Platforms" />
       <Body>
         <Stack gap="xl">
           <Text as="p">

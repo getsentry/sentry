@@ -5,7 +5,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
@@ -107,9 +106,7 @@ export function SentryAppUpdateModal(props: Props) {
 
   return (
     <ScrapsForm form={form}>
-      <Header>
-        <Heading as="h4">Update Sentry App</Heading>
-      </Header>
+      <Header title="Update Sentry App" />
       <Body>
         <Stack gap="lg">
           <form.Field name="popularity">

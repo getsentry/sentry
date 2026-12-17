@@ -3,7 +3,6 @@ import {z} from 'zod';
 
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -80,9 +79,7 @@ export function RelocationPauseModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Pause Relocation</Heading>
-      </Header>
+      <Header title="Pause Relocation" />
       <Body>
         <form.Field name="atStep">
           {field => (

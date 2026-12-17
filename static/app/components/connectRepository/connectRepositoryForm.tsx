@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {ScrapsForm} from '@sentry/scraps/form';
@@ -20,7 +20,6 @@ import {
 } from './connectionModalFrame';
 import {PathMappingList} from './pathMappingList';
 import {
-  projectCodeMappingsOptions,
   saveProjectRepoConnection,
   useGroupedRepoOptions,
   useInvalidateRepoQueries,
@@ -63,14 +62,6 @@ export function ConnectRepositoryForm({
   );
   const invalidateQueries = useInvalidateRepoQueries(organization.slug);
 
-  const {
-    data: codeMappings = [],
-    isPending: codeMappingsPending,
-    isError: codeMappingsError,
-  } = useQuery(
-    projectCodeMappingsOptions({orgSlug: organization.slug, projectId: project.id})
-  );
-
   const saveMutation = useMutation({
     mutationFn: saveProjectRepoConnection,
     onSuccess: async () => {
@@ -88,9 +79,7 @@ export function ConnectRepositoryForm({
       if (
         !selectedOption ||
         value.pathMappings.length === 0 ||
-        codeMappingsPending ||
-        codeMappingsError ||
-        hasExactDuplicate(value.pathMappings, existingMappings)
+        hasExactDuplicate(value.pathMappings)
       ) {
         return;
       }
@@ -125,10 +114,6 @@ export function ConnectRepositoryForm({
     </Stack>
   );
 
-  const existingMappings = codeMappings.filter(
-    m => !selectedOption || m.repoId !== selectedOption.repositoryId
-  );
-
   const pathsSection = selectedOption ? (
     <Container paddingTop="2xl">
       <PathMappingList
@@ -138,7 +123,6 @@ export function ConnectRepositoryForm({
         repositoryId={selectedOption.repositoryId}
         providerKey={selectedOption.providerKey}
         defaultBranch={selectedOption.defaultBranch ?? undefined}
-        existingMappings={existingMappings}
       />
     </Container>
   ) : (
@@ -176,19 +160,10 @@ export function ConnectRepositoryForm({
           const canSave =
             selectedOption !== null &&
             pathMappings.length > 0 &&
-            !codeMappingsPending &&
-            !codeMappingsError &&
-            !hasExactDuplicate(pathMappings, existingMappings);
+            !hasExactDuplicate(pathMappings);
 
           const alerts = (
             <Stack gap="xs">
-              {codeMappingsError && (
-                <Alert.Container>
-                  <Alert variant="danger">
-                    {t('Failed to load existing path mappings. Try again before saving.')}
-                  </Alert>
-                </Alert.Container>
-              )}
               {saveMutation.isError && (
                 <Alert.Container>
                   <Alert variant="danger">{getApiErrorMessage(saveMutation.error)}</Alert>
@@ -203,7 +178,7 @@ export function ConnectRepositoryForm({
               Body={Body}
               Footer={Footer}
               closeModal={closeModal}
-              title={tct('Connect a repository to [project]', {project: project.slug})}
+              title={t('Connect a repository to %(project)s', {project: project.slug})}
               intro={intro}
               alerts={alerts}
               leftLabel={t('Project')}

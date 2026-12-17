@@ -6,7 +6,7 @@ import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/f
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -65,9 +65,7 @@ function RefundVercelRequestModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Initiate Vercel Refund</Heading>
-      </Header>
+      <Header title="Initiate Vercel Refund" />
       <Body>
         <Stack gap="xl">
           <Text>Send request to Vercel to initiate a refund for a given invoice.</Text>

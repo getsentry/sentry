@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -48,9 +48,7 @@ export function SetContractBillingDayAction({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Set Billing Day</Heading>
-      </Header>
+      <Header title="Set Billing Day" />
       <Body>
         <Stack gap="xl">
           <Text>

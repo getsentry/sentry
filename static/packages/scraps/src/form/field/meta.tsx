@@ -1,8 +1,9 @@
 import type * as React from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {fieldComponent, type FieldWithValue} from '@sentry/scraps/form/formHelpers';
-import {RequiredIndicator, Warning} from '@sentry/scraps/form/icons';
+import {RequiredIndicator} from '@sentry/scraps/form/icons';
 import {DisabledTip, InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -80,7 +81,7 @@ function FieldStatus({
   if (errorMessage) {
     return (
       <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
-        <Warning variant="danger" size="sm" />
+        <IconWarning variant="danger" size="sm" />
       </Tooltip>
     );
   }

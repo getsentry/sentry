@@ -10,7 +10,7 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
-import {useDimensions, type Dimensions} from 'sentry/utils/useDimensions';
+import {useDimensions} from 'sentry/utils/useDimensions';
 
 import {FeedbackActions} from './feedbackActions';
 import {FeedbackShortId} from './feedbackShortId';
@@ -22,22 +22,12 @@ interface Props {
   onBackToList: () => void;
 }
 
-function dimensionsToSize({width}: Dimensions) {
-  if (width < 600) {
-    return 'small';
-  }
-  if (width < 800) {
-    return 'medium';
-  }
-  return 'large';
-}
-
 export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Props) {
-  const {ref: wrapperRef, ...dimensions} = useDimensions();
+  const {ref: wrapperRef, width} = useDimensions();
 
   return (
     <Stack gap="md" padding="md xl" borderBottomColor="secondary" ref={wrapperRef}>
-      <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between">
+      <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between" align="center">
         <Flex gap="md" align="center">
           <Container display={{zero: 'block', '3xl': 'none'}}>
             <Button
@@ -53,7 +43,7 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
         <FeedbackActions
           eventData={eventData}
           feedbackItem={feedbackItem}
-          size={dimensionsToSize(dimensions)}
+          compact={width < 480}
           style={{lineHeight: 1}}
         />
       </Flex>

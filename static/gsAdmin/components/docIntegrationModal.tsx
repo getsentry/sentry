@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {useMutation, useQuery} from '@tanstack/react-query';
@@ -9,7 +10,6 @@ import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/f
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Spinner} from '@sentry/scraps/spinner';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {AvatarChooser} from 'sentry/components/avatarChooser';
@@ -21,7 +21,6 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 const schema = z.object({
   name: z.string().trim().min(5, 'Name must be at least 5 characters'),
@@ -139,11 +138,9 @@ export function DocIntegrationModal(props: Props) {
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
-        </Heading>
-      </Header>
+      <Header
+        title={docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
+      />
       <Body>
         <Stack gap="xl">
           <form.Field name="name">

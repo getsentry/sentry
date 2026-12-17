@@ -4,7 +4,6 @@ import {z} from 'zod';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -84,9 +83,7 @@ export default function AddCredentialsModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Add New Credentials')}</Heading>
-      </Header>
+      <Header title={t('Add New Credentials')} />
       <Body>
         <Stack gap="xl">
           <form.Field name="clientId">

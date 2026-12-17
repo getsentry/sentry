@@ -4,7 +4,7 @@ import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/f
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {
   AWS_REGIONS,
@@ -64,11 +64,11 @@ type AzureProps = ModalProps & {
   sourceConfig?: CustomRepoAzure;
 };
 
-function Title({type, isEditing}: {isEditing: boolean; type: CustomRepoType}) {
+function getRepositoryTitle(type: CustomRepoType, isEditing: boolean) {
   const name = getDebugSourceName(type);
   return isEditing
-    ? tct('Update [name] Repository', {name})
-    : tct('Add [name] Repository', {name});
+    ? t('Update %(name)s Repository', {name})
+    : t('Add %(name)s Repository', {name});
 }
 
 export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3Props) {
@@ -145,11 +145,7 @@ export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3P
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          <Title type={CustomRepoType.S3} isEditing={!!sourceConfig} />
-        </Heading>
-      </Header>
+      <Header title={getRepositoryTitle(CustomRepoType.S3, !!sourceConfig)} />
       <Body>
         <Stack gap="xl">
           <form.Field name="name">
@@ -362,11 +358,7 @@ export function GcsRepository({Header, Body, Footer, onSubmit, sourceConfig}: Gc
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          <Title type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
-        </Heading>
-      </Header>
+      <Header title={getRepositoryTitle(CustomRepoType.GCS, !!sourceConfig)} />
       <Body>
         <Stack gap="xl">
           <form.Field name="name">
@@ -589,11 +581,7 @@ export function AzureRepository({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          <Title type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
-        </Heading>
-      </Header>
+      <Header title={getRepositoryTitle(CustomRepoType.AZURE, !!sourceConfig)} />
       <Body>
         <Stack gap="xl">
           <form.Field name="name">

@@ -266,12 +266,15 @@ class CountFlusher:
 def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
     # Relay only sets url.full on spans sent one at a time. In transactions, many SDKs put the
     # URL in another attribute or only in a description like `GET https://...`.
-    for attribute in (attributes.url_full, attributes.http_url, attributes.url):
-        if attribute is not None and attribute.value:
-            return attribute.value
-    if attributes.description is None or not attributes.description.value:
+    if attributes.url_full is not None and attributes.url_full.value:
+        return attributes.url_full.value
+    for attribute in (attributes.http_url, attributes.url):
+        if attribute is not None and attribute.as_str:
+            return attribute.as_str
+    description = None if attributes.description is None else attributes.description.as_str
+    if description is None:
         return None
-    method, _, url = attributes.description.value.partition(" ")
+    method, _, url = description.partition(" ")
     if method in HTTP_METHODS and url.startswith(("http://", "https://")):
         return url
     return None

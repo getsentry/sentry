@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -6,14 +7,12 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {PromoCode} from 'admin/types';
 
@@ -178,11 +177,7 @@ export function AddPromoCodeModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          {promoCode ? `Edit ${promoCode.code}` : 'Add New Promo Code'}
-        </Heading>
-      </Header>
+      <Header title={promoCode ? `Edit ${promoCode.code}` : 'Add New Promo Code'} />
       <Body>
         <Stack gap="lg">
           {!promoCode && (

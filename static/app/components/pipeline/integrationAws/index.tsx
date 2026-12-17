@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -12,15 +13,16 @@ import type {
 } from 'sentry/components/pipeline/types';
 import {pipelineComplete} from 'sentry/components/pipeline/types';
 import {TextCopyInput} from 'sentry/components/textCopyInput';
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
 import {downloadObjectAsJson} from 'sentry/utils/downloadObjectAsJson';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {
-  awsRoleSchema,
+  awsAccountSchema,
   verifyAwsConnection,
+  type AwsAccountInput,
   type AwsRoleInput,
 } from 'sentry/utils/seer/awsConnection';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -29,7 +31,19 @@ interface AwsRoleStepData {
   cloudFormationTemplate: Record<string, unknown>;
   externalId: string;
   principalArn: string;
+  /**
+   * CloudFormation Quick Create links by region. Empty where Sentry has not published
+   * the template; setup then falls back to downloading it.
+   */
+  quickCreateUrls: Record<string, string>;
   regions: string[];
+  /** The IAM role the template creates. */
+  roleName: string;
+  rolePath: string;
+}
+
+function createStackUrl(region: string) {
+  return `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/create/template`;
 }
 
 function AwsRoleStep({
@@ -37,13 +51,13 @@ function AwsRoleStep({
   isAdvancing,
   isInitializing,
   stepData,
-}: PipelineStepProps<AwsRoleStepData, AwsRoleInput>) {
+}: PipelineStepProps<AwsRoleStepData, AwsAccountInput>) {
   const form = useScrapsForm({
-    defaultValues: {roleArn: '', region: stepData?.regions[0] ?? ''},
-    validators: defaultFormValidators(awsRoleSchema),
+    defaultValues: {accountId: '', region: stepData?.regions[0] ?? ''},
+    validators: defaultFormValidators(awsAccountSchema),
     onSubmit: async ({value, createValidationError}) => {
       try {
-        await advance(awsRoleSchema.parse(value));
+        await advance(awsAccountSchema.parse(value));
       } catch (error) {
         if (error instanceof RequestError) {
           const fields = requestErrorToFieldErrors(error, value);
@@ -56,6 +70,25 @@ function AwsRoleStep({
     },
   });
 
+  // The form stops applying new default values once any field is touched, so an account
+  // ID typed while the configuration loads would leave the region blank and hide the
+  // stack link.
+  const defaultRegion = stepData?.regions[0];
+  useEffect(() => {
+    if (defaultRegion && !form.getFieldValue('region')) {
+      form.setFieldValue('region', defaultRegion, {
+        markAsTouched: false,
+        markAsDirty: false,
+      });
+    }
+  }, [defaultRegion, form]);
+
+  const downloadTemplate = () => {
+    if (stepData) {
+      downloadObjectAsJson(stepData.cloudFormationTemplate, 'sentry-seer-aws');
+    }
+  };
+
   return (
     <ScrapsForm form={form}>
       <Stack gap="lg">
@@ -64,57 +97,105 @@ function AwsRoleStep({
             'Connect an AWS role so Seer can read CloudWatch metrics and logs, X-Ray traces, and EC2/ECS resource information. Everyone with access to Seer in your Sentry organization shares this role’s telemetry access.'
           )}
         </Text>
-        <Stack as="ol" gap="md">
+        <Alert variant="info">
+          {t(
+            'You need permission to create CloudFormation stacks and IAM roles in the AWS account you connect, such as the AdministratorAccess policy, or IAMFullAccess with AWSCloudFormationFullAccess. PowerUserAccess isn’t enough.'
+          )}
+        </Alert>
+        <Stack as="ol" gap="lg">
           <li>
-            <Stack gap="sm">
-              <Text>
-                {t('Download the CloudFormation template for your organization.')}
-              </Text>
-              <Flex>
-                <Button
-                  disabled={isInitializing || !stepData}
-                  onClick={() => {
-                    if (stepData) {
-                      downloadObjectAsJson(
-                        stepData.cloudFormationTemplate,
-                        'sentry-seer-aws'
-                      );
-                    }
-                  }}
+            <form.Field name="region">
+              {field => (
+                <field.Layout.Stack
+                  label={t('AWS MCP Region')}
+                  hintText={t(
+                    'The region hosting the MCP server and the CloudFormation stack. Seer can query other AWS regions.'
+                  )}
+                  required
                 >
-                  {t('Download template')}
-                </Button>
-              </Flex>
-            </Stack>
-          </li>
-          <li>
-            <Stack gap="sm">
-              <Text>
-                {t(
-                  'Create a CloudFormation stack in the AWS account you want to connect. Upload the template, acknowledge IAM resource creation, and wait for the stack to finish.'
-                )}
-              </Text>
-              <Text variant="muted" size="sm">
-                {t(
-                  'You need permission to create IAM roles in that account, such as the AdministratorAccess or IAMFullAccess policy. PowerUserAccess isn’t enough. If the stack fails, its Events tab shows why.'
-                )}
-              </Text>
-              <Flex>
-                <LinkButton
-                  external
-                  href="https://console.aws.amazon.com/cloudformation/home#/stacks/create/template"
-                >
-                  {t('Open CloudFormation')}
-                </LinkButton>
-              </Flex>
-            </Stack>
-          </li>
-          <li>
-            <Text>
-              {t(
-                'Copy RoleArn from the stack’s Outputs tab into the field below. Seer will verify the role’s trust policy and read metrics, logs, and traces before connecting.'
+                  <field.Select
+                    value={field.value}
+                    onChange={field.handleChange}
+                    options={(stepData?.regions ?? []).map(region => ({
+                      value: region,
+                      label: region,
+                    }))}
+                  />
+                </field.Layout.Stack>
               )}
-            </Text>
+            </form.Field>
+          </li>
+          <li>
+            <form.Subscribe selector={state => state.values.region}>
+              {region => {
+                const quickCreateUrl = stepData?.quickCreateUrls[region];
+                return quickCreateUrl ? (
+                  <Stack gap="sm">
+                    <Text>
+                      {t(
+                        'Launch the stack in the AWS account you want to connect. Its parameters are filled in for your organization. Tick the box acknowledging that CloudFormation might create IAM resources with custom names, then create the stack and wait for it to finish.'
+                      )}
+                    </Text>
+                    <Flex gap="md" align="center">
+                      <LinkButton variant="primary" external href={quickCreateUrl}>
+                        {t('Launch stack in AWS')}
+                      </LinkButton>
+                      <Button variant="link" onClick={downloadTemplate}>
+                        {t('Download template instead')}
+                      </Button>
+                    </Flex>
+                  </Stack>
+                ) : (
+                  <Stack gap="sm">
+                    <Text>
+                      {t(
+                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish. Uploading the template file also needs permission to create S3 buckets and write to them.'
+                      )}
+                    </Text>
+                    <Flex gap="md">
+                      <Button
+                        disabled={isInitializing || !stepData}
+                        onClick={downloadTemplate}
+                      >
+                        {t('Download template')}
+                      </Button>
+                      <LinkButton external href={createStackUrl(region || 'us-east-1')}>
+                        {t('Open CloudFormation')}
+                      </LinkButton>
+                    </Flex>
+                  </Stack>
+                );
+              }}
+            </form.Subscribe>
+            {stepData && (
+              <Text variant="muted" size="sm">
+                {tct(
+                  'The stack creates the IAM role [role]. If it fails, its Events tab shows why.',
+                  {role: <code>{`${stepData.rolePath}${stepData.roleName}`}</code>}
+                )}
+              </Text>
+            )}
+          </li>
+          <li>
+            <form.Field name="accountId">
+              {field => (
+                <field.Layout.Stack
+                  label={t('AWS Account ID')}
+                  hintText={t(
+                    'The 12-digit ID of the account where you created the stack.'
+                  )}
+                  required
+                >
+                  <field.Input
+                    value={field.value}
+                    onChange={field.handleChange}
+                    placeholder="123456789012"
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.Field>
           </li>
         </Stack>
         <Stack gap="sm">
@@ -128,41 +209,10 @@ function AwsRoleStep({
           </TextCopyInput>
           <Text variant="muted" size="sm">
             {t(
-              'These values are managed by Sentry and stay the same when you restart setup. If another team manages your AWS infrastructure, send them the template.'
+              'These values are managed by Sentry and stay the same when you restart setup. If another team manages your AWS infrastructure, send them the stack link or the template.'
             )}
           </Text>
         </Stack>
-        <form.Field name="roleArn">
-          {field => (
-            <field.Layout.Stack label={t('IAM Role ARN')} required>
-              <field.Input
-                value={field.value}
-                onChange={field.handleChange}
-                placeholder="arn:aws:iam::123456789012:role/sentry-seer/SeerTelemetry"
-              />
-            </field.Layout.Stack>
-          )}
-        </form.Field>
-        <form.Field name="region">
-          {field => (
-            <field.Layout.Stack
-              label={t('AWS MCP Region')}
-              hintText={t(
-                'The region hosting the MCP server. Seer can query other AWS regions.'
-              )}
-              required
-            >
-              <field.Select
-                value={field.value}
-                onChange={field.handleChange}
-                options={(stepData?.regions ?? []).map(region => ({
-                  value: region,
-                  label: region,
-                }))}
-              />
-            </field.Layout.Stack>
-          )}
-        </form.Field>
         <Flex>
           <form.SubmitButton busy={isAdvancing} disabled={isInitializing || !stepData}>
             {t('Continue')}

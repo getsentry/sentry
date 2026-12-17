@@ -7,7 +7,7 @@ import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/f
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
@@ -220,9 +220,7 @@ export function StacktraceLinkModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Set up Code Mapping')}</Heading>
-      </Header>
+      <Header title={t('Set up Code Mapping')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">

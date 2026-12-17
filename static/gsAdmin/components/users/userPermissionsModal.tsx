@@ -143,9 +143,7 @@ export function UserPermissionsModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Edit Permissions</Heading>
-      </Header>
+      <Header title="Edit Permissions" />
       <Body>
         <Stack gap="lg">
           <form.Field name="isSuperuser">

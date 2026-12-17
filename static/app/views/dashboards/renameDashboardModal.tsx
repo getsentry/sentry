@@ -4,7 +4,6 @@ import {Button} from '@sentry/scraps/button';
 import {useScrapsForm, ScrapsForm, defaultFormValidators} from '@sentry/scraps/form';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -110,9 +109,7 @@ function RenameDashboardModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Rename Dashboard')}</Heading>
-      </Header>
+      <Header title={t('Rename Dashboard')} />
 
       <Body>
         <form.Field name="title">

@@ -14,6 +14,7 @@ import {useUpdateProjectMutationOptions} from 'sentry/utils/project/useUpdatePro
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -32,7 +33,7 @@ export default function ProjectAlertSettings() {
 
   const alertRulesTo = {
     pathname: makeMonitorBasePathname(organization.slug),
-    query: {project: project?.id},
+    search: qs.stringifySearch({project: project.id}),
   };
 
   const projectMutationOptions = useUpdateProjectMutationOptions(project);

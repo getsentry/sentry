@@ -35,6 +35,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
+    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     SeerServiceAccountGrant,
@@ -704,6 +705,45 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         assert response.data["name"] == "After"
         assert response.data["cronSchedules"] == cron_schedules
+
+    def test_member_can_put_only_unchanged_action_settings_with_partial_project_access(
+        self,
+    ) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        config = self.create_config()
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        action_settings = {"prompt": "Check checkout latency"}
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
+        with workflow.update_config() as update:
+            update.set_action_settings(action_settings)
+        self.login_as(member)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings=action_settings,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["actionSettings"] == action_settings
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings={"prompt": "Check signup latency"},
+            status_code=403,
+        )
+        assert workflow.action_settings == action_settings
 
     def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
@@ -1769,6 +1809,42 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert post.call_args.kwargs["data"]["input"] == issue
         assert post.call_args.kwargs["user"].service_account_id == account.id
         assert post.call_args.kwargs["auth"].entity_id == account.id
+
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
+        prompt = "Summarize the latest release."
+        with self.workflow.update_config() as update:
+            update.set_action_settings({"prompt": prompt})
+            update.set_scope(AllProjects())
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
+            )
+        self.config.update(service_account_id=account.id)
+        post.return_value = Response({"notebook": True})
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        post.assert_called_once()
+        data = post.call_args.args[0]
+        assert data["workflow"] == "automation_prompt"
+        notebook = run.executions.get().output_links.get().notebook
+        assert notebook is not None
+        assert data["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [],
+        }
+        assert notebook.created_by_service_account_id == account.id
+        assert not notebook.projects.exists()
 
     def test_disabled_config_returns_400(self) -> None:
         with self.workflow.update_config() as update:

@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {IconDelete} from '@sentry/icons/delete';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -28,7 +29,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {slugify} from 'sentry/utils/slugify';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 import {useTeamDetailsOutlet} from 'sentry/views/settings/organizationTeams/teamDetails';

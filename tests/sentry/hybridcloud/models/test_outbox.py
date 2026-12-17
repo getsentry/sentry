@@ -21,6 +21,7 @@ from sentry.hybridcloud.models.outbox import (
     get_outbox_flush_override,
     outbox_context,
 )
+from sentry.hybridcloud.outbox.base import CellOutboxProducingManager
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.hybridcloud.tasks.deliver_from_outbox import (
     _get_category_depths,
@@ -33,7 +34,6 @@ from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
-from sentry.models.projectkey import ProjectKey
 from sentry.models.team import Team
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
@@ -70,6 +70,29 @@ def setup_clear_fixture_outbox_messages() -> None:
 class ControlOutboxTest(TestCase):
     region = Cell("eu", 1, "http://eu.testserver")
     region_config = (region,)
+
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards_control.delay")
+    def test_drain_soon_enqueues_the_control_drain(self, mock_delay: Mock) -> None:
+        outbox = ControlOutbox(
+            shard_scope=OutboxScope.USER_SCOPE,
+            shard_identifier=1,
+            category=OutboxCategory.USER_UPDATE,
+            object_identifier=1,
+            cell_name="eu",
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(
+                transaction.atomic(router.db_for_write(ControlOutbox)),
+                flush=False,
+                drain_soon=True,
+            ):
+                outbox.save()
+
+        mock_delay.assert_called_once_with(
+            outbox_identifier_low=outbox.id,
+            outbox_identifier_hi=outbox.id + 1,
+            outbox_name="sentry.ControlOutbox",
+        )
 
     def test_skip_shards(self) -> None:
         with self.options({"hybrid_cloud.authentication.disabled_user_shards": [100]}):
@@ -585,6 +608,14 @@ def _context_depth_tags(mock_incr: Mock) -> list[dict[str, str]]:
     ]
 
 
+def _enqueued_drain_tags(mock_incr: Mock) -> list[dict[str, str]]:
+    return [
+        c.kwargs["tags"]
+        for c in mock_incr.call_args_list
+        if c.args and c.args[0] == "outbox.shard_drain.enqueued"
+    ]
+
+
 class OutboxContextDepthTest(TestCase):
     @patch("sentry.hybridcloud.models.outbox.metrics.incr")
     def test_reports_contexts_at_or_beyond_min_depth(self, mock_incr: Mock) -> None:
@@ -652,6 +683,48 @@ class OutboxContextDepthTest(TestCase):
 
         assert get_outbox_flush_override() is None
         mock_drain_shard.assert_called_once_with()
+
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay")
+    def test_drain_soon_covers_nested_contexts_that_do_not_flush(
+        self, mock_delay: Mock, mock_incr: Mock
+    ) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), drain_soon=True):
+                with outbox_context(flush=False):
+                    Organization(id=10).outbox_for_update().save()
+                with outbox_context(transaction.atomic(using), flush=True):
+                    Organization(id=11).outbox_for_update().save()
+                mock_delay.assert_not_called()
+            with outbox_context(flush=False):
+                Organization(id=12).outbox_for_update().save()
+
+        outbox = CellOutbox.objects.get(shard_identifier=10)
+        mock_delay.assert_called_once_with(
+            outbox_identifier_low=outbox.id,
+            outbox_identifier_hi=outbox.id + 1,
+            outbox_name="sentry.CellOutbox",
+        )
+        enqueued = [tags["category"] for tags in _enqueued_drain_tags(mock_incr)]
+        assert enqueued == ["ORGANIZATION_UPDATE"]
+
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch(
+        "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay",
+        side_effect=RuntimeError,
+    )
+    def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(
+        self, mock_delay: Mock, mock_incr: Mock
+    ) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
+                Organization(id=10).outbox_for_update().save()
+
+        mock_delay.assert_called_once()
+        assert _enqueued_drain_tags(mock_incr) == []
+        assert CellOutbox.objects.filter(shard_identifier=10).exists()
 
 
 class CellOutboxTest(TestCase):
@@ -1047,51 +1120,53 @@ def outboxed_ids() -> set[int]:
 
 class TestOutboxesManager(TestCase):
     def test_bulk_operations(self) -> None:
-        project = self.create_project()
-        do_not_touch = ProjectKey.objects.create(project=project, label="untouched")
+        # No sentry model uses this manager anymore (getsentry's PartnerAccount does),
+        # so bind one to a model that still produces outboxes.
+        manager = CellOutboxProducingManager[OrganizationMember]()
+        manager.model = OrganizationMember
+
+        org = self.create_organization()
+        do_not_touch = OrganizationMember.objects.create(
+            organization=org, email="untouched@example.com"
+        )
         # Drain the outboxes produced by the fixtures above, so each assertion below
         # counts only the outboxes from the bulk operation it follows.
         with outbox_runner():
             pass
 
-        managed = ProjectKey.objects.bulk_create(
+        managed = manager.bulk_create(
             [
-                ProjectKey(
-                    project=project,
-                    label=f"key-{i}",
-                    public_key=ProjectKey.generate_api_key(),
-                    secret_key=ProjectKey.generate_api_key(),
-                )
+                OrganizationMember(organization=org, email=f"member-{i}@example.com")
                 for i in range(0, 10)
             ]
         )
-        managed_ids = {key.id for key in managed}
+        managed_ids = {member.id for member in managed}
 
         with outbox_runner():
             assert outboxed_ids() == managed_ids
-            assert ProjectKey.objects.filter(id__in=managed_ids).count() == 10
+            assert OrganizationMember.objects.filter(id__in=managed_ids).count() == 10
 
         assert CellOutbox.objects.count() == 0
 
-        existing = list[Any](ProjectKey.objects.filter(id__in=managed_ids))
+        existing = list(OrganizationMember.objects.filter(id__in=managed_ids))
         for obj in existing:
-            obj.label = "cow"
-        ProjectKey.objects.bulk_update(existing, ["label"])
+            obj.role = "admin"
+        manager.bulk_update(existing, ["role"])
 
         with outbox_runner():
             assert outboxed_ids() == managed_ids
 
         assert CellOutbox.objects.count() == 0
-        assert ProjectKey.objects.filter(label="cow").count() == 10
+        assert OrganizationMember.objects.filter(id__in=managed_ids, role="admin").count() == 10
 
-        ProjectKey.objects.bulk_delete(existing)
+        manager.bulk_delete(existing)
 
         with outbox_runner():
             assert outboxed_ids() == managed_ids
-            assert ProjectKey.objects.filter(id__in=managed_ids).count() == 0
+            assert OrganizationMember.objects.filter(id__in=managed_ids).count() == 0
 
         assert CellOutbox.objects.count() == 0
-        assert ProjectKey.objects.filter(id=do_not_touch.id).exists()
+        assert OrganizationMember.objects.filter(id=do_not_touch.id).exists()
 
 
 @control_silo_test

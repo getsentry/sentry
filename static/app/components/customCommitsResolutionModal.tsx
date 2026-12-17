@@ -4,7 +4,6 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {ResolvedStatusDetails} from 'sentry/types/group';
@@ -61,9 +60,7 @@ export function CustomCommitsResolutionModal({
 
   return (
     <ScrapsForm form={form}>
-      <Header>
-        <Heading as="h4">{t('Resolved In')}</Heading>
-      </Header>
+      <Header title={t('Resolved In')} />
       <Body>
         <form.Field name="commit">
           {field => (

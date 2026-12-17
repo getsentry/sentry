@@ -3,7 +3,6 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
 
 import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
@@ -121,9 +120,7 @@ export function AddGiftEventsAction({
 
   return (
     <ScrapsForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Gift {displayName}</Heading>
-      </Header>
+      <Header title={`Gift ${displayName}`} />
       <Body>
         <Stack gap="xl">
           <form.Field name="freeEvents">

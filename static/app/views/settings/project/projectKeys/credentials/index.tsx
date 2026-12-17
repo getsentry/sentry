@@ -1,5 +1,11 @@
 import {Fragment, useMemo} from 'react';
-import {parseAsBoolean, parseAsStringLiteral, useQueryState} from 'nuqs';
+import {useLocation} from 'react-router';
+import {
+  createSerializer,
+  parseAsBoolean,
+  parseAsStringLiteral,
+  useQueryState,
+} from 'nuqs';
 import {z} from 'zod';
 
 import {defaultFormValidators, ScrapsForm, useScrapsForm} from '@sentry/scraps/form';
@@ -11,7 +17,6 @@ import {InputCopyButton} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
 import type {ProjectKey} from 'sentry/types/project';
 import {selectText} from 'sentry/utils/selectText';
-import {useLocation} from 'sentry/utils/useLocation';
 import {FieldList} from 'sentry/views/settings/project/projectKeys/fieldList';
 
 import {HerokuTab} from './heroku';
@@ -251,6 +256,8 @@ function CredentialsTab({
   );
 }
 
+const serializeCredentialsQuery = createSerializer({showDeprecated: parseAsBoolean});
+
 export function ProjectKeyCredentials({
   data,
   projectId,
@@ -369,10 +376,9 @@ export function ProjectKeyCredentials({
                     link: (
                       <Link
                         to={{
-                          query: {
-                            ...location.query,
-                            showDeprecated: showDeprecatedDsn ? undefined : 'true',
-                          },
+                          search: serializeCredentialsQuery(location.search, {
+                            showDeprecated: showDeprecatedDsn ? null : true,
+                          }),
                         }}
                       >
                         {showDeprecatedDsn

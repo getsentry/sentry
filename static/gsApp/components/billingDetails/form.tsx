@@ -1,29 +1,32 @@
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
-import styled from '@emotion/styled';
+import {useEffect, useState} from 'react';
 import {AddressElement, useElements, useStripe} from '@stripe/react-stripe-js';
 import type {StripeAddressElementChangeEvent} from '@stripe/stripe-js';
+import {useMutation} from '@tanstack/react-query';
 import {useQueryState} from 'nuqs';
+import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
-import {InfoTip} from '@sentry/scraps/info';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Button} from '@sentry/scraps/button';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
-import {Form} from 'sentry/components/forms/form';
-import {FormModel} from 'sentry/components/forms/model';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
+import {fetchMutation} from 'sentry/utils/queryClient';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
+import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
 import {StripeWrapper} from 'getsentry/components/stripeWrapper';
 import type {BillingDetails} from 'getsentry/types';
 import {countryCodes} from 'getsentry/utils/ISO3166codes';
-import type {TaxFieldInfo} from 'getsentry/utils/salesTax';
 import {
-  countryHasRegionChoices,
   countryHasSalesTax,
   getRegionChoiceCode,
   getTaxFieldInfo,
@@ -31,10 +34,30 @@ import {
 import type {GetsentryEventKey} from 'getsentry/utils/trackGetsentryAnalytics';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
-const COUNTRY_CODE_CHOICES = countryCodes.map(({name, code}) => [code, name]);
+const ALLOWED_COUNTRIES = countryCodes.map(({code}) => code).filter(defined);
+
+const GOOGLE_MAPS_API_KEY = ConfigStore.get('getsentry.googleMapsApiKey');
+
+const schema = z.object({
+  billingEmail: z.email({error: t('Enter a valid email address')}).or(z.literal('')),
+  taxNumber: z.string(),
+  address: z.object({
+    companyName: z.string().nullable(),
+    addressLine1: z.string(),
+    addressLine2: z.string().nullable(),
+    city: z.string().nullable(),
+    region: z.string().nullable(),
+    postalCode: z.string().nullable(),
+    countryCode: z.string(),
+  }),
+});
+
+type BillingDetailsFormValues = z.input<typeof schema>;
+
+type BillingDetailsPayload = Omit<BillingDetails, 'addressType' | 'displayAddress'>;
 
 type Props = {
-  onSubmitSuccess: (data: Record<PropertyKey, unknown>) => void;
+  onSubmitSuccess: (data: BillingDetails) => void;
   organization: Organization;
   /**
    * Analytics event to track on form submission.
@@ -45,272 +68,259 @@ type Props = {
    */
   initialData?: BillingDetails;
   onCancel?: () => void;
-  onSubmitError?: (error: any) => void;
 };
-
-type State = {
-  showTaxNumber: boolean;
-  countryCode?: string | null;
-  taxFieldInfo?: TaxFieldInfo;
-};
-
-const GOOGLE_MAPS_API_KEY = ConfigStore.get('getsentry.googleMapsApiKey');
-
-function BillingDetailsFormFields({
-  initialData,
-  handleStripeFormChange,
-  state,
-  taxFieldInfo,
-  onSubmitDisabled,
-}: {
-  handleStripeFormChange: (data: StripeAddressElementChangeEvent) => void;
-  onSubmitDisabled: (disabled: boolean) => void;
-  state: State;
-  initialData?: BillingDetails;
-  taxFieldInfo?: TaxFieldInfo;
-}) {
-  const elements = useElements();
-  const stripe = useStripe();
-  const [stripeIsLoading, setStripeIsLoading] = useState(true); // stripe is loading
-  const [stripeIsBlocked, setStripeIsBlocked] = useState(false); // stripe failed to load
-
-  const handleStripeLoadError = useCallback(() => {
-    setStripeIsBlocked(true);
-    onSubmitDisabled(true);
-    setStripeIsLoading(false);
-  }, [onSubmitDisabled]);
-
-  const handleStripeLoadSuccess = useCallback(() => {
-    onSubmitDisabled(false);
-    setStripeIsLoading(false);
-  }, [onSubmitDisabled]);
-
-  // Check if Stripe loaded properly
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (!stripe || !elements) {
-        handleStripeLoadError();
-      } else {
-        handleStripeLoadSuccess();
-      }
-    }, 10000); // 10 second timeout
-
-    return () => clearTimeout(timeoutId);
-  }, [stripe, elements, handleStripeLoadError, handleStripeLoadSuccess]);
-
-  return (
-    <Stack gap="xl">
-      {stripeIsBlocked ? (
-        <Alert variant="warning">
-          {t(
-            'To add or update your business address, you may need to disable any ad or tracker blocking extensions on this page and reload.'
-          )}
-        </Alert>
-      ) : (
-        <Fragment>
-          {!stripeIsLoading && (
-            <CustomBillingDetailsFormField
-              inputName="billingEmail"
-              label={t('Billing email')}
-              help={t(
-                'If provided, all billing-related notifications will be sent to this address'
-              )}
-              placeholder={t('name@example.com (optional)')}
-            />
-          )}
-          {stripeIsLoading && <LoadingIndicator />}
-          <AddressElement
-            options={{
-              mode: 'billing',
-              autocomplete: GOOGLE_MAPS_API_KEY
-                ? {mode: 'google_maps_api', apiKey: GOOGLE_MAPS_API_KEY}
-                : {
-                    mode: 'automatic', // if our key isn't available, see if we can use Stripe's
-                  },
-              allowedCountries: COUNTRY_CODE_CHOICES.filter(([code]) =>
-                defined(code)
-              ).map(([code]) => code!),
-              fields: {phone: 'never'}, // don't show phone number field
-              defaultValues: {
-                name: initialData?.companyName,
-                address: {
-                  line1: initialData?.addressLine1,
-                  line2: initialData?.addressLine2,
-                  city: initialData?.city,
-                  state: initialData?.region,
-                  postal_code: initialData?.postalCode,
-                  country: initialData?.countryCode ?? 'US',
-                },
-              },
-              display: {name: 'organization'},
-            }}
-            onChange={handleStripeFormChange}
-            onReady={() => {
-              handleStripeLoadSuccess();
-            }}
-            onLoadError={() => {
-              handleStripeLoadError();
-            }}
-          />
-          {!!(state.showTaxNumber && taxFieldInfo && !stripeIsLoading) && (
-            // TODO: use Stripe's TaxIdElement when it's generally available
-            <CustomBillingDetailsFormField
-              inputName="taxNumber"
-              label={taxFieldInfo.label}
-              help={tct(
-                "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
-                {taxNumberName: <strong>{taxFieldInfo.taxNumberName}</strong>}
-              )}
-              placeholder={taxFieldInfo.placeholder}
-            />
-          )}
-        </Fragment>
-      )}
-    </Stack>
-  );
-}
-
-function CustomBillingDetailsFormField({
-  inputName,
-  label,
-  help,
-  placeholder,
-}: {
-  inputName: string;
-  label: string;
-  help?: React.ReactNode;
-  placeholder?: string;
-}) {
-  return (
-    <Stack gap="xs">
-      <Flex align="center" gap="xs">
-        <Text size="sm" variant="muted">
-          {label}
-        </Text>
-        <InfoTip title={help} size="sm" />
-      </Flex>
-      <StyledTextField name={inputName} placeholder={placeholder} aria-label={label} />
-    </Stack>
-  );
-}
 
 /**
  * Billing details form to be rendered inside a panel. This is
  * used in checkout, legal & compliance, and subscription settings.
  */
-export function BillingDetailsForm({
+export function BillingDetailsForm(props: Props) {
+  if (!props.organization.access.includes('org:billing')) {
+    return null;
+  }
+
+  return (
+    <StripeWrapper>
+      <BillingDetailsFormContent {...props} />
+    </StripeWrapper>
+  );
+}
+
+function BillingDetailsFormContent({
   initialData,
-  onSubmitError,
   onSubmitSuccess,
   organization,
   onCancel,
   analyticsEvent,
 }: Props) {
-  const [submitDisabled, setSubmitDisabled] = useState(true);
-  const transformData = (data: Record<string, any>) => {
-    // Clear tax number if not applicable to country code.
-    // This is done on save instead of on change to retain the field value
-    // if the user makes a mistake.
-    if (!countryHasSalesTax(data.countryCode)) {
-      data.taxNumber = null;
-    }
-
-    if (!getRegionChoiceCode(data.countryCode, data.region)) {
-      data.region = null;
-    }
-
-    return data;
-  };
-
-  const [form] = useState(() => new FormModel({transformData}));
-  const [state, setState] = useState<State>({
-    countryCode: initialData?.countryCode,
-    showTaxNumber:
-      !!initialData?.taxNumber || countryHasSalesTax(initialData?.countryCode),
-  });
+  const elements = useElements();
+  const stripe = useStripe();
+  const [stripeStatus, setStripeStatus] = useState<'loading' | 'ready' | 'blocked'>(
+    'loading'
+  );
   const [referrer] = useQueryState('referrer');
 
-  const taxFieldInfo = useMemo(
-    () => getTaxFieldInfo(state.countryCode),
-    [state.countryCode]
-  );
-
-  const updateCountryCodeState = (countryCode: string) =>
-    setState({...state, countryCode, showTaxNumber: countryHasSalesTax(countryCode)});
-
-  const handleStripeFormChange = (data: any) => {
-    form.setValue('companyName', data.value.name);
-    form.setValue('addressLine1', data.value.address.line1);
-    form.setValue('addressLine2', data.value.address.line2);
-    form.setValue('city', data.value.address.city);
-    form.setValue('region', data.value.address.state);
-    form.setValue('countryCode', data.value.address.country);
-    form.setValue('postalCode', data.value.address.postal_code);
-    updateCountryCodeState(data.value.address.country ?? '');
-  };
-
+  // Check if Stripe loaded properly
   useEffect(() => {
-    const requiredFields = ['addressLine1', 'countryCode'];
-    requiredFields.forEach(field => {
-      form.setFieldDescriptor(field, {required: true});
-    });
+    const timeoutId = setTimeout(() => {
+      if (!stripe || !elements) {
+        setStripeStatus('blocked');
+      } else {
+        setStripeStatus(status => (status === 'loading' ? 'ready' : status));
+      }
+    }, 10000); // 10 second timeout
 
-    return () => {
-      requiredFields.forEach(field => {
-        form.removeField(field);
-      });
-    };
-  }, [form]);
+    return () => clearTimeout(timeoutId);
+  }, [stripe, elements]);
 
-  if (!organization.access.includes('org:billing')) {
-    return null;
-  }
+  const mutation = useMutation({
+    mutationFn: (data: BillingDetailsPayload) =>
+      fetchMutation<BillingDetails>({
+        url: getApiUrl('/customers/$organizationIdOrSlug/billing-details/', {
+          path: {organizationIdOrSlug: organization.slug},
+        }),
+        method: 'PUT',
+        data: {
+          ...data,
+          // Clear the tax number and region on save instead of on change, so
+          // they come back if the user picks another country by mistake.
+          taxNumber: countryHasSalesTax(data.countryCode) ? data.taxNumber : null,
+          region: getRegionChoiceCode(data.countryCode, data.region) ?? null,
+        },
+      }),
+    onSuccess: data => {
+      if (analyticsEvent) {
+        trackGetsentryAnalytics(analyticsEvent, {
+          organization,
+          isStripeComponent: true,
+          referrer: referrer || undefined,
+        });
+      }
+      onSubmitSuccess(data);
+    },
+  });
 
-  const handleSubmit = (data: Record<PropertyKey, unknown>) => {
-    if (analyticsEvent) {
-      trackGetsentryAnalytics(analyticsEvent, {
-        organization,
-        isStripeComponent: true,
-        referrer: referrer || undefined,
-      });
-    }
-    onSubmitSuccess(data);
+  const defaultValues: BillingDetailsFormValues = {
+    billingEmail: initialData?.billingEmail ?? '',
+    taxNumber: initialData?.taxNumber ?? '',
+    address: {
+      companyName: initialData?.companyName ?? null,
+      addressLine1: initialData?.addressLine1 ?? '',
+      addressLine2: initialData?.addressLine2 ?? null,
+      city: initialData?.city ?? null,
+      region: initialData?.region ?? null,
+      postalCode: initialData?.postalCode ?? null,
+      // The Stripe address element shows the US when no country is saved yet
+      countryCode: initialData?.countryCode ?? 'US',
+    },
   };
 
-  const transformedInitialData = {
-    ...initialData,
-    region: countryHasRegionChoices(initialData?.countryCode)
-      ? getRegionChoiceCode(initialData?.countryCode, initialData?.region)
-      : initialData?.region,
-  };
+  const form = useScrapsForm({
+    defaultValues,
+    validators: defaultFormValidators(schema),
+    onSubmit: ({value, createValidationError}) =>
+      mutation
+        .mutateAsync({
+          ...value.address,
+          billingEmail: value.billingEmail || null,
+          taxNumber: value.taxNumber || null,
+        })
+        .catch(async error => {
+          const fields =
+            error instanceof RequestError
+              ? requestErrorToFieldErrors(error, value)
+              : undefined;
+          const addressErrors =
+            error instanceof RequestError
+              ? Object.values(requestErrorToFieldErrors(error, value.address) ?? {})
+              : [];
+
+          if (addressErrors.length > 0) {
+            // The address inputs live in Stripe's iframe, so we can't put an error on
+            // one of them. `getValue` makes Stripe mark the ones that are incomplete.
+            const address = await elements?.getElement('address')?.getValue();
+            if (!address || address.complete) {
+              toast.error(addressErrors.map(({message}) => message).join(' '));
+            }
+          } else if (!fields) {
+            toast.error(
+              getRequestErrorUserMessage(
+                error,
+                t('Unable to save your business address.')
+              )
+            );
+          }
+
+          return fields ? createValidationError({fields}) : undefined;
+        }),
+  });
 
   return (
-    <StripeWrapper>
-      <Form
-        apiMethod="PUT"
-        model={form}
-        submitDisabled={submitDisabled}
-        apiEndpoint={`/customers/${organization.slug}/billing-details/`}
-        onSubmitSuccess={handleSubmit}
-        onSubmitError={err => onSubmitError?.(err)}
-        initialData={transformedInitialData}
-        onCancel={onCancel}
-      >
-        <BillingDetailsFormFields
-          initialData={initialData}
-          handleStripeFormChange={handleStripeFormChange}
-          state={state}
-          taxFieldInfo={taxFieldInfo}
-          onSubmitDisabled={setSubmitDisabled}
-        />
-      </Form>
-    </StripeWrapper>
+    <ScrapsForm form={form}>
+      <Stack gap="xl">
+        {stripeStatus === 'ready' && (
+          <form.Field name="billingEmail">
+            {field => (
+              <field.Layout.Stack
+                label={t('Billing email')}
+                hintText={t(
+                  'If provided, all billing-related notifications will be sent to this address'
+                )}
+                variant="compact"
+              >
+                <field.Input
+                  type="email"
+                  value={field.value}
+                  onChange={field.handleChange}
+                  placeholder={t('name@example.com (optional)')}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.Field>
+        )}
+        <form.Field name="address">
+          {field => (
+            <field.Base>
+              {() => (
+                <Container flexGrow={1}>
+                  {stripeStatus === 'loading' && <LoadingIndicator />}
+                  {stripeStatus === 'blocked' ? (
+                    <Alert variant="warning">
+                      {t(
+                        'To add or update your business address, you may need to disable any ad or tracker blocking extensions on this page and reload.'
+                      )}
+                    </Alert>
+                  ) : (
+                    <AddressElement
+                      options={{
+                        mode: 'billing',
+                        autocomplete: GOOGLE_MAPS_API_KEY
+                          ? {mode: 'google_maps_api', apiKey: GOOGLE_MAPS_API_KEY}
+                          : {
+                              mode: 'automatic', // if our key isn't available, see if we can use Stripe's
+                            },
+                        allowedCountries: ALLOWED_COUNTRIES,
+                        fields: {phone: 'never'}, // don't show phone number field
+                        defaultValues: {
+                          name: initialData?.companyName,
+                          address: {
+                            line1: initialData?.addressLine1,
+                            line2: initialData?.addressLine2,
+                            city: initialData?.city,
+                            state: initialData?.region,
+                            postal_code: initialData?.postalCode,
+                            country: initialData?.countryCode ?? 'US',
+                          },
+                        },
+                        display: {name: 'organization'},
+                      }}
+                      onChange={(event: StripeAddressElementChangeEvent) => {
+                        const {name, address} = event.value;
+                        field.handleChange({
+                          companyName: name,
+                          addressLine1: address.line1,
+                          addressLine2: address.line2,
+                          city: address.city,
+                          region: address.state,
+                          postalCode: address.postal_code,
+                          countryCode: address.country,
+                        });
+                      }}
+                      onReady={() => setStripeStatus('ready')}
+                      onLoadError={() => setStripeStatus('blocked')}
+                    />
+                  )}
+                </Container>
+              )}
+            </field.Base>
+          )}
+        </form.Field>
+        {stripeStatus === 'ready' && (
+          <form.Subscribe selector={state => state.values.address.countryCode}>
+            {countryCode => {
+              if (!countryHasSalesTax(countryCode)) {
+                return null;
+              }
+              const taxFieldInfo = getTaxFieldInfo(countryCode);
+              return (
+                // TODO: use Stripe's TaxIdElement when it's generally available
+                <form.Field name="taxNumber">
+                  {field => (
+                    <field.Layout.Stack
+                      label={taxFieldInfo.label}
+                      hintText={tct(
+                        "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
+                        {taxNumberName: <Text bold>{taxFieldInfo.taxNumberName}</Text>}
+                      )}
+                      variant="compact"
+                    >
+                      <field.Input
+                        value={field.value}
+                        onChange={field.handleChange}
+                        placeholder={taxFieldInfo.placeholder}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.Field>
+              );
+            }}
+          </form.Subscribe>
+        )}
+        {stripeStatus !== 'loading' && (
+          <Flex
+            align="center"
+            justify="end"
+            gap="md"
+            borderTopColor="secondary"
+            paddingTop="lg"
+          >
+            {onCancel && <Button onClick={onCancel}>{t('Cancel')}</Button>}
+            {stripeStatus === 'ready' && (
+              <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
+            )}
+          </Flex>
+        )}
+      </Stack>
+    </ScrapsForm>
   );
 }
-
-const StyledTextField = styled(TextField)`
-  padding: 0;
-  & > div {
-    padding: 0;
-  }
-`;

@@ -2,25 +2,13 @@ import {Fragment, lazy, useMemo, useRef} from 'react';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {BreadcrumbsDataSection} from 'sentry/components/events/breadcrumbs/breadcrumbsDataSection';
-import {EventContexts} from 'sentry/components/events/contexts';
 import {EntryErrorBoundary} from 'sentry/components/events/entryErrorBoundary';
 import {EventAttachments} from 'sentry/components/events/eventAttachments';
 import {EventEvidence} from 'sentry/components/events/eventEvidence';
-import {EventExtraData} from 'sentry/components/events/eventExtraData';
-import {EventFlamegraph} from 'sentry/components/events/eventFlamegraph';
-import {EventHydrationDiff} from 'sentry/components/events/eventHydrationDiff';
-import {EventProcessingErrors} from 'sentry/components/events/eventProcessingErrors';
-import {EventReplay} from 'sentry/components/events/eventReplay';
-import {EventSdk} from 'sentry/components/events/eventSdk';
 import {EventStackTrace} from 'sentry/components/events/eventStackTrace';
 import {EventRegressionSummary} from 'sentry/components/events/eventStatisticalDetector/eventRegressionSummary';
-import {ScreenshotDataSection} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/screenshotDataSection';
-import {EventTagsDataSection} from 'sentry/components/events/eventTagsAndScreenshot/tags';
 import {EventViewHierarchy} from 'sentry/components/events/eventViewHierarchy';
 import {EventFeatureFlagSection} from 'sentry/components/events/featureFlags/eventFeatureFlagSection';
-import {EventGroupingInfoSection} from 'sentry/components/events/groupingInfo/groupingInfoSection';
-import {HighlightsDataSection} from 'sentry/components/events/highlights/highlightsDataSection';
 import {HighlightsIconSummary} from 'sentry/components/events/highlights/highlightsIconSummary';
 import {Csp} from 'sentry/components/events/interfaces/csp';
 import {DebugMetaSearchProvider} from 'sentry/components/events/interfaces/debugMeta/debugMetaSearchContext';
@@ -61,32 +49,40 @@ import {ProfilePreviewSection} from 'sentry/views/issueDetails/profilePreviewSec
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
+import {BreadcrumbsDataSection} from './breadcrumbs/breadcrumbsDataSection';
+import {EventGroupingInfoSection} from './groupingInfo/groupingInfoSection';
+import {HighlightsDataSection} from './highlights/highlightsDataSection';
 import {MetricsSection} from './metrics/metricsSection';
 import {OurlogsSection} from './ourlogs/ourlogsSection';
+import {ScreenshotDataSection} from './screenshot/screenshotDataSection';
+import {EventContexts} from './contexts';
+import {EventExtraData} from './eventExtraData';
+import {EventFlamegraph} from './eventFlamegraph';
+import {EventHydrationDiff} from './eventHydrationDiff';
+import {EventProcessingErrors} from './eventProcessingErrors';
+import {EventReplay} from './eventReplay';
+import {EventSdk} from './eventSdk';
+import {EventTagsDataSection} from './eventTagsDataSection';
 
 // Only rendered for specific issue types or event data
 const LazyEventGpuCrashReport = lazy(() =>
-  import('sentry/components/events/gpuCrashReport').then(module => ({
-    default: module.EventGpuCrashReport,
-  }))
+  import('./gpuCrashReport').then(module => ({default: module.EventGpuCrashReport}))
 );
 
 const LazyDebugMeta = lazy(() =>
-  import('sentry/components/events/interfaces/debugMeta').then(module => ({
-    default: module.DebugMeta,
-  }))
+  import('./debugMeta').then(module => ({default: module.DebugMeta}))
 );
 
 const LazyProguardSection = lazy(() =>
-  import('sentry/components/events/interfaces/debugMeta/proguardSection').then(
-    module => ({default: module.ProguardSection})
-  )
+  import('./debugMeta/proguardSection').then(module => ({
+    default: module.ProguardSection,
+  }))
 );
 
 const LazyUptimeAssertionsSection = lazy(() =>
-  import('sentry/components/events/interfaces/uptime/uptimeAssertionsSection').then(
-    module => ({default: module.UptimeAssertionsSection})
-  )
+  import('./uptimeAssertionsSection').then(module => ({
+    default: module.UptimeAssertionsSection,
+  }))
 );
 
 const LazyMetricIssueSeerInvestigationSection = lazy(() =>
@@ -120,15 +116,11 @@ const LazySizeAnalysisTriggeredSection = lazy(() =>
 );
 
 const LazyEventInsightDiff = lazy(() =>
-  import('sentry/components/events/eventInsightDiff').then(module => ({
-    default: module.EventInsightDiff,
-  }))
+  import('./eventInsightDiff').then(module => ({default: module.EventInsightDiff}))
 );
 
 const LazyEventXrayDiff = lazy(() =>
-  import('sentry/components/events/eventXrayDiff').then(module => ({
-    default: module.EventXrayDiff,
-  }))
+  import('./eventXrayDiff').then(module => ({default: module.EventXrayDiff}))
 );
 
 export interface EventDetailsContentProps {
