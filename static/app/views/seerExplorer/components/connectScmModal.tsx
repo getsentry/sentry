@@ -209,9 +209,7 @@ function ConnectScmModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Text size="lg">{t('Connect source control')}</Text>
-      </Header>
+      <Header title={t('Connect source control')} />
       <Body>
         <Stack gap="xl">
           <Text>
@@ -318,9 +316,7 @@ function ReposStep({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Text size="lg">{t('Connect source control')}</Text>
-      </Header>
+      <Header title={t('Connect source control')} />
       <Body>
         <Stack gap="lg">
           <Text>

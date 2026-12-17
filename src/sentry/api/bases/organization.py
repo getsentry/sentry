@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, overload
 
@@ -52,6 +52,7 @@ from sentry.organizations.services.organization import (
     RpcUserOrganizationContext,
     organization_service,
 )
+from sentry.search.eap.types import SupportedTraceItemType
 from sentry.seer.agent_token import is_agent_auth
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.types.cell import subdomain_is_locality
@@ -215,15 +216,190 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
+class OrganizationProjectMetaPermission(OrganizationPermission):
+    """For endpoints that list the organization's projects or read facts about them, such as
+    how many there are or whether they have received events."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "project_meta:read"],
+    }
+
+
+class OrganizationTelemetryPermission(OrganizationPermission):
+    """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
+    metrics, profiles, release health sessions, and issue occurrences, such as performance
+    issues and user feedback.
+
+    Issues themselves, such as their status and assignment, aren't telemetry.
+    """
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
+    }
+
+
+class OrganizationTelemetryAndStaffPermission(
+    StaffPermissionMixin, OrganizationTelemetryPermission
+):
+    pass
+
+
+# The scope that reads each trace item type, besides the broad org or project scopes. Every type
+# has an entry, so adding a type means choosing its scope.
+TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {
+    SupportedTraceItemType.LOGS: "telemetry:read",
+    SupportedTraceItemType.SPANS: "telemetry:read",
+    SupportedTraceItemType.UPTIME_RESULTS: "telemetry:read",
+    SupportedTraceItemType.TRACEMETRICS: "telemetry:read",
+    SupportedTraceItemType.PROFILE_FUNCTIONS: "telemetry:read",
+    SupportedTraceItemType.PREPROD: "telemetry:read",
+    SupportedTraceItemType.PROCESSING_ERRORS: "telemetry:read",
+    SupportedTraceItemType.OCCURRENCES: "telemetry:read",
+    SupportedTraceItemType.ENRICHMENT_ATTRIBUTES: "telemetry:read",
+    SupportedTraceItemType.ATTACHMENTS: "attachment:read",
+    SupportedTraceItemType.REPLAYS: "replay:read",
+}
+
+
+def requested_trace_item_types(
+    request: Request, params: tuple[str, ...]
+) -> set[SupportedTraceItemType]:
+    """Every trace item type that any value of any of `params` names. Without a valid type
+    there's no scope to check, so the request fails with the error the endpoint's serializer
+    would give."""
+    item_types = set()
+    for param in params:
+        for value in request.GET.getlist(param):
+            if not value:
+                continue
+            if value not in SupportedTraceItemType:
+                raise ValidationError(
+                    {param: [f'"{value}" is not a valid choice.']}, code="invalid_choice"
+                )
+            item_types.add(SupportedTraceItemType(value))
+    if not item_types:
+        raise ValidationError({params[0]: ["This field is required."]}, code="required")
+    return item_types
+
+
+class TraceItemTypePermission(OrganizationPermission):
+    """For GET endpoints that read the trace item types named by `item_type_params`. The token
+    and the member both need one of `broad_scopes`, which read every type, or the scope in
+    `TRACE_ITEM_TYPE_READ_SCOPES` of every requested type."""
+
+    item_type_params: tuple[str, ...]
+    broad_scopes: frozenset[str]
+
+    def required_scopes(
+        self,
+        request: Request,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> set[str] | None:
+        """The scopes that the requested item types need, or None when only `broad_scopes` read
+        them. Until the organization uses granular scopes, only the broad scopes read trace
+        items, the same as before the item type scopes existed."""
+        if not self._deprecated_scopes_retired(organization):
+            return None
+        return {
+            TRACE_ITEM_TYPE_READ_SCOPES[item_type]
+            for item_type in requested_trace_item_types(request, self.item_type_params)
+        }
+
+    def held_scopes(self, request: Request, holds: Callable[[str], bool]) -> set[str]:
+        """The scopes of the method's `scope_map` that a caller `holds`."""
+        return {scope for scope in self.scope_map.get(request.method or "", []) if holds(scope)}
+
+    def has_required_scopes(self, scopes: set[str], required_scopes: set[str] | None) -> bool:
+        """Whether `scopes` read every requested item type: one of `broad_scopes` reads every
+        type, or else every required scope must be there."""
+        if not self.broad_scopes.isdisjoint(scopes):
+            return True
+        return required_scopes is not None and required_scopes <= scopes
+
+    def reads_item_types(
+        self,
+        request: Request,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+        member_holds: Callable[[str], bool],
+    ) -> bool:
+        """Whether the token and the member both read the requested item types. It runs in
+        `has_object_permission`, since whether the organization uses granular scopes decides
+        which scopes read them."""
+        required_scopes = self.required_scopes(request, organization)
+        if request.auth is not None:
+            token_scopes = request.auth.get_scopes()
+            scopes = self.held_scopes(request, lambda scope: scope in token_scopes)
+            if not self.has_required_scopes(scopes, required_scopes):
+                setattr(
+                    request,
+                    INSUFFICIENT_SCOPE_ATTR,
+                    set(self.broad_scopes) if required_scopes is None else required_scopes,
+                )
+                return False
+        scopes = self.held_scopes(request, member_holds)
+        return self.has_required_scopes(scopes, required_scopes)
+
+
+class OrganizationTraceItemPermission(TraceItemTypePermission):
+    # The endpoints read `dataset`, else `itemType`, so both must be readable.
+    item_type_params = ("dataset", "itemType")
+    broad_scopes = frozenset({"org:read", "org:write", "org:admin"})
+    scope_map = {
+        "GET": [
+            "org:read",
+            "org:write",
+            "org:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
+
+    def has_object_permission(
+        self,
+        request: Request,
+        view: APIView,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> bool:
+        if not super().has_object_permission(request, view, organization):
+            return False
+        return self.reads_item_types(request, organization, request.access.has_scope)
+
+
 # These are based on ProjectReleasePermission
 # additional checks to limit actions to releases
 # associated with projects people have access to
 class OrganizationReleasePermission(OrganizationPermission):
     """
+    For release, commit and deploy endpoints. release:read reads them, and release:write
+    creates, updates and deletes them. Build artifacts, such as release files and source
+    maps, use the artifact permissions instead.
+
     Includes org:ci so CI org-auth-tokens (e.g. sentry-cli) can manage releases.
     Use only for release endpoints. Do not reuse an org:ci permission for endpoints
     exposing data a CI token should not read.
     """
+
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "release:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "DELETE": ["project:admin", "project:releases", "release:write"],
+    }
+
+
+class OrganizationArtifactPermission(OrganizationPermission):
+    """For build artifact endpoints: release files, artifact bundles, chunk uploads and
+    preprod snapshots. They hold source code and builds, so release scopes don't reach them.
+    Release file downloads keep their own check. Includes org:ci so CI org auth tokens
+    (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],
@@ -234,6 +410,20 @@ class OrganizationReleasePermission(OrganizationPermission):
 
 
 class OrganizationIntegrationsPermission(OrganizationPermission):
+    """For installed integrations, such as GitHub, Jira and Slack."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "org:integrations", "integration:read"],
+        "POST": ["org:write", "org:admin", "org:integrations", "integration:write"],
+        "PUT": ["org:write", "org:admin", "org:integrations", "integration:write"],
+        "DELETE": ["org:admin", "org:integrations", "integration:admin"],
+    }
+
+
+class OrganizationRepositoryPermission(OrganizationPermission):
+    """For repository and code mapping endpoints. They keep org:integrations until they get
+    their own granular scopes, so the integration scopes don't reach them."""
+
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "org:integrations"],
         "POST": ["org:write", "org:admin", "org:integrations"],
@@ -877,7 +1067,7 @@ class OrganizationEndpoint(Endpoint):
 
 
 class OrganizationReleasesBaseEndpoint(OrganizationEndpoint):
-    permission_classes = (OrganizationReleasePermission,)
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationReleasePermission,)
 
     def get_projects(
         self,
@@ -897,9 +1087,10 @@ class OrganizationReleasesBaseEndpoint(OrganizationEndpoint):
         if is_api_key_auth(request.auth):
             if request.auth.organization_id != organization.id:
                 return []
-            has_valid_api_key = request.auth.has_scope(
-                "project:releases"
-            ) or request.auth.has_scope("project:write")
+            has_valid_api_key = any(
+                request.auth.has_scope(scope)
+                for scope in ("project:releases", "project:write", "release:read", "release:write")
+            )
 
         if is_org_auth_token_auth(request.auth):
             if request.auth.organization_id != organization.id:

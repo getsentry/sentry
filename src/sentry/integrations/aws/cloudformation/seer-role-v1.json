@@ -1,0 +1,94 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Read infrastructure telemetry for Sentry Seer investigations (template v1). Do not change the parameters.",
+  "Resources": {
+    "SeerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {"Ref": "ExternalId"},
+        "Path": "/sentry-seer/",
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {"AWS": {"Ref": "SentryPrincipalArn"}},
+              "Action": "sts:AssumeRole",
+              "Condition": {"StringEquals": {"sts:ExternalId": {"Ref": "ExternalId"}}}
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SeerTelemetry",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudwatch:DescribeAlarms",
+                    "cloudwatch:GetMetricData",
+                    "cloudwatch:GetMetricStatistics",
+                    "cloudwatch:ListMetrics",
+                    "logs:DescribeLogGroups",
+                    "logs:DescribeLogStreams",
+                    "logs:FilterLogEvents",
+                    "logs:GetLogEvents",
+                    "logs:GetQueryResults",
+                    "logs:StartQuery",
+                    "logs:StopQuery",
+                    "xray:BatchGetTraces",
+                    "xray:GetServiceGraph",
+                    "xray:GetTraceSummaries",
+                    "ec2:DescribeInstances",
+                    "ec2:DescribeInstanceStatus",
+                    "ecs:DescribeClusters",
+                    "ecs:DescribeServices",
+                    "ecs:DescribeTasks",
+                    "ecs:ListClusters",
+                    "ecs:ListServices",
+                    "ecs:ListTasks"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "signin:CreateOAuth2Token",
+                  "Resource": "arn:aws:signin:*:*:service-principal/aws-mcp.amazonaws.com"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "RoleArn": {"Value": {"Fn::GetAtt": ["SeerRole", "Arn"]}},
+    "TemplateVersion": {"Value": "1"}
+  },
+  "Metadata": {
+    "AWS::CloudFormation::Interface": {
+      "ParameterLabels": {
+        "SentryPrincipalArn": {"default": "Sentry workload role (set by Sentry)"},
+        "ExternalId": {"default": "External ID (set by Sentry)"}
+      }
+    }
+  },
+  "Parameters": {
+    "SentryPrincipalArn": {
+      "Type": "String",
+      "Description": "The Sentry role that may assume this role. Copy it from Sentry.",
+      "AllowedPattern": "arn:aws:iam::943013980633:role/seer-aws-mcp-[a-z0-9-]{1,32}",
+      "ConstraintDescription": "Must be a Sentry workload role shown in Sentry's setup."
+    },
+    "ExternalId": {
+      "Type": "String",
+      "Description": "Your Sentry organization's external ID. Copy it from Sentry.",
+      "AllowedPattern": "sentry-org-[0-9]{1,20}",
+      "ConstraintDescription": "Must look like sentry-org-123."
+    }
+  }
+}

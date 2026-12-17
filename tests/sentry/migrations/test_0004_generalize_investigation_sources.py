@@ -1,6 +1,6 @@
+from datetime import date
 import hashlib
 
-import pytest
 
 from django.db.migrations.state import StateApps
 from sentry.silo.safety import unguarded_write
@@ -8,9 +8,9 @@ from sentry.testutils.cases import TestMigrations
 from sentry.utils import json
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class GeneralizeInvestigationSourcesTest(TestMigrations):
     app = "investigations"
+    run_until = date(2026, 9, 8)
     migrate_from = "0003_remove_investigation_cell_models"
     migrate_to = "0004_generalize_investigation_sources"
 
@@ -62,9 +62,9 @@ class GeneralizeInvestigationSourcesTest(TestMigrations):
         assert investigation.filters == {"breachedMetric": self.snapshot}
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class ReverseGeneralizeInvestigationSourcesTest(TestMigrations):
     app = "investigations"
+    run_until = date(2026, 9, 8)
     migrate_from = "0004_generalize_investigation_sources"
     migrate_to = "0003_remove_investigation_cell_models"
 

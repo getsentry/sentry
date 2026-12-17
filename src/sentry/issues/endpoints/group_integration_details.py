@@ -443,7 +443,7 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                 "repo": serializers.CharField(
                     required=False,
                     help_text="The repository containing the external issue, in owner/name format. "
-                    "Required by GitHub, GitHub Enterprise, and Bitbucket integrations.",
+                    "Required by GitHub and GitHub Enterprise integrations.",
                 ),
                 "comment": serializers.CharField(
                     required=False,

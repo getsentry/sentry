@@ -35,9 +35,7 @@ export function DiffModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Issue Diff')}</h4>
-      </Header>
+      <Header title={t('Issue Diff')} />
       <Body>
         <IssueDiff
           hasSimilarityEmbeddingsProjectFeature={similarityEmbeddingsProjectFeature}

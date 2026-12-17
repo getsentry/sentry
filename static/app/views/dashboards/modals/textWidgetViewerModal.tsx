@@ -1,10 +1,8 @@
 import {Fragment} from 'react';
-import {css} from '@emotion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct} from 'sentry/locale';
@@ -34,8 +32,6 @@ interface TextWidgetViewerModalOptions {
 
 type Props = ModalRenderProps & TextWidgetViewerModalOptions;
 
-const HALF_CONTAINER_HEIGHT = 300;
-
 export function TextWidgetViewerModal(props: Props) {
   const {
     organization,
@@ -63,11 +59,9 @@ export function TextWidgetViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3">{widget.title}</Heading>
-      </Header>
+      <Header title={widget.title} />
       <Body>
-        <Flex maxHeight={`${HALF_CONTAINER_HEIGHT}px`} overflowY="auto">
+        <Flex height="100%" overflowY="auto">
           <WidgetCardChartContainer selection={selection} widget={widget} noPadding />
         </Flex>
       </Body>
@@ -103,8 +97,3 @@ export function TextWidgetViewerModal(props: Props) {
     </Fragment>
   );
 }
-
-export const modalCss = css`
-  width: 100%;
-  max-width: 1200px;
-`;

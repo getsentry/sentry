@@ -18,10 +18,15 @@ def test_read_only_bundle_scopes() -> None:
         "dashboard:read",
         "event:read",
         "inbox:read",
+        "integration:read",
+        "project_meta:read",
+        "release:read",
         "replay:read",
         "saved_query:read",
         "seer:read",
+        "sentry_app:read",
         "team:read",
+        "telemetry:read",
         "user_preference:read",
     }
 

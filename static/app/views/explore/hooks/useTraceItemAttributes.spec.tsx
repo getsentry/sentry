@@ -53,6 +53,34 @@ describe('useTraceItemAttributes', () => {
     );
   });
 
+  it('updates hidden fields and aliases without a new response', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [
+        {
+          key: 'custom.key',
+          name: 'custom.key',
+          attributeType: 'string',
+          attributeSource: {source_type: 'sentry'},
+          secondaryAliases: ['other.key'],
+        },
+      ],
+    });
+
+    const {result, rerender} = renderHookWithProviders(
+      ({hidden}) => useLogItemAttributes({projects: [1]}, 'string', hidden),
+      {initialProps: {hidden: ['custom.key']}}
+    );
+    await waitFor(() =>
+      expect(result.current.secondaryAliases['other.key']).toBeDefined()
+    );
+    expect(result.current.attributes['custom.key']).toBeUndefined();
+
+    rerender({hidden: ['other.key']});
+    expect(result.current.attributes['custom.key']).toBeDefined();
+    expect(result.current.secondaryAliases['other.key']).toBeUndefined();
+  });
+
   it('marks the default attributes as sent by Sentry', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/trace-items/attributes/',

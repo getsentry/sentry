@@ -11,7 +11,7 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
@@ -138,7 +138,7 @@ type PropertyOption = {label: string; value: ConditionType};
 // The data a filter matches against. It decides which condition properties the
 // filter can use. `all` is the catch-all: it matches every data type, so it takes only
 // the properties every data type carries a field for.
-type FilterDataType = 'all' | 'error' | 'metric' | 'log' | 'span';
+type FilterDataType = 'all' | 'error' | 'metric' | 'log' | 'span' | 'replay';
 
 type DataTypeOption = {label: string; value: FilterDataType};
 
@@ -172,6 +172,7 @@ const DATA_TYPES: Record<FilterDataType, DataTypeSpec> = {
   metric: {label: t('Metrics'), feature: 'tracemetrics-ingestion'},
   log: {label: t('Logs'), feature: 'ourlogs-ingestion'},
   span: {label: t('Spans')},
+  replay: {label: t('Replays')},
 };
 
 type ConditionSpec = {
@@ -241,6 +242,7 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
       log: t('Matches the release attribute of the log.'),
       metric: t('Matches the release attribute of the metric.'),
       span: t('Matches the release attribute of the span.'),
+      replay: t('Matches the release of the replay.'),
     },
   },
   environment: {
@@ -252,6 +254,7 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
       log: t('Matches the environment attribute of the log.'),
       metric: t('Matches the environment attribute of the metric.'),
       span: t('Matches the environment attribute of the span.'),
+      replay: t('Matches the environment of the replay.'),
     },
   },
   ip_address: {
@@ -1172,19 +1175,15 @@ function CustomFilterModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Stack gap="xs">
-          <Heading as="h4">{getModalTitle(isReadOnly, !!filter)}</Heading>
-          <Text variant="muted" size="sm">
-            {getModalDescription(
-              legacyCondition,
-              isReadOnly,
-              filter ? undefined : draftSource,
-              project
-            )}
-          </Text>
-        </Stack>
-      </Header>
+      <Header
+        title={getModalTitle(isReadOnly, !!filter)}
+        description={getModalDescription(
+          legacyCondition,
+          isReadOnly,
+          filter ? undefined : draftSource,
+          project
+        )}
+      />
       <Body>
         <Stack gap="xl">
           <Grid columns={{zero: '1fr', md: '3fr minmax(180px, 1fr)'}} gap="md">

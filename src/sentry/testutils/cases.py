@@ -8,7 +8,7 @@ import time
 import uuid
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict, cast
@@ -2482,10 +2482,23 @@ class TestMigrations(TransactionTestCase):
     # Every test method reruns the whole migration, so set this only when the cases can't
     # share one run.
     allow_multiple_tests = False
+    # The last day the test runs. It only matters until the migration has run in production.
+    run_until: date | None = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         tests = TestLoader().getTestCaseNames(cls)
+        if tests and cls.run_until is None:
+            until = date.today() + timedelta(days=14)
+            raise TypeError(
+                f"{cls.__name__} needs run_until, the last day it runs. Set it two weeks out: "
+                f"run_until = date({until.year}, {until.month}, {until.day})"
+            )
+        if cls.run_until is not None and date.today() > cls.run_until:
+            # A pytest mark skips at collection, before fixtures like SnubaTestCase's run.
+            pytest.mark.skip(reason=f"Its migration has shipped; run_until was {cls.run_until}")(
+                cls
+            )
         if len(tests) > 1 and not cls.allow_multiple_tests:
             raise TypeError(
                 f"{cls.__name__} has {len(tests)} test methods, and each one reruns the migration. "
@@ -4177,6 +4190,7 @@ class EnrichmentAttributesTestCase(BaseTestCase):
         project: Project | None = None,
         timestamp: datetime | None = None,
         trace_id: str | None = None,
+        conversation_id: str = "",
     ) -> TraceItem:
         if organization is None:
             organization = self.organization
@@ -4196,6 +4210,7 @@ class EnrichmentAttributesTestCase(BaseTestCase):
             item_type=TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES,
             timestamp=timestamp_proto,
             trace_id=trace_id,
+            conversation_id=conversation_id,
             item_id=uuid4().bytes,
             received=timestamp_proto,
             retention_days=90,

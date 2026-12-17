@@ -6,7 +6,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {DataCategory} from 'sentry/types/core';
@@ -88,9 +88,7 @@ function AddGiftBudgetModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h2">Add Gift Budget</Heading>
-      </Header>
+      <Header title="Add Gift Budget" />
       <Body>
         <form.AppField name="selectedBudgetId">
           {budgetField => (
@@ -202,10 +200,8 @@ function AddGiftBudgetModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Confirm</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );
