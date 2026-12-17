@@ -72,6 +72,14 @@ class DummyEndpoint(Endpoint):
 dummy_endpoint = DummyEndpoint.as_view()
 
 
+class UiDummyEndpoint(Endpoint):
+    permission_classes = ()
+
+    @deprecated(test_date, skip_session_brownouts=True)
+    def get(self, request: Request) -> Response:
+        return Response({"ok": True})
+
+
 @no_silo_test
 @override_settings(SENTRY_API_DEPRECATION_BROWNOUTS=True)
 class TestDeprecationDecorator(APITestCase):
@@ -127,6 +135,20 @@ class TestDeprecationDecorator(APITestCase):
             brownout_end = brownout_start + timedelta(minutes=1)
             with freeze_time(brownout_end):
                 self.assert_allowed_request("GET")
+
+    def test_skip_session_brownouts(self) -> None:
+        session_request = Request(self.make_request(method="GET"))
+        set_request_principal(session_request, self.user, None)
+        token_request = Request(self.make_request(method="GET"))
+        set_request_principal(token_request, self.user, AuthenticatedToken(kind="api_token"))
+        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(test_date.replace(hour=12)):
+            session_response = UiDummyEndpoint().get(session_request)
+            token_response = UiDummyEndpoint().get(token_request)
+
+        assert session_response.status_code == HTTP_200_OK
+        assert session_response["X-Sentry-Deprecation-Date"] == test_date.isoformat()
+        assert token_response.status_code == HTTP_410_GONE
+        assert token_response["X-Sentry-Deprecation-Date"] == test_date.isoformat()
 
     def test_self_hosted(self) -> None:
         with self.settings(SENTRY_SELF_HOSTED=True, ENVIRONMENT="production"):

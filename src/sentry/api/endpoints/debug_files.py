@@ -1201,7 +1201,8 @@ class SourceMapsEndpoint(ProjectEndpoint):
     }
     permission_classes = (ProjectArtifactPermission,)
 
-    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
+    # TODO(FS-678): the Settings > Source Maps UI still calls this, so brownouts skip it
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, skip_session_brownouts=True)
     def get(self, request: Request, project: Project) -> Response:
         """
         List a Project's Source Map Archives
