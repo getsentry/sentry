@@ -6,7 +6,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -165,7 +164,7 @@ export function SpendLimitsEditModal({
 
   return (
     <Fragment>
-      <Header aria-label={title} />
+      <Header title={title} />
       <Container
         css={theme => css`
           margin: -${theme.space['2xl']};
@@ -180,11 +179,6 @@ export function SpendLimitsEditModal({
           <EmbeddedSpendLimitSettings
             organization={organization}
             subscription={subscription}
-            header={
-              <Heading as="h2" size="xl">
-                {title}
-              </Heading>
-            }
             activePlan={subscription.planDetails}
             initialOnDemandBudgets={parseOnDemandBudgetsFromSubscription(subscription)}
             currentReserved={currentReserved}

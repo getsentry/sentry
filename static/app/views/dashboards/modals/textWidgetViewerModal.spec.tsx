@@ -48,7 +48,6 @@ function renderModal({
       Header={makeClosableHeader(jest.fn())}
       Footer={stubEl as ModalRenderProps['Footer']}
       Body={stubEl as ModalRenderProps['Body']}
-      CloseButton={stubEl}
       closeModal={closeModal}
       organization={organization}
       widget={widget}

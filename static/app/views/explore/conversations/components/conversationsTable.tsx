@@ -43,6 +43,7 @@ import type {TableColumn} from 'sentry/views/discover/table/types';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/explore/components/cellActions';
 import {
   CONVERSATION_FIELDS,
+  getMatchedClassifiers,
   type Conversation,
   type ConversationSortField,
   type ConversationUser,
@@ -429,7 +430,11 @@ function BodyCell({
     case 'conversation':
       return <ConversationCell conversation={conversation} />;
     case 'classifiers':
-      return <TagsCell names={getMatchedClassifierNames(conversation)} />;
+      return (
+        <TagsCell
+          names={getMatchedClassifiers(conversation.classifiers).map(({name}) => name)}
+        />
+      );
     case 'timeSpan':
       return (
         <FilterCellAction
@@ -635,12 +640,6 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
       </Flex>
     </Tooltip>
   );
-}
-
-function getMatchedClassifierNames({classifiers = []}: Conversation): string[] {
-  return classifiers
-    .filter(({outputType, label}) => outputType === 'binary' && label === 'true')
-    .map(({name}) => name);
 }
 
 /**
