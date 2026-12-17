@@ -1,10 +1,10 @@
-import styled from '@emotion/styled';
+import {useEffect, useEffectEvent} from 'react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import agentTracingEmptyStateImg from 'sentry-images/spot/agent-tracing-empty-state.svg';
 
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {LinkButton} from '@sentry/scraps/button';
 import {Image} from '@sentry/scraps/image';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -28,7 +28,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {PlatformIntegration, Project, ProjectKey} from 'sentry/types/project';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useProjects} from 'sentry/utils/useProjects';
 import {Referrer as ConversationsReferrer} from 'sentry/views/explore/conversations/utils/referrers';
 import {
   PulsingIndicator,
@@ -36,14 +35,12 @@ import {
   useSpanWaiter,
 } from 'sentry/views/insights/pages/onboardingUtils';
 
-import {
-  getAgentTracingSetupSteps,
-  getConversationSetupSteps,
-} from './utils/agentSetupSteps';
+import {getAgentTracingSetupSteps, getConversationSteps} from './utils/agentSetupSteps';
 import {
   AI_AGENTS_GETTING_STARTED_DOCS_LINK,
-  AI_INSTRUMENTATION_DOCS_LINKS,
+  AI_CONVERSATIONS_DOCS_LINK,
   getUnsupportedPlatformAgentTracingDocs,
+  type AgentTracingDocsLink,
 } from './utils/docsLinks';
 import {getHasAiSpansFilter} from './utils/query';
 import {Referrer} from './utils/referrers';
@@ -98,77 +95,52 @@ const AGENT_TRACING_AGENT_STEPS = [
   t('Run an agent call and check its traces in Sentry'),
 ];
 
-function FirstAgentEventFooter({project}: {project: Project}) {
-  const spanRequest = useSpanWaiter({
-    project,
-    search: getHasAiSpansFilter(),
-    referrer: Referrer.ONBOARDING,
-  });
-  const {reloadProjects, fetching} = useProjects();
-  const hasEvents = Boolean(spanRequest.data?.length);
-
-  if (!hasEvents) {
-    return (
-      <Flex align="center" gap="md">
-        <Text size="md" variant="accent">
-          {t("Waiting for this project's first agent events")}
-        </Text>
-        <PulsingIndicator />
-      </Flex>
-    );
-  }
-
-  return (
-    <Flex align="center" justify="between" gap="md">
-      <Text size="md" variant="success">
-        {t("We've received this project's first agent events!")}
-      </Text>
-      <Button variant="primary" busy={fetching} onClick={reloadProjects}>
-        {t('View Agent Tracing')}
-      </Button>
-    </Flex>
-  );
+interface FirstEventFooterProps {
+  onReceived: () => void;
+  project: Project;
+  /**
+   * Waits for the first agent span, or with `conversation`, for the first span
+   * that belongs to a conversation.
+   */
+  waitFor: 'agent_events' | 'conversation';
 }
 
-function FirstConversationFooter({
-  project,
-  onDismiss,
-}: {
-  onDismiss: () => void;
-  project: Project;
-}) {
+function FirstEventFooter({onReceived, project, waitFor}: FirstEventFooterProps) {
+  const isConversation = waitFor === 'conversation';
   const spanRequest = useSpanWaiter({
     project,
-    search: 'has:gen_ai.conversation.id',
-    referrer: ConversationsReferrer.ONBOARDING,
+    search: isConversation ? 'has:gen_ai.conversation.id' : getHasAiSpansFilter(),
+    referrer: isConversation ? ConversationsReferrer.ONBOARDING : Referrer.ONBOARDING,
   });
   const hasEvents = Boolean(spanRequest.data?.length);
 
-  if (!hasEvents) {
+  // The page shows the data as soon as it knows about it, like tracing does.
+  const notifyReceived = useEffectEvent(onReceived);
+  useEffect(() => {
+    if (hasEvents) {
+      notifyReceived();
+    }
+  }, [hasEvents]);
+
+  if (hasEvents) {
     return (
-      <Flex align="center" gap="md">
-        <Text size="md" variant="accent">
-          {t("Waiting for this project's first conversation")}
-        </Text>
-        <PulsingIndicator />
-      </Flex>
+      <Text size="md" variant="success">
+        {'🎉 '}
+        {isConversation
+          ? t("We've received this project's first conversation!")
+          : t("We've received this project's first agent events!")}
+      </Text>
     );
   }
 
   return (
-    <Flex align="center" justify="between" gap="md">
-      <Text size="md" variant="success">
-        {t("We've received this project's first conversation!")}
+    <Flex align="center" gap="md">
+      <Text size="md" variant="promotion">
+        {isConversation
+          ? t("Waiting for this project's first conversation")
+          : t("Waiting for this project's first agent events")}
       </Text>
-      <Button
-        variant="primary"
-        analyticsEventKey="conversations.onboarding.interaction"
-        analyticsEventName="Conversations: Onboarding Interaction"
-        analyticsParams={{action: 'view_conversations'}}
-        onClick={onDismiss}
-      >
-        {t('View Conversations')}
-      </Button>
+      <PulsingIndicator />
     </Flex>
   );
 }
@@ -177,38 +149,18 @@ function DocsFallback({children, href}: {children: React.ReactNode; href: string
   return (
     <Stack gap="md">
       <Text>{children}</Text>
-      <div>
+      <Container>
         <LinkButton size="sm" href={href} external>
           {t('Go to Documentation')}
         </LinkButton>
-      </div>
+      </Container>
     </Stack>
   );
 }
 
-interface ManualInstrumentationDocsProps {
+interface PlatformProps {
   currentPlatform: PlatformIntegration | undefined;
   project: Project;
-}
-
-function ManualInstrumentationDocs({
-  project,
-  currentPlatform,
-}: ManualInstrumentationDocsProps) {
-  return (
-    <DocsFallback
-      href={
-        project.platform?.startsWith('javascript')
-          ? `${AI_INSTRUMENTATION_DOCS_LINKS.javascript}manual-instrumentation/`
-          : `${AI_INSTRUMENTATION_DOCS_LINKS.python}manual-instrumentation/`
-      }
-    >
-      {tct(
-        'Auto instrumentation of AI Agents is not available for your [platform] project. You can manually instrument your agents using the Sentry SDK tracing API.',
-        {platform: currentPlatform?.name || project.slug}
-      )}
-    </DocsFallback>
-  );
 }
 
 // A project with no platform still gets the agent prompt, because the agent
@@ -219,10 +171,10 @@ function isUnsupportedAgentTracingPlatform(platform: Project['platform']): boole
 
 function UnsupportedPlatformSetup({
   currentPlatform,
+  docsLinks,
   project,
-}: ManualInstrumentationDocsProps) {
+}: PlatformProps & {docsLinks: AgentTracingDocsLink[]}) {
   const platformName = currentPlatform?.name ?? project.platform;
-  const docsLinks = getUnsupportedPlatformAgentTracingDocs(project.platform ?? '');
 
   if (docsLinks.length === 0) {
     return (
@@ -245,12 +197,23 @@ function UnsupportedPlatformSetup({
       </Text>
       <Stack as="ul" gap="sm" margin="0" padding="0 0 0 xl">
         {docsLinks.map(link => (
-          <li key={link.href}>
+          <Container as="li" key={link.href}>
             <ExternalLink href={link.href}>{link.title}</ExternalLink>
-          </li>
+          </Container>
         ))}
       </Stack>
     </Stack>
+  );
+}
+
+function ConversationDocsNote() {
+  return (
+    <Text as="p">
+      {tct(
+        'To see conversations, set a conversation ID on your agent spans. Sentry groups the spans that share a [code:gen_ai.conversation.id] into one conversation. [link:Read the Conversations docs]',
+        {code: <code />, link: <ExternalLink href={AI_CONVERSATIONS_DOCS_LINK} />}
+      )}
+    </Text>
   );
 }
 
@@ -261,10 +224,10 @@ interface AgentTracingManualSetupProps {
   project: Project;
   projectKeyId: string | undefined;
   /**
-   * Without the conversation steps, the setup notes how to turn on
-   * Conversations instead.
+   * `conversation` shows only the steps that turn the project's agent spans
+   * into conversations.
    */
-  withConversationSteps: boolean;
+  steps: 'agent_tracing' | 'conversation';
 }
 
 function AgentTracingManualSetup({
@@ -273,8 +236,9 @@ function AgentTracingManualSetup({
   dsn,
   project,
   projectKeyId,
-  withConversationSteps,
+  steps: stepsKind,
 }: AgentTracingManualSetupProps) {
+  const isConversation = stepsKind === 'conversation';
   const api = useApi();
   const organization = useOrganization();
   const {isSelfHosted, urlPrefix} = useStore(
@@ -297,9 +261,23 @@ function AgentTracingManualSetup({
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
 
-  if (!agentMonitoringPlatforms.has(project.platform!)) {
+  const hasSetupSteps = agentMonitoringPlatforms.has(project.platform!);
+
+  if (
+    isConversation &&
+    (!hasSetupSteps || !agentMonitoringDocs || !dsn || !projectKeyId)
+  ) {
+    return <ConversationDocsNote />;
+  }
+
+  // Only projects with no platform, or `other`, get here without setup steps.
+  if (!hasSetupSteps) {
     return (
-      <ManualInstrumentationDocs project={project} currentPlatform={currentPlatform} />
+      <Text as="p">
+        {t(
+          "The manual setup steps depend on the project's platform, which isn't set for this project. Your coding agent can still set it up from your code."
+        )}
+      </Text>
     );
   }
 
@@ -336,9 +314,7 @@ function AgentTracingManualSetup({
 
   const introduction = agentMonitoringDocs.introduction?.(docParams);
 
-  const getSteps = withConversationSteps
-    ? getConversationSetupSteps
-    : getAgentTracingSetupSteps;
+  const getSteps = isConversation ? getConversationSteps : getAgentTracingSetupSteps;
   const steps = getSteps({
     docParams,
     docs: agentMonitoringDocs,
@@ -364,17 +340,19 @@ function AgentTracingManualSetup({
           />
         </Flex>
       )}
-      {introduction && <IntroductionWrapper>{introduction}</IntroductionWrapper>}
-      {!withConversationSteps && !projectAgentIntegration && (
+      {introduction}
+      {isConversation && (
+        <Text as="p">
+          {t(
+            'Your agents already send traces. Set a conversation ID for each chat, so Sentry can group its spans into a conversation.'
+          )}
+        </Text>
+      )}
+      {!isConversation && !projectAgentIntegration && (
         <Text as="p">
           {tct(
             'To use [link:Conversations], set a conversation ID for each chat. Sentry uses the [code:gen_ai.conversation.id] attribute to group related AI spans.',
-            {
-              code: <code />,
-              link: (
-                <ExternalLink href="https://docs.sentry.io/product/agents/conversations/" />
-              ),
-            }
+            {code: <code />, link: <ExternalLink href={AI_CONVERSATIONS_DOCS_LINK} />}
           )}
         </Text>
       )}
@@ -389,15 +367,29 @@ function AgentTracingManualSetup({
   );
 }
 
-type AgentTracingEmptyStateProps =
-  | {surface: AgentDashboardSurface}
-  | {onDismiss: () => void; surface: 'conversations'};
+interface AgentTracingEmptyStateProps {
+  /**
+   * Called once the project's first agent events, or with `conversation`, its
+   * first conversation, can be queried, so the page can show them.
+   */
+  onReceived: () => void;
+  surface: AgentTracingSurface;
+  /**
+   * `conversation` is for a project that already sends agent spans, but no
+   * conversations: it only asks for a conversation ID.
+   */
+  setup?: 'agent_tracing' | 'conversation';
+}
 
-export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
+export function AgentTracingEmptyState({
+  onReceived,
+  setup = 'agent_tracing',
+  surface,
+}: AgentTracingEmptyStateProps) {
   const project = useOnboardingProject();
   const organization = useOrganization();
-  const isConversations = props.surface === 'conversations';
-  const header = SURFACE_HEADERS[props.surface];
+  const header = SURFACE_HEADERS[surface];
+  const isConversation = setup === 'conversation';
 
   const currentPlatform = project?.platform
     ? platforms.find(p => p.id === project.platform)
@@ -410,13 +402,16 @@ export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
   });
 
   if (!project) {
-    return <div>{t('No project found')}</div>;
+    return <Text as="p">{t('No project found')}</Text>;
   }
 
-  const isUnsupportedPlatform = isUnsupportedAgentTracingPlatform(project.platform);
-  const canSendData =
-    !isUnsupportedPlatform ||
-    getUnsupportedPlatformAgentTracingDocs(project.platform ?? '').length > 0;
+  const isUnsupportedPlatform =
+    !isConversation && isUnsupportedAgentTracingPlatform(project.platform);
+  const unsupportedPlatformDocs = isUnsupportedPlatform
+    ? getUnsupportedPlatformAgentTracingDocs(project.platform ?? '')
+    : [];
+  // Platforms without docs can't send agent spans, so there is nothing to wait for.
+  const canSendData = !isUnsupportedPlatform || unsupportedPlatformDocs.length > 0;
 
   if (isLoading && !isUnsupportedPlatform) {
     return <LoadingIndicator />;
@@ -433,15 +428,22 @@ export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
       }
       agentSteps={AGENT_TRACING_AGENT_STEPS}
       product="agent_tracing"
-      productName={t('Agent Tracing')}
+      productName={isConversation ? t('Conversations') : t('Agent Tracing')}
       project={project}
       feedbackSource={
-        isConversations ? 'conversations-onboarding' : 'agent-tracing-onboarding'
+        surface === 'conversations'
+          ? 'conversations-onboarding'
+          : 'agent-tracing-onboarding'
       }
-      manualOnly={isUnsupportedPlatform}
+      // The copied prompt only sets up agent tracing, not conversations.
+      manualOnly={isUnsupportedPlatform || isConversation}
       manualSetup={
         isUnsupportedPlatform ? (
-          <UnsupportedPlatformSetup project={project} currentPlatform={currentPlatform} />
+          <UnsupportedPlatformSetup
+            currentPlatform={currentPlatform}
+            docsLinks={unsupportedPlatformDocs}
+            project={project}
+          />
         ) : (
           <AgentTracingManualSetup
             agentMonitoringDocs={docs?.agentMonitoringOnboarding}
@@ -449,26 +451,19 @@ export function AgentTracingEmptyState(props: AgentTracingEmptyStateProps) {
             dsn={dsn}
             project={project}
             projectKeyId={projectKeyId}
-            withConversationSteps={isConversations}
+            steps={setup}
           />
         )
       }
       footer={
         canSendData ? (
-          props.surface === 'conversations' ? (
-            <FirstConversationFooter project={project} onDismiss={props.onDismiss} />
-          ) : (
-            <FirstAgentEventFooter project={project} />
-          )
+          <FirstEventFooter
+            onReceived={onReceived}
+            project={project}
+            waitFor={isConversation ? 'conversation' : 'agent_events'}
+          />
         ) : undefined
       }
     />
   );
 }
-
-const IntroductionWrapper = styled('div')`
-  /* The introduction renders nothing when the SDK is up to date. */
-  &:empty {
-    display: none;
-  }
-`;

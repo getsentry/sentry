@@ -174,7 +174,7 @@ function AgentDashboardOnboardingGate({
   surface: AgentDashboardSurface;
   title: string | undefined;
 }) {
-  const {hasAgenticSpans, isLoading, isError} = useHasAgentSpans();
+  const {hasAgenticSpans, isLoading, isError, refetch} = useHasAgentSpans();
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -187,16 +187,22 @@ function AgentDashboardOnboardingGate({
 
   return (
     <DashboardOnboarding title={title}>
-      <AgentTracingOnboarding surface={surface} />
+      <AgentTracingOnboarding surface={surface} onReceived={refetch} />
     </DashboardOnboarding>
   );
 }
 
-function AgentTracingOnboarding({surface}: {surface: AgentDashboardSurface}) {
+function AgentTracingOnboarding({
+  onReceived,
+  surface,
+}: {
+  onReceived: () => void;
+  surface: AgentDashboardSurface;
+}) {
   const project = useAgentOnboardingProject();
   const variant = useAgentTracingOnboardingVariant({page: 'agents', project});
   return variant === 'agent_handoff' ? (
-    <AgentTracingEmptyState surface={surface} />
+    <AgentTracingEmptyState surface={surface} onReceived={onReceived} />
   ) : (
     <AgentOnboarding />
   );

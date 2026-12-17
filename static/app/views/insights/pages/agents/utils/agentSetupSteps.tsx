@@ -179,7 +179,11 @@ const INTEGRATIONS_WITH_AUTOMATIC_CONVERSATION_IDS = new Set<string>([
   AgentIntegration.PI,
 ]);
 
-export function getConversationSetupSteps({
+/**
+ * The steps that turn agent spans into conversations, for a project that
+ * already sends them.
+ */
+export function getConversationSteps({
   docParams,
   docs,
   isPhpPlatform,
@@ -191,8 +195,6 @@ export function getConversationSetupSteps({
     INTEGRATIONS_WITH_AUTOMATIC_CONVERSATION_IDS.has(selectedIntegration);
 
   return [
-    ...(docs.install?.(docParams) || []),
-    ...(docs.configure?.(docParams) || []),
     ...(setsConversationIdAutomatically
       ? []
       : [
@@ -202,9 +204,8 @@ export function getConversationSetupSteps({
             jsPackageName
           ),
         ]),
-    ...(isPhpPlatform ? [] : [getSetUserStep(isPythonPlatform, jsPackageName)]),
     ...(isPhpPlatform
       ? [getPhpConversationVerifyStep()]
-      : docs.verify?.(docParams) || []),
+      : [getSetUserStep(isPythonPlatform, jsPackageName)]),
   ];
 }

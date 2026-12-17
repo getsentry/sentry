@@ -70,7 +70,10 @@ export function AgentsTable({
     return (
       <Stack gap="md">
         <AgentDataInOtherProjectsAlert />
-        <ConversationsOnboarding onDismiss={onConversationOnboardingDismiss} />
+        <ConversationsOnboarding
+          hasAgenticSpans={false}
+          onDismiss={onConversationOnboardingDismiss}
+        />
       </Stack>
     );
   }
@@ -96,7 +99,10 @@ export function AgentsTable({
         (hasConversations ? (
           <ConversationsTable conversations={conversations} />
         ) : (
-          <ConversationsOnboarding onDismiss={onConversationOnboardingDismiss} />
+          <ConversationsOnboarding
+            hasAgenticSpans
+            onDismiss={onConversationOnboardingDismiss}
+          />
         ))}
       {activeTab === 'traces' && (
         <TracesTable agentFilterMode="page-agent" limit={TRACES_TABLE_LIMIT} />
@@ -106,11 +112,22 @@ export function AgentsTable({
   );
 }
 
-function ConversationsOnboarding({onDismiss}: {onDismiss: () => void}) {
+function ConversationsOnboarding({
+  hasAgenticSpans,
+  onDismiss,
+}: {
+  hasAgenticSpans: boolean;
+  onDismiss: () => void;
+}) {
   const project = useOnboardingProject();
   const variant = useAgentTracingOnboardingVariant({page: 'conversations', project});
   return variant === 'agent_handoff' ? (
-    <AgentTracingEmptyState surface="conversations" onDismiss={onDismiss} />
+    <AgentTracingEmptyState
+      surface="conversations"
+      // Projects that already send agent spans only need a conversation ID.
+      setup={hasAgenticSpans ? 'conversation' : 'agent_tracing'}
+      onReceived={onDismiss}
+    />
   ) : (
     <ConversationOnboarding onDismiss={onDismiss} />
   );

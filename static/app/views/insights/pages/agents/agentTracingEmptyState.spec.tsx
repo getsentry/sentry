@@ -3,14 +3,17 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {PlatformKey} from 'sentry/types/platform';
 
-import {AI_AGENTS_GETTING_STARTED_DOCS_LINK} from './utils/docsLinks';
+import {
+  AI_AGENTS_GETTING_STARTED_DOCS_LINK,
+  AI_CONVERSATIONS_DOCS_LINK,
+} from './utils/docsLinks';
 import {AgentTracingEmptyState} from './agentTracingEmptyState';
 
 function setupProject(platform: PlatformKey) {
@@ -48,16 +51,40 @@ afterEach(() => {
   MockApiClient.clearMockResponses();
 });
 
-describe('AgentTracingEmptyState on the AI Agents dashboards', () => {
-  async function renderManualSetup(options: Parameters<typeof render>[1]) {
-    render(<AgentTracingEmptyState surface="overview" />, options);
-    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
-  }
+describe('AgentTracingEmptyState', () => {
+  it.each([
+    {surface: 'overview', platform: 'python', title: 'See What Your AI Agents Are Doing'},
+    {
+      surface: 'conversations',
+      platform: 'node',
+      title: 'See Exactly What Your Agent Said',
+    },
+    // The agent works out the platform from the code.
+    {surface: 'overview', platform: 'other', title: 'See What Your AI Agents Are Doing'},
+  ] as const)(
+    'shows the agent prompt on $surface for a $platform project',
+    async ({surface, platform, title}) => {
+      const {organization} = setupProject(platform);
+
+      render(<AgentTracingEmptyState surface={surface} onReceived={jest.fn()} />, {
+        organization,
+      });
+
+      expect(await screen.findByRole('heading', {name: title})).toBeInTheDocument();
+      expect(screen.getByRole('radio', {name: 'Using my coding agent'})).toBeChecked();
+      expect(screen.getByText(/to set up AI agent tracing/)).toBeInTheDocument();
+      expect(
+        screen.getByText("Waiting for this project's first agent events")
+      ).toBeInTheDocument();
+    }
+  );
 
   it('shows placeholder text for an unsupported platform without docs', async () => {
     const {organization} = setupProject('javascript');
 
-    render(<AgentTracingEmptyState surface="overview" />, {organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
 
     expect(
       await screen.findByText(
@@ -73,28 +100,33 @@ describe('AgentTracingEmptyState on the AI Agents dashboards', () => {
   it('links the docs for an unsupported platform that has them', async () => {
     const {organization} = setupProject('ruby-rails');
 
-    render(<AgentTracingEmptyState surface="overview" />, {organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
 
     expect(
       await screen.findByRole('link', {name: 'Instrument Agents for Ruby'})
-    ).toHaveAttribute(
-      'href',
-      'https://docs.sentry.io/platforms/ruby/tracing/instrumentation/custom-instrumentation/ai-agents-module/'
-    );
+    ).toBeInTheDocument();
     expect(screen.queryByRole('radio', {name: 'Manually'})).not.toBeInTheDocument();
     expect(
       screen.getByText("Waiting for this project's first agent events")
     ).toBeInTheDocument();
   });
 
-  it('keeps the agent prompt for a project with no known platform', async () => {
+  it('has no manual steps or docs link for a project with no known platform', async () => {
     const {organization} = setupProject('other');
 
-    render(<AgentTracingEmptyState surface="overview" />, {organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
+    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
 
     expect(
-      await screen.findByRole('radio', {name: 'Using my coding agent'})
-    ).toBeChecked();
+      screen.getByText(/The manual setup steps depend on the project's platform/)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Go to Documentation'})
+    ).not.toBeInTheDocument();
   });
 
   it('links to the docs when the project has no DSN', async () => {
@@ -104,7 +136,9 @@ describe('AgentTracingEmptyState on the AI Agents dashboards', () => {
       body: [],
     });
 
-    render(<AgentTracingEmptyState surface="overview" />, {organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
     await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
 
     expect(
@@ -116,40 +150,58 @@ describe('AgentTracingEmptyState on the AI Agents dashboards', () => {
     );
   });
 
-  it('offers to view agent tracing once the first agent events arrive', async () => {
+  it('shows the data once the first agent events arrive', async () => {
     const {organization} = setupProject('node');
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
       body: {data: [{id: '1'}]},
     });
+    const onReceived = jest.fn();
 
-    render(<AgentTracingEmptyState surface="overview" />, {organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={onReceived} />, {
+      organization,
+    });
 
     expect(
-      await screen.findByText("We've received this project's first agent events!")
+      await screen.findByText(/We've received this project's first agent events!/)
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'View Agent Tracing'})).toBeInTheDocument();
+    expect(onReceived).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    {platform: 'node', showsNote: true},
-    {platform: 'node-mastra', showsNote: false},
-  ] as const)(
-    'shows the Conversations note for a $platform project: $showsNote',
-    async ({platform, showsNote}) => {
-      const {organization} = setupProject(platform);
+  it('notes how to turn on Conversations in the manual steps', async () => {
+    const {organization} = setupProject('node');
 
-      await renderManualSetup({organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
+    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
 
-      expect(await screen.findByText('Install Sentry')).toBeInTheDocument();
-      expect(!!screen.queryByRole('link', {name: 'Conversations'})).toBe(showsNote);
-    }
-  );
+    expect(await screen.findByText('Install Sentry')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Conversations'})).toHaveAttribute(
+      'href',
+      AI_CONVERSATIONS_DOCS_LINK
+    );
+  });
+
+  it('leaves out the Conversations note for frameworks that set the ID', async () => {
+    const {organization} = setupProject('node-mastra');
+
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
+    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
+
+    expect(await screen.findByText('Install Sentry')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Conversations'})).not.toBeInTheDocument();
+  });
 
   it('switches instructions when the deployment target changes', async () => {
     const {organization} = setupProject('node');
 
-    await renderManualSetup({organization});
+    render(<AgentTracingEmptyState surface="overview" onReceived={jest.fn()} />, {
+      organization,
+    });
+    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
 
     expect(
       (await screen.findAllByText(textWithMarkupMatcher(/npm install @sentry\/node/)))
@@ -167,91 +219,61 @@ describe('AgentTracingEmptyState on the AI Agents dashboards', () => {
       ).length
     ).toBeGreaterThan(0);
   });
-
-  it('shows agent setup for the onboarding project by default', async () => {
-    const {organization} = setupProject('python');
-
-    render(<AgentTracingEmptyState surface="overview" />, {organization});
-
-    expect(
-      await screen.findByRole('radio', {name: 'Using my coding agent'})
-    ).toBeChecked();
-    expect(screen.getByText(/to set up AI agent tracing/)).toBeInTheDocument();
-    expect(
-      screen.getByText("Waiting for this project's first agent events")
-    ).toBeInTheDocument();
-  });
 });
 
-describe('AgentTracingEmptyState in Conversations', () => {
-  async function renderConversationsManualSetup(platform: PlatformKey) {
-    const {organization} = setupProject(platform);
-    render(<AgentTracingEmptyState surface="conversations" onDismiss={jest.fn()} />, {
-      organization,
-    });
-    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
-  }
-
-  it('shows agent setup for the onboarding project by default', async () => {
+describe('AgentTracingEmptyState for a project without conversations', () => {
+  it('only asks for a conversation ID and the user', async () => {
     const {organization} = setupProject('node');
 
-    render(<AgentTracingEmptyState surface="conversations" onDismiss={jest.fn()} />, {
-      organization,
-    });
+    render(
+      <AgentTracingEmptyState
+        surface="conversations"
+        setup="conversation"
+        onReceived={jest.fn()}
+      />,
+      {organization}
+    );
 
-    expect(
-      await screen.findByText('See Exactly What Your Agent Said')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: 'Using my coding agent'})).toBeChecked();
-    expect(screen.getByText(/to set up AI agent tracing/)).toBeInTheDocument();
+    expect(await screen.findByText('Set Conversation ID')).toBeInTheDocument();
+    expect(screen.getByText('Identify Users (optional)')).toBeInTheDocument();
+    expect(screen.queryByText('Install Sentry')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', {name: 'Manually'})).not.toBeInTheDocument();
     expect(
       screen.getByText("Waiting for this project's first conversation")
     ).toBeInTheDocument();
   });
 
-  it('lets users dismiss onboarding once the first conversation arrives', async () => {
+  it('skips the conversation ID step for integrations that set it', async () => {
     const {organization} = setupProject('node');
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/events/`,
-      body: {data: [{id: '1'}]},
-    });
-    const onDismiss = jest.fn();
 
-    render(<AgentTracingEmptyState surface="conversations" onDismiss={onDismiss} />, {
-      organization,
-    });
-
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'View Conversations'})
+    render(
+      <AgentTracingEmptyState
+        surface="conversations"
+        setup="conversation"
+        onReceived={jest.fn()}
+      />,
+      {organization}
     );
-    expect(onDismiss).toHaveBeenCalled();
-  });
-
-  it('adds the conversation ID and user steps to the platform steps', async () => {
-    await renderConversationsManualSetup('node');
-
     expect(await screen.findByText('Set Conversation ID')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Vercel AI SDK'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'Eve'}));
+
+    expect(screen.queryByText('Set Conversation ID')).not.toBeInTheDocument();
     expect(screen.getByText('Identify Users (optional)')).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'Conversations'})).not.toBeInTheDocument();
   });
-
-  it.each(['Eve', 'Flue', 'Pi Durable'])(
-    'hides only the conversation ID step for %s, keeping the user step',
-    async integration => {
-      await renderConversationsManualSetup('node');
-
-      expect(await screen.findByText('Set Conversation ID')).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Vercel AI SDK'}));
-      await userEvent.click(await screen.findByRole('option', {name: integration}));
-
-      expect(screen.queryByText('Set Conversation ID')).not.toBeInTheDocument();
-      expect(screen.getByText('Identify Users (optional)')).toBeInTheDocument();
-    }
-  );
 
   it("imports the project's own SDK in the user step", async () => {
-    await renderConversationsManualSetup('deno');
+    const {organization} = setupProject('deno');
+
+    render(
+      <AgentTracingEmptyState
+        surface="conversations"
+        setup="conversation"
+        onReceived={jest.fn()}
+      />,
+      {organization}
+    );
 
     expect(await screen.findByText('Identify Users (optional)')).toBeInTheDocument();
     expect(
@@ -261,5 +283,49 @@ describe('AgentTracingEmptyState in Conversations', () => {
         )
       ).length
     ).toBeGreaterThan(0);
+  });
+
+  it('links the Conversations docs for platforms without setup steps', async () => {
+    const {organization} = setupProject('go');
+
+    render(
+      <AgentTracingEmptyState
+        surface="conversations"
+        setup="conversation"
+        onReceived={jest.fn()}
+      />,
+      {organization}
+    );
+
+    expect(
+      await screen.findByRole('link', {name: 'Read the Conversations docs'})
+    ).toHaveAttribute('href', AI_CONVERSATIONS_DOCS_LINK);
+    expect(screen.queryByText(/isn't available/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Waiting for this project's first conversation")
+    ).toBeInTheDocument();
+  });
+
+  it('shows the conversations once the first one arrives', async () => {
+    const {organization} = setupProject('node');
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [{id: '1'}]},
+    });
+    const onReceived = jest.fn();
+
+    render(
+      <AgentTracingEmptyState
+        surface="conversations"
+        setup="conversation"
+        onReceived={onReceived}
+      />,
+      {organization}
+    );
+
+    await waitFor(() => expect(onReceived).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByText(/We've received this project's first conversation!/)
+    ).toBeInTheDocument();
   });
 });

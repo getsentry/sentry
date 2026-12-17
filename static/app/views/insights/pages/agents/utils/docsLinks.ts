@@ -8,6 +8,9 @@ export const AI_INSTRUMENTATION_DOCS_LINKS = {
 export const AI_AGENTS_GETTING_STARTED_DOCS_LINK =
   'https://docs.sentry.io/product/agents/getting-started/';
 
+export const AI_CONVERSATIONS_DOCS_LINK =
+  'https://docs.sentry.io/product/agents/conversations/';
+
 /**
  * Resolves the AI agents instrumentation docs link, which document how to
  * capture agent inputs and outputs. Accepts either a project platform
@@ -30,7 +33,7 @@ export function getAiInstrumentationDocsLink(platformOrLanguage?: string): strin
   return AI_AGENTS_GETTING_STARTED_DOCS_LINK;
 }
 
-interface AgentTracingDocsLink {
+export interface AgentTracingDocsLink {
   href: string;
   title: string;
 }
