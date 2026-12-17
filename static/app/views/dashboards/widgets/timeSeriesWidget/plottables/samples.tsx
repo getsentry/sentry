@@ -1,9 +1,11 @@
 import type {Theme} from '@emotion/react';
 import type {EChartsType, ScatterSeriesOption, SeriesOption} from 'echarts';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
 import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
+import {defined} from 'sentry/utils/defined';
 import type {DurationUnit, RateUnit, SizeUnit} from 'sentry/utils/discover/fields';
 import {scaleTabularDataColumn} from 'sentry/utils/tabularData/scaleTabularDataColumn';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
@@ -16,6 +18,7 @@ import type {
   TimeSeriesValueUnit,
 } from 'sentry/views/dashboards/widgets/common/types';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {TooltipSeriesRow} from 'sentry/views/dashboards/widgets/timeSeriesWidget/tooltipSeriesRow';
 import {getSampleChartSymbol} from 'sentry/views/insights/common/views/spanSummaryPage/sampleList/durationChart/getSampleChartSymbol';
 import {crossIconPath} from 'sentry/views/insights/common/views/spanSummaryPage/sampleList/durationChart/symbol';
 
@@ -24,6 +27,7 @@ import type {
   Plottable,
   PlottableConfidence,
   PlottableTimeSeriesValueType,
+  PlottableTooltipContext,
 } from './plottable';
 
 type ScatterPlotDatum = [timestamp: string, value: number, id: string];
@@ -242,6 +246,26 @@ export class Samples implements Plottable {
     if (sample) {
       config.onDownplay?.(sample);
     }
+  }
+
+  /**
+   * Each row is one sample, labelled by its ID
+   */
+  tooltipLine(
+    param: CallbackDataParams,
+    {formatValue}: PlottableTooltipContext
+  ): React.ReactNode {
+    const [, value, sampleId] = Array.isArray(param.data) ? param.data : [];
+    return (
+      <TooltipSeriesRow
+        color={param.color}
+        label={defined(sampleId) ? sampleId.toString() : this.name}
+        value={formatValue(
+          typeof value === 'number' ? value : ECHARTS_MISSING_DATA_VALUE,
+          this.dataType
+        )}
+      />
+    );
   }
 
   toSeries(plottingOptions: SamplesPlottingOptions): SeriesOption[] {

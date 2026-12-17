@@ -1,5 +1,6 @@
 import type {ECharts, LineSeriesOption} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
+import {AnomalyDetectionBucketFixture} from 'sentry-fixture/anomalyDetectionBucket';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
@@ -23,6 +24,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
+import {Anomalies} from './plottables/anomalies';
 import {Area} from './plottables/area';
 import {Line} from './plottables/line';
 import {
@@ -55,6 +57,44 @@ const releases = [
 const annotationCounts: AnnotationCount[] = [
   {category: 'release', count: 1, start: sampleThroughputTimeSeries.values[2]!.timestamp},
 ];
+
+/**
+ * Renders the tooltip ECharts would show when hovering `timestamp`
+ */
+function renderTooltipAt(timestamp: number) {
+  const {series, tooltip} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+  const params = (series ?? []).flatMap((item, seriesIndex) => {
+    // Points are `[timestamp, value]` tuples, or objects that hold one
+    const valueOf = (datum: any) => (Array.isArray(datum) ? datum : datum?.value);
+    const point = (Array.isArray(item.data) ? item.data : []).find(
+      (datum: any) => valueOf(datum)?.[0] === timestamp
+    );
+    return point
+      ? [
+          {
+            seriesIndex,
+            seriesName: item.name,
+            seriesType: item.type,
+            data: point,
+            value: valueOf(point),
+            marker: '',
+          } as CallbackDataParams,
+        ]
+      : [];
+  });
+  const formatter = tooltip?.formatter as (
+    params: CallbackDataParams[],
+    asyncTicket: string
+  ) => string;
+
+  let html = '';
+  act(() => {
+    html = formatter(params, '');
+  });
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  return container;
+}
 
 describe('TimeSeriesWidgetVisualization', () => {
   it('lists release lines in the legend', async () => {
@@ -332,39 +372,6 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(lowConfidenceAreas()).toBeDefined();
     });
 
-    function renderTooltipAt(timestamp: number) {
-      const {series, tooltip} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-      const params = (series ?? []).flatMap((item, seriesIndex) => {
-        const point = (Array.isArray(item.data) ? item.data : []).find(
-          (datum: any) => datum?.value?.[0] === timestamp
-        );
-        return point
-          ? [
-              {
-                seriesIndex,
-                seriesName: item.name,
-                seriesType: item.type,
-                data: point,
-                value: point.value,
-                marker: '',
-              } as CallbackDataParams,
-            ]
-          : [];
-      });
-      const formatter = tooltip?.formatter as (
-        params: CallbackDataParams[],
-        asyncTicket: string
-      ) => string;
-
-      let html = '';
-      act(() => {
-        html = formatter(params, '');
-      });
-      const container = document.createElement('div');
-      container.innerHTML = html;
-      return container;
-    }
-
     it('shows a header and value icon for a low-confidence bucket', () => {
       render(
         <TimeSeriesWidgetVisualization
@@ -423,6 +430,59 @@ describe('TimeSeriesWidgetVisualization', () => {
 
       expect(tooltip.querySelector('.tooltip-header')).toBeNull();
       expect(tooltip.querySelector('svg')).toBeNull();
+    });
+  });
+
+  describe('anomalies', () => {
+    const line = new Line(
+      TimeSeriesFixture({
+        values: [
+          {timestamp: 1729796400000, value: 10},
+          {timestamp: 1729800000000, value: 30},
+          {timestamp: 1729803600000, value: 5},
+        ],
+      })
+    );
+    const anomalies = new Anomalies(
+      [
+        AnomalyDetectionBucketFixture({timestamp: 1729796400000, yhatUpper: 20}),
+        AnomalyDetectionBucketFixture({
+          timestamp: 1729800000000,
+          yhatUpper: 20,
+          isAnomaly: true,
+        }),
+        AnomalyDetectionBucketFixture({timestamp: 1729803600000, yhatUpper: 20}),
+      ],
+      {
+        name: 'anomalies',
+        seriesName: line.name,
+        dataType: 'number',
+        interval: 60 * 60_000,
+      }
+    );
+
+    it('shows how far the series is above the threshold, and the anomaly', () => {
+      render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
+
+      const tooltip = renderTooltipAt(1729800000000);
+      const rows = tooltip.querySelectorAll('.tooltip-series > div');
+
+      // One series row, then the anomaly's details
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent(line.label);
+      expect(rows[0]).toHaveTextContent('+10');
+      expect(rows[1]).toHaveTextContent('threshold');
+      expect(rows[1]).toHaveTextContent('Started');
+    });
+
+    it('shows only the series row outside anomalies', () => {
+      render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
+
+      const tooltip = renderTooltipAt(1729796400000);
+      const rows = tooltip.querySelectorAll('.tooltip-series > div');
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).not.toHaveTextContent('+');
     });
   });
 });

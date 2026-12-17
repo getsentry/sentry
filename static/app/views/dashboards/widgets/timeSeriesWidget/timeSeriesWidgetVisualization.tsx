@@ -1,17 +1,16 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
-import * as Sentry from '@sentry/react';
 import type {SeriesOption, XAXisComponentOption, YAXisComponentOption} from 'echarts';
 import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
-import unescape from 'lodash/unescape';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
+import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
@@ -35,7 +34,7 @@ import {
   type ChartXRangeSelectionProps,
 } from 'sentry/components/charts/useChartXRangeSelection';
 import {useChartZoom} from 'sentry/components/charts/useChartZoom';
-import {isChartHovered, truncationFormatter} from 'sentry/components/charts/utils';
+import {isChartHovered} from 'sentry/components/charts/utils';
 import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedDataBand';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -49,11 +48,9 @@ import type {
   ECharts,
   ReactEchartsRef,
 } from 'sentry/types/echarts';
-import {escape} from 'sentry/utils';
 import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
-import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -81,16 +78,17 @@ import {
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas, lowConfidenceAreaColors} from './plottables/hatchAreas';
-import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import type {
+  Plottable,
+  PlottableTooltipContext,
+  TooltipBaggage,
+} from './plottables/plottable';
 import {YAxisOffsets} from './plottables/yAxisOffsets';
-import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
 import {generateTimezoneAlignedTicks} from './generateTimezoneAlignedTicks';
 import {FALLBACK_TYPE} from './settings';
-
-const {warn} = Sentry.logger;
 
 export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChartWidgetProps> {
   /**
@@ -371,12 +369,42 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     [paletteSize, theme.chart]
   );
 
-  const plottablesByName = Object.fromEntries(
-    props.plottables.map(plottable => [plottable.name, plottable])
-  );
-
-  const formatValueOfType = (value: number, type: PlottableTimeSeriesValueType) =>
+  const formatValueOfType: PlottableTooltipContext['formatValue'] = (value, type) =>
     formatTooltipValue(value, type, unitForType[type] ?? undefined);
+
+  const getTooltipContext = (timestamp: number): PlottableTooltipContext => ({
+    baggage: mergeTooltipBaggage(
+      plottables.map(plottable => plottable.getBaggage?.(timestamp) ?? {})
+    ),
+    formatValue: formatValueOfType,
+    showConfidence: props.showConfidence ?? false,
+    timestamp,
+    utc: utc ?? false,
+  });
+
+  const renderExtraTooltipContent = (timestamp: number): string => {
+    const context = getTooltipContext(timestamp);
+    const sections = plottables.flatMap(plottable => {
+      const content = plottable.extraTooltipContent?.(context);
+      return defined(content) ? [{name: plottable.name, content}] : [];
+    });
+    if (sections.length === 0) {
+      return '';
+    }
+
+    // Each section is laid out by the tooltip's `.tooltip-series > div` rule,
+    // the same as the series rows above it
+    return renderToString(
+      <Fragment>
+        {sections.map(({name, content}) => (
+          <Stack key={name} gap="md" paddingTop="md" width="100%">
+            <Separator orientation="horizontal" borderColor="secondary" />
+            {content}
+          </Stack>
+        ))}
+      </Fragment>
+    );
+  };
 
   // Create tooltip formatter
   const formatTooltip: TooltipFormatterCallback<TopLevelFormatterParams> = (
@@ -411,11 +439,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // Plottables the chart creates itself, like anomalies, have no rows
+        // Plottables without a tooltip line, like anomalies, have no rows
         const correspondingPlottable = defined(param.seriesIndex)
           ? seriesIndexToPlottableRangeMap.get(param.seriesIndex)
           : undefined;
-        if (correspondingPlottable && !plottablesByName[correspondingPlottable.name]) {
+        if (correspondingPlottable && !correspondingPlottable.tooltipLine) {
           return false;
         }
 
@@ -438,90 +466,15 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     return getFormatter({
       isGroupedByDate: true,
       showTimeInTooltip: true,
-      nameFormatter: function (seriesName, nameFormatterParams) {
-        if (!nameFormatterParams) {
-          return seriesName;
-        }
-
-        if (
-          nameFormatterParams.seriesType === 'scatter' &&
-          Array.isArray(nameFormatterParams.data)
-        ) {
-          // For scatter series, the third point in the `data` array should be the sample's ID
-          const sampleId = nameFormatterParams.data.at(2);
-          return defined(sampleId) ? sampleId.toString() : seriesName;
-        }
-
-        // seriesName may be HTML-escaped, so we need to unescape it before looking up the alias
-        // to ensure the lookup works correctly for series with characters that are escaped.
-        const plottable = plottablesByName[unescape(seriesName)];
-        const alias = plottable?.label;
-        if (alias) {
-          // The alias value comes from `plottable.label` and is not
-          // HTML-escaped. Escape it for safe insertion into raw HTML
-          // tooltip strings.
-          const label = escape(truncationFormatter(alias, true, false));
-          return plottable.labelSuffix
-            ? `${label}<span style="color: ${theme.tokens.content.secondary}"> · ${escape(plottable.labelSuffix)}</span>`
-            : label;
-        }
-        // `seriesName` is already HTML-escaped by `getFormatter`, so
-        // skip escaping to avoid double-encoding (e.g., `>` → `&gt;`
-        // → `&amp;gt;`).
-        return truncationFormatter(seriesName, true, false);
-      },
-      valueFormatter: function (value, _field, valueFormatterParams) {
-        // Use the series to figure out the corresponding `Plottable`, and get the field type. From that, use whichever unit we chose for that field type.
-
-        if (!valueFormatterParams || !defined(valueFormatterParams?.seriesIndex)) {
-          // The series might be missing if this is a formatter for a mark line.
-          // We don't currently handle this, so this behaviour is just here for
-          // safety. The series index might be missing in unknown circumstances
-          warn(
-            '`TimeSeriesWidgetVisualization` could not format value due to missing `Series` information',
-            {
-              seriesName: valueFormatterParams?.seriesName,
-              seriesType: valueFormatterParams?.seriesType,
-            }
-          );
-          return value.toLocaleString();
-        }
-
-        const correspondingPlottable = seriesIndexToPlottableRangeMap.get(
-          valueFormatterParams.seriesIndex
-        );
-
-        const fieldType = correspondingPlottable?.dataType ?? FALLBACK_TYPE;
-
-        const formattedValue = formatValueOfType(value, fieldType);
-
-        // Anomalies are detected on the chart's first series
-        const pointTimestamp = getTimestampOfEChartsData(valueFormatterParams);
-        const anomalyDelta =
-          props.anomalies &&
-          correspondingPlottable === props.plottables[0] &&
-          pointTimestamp !== undefined
-            ? renderAnomalyDelta(value, props.anomalies.getThresholdAt(pointTimestamp), {
-                formatValue: delta => formatValueOfType(delta, fieldType),
-                renderToString,
-              })
-            : '';
-
-        if (props.showConfidence && isLowConfidenceDataPoint(valueFormatterParams.data)) {
-          return (
-            anomalyDelta +
-            renderToString(
-              // Trimming the text box, or laying the icon out in a flex row, moves
-              // the value's baseline and makes the row taller than its neighbours
-              <Text variant="inherit" wrap="nowrap" trim={false}>
-                <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
-                {formattedValue}
-              </Text>
-            )
-          );
-        }
-
-        return anomalyDelta + escape(formattedValue);
+      // Only series that don't come from a plottable get the default row
+      valueFormatter: value => formatValueOfType(value, FALLBACK_TYPE),
+      renderSeriesRow: (serie, timestamp) => {
+        const plottable = defined(serie.seriesIndex)
+          ? seriesIndexToPlottableRangeMap.get(serie.seriesIndex)
+          : undefined;
+        return plottable?.tooltipLine
+          ? renderToString(plottable.tooltipLine(serie, getTooltipContext(timestamp)))
+          : undefined;
       },
       renderHeader: seriesParams =>
         props.showConfidence &&
@@ -542,22 +495,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               </Flex>
             )
           : '',
-      renderSeriesDetails: props.anomalies
-        ? (seriesNames, timestamp) =>
-            renderAnomalyTooltipDetails(
-              props.anomalies?.getAnomalyAt(timestamp) ?? null,
-              props.anomalies?.getThresholdAt(timestamp) ?? null,
-              {
-                formatValue: anomalyValue =>
-                  formatValueOfType(
-                    anomalyValue,
-                    props.anomalies?.dataType ?? FALLBACK_TYPE
-                  ),
-                renderToString,
-                utc: utc ?? false,
-              }
-            ) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
-        : props.renderTooltipSeriesDetails,
+      renderSeriesDetails: (seriesNames, timestamp) =>
+        renderExtraTooltipContent(timestamp) +
+        (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? ''),
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,
@@ -1125,3 +1065,14 @@ const HIDDEN_AXIS = {
 
 TimeSeriesWidgetVisualization.LoadingPlaceholder = WidgetLoadingPanel;
 TimeSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
+
+/**
+ * Combines every plottable's baggage. Each kind of baggage is keyed by plottable
+ * name, so plottables add to it without overwriting each other.
+ */
+function mergeTooltipBaggage(baggages: TooltipBaggage[]): TooltipBaggage {
+  return baggages.reduce<TooltipBaggage>(
+    (merged, baggage) => ({thresholds: {...merged.thresholds, ...baggage.thresholds}}),
+    {}
+  );
+}

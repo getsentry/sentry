@@ -15,6 +15,7 @@ import type {
   TimeSeries,
   TimeSeriesItem,
 } from 'sentry/views/dashboards/widgets/common/types';
+import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {Anomalies} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
@@ -206,8 +207,9 @@ export function useAnomalies({
   // Builds what to plot on the timeseries chart
   const intervalMinutes = anomalyWindow?.intervalMinutes;
   const dataType = chartTimeSeries?.meta.valueType;
+  const seriesName = chartTimeSeries ? formatTimeSeriesName(chartTimeSeries) : undefined;
   const anomalies = useMemo(() => {
-    if (!anomaliesResult.data || !intervalMinutes) {
+    if (!anomaliesResult.data || !intervalMinutes || !seriesName) {
       return;
     }
     return new Anomalies(
@@ -220,6 +222,7 @@ export function useAnomalies({
       })),
       {
         name: ANOMALIES_NAME,
+        seriesName,
         // The bounds are values of the chart's series, so they share its type
         dataType:
           dataType && isAPlottableTimeSeriesValueType(dataType)
@@ -228,7 +231,7 @@ export function useAnomalies({
         interval: intervalMinutes * 60_000,
       }
     );
-  }, [anomaliesResult.data, intervalMinutes, dataType]);
+  }, [anomaliesResult.data, intervalMinutes, dataType, seriesName]);
 
   return {
     anomalies,

@@ -162,6 +162,14 @@ export type FormatterOptions = Pick<
      */
     renderSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
     /**
+     * HTML for a series' whole row, in place of the label, marker, and value
+     * formatters. Return `undefined` to render the default row.
+     */
+    renderSeriesRow?: (
+      serie: CallbackDataParams,
+      timestamp: number
+    ) => string | undefined;
+    /**
      * If true does not display sublabels with a value of 0.
      */
     skipZeroValuedSubLabels?: boolean;
@@ -187,6 +195,7 @@ export function getFormatter({
   limit,
   renderHeader,
   renderSeriesDetails,
+  renderSeriesRow,
   skipZeroValuedSubLabels,
 }: FormatterOptions): TooltipComponentFormatterCallback<any> {
   const getFilter = (seriesParam: any) => {
@@ -278,6 +287,13 @@ export function getFormatter({
 
     const {series, total} = visibleSeriesParams.reduce<{series: string[]; total: number}>(
       (acc, serie) => {
+        const row = renderSeriesRow?.(serie, timestamp);
+        if (row !== undefined) {
+          acc.series.push(row);
+          acc.total = acc.total + getSeriesValue(serie, 1);
+          return acc;
+        }
+
         const formattedLabel = nameFormatter(
           truncationFormatter(serie.seriesName ?? '', truncate),
           serie

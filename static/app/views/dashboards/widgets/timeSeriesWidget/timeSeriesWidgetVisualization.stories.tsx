@@ -34,6 +34,7 @@ import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleScoreTimeSeries} from './fixtures/sampleScoreTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {spanSamplesWithDurations} from './fixtures/spanSamplesWithDurations';
+import {formatTimeSeriesName} from './formatters/formatTimeSeriesName';
 import {Anomalies} from './plottables/anomalies';
 import {Area} from './plottables/area';
 import {Bars} from './plottables/bars';
@@ -1050,6 +1051,7 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
       })),
       {
         name: 'anomalies',
+        seriesName: formatTimeSeriesName(timeSeries),
         dataType: 'rate',
         interval: sampleThroughputTimeSeries.meta.interval,
       }

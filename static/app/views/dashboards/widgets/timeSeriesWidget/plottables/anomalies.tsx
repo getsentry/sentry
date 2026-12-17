@@ -1,7 +1,13 @@
 import type {Theme} from '@emotion/react';
+import {IconClock} from '@sentry/icons/clock';
 import type {CustomSeriesRenderItem, LineSeriesOption, SeriesOption} from 'echarts';
 
+import {formatDateTime} from '@sentry/scraps/dateTime';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
+
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
+import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {
   ANOMALY_AREA_COLOR,
@@ -10,11 +16,14 @@ import {
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {smartRound} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 
 import type {
   Plottable,
   PlottableConfidence,
   PlottableTimeSeriesValueType,
+  PlottableTooltipContext,
+  TooltipBaggage,
 } from './plottable';
 
 /**
@@ -61,6 +70,11 @@ type AnomaliesConfig = {
    */
   interval: number;
   name: string;
+  /**
+   * Name of the plottable the anomalies were detected on. Its tooltip rows
+   * show how far above the threshold they are
+   */
+  seriesName: string;
 };
 
 type AnomaliesPlottingOptions = {
@@ -121,6 +135,30 @@ export class Anomalies implements Plottable {
     return {range, isOngoing: range.end > (this.end ?? -Infinity)};
   }
 
+  getBaggage(timestamp: number): TooltipBaggage {
+    const threshold = this.getThresholdAt(timestamp);
+    return threshold === null ? {} : {thresholds: {[this.config.seriesName]: threshold}};
+  }
+
+  extraTooltipContent({
+    timestamp,
+    formatValue,
+    utc,
+  }: PlottableTooltipContext): React.ReactNode {
+    const anomaly = this.getAnomalyAt(timestamp);
+    if (!anomaly) {
+      return null;
+    }
+    return (
+      <AnomalyTooltipDetails
+        anomaly={anomaly}
+        threshold={this.getThresholdAt(timestamp)}
+        formatValue={value => formatValue(value, this.dataType)}
+        utc={utc}
+      />
+    );
+  }
+
   get name(): string {
     return this.config.name;
   }
@@ -153,7 +191,7 @@ export class Anomalies implements Plottable {
     ]);
 
     // The lines are decoration only, so they're silent: the tooltip reads
-    // them via `getThresholdAt` and `getAnomalyAt`
+    // them via `getBaggage` and `extraTooltipContent`
     const lineSeriesBase: LineSeriesOption = {
       type: 'line',
       symbol: 'none',
@@ -225,4 +263,74 @@ export class Anomalies implements Plottable {
       },
     ];
   }
+}
+
+interface AnomalyTooltipDetailsProps {
+  anomaly: Anomaly;
+  formatValue: (value: number) => string;
+  threshold: number | null;
+  utc: boolean;
+}
+
+/**
+ * Formatted like the chart tooltip's header. The header already shows the
+ * timezone, so it's left out here
+ */
+function formatTime(timestamp: number, utc: boolean): string {
+  return formatDateTime(timestamp, {
+    timezone: utc ? 'UTC' : undefined,
+    showTimezone: false,
+  });
+}
+
+function PeriodRow({label, time}: {label: string; time: string}) {
+  return (
+    <Flex justify="between" align="center" gap="xl">
+      <Flex as="span" align="center" gap="sm">
+        <IconClock size="xs" variant="muted" />
+        <Text>{label}</Text>
+      </Flex>
+      <Text>{time}</Text>
+    </Flex>
+  );
+}
+
+/**
+ * The threshold, and when the anomaly started and ended, for a tooltip over an
+ * anomaly
+ */
+function AnomalyTooltipDetails({
+  anomaly,
+  formatValue,
+  threshold,
+  utc,
+}: AnomalyTooltipDetailsProps) {
+  const {range, isOngoing} = anomaly;
+
+  return (
+    <Stack width="100%">
+      {threshold === null ? null : (
+        <Flex justify="between" align="baseline">
+          <Flex as="span" align="center" gap="xs">
+            <Container
+              as="span"
+              display="inline-block"
+              width="10px"
+              height="10px"
+              radius="full"
+              borderColor="primary"
+            />
+            <Text>{t('threshold')}</Text>
+          </Flex>
+          {/* Prophet's bounds aren't whole numbers, so round them like detector charts do */}
+          <Text>{formatValue(smartRound(threshold))}</Text>
+        </Flex>
+      )}
+      <PeriodRow label={t('Started')} time={formatTime(range.start, utc)} />
+      <PeriodRow
+        label={t('Ended')}
+        time={isOngoing ? t('Ongoing') : formatTime(range.end, utc)}
+      />
+    </Stack>
+  );
 }

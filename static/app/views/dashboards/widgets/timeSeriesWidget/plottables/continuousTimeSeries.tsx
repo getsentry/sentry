@@ -1,5 +1,10 @@
+import {Fragment} from 'react';
+import {IconWarning} from '@sentry/icons/warning';
 import type {SeriesOption} from 'echarts';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import uniq from 'lodash/uniq';
+
+import {Text} from '@sentry/scraps/text';
 
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
@@ -12,7 +17,10 @@ import {
   isExtrapolatedTimeSeriesItem,
   isLowConfidenceTimeSeriesItem,
 } from 'sentry/utils/timeSeries/timeSeriesItemConfidence';
-import {timeSeriesItemToEChartsDataPoint} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
+import {
+  ECHARTS_MISSING_DATA_VALUE,
+  timeSeriesItemToEChartsDataPoint,
+} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
   TimeSeries,
@@ -23,9 +31,17 @@ import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesW
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {
+  ThresholdDelta,
+  TooltipSeriesRow,
+} from 'sentry/views/dashboards/widgets/timeSeriesWidget/tooltipSeriesRow';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
-import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
+import type {
+  PlottableConfidence,
+  PlottableTimeSeriesValueType,
+  PlottableTooltipContext,
+} from './plottable';
 
 export type ContinuousTimeSeriesConfig = {
   /**
@@ -254,6 +270,46 @@ export abstract class ContinuousTimeSeries<
 
   scaleToUnit(destinationUnit: TimeSeriesValueUnit): TimeSeries {
     return scaleTimeSeriesData(this.timeSeries, destinationUnit);
+  }
+
+  tooltipLine(
+    param: CallbackDataParams,
+    {baggage, formatValue, showConfidence}: PlottableTooltipContext
+  ): React.ReactNode {
+    const value = Array.isArray(param.value) ? param.value[1] : undefined;
+    const formattedValue = formatValue(
+      typeof value === 'number' ? value : ECHARTS_MISSING_DATA_VALUE,
+      this.dataType
+    );
+
+    return (
+      <TooltipSeriesRow
+        color={param.color}
+        label={this.label}
+        labelSuffix={this.labelSuffix}
+        value={
+          <Fragment>
+            {typeof value === 'number' ? (
+              <ThresholdDelta
+                value={value}
+                threshold={baggage.thresholds?.[this.name]}
+                formatValue={delta => formatValue(delta, this.dataType)}
+              />
+            ) : null}
+            {showConfidence && isLowConfidenceDataPoint(param.data) ? (
+              // Trimming the text box, or laying the icon out in a flex row, moves
+              // the value's baseline and makes the row taller than its neighbours
+              <Text variant="inherit" wrap="nowrap" trim={false}>
+                <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
+                {formattedValue}
+              </Text>
+            ) : (
+              formattedValue
+            )}
+          </Fragment>
+        }
+      />
+    );
   }
 
   abstract toSeries(plottingOptions: ContinuousTimeSeriesPlottingOptions): SeriesOption[];
