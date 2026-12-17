@@ -92,14 +92,17 @@ class InboxItemType[SubjectT](ABC):
     def get_organization_id(self, subject: SubjectT) -> int: ...
 
     @abstractmethod
+    def load_subject(self, *, organization: Organization, subject_id: str) -> SubjectT | None:
+        """
+        The subject an inbox item is about, by its stable ID, scoped to organization, or None if
+        it no longer exists. Notifications are built from it; `get_subjects` is for display.
+        """
+
+    @abstractmethod
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> Mapping[str, InboxSubject]:
         """Subjects keyed by subject ID, scoped to organization. Omit missing subjects."""
-
-    @abstractmethod
-    def get_subject(self, *, organization: Organization, subject_id: str) -> SubjectT | None:
-        """The subject itself, scoped to organization, or None if it no longer exists."""
 
     @abstractmethod
     def get_url(self, *, organization: Organization, subject_id: str) -> str:

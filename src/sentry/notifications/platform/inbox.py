@@ -101,7 +101,7 @@ def send_inbox_notifications(
     if not events:
         return
     organization = Organization.objects.get_from_cache(id=organization_id)
-    subject = inbox_event_type.item_type.get_subject(
+    subject = inbox_event_type.item_type.load_subject(
         organization=organization, subject_id=events[0].inbox_item.subject_id
     )
     if subject is None:

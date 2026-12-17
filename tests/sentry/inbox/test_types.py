@@ -61,12 +61,12 @@ class StubItemType[SubjectT](InboxItemType[SubjectT]):
     def get_organization_id(self, subject: SubjectT) -> int:
         raise NotImplementedError
 
+    def load_subject(self, *, organization: Organization, subject_id: str) -> SubjectT | None:
+        raise NotImplementedError
+
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> Mapping[str, InboxSubject]:
-        raise NotImplementedError
-
-    def get_subject(self, *, organization: Organization, subject_id: str) -> SubjectT | None:
         raise NotImplementedError
 
     def get_url(self, *, organization: Organization, subject_id: str) -> str:

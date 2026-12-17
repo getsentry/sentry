@@ -64,7 +64,7 @@ class IssueItemType(InboxItemType[Group]):
     def get_project(self, subject: Group) -> Project:
         return subject.project
 
-    def get_subject(self, *, organization: Organization, subject_id: str) -> Group | None:
+    def load_subject(self, *, organization: Organization, subject_id: str) -> Group | None:
         if not subject_id.isdecimal():
             return None
         return Group.objects.select_related("project").get_or_none(
