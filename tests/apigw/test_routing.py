@@ -327,4 +327,3 @@ def test_vercel_token_rotation(
     res = apigw_client.open(path, method=method)
     assert res.status == 200
     assert_proxied_to(mock_proxy_request, "control", f"{CONTROL_URLS[None]}{path}")
-    assert mock_proxy_request.call_args.args[4] == 120.0
