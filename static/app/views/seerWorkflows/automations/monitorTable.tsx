@@ -279,19 +279,21 @@ export function MonitorTable({
                         icon={<IconChevron direction={isCollapsed ? 'right' : 'down'} />}
                         onClick={() => toggleProject(group.id)}
                       >
-                        {group.project ? (
-                          <ProjectBadge
-                            project={group.project}
-                            avatarSize={16}
-                            disableLink
-                          />
-                        ) : (
-                          t('Project %s', group.id)
-                        )}
+                        <Flex align="center" gap="sm">
+                          {group.project ? (
+                            <ProjectBadge
+                              project={group.project}
+                              avatarSize={16}
+                              disableLink
+                            />
+                          ) : (
+                            t('Project %s', group.id)
+                          )}
+                          <Text size="sm" variant="muted">
+                            {tn('%s monitor', '%s monitors', group.monitors.length)}
+                          </Text>
+                        </Flex>
                       </Button>
-                      <Text size="sm" variant="muted">
-                        {tn('%s monitor', '%s monitors', group.monitors.length)}
-                      </Text>
                     </Table.RowCell>
                   </Table.Row>
                   {!isCollapsed && group.monitors.map(renderRow)}

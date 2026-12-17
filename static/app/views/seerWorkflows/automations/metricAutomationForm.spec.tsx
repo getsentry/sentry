@@ -356,10 +356,12 @@ describe('MetricAutomationForm', () => {
     );
 
     const paymentsToggle = await screen.findByRole('button', {
-      name: 'payments-worker',
+      name: 'payments-worker 1 monitor',
       expanded: true,
     });
-    expect(screen.getByRole('button', {name: 'checkout-api'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {name: 'checkout-api 1 monitor'})
+    ).toBeInTheDocument();
     expect(await screen.findByText('Payment failures')).toBeInTheDocument();
 
     await userEvent.click(paymentsToggle);
