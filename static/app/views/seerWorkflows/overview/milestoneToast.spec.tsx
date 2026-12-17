@@ -39,6 +39,20 @@ describe('MilestoneToast', () => {
       url: '/organizations/org-slug/issues/2/autofix/repos/',
       body: {repos: [{has_write_access: true, integration_id: 5}]},
     });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          billing_feature: 1,
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
   });
 
   it('shows the milestone and the next-action button plus Open Seer', async () => {

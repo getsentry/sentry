@@ -7,7 +7,12 @@ import {useQueryClient} from '@tanstack/react-query';
 
 import {toast} from '@sentry/scraps/toast';
 
-import {useExplorerAutofix} from 'sentry/components/events/autofix/useExplorerAutofix';
+import {matchesAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
+import {
+  explorerAutofixApiOptions,
+  isLegacyAutofixRun,
+  useExplorerAutofix,
+} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -123,6 +128,18 @@ export function useNextAction({
       section: sectionKey,
     });
     try {
+      const autofixQuery = explorerAutofixApiOptions(organization.slug, run.groupId);
+      await queryClient.fetchQuery({...autofixQuery, staleTime: 0});
+      const runState = queryClient.getQueryData(autofixQuery.queryKey)?.json.autofix;
+      if (
+        matchesAutofixRunId(runState, run.seerRunId) &&
+        isLegacyAutofixRun(runState ?? null)
+      ) {
+        toast.error(t('Start a new Autofix run to continue.'));
+        setIsDispatched(false);
+        return;
+      }
+
       await config.trigger(autofix, run.seerRunId);
       queryClient.invalidateQueries(
         apiOptions.queryFilter(

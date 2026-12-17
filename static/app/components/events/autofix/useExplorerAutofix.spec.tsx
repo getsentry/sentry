@@ -1406,6 +1406,32 @@ describe('useExplorerAutofix - startStep pr_iteration', () => {
     }
   );
 
+  it('refuses continuation when billing attribution is absent', async () => {
+    MockApiClient.clearMockResponses();
+    const legacyState: ExplorerAutofixState = {
+      ...baseState,
+      sentry_run_id: 'f00dcafe-0000-0000-0000-000000000000',
+    };
+    delete legacyState.billing_feature;
+    MockApiClient.addMockResponse({
+      url: AUTOFIX_URL,
+      method: 'GET',
+      body: {autofix: legacyState},
+    });
+    const mockPost = MockApiClient.addMockResponse({
+      url: AUTOFIX_URL,
+      method: 'POST',
+      body: {},
+    });
+    const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
+    await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
+
+    await act(() => result.current.createPR('f00dcafe-0000-0000-0000-000000000000'));
+
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Start a new Autofix run to continue.');
+  });
+
   it('sends the POST with user_context', async () => {
     const mockPost = MockApiClient.addMockResponse({
       url: AUTOFIX_URL,

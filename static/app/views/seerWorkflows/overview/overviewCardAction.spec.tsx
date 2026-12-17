@@ -58,6 +58,20 @@ describe('OverviewCardAction', () => {
       url: '/organizations/org-slug/issues/2/autofix/repos/',
       body: {repos: [{has_write_access: true, integration_id: 5}]},
     });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          billing_feature: 1,
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
   });
 
   it.each([
@@ -115,6 +129,36 @@ describe('OverviewCardAction', () => {
       );
     }
   );
+
+  it('restores the action when the loaded run has no billing attribution', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="needs_investigation" />, {
+      organization,
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Plan'}));
+
+    expect(await screen.findByRole('button', {name: 'Create Plan'})).toBeEnabled();
+    expect(postRequest).not.toHaveBeenCalled();
+  });
 
   it('opens Seer instead of creating a plan for a single run', async () => {
     const postRequest = MockApiClient.addMockResponse({

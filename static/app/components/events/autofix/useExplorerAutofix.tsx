@@ -74,7 +74,7 @@ export interface RootCauseArtifact {
 }
 
 export function isLegacyAutofixRun(runState: ExplorerAutofixState | null): boolean {
-  return runState?.billing_feature === null || runState?.billing_feature === 0;
+  return runState !== null && !runState.billing_feature;
 }
 
 export function isRootCauseArtifact(
