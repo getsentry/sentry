@@ -76,5 +76,11 @@ ERRORS_STORED = Source(
     enabled_option="ingest_health.errors_stored.enabled",
     sample_rate=0.01,
 )
+# Spans handed over to Snuba, the last step our own code sees. Delays inside Snuba aren't noticed.
+SPANS_HANDED_OFF = Source(
+    name="spans_handed_off",
+    enabled_option="ingest_health.spans_handed_off.enabled",
+    sample_rate=0.0001,
+)
 
-SOURCES = (ERRORS_STORED,)
+SOURCES = (ERRORS_STORED, SPANS_HANDED_OFF)
