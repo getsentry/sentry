@@ -104,6 +104,33 @@ class ChunkUploadTest(APITestCase):
         assert response.data["chunkSize"] == settings.SENTRY_CHUNK_UPLOAD_BLOB_SIZE
         assert response.data["url"] == generate_locality_url() + self.url
 
+    def test_chunk_parameters_with_artifact_scopes(self) -> None:
+        # sentry-cli reads the upload options right before uploading.
+        for scope in ("artifact:read", "artifact:write"):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                token = ApiToken.objects.create(user=self.user, scope_list=[scope])
+            response = self.client.get(
+                self.url, HTTP_AUTHORIZATION=f"Bearer {token.token}", format="json"
+            )
+            assert response.status_code == 200, (scope, response.content)
+
+    def test_upload_needs_artifact_write(self) -> None:
+        for scope, status_code in (("artifact:read", 403), ("artifact:write", 200)):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                token = ApiToken.objects.create(user=self.user, scope_list=[scope])
+            data = b"1" * 64
+            response = self.client.post(
+                self.url,
+                data={
+                    "file": SimpleUploadedFile(
+                        sha1(data).hexdigest(), data, content_type="multipart/form-data"
+                    )
+                },
+                HTTP_AUTHORIZATION=f"Bearer {token.token}",
+                format="multipart",
+            )
+            assert response.status_code == status_code, (scope, response.content)
+
     @override_settings(LAUNCHPAD_RPC_SHARED_SECRET=["test-secret-key"])
     def test_chunk_parameters_launchpad_auth_different_org(self) -> None:
         """Test that Launchpad auth bypasses organization permission checks."""

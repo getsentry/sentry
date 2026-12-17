@@ -381,15 +381,23 @@ class OrganizationReleasePermission(OrganizationPermission):
 
 class OrganizationArtifactPermission(OrganizationPermission):
     """For build artifact endpoints: release files, artifact bundles, chunk uploads and
-    preprod snapshots. They hold source code and builds, so release scopes don't reach them.
-    Release file downloads keep their own check. Includes org:ci so CI org auth tokens
-    (e.g. sentry-cli) can upload artifacts."""
+    preprod snapshots. artifact:read reads them, artifact:write uploads them, and
+    artifact:admin deletes them. They hold source code and builds, so release scopes don't
+    reach them. Release file downloads keep their own check. Includes org:ci so CI org auth
+    tokens (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],
-        "POST": ["project:write", "project:admin", "project:releases", "org:ci"],
-        "PUT": ["project:write", "project:admin", "project:releases", "org:ci"],
-        "DELETE": ["project:admin", "project:releases"],
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "artifact:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "artifact:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "artifact:write"],
+        "DELETE": ["project:admin", "project:releases", "artifact:admin"],
     }
 
 

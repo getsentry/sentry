@@ -2034,6 +2034,9 @@ SENTRY_SCOPES = {
     "event:admin",
     "alerts:read",
     "alerts:write",
+    "artifact:read",
+    "artifact:write",
+    "artifact:admin",
     "attachment:read",
     "attachment:write",
     "dashboard:read",
@@ -2079,6 +2082,7 @@ SENTRY_READONLY_SCOPES = {
     "project:read",
     "event:read",
     "alerts:read",
+    "artifact:read",
     "attachment:read",
     "dashboard:read",
     "inbox:read",
@@ -2133,6 +2137,10 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "membership:write": {"membership:write"},
     "membership:invite": {"membership:invite"},
     "membership:admin": {"membership:admin"},
+    "artifact:read": {"artifact:read"},
+    # Explicit by design: write does not grant read, and admin does not grant either.
+    "artifact:write": {"artifact:write"},
+    "artifact:admin": {"artifact:admin"},
     "attachment:read": {"attachment:read"},
     # Explicit by design: holding write does not grant read.
     "attachment:write": {"attachment:write"},
@@ -2192,6 +2200,9 @@ GRANULAR_SCOPES = frozenset(
         "telemetry:read",
         "release:read",
         "release:write",
+        "artifact:read",
+        "artifact:write",
+        "artifact:admin",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2268,6 +2279,8 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "attachment:read",
             # Release, commit and deploy details.
             "release:read",
+            # Release files, source maps, debug files and preprod builds.
+            "artifact:read",
         ]
     ),
 }
@@ -2349,6 +2362,20 @@ SENTRY_SCOPE_SETS = (
         ("project:read", "Read access to projects."),
     ),
     (("project:releases", "Read, write, and admin access to project releases."),),
+    (
+        (
+            "artifact:admin",
+            "Admin access to build artifacts, such as deleting source maps and release files.",
+        ),
+        (
+            "artifact:write",
+            "Write access to build artifacts, such as uploading source maps, debug files, and app builds.",
+        ),
+        (
+            "artifact:read",
+            "Read access to build artifacts: release files, source maps, debug files, and app builds.",
+        ),
+    ),
     (
         (
             "release:write",
@@ -2497,6 +2524,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
         },
     },
     {
@@ -2551,6 +2581,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
         },
         "is_retired": True,
     },
@@ -2600,6 +2633,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
             "service_account:read",
             "service_account:write",
         },
@@ -2660,6 +2696,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
             "service_account:read",
             "service_account:write",
         },
@@ -2759,6 +2798,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
         },
     },
     {
@@ -2813,6 +2855,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
         },
         "is_retired": True,
     },
@@ -2862,6 +2907,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
             "service_account:read",
             "service_account:write",
         },
@@ -2922,6 +2970,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
             "service_account:read",
             "service_account:write",
         },

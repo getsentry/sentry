@@ -38,6 +38,8 @@ class ApiScopes(Sequence[str]):
 
     alerts = (("alerts:read"), ("alerts:write"))
 
+    artifact = (("artifact:read"), ("artifact:write"), ("artifact:admin"))
+
     attachment = (("attachment:read"), ("attachment:write"))
 
     dashboard = (("dashboard:read"), ("dashboard:write"))
@@ -78,6 +80,7 @@ class ApiScopes(Sequence[str]):
             + self.__class__.org
             + self.__class__.member
             + self.__class__.alerts
+            + self.__class__.artifact
             + self.__class__.attachment
             + self.__class__.dashboard
             + self.__class__.integration

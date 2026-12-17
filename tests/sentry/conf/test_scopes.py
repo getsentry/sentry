@@ -134,24 +134,36 @@ class ScopesTest(TestCase):
             granted = {role["id"] for role in roles if "telemetry:read" in role["scopes"]}
             assert granted == {"member", "admin", "manager", "owner"}
 
-    def test_release_scopes_granted_where_roles_had_access(self) -> None:
-        # A role holds each release scope only when it could already read, write or delete
-        # releases with another scope, so no member gains access.
-        from sentry.api.bases.organization import OrganizationReleasePermission
+    def test_release_and_artifact_scopes_granted_where_roles_had_access(self) -> None:
+        # A role holds each release and artifact scope only when it could already read, write
+        # or delete them with another scope, so no member gains access.
+        from sentry.api.bases.organization import (
+            OrganizationArtifactPermission,
+            OrganizationReleasePermission,
+        )
 
-        scope_map = OrganizationReleasePermission.scope_map
-        for scope, method in (
-            ("release:read", "GET"),
-            ("release:write", "POST"),
-            ("release:write", "DELETE"),
+        for scope_map, scope_methods in (
+            (
+                OrganizationReleasePermission.scope_map,
+                (("release:read", "GET"), ("release:write", "POST"), ("release:write", "DELETE")),
+            ),
+            (
+                OrganizationArtifactPermission.scope_map,
+                (
+                    ("artifact:read", "GET"),
+                    ("artifact:write", "POST"),
+                    ("artifact:admin", "DELETE"),
+                ),
+            ),
         ):
-            other_scopes = set(scope_map[method]) - {scope}
-            for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
-                granted = {role["id"] for role in roles if scope in role["scopes"]}
-                assert granted == {"member", "admin", "manager", "owner"}, scope
-                for role in roles:
-                    if scope in role["scopes"]:
-                        assert other_scopes & role["scopes"], (scope, role["id"])
+            for scope, method in scope_methods:
+                other_scopes = set(scope_map[method]) - {scope}
+                for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+                    granted = {role["id"] for role in roles if scope in role["scopes"]}
+                    assert granted == {"member", "admin", "manager", "owner"}, scope
+                    for role in roles:
+                        if scope in role["scopes"]:
+                            assert other_scopes & role["scopes"], (scope, role["id"])
 
     def test_integration_scopes_granted_where_roles_had_access(self) -> None:
         # A role holds the integration scope of a method exactly when it already held another
