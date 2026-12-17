@@ -9,6 +9,8 @@ import {lightenHexToRgb} from 'sentry/components/charts/utils';
 import {t} from 'sentry/locale';
 import type {EventsStats} from 'sentry/types/organization';
 
+import type {AnomalyPeriod} from './anomalyPeriod';
+import {makeAnomalyPeriodMarkers} from './anomalyPeriod';
 import {
   DEFAULT_FONT_FAMILY,
   higherResolutionSlackChartSize,
@@ -70,11 +72,21 @@ function makeDiscoverChartVariant(
     key: variant.totalPeriodChartType,
     getOption: (
       data:
-        | {seriesName: string; stats: EventsStats}
-        | {stats: Record<string, EventsStats>; seriesName?: string}
+        | {seriesName: string; stats: EventsStats; anomalyPeriod?: AnomalyPeriod}
+        | {
+            stats: Record<string, EventsStats>;
+            anomalyPeriod?: undefined;
+            seriesName?: string;
+          }
     ) => {
       if (Array.isArray(data.stats.data)) {
         const color = theme.chart.getColorPalette(data.stats.data.length - 1);
+        const anomalyPeriodMarkers = data.anomalyPeriod
+          ? makeAnomalyPeriodMarkers(
+              data.anomalyPeriod,
+              theme.tokens.dataviz.semantic.bad
+            )
+          : {};
         const areaSeries = createAreaSeries({
           name: data.seriesName,
           data: data.stats.data.map(([timestamp, countsForTimestamp]) => [
@@ -83,6 +95,7 @@ function makeDiscoverChartVariant(
           ]),
           lineStyle: {color: color?.[0], opacity: 1, width: 0.4},
           areaStyle: {color: color?.[0], opacity: 1},
+          ...anomalyPeriodMarkers,
         });
 
         return {...slackChartDefaults, useUTC: true, color, series: [areaSeries]};

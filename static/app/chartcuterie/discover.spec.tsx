@@ -44,6 +44,11 @@ const HIGHER_RESOLUTION_CHART_TYPES = STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES
   ([, higherResolutionChartType]) => higherResolutionChartType
 );
 
+const TOTAL_PERIOD_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+];
+
 const singleSeriesChartData = {
   seriesName: 'count()',
   stats: {
@@ -52,6 +57,11 @@ const singleSeriesChartData = {
       [1650571500, [{count: 5}]],
     ],
   },
+};
+
+const anomalyPeriodChartData = {
+  ...singleSeriesChartData,
+  anomalyPeriod: {start: 1650571260, end: 1650571440},
 };
 
 const multipleSeriesChartData = {
@@ -143,6 +153,35 @@ describe('makeDiscoverCharts', () => {
       expect(higherResolutionChart.getOption(multipleSeriesChartData).series).toEqual(
         standardChart.getOption(multipleSeriesChartData).series
       );
+    }
+  );
+
+  it.each(TOTAL_PERIOD_CHART_TYPES)('shades the anomaly period in %s', chartType => {
+    const totalPeriodChart = findChart(chartType);
+
+    expect(totalPeriodChart.getOption(anomalyPeriodChartData)).toMatchObject({
+      series: [
+        {
+          markArea: {data: [[{xAxis: 1650571260000}, {xAxis: 1650571440000}]]},
+          markLine: {data: [{xAxis: 1650571260000}, {xAxis: 1650571440000}]},
+        },
+      ],
+    });
+  });
+
+  it.each(TOTAL_PERIOD_CHART_TYPES)(
+    'shades nothing in %s without an anomaly period',
+    chartType => {
+      const totalPeriodChart = findChart(chartType);
+
+      const {series} = totalPeriodChart.getOption(singleSeriesChartData);
+
+      expect(series).toEqual([
+        expect.not.objectContaining({markArea: expect.anything()}),
+      ]);
+      expect(series).toEqual([
+        expect.not.objectContaining({markLine: expect.anything()}),
+      ]);
     }
   );
 });
