@@ -1,7 +1,7 @@
 from datetime import timedelta
 from unittest import mock
 
-from sentry.incidents.utils.process_update_helpers import (
+from sentry.incidents.utils.query_helpers import (
     get_window_for_query,
     normalize_snuba_query_result,
     run_query_for_window,
@@ -85,7 +85,7 @@ class RunQueryForWindowTest(TestCase, SnubaTestCase):
     def test_missing_issue_id_returns_none(self) -> None:
         self.snuba_query.query = "issue:NONEXISTENT-123"
 
-        with mock.patch("sentry.incidents.utils.process_update_helpers.logger") as mock_logger:
+        with mock.patch("sentry.incidents.utils.query_helpers.logger") as mock_logger:
             result = self.run_query()
 
         assert result is None
@@ -95,10 +95,10 @@ class RunQueryForWindowTest(TestCase, SnubaTestCase):
     def test_query_failure_returns_none(self) -> None:
         with (
             mock.patch(
-                "sentry.incidents.utils.process_update_helpers._run_snql_query",
+                "sentry.incidents.utils.query_helpers._run_snql_query",
                 side_effect=Exception("Snuba is down"),
             ),
-            mock.patch("sentry.incidents.utils.process_update_helpers.logger") as mock_logger,
+            mock.patch("sentry.incidents.utils.query_helpers.logger") as mock_logger,
         ):
             result = self.run_query()
 

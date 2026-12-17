@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
-from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.orchestration import breached_metric_orchestration_source
 from sentry.investigations.services.workflow_runtime import create_run
