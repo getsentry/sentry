@@ -153,6 +153,19 @@ class ScopesTest(TestCase):
                     if scope in role["scopes"]:
                         assert other_scopes & role["scopes"], (scope, role["id"])
 
+    def test_organization_meta_read_granted_where_roles_had_access(self) -> None:
+        # A role holds organization_meta:read only when it could already read the organization
+        # with another scope, so no member gains access.
+        from sentry.api.bases.organization import OrganizationMetaPermission
+
+        other_scopes = set(OrganizationMetaPermission.scope_map["GET"]) - {"organization_meta:read"}
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            granted = {role["id"] for role in roles if "organization_meta:read" in role["scopes"]}
+            assert granted == {"member", "admin", "manager", "owner"}
+            for role in roles:
+                if "organization_meta:read" in role["scopes"]:
+                    assert other_scopes & role["scopes"], role["id"]
+
     def test_project_meta_read_granted_where_roles_had_access(self) -> None:
         # A role holds project_meta:read only when it could already make each read it allows
         # with another scope, so no member gains access.
