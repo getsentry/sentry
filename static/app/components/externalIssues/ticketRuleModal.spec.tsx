@@ -8,7 +8,6 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -93,7 +92,6 @@ describe('ProjectAlerts -> TicketRuleModal', () => {
       <TicketRuleModal
         Body={ModalBody}
         Header={makeClosableHeader(closeModal)}
-        Title={ModalTitle}
         Footer={ModalFooter}
         CloseButton={makeCloseButton(closeModal)}
         closeModal={closeModal}
@@ -226,7 +224,6 @@ describe('ProjectAlerts -> TicketRuleModal', () => {
         <TicketRuleModal
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
-          Title={ModalTitle}
           Footer={ModalFooter}
           CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
@@ -443,7 +440,6 @@ describe('ProjectAlerts -> TicketRuleModal', () => {
         <TicketRuleModal
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
-          Title={ModalTitle}
           Footer={ModalFooter}
           CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}

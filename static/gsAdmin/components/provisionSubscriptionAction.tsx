@@ -301,7 +301,6 @@ function getInitialData(
 
 function ProvisionSubscriptionModal({
   Header,
-  Title,
   Body,
   closeModal,
   billingConfig,
@@ -623,9 +622,7 @@ function ProvisionSubscriptionModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Provision Subscription Changes</Title>
-      </Header>
+      <Header title="Provision Subscription Changes" />
       <Body>
         <form
           onSubmit={e => {

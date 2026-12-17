@@ -69,7 +69,6 @@ export function StacktraceLinkModal({
   platform,
   project,
   Header,
-  Title,
   Body,
   Footer,
 }: StacktraceLinkModalProps) {
@@ -222,9 +221,7 @@ export function StacktraceLinkModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Set up Code Mapping')}</Title>
-      </Header>
+      <Header title={t('Set up Code Mapping')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">

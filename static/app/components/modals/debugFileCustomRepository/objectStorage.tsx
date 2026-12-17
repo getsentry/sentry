@@ -47,7 +47,7 @@ const REGION_OPTIONS: Array<{label: React.ReactNode; value: string}> = AWS_REGIO
   })
 );
 
-type ModalProps = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'Footer'>;
+type ModalProps = Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer'>;
 
 type S3Props = ModalProps & {
   onSubmit: (data: S3SubmitData) => Promise<void>;
@@ -64,21 +64,12 @@ type AzureProps = ModalProps & {
   sourceConfig?: CustomRepoAzure;
 };
 
-function RepositoryTitle({type, isEditing}: {isEditing: boolean; type: CustomRepoType}) {
+function getRepositoryTitle(type: CustomRepoType, isEditing: boolean) {
   const name = getDebugSourceName(type);
-  return isEditing
-    ? tct('Update [name] Repository', {name})
-    : tct('Add [name] Repository', {name});
+  return isEditing ? t('Update %s Repository', name) : t('Add %s Repository', name);
 }
 
-export function S3Repository({
-  Header,
-  Title,
-  Body,
-  Footer,
-  onSubmit,
-  sourceConfig,
-}: S3Props) {
+export function S3Repository({Header, Body, Footer, onSubmit, sourceConfig}: S3Props) {
   const {
     secret_key,
     layout,
@@ -153,11 +144,7 @@ export function S3Repository({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          <RepositoryTitle type={CustomRepoType.S3} isEditing={!!sourceConfig} />
-        </Title>
-      </Header>
+      <Header title={getRepositoryTitle(CustomRepoType.S3, !!sourceConfig)} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">
@@ -302,14 +289,7 @@ export function S3Repository({
   );
 }
 
-export function GcsRepository({
-  Header,
-  Title,
-  Body,
-  Footer,
-  onSubmit,
-  sourceConfig,
-}: GcsProps) {
+export function GcsRepository({Header, Body, Footer, onSubmit, sourceConfig}: GcsProps) {
   const {
     private_key,
     layout,
@@ -378,11 +358,7 @@ export function GcsRepository({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          <RepositoryTitle type={CustomRepoType.GCS} isEditing={!!sourceConfig} />
-        </Title>
-      </Header>
+      <Header title={getRepositoryTitle(CustomRepoType.GCS, !!sourceConfig)} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">
@@ -521,7 +497,6 @@ export function GcsRepository({
 
 export function AzureRepository({
   Header,
-  Title,
   Body,
   Footer,
   onSubmit,
@@ -607,11 +582,7 @@ export function AzureRepository({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          <RepositoryTitle type={CustomRepoType.AZURE} isEditing={!!sourceConfig} />
-        </Title>
-      </Header>
+      <Header title={getRepositoryTitle(CustomRepoType.AZURE, !!sourceConfig)} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">

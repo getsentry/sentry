@@ -40,7 +40,6 @@ const defaultValues: typeof adminAuditDefaults & {extendDays: number | null} = {
  */
 export function ExtendProductTrialAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -67,9 +66,7 @@ export function ExtendProductTrialAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Extend {trialName} Trial</Title>
-      </Header>
+      <Header title={`Extend ${trialName} Trial`} />
       <Body>
         <Stack gap="lg">
           <Text as="p">

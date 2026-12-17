@@ -36,7 +36,6 @@ export default function AddCredentialsModal({
   origin,
   project,
   Header,
-  Title,
   Body,
   Footer,
 }: Props) {
@@ -85,9 +84,7 @@ export default function AddCredentialsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Add New Credentials')}</Title>
-      </Header>
+      <Header title={t('Add New Credentials')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="clientId">

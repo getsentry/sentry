@@ -62,7 +62,6 @@ interface RenameInvestigationModalProps extends ModalRenderProps {
 
 function RenameInvestigationModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -101,9 +100,7 @@ function RenameInvestigationModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Rename investigation')}</Title>
-      </Header>
+      <Header title={t('Rename investigation')} />
 
       <Body>
         <form.AppField name="title">

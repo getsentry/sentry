@@ -82,7 +82,6 @@ export function TicketRuleModal({
   ticketType,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: TicketRuleModalProps) {
@@ -380,9 +379,7 @@ export function TicketRuleModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>
         <Container marginBottom="2xl">
           {link

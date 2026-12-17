@@ -79,7 +79,6 @@ interface Props extends ModalRenderProps {
 
 export function CreateTokenModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -139,9 +138,7 @@ export function CreateTokenModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Create Token for %s', account.name)}</Title>
-      </Header>
+      <Header title={t('Create Token for %s', account.name)} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">

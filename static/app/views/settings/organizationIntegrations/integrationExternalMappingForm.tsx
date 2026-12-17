@@ -222,7 +222,6 @@ function ModalMappingForm({
   Body,
   Footer,
   Header,
-  Title,
   closeModal,
   defaultOptions,
   getBaseFormEndpoint,
@@ -293,11 +292,7 @@ function ModalMappingForm({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          {tct('Configure External [type] Mapping', {type: capitalize(type)})}
-        </Title>
-      </Header>
+      <Header title={t('Configure External %s Mapping', capitalize(type))} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="externalName">

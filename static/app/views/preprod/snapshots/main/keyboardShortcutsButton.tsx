@@ -143,11 +143,9 @@ const modalCss = css`
 
 function openKeyboardShortcutsModal() {
   openModal(
-    ({Header, Title, Body}) => (
+    ({Header, Body}) => (
       <Fragment>
-        <Header>
-          <Title>{t('Keyboard shortcuts')}</Title>
-        </Header>
+        <Header title={t('Keyboard shortcuts')} />
         <Body>
           <KeyboardShortcutsList columns={{zero: '1fr', sm: '1fr 1fr'}} />
         </Body>

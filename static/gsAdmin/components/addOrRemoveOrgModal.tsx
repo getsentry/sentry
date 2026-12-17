@@ -32,7 +32,6 @@ const removeFromOrgSchema = z.object({
 
 export function AddToOrgModal({
   Header,
-  Title,
   Body,
   Footer,
   userId,
@@ -68,9 +67,7 @@ export function AddToOrgModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Add Member to an Organization</Title>
-      </Header>
+      <Header title="Add Member to an Organization" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="organizationSlug">
@@ -108,7 +105,6 @@ export function AddToOrgModal({
 
 export function RemoveFromOrgModal({
   Header,
-  Title,
   Body,
   Footer,
   userId,
@@ -143,9 +139,7 @@ export function RemoveFromOrgModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Remove Member from an Organization</Title>
-      </Header>
+      <Header title="Remove Member from an Organization" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="organizationSlug">

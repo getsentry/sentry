@@ -5,7 +5,6 @@ import {
   makeClosableHeader,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {CustomIgnoreDurationModal} from './customIgnoreDurationModal';
@@ -19,7 +18,6 @@ function renderModal() {
       Body={ModalBody}
       Footer={ModalFooter}
       Header={makeClosableHeader(closeModal)}
-      Title={ModalTitle}
       CloseButton={makeCloseButton(closeModal)}
       onSelected={onSelected}
     />

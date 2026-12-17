@@ -421,7 +421,6 @@ export function VercelIntegrationForm({
 
 function LinkProjectModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -488,9 +487,7 @@ function LinkProjectModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Link Vercel Project')}</Title>
-      </Header>
+      <Header title={t('Link Vercel Project')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="vercelProjectId">

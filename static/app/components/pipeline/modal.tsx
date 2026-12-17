@@ -55,7 +55,6 @@ export function PipelineModal<
   P extends ProvidersByType[T] = ProvidersByType[T],
 >({
   Header,
-  Title,
   Body,
   closeModal,
   type,
@@ -103,28 +102,23 @@ export function PipelineModal<
   );
 
   const loading = pipeline.isInitializing || pipeline.isAdvancing;
-  const titleText = <Title>{title ?? pipeline.definition.actionTitle}</Title>;
-
   return (
     <Fragment>
-      <Header>
-        {onBack ? (
-          <Flex align="center" gap="sm">
-            <Button
-              size="zero"
-              variant="transparent"
-              icon={<IconArrow direction="left" />}
-              aria-label={t('Back')}
-              onClick={onBack}
-            />
-            {titleText}
-          </Flex>
-        ) : (
-          titleText
-        )}
-      </Header>
+      <Header title={title ?? pipeline.definition.actionTitle} />
       <Body>
         <Stack gap="2xl">
+          {onBack && (
+            <Flex>
+              <Button
+                size="xs"
+                variant="transparent"
+                icon={<IconArrow direction="left" />}
+                onClick={onBack}
+              >
+                {t('Back')}
+              </Button>
+            </Flex>
+          )}
           {!pipeline.isComplete && pipeline.totalSteps > 1 && (
             <Grid columns="1fr max-content">
               <Flex gap="md" align="center">

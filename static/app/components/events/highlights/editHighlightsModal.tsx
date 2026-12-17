@@ -298,7 +298,6 @@ function EditContextHighlightSection({
 
 export function EditHighlightsModal({
   Header,
-  Title,
   Body,
   Footer,
   event,
@@ -319,9 +318,7 @@ export function EditHighlightsModal({
   const columnCount = 3;
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Edit Event Highlights')}</Title>
-      </Header>
+      <Header title={t('Edit Event Highlights')} />
       <Body css={modalBodyCss(theme)}>
         <EditPreviewHighlightSection
           event={event}

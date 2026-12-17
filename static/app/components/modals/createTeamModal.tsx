@@ -25,7 +25,6 @@ export function CreateTeamModal({
   Body,
   Footer,
   Header,
-  Title,
   organization,
   onClose,
   closeModal,
@@ -69,9 +68,7 @@ export function CreateTeamModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Create Team')}</Title>
-      </Header>
+      <Header title={t('Create Team')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">

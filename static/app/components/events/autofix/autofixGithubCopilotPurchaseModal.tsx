@@ -11,16 +11,13 @@ const GITHUB_COPILOT_URL = 'https://github.com/features/copilot';
 
 export function AutofixGithubCopilotPurchaseModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
 }: ModalRenderProps) {
   return (
     <Fragment>
-      <Header>
-        <Title>{t('GitHub Copilot License Required')}</Title>
-      </Header>
+      <Header title={t('GitHub Copilot License Required')} />
       <Body>
         <Text as="p">
           {tct(

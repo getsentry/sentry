@@ -6,7 +6,7 @@ import {SentryAppInstallationFixture} from 'sentry-fixture/sentryAppInstallation
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
+import {makeCloseButton} from '@sentry/scraps/modal';
 
 import type {
   FieldFromSchema,
@@ -18,7 +18,6 @@ import {SentryAppRuleModal} from './sentryAppRuleModal';
 describe('SentryAppRuleModal', () => {
   const modalElements = {
     Header: (p: PropsWithChildren) => p.children as ReactElement,
-    Title: ModalTitle,
     Body: (p: PropsWithChildren) => p.children,
     Footer: (p: PropsWithChildren) => p.children,
   };

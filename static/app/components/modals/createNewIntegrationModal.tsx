@@ -22,7 +22,6 @@ const analyticsView = 'new_integration_modal';
 export function CreateNewIntegrationModal({
   Body,
   Header,
-  Title,
   Footer,
   closeModal,
 }: ModalRenderProps) {
@@ -32,9 +31,7 @@ export function CreateNewIntegrationModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Choose Integration Type')}</Title>
-      </Header>
+      <Header title={t('Choose Integration Type')} />
       <Body>
         <Alert.Container>
           <Alert variant="info">

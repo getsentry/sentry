@@ -10,7 +10,6 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -50,7 +49,6 @@ describe('Edit Modal', () => {
         closeModal={handleCloseModal}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
         projectId={projectId}
         savedRules={rules}
@@ -138,7 +136,6 @@ describe('Edit Modal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
         projectId={projectId}
         savedRules={rules}
@@ -192,7 +189,6 @@ describe('Edit Modal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
         projectId={projectId}
         savedRules={rules}
@@ -226,7 +222,6 @@ describe('Edit Modal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
         projectId={projectId}
         savedRules={rules}
@@ -258,7 +253,6 @@ describe('Edit Modal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
         projectId={projectId}
         savedRules={rules}
@@ -290,7 +284,6 @@ describe('Edit Modal', () => {
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
         projectId={projectId}
         savedRules={rules}
@@ -334,7 +327,6 @@ describe('Edit Modal with ourlogs-enabled', () => {
           closeModal={jest.fn()}
           CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
-          Title={ModalTitle}
           Footer={ModalFooter}
           projectId={projectId}
           savedRules={rules}
@@ -360,7 +352,6 @@ describe('Edit Modal with ourlogs-enabled', () => {
           closeModal={jest.fn()}
           CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
-          Title={ModalTitle}
           Footer={ModalFooter}
           projectId={projectId}
           savedRules={rules}

@@ -57,7 +57,6 @@ interface ColumnEditorModalProps extends ModalRenderProps {
 
 export function ColumnEditorModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -127,9 +126,7 @@ export function ColumnEditorModal({
     >
       {({insertColumn, updateColumnAtIndex, deleteColumnAtIndex, editableColumns}) => (
         <Fragment>
-          <Header data-test-id="editor-header">
-            <Title>{t('Edit Table')}</Title>
-          </Header>
+          <Header data-test-id="editor-header" title={t('Edit Table')} />
           <Body data-test-id="editor-body">
             {editableColumns.map((column, i) => {
               return (

@@ -99,7 +99,6 @@ function getFallbackWidgetTitle(widget: Widget): string {
 
 export function AddToDashboardModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -418,9 +417,7 @@ export function AddToDashboardModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Add to Dashboard')}</Title>
-      </Header>
+      <Header title={t('Add to Dashboard')} />
       <Body>
         <Container marginBottom="xl">
           <DashboardCreateLimitWrapper>

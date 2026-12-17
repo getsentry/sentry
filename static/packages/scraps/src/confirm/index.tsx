@@ -236,7 +236,6 @@ type ModalProps = ModalRenderProps &
 
 function ConfirmModal({
   Header,
-  Title,
   Body,
   Footer,
   priority,
@@ -313,11 +312,7 @@ function ConfirmModal({
 
   return (
     <Fragment>
-      {header && (
-        <Header>
-          <Title>{header}</Title>
-        </Header>
-      )}
+      {header && <Header title={header} />}
       <Body>
         {isError && (
           <Alert.Container>

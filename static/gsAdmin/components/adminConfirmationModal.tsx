@@ -75,7 +75,6 @@ type AdminConfirmOptions = {
 
 function AdminConfirmModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -112,11 +111,7 @@ function AdminConfirmModal({
 
   return (
     <form.AppForm form={form}>
-      {header && (
-        <Header>
-          <Title>{header}</Title>
-        </Header>
-      )}
+      {header && <Header title={header} />}
       <Body>
         <Stack gap="xl">
           <Container>

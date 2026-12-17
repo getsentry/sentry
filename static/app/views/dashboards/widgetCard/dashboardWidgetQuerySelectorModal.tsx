@@ -27,7 +27,7 @@ type DashboardWidgetQuerySelectorModalOptions = {
 type Props = ModalRenderProps & DashboardWidgetQuerySelectorModalOptions;
 
 export function DashboardWidgetQuerySelectorModal(props: Props) {
-  const {organization, widget, Body, Header, Title, dashboardFilters} = props;
+  const {organization, widget, Body, Header, dashboardFilters} = props;
   const {selection} = usePageFilters();
 
   const renderQueries = () => {
@@ -85,9 +85,7 @@ export function DashboardWidgetQuerySelectorModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Title>{widget.title}</Title>
-      </Header>
+      <Header title={widget.title} />
       <Body>
         <p>
           {t(

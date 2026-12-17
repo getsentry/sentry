@@ -31,7 +31,6 @@ interface ChangeAgenticTriageCohortModalProps extends ModalRenderProps {
 
 function ChangeAgenticTriageCohortModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -76,9 +75,7 @@ function ChangeAgenticTriageCohortModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Change Agentic Triage Cohort</Title>
-      </Header>
+      <Header title="Change Agentic Triage Cohort" />
       <Body>
         <Stack gap="xl">
           <Text>

@@ -80,7 +80,6 @@ function downloadCodesCsv(promoCodes: PromoCode[], prefix: string) {
 export function AddPromoCodeModal({
   Body,
   Header,
-  Title,
   Footer,
   promoCode,
   onSubmit,
@@ -182,9 +181,7 @@ export function AddPromoCodeModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{promoCode ? `Edit ${promoCode.code}` : 'Add New Promo Code'}</Title>
-      </Header>
+      <Header title={promoCode ? `Edit ${promoCode.code}` : 'Add New Promo Code'} />
       <Body>
         <Stack gap="lg">
           {!promoCode && (

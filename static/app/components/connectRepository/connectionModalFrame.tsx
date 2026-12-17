@@ -100,7 +100,6 @@ export interface ConnectionModalFrameProps {
   Body: ModalRenderProps['Body'];
   Footer: ModalRenderProps['Footer'];
   Header: ModalRenderProps['Header'];
-  Title: ModalRenderProps['Title'];
   alerts: ReactNode;
   canSave: boolean;
   closeModal: () => void;
@@ -113,13 +112,12 @@ export interface ConnectionModalFrameProps {
   // Right column of the connection grid (label + field).
   rightField: ReactNode;
   rightLabel: string;
-  title: ReactNode;
+  title: string;
   intro?: ReactNode;
 }
 
 export function ConnectionModalFrame({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -137,9 +135,7 @@ export function ConnectionModalFrame({
 }: ConnectionModalFrameProps) {
   return (
     <Fragment>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="xl">
           {alerts}

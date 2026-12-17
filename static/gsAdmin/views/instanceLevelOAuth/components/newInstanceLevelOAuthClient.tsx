@@ -71,12 +71,7 @@ const clientSchema = z.object({
   termsUrl: optionalUrlValidation,
 });
 
-export function NewInstanceLevelOAuthClient({
-  Body,
-  Footer,
-  Header,
-  Title,
-}: ModalRenderProps) {
+export function NewInstanceLevelOAuthClient({Body, Footer, Header}: ModalRenderProps) {
   const {openModal} = useModal();
 
   const mutation = useMutation({
@@ -123,9 +118,7 @@ export function NewInstanceLevelOAuthClient({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Create New Instance Level OAuth Client</Title>
-      </Header>
+      <Header title="Create New Instance Level OAuth Client" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="name">

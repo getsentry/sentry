@@ -18,7 +18,7 @@ interface ShareModalProps extends ModalRenderProps {
   currentTimeSec: number;
 }
 
-function ShareModal({currentTimeSec, Header, Title, Body}: ShareModalProps) {
+function ShareModal({currentTimeSec, Header, Body}: ShareModalProps) {
   const matches = useMatches();
   const [customSeconds, setSeconds] = useState(currentTimeSec);
   const [shareMode, setShareMode] = useState<'current' | 'user'>('current');
@@ -40,9 +40,7 @@ function ShareModal({currentTimeSec, Header, Title, Body}: ShareModalProps) {
 
   return (
     <div>
-      <Header>
-        <Title>{t('Share Replay')}</Title>
-      </Header>
+      <Header title={t('Share Replay')} />
       <Body>
         <StyledTextCopyInput aria-label={t('Deeplink to current timestamp')} size="sm">
           {url.toString()}

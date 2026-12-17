@@ -42,7 +42,6 @@ function ChangeBalanceModal({
   subscription,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: ChangeBalanceModalProps) {
@@ -85,9 +84,7 @@ function ChangeBalanceModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Add or Remove Credit</Title>
-      </Header>
+      <Header title="Add or Remove Credit" />
       <Body>
         <Stack gap="lg">
           <Text>

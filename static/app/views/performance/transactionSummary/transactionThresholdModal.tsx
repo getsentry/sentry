@@ -69,7 +69,6 @@ export function TransactionThresholdModal({
   eventView,
   Footer,
   Header,
-  Title,
   organization,
   closeModal,
   onApply,
@@ -239,9 +238,7 @@ export function TransactionThresholdModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Transaction Settings')}</Title>
-      </Header>
+      <Header title={t('Transaction Settings')} />
       <Body>
         <Instruction>
           {tct(

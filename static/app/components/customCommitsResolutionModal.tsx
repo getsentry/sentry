@@ -44,7 +44,6 @@ export function CustomCommitsResolutionModal({
   projectSlug,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: CustomCommitsResolutionModalProps) {
@@ -62,9 +61,7 @@ export function CustomCommitsResolutionModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Resolved In')}</Title>
-      </Header>
+      <Header title={t('Resolved In')} />
       <Body>
         <form.AppField name="commit">
           {field => (

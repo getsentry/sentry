@@ -93,7 +93,6 @@ function ContextPickerContent({
   onFinish,
   allowAllProjectsSelection,
   Header,
-  Title,
   Body,
 }: ContentProps) {
   // --- Data fetching ---
@@ -273,9 +272,7 @@ function ContextPickerContent({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{getHeaderText()}</Title>
-      </Header>
+      <Header title={getHeaderText()} />
       <Body>
         <Stack gap="md">
           {needOrg && (

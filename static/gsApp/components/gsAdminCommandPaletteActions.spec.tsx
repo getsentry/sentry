@@ -8,7 +8,6 @@ import {
   makeClosableHeader,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -41,7 +40,6 @@ function PaletteWithAdminActions() {
         Body={ModalBody}
         Footer={ModalFooter}
         Header={makeClosableHeader(closeModal)}
-        Title={ModalTitle}
         CloseButton={makeCloseButton(closeModal)}
       />
       <GlobalModal />

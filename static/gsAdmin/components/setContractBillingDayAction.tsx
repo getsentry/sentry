@@ -32,7 +32,6 @@ const defaultValues: typeof adminAuditDefaults & {billingDayOfMonth: number | nu
  */
 export function SetContractBillingDayAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -50,9 +49,7 @@ export function SetContractBillingDayAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Set Billing Day</Title>
-      </Header>
+      <Header title="Set Billing Day" />
       <Body>
         <Stack gap="xl">
           <Text>

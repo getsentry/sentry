@@ -1,10 +1,9 @@
 import {Fragment, useEffect} from 'react';
 import {css} from '@emotion/react';
-import {PlatformIcon} from 'platformicons';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {ExternalLink} from 'sentry/components/links/externalLink';
@@ -96,7 +95,6 @@ export interface ConsoleModalProps {
 export function ConsoleModal({
   Body,
   Header,
-  Title,
   Footer,
   selectedPlatform,
   closeModal,
@@ -120,12 +118,7 @@ export function ConsoleModal({
 
   return (
     <Fragment>
-      <Header>
-        <Flex align="center" gap="xl">
-          <PlatformIcon size={32} format="lg" platform={selectedPlatform.key} alt="" />
-          <Title>{t('Request Access for %s', selectedPlatform.name)}</Title>
-        </Flex>
-      </Header>
+      <Header title={t('Request Access for %s', selectedPlatform.name)} />
       <Body>{config}</Body>
       <Footer>
         <Button

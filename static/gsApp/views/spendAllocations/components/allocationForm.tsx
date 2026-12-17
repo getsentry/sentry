@@ -50,7 +50,6 @@ type AllocationFormProps = {
 export function AllocationForm({
   Footer,
   Header,
-  Title,
   closeModal,
   fetchSpendAllocations,
   initializedData,
@@ -222,41 +221,39 @@ export function AllocationForm({
 
   return (
     <div data-test-id="spend-allocation-form">
-      <Header>
-        <Flex justify="between">
-          <Title>
-            {tct('Allocate [category] by [displayType]', {
-              category: getPlanCategoryName({
-                plan: subscription.planDetails,
-                category: selectedMetric,
-                title: true,
-              }),
-              displayType: showPrice ? t('Spend') : t('Volume'),
-            })}
-          </Title>
-          <Tooltip
-            title={
-              <div>
-                {t('Allocate via Spend')}
-                {!costPerItem && (
-                  <div>
-                    {t(
-                      '(not available for base plans. Contact sales@sentry.io to increase your limit)'
-                    )}
-                  </div>
-                )}
-              </div>
-            }
-          >
-            <Toggle
-              name={t('showSpend')}
-              onChange={(value: any) => setShowPrice(value)}
-              value={showPrice}
-              disabled={!costPerItem}
-              data-test-id="toggle-spend"
-            />
-          </Tooltip>
-        </Flex>
+      <Header
+        title={t(
+          'Allocate %s by %s',
+          getPlanCategoryName({
+            plan: subscription.planDetails,
+            category: selectedMetric,
+            title: true,
+          }),
+          showPrice ? t('Spend') : t('Volume')
+        )}
+      >
+        <Tooltip
+          title={
+            <div>
+              {t('Allocate via Spend')}
+              {!costPerItem && (
+                <div>
+                  {t(
+                    '(not available for base plans. Contact sales@sentry.io to increase your limit)'
+                  )}
+                </div>
+              )}
+            </div>
+          }
+        >
+          <Toggle
+            name={t('showSpend')}
+            onChange={(value: any) => setShowPrice(value)}
+            value={showPrice}
+            disabled={!costPerItem}
+            data-test-id="toggle-spend"
+          />
+        </Tooltip>
       </Header>
       <Container
         css={theme => css`

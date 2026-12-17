@@ -99,24 +99,23 @@ export function PolicyRow({
 
   const showModal = () => {
     openModal(
-      ({Header, Title, Footer, Body, closeModal}) => (
+      ({Header, Footer, Body, closeModal}) => (
         <Fragment>
-          <Header>
-            {curPolicy.slug === policy.slug ? (
-              <Flex justify="between" align="center">
-                <Title>{curPolicy.name}</Title>
-                <Button size="sm" onClick={showPolicy}>
-                  {t('Download')}
-                </Button>
-              </Flex>
-            ) : (
+          {curPolicy.slug === policy.slug ? (
+            <Header title={curPolicy.name}>
+              <Button size="sm" onClick={showPolicy}>
+                {t('Download')}
+              </Button>
+            </Header>
+          ) : (
+            <Header aria-label={curPolicy.name}>
               <div style={{textAlign: 'center'}}>
                 {tct("You must first agree to Sentry's [policy]", {
                   policy: <a onClick={showPolicy}>{curPolicy.name}</a>,
                 })}
               </div>
-            )}
-          </Header>
+            </Header>
+          )}
           <Body>
             <PolicyFrame
               src={policyUrl ? policyUrl.toString() : undefined}

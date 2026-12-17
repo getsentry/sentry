@@ -1,7 +1,6 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {ModalTitle} from '@sentry/scraps/modal';
 
 import {CustomRepoType} from 'sentry/types/debugFiles';
 
@@ -11,7 +10,6 @@ import {GcsRepository, S3Repository} from './objectStorage';
 const stubEl = ({children}: {children?: React.ReactNode}) => <div>{children}</div>;
 const modalProps = {
   Header: stubEl,
-  Title: ModalTitle,
   Body: stubEl as ModalRenderProps['Body'],
   Footer: stubEl as ModalRenderProps['Footer'],
 };

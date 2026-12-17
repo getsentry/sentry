@@ -30,7 +30,6 @@ type Props = ModalRenderProps & SaveQueryModalProps;
 
 export function SaveQueryModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -107,9 +106,7 @@ export function SaveQueryModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{defined(initialName) ? t('Rename Query') : t('New Query')}</Title>
-      </Header>
+      <Header title={defined(initialName) ? t('Rename Query') : t('New Query')} />
       <Body>
         <Container marginBottom="xl">
           <SectionHeader>{t('Name')}</SectionHeader>

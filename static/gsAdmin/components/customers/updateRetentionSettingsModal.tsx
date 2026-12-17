@@ -106,7 +106,6 @@ function UpdateRetentionSettingsModal({
   subscription,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: ModalProps) {
@@ -174,9 +173,7 @@ function UpdateRetentionSettingsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Update Retention Settings</Title>
-      </Header>
+      <Header title="Update Retention Settings" />
       <Body>
         <Container paddingBottom="xl">
           <Text as="p" density="comfortable">

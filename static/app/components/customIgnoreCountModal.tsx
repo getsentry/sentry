@@ -27,7 +27,6 @@ export function CustomIgnoreCountModal(props: Props) {
   const [countWindow, setCountWindow] = useState<number | null>(null);
   const {
     Header,
-    Title,
     Footer,
     Body,
     countLabel,
@@ -50,9 +49,7 @@ export function CustomIgnoreCountModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Title>{label}</Title>
-      </Header>
+      <Header title={label} />
       <Body>
         <NumberField
           inline={false}

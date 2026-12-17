@@ -35,7 +35,7 @@ const schema = z.object({
 });
 
 export function SentryAppUpdateModal(props: Props) {
-  const {sentryAppData, closeModal, Header, Title, Body, Footer} = props;
+  const {sentryAppData, closeModal, Header, Body, Footer} = props;
   const queryClient = useQueryClient();
   const sentryAppQueryOptions = sentryAppApiOptions({appSlug: sentryAppData.slug});
 
@@ -106,9 +106,7 @@ export function SentryAppUpdateModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Update Sentry App</Title>
-      </Header>
+      <Header title="Update Sentry App" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="popularity">

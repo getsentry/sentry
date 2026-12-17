@@ -58,7 +58,6 @@ export function PolicyFormModal({
   Body,
   Footer,
   Header,
-  Title,
   closeModal,
   isNewPolicy,
   policySlug,
@@ -131,9 +130,7 @@ export function PolicyFormModal({
   });
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="lg">
           {isNewPolicy && (

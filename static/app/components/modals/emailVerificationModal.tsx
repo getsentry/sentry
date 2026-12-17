@@ -7,21 +7,16 @@ import {t, tct} from 'sentry/locale';
 import {EmailAddresses} from 'sentry/views/settings/account/accountEmails';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
-type Props = Pick<ModalRenderProps, 'Body' | 'Header' | 'Title'> & {
-  actionMessage?: string;
-};
+type Props = Pick<ModalRenderProps, 'Body' | 'Header'> & {actionMessage?: string};
 
 export function EmailVerificationModal({
   Header,
-  Title,
   Body,
   actionMessage = 'taking this action',
 }: Props) {
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Action Required')}</Title>
-      </Header>
+      <Header title={t('Action Required')} />
       <Body>
         <TextBlock>
           {tct(

@@ -22,7 +22,6 @@ const schema = z.object({name: z.string().min(1, t('Name is required'))});
 
 export function RenameIssueViewModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -54,9 +53,7 @@ export function RenameIssueViewModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Rename Issue View')}</Title>
-      </Header>
+      <Header title={t('Rename Issue View')} />
 
       <Body>
         {isError && (

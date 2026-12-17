@@ -37,11 +37,9 @@ function MyPage() {
   return (
     <button
       onClick={() =>
-        openModal(({Header, Title, Body, Footer, closeModal}) => (
+        openModal(({Header, Body, Footer, closeModal}) => (
           <Fragment>
-            <Header>
-              <Title>My Modal</Title>
-            </Header>
+            <Header title="My Modal" />
             <Body>Hello, world!</Body>
             <Footer>
               <Button variant="primary" onClick={closeModal}>
@@ -60,7 +58,7 @@ function MyPage() {
 
 ## Accessibility
 
-Put a `Title` inside every `Header`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`.
+Give every `Header` a `title`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`. A header without a visible title takes an `aria-label` instead. `Header` requires one of the two.
 
 ## `useModal`
 
@@ -80,15 +78,14 @@ Put a `Title` inside every `Header`. It renders an `h2` and names the dialog for
 
 The `renderer` function receives a `ModalRenderProps` object with sub-components:
 
-| Prop                | Type                                | Description                                                                                        |
-| ------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `Header`            | `Component`                         | Modal header. Always shows a close button.                                                         |
-| `Title`             | `Component`                         | Modal title. Place it inside `Header`. It renders an `h2` and names the dialog for screen readers. |
-| `Body`              | `Component`                         | Scrollable body container.                                                                         |
-| `Footer`            | `Component`                         | Footer for action buttons.                                                                         |
-| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.                                             |
-| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                                                         |
-| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                                                                |
+| Prop                | Type                                | Description                                                                                         |
+| ------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `Header`            | `Component`                         | Modal header with a close button. Takes a `title`, or an `aria-label` when it has no visible title. |
+| `Body`              | `Component`                         | Scrollable body container.                                                                          |
+| `Footer`            | `Component`                         | Footer for action buttons.                                                                          |
+| `CloseButton`       | `Component`                         | Standalone close button, pre-wired to close the modal.                                              |
+| `closeModal`        | `() => void`                        | Closes the modal from within the renderer.                                                          |
+| `modalContainerRef` | `RefObject<HTMLDivElement \| null>` | Ref to the modal container element.                                                                 |
 
 ### Options
 
@@ -122,11 +119,9 @@ For imperative usage outside hooks (e.g., event handlers, async functions):
 ```jsx
 import {openModal, closeModal} from '@sentry/scraps/modal';
 
-openModal(({Header, Title, Body}) => (
+openModal(({Header, Body}) => (
   <Fragment>
-    <Header>
-      <Title>Title</Title>
-    </Header>
+    <Header title="Title" />
     <Body>Content</Body>
   </Fragment>
 ));

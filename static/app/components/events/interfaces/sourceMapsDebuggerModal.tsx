@@ -498,7 +498,6 @@ function DebuggerSection({
 export function SourceMapsDebuggerModal({
   Body,
   Header,
-  Title,
   Footer,
   sourceResolutionResults,
   analyticsParams,
@@ -566,9 +565,7 @@ export function SourceMapsDebuggerModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Make Your Stack Traces Readable')}</Title>
-      </Header>
+      <Header title={t('Make Your Stack Traces Readable')} />
       <Body>
         <p>
           {t(

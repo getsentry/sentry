@@ -9,7 +9,6 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -33,7 +32,6 @@ function mountModal(
       closeModal={jest.fn()}
       CloseButton={makeCloseButton(jest.fn())}
       Header={makeClosableHeader(jest.fn())}
-      Title={ModalTitle}
       Footer={ModalFooter}
       eventView={eventView}
       organization={organization}

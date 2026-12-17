@@ -17,7 +17,6 @@ import type {NewServiceAccountToken} from './types';
  */
 export function NewTokenModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -25,9 +24,7 @@ export function NewTokenModal({
 }: ModalRenderProps & {token: NewServiceAccountToken}) {
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Token created')}</Title>
-      </Header>
+      <Header title={t('Token created')} />
       <Body>
         <Stack gap="xl">
           <Alert.Container>

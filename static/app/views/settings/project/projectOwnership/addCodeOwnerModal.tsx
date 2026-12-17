@@ -47,7 +47,6 @@ type FormValues = z.input<typeof schema>;
 export function AddCodeOwnerModal({
   organization,
   Header,
-  Title,
   Body,
   Footer,
   project,
@@ -79,9 +78,7 @@ export function AddCodeOwnerModal({
   if (!codeMappings.length) {
     return (
       <Fragment>
-        <Header>
-          <Title>{t('Add Code Owner File')}</Title>
-        </Header>
+        <Header title={t('Add Code Owner File')} />
         <Body>
           <LinkCodeOwners organization={organization} project={project} />
         </Body>
@@ -92,7 +89,6 @@ export function AddCodeOwnerModal({
   return (
     <ApplyCodeMappings
       Header={Header}
-      Title={Title}
       Body={Body}
       Footer={Footer}
       closeModal={closeModal}
@@ -106,7 +102,6 @@ export function AddCodeOwnerModal({
 
 function ApplyCodeMappings({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -118,7 +113,6 @@ function ApplyCodeMappings({
   Body: ModalRenderProps['Body'];
   Footer: ModalRenderProps['Footer'];
   Header: ModalRenderProps['Header'];
-  Title: ModalRenderProps['Title'];
   closeModal: ModalRenderProps['closeModal'];
   codeMappings: RepositoryProjectPathConfig[];
   onSave: ((data: CodeOwner) => void) | undefined;
@@ -176,9 +170,7 @@ function ApplyCodeMappings({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Add Code Owner File')}</Title>
-      </Header>
+      <Header title={t('Add Code Owner File')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="codeMappingId">

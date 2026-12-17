@@ -6,7 +6,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
+import {makeCloseButton} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import type {CreateTeamAccessRequestModalProps} from './teamAccessRequestModal';
@@ -25,7 +25,6 @@ describe('TeamAccessRequestModal', () => {
     Body: styledWrapper(),
     Footer: styledWrapper(),
     Header: p => <span>{p.children}</span>,
-    Title: ModalTitle,
     closeModal,
     orgId,
     teamId,

@@ -244,7 +244,7 @@ function PopulationIndicatorComponent({
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function AttributeBreakdownViewerModal(props: Props) {
-  const {Header, Title, Body, mode, query, caseInsensitive} = props;
+  const {Header, Body, mode, query, caseInsensitive} = props;
   const {selection} = usePageFilters();
 
   const theme = useTheme();
@@ -300,9 +300,8 @@ export default function AttributeBreakdownViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Flex align="center" gap="xl">
-          <Title>{computedData.attributeName}</Title>
+      <Header title={computedData.attributeName}>
+        <Flex align="center" gap="xl" flex="1">
           {computedData.mode === 'single' ? (
             <PopulationIndicatorComponent
               color={primaryColor}

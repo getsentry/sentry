@@ -11,16 +11,13 @@ const CURSOR_GITHUB_APP_URL = 'https://github.com/apps/cursor';
 
 export function AutofixCursorGithubAccessModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
 }: ModalRenderProps) {
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Grant Cursor GitHub Access')}</Title>
-      </Header>
+      <Header title={t('Grant Cursor GitHub Access')} />
       <Body>
         <Text as="p">
           {tct(

@@ -76,7 +76,6 @@ export function SentryAppPublishRequestModal({
   app,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
   onPublishSubmission,
@@ -132,9 +131,7 @@ export function SentryAppPublishRequestModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Publish Request Questionnaire')}</Title>
-      </Header>
+      <Header title={t('Publish Request Questionnaire')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">

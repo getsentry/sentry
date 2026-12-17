@@ -127,7 +127,6 @@ interface ToggleConsolePlatformsModalProps extends ModalRenderProps {
 
 function ToggleConsolePlatformsModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -250,9 +249,7 @@ function ToggleConsolePlatformsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Toggle Console Platforms</Title>
-      </Header>
+      <Header title="Toggle Console Platforms" />
       <Body>
         <Stack gap="xl">
           <Text as="p">

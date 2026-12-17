@@ -4,7 +4,7 @@ import styled from '@emotion/styled';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {closeModal} from '@sentry/scraps/modal';
 
-import {tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {
   SentryAppExternalForm,
   type SchemaFormConfig,
@@ -27,7 +27,6 @@ type Props = ModalRenderProps & {
 
 export function SentryAppRuleModal({
   Header,
-  Title,
   Body,
   sentryAppInstallationUuid,
   appName,
@@ -43,11 +42,9 @@ export function SentryAppRuleModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{tct('[name] Settings', {name: appName})}</Title>
-        {config.description && <Description>{config.description}</Description>}
-      </Header>
+      <Header title={t('%s Settings', appName)} />
       <Body>
+        {config.description && <Description>{config.description}</Description>}
         <SentryAppExternalForm
           sentryAppInstallationUuid={sentryAppInstallationUuid}
           appName={appName}

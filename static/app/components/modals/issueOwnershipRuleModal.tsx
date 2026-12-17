@@ -20,7 +20,6 @@ interface CreateOwnershipRuleProps extends ModalRenderProps {
 export function IssueOwnershipRuleModal({
   Body,
   Header,
-  Title,
   Footer: _Footer,
   organization,
   project,
@@ -37,9 +36,7 @@ export function IssueOwnershipRuleModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Edit Ownership Rules')}</Title>
-      </Header>
+      <Header title={t('Edit Ownership Rules')} />
       <Body>
         <ProjectOwnershipModal
           organization={organization}

@@ -60,7 +60,6 @@ export interface PrivateGamingSdkAccessModalProps {
 
 export function PrivateGamingSdkAccessModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -192,9 +191,7 @@ export function PrivateGamingSdkAccessModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{tct('Request [sdkName] SDK Access', {sdkName})}</Title>
-      </Header>
+      <Header title={t('Request %s SDK Access', sdkName)} />
       <Body>
         <Fragment>
           {showSuccessView ? (

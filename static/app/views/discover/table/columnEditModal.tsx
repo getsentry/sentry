@@ -44,7 +44,6 @@ type Props = {
 export function ColumnEditModal(props: Props) {
   const {
     Header,
-    Title,
     Body,
     Footer,
     measurementKeys,
@@ -131,9 +130,7 @@ export function ColumnEditModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Edit Columns')}</Title>
-      </Header>
+      <Header title={t('Edit Columns')} />
       <Body>
         <Instruction>
           {tct(

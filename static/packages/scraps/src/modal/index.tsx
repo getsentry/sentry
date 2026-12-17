@@ -27,19 +27,11 @@ import {useOverlayContext} from '@sentry/scraps/overlayContext';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
-import {useDiagnostics} from '../diagnostics/context';
 import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-  ModalTitle,
-  ModalTitleContext,
-} from './components';
+import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
 import {
@@ -145,38 +137,15 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     () => makeCloseButton(onCloseButtonClick),
     [onCloseButtonClick]
   );
-  const Header = useMemo(
-    () => makeClosableHeader(onCloseButtonClick),
-    [onCloseButtonClick]
-  );
-
   const titleId = useId();
-  const [titleCount, setTitleCount] = useState(0);
-  const titleContext = useMemo(
-    () => ({
-      id: titleId,
-      register: () => {
-        setTitleCount(count => count + 1);
-        return () => setTitleCount(count => count - 1);
-      },
-    }),
-    [titleId]
+  const Header = useMemo(
+    () => makeClosableHeader(onCloseButtonClick, titleId),
+    [onCloseButtonClick, titleId]
   );
-
-  const diagnostics = useDiagnostics();
-  useEffect(() => {
-    if (titleCount > 1) {
-      diagnostics.captureException(
-        new Error('A modal rendered more than one Title. Render one Title per modal.'),
-        {level: 'warning'}
-      );
-    }
-  }, [titleCount, diagnostics]);
 
   const renderProps: ModalRenderProps = {
     CloseButton,
     Header,
-    Title: ModalTitle,
     Body: ModalBody,
     Footer: ModalFooter,
     modalContainerRef: containerRef,
@@ -226,7 +195,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     ref={panelRef}
                     role="dialog"
                     aria-modal
-                    aria-labelledby={titleCount > 0 ? titleId : undefined}
+                    aria-labelledby={titleId}
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
@@ -260,22 +229,13 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                           padding={{zero: '3xl 2xl', '3xl': '3xl'}}
                           {...p}
                         >
-                          <ModalTitleContext value={titleContext}>
-                            <Boundary
-                              resetKey={modalId}
-                              onDismiss={onCloseButtonClick}
-                              header={
-                                <Header>
-                                  <ModalTitle>{t('Something went wrong')}</ModalTitle>
-                                </Header>
-                              }
-                            >
-                              <ModalContent
-                                renderer={renderer}
-                                renderProps={renderProps}
-                              />
-                            </Boundary>
-                          </ModalTitleContext>
+                          <Boundary
+                            resetKey={modalId}
+                            onDismiss={onCloseButtonClick}
+                            header={<Header title={t('Something went wrong')} />}
+                          >
+                            <ModalContent renderer={renderer} renderProps={renderProps} />
+                          </Boundary>
                         </Container>
                       )}
                     </Surface>
@@ -345,11 +305,9 @@ function ModalUnderlay({
  * ```tsx
  * const {openModal, closeModal, isOpen} = useModal();
  *
- * openModal(({Header, Title, Body, Footer, closeModal}) => (
+ * openModal(({Header, Body, Footer, closeModal}) => (
  *   <Fragment>
- *     <Header>
- *       <Title>Title</Title>
- *     </Header>
+ *     <Header title="Title" />
  *     <Body>Content</Body>
  *     <Footer>
  *       <Button onClick={closeModal}>Done</Button>
@@ -380,10 +338,4 @@ export type {
 } from './types';
 
 /** @internal only used in tests & stories */
-export {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-  ModalTitle,
-} from './components';
+export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';

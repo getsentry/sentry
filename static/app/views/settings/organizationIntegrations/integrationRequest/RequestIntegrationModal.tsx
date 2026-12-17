@@ -30,7 +30,6 @@ const schema = z.object({message: z.string()});
  */
 export function RequestIntegrationModal({
   Header,
-  Title,
   Body,
   Footer,
   name,
@@ -76,9 +75,7 @@ export function RequestIntegrationModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Request %s Installation', name)}</Title>
-      </Header>
+      <Header title={t('Request %s Installation', name)} />
       <Body>
         <Stack gap="2xl">
           <Text as="p">

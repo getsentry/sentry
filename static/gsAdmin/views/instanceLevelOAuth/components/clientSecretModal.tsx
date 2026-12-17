@@ -14,15 +14,12 @@ export function ClientSecretModal({
   Body,
   Footer,
   Header,
-  Title,
   clientSecret,
   clientID,
 }: ModalRenderProps & ClientDetails) {
   return (
     <Fragment>
-      <Header>
-        <Title>Client Secret Details (ONE-TIME ONLY)</Title>
-      </Header>
+      <Header title="Client Secret Details (ONE-TIME ONLY)" />
       <Body>
         <Stack gap="lg">
           <Text as="p">

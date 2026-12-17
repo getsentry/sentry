@@ -39,7 +39,6 @@ const defaultValues: typeof adminAuditDefaults & {sponsoredType: string | null} 
  */
 export function SponsorshipAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -69,11 +68,9 @@ export function SponsorshipAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          {subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
-        </Title>
-      </Header>
+      <Header
+        title={subscription.isSponsored ? 'Change Sponsorship' : 'Convert to Sponsored'}
+      />
       <Body>
         <Stack gap="xl">
           {subscription.isSponsored && (

@@ -84,7 +84,6 @@ function GrantLedgerCreditModal({
   onSuccess,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: GrantLedgerCreditModalProps) {
@@ -153,9 +152,7 @@ function GrantLedgerCreditModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header>
-          <Title>Grant Ledger Credit</Title>
-        </Header>
+        <Header title="Grant Ledger Credit" />
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
         </Body>
@@ -170,9 +167,7 @@ function GrantLedgerCreditModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Grant Ledger Credit</Title>
-      </Header>
+      <Header title="Grant Ledger Credit" />
       <Body>
         <Stack gap="lg">
           <Text>

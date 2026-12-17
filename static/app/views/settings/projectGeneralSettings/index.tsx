@@ -525,7 +525,6 @@ function TransferProjectModal({
   Body,
   Footer,
   Header,
-  Title,
   closeModal,
   organization,
   project,
@@ -577,9 +576,7 @@ function TransferProjectModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Transfer Project')}</Title>
-      </Header>
+      <Header title={t('Transfer Project')} />
       <Body>
         <Stack gap="lg" paddingBottom="lg">
           <Alert variant="warning">

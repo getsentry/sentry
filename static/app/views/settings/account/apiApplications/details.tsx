@@ -72,11 +72,9 @@ export default function ApiApplicationsDetails() {
       });
     },
     onSuccess: data => {
-      openModal(({Body, Header, Title}) => (
+      openModal(({Body, Header}) => (
         <Fragment>
-          <Header>
-            <Title>{t('Your new Client Secret')}</Title>
-          </Header>
+          <Header title={t('Your new Client Secret')} />
           <Body>
             <Alert.Container>
               <Alert variant="info">

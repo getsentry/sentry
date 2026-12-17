@@ -22,7 +22,7 @@ const mergeSchema = z.object({
 const defaultValues: z.infer<typeof mergeSchema> = {users: []};
 
 export function MergeAccountsModal(props: Props) {
-  const {userId, onAction, closeModal, Header, Title, Body, Footer} = props;
+  const {userId, onAction, closeModal, Header, Body, Footer} = props;
   const endpoint = getApiUrl('/users/$userId/merge-accounts/', {path: {userId}});
   const accountsQueryOptions = apiOptions.as<{users: User[]}>()(
     '/users/$userId/merge-accounts/',
@@ -71,9 +71,7 @@ export function MergeAccountsModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Merge Accounts</Title>
-      </Header>
+      <Header title="Merge Accounts" />
       <Body>
         <Stack gap="sm">
           <Text as="p">Selected accounts will be merged into this user.</Text>

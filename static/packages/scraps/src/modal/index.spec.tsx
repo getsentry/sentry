@@ -1,5 +1,4 @@
 import type * as React from 'react';
-import {Fragment, useState} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {
   act,
@@ -12,18 +11,11 @@ import {
 import userEvent from '@testing-library/user-event';
 
 import {InfoText} from '@sentry/scraps/info';
-import {
-  GlobalModal,
-  openModal,
-  closeModal,
-  useModal,
-  type ModalRenderProps,
-} from '@sentry/scraps/modal';
+import {GlobalModal, openModal, closeModal, useModal} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
 
 import {addBrowserExtensionNode} from '../../test/browserExtension';
-import {DiagnosticsContextProvider} from '../diagnostics/context';
 
 function wrapper({children}: React.PropsWithChildren) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
@@ -72,7 +64,7 @@ it('makes the background accessible again after closing', async () => {
   document.body.appendChild(root);
   render(<GlobalModal />, {wrapper});
   try {
-    act(() => openModal(({Header}) => <Header>Root integration</Header>));
+    act(() => openModal(({Header}) => <Header title="Root integration" />));
     expect(root).toHaveAttribute('aria-hidden', 'true');
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
     expect(root).not.toHaveAttribute('aria-hidden', 'true');
@@ -91,13 +83,7 @@ describe('with an app element', () => {
       {wrapper, container: app}
     );
 
-    act(() =>
-      openModal(({Header, Title}) => (
-        <Header>
-          <Title>Sign in</Title>
-        </Header>
-      ))
-    );
+    act(() => openModal(({Header}) => <Header title="Sign in" />));
     expect(app).toHaveAttribute('inert');
 
     await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
@@ -190,11 +176,9 @@ it('closes only on pathname changes and skips the onClose callback', async () =>
 it('names the dialog with its title', () => {
   render(<GlobalModal />, {wrapper});
   act(() =>
-    openModal(({Header, Title, Body}) => (
+    openModal(({Header, Body}) => (
       <div>
-        <Header>
-          <Title>Delete project</Title>
-        </Header>
+        <Header title="Delete project" />
         <Body>Are you sure?</Body>
       </div>
     ))
@@ -205,49 +189,17 @@ it('names the dialog with its title', () => {
   ).toBeInTheDocument();
 });
 
-it('leaves the dialog unlabelled when it has no title', () => {
+it('names the dialog with aria-label when the header has no visible title', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() => openModal(({Header}) => <Header aria-label="Delete project" />));
+  expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
+  expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+});
+
+it('leaves the dialog unnamed when it has no header', () => {
   render(<GlobalModal />, {wrapper});
   act(() => openModal(({Body}) => <Body>No title</Body>));
-  expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-labelledby');
-});
-
-it('unlinks the title when it unmounts', async () => {
-  function TogglableTitle({Title}: Pick<ModalRenderProps, 'Title'>) {
-    const [showTitle, setShowTitle] = useState(true);
-    return (
-      <Fragment>
-        {showTitle && <Title>Delete project</Title>}
-        <button onClick={() => setShowTitle(false)}>Hide title</button>
-      </Fragment>
-    );
-  }
-
-  render(<GlobalModal />, {wrapper});
-  act(() => openModal(({Title}) => <TogglableTitle Title={Title} />));
-  expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
-
-  await userEvent.click(screen.getByRole('button', {name: 'Hide title'}));
-  expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-labelledby');
-});
-
-it('reports a modal with more than one title', () => {
-  const captureException = jest.fn();
-  render(<GlobalModal />, {
-    wrapper: ({children}) => (
-      <DiagnosticsContextProvider value={{captureException, logger: {error: jest.fn()}}}>
-        {wrapper({children})}
-      </DiagnosticsContextProvider>
-    ),
-  });
-  act(() =>
-    openModal(({Title}) => (
-      <Fragment>
-        <Title>First</Title>
-        <Title>Second</Title>
-      </Fragment>
-    ))
-  );
-  expect(captureException).toHaveBeenCalledWith(expect.any(Error), {level: 'warning'});
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('');
 });
 
 describe('standalone error recovery', () => {
@@ -333,7 +285,8 @@ it('calls onClose handler when close button is clicked', async () => {
     openModal(
       ({Header}) => (
         <div id="modal-test">
-          <Header>Header</Header>Hi
+          <Header title="Header" />
+          Hi
         </div>
       ),
       {onClose: closeSpy}
@@ -353,7 +306,8 @@ it('calls onClose handler when modal is clicked out of', async () => {
     openModal(
       ({Header}) => (
         <div id="modal-test">
-          <Header>Header</Header>Hi
+          <Header title="Header" />
+          Hi
         </div>
       ),
       {onClose: closeSpy}
@@ -387,7 +341,8 @@ it('calls onClose handler when escape key is pressed', async () => {
     openModal(
       ({Header}) => (
         <div id="modal-test">
-          <Header>Header</Header>Hi
+          <Header title="Header" />
+          Hi
         </div>
       ),
       {onClose: closeSpy}
@@ -432,7 +387,8 @@ it("ignores click out with closeEvents: 'escape-key'", async () => {
     openModal(
       ({Header}) => (
         <div data-test-id="modal-test">
-          <Header>Header</Header>Hi
+          <Header title="Header" />
+          Hi
         </div>
       ),
       {closeEvents: 'escape-key', onClose: closeSpy}
@@ -458,7 +414,8 @@ it("ignores escape key with closeEvents: 'backdrop-click'", async () => {
     openModal(
       ({Header}) => (
         <div data-test-id="modal-test">
-          <Header>Header</Header>Hi
+          <Header title="Header" />
+          Hi
         </div>
       ),
       {closeEvents: 'backdrop-click', onClose: closeSpy}
@@ -484,7 +441,8 @@ it("ignores backdrop click and escape key when with closeEvents: 'none'", async 
     openModal(
       ({Header, closeModal: close}) => (
         <div data-test-id="modal-test">
-          <Header>Header</Header>Hi
+          <Header title="Header" />
+          Hi
           <button onClick={close}>Done</button>
         </div>
       ),
@@ -510,7 +468,7 @@ it("closes from the header close button even with closeEvents: 'none'", async ()
   const onClose = jest.fn();
 
   act(() =>
-    openModal(({Header}) => <Header>Required</Header>, {closeEvents: 'none', onClose})
+    openModal(({Header}) => <Header title="Required" />, {closeEvents: 'none', onClose})
   );
 
   await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));

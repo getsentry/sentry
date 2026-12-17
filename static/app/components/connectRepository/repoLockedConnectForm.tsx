@@ -65,7 +65,6 @@ function buildProjectOptions(projects: Project[]) {
 
 export function RepoLockedConnectForm({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -145,7 +144,7 @@ export function RepoLockedConnectForm({
     },
   });
 
-  const title = tct('Connect a project to [repo]', {repo: repoName});
+  const title = t('Connect a project to %s', repoName);
 
   const intro = (
     <Text as="p">
@@ -251,7 +250,6 @@ export function RepoLockedConnectForm({
           return (
             <ConnectionModalFrame
               Header={Header}
-              Title={Title}
               Body={Body}
               Footer={Footer}
               closeModal={closeModal}

@@ -31,7 +31,6 @@ function RefundVercelRequestModal({
   subscription,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: ModalProps) {
@@ -67,9 +66,7 @@ function RefundVercelRequestModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Initiate Vercel Refund</Title>
-      </Header>
+      <Header title="Initiate Vercel Refund" />
       <Body>
         <Stack gap="xl">
           <Text>Send request to Vercel to initiate a refund for a given invoice.</Text>

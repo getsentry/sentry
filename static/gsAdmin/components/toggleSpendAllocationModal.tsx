@@ -22,7 +22,6 @@ function SpendAllocationModal({
   Body,
   Footer,
   Header,
-  Title,
   closeModal,
   onUpdated,
   orgId,
@@ -59,9 +58,7 @@ function SpendAllocationModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Toggle Spend Allocations</Title>
-      </Header>
+      <Header title="Toggle Spend Allocations" />
       <Body>
         <Stack gap="md">
           <Text as="p">

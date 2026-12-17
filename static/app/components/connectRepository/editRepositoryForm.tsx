@@ -56,7 +56,6 @@ interface EditRepositoryFormBodyProps extends Omit<EditFormProps, 'CloseButton'>
 
 function EditRepositoryFormBody({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -129,7 +128,6 @@ function EditRepositoryFormBody({
           return (
             <ConnectionModalFrame
               Header={Header}
-              Title={Title}
               Body={Body}
               Footer={Footer}
               closeModal={closeModal}
@@ -179,7 +177,6 @@ function EditRepositoryFormBody({
 
 export function EditRepositoryForm({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -238,7 +235,6 @@ export function EditRepositoryForm({
     return (
       <ConnectionModalFrame
         Header={Header}
-        Title={Title}
         Body={Body}
         Footer={Footer}
         closeModal={closeModal}
@@ -264,7 +260,6 @@ export function EditRepositoryForm({
     return (
       <ConnectionModalFrame
         Header={Header}
-        Title={Title}
         Body={Body}
         Footer={Footer}
         closeModal={closeModal}
@@ -289,7 +284,6 @@ export function EditRepositoryForm({
   return (
     <EditRepositoryFormBody
       Header={Header}
-      Title={Title}
       Body={Body}
       Footer={Footer}
       closeModal={closeModal}

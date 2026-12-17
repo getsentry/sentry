@@ -23,7 +23,6 @@ const schema = z.object({atStep: z.string().min(1, 'Please select a step')});
 export function RelocationPauseModal({
   Body,
   Header,
-  Title,
   Footer,
   relocation,
   onSuccess,
@@ -81,9 +80,7 @@ export function RelocationPauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Pause Relocation</Title>
-      </Header>
+      <Header title="Pause Relocation" />
       <Body>
         <form.AppField name="atStep">
           {field => (

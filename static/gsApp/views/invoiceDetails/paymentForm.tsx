@@ -12,7 +12,7 @@ import {CreditCardForm} from 'getsentry/components/creditCardEdit/form';
 import type {Invoice} from 'getsentry/types';
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
-type Props = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'closeModal'> & {
+type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'closeModal'> & {
   invoice: Invoice;
   organization: Organization;
   reloadInvoice: () => void;
@@ -21,7 +21,6 @@ type Props = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'closeModal'> 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InvoiceDetailsPaymentForm({
   Header,
-  Title,
   Body,
   closeModal,
   organization,
@@ -32,9 +31,7 @@ export default function InvoiceDetailsPaymentForm({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Pay Bill')}</Title>
-      </Header>
+      <Header title={t('Pay Bill')} />
       <Body>
         <Stack gap="sm">
           <Text as="p">

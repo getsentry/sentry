@@ -30,7 +30,6 @@ type FormValues = z.infer<typeof schema>;
 export function CreateReleaseIntegrationModal({
   Body,
   Header,
-  Title,
   Footer,
   closeModal,
   project,
@@ -97,9 +96,7 @@ export function CreateReleaseIntegrationModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Create a Release Integration')}</Title>
-      </Header>
+      <Header title={t('Create a Release Integration')} />
       <Body>
         <form.AppField name="name">
           {field => (

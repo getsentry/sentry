@@ -14,7 +14,7 @@ interface Props extends ModalRenderProps {
   slug: string;
 }
 
-export function RedirectToProjectModal({slug, Header, Title, Body}: Props) {
+export function RedirectToProjectModal({slug, Header, Body}: Props) {
   const {pattern, params} = useMatchedRoute();
   const {search, hash} = useLocation();
 
@@ -40,9 +40,7 @@ export function RedirectToProjectModal({slug, Header, Title, Body}: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Redirecting to New Project...')}</Title>
-      </Header>
+      <Header title={t('Redirecting to New Project...')} />
 
       <Body>
         <Stack gap="lg">

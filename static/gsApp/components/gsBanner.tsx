@@ -73,7 +73,6 @@ type SuspensionModalProps = ModalRenderProps & {
 
 function SuspensionModal({
   Header,
-  Title,
   Body,
   Footer,
   organization,
@@ -103,9 +102,7 @@ function SuspensionModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{'Action Required'}</Title>
-      </Header>
+      <Header title="Action Required" />
       <Body>
         <Alert.Container>
           <Alert variant="warning">{t('Your account has been suspended')}</Alert>
@@ -137,7 +134,6 @@ type NoticeModalProps = ModalRenderProps & {
 
 function NoticeModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -206,9 +202,7 @@ function NoticeModal({
 
   return (
     <Fragment>
-      <Header data-test-id={`modal-${whichModal}`}>
-        <Title>{t('Action Required')}</Title>
-      </Header>
+      <Header data-test-id={`modal-${whichModal}`} title={t('Action Required')} />
       <Body>
         <Alert.Container>
           <Alert variant={alertType}>{title}</Alert>

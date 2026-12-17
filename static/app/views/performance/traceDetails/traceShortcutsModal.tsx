@@ -21,12 +21,10 @@ const TIMELINE_SHORTCUTS: Array<[string, string]> = [
   [t('Double click'), t('Zoom to fill')],
 ];
 
-export function TraceShortcutsModal({Header, Title, Body}: ModalRenderProps) {
+export function TraceShortcutsModal({Header, Body}: ModalRenderProps) {
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Shortcuts')}</Title>
-      </Header>
+      <Header title={t('Shortcuts')} />
       <Body>
         <Grid columns="1fr 38%" gap="xl">
           <Stack as="ul" margin="0" padding="0">

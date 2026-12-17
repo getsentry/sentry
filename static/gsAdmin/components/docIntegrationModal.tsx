@@ -61,7 +61,6 @@ export function DocIntegrationModal(props: Props) {
     Body,
     Footer,
     Header,
-    Title,
     onSubmit: propsOnSubmit,
     closeModal,
   } = props;
@@ -139,11 +138,9 @@ export function DocIntegrationModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
-        </Title>
-      </Header>
+      <Header
+        title={docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
+      />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">

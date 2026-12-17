@@ -36,7 +36,6 @@ const defaultValues: z.input<typeof schema> = {
 
 export function SuspendAccountAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -54,9 +53,7 @@ export function SuspendAccountAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Suspend Account</Title>
-      </Header>
+      <Header title="Suspend Account" />
       <Body>
         <Stack gap="xl">
           <form.AppField name="suspensionReason">

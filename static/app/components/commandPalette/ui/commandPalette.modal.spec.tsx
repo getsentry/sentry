@@ -26,7 +26,6 @@ import {
   makeClosableHeader,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
@@ -45,7 +44,6 @@ function makeRenderProps(closeModal: jest.Mock) {
     Body: ModalBody,
     Footer: ModalFooter,
     Header: makeClosableHeader(closeModal),
-    Title: ModalTitle,
     CloseButton: makeCloseButton(closeModal),
   };
 }

@@ -14,7 +14,6 @@ import {
   ModalBody,
   ModalFooter,
   openModal,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {allPlatforms as platforms} from 'sentry/data/platforms';
@@ -47,7 +46,6 @@ describe('Framework suggestion modal', () => {
       <FrameworkSuggestionModal
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         closeModal={closeModal}
         CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
@@ -160,7 +158,6 @@ describe('Framework suggestion modal', () => {
       <FrameworkSuggestionModal
         Body={ModalBody}
         Header={makeClosableHeader(closeModal)}
-        Title={ModalTitle}
         closeModal={closeModal}
         CloseButton={makeCloseButton(closeModal)}
         Footer={ModalFooter}
@@ -191,7 +188,6 @@ describe('Framework suggestion modal', () => {
       <FrameworkSuggestionModal
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
@@ -225,7 +221,6 @@ describe('Framework suggestion modal', () => {
       <FrameworkSuggestionModal
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
@@ -256,7 +251,6 @@ describe('Framework suggestion modal', () => {
       <FrameworkSuggestionModal
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         closeModal={jest.fn()}
         CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}

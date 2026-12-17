@@ -21,14 +21,12 @@ const VISIBLE_FIELDS: Array<keyof SnapshotDetailsApiResponse> = [
 
 type Props = ModalRenderProps & {data: SnapshotDetailsApiResponse};
 
-function BuildDebugInfoModal({Header, Title, Body, data}: Props) {
+function BuildDebugInfoModal({Header, Body, data}: Props) {
   const filteredData = useMemo(() => pick(data, VISIBLE_FIELDS), [data]);
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Build Metadata')}</Title>
-      </Header>
+      <Header title={t('Build Metadata')} />
       <Body>
         <StructuredEventData
           data={filteredData}

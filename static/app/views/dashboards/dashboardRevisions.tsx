@@ -37,7 +37,6 @@ export function useOpenDashboardRevisions(dashboard: DashboardDetails) {
 
 function DashboardRevisionsModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -84,9 +83,7 @@ function DashboardRevisionsModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Edit History')}</Title>
-      </Header>
+      <Header title={t('Edit History')} />
       <Body>
         {isPending ? (
           <LoadingIndicator />

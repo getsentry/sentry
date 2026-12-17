@@ -33,7 +33,6 @@ function updateSettingsSentence(installationUrl?: string) {
 /** Shared chrome (heading + footer) that each variant renders its body into. */
 function PermissionsModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -44,9 +43,7 @@ function PermissionsModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Update GitHub App Permissions')}</Title>
-      </Header>
+      <Header title={t('Update GitHub App Permissions')} />
       <Body>{children}</Body>
       <Footer>
         <Button onClick={closeModal}>{t('Remind me later')}</Button>

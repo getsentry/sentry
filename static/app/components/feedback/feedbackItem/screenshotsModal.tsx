@@ -23,7 +23,6 @@ type Props = ModalRenderProps & {
 export function ScreenshotsModal({
   Body,
   Header,
-  Title,
   initialIndex,
   organization,
   projectSlug,
@@ -38,8 +37,7 @@ export function ScreenshotsModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Screenshot')}</Title>
+      <Header title={t('Screenshot')}>
         {screenshots.length > 1 && (
           <PaginationWrapper lightText>
             <StyledScreenshotPagination

@@ -34,7 +34,7 @@ function DrawerWithModal() {
                 onClick={() =>
                   openModal(({Header, Body}) => (
                     <Fragment>
-                      <Header>Modal above drawer</Header>
+                      <Header title="Modal above drawer" />
                       <Body>
                         <button>Modal action</button>
                       </Body>

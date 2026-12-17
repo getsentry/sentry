@@ -23,7 +23,6 @@ const schema = z.object({untilStep: z.string()});
 export function RelocationUnpauseModal({
   Body,
   Header,
-  Title,
   Footer,
   relocation,
   onSuccess,
@@ -83,9 +82,7 @@ export function RelocationUnpauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Unpause Relocation</Title>
-      </Header>
+      <Header title="Unpause Relocation" />
       <Body>
         <form.AppField name="untilStep">
           {field => (

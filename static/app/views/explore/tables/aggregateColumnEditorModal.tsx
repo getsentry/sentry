@@ -78,7 +78,6 @@ interface AggregateColumnEditorModalProps extends ModalRenderProps {
 
 export function AggregateColumnEditorModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -112,9 +111,7 @@ export function AggregateColumnEditorModal({
     <DragNDropContext columns={tempColumns} setColumns={setTempColumns}>
       {({insertColumn, updateColumnAtIndex, deleteColumnAtIndex, editableColumns}) => (
         <Fragment>
-          <Header data-test-id="editor-header">
-            <Title>{t('Edit Table')}</Title>
-          </Header>
+          <Header data-test-id="editor-header" title={t('Edit Table')} />
           <Body data-test-id="editor-body">
             {editableColumns.map((column, i) => {
               return (

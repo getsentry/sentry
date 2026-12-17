@@ -23,7 +23,6 @@ const defaultValues: z.input<typeof schema> = {...adminAuditDefaults, packageUid
  */
 export function SetContractPackageAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -41,9 +40,7 @@ export function SetContractPackageAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Set Contract Package</Title>
-      </Header>
+      <Header title="Set Contract Package" />
       <Body>
         <Stack gap="xl">
           <Text>

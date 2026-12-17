@@ -9,7 +9,7 @@ import moment from 'moment-timezone';
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Select} from '@sentry/scraps/select';
@@ -261,7 +261,6 @@ export function DataWidgetViewerModal(props: Props) {
     Footer,
     Body,
     Header,
-    Title,
     closeModal,
     onEdit,
     dashboardFilters,
@@ -731,24 +730,20 @@ export function DataWidgetViewerModal(props: Props) {
 
   return (
     <SavedDashboardQueryPriorityProvider priority={queryPriority}>
-      <Header>
-        <Stack gap="md">
-          <Flex align="center" gap="sm">
-            <Title>{widget.title}</Title>
-          </Flex>
-          {widget.description && (
-            <Tooltip
-              title={widget.description}
-              containerDisplayMode="grid"
-              showOnlyOnOverflow
-              position="bottom"
-            >
-              <WidgetDescription>{widget.description}</WidgetDescription>
-            </Tooltip>
-          )}
-        </Stack>
-      </Header>
-      <Body>{widgetViewer}</Body>
+      <Header title={widget.title} />
+      <Body>
+        {widget.description && (
+          <Tooltip
+            title={widget.description}
+            containerDisplayMode="grid"
+            showOnlyOnOverflow
+            position="bottom"
+          >
+            <WidgetDescription>{widget.description}</WidgetDescription>
+          </Tooltip>
+        )}
+        {widgetViewer}
+      </Body>
       <Footer>
         <Flex align="center" justify="between" gap="md" flex="1">
           {renderTotalResults(totalResults, widget.widgetType)}

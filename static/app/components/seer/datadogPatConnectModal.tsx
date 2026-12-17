@@ -25,7 +25,6 @@ interface DatadogPatConnectModalProps extends ModalRenderProps {
 
 export function DatadogPatConnectModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -69,13 +68,13 @@ export function DatadogPatConnectModal({
 
   return (
     <form onSubmit={handleSubmit}>
-      <Header>
-        <Title>
-          {isReauth
+      <Header
+        title={
+          isReauth
             ? t('Reconnect Datadog (Personal Access Token)')
-            : t('Connect Datadog (Personal Access Token)')}
-        </Title>
-      </Header>
+            : t('Connect Datadog (Personal Access Token)')
+        }
+      />
       <Body>
         <Stack gap="md">
           <Stack gap="xs">

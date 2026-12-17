@@ -27,7 +27,6 @@ interface InviteMembersModalProps extends ModalRenderProps {
 
 export function InviteMembersModal({
   Header,
-  Title,
   Body,
   initialData,
   source,
@@ -100,11 +99,9 @@ export function InviteMembersModal({
                 isOverMemberLimit,
               }}
             >
-              <Header>
-                <ErrorAlert />
-                <Title>{t('Invite New Members')}</Title>
-              </Header>
+              <Header title={t('Invite New Members')} />
               <Body>
+                <ErrorAlert />
                 <InviteMessage />
                 {headerInfo}
                 <StyledInviteRow

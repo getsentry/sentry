@@ -122,7 +122,6 @@ export function InviteMissingMembersModal({
   closeModal,
   modalContainerRef,
   Header,
-  Title,
   Body,
   Footer,
 }: InviteMissingMembersModalProps) {
@@ -211,9 +210,7 @@ export function InviteMissingMembersModal({
 
   const overrideRenderer: InviteModalRenderFunc = ({headerInfo}) => (
     <Fragment>
-      <Header>
-        <Title>{t('Invite Your Dev Team')}</Title>
-      </Header>
+      <Header title={t('Invite Your Dev Team')} />
       <Body>
         {headerInfo}
         <Table columns={INVITE_COLUMNS} customSections maxHeight="475px" scrollable>

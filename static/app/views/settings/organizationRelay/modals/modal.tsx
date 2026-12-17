@@ -19,7 +19,6 @@ export function Modal({
   content,
   disabled,
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -27,9 +26,7 @@ export function Modal({
 }: Props) {
   return (
     <Fragment>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>{content}</Body>
       <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>

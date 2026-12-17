@@ -60,7 +60,6 @@ function SimulateLlmUsageModal({
   onSuccess,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: SimulateLlmUsageModalProps) {
@@ -139,9 +138,7 @@ function SimulateLlmUsageModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header>
-          <Title>Simulate LLM Usage</Title>
-        </Header>
+        <Header title="Simulate LLM Usage" />
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
         </Body>
@@ -156,9 +153,7 @@ function SimulateLlmUsageModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Simulate LLM Usage</Title>
-      </Header>
+      <Header title="Simulate LLM Usage" />
       <Body>
         <Stack gap="lg">
           <Text>

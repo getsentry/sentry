@@ -48,7 +48,6 @@ export function ScreenshotModal({
   attachments = [],
   projectSlug,
   Header,
-  Title,
   Body,
   Footer,
   onDelete,
@@ -105,9 +104,7 @@ export function ScreenshotModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Screenshot')}</Title>
-      </Header>
+      <Header title={t('Screenshot')} />
       <Body>
         <Stack gap="lg">
           {defined(paginationProps) && <ScreenshotPagination {...paginationProps} />}

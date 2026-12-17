@@ -8,7 +8,6 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -36,7 +35,6 @@ describe('IntegrationExternalMappingForm', () => {
   const modalProps = {
     Body: ModalBody,
     Header: makeClosableHeader(jest.fn()),
-    Title: ModalTitle,
     Footer: ModalFooter,
     CloseButton: makeCloseButton(jest.fn()),
     closeModal,

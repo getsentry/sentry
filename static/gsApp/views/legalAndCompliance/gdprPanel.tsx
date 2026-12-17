@@ -40,7 +40,6 @@ type GDPRFormValues = z.infer<typeof gdprSchema>;
 
 function GDPREditModal({
   Header,
-  Title,
   Footer,
   closeModal,
   prefix,
@@ -89,9 +88,7 @@ function GDPREditModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{sectionTitles[prefix]}</Title>
-      </Header>
+      <Header title={sectionTitles[prefix]} />
       <form.AppForm form={form}>
         <Stack gap="lg">
           <form.AppField name="name">

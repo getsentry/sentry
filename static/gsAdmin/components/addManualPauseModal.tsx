@@ -45,7 +45,6 @@ interface AddManualPauseModalProps extends ModalRenderProps {
 
 function AddManualPauseModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -83,9 +82,7 @@ function AddManualPauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Add Pause</Title>
-      </Header>
+      <Header title="Add Pause" />
       <Body>
         <Stack gap="xl">
           <Text>

@@ -142,13 +142,11 @@ export function CustomResolutionModal(props: CustomResolutionModalProps) {
     props.onSelected({inRelease: selectedRelease.version});
     props.closeModal();
   };
-  const {Header, Title, Body, Footer} = props;
+  const {Header, Body, Footer} = props;
 
   return (
     <form onSubmit={onSubmit}>
-      <Header>
-        <Title>{t('Resolved In')}</Title>
-      </Header>
+      <Header title={t('Resolved In')} />
       <Body>
         <StyledCompactSelect
           id="version"

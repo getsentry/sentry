@@ -1,5 +1,4 @@
 import type * as React from 'react';
-import {createContext, useContext, useLayoutEffect} from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
@@ -21,33 +20,6 @@ function CloseButton(p: Omit<ButtonProps, 'aria-label'>) {
       variant="transparent"
       {...p}
     />
-  );
-}
-
-interface ModalTitleContextValue {
-  id: string;
-  /** Returns a cleanup that unregisters the title. */
-  register: () => () => void;
-}
-
-export const ModalTitleContext = createContext<ModalTitleContextValue | null>(null);
-
-interface ModalTitleProps {
-  children: React.ReactNode;
-}
-
-/**
- * The modal's title. Renders the heading and names the dialog for assistive
- * technology. Use one per modal.
- */
-export function ModalTitle({children}: ModalTitleProps) {
-  const context = useContext(ModalTitleContext);
-  useLayoutEffect(() => context?.register(), [context]);
-
-  return (
-    <Heading as="h2" id={context?.id}>
-      {children}
-    </Heading>
   );
 }
 
@@ -85,11 +57,30 @@ export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => 
   );
 })``;
 
-export const makeClosableHeader = (closeModal: () => void) => {
+type ModalHeaderProps = Omit<
+  React.HTMLAttributes<HTMLElement>,
+  'title' | 'aria-label' | 'id'
+> &
+  (
+    | {
+        /** Renders the heading and names the dialog. */
+        title: string;
+        'aria-label'?: never;
+      }
+    | {
+        /** Names the dialog when the header has no visible title. */
+        'aria-label': string;
+        title?: never;
+      }
+  );
+
+export const makeClosableHeader = (closeModal: () => void, titleId?: string) => {
   function ClosableHeader({
+    title,
+    'aria-label': ariaLabel,
     children,
     ...props
-  }: React.HTMLAttributes<HTMLHeadingElement>) {
+  }: ModalHeaderProps) {
     return (
       <Flex
         {...props}
@@ -121,6 +112,15 @@ export const makeClosableHeader = (closeModal: () => void) => {
         borderBottomColor="primary"
         padding={{zero: '2xl', '3xl': '2xl 3xl'}}
       >
+        {title === undefined ? (
+          <span id={titleId} hidden>
+            {ariaLabel}
+          </span>
+        ) : (
+          <Heading as="h2" id={titleId}>
+            {title}
+          </Heading>
+        )}
         {children}
         <CloseButton onClick={closeModal} />
       </Flex>

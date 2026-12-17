@@ -58,7 +58,6 @@ function AddToStartupProgramModal({
   subscription,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: AddToStartupProgramModalProps) {
@@ -111,9 +110,7 @@ function AddToStartupProgramModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Add to Startup Program</Title>
-      </Header>
+      <Header title="Add to Startup Program" />
       <Body>
         <Stack gap="lg">
           <Text>

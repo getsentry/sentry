@@ -115,7 +115,6 @@ export function useOpenEditAccessModal(
  */
 function EditAccessModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -223,9 +222,7 @@ function EditAccessModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('View Permissions')}</Title>
-      </Header>
+      <Header title={t('View Permissions')} />
       <Body>
         <Stack gap="md">
           {!userCanEditDashboardPermissions && (

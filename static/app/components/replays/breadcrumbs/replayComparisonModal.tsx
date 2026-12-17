@@ -51,25 +51,22 @@ export default function ReplayComparisonModal({
         initialLeftOffsetMs={initialLeftOffsetMs}
         initialRightOffsetMs={initialRightOffsetMs}
       >
-        <Header>
+        <Header title={t('Hydration Error')}>
           <Flex justify="between" align="center" flex="1">
-            <Title>
-              {t('Hydration Error')}
-              <Tooltip
-                title={tct(
-                  'This modal helps with debugging hydration errors by diffing the DOM before and after the app hydrated. [boldBefore:Before] refers to the HTML rendered on the server. [boldAfter:After] refers to the HTML rendered on the client. Read more about [link:resolving hydration errors].',
-                  {
-                    boldBefore: <Before />,
-                    boldAfter: <After />,
-                    link: (
-                      <ExternalLink href="https://sentry.io/answers/hydration-error-nextjs/" />
-                    ),
-                  }
-                )}
-              >
-                <IconInfo />
-              </Tooltip>
-            </Title>
+            <Tooltip
+              title={tct(
+                'This modal helps with debugging hydration errors by diffing the DOM before and after the app hydrated. [boldBefore:Before] refers to the HTML rendered on the server. [boldAfter:After] refers to the HTML rendered on the client. Read more about [link:resolving hydration errors].',
+                {
+                  boldBefore: <Before />,
+                  boldAfter: <After />,
+                  link: (
+                    <ExternalLink href="https://sentry.io/answers/hydration-error-nextjs/" />
+                  ),
+                }
+              )}
+            >
+              <IconInfo />
+            </Tooltip>
             {isHydrateCrumb(frameOrEvent) ? (
               <AutoWideHovercard
                 body={<DiffTimestampPicker />}
@@ -108,11 +105,6 @@ export default function ReplayComparisonModal({
 
 const AutoWideHovercard = styled(Hovercard)`
   width: auto;
-`;
-
-const Title = styled('h4')`
-  display: flex;
-  gap: ${p => p.theme.space.md};
 `;
 
 const Before = styled('span')`

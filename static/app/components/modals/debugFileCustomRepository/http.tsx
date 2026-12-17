@@ -11,7 +11,7 @@ import {
   DEBUG_SOURCE_LAYOUTS,
   DEBUG_SOURCE_TYPES,
 } from 'sentry/data/debugFileSources';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {CustomRepoFormData, CustomRepoHttp} from 'sentry/types/debugFiles';
 import {CustomRepoType} from 'sentry/types/debugFiles';
 import {uniqueId} from 'sentry/utils/guid';
@@ -42,12 +42,12 @@ const schema = z.object({
   layoutCasing: z.string(),
 });
 
-type Props = Pick<ModalRenderProps, 'Header' | 'Title' | 'Body' | 'Footer'> & {
+type Props = Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer'> & {
   onSubmit: (data: SubmitData) => Promise<void>;
   initialData?: CustomRepoHttp;
 };
 
-export function Http({Header, Title, Body, Footer, onSubmit, initialData}: Props) {
+export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
   const isEditing = !!initialData;
   const {id, name, url, username, password, layout, ...preservedConfig} =
     initialData ?? {};
@@ -91,13 +91,13 @@ export function Http({Header, Title, Body, Footer, onSubmit, initialData}: Props
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>
-          {isEditing
-            ? tct('Update [name] Repository', {name: DEBUG_SOURCE_TYPES.http})
-            : tct('Add [name] Repository', {name: DEBUG_SOURCE_TYPES.http})}
-        </Title>
-      </Header>
+      <Header
+        title={
+          isEditing
+            ? t('Update %s Repository', DEBUG_SOURCE_TYPES.http)
+            : t('Add %s Repository', DEBUG_SOURCE_TYPES.http)
+        }
+      />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">

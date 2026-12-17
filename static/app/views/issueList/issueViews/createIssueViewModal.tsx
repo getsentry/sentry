@@ -49,7 +49,6 @@ const schema = z.object({
 
 export function CreateIssueViewModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -135,9 +134,7 @@ export function CreateIssueViewModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('New Issue View')}</Title>
-      </Header>
+      <Header title={t('New Issue View')} />
 
       <Body>
         {isError && (

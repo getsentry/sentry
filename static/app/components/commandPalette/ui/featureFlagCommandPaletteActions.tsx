@@ -68,7 +68,6 @@ function AddOrgFeatureFlagModal({
   Body,
   Footer,
   Header,
-  Title,
   closeModal,
   onSubmit,
 }: AddOrgFeatureFlagModalProps) {
@@ -86,9 +85,7 @@ function AddOrgFeatureFlagModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Add Org Feature Flag')}</Title>
-      </Header>
+      <Header title={t('Add Org Feature Flag')} />
       <Body>
         <Stack gap="lg">
           <Input

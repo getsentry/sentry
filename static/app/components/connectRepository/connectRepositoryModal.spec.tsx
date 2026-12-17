@@ -11,7 +11,6 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
@@ -45,7 +44,6 @@ describe('ConnectRepositoryModal', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           Header={makeClosableHeader(jest.fn())}
-          Title={ModalTitle}
           CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           project={project}
@@ -63,7 +61,6 @@ describe('ConnectRepositoryModal', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           Header={makeClosableHeader(jest.fn())}
-          Title={ModalTitle}
           CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           project={project}
@@ -1133,7 +1130,6 @@ describe('ConnectRepositoryModal', () => {
             Body={ModalBody}
             Footer={ModalFooter}
             Header={makeClosableHeader(jest.fn())}
-            Title={ModalTitle}
             CloseButton={makeCloseButton(closeModal)}
             closeModal={closeModal}
             lockedSide="repo"
@@ -1152,7 +1148,6 @@ describe('ConnectRepositoryModal', () => {
             Body={ModalBody}
             Footer={ModalFooter}
             Header={makeClosableHeader(jest.fn())}
-            Title={ModalTitle}
             CloseButton={makeCloseButton(closeModal)}
             closeModal={closeModal}
             lockedSide="repo"

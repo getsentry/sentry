@@ -89,11 +89,9 @@ export function ModalDemo() {
   return (
     <Button
       onClick={() =>
-        openModal(({Header, Title, Body}) => (
+        openModal(({Header, Body}) => (
           <Fragment>
-            <Header>
-              <Title>Project settings</Title>
-            </Header>
+            <Header title="Project settings" />
             <Body>
               <Stack gap="lg" align="start">
                 <Text>Open a bottom sheet from inside this modal.</Text>

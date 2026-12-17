@@ -65,14 +65,7 @@ interface Props extends ModalRenderProps {
   title: string;
 }
 
-export function ProjectAddRepoModal({
-  Header,
-  Title,
-  Body,
-  Footer,
-  title,
-  closeModal,
-}: Props) {
+export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: Props) {
   const organization = useOrganization();
   const projectsById = useProjectsById();
   const repositoriesById = useRepositoriesById();
@@ -201,9 +194,7 @@ export function ProjectAddRepoModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <form.AppForm form={form}>
         <Body>
           <Stack gap="xl">

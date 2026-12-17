@@ -37,12 +37,10 @@ const HookedCustomConfirmAccountClose = OverrideOrDefault({
   defaultComponent: props => <ConfirmAccountClose {...props} />,
 });
 
-function GoodbyeModalContent({Header, Title, Body, Footer}: ModalRenderProps) {
+function GoodbyeModalContent({Header, Body, Footer}: ModalRenderProps) {
   return (
     <div>
-      <Header>
-        <Title>{t('Closing Account')}</Title>
-      </Header>
+      <Header title={t('Closing Account')} />
       <Body>
         <TextBlock>
           {t('Your account has been deactivated and scheduled for removal.')}

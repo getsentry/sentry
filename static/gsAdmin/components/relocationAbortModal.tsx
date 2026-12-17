@@ -20,7 +20,6 @@ type Props = ModalRenderProps & {
 export function RelocationAbortModal({
   Body,
   Header,
-  Title,
   Footer,
   relocation,
   onSuccess,
@@ -56,9 +55,7 @@ export function RelocationAbortModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Abort Relocation</Title>
-      </Header>
+      <Header title="Abort Relocation" />
       <Body>
         <Text as="p">
           This is a potentially dangerous, irreversible operation! Please be sure that you

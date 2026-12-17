@@ -7,7 +7,6 @@ import {
   makeClosableHeader,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -58,7 +57,6 @@ function ExampleExploreExportModal({
       Body={ModalBody}
       Footer={ModalFooter}
       Header={makeClosableHeader(closeModal)}
-      Title={ModalTitle}
       CloseButton={makeCloseButton(closeModal)}
       closeModal={closeModal}
       config={config}

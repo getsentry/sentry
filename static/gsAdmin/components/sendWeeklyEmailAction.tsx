@@ -37,7 +37,6 @@ const defaultValues: WeeklyEmailData = {
  */
 export function SendWeeklyEmailAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -77,9 +76,7 @@ export function SendWeeklyEmailAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Send Weekly Report</Title>
-      </Header>
+      <Header title="Send Weekly Report" />
       <Body>
         <Stack gap="xl">
           <form.AppField name="targetEmail">

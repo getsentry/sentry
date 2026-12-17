@@ -24,7 +24,6 @@ function EndPeriodEarlyModal({
   onSuccess,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: EndPeriodEarlyModalProps) {
@@ -49,9 +48,7 @@ function EndPeriodEarlyModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>End Current Period Immediately</Title>
-      </Header>
+      <Header title="End Current Period Immediately" />
       <Body>
         <Stack gap="lg">
           <Alert.Container>

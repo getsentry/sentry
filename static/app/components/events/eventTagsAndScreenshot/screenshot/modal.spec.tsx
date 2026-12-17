@@ -4,7 +4,6 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {ModalTitle} from '@sentry/scraps/modal';
 
 import {GroupStore} from 'sentry/stores/groupStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -34,7 +33,6 @@ describe('ScreenshotModal', () => {
     render(
       <ScreenshotModal
         Header={stubEl}
-        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -71,7 +69,6 @@ describe('ScreenshotModal', () => {
     render(
       <ScreenshotModal
         Header={stubEl}
-        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}
@@ -99,7 +96,6 @@ describe('ScreenshotModal', () => {
     render(
       <ScreenshotModal
         Header={stubEl}
-        Title={ModalTitle}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
         CloseButton={stubEl}

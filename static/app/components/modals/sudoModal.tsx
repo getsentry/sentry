@@ -47,7 +47,7 @@ type AccessDetails = {superuserAccessCategory: string; superuserReason: string};
 
 type SuperuserStep = {step: 'access'} | {access: AccessDetails; step: 'webauthn'};
 
-type Props = Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header' | 'Title'> & {
+type Props = Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header'> & {
   closeModal: () => void;
   accessMode?: 'sudo' | 'superuser' | 'staff';
   /**
@@ -90,19 +90,19 @@ function getErrorType(err: RequestError): ErrorCodes {
   }
 }
 
-export function SudoModal({Header, Title, ...props}: Props) {
+export function SudoModal({Header, ...props}: Props) {
   // Render the header here, outside the per-state wrappers in SudoModalContent,
   // so it keeps its DOM node, and focus on its close button, while the content
   // changes.
   return (
     <Fragment>
-      <Header>
-        <Title>
-          {props.accessMode === 'staff'
+      <Header
+        title={
+          props.accessMode === 'staff'
             ? t('Admin access')
-            : t('Confirm Password to Continue')}
-        </Title>
-      </Header>
+            : t('Confirm Password to Continue')
+        }
+      />
       <SudoModalContent {...props} />
     </Fragment>
   );

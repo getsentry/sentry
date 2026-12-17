@@ -9,7 +9,6 @@ import {
   ModalBody,
   ModalFooter,
   type ModalRenderProps,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import * as analytics from 'sentry/utils/analytics';
@@ -22,7 +21,6 @@ describe('PrivateGamingSdkAccessModal', () => {
   const closeModal = jest.fn();
   const modalProps: ModalRenderProps = {
     Header: makeClosableHeader(closeModal),
-    Title: ModalTitle,
     Body: ModalBody,
     Footer: ModalFooter,
     CloseButton: makeCloseButton(closeModal),

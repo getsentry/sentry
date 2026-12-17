@@ -31,7 +31,6 @@ interface ChangeDashboardsParallelLimitModalProps extends ModalRenderProps {
 
 function ChangeDashboardsParallelLimitModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -72,9 +71,7 @@ function ChangeDashboardsParallelLimitModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Change Dashboard Parallel Query Limit</Title>
-      </Header>
+      <Header title="Change Dashboard Parallel Query Limit" />
       <Body>
         <Stack gap="xl">
           <Text>

@@ -31,7 +31,6 @@ export interface ImportDashboardFromFileModalProps {
 // Internal feature - no specs written.
 export function ImportDashboardFromFileModal({
   Header,
-  Title,
   Body,
   Footer,
   organization,
@@ -102,9 +101,7 @@ export function ImportDashboardFromFileModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Import Dashboard from JSON File')}</Title>
-      </Header>
+      <Header title={t('Import Dashboard from JSON File')} />
       <Body>
         <Wrapper>
           <input type="file" onChange={handleFileChange} />

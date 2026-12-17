@@ -37,7 +37,6 @@ function ChangeDatesModal({
   onSuccess,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: ChangeDatesModalProps) {
@@ -106,9 +105,7 @@ function ChangeDatesModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Change Contract and Current On-Demand Period Dates</Title>
-      </Header>
+      <Header title="Change Contract and Current On-Demand Period Dates" />
       <Body>
         <Stack gap="lg">
           <Alert.Container>

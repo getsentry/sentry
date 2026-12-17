@@ -9,20 +9,12 @@ import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 
 type Props = ModalRenderProps & {linkText: string};
 
-export function NavigateToExternalLinkModal({
-  Body,
-  closeModal,
-  Header,
-  Title,
-  linkText,
-}: Props) {
+export function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props) {
   const handleClose = () => closeModal();
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Heads up')}</Title>
-      </Header>
+      <Header title={t('Heads up')} />
       <Body>
         <p data-test-id="external-link-warning">
           {t(

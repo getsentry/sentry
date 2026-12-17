@@ -31,7 +31,6 @@ type ModalProps = Props & ModalRenderProps;
 
 function ChangeGoogleDomainModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -78,9 +77,7 @@ function ChangeGoogleDomainModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Change Google Domain</Title>
-      </Header>
+      <Header title="Change Google Domain" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="newDomain">

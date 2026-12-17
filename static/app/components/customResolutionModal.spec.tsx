@@ -5,7 +5,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton, ModalTitle} from '@sentry/scraps/modal';
+import {makeCloseButton} from '@sentry/scraps/modal';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -33,7 +33,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -65,7 +64,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={undefined}
@@ -89,7 +87,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -141,7 +138,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -168,7 +164,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -194,7 +189,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -219,7 +213,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -255,7 +248,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}
@@ -299,7 +291,6 @@ describe('CustomResolutionModal', () => {
     render(
       <CustomResolutionModal
         Header={p => <span>{p.children}</span>}
-        Title={ModalTitle}
         Body={wrapper()}
         Footer={wrapper()}
         project={project}

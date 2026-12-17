@@ -1029,7 +1029,6 @@ export function getFilterDraftFromLog(message: string): FilterDraftValues {
 
 function CustomFilterModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -1176,9 +1175,9 @@ function CustomFilterModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Stack gap="xs">
-          <Title>{getModalTitle(isReadOnly, !!filter)}</Title>
+      <Header title={getModalTitle(isReadOnly, !!filter)} />
+      <Body>
+        <Stack gap="xl">
           <Text variant="muted" size="sm">
             {getModalDescription(
               legacyCondition,
@@ -1187,10 +1186,6 @@ function CustomFilterModal({
               project
             )}
           </Text>
-        </Stack>
-      </Header>
-      <Body>
-        <Stack gap="xl">
           <Grid columns={{zero: '1fr', md: '3fr minmax(180px, 1fr)'}} gap="md">
             <form.AppField name="name">
               {field => (

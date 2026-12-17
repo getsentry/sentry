@@ -40,7 +40,6 @@ export function ExploreExportModal({
   Body,
   Footer,
   Header,
-  Title,
   closeModal,
   config,
   onCancel,
@@ -129,9 +128,7 @@ export function ExploreExportModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="xl">
           <Text>

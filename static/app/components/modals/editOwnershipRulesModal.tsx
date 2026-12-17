@@ -12,16 +12,13 @@ type Props = ModalRenderProps & EditOwnershipRulesModalOptions;
 export function EditOwnershipRulesModal({
   Body,
   Header,
-  Title,
   onSave,
   closeModal,
   ...props
 }: Props) {
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Edit Ownership Rules')}</Title>
-      </Header>
+      <Header title={t('Edit Ownership Rules')} />
       <Body>
         <EditOwnershipRules {...props} onSave={onSave} onCancel={closeModal} />
       </Body>

@@ -39,7 +39,6 @@ function AddGiftBudgetModal({
   subscription,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: ModalProps) {
@@ -89,9 +88,7 @@ function AddGiftBudgetModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Add Gift Budget</Title>
-      </Header>
+      <Header title="Add Gift Budget" />
       <Body>
         <form.AppField name="selectedBudgetId">
           {budgetField => (

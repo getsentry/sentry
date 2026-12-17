@@ -17,7 +17,6 @@ interface EditAdminOptionModalProps extends ModalRenderProps {
 export function EditAdminOptionModal({
   Body,
   Header,
-  Title,
   option,
   allOptions,
 }: EditAdminOptionModalProps) {
@@ -32,9 +31,7 @@ export function EditAdminOptionModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Edit Option {option.groupingInfo ? 'Group' : null}</Title>
-      </Header>
+      <Header title={`Edit Option ${option.groupingInfo ? 'Group' : null}`} />
       <Body>
         <Alert.Container>
           <Alert variant="info" showIcon={false}>

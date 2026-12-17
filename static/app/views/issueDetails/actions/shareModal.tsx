@@ -45,7 +45,6 @@ export function getShareUrl(organization: Organization, group: Group) {
 
 export function ShareIssueModal({
   Header,
-  Title,
   Body,
   organization,
   groupId,
@@ -126,9 +125,7 @@ export function ShareIssueModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Share Issue')}</Title>
-      </Header>
+      <Header title={t('Share Issue')} />
       <Body>
         <Stack gap="md">
           <UrlContainer>

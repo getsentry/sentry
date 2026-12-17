@@ -232,11 +232,9 @@ export function useWhatsNewHelpMenuItem(): PrimaryNavigationHelpMenuProps {
           </MenuIcon>
         ),
         onAction() {
-          openModal(({Header, Title, Body}) => (
+          openModal(({Header, Body}) => (
             <Fragment>
-              <Header>
-                <Title>{t("What's New")}</Title>
-              </Header>
+              <Header title={t("What's New")} />
               <Body>
                 <ErrorBoundary customComponent={null}>
                   <WhatsNewContent />

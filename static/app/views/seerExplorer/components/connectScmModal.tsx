@@ -138,7 +138,7 @@ function ConnectScmModal({
   onAccess,
   ...modalProps
 }: ConnectScmModalProps) {
-  const {Header, Title, Body} = modalProps;
+  const {Header, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {data, isPending, isLoadingError} = useQuery(
@@ -209,9 +209,7 @@ function ConnectScmModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Connect source control')}</Title>
-      </Header>
+      <Header title={t('Connect source control')} />
       <Body>
         <Stack gap="xl">
           <Text>
@@ -259,7 +257,6 @@ function ReposStep({
   inputId,
   onAccess,
   Header,
-  Title,
   Body,
   closeModal,
 }: ReposStepProps) {
@@ -319,9 +316,7 @@ function ReposStep({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Connect source control')}</Title>
-      </Header>
+      <Header title={t('Connect source control')} />
       <Body>
         <Stack gap="lg">
           <Text>

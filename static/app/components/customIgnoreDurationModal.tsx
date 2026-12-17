@@ -16,7 +16,7 @@ type Props = ModalRenderProps & {onSelected: (details: IgnoredStatusDetails) => 
 
 export function CustomIgnoreDurationModal(props: Props) {
   const [dateWarning, setDateWarning] = useState(false);
-  const {Header, Title, Body, Footer, onSelected, closeModal} = props;
+  const {Header, Body, Footer, onSelected, closeModal} = props;
 
   const snoozeDateInputRef = useRef<HTMLInputElement>(null);
 
@@ -68,9 +68,7 @@ export function CustomIgnoreDurationModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Archive this issue until\u2026')}</Title>
-      </Header>
+      <Header title={t('Archive this issue until\u2026')} />
       <Body>
         <form>
           <Stack gap="xl">

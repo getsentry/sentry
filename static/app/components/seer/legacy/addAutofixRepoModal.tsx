@@ -46,7 +46,6 @@ export function AddAutofixRepoModal({
   hiddenExternalIds,
   onSave,
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -108,9 +107,7 @@ export function AddAutofixRepoModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Add Repositories')}</Title>
-      </Header>
+      <Header title={t('Add Repositories')} />
       <Body>
         {showMaxLimitAlert && (
           <Alert variant="info">

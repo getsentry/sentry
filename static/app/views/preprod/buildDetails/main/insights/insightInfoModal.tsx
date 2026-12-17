@@ -7,12 +7,10 @@ type InsightInfoModalOptions = {children: ReactNode; title: string};
 
 type Props = ModalRenderProps & InsightInfoModalOptions;
 
-export function InsightInfoModal({Header, Title, Body, title, children}: Props) {
+export function InsightInfoModal({Header, Body, title, children}: Props) {
   return (
     <Fragment>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>{children}</Body>
     </Fragment>
   );

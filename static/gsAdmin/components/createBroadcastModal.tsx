@@ -63,7 +63,6 @@ type CreateBroadcastPayload = Omit<
 
 export function CreateBroadcastModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -127,9 +126,7 @@ export function CreateBroadcastModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Add Broadcast</Title>
-      </Header>
+      <Header title="Add Broadcast" />
       <form.AppForm form={form}>
         <Body>
           <Stack gap="lg">

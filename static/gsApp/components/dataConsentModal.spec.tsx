@@ -7,7 +7,6 @@ import {
   makeCloseButton,
   ModalBody,
   ModalFooter,
-  ModalTitle,
 } from '@sentry/scraps/modal';
 
 import DataConsentModal from 'getsentry/components/dataConsentModal';
@@ -23,7 +22,6 @@ describe('Data Consent Modal', () => {
         Body={ModalBody}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
       />
     );
@@ -46,7 +44,6 @@ describe('Data Consent Modal', () => {
         Body={ModalBody}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
       />
     );
@@ -65,7 +62,6 @@ describe('Data Consent Modal', () => {
         Body={ModalBody}
         CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
-        Title={ModalTitle}
         Footer={ModalFooter}
       />
     );

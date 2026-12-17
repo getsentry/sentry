@@ -28,10 +28,7 @@ type Props = {
    * The sourceConfig. May be empty to create a new one.
    */
   sourceConfig?: CustomRepo;
-} & Pick<
-  ModalRenderProps,
-  'Header' | 'Title' | 'Body' | 'Footer' | 'closeModal' | 'CloseButton'
->;
+} & Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer' | 'closeModal' | 'CloseButton'>;
 
 const HookedCustomSymbolSources = OverrideOrDefault({
   overrideName: 'component:disabled-custom-symbol-sources',
@@ -40,7 +37,6 @@ const HookedCustomSymbolSources = OverrideOrDefault({
 
 export function DebugFileCustomRepository({
   Header,
-  Title,
   Body,
   Footer,
   CloseButton,
@@ -62,7 +58,7 @@ export function DebugFileCustomRepository({
     <Feature organization={organization} features="custom-symbol-sources">
       {({hasFeature, features}) => {
         if (hasFeature) {
-          const commonProps = {Header, Title, Body, Footer, onSubmit: handleSave};
+          const commonProps = {Header, Body, Footer, onSubmit: handleSave};
 
           switch (sourceType) {
             case CustomRepoType.HTTP:

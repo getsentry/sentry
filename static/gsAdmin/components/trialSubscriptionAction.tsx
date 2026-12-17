@@ -32,7 +32,6 @@ const schema = adminAuditSchema.extend({
  */
 export function TrialSubscriptionAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -69,9 +68,7 @@ export function TrialSubscriptionAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="xl">
           {startEnterpriseTrial && (

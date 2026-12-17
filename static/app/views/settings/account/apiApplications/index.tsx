@@ -67,11 +67,10 @@ export default function ApiApplications() {
   };
 
   const handleCreateApplication = () => {
-    openModal(({Body, Header, Title, Footer, closeModal}) => (
+    openModal(({Body, Header, Footer, closeModal}) => (
       <CreateApplicationModal
         Body={Body}
         Header={Header}
-        Title={Title}
         Footer={Footer}
         closeModal={closeModal}
         onSubmit={(isPublic: boolean) => {
@@ -142,14 +141,12 @@ interface CreateApplicationModalProps {
   Body: ModalRenderProps['Body'];
   Footer: ModalRenderProps['Footer'];
   Header: ModalRenderProps['Header'];
-  Title: ModalRenderProps['Title'];
   closeModal: ModalRenderProps['closeModal'];
   onSubmit: (isPublic: boolean) => void;
 }
 
 function CreateApplicationModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -164,9 +161,7 @@ function CreateApplicationModal({
         onSubmit(clientType === 'public');
       }}
     >
-      <Header>
-        <Title>{t('Create New Application')}</Title>
-      </Header>
+      <Header title={t('Create New Application')} />
       <Body>
         <p>
           {t(

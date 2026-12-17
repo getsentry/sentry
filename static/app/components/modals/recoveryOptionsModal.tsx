@@ -19,7 +19,6 @@ export function RecoveryOptionsModal({
   closeModal,
   Body,
   Header,
-  Title,
   Footer,
 }: Props) {
   const {
@@ -66,9 +65,7 @@ export function RecoveryOptionsModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>{t('Two-Factor Authentication Enabled')}</Title>
-      </Header>
+      <Header title={t('Two-Factor Authentication Enabled')} />
 
       <Body>
         <TextBlock>

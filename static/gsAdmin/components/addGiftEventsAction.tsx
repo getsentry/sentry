@@ -57,7 +57,6 @@ function formatThousands(value: number) {
  */
 export function AddGiftEventsAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -122,9 +121,7 @@ export function AddGiftEventsAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Gift {displayName}</Title>
-      </Header>
+      <Header title={`Gift ${displayName}`} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="freeEvents">

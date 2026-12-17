@@ -24,7 +24,6 @@ const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
  */
 export function ForkCustomerAction({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -69,9 +68,7 @@ export function ForkCustomerAction({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>Fork Customer</Title>
-      </Header>
+      <Header title="Fork Customer" />
       <Body>
         <form.AppField name="regionUrl">
           {field => (

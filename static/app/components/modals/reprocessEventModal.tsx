@@ -35,7 +35,6 @@ type FormValues = z.infer<typeof schema>;
 
 export function ReprocessingEventModal({
   Header,
-  Title,
   Body,
   Footer,
   organization,
@@ -84,9 +83,7 @@ export function ReprocessingEventModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Reprocess Events')}</Title>
-      </Header>
+      <Header title={t('Reprocess Events')} />
       <Body>
         <Introduction>
           {t(

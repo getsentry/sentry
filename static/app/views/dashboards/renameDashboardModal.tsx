@@ -71,7 +71,6 @@ export function useOpenRenameDashboardModal(
  */
 function RenameDashboardModal({
   Header,
-  Title,
   Body,
   Footer,
   closeModal,
@@ -111,9 +110,7 @@ function RenameDashboardModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{t('Rename Dashboard')}</Title>
-      </Header>
+      <Header title={t('Rename Dashboard')} />
 
       <Body>
         <form.AppField name="title">

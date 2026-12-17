@@ -11,14 +11,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 
 type Props = ModalRenderProps & {clientID: string | null; name: string | null};
 
-export function ConfirmClientDeleteModal({
-  Body,
-  Footer,
-  Header,
-  Title,
-  clientID,
-  name,
-}: Props) {
+export function ConfirmClientDeleteModal({Body, Footer, Header, clientID, name}: Props) {
   const navigate = useNavigate();
 
   const deleteClient = useMutation({
@@ -38,9 +31,7 @@ export function ConfirmClientDeleteModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Delete client: {name}</Title>
-      </Header>
+      <Header title={`Delete client: ${name}`} />
       <Body>
         <b>WARNING: THIS ACTION WILL PERMANENTLY DELETE CLIENT WITH ID</b> {clientID}
       </Body>

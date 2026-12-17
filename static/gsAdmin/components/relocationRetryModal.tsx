@@ -20,7 +20,6 @@ type Props = ModalRenderProps & {
 export function RelocationRetryModal({
   Body,
   Header,
-  Title,
   Footer,
   relocation,
   onSuccess,
@@ -54,9 +53,7 @@ export function RelocationRetryModal({
 
   return (
     <Fragment>
-      <Header>
-        <Title>Retry Relocation</Title>
-      </Header>
+      <Header title="Retry Relocation" />
       <Body>
         <Text as="p">
           Trigger a new relocation with all of the same user submitted data as its

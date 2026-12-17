@@ -82,7 +82,6 @@ export function DataScrubFormModal({
   projectId,
   closeModal,
   Header,
-  Title,
   Body,
   Footer,
 }: DataScrubFormModalProps) {
@@ -220,9 +219,7 @@ export function DataScrubFormModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Title>{title}</Title>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>
           {traceItemDatasetsEnabled && (

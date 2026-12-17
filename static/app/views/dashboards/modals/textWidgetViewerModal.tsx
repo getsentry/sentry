@@ -42,7 +42,6 @@ export function TextWidgetViewerModal(props: Props) {
     Footer,
     Body,
     Header,
-    Title,
     closeModal,
     onEdit,
     dashboardPermissions,
@@ -63,9 +62,7 @@ export function TextWidgetViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Title>{widget.title}</Title>
-      </Header>
+      <Header title={widget.title} />
       <Body>
         <Flex maxHeight={`${HALF_CONTAINER_HEIGHT}px`} overflowY="auto">
           <WidgetCardChartContainer selection={selection} widget={widget} noPadding />
