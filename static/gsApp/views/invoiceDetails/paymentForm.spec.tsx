@@ -1,11 +1,10 @@
-import type {ReactNode} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {InvoiceFixture} from 'getsentry-test/fixtures/invoice';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {ModalBody} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody} from '@sentry/scraps/modal';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import InvoiceDetailsPaymentForm from 'getsentry/views/invoiceDetails/paymentForm';
@@ -42,8 +41,6 @@ describe('InvoiceDetails > Payment Form', () => {
     SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
   });
 
-  const modalDummy = ({children}: {children?: ReactNode}) => <div>{children}</div>;
-
   it('renders form', async () => {
     const mockget = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/payments/${invoice.id}/new/`,
@@ -53,7 +50,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={jest.fn()}
@@ -91,7 +88,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -139,7 +136,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -176,7 +173,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -208,7 +205,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -235,7 +232,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -273,7 +270,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}
@@ -312,7 +309,7 @@ describe('InvoiceDetails > Payment Form', () => {
     render(
       <InvoiceDetailsPaymentForm
         organization={organization}
-        Header={modalDummy}
+        Header={makeClosableHeader(jest.fn())}
         Body={ModalBody}
         closeModal={jest.fn()}
         reloadInvoice={reloadInvoice}

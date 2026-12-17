@@ -5,7 +5,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -43,9 +43,7 @@ function PermissionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Update GitHub App Permissions')}</Heading>
-      </Header>
+      <Header title={t('Update GitHub App Permissions')} />
       <Body>{children}</Body>
       <Footer>
         <Button onClick={closeModal}>{t('Remind me later')}</Button>

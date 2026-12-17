@@ -45,9 +45,9 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 
 import {DetailsContent, MetricsDetailsWrapper} from './metricInfoTabStyles';
 
-const MetricAttributesRendererMap = {
+const MetricAttributesRendererMap: typeof LogAttributesRendererMap = {
   ...LogAttributesRendererMap,
-  [TraceMetricKnownFieldKey.OLD_SPAN_ID]: SpanIDRenderer,
+  [TraceMetricKnownFieldKey.OLD_SPAN_ID]: props => <SpanIDRenderer {...props} />,
 };
 
 function MetricDetailsEmptyState({children}: {children: React.ReactNode}) {

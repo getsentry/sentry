@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import type {IntegrationProvider} from 'sentry/types/integrations';
 import {IntegrationContext} from 'sentry/views/settings/organizationIntegrations/integrationContext';
@@ -12,7 +11,7 @@ import type {MessagingIntegrationAnalyticsView} from './setupMessagingIntegratio
 
 type Props = ModalRenderProps & {
   analyticsView: MessagingIntegrationAnalyticsView;
-  headerContent: React.ReactNode;
+  headerContent: string;
   providers: IntegrationProvider[];
   bodyContent?: React.ReactNode;
   onAddIntegration?: () => void;
@@ -34,9 +33,7 @@ export function MessagingIntegrationModal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{headerContent}</Heading>
-      </Header>
+      <Header title={headerContent} />
       <Body>
         <p>{bodyContent}</p>
         <Stack gap="xl">
