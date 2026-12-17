@@ -21,6 +21,7 @@ from sentry.silo.base import SiloMode
 from sentry.taskworker.adapters import (
     DatabaseConnectionResetHook,
     LocalCacheClearHook,
+    QueueWaitSpanHook,
     SentryRouter,
     ViewerContextHook,
     make_producer,
@@ -272,6 +273,37 @@ class TestLocalCacheClearHook(TestCase):
 
     def test_the_sentry_task_app_uses_the_hook(self) -> None:
         assert any(isinstance(hook, LocalCacheClearHook) for hook in app.context_hooks)
+
+
+class TestQueueWaitSpanHook:
+    def test_records_a_span_from_the_dispatch_to_the_execution(self) -> None:
+        hook = QueueWaitSpanHook()
+        headers: dict[str, object] = {}
+
+        with mock.patch("sentry.taskworker.adapters.time.time", return_value=1700000000.5):
+            hook.on_dispatch(headers)
+
+        with mock.patch("sentry.taskworker.adapters.traces.start_span") as start_span:
+            # Task headers reach the worker as strings.
+            with hook.on_execute({key: str(value) for key, value in headers.items()}):
+                pass
+
+        start_span.assert_called_once_with(
+            name="waiting for taskworker",
+            attributes={"sentry.op": "queue.wait"},
+            start_timestamp=1700000000.5,
+        )
+
+    @pytest.mark.parametrize("headers", [{}, {QueueWaitSpanHook.HEADER: "not-a-time"}])
+    def test_records_no_span_without_a_dispatch_time(self, headers: dict[str, str]) -> None:
+        with mock.patch("sentry.taskworker.adapters.traces.start_span") as start_span:
+            with QueueWaitSpanHook().on_execute(headers):
+                pass
+
+        start_span.assert_not_called()
+
+    def test_the_sentry_task_app_uses_the_hook(self) -> None:
+        assert any(isinstance(hook, QueueWaitSpanHook) for hook in app.context_hooks)
 
 
 class TaskFailed(Exception):

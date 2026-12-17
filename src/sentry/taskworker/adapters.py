@@ -11,6 +11,7 @@ import contextlib
 import logging
 import signal
 import threading
+import time
 from collections.abc import Iterator, MutableMapping
 from typing import Any
 
@@ -20,7 +21,7 @@ from django.conf import settings
 from django.core.cache.backends.base import BaseCache
 from django.db import connections
 from django.db.backends.base.base import BaseDatabaseWrapper
-from sentry_sdk import capture_exception
+from sentry_sdk import capture_exception, traces
 from taskbroker_client.metrics import DatadogMetrics, MetricsBackend, NoOpMetricsBackend
 from taskbroker_client.router import TaskRouter as LibraryRouter
 from taskbroker_client.types import AtMostOnceStore
@@ -143,6 +144,32 @@ class ViewerContextHook:
         if ctx is None:
             return contextlib.nullcontext()
         return viewer_context_scope(ctx)
+
+
+class QueueWaitSpanHook:
+    """
+    ContextHook that records the time between the dispatch of a task and its
+    execution as a span, so the trace of the task shows the wait as a bar and
+    not as a gap. A retry keeps the dispatch time of the first attempt.
+    """
+
+    HEADER = "sentry-dispatched-at"
+
+    def on_dispatch(self, headers: MutableMapping[str, Any]) -> None:
+        headers[self.HEADER] = time.time()
+
+    def on_execute(self, headers: dict[str, str]) -> contextlib.AbstractContextManager[None]:
+        try:
+            dispatched_at = float(headers[self.HEADER])
+        except (KeyError, ValueError):
+            return contextlib.nullcontext()
+        with traces.start_span(
+            name="waiting for taskworker",
+            attributes={"sentry.op": "queue.wait"},
+            start_timestamp=dispatched_at,
+        ):
+            pass
+        return contextlib.nullcontext()
 
 
 class LocalCacheClearHook:

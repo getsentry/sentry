@@ -13,6 +13,7 @@ from sentry.eventstream.kafka.protocol import (
     get_task_kwargs_for_message,
     get_task_kwargs_for_message_from_headers,
 )
+from sentry.ingest.event_trace import event_trace_headers
 from sentry.post_process_forwarder.post_process_forwarder import PostProcessForwarderStrategyFactory
 from sentry.tasks.post_process import post_process_group
 from sentry.utils import metrics
@@ -66,7 +67,7 @@ def dispatch_post_process_group_task(
                 "eventstream_type": eventstream_type,
             },
             queue=queue,
-            headers={"sentry-propagate-traces": False},
+            headers={"sentry-propagate-traces": False, **event_trace_headers(event_id)},
         )
 
 

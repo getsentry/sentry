@@ -20,6 +20,7 @@ from sentry.feedback.lib.utils import FeedbackCreationSource, is_in_feedback_den
 from sentry.feedback.usecases.ingest.userreport import Conflict, save_userreport
 from sentry.ingest.consumer import CACHE_TIMEOUT
 from sentry.ingest.event_payload import get_event_payload_transport
+from sentry.ingest.event_trace import continue_event_trace
 from sentry.ingest.types import ConsumerType
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.organization import Organization
@@ -49,7 +50,14 @@ class Retriable(Exception):
     pass
 
 
-def trace_func(name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+def trace_func(
+    name: str, get_event_id: Callable[..., str] | None = None
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """
+    Runs the function in a root span. With `get_event_id`, which receives the
+    arguments of the call, the span joins the trace of that event.
+    """
+
     def wrapper(f: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(f)
         def inner(*args: P.args, **kwargs: P.kwargs) -> R:
@@ -63,6 +71,8 @@ def trace_func(name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
                 )
             )
             traces.new_trace()
+            if get_event_id is not None:
+                continue_event_trace(get_event_id(*args, **kwargs))
             # New behavior is to add a custom `sample_rate` that is picked up by `traces_sampler`
             propagation_context = sentry_sdk.get_current_scope().get_active_propagation_context()
             prev_sampling_context = propagation_context.custom_sampling_context
@@ -83,7 +93,10 @@ def trace_func(name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     return wrapper
 
 
-@trace_func(name="ingest_consumer.process_event")
+@trace_func(
+    name="ingest_consumer.process_event",
+    get_event_id=lambda _consumer_type, message, *args, **kwargs: message["event_id"],
+)
 @metrics.wraps("ingest_consumer.process_event")
 def process_event(
     consumer_type: str,
@@ -103,6 +116,15 @@ def process_event(
     project_id = int(message["project_id"])
     remote_addr = message.get("remote_addr")
     attachments = message.get("attachments") or ()
+
+    # Relay stamps `start_time` when it receives the event, so this span covers
+    # the time in Relay and in Kafka.
+    with traces.start_span(
+        name="waiting for ingest consumer",
+        attributes={"sentry.op": "queue.wait"},
+        start_timestamp=start_time,
+    ):
+        pass
 
     sentry_sdk.set_extra("event_id", event_id)
     sentry_sdk.set_attribute("event_id", event_id)

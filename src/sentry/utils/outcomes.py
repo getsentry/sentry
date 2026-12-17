@@ -7,9 +7,11 @@ from collections import namedtuple
 from datetime import datetime, timedelta
 from enum import IntEnum
 from threading import Lock
+from typing import Any
 
 from arroyo.backends.kafka import KafkaPayload, KafkaProducer
 from arroyo.types import Topic as ArroyoTopic
+from sentry_sdk import traces
 
 from sentry.conf.types.kafka_definition import Topic
 from sentry.constants import DataCategory
@@ -110,6 +112,8 @@ class OutcomeAggregator:
         assert isinstance(category, (type(None), DataCategory))
         assert isinstance(quantity, int)
 
+        _record_outcome_span(outcome, reason, category, quantity)
+
         now = to_datetime(time.time())
         timestamp = timestamp or now
 
@@ -185,6 +189,28 @@ billing_producer = get_future_tracking_producer(
 LATE_OUTCOME_THRESHOLD = timedelta(days=1)
 
 
+def _record_outcome_span(
+    outcome: Outcome, reason: str | None, category: DataCategory | None, quantity: int
+) -> None:
+    """
+    Marks the point in the current trace where the outcome was decided. Does
+    nothing outside of a trace, so an outcome never starts a trace of its own.
+    """
+    if traces.get_current_span() is None:
+        return
+    attributes: dict[str, Any] = {
+        "sentry.op": "outcome",
+        "outcome": outcome.api_name(),
+        "outcome.quantity": quantity,
+    }
+    if reason is not None:
+        attributes["outcome.reason"] = reason
+    if category is not None:
+        attributes["outcome.category"] = category.api_name()
+    with traces.start_span(name=f"outcome {outcome.api_name()}", attributes=attributes):
+        pass
+
+
 def track_outcome(
     org_id: int,
     project_id: int,
@@ -216,6 +242,8 @@ def track_outcome(
     assert isinstance(timestamp, (type(None), datetime))
     assert isinstance(category, (type(None), DataCategory))
     assert isinstance(quantity, int)
+
+    _record_outcome_span(outcome, reason, category, quantity)
 
     outcomes_config = kafka_config.get_topic_definition(Topic.OUTCOMES)
     billing_config = kafka_config.get_topic_definition(Topic.OUTCOMES_BILLING)
