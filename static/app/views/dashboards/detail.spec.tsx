@@ -1267,6 +1267,7 @@ describe('Dashboards > Detail', () => {
 
         expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
         expect(router.location.query).toEqual({statsPeriod: '7d'});
+        expect(router.historyAction).toBe('PUSH');
       }
     );
 
@@ -1543,7 +1544,10 @@ describe('Dashboards > Detail', () => {
       });
     });
 
-    it('closes full screen modal when releases drawer is opened from that view', async () => {
+    it.each<{drawer: string; query: Record<string, string>}>([
+      {drawer: 'releases', query: {rd: 'show', rdRelease: '1.0.0'}},
+      {drawer: 'dropped data', query: {droppedData: 'spans'}},
+    ])('redirects the widget route when the $drawer drawer is open', async ({query}) => {
       const openWidgetViewerModal = jest.spyOn(modals, 'openWidgetViewerModal');
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
@@ -1552,22 +1556,27 @@ describe('Dashboards > Detail', () => {
 
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/widget/0/',
-          route: DASHBOARD_WIDGET_ROUTE,
-          query: {rd: 'show', rdRelease: '1.0.0'},
+          pathname: '/organizations/org-slug/dashboard/1/',
+          routes: [DASHBOARD_ROUTE, DASHBOARD_WIDGET_ROUTE],
+          query: {statsPeriod: '7d'},
         }),
         organization: initialData.organization,
       });
+
+      await screen.findByRole('button', {name: 'Edit'});
+      const search = new URLSearchParams({...query, statsPeriod: '7d', page: '2'});
+      router.navigate(`/organizations/org-slug/dashboard/1/widget/0/?${search}`);
 
       await waitFor(() => {
         expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
       });
 
-      // The releases drawer query param is preserved; widget viewer query fields are stripped
-      expect(router.location.query).toEqual(
-        expect.objectContaining({rd: 'show', rdRelease: '1.0.0'})
-      );
+      expect(router.location.query).toEqual({statsPeriod: '7d', ...query});
+      expect(router.historyAction).toBe('REPLACE');
       expect(openWidgetViewerModal).not.toHaveBeenCalled();
+      router.navigate(-1);
+      expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
+      expect(router.location.query).toEqual({statsPeriod: '7d'});
     });
 
     it('can save dashboard filters in existing dashboard', async () => {

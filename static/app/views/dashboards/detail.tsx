@@ -206,7 +206,7 @@ function WidgetViewerRoute({
   onClose,
 }: {
   isDrawerOpen: boolean;
-  onClose: () => void;
+  onClose: (options: {replace: boolean}) => void;
   onOpen: (widget: Widget) => void;
   widget: Widget | undefined;
 }) {
@@ -217,7 +217,7 @@ function WidgetViewerRoute({
 
   useEffect(() => {
     if (isDrawerOpen) {
-      onClose();
+      onClose({replace: true});
     } else if (!widget) {
       navigate({pathname: getDashboardPathFromWidget(pathname), search}, {replace: true});
       toast.error(t('Widget not found'));
@@ -325,14 +325,14 @@ class DashboardDetail extends Component<Props, State> {
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
   }
 
-  closeFullScreenView = () => {
+  closeFullScreenView = ({replace = false} = {}) => {
     const {location, navigate} = this.props;
     navigate(
       {
         pathname: getDashboardPathFromWidget(location.pathname),
         search: serializeWidgetViewer(location.search, null),
       },
-      {preventScrollReset: true}
+      {preventScrollReset: true, replace}
     );
   };
 
