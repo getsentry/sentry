@@ -10,6 +10,7 @@ from sentry.search.events.constants import SEMVER_ALIAS
 from sentry.services.eventstore.snuba.backend import SnubaEventStorage
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.utils.snuba import QueryOutsideRetentionError
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
 
@@ -245,6 +246,20 @@ class GroupEventDetailsEndpointTest(GroupEventDetailsEndpointTestBase, APITestCa
 
                 assert response.status_code == 400, (event_id, response.content)
                 assert response.data == {
+                    "detail": "Invalid date range. Please try a more recent date range."
+                }
+
+    def test_retention_error_does_not_expose_exception_text(self) -> None:
+        with mock.patch.object(
+            SnubaEventStorage,
+            "get_events_snql",
+            side_effect=QueryOutsideRetentionError("internal query details"),
+        ):
+            for event_id in ("latest", "oldest", "recommended"):
+                response = self.client.get(self._event_url(event_id), {"statsPeriod": "1d"})
+
+                assert response.status_code == 400, (event_id, response.content)
+                assert response.json() == {
                     "detail": "Invalid date range. Please try a more recent date range."
                 }
 

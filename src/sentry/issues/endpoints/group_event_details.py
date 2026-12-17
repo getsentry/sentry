@@ -80,6 +80,7 @@ from sentry.utils import metrics
 from sentry.utils.snuba import QueryOutsideRetentionError, get_snuba_column_name
 
 BOOLEAN_SEARCH_CONFIG = SearchConfig.create_from(issue_search_config, allow_boolean=True)
+OUTSIDE_RETENTION_MESSAGE = "Invalid date range. Please try a more recent date range."
 
 
 class IssueEventQueryBuilder(DiscoverQueryBuilder):
@@ -324,8 +325,8 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
                     event = group.get_latest_event(conditions=conditions, start=start, end=end)
                 except ValueError:
                     return Response(error_response, status=400)
-                except QueryOutsideRetentionError as error:
-                    raise ParseError(detail=str(error))
+                except QueryOutsideRetentionError:
+                    raise ParseError(detail=OUTSIDE_RETENTION_MESSAGE) from None
 
         elif event_id == "oldest":
             with metrics.timer(metric, tags={"type": "oldest", "query": bool(query)}):
@@ -333,8 +334,8 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
                     event = group.get_oldest_event(conditions=conditions, start=start, end=end)
                 except ValueError:
                     return Response(error_response, status=400)
-                except QueryOutsideRetentionError as error:
-                    raise ParseError(detail=str(error))
+                except QueryOutsideRetentionError:
+                    raise ParseError(detail=OUTSIDE_RETENTION_MESSAGE) from None
 
         elif event_id == "recommended":
             verify_replay_exists = features.has(
@@ -352,8 +353,8 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
                     )
                 except ValueError:
                     return Response(error_response, status=400)
-                except QueryOutsideRetentionError as error:
-                    raise ParseError(detail=str(error))
+                except QueryOutsideRetentionError:
+                    raise ParseError(detail=OUTSIDE_RETENTION_MESSAGE) from None
 
         else:
             with metrics.timer(metric, tags={"type": "event"}):
