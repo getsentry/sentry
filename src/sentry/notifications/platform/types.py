@@ -108,6 +108,8 @@ class NotificationSource(StrEnum):
     ACTIVITY_UNASSIGNED = "activity-unassigned"
 
     # NOTEBOOK
+    NOTEBOOK = "notebook"
+    """Threads every notification about one notebook, like ISSUE does for an issue."""
     NOTEBOOK_MENTIONED = "notebook-mentioned"
     NOTEBOOK_PARTICIPANT_ADDED = "notebook-participant-added"
 
@@ -182,6 +184,7 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.ACTIVITY_UNASSIGNED,
     ],
     NotificationCategory.NOTEBOOK: [
+        NotificationSource.NOTEBOOK,
         NotificationSource.NOTEBOOK_MENTIONED,
         NotificationSource.NOTEBOOK_PARTICIPANT_ADDED,
     ],
