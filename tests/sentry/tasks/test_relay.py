@@ -6,7 +6,10 @@ from unittest import mock
 
 import pytest
 from django.db import connections, router, transaction
+from django.test import override_settings
 
+from sentry.cache.backends.reconnectingmemcache import ReconnectingMemcache
+from sentry.db.models.manager.option import OptionManager
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.options.project_option import ProjectOption
@@ -398,7 +401,7 @@ def test_failed_option_eviction_recovers_stale_config(
         mock.patch.object(recover_option_cache, "apply_async") as recover,
     ):
         with (
-            mock.patch.object(cache, "delete", side_effect=[failure]),
+            mock.patch.object(OptionManager, "evict_shared_cache", side_effect=[failure]),
             transaction.atomic(using=router.db_for_write(owner.option_manager.model)),
         ):
             owner.update_option(option, ["old", "new"])
@@ -464,7 +467,7 @@ def test_pending_organization_invalidation_does_not_suppress_project_recovery(
         schedule_invalidate_project_config(
             organization_id=default_project.organization_id, trigger="test"
         )
-        with mock.patch.object(cache, "delete", return_value=False):
+        with mock.patch.object(OptionManager, "evict_shared_cache", return_value=False):
             default_project.update_option(option, ["new"])
         assert [task.name for task, _, _ in run.queue] == [
             invalidate_project_config.name,
@@ -504,12 +507,20 @@ def test_recovery_retries_unconfirmed_eviction(
     default_project: Project, django_cache: object
 ) -> None:
     with (
-        mock.patch.object(cache, "delete", return_value=False),
-        mock.patch.object(cache, "add", return_value=False),
+        override_settings(
+            CACHES={
+                "default": {
+                    "BACKEND": "sentry.cache.backends.reconnectingmemcache.ReconnectingMemcache",
+                    "LOCATION": "localhost:11211",
+                }
+            }
+        ),
+        mock.patch.object(ReconnectingMemcache, "delete_confirmed", return_value=False) as evict,
         mock.patch.object(invalidate_project_config, "apply_async") as invalidate,
         pytest.raises(RuntimeError, match="Could not evict cached options"),
     ):
         recover_option_cache(project_id=default_project.id)
+    evict.assert_called_once_with(ProjectOption.objects._make_key(default_project.id))
     invalidate.assert_not_called()
 
 
@@ -517,10 +528,12 @@ def test_recovery_retries_unconfirmed_eviction(
 def test_missing_option_cache_entry_needs_no_recovery(
     default_project: Project, django_cache: object
 ) -> None:
-    cache.delete(ProjectOption.objects._make_key(default_project.id))
+    key = ProjectOption.objects._make_key(default_project.id)
+    cache.delete(key)
     with mock.patch.object(recover_option_cache, "apply_async") as recover:
         default_project.update_option("sentry:sensitive_fields", ["new"])
     recover.assert_not_called()
+    assert not cache.has_key(key)
     assert default_project.get_option("sentry:sensitive_fields") == ["new"]
 
 

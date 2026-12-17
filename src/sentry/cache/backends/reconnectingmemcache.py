@@ -1,7 +1,7 @@
 import socket
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NamedTuple, cast
 
 import pymemcache
@@ -12,7 +12,7 @@ from sentry.utils import metrics
 
 class _ThreadClient(NamedTuple):
     created_at: float
-    client: pymemcache.Client
+    client: pymemcache.HashClient
 
 
 class _ThreadClients(threading.local):
@@ -40,7 +40,7 @@ def _is_unusable(sock: socket.socket) -> bool:
     return True
 
 
-def _close_dropped_connections(client: pymemcache.Client) -> None:
+def _close_dropped_connections(client: pymemcache.HashClient) -> None:
     for server_client in client.clients.values():
         sock = getattr(server_client, "sock", None)
         if sock is not None and _is_unusable(sock):
@@ -57,7 +57,7 @@ class ReconnectingMemcache(PyMemcacheCache):
     client, shared by every backend with the same servers and options.
     """
 
-    _class: pymemcache.Client
+    _class: Callable[..., pymemcache.HashClient]
     _options: Mapping[str, str] | None = None
 
     def __init__(self, server: str | Sequence[str], params: dict[str, object]) -> None:
@@ -71,7 +71,7 @@ class ReconnectingMemcache(PyMemcacheCache):
         self._client_key = repr((self.client_servers, sorted((self._options or {}).items())))
 
     @property
-    def _cache(self) -> pymemcache.Client:
+    def _cache(self) -> pymemcache.HashClient:
         """
         Return this thread's client, replacing it once it reaches reconnect_age.
         Connections the server closed are dropped, so the command reconnects.
@@ -91,3 +91,12 @@ class ReconnectingMemcache(PyMemcacheCache):
             _close_dropped_connections(state.client)
 
         return state.client
+
+    def delete_confirmed(self, key: str) -> bool:
+        """Return True if Memcached replied DELETED or NOT_FOUND."""
+        key = self.make_and_validate_key(key)
+        # HashClient.delete uses False for both NOT_FOUND and a suppressed or
+        # skipped command. Use None as the error fallback so either server
+        # reply confirms eviction, even when the client defaults to noreply.
+        result = self._cache._run_cmd("delete", key, None, noreply=False)
+        return result is not None
