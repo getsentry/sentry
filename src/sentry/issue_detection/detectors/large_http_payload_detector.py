@@ -130,8 +130,11 @@ class LargeHTTPPayloadDetector(PerformanceDetector):
         if span_data and span_data.get("http.request.prefetch"):
             return False
 
-        if any(path in description for path in self.filtered_paths):
-            return False
+        if self.filtered_paths:
+            # Give the final segment the same trailing slash as the configured paths.
+            description_path = description.partition("?")[0].partition("#")[0] + "/"
+            if any(path in description_path for path in self.filtered_paths):
+                return False
 
         return True
 
