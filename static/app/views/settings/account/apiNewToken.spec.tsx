@@ -406,4 +406,69 @@ describe('ApiNewToken', () => {
       );
     });
   });
+
+  describe('with permission-bundles', () => {
+    const organization = OrganizationFixture({features: ['permission-bundles']});
+
+    it('hides bundles without the flag', () => {
+      render(<ApiNewToken />);
+      expect(screen.queryByRole('checkbox', {name: 'Read-only'})).not.toBeInTheDocument();
+    });
+
+    it('submits the bundle on its own', async () => {
+      MockApiClient.clearMockResponses();
+      const createToken = MockApiClient.addMockResponse({
+        method: 'POST',
+        url: '/api-tokens/',
+      });
+
+      render(<ApiNewToken />, {organization});
+
+      expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Read-only'}));
+      expect(screen.getByText('bundle:read_only')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+      await waitFor(() =>
+        expect(createToken).toHaveBeenCalledWith(
+          '/api-tokens/',
+          expect.objectContaining({
+            data: expect.objectContaining({scopes: ['bundle:read_only']}),
+          })
+        )
+      );
+    });
+
+    it('submits the bundle with granular permissions', async () => {
+      MockApiClient.clearMockResponses();
+      const createToken = MockApiClient.addMockResponse({
+        method: 'POST',
+        url: '/api-tokens/',
+      });
+
+      render(<ApiNewToken />, {
+        organization: OrganizationFixture({
+          features: ['permission-bundles', 'granular-permission-scopes-ui'],
+        }),
+      });
+
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Read-only'}));
+      await selectEvent.select(
+        screen.getByRole('combobox', {name: 'Dashboards'}),
+        'Write'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+      await waitFor(() =>
+        expect(createToken).toHaveBeenCalledWith(
+          '/api-tokens/',
+          expect.objectContaining({
+            data: expect.objectContaining({
+              scopes: ['bundle:read_only', 'dashboard:read', 'dashboard:write'],
+            }),
+          })
+        )
+      );
+    });
+  });
 });

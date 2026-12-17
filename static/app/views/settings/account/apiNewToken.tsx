@@ -7,9 +7,11 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, DisplayField, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
@@ -47,6 +49,8 @@ import {
 } from './granularPermissionSelection';
 
 const API_INDEX_ROUTE = '/settings/account/api/auth-tokens/';
+
+const READ_ONLY_BUNDLE_SCOPE = 'bundle:read_only';
 
 const schema = z.object({name: z.string()});
 
@@ -94,6 +98,7 @@ function getPermissionsPreview(scopes: string[]): string {
 export default function ApiNewToken() {
   const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
   const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
+  const [readOnlyBundle, setReadOnlyBundle] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -102,6 +107,8 @@ export default function ApiNewToken() {
   // the organization currently in context.
   const hasGranularPermissions =
     organization?.features.includes('granular-permission-scopes-ui') ?? false;
+  const hasPermissionBundles =
+    organization?.features.includes('permission-bundles') ?? false;
 
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
@@ -109,11 +116,12 @@ export default function ApiNewToken() {
   );
 
   const scopes = Array.from(
-    new Set<string>(
-      hasGranularPermissions
+    new Set<string>([
+      ...(hasGranularPermissions
         ? granularPermissionsToScopes(granularPermissions)
-        : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
-    )
+        : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)),
+      ...(hasPermissionBundles && readOnlyBundle ? [READ_ONLY_BUNDLE_SCOPE] : []),
+    ])
   ).sort();
 
   const allPermissionsNoAccess = scopes.length === 0;
@@ -183,6 +191,26 @@ export default function ApiNewToken() {
               )}
             </form.AppField>
           </form.FieldGroup>
+          {hasPermissionBundles && (
+            <Panel>
+              <PanelHeader>{t('Permission Bundles')}</PanelHeader>
+              <PanelBody>
+                <FieldGroup
+                  label={t('Read-only')}
+                  help={t(
+                    'Read access across Sentry, such as issues, events, dashboards, alerts, and releases. Sentry may add more read-only access to this bundle. Your role in each organization still limits what the token can read.'
+                  )}
+                >
+                  <Switch
+                    aria-label={t('Read-only')}
+                    checked={readOnlyBundle}
+                    onChange={() => setReadOnlyBundle(enabled => !enabled)}
+                    size="lg"
+                  />
+                </FieldGroup>
+              </PanelBody>
+            </Panel>
+          )}
           <Panel>
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
