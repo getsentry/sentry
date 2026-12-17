@@ -23,6 +23,7 @@ from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.users.api.parsers.display_preference import (
+    DefaultHomepage,
     DefaultIssueEvent,
     Theme,
     ThemeVariantDark,
@@ -111,6 +112,10 @@ class _UserOptions(TypedDict):
         ApiDescription(
             'Event shown by default on issue details: "recommended", "latest" or "oldest"'
         ),
+    ]
+    defaultHomepage: Annotated[
+        DefaultHomepage,
+        ApiDescription('Account-wide homepage preference. Returns "default" when unset.'),
     ]
     timezone: Annotated[str, ApiDescription("Time zone for displayed dates, such as `UTC`")]
     clock24Hours: Annotated[bool, ApiDescription("Whether times are shown in 24-hour format")]
@@ -227,6 +232,7 @@ def serialize_user_options(options: Mapping[str, Any]) -> _UserOptions:
         "language": options.get("language") or settings.SENTRY_DEFAULT_LANGUAGE,
         "stacktraceOrder": stacktrace_order,
         "defaultIssueEvent": options.get("default_issue_event") or "recommended",
+        "defaultHomepage": options.get("default_homepage") or "default",
         "timezone": options.get("timezone") or settings.SENTRY_DEFAULT_TIME_ZONE,
         "clock24Hours": options.get("clock_24_hours") or False,
         "prefersIssueDetailsStreamlinedUI": options.get("prefers_issue_details_streamlined_ui"),
