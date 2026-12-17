@@ -11,7 +11,6 @@ import type {
   InvestigationBlock,
   InvestigationDetail,
   InvestigationHypothesis,
-  InvestigationOrchestration,
 } from './types';
 
 type InvestigationChatPrompt = Parameters<SeerExplorerContextValue['openChatPrompt']>[0];
@@ -20,8 +19,7 @@ type InvestigationChatPrompt = Parameters<SeerExplorerContextValue['openChatProm
  * "Ask Seer" about an investigation, one of its hypotheses, or one of its
  * blocks: Seer Agent opens on a question from Seer, and the user's reply carries
  * what that question is about as context, the way a dashboard widget's "Ask
- * Seer" does. Refining a block or steering the investigation happens in that
- * chat.
+ * Seer" does. Refining a block happens in that chat.
  *
  * The context is what that thing reports to the LLM context tree: the
  * investigation page registers an "investigation" node, and its hypotheses and
@@ -57,10 +55,7 @@ export function getInvestigationReference(investigation: InvestigationDetail) {
 }
 
 /** The data of the investigation page's "investigation" node. */
-export function getInvestigationLLMContext(
-  investigation: InvestigationDetail,
-  orchestration: InvestigationOrchestration | undefined
-) {
+export function getInvestigationLLMContext(investigation: InvestigationDetail) {
   return {
     ...getInvestigationReference(investigation),
     // Active or archived; where the run is lives in runStatus and runPhase.
@@ -71,15 +66,8 @@ export function getInvestigationLLMContext(
     sourceRef: investigation.source?.ref,
     summary: investigation.summary,
     summaryDescription: investigation.summaryDescription,
-    // The investigation carries where the run was until the full run arrives.
-    runStatus:
-      orchestration?.status ??
-      investigation.orchestration?.status ??
-      investigation.workflowReport?.status,
-    runPhase:
-      orchestration?.phase ??
-      investigation.orchestration?.phase ??
-      investigation.workflowReport?.phase,
+    runStatus: investigation.workflowReport?.status,
+    runPhase: investigation.workflowReport?.phase,
   };
 }
 
