@@ -34,6 +34,8 @@ type SeerExplorerChatState = {
   chatStates: Record<SeerExplorerRunId, ChatState>;
   /** Text for the next composer on screen to show, unsent. Never persisted. */
   draftQuery: string | null;
+  /** The new chat whose composer a link filled in, until it's sent. Never persisted. */
+  linkPromptChatId: string | null;
   newChatId: string;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
@@ -48,6 +50,8 @@ type ChatStateAction =
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
   /** Text from outside the chat starts a new one, unless a new chat is already showing. */
   | {payload: string | null; type: 'set draft query'; newChatId?: string}
+  /** The user emptied the composer, so what they type next is their own. */
+  | {type: 'clear link prompt'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
   | {payload: ChatPrompt; type: 'restore chat prompt'};
@@ -73,6 +77,7 @@ function initState(): StoredChatState {
     newChatId: uniqueId(),
     chatPrompt: null,
     draftQuery: null,
+    linkPromptChatId: null,
     pendingRestart: null,
   };
 }
@@ -114,15 +119,20 @@ function chatStateReducer(
       }
       // Like a run switch, drop what belongs to the chat on screen. Keep a new chat's
       // id, since its first message may still be on its way to becoming a run.
+      const newChatId =
+        state.runId === null ? state.newChatId : (action.newChatId ?? state.newChatId);
       return {
         ...state,
         draftQuery: action.payload,
+        linkPromptChatId: newChatId,
         chatPrompt: null,
         pendingRestart: null,
-        ...(state.runId === null
-          ? {}
-          : {runId: null, newChatId: action.newChatId ?? state.newChatId}),
+        runId: null,
+        newChatId,
       };
+    }
+    case 'clear link prompt': {
+      return state.linkPromptChatId === null ? state : {...state, linkPromptChatId: null};
     }
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
@@ -145,6 +155,7 @@ export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>
   chatPrompt: null,
   chatStates: {},
   draftQuery: null,
+  linkPromptChatId: null,
   pendingRestart: null,
 });
 export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateAction>>(

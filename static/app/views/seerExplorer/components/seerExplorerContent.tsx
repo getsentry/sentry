@@ -290,7 +290,8 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart, draftQuery} = useSeerExplorerChatState();
+  const {chatPrompt, pendingRestart, draftQuery, linkPromptChatId, newChatId} =
+    useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
 
   // Show forwarded text in the new chat's composer for the user to review and send. It goes
@@ -730,6 +731,9 @@ export function SeerExplorerContent({
 
   const handleInputChange = (value: ComposerValue) => {
     setInputValue(value);
+    if (linkPromptChatId !== null && !value.text.trim()) {
+      chatDispatch({type: 'clear link prompt'});
+    }
     composerRef.current?.focus();
   };
 
@@ -891,6 +895,9 @@ export function SeerExplorerContent({
           readOnly,
         }),
     isComposerShown,
+    // Until the prompt is sent or cleared: the user needs to read all of it first.
+    isLinkPrompt:
+      runId === null && linkPromptChatId === newChatId && !!inputValue.text.trim(),
     isOutOfCredits: showOutOfCreditsNotice,
     isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,

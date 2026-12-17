@@ -772,6 +772,9 @@ describe('SeerExplorerSidebarLayout', () => {
         'Why is checkout slow?'
       );
       expect(defaultHookReturn.sendMessage).not.toHaveBeenCalled();
+      expect(screen.getByTestId('seer-explorer-link-prompt-notice')).toHaveTextContent(
+        "You didn't write this prompt."
+      );
       await waitFor(() => expect(router.location.query.explorerPrompt).toBeUndefined());
       expect(router.location.query.query).toBe('is:unresolved');
       expect(
@@ -784,6 +787,28 @@ describe('SeerExplorerSidebarLayout', () => {
           expect.objectContaining({prompt_length: 21}),
         ],
       ]);
+    });
+
+    it('warns about the prompt until it is cleared', async () => {
+      renderSidebar(orgWithSidebar, undefined, {explorerPrompt: 'Link prompt'});
+      expect(
+        await screen.findByTestId('seer-explorer-link-prompt-notice')
+      ).toBeInTheDocument();
+
+      const editor = screen.getByRole('combobox', {name: 'Ask Seer a question'});
+      // user-event does not yet recognize contenteditable="plaintext-only".
+      editor.setAttribute('contenteditable', 'true');
+      await userEvent.clear(editor);
+
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('seer-explorer-link-prompt-notice')
+        ).not.toBeInTheDocument()
+      );
+      await userEvent.type(editor, 'My own question');
+      expect(
+        screen.queryByTestId('seer-explorer-link-prompt-notice')
+      ).not.toBeInTheDocument();
     });
 
     it('replaces the open chat and keeps its draft', async () => {
