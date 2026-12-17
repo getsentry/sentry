@@ -285,6 +285,7 @@ const config = defineConfig({
       },
     ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/no-duplicate-modal-sections': 'error',
     '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',

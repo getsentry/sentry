@@ -124,9 +124,9 @@ describe('GlobalDrawer', () => {
           <DrawerControl>
             <button
               onClick={() =>
-                openModal(({CloseButton}) => (
+                openModal(({Header}) => (
                   <Fragment>
-                    <CloseButton />
+                    <Header title="Modal" />
                     <button>Modal action</button>
                   </Fragment>
                 ))

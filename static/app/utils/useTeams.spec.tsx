@@ -60,36 +60,6 @@ describe('useTeams', () => {
     expect(result.current.teams).toEqual([...mockTeams, newTeam2, newTeam3]);
   });
 
-  it('provides only the specified slugs', async () => {
-    TeamStore.loadInitialData(mockTeams);
-    const teamFoo = TeamFixture({slug: 'foo'});
-    const mockRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${org.slug}/teams/`,
-      method: 'GET',
-      body: [teamFoo],
-    });
-
-    const {result} = renderHook(useTeams, {initialProps: {slugs: ['foo']}});
-
-    expect(result.current.initiallyLoaded).toBe(false);
-    expect(mockRequest).toHaveBeenCalled();
-
-    await waitFor(() => expect(result.current.teams).toHaveLength(1));
-
-    const {teams} = result.current;
-    expect(teams).toEqual(expect.arrayContaining([teamFoo]));
-  });
-
-  it('only loads slugs when needed', () => {
-    TeamStore.loadInitialData(mockTeams);
-
-    const {result} = renderHook(useTeams, {initialProps: {slugs: [mockTeams[0]!.slug]}});
-
-    const {teams, initiallyLoaded} = result.current;
-    expect(initiallyLoaded).toBe(true);
-    expect(teams).toEqual(expect.arrayContaining(mockTeams));
-  });
-
   it('correctly returns hasMore before and after store update', async () => {
     const {result} = renderHook(useTeams);
 

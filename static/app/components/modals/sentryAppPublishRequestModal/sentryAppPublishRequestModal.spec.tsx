@@ -5,8 +5,6 @@ import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {SentryAppPublishRequestModal} from './sentryAppPublishRequestModal';
 
 describe('SentryAppDetailsModal', () => {
@@ -24,7 +22,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -92,7 +89,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -188,7 +184,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -224,7 +219,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={jest.fn()}
@@ -295,7 +289,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -325,7 +318,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}

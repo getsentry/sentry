@@ -4,7 +4,6 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -97,9 +96,7 @@ export function CreateReleaseIntegrationModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h4">{t('Create a Release Integration')}</Heading>
-      </Header>
+      <Header title={t('Create a Release Integration')} />
       <Body>
         <form.AppField name="name">
           {field => (

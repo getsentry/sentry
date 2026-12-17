@@ -25,9 +25,12 @@ from sentry.api.bases.organization import (
     FilterParamsDateNotNull,
     NoProjects,
     OrganizationAndStaffPermission,
+    OrganizationArtifactPermission,
     OrganizationEndpoint,
     OrganizationPermission,
+    OrganizationReleasePermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTelemetryAndStaffPermission,
     OrganizationTelemetryPermission,
     OrganizationTraceItemPermission,
 )
@@ -616,6 +619,49 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert self.has_perm(["telemetry:read"])
         assert self.has_perm(["org:read"])
         assert not self.has_perm(["event:read"])
+
+    def test_staff_variant_accepts_telemetry_read(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET")
+        )
+        permission = OrganizationTelemetryAndStaffPermission()
+        assert permission.has_permission(request, APIView())
+        assert permission.has_object_permission(request, APIView(), self.organization)
+
+
+class OrganizationReleasePermissionTest(TestCase):
+    def has_perm(
+        self,
+        scope_list: list[str],
+        method: str = "GET",
+        permission_cls: type[OrganizationPermission] = OrganizationReleasePermission,
+    ) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method=method)
+        )
+        permission = permission_cls()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_release_scopes_by_method(self) -> None:
+        for scope, allowed in (
+            ("release:read", {"GET"}),
+            ("release:write", {"POST", "PUT", "DELETE"}),
+        ):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert self.has_perm([scope], method) == (method in allowed), (scope, method)
+
+    def test_release_scopes_do_not_reach_artifacts(self) -> None:
+        for scope in ("release:read", "release:write"):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert not self.has_perm(
+                    [scope], method, permission_cls=OrganizationArtifactPermission
+                ), (scope, method)
 
 
 TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())

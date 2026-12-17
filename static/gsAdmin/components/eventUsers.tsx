@@ -29,7 +29,7 @@ export function EventUsers({orgId, projectId, onRemoveEmail}: Props) {
           variant="danger"
           onClick={() =>
             openAdminConfirmModal({
-              header: <h4>Remove Event User</h4>,
+              header: 'Remove Event User',
               modalSpecificContent: (
                 <Fragment>
                   <p>

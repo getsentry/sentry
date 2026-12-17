@@ -77,15 +77,17 @@ from sentry.seer.autofix.pr_iteration.queue import (
 )
 from sentry.seer.autofix.pr_iteration.run_markers import record_run_extras
 from sentry.seer.models import SeerApiError, SeerPermissionError
-from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunPrIteration
+from sentry.seer.models.run import (
+    SeerAgentRun,
+    SeerRun,
+    SeerRunFeedbackReaction,
+    SeerRunPrIteration,
+)
 from sentry.tasks.seer.pr_iteration import (
     ALREADY_PAUSED_PR_ITERATION_COMMENT,
     STOP_PR_ITERATION_FAILED_COMMENT,
     STOPPED_PR_ITERATION_COMMENT,
-    _add_review_reaction,
     _build_review_feedback,
-    _delete_own_comment_eyes_reaction,
-    _delete_own_review_eyes_reaction,
     _dropped_drain_reason,
     _ineligible_pr_iteration_comment_body,
     consume_queued_autofix_feedback,
@@ -231,13 +233,10 @@ class TriggerPrIterationFromCommentTest(TestCase):
         assert consume_kwargs["organization_id"] == self.organization.id
         assert consume_kwargs["run_state"] is agent_state
 
-        mock_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value,
-            source_type="github-pr-comment",
-            pr_number=7,
-            comment_id=999,
-            reaction="eyes",
-        )
+        mock_reaction.assert_not_called()
+        tracked = SeerRunFeedbackReaction.objects.get()
+        assert (tracked.source_type, tracked.source_id) == ("github-pr-comment", "999")
+        assert (tracked.repository_id, tracked.pr_number) == (self.repo.id, 7)
 
     @patch(f"{TASK_PATH}.get_agent_state_from_pr_id")
     def test_resolves_pr_id_from_row_without_calling_github(
@@ -475,13 +474,10 @@ class TriggerPrIterationFromCommentTest(TestCase):
         self._call()
 
         mock_enqueue.assert_called_once()
-        mock_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value,
-            source_type="github-pr-comment",
-            pr_number=7,
-            comment_id=999,
-            reaction="eyes",
-        )
+        mock_reaction.assert_not_called()
+        tracked = SeerRunFeedbackReaction.objects.get()
+        assert (tracked.source_type, tracked.source_id) == ("github-pr-comment", "999")
+        assert (tracked.repository_id, tracked.pr_number) == (self.repo.id, 7)
 
     @patch(f"{TASK_PATH}._add_comment_reaction")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
@@ -565,7 +561,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
 
         mock_enqueue.assert_called_once()
         mock_trigger_consume.assert_called_once()
-        mock_reaction.assert_called_once()
+        assert SeerRunFeedbackReaction.objects.count() == 1
 
 
 class PausePrIterationFromCommentTest(TestCase):
@@ -1254,10 +1250,15 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
             status="error", failure_reason="out_of_credits", blocks=[self._unpushed_block()]
         )
         mock_pop.return_value = [self._ui_queued()]
+        marker_when_asked: list[OutOfCreditsMarker | None] = []
+        mock_trigger.side_effect = lambda **kwargs: marker_when_asked.append(
+            get_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        )
 
         self._call()
 
         mock_trigger.assert_called_once()
+        assert marker_when_asked == [OutOfCreditsMarker(stranded_action=None)]
         assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
 
     @patch("sentry.seer.autofix.pr_iteration.completion.redo_stranded_action")
@@ -1273,10 +1274,15 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
     ) -> None:
         self._strand(StrandedAction.PUSH)
         mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        marker_when_redone: list[OutOfCreditsMarker | None] = []
+        mock_redo.side_effect = lambda *args: marker_when_redone.append(
+            get_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        )
 
         self._call()
 
         mock_redo.assert_called_once_with(ANY, ANY, 67890, ANY, StrandedAction.PUSH)
+        assert marker_when_redone == [OutOfCreditsMarker(stranded_action=None)]
         # The redo's completion hook drains the queue.
         mock_pop.assert_not_called()
         mock_trigger.assert_not_called()
@@ -1910,13 +1916,16 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._enqueue_ui_feedback("fix it")
         self._call()
 
-        assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
+        assert get_out_of_credits(
+            run_id=67890, organization_id=self.organization.id
+        ) == OutOfCreditsMarker(stranded_action=None)
         assert get_pause_reason(run_id=67890, organization_id=self.organization.id) is None
 
         self._enqueue_ui_feedback("fix it again")
         self._call()
 
         assert mock_trigger.call_count == 2
+        assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")
@@ -3359,191 +3368,6 @@ class SweepPrIterationDetailsTest(TestCase):
             "emitted": 1,
             "backlog": 1,
         }
-
-
-class _ReactionScmProtocols:
-    """Method surface matching the reaction protocols so ``spec`` MagicMocks
-    satisfy the ``@runtime_checkable`` ``isinstance`` guards. Covers both the
-    top-level PR-comment and inline review-comment reaction namespaces."""
-
-    def get_authenticated_actor(self) -> Any: ...
-
-    def get_pull_request_comment_reactions(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def delete_pull_request_comment_reaction(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def get_review_comment_reactions(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def delete_review_comment_reaction(self, *args: Any, **kwargs: Any) -> Any: ...
-
-
-class DeleteOwnCommentEyesReactionTest(TestCase):
-    ACTOR_ID = "actor-1"
-
-    def _scm(self) -> MagicMock:
-        return MagicMock(spec=_ReactionScmProtocols)
-
-    def _reactions_result(self, reactions: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"data": reactions}
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_deletes_only_own_eyes(self, mock_scm_actions: MagicMock) -> None:
-        scm = self._scm()
-        mock_scm_actions.get_authenticated_actor.return_value = {"data": {"id": self.ACTOR_ID}}
-        mock_scm_actions.get_pull_request_comment_reactions.return_value = self._reactions_result(
-            [
-                {"id": "r1", "content": "eyes", "author": {"id": self.ACTOR_ID}},
-                {"id": "r2", "content": "eyes", "author": {"id": "someone-else"}},
-                {"id": "r3", "content": "hooray", "author": {"id": self.ACTOR_ID}},
-                {"id": "r4", "content": "eyes", "author": None},
-            ]
-        )
-
-        _delete_own_comment_eyes_reaction(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111
-        )
-
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_called_once_with(
-            scm, "7", "111", "r1"
-        )
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_deletes_only_own_eyes_on_review_comment(self, mock_scm_actions: MagicMock) -> None:
-        # Inline review comments use the review-comment reaction namespace, not
-        # the top-level PR-comment one.
-        scm = self._scm()
-        mock_scm_actions.get_authenticated_actor.return_value = {"data": {"id": self.ACTOR_ID}}
-        mock_scm_actions.get_review_comment_reactions.return_value = self._reactions_result(
-            [
-                {"id": "r1", "content": "eyes", "author": {"id": self.ACTOR_ID}},
-                {"id": "r2", "content": "eyes", "author": {"id": "someone-else"}},
-            ]
-        )
-
-        _delete_own_comment_eyes_reaction(
-            scm, source_type="github-pr-review-comment", pr_number=7, comment_id=222
-        )
-
-        mock_scm_actions.get_review_comment_reactions.assert_called_once_with(scm, "7", "222")
-        mock_scm_actions.delete_review_comment_reaction.assert_called_once_with(
-            scm, "7", "222", "r1"
-        )
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_noop_for_unsupported_provider(self, mock_scm_actions: MagicMock) -> None:
-        # A mock missing one protocol method fails the isinstance guard.
-        scm = MagicMock(
-            spec=[
-                "get_authenticated_actor",
-                "get_pull_request_comment_reactions",
-            ]
-        )
-
-        _delete_own_comment_eyes_reaction(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111
-        )
-
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_noop_for_unsupported_provider_review_comment(
-        self, mock_scm_actions: MagicMock
-    ) -> None:
-        # Supports the top-level namespace but not the review-comment one.
-        scm = MagicMock(
-            spec=[
-                "get_authenticated_actor",
-                "get_pull_request_comment_reactions",
-                "delete_pull_request_comment_reaction",
-            ]
-        )
-
-        _delete_own_comment_eyes_reaction(
-            scm, source_type="github-pr-review-comment", pr_number=7, comment_id=222
-        )
-
-        mock_scm_actions.delete_review_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_noop_when_actor_unavailable(self, mock_scm_actions: MagicMock) -> None:
-        # A mock missing get_authenticated_actor fails the isinstance guard.
-        scm = MagicMock(
-            spec=["get_pull_request_comment_reactions", "delete_pull_request_comment_reaction"]
-        )
-
-        _delete_own_comment_eyes_reaction(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111
-        )
-
-        mock_scm_actions.get_authenticated_actor.assert_not_called()
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_swallows_exceptions(self, mock_scm_actions: MagicMock) -> None:
-        scm = self._scm()
-        mock_scm_actions.get_authenticated_actor.side_effect = RuntimeError("boom")
-
-        _delete_own_comment_eyes_reaction(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111
-        )
-
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-
-class _ReviewReactionScmProtocols:
-    def create_pull_request_review_reaction(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def delete_pull_request_review_reaction(self, *args: Any, **kwargs: Any) -> Any: ...
-
-
-class ReviewReactionTest(TestCase):
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_adds_reaction_by_review_id(self, mock_scm_actions: MagicMock) -> None:
-        scm = MagicMock(spec=_ReviewReactionScmProtocols)
-
-        _add_review_reaction(scm, pr_number=7, review_id=500, reaction="eyes")
-
-        mock_scm_actions.create_pull_request_review_reaction.assert_called_once_with(
-            scm, "7", "500", "eyes"
-        )
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_add_skips_unsupported_provider(self, mock_scm_actions: MagicMock) -> None:
-        _add_review_reaction(MagicMock(spec=[]), pr_number=7, review_id=500, reaction="eyes")
-
-        mock_scm_actions.create_pull_request_review_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.sentry_sdk.capture_exception")
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_add_swallows_exceptions(
-        self, mock_scm_actions: MagicMock, mock_capture: MagicMock
-    ) -> None:
-        mock_scm_actions.create_pull_request_review_reaction.side_effect = RuntimeError("boom")
-
-        _add_review_reaction(
-            MagicMock(spec=_ReviewReactionScmProtocols), pr_number=7, review_id=500, reaction="eyes"
-        )
-
-        mock_capture.assert_called_once()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_deletes_own_eyes_by_content(self, mock_scm_actions: MagicMock) -> None:
-        scm = MagicMock(spec=_ReviewReactionScmProtocols)
-
-        _delete_own_review_eyes_reaction(scm, pr_number=7, review_id=500)
-
-        mock_scm_actions.delete_pull_request_review_reaction.assert_called_once_with(
-            scm, "7", "500", "eyes"
-        )
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_delete_swallows_exceptions(self, mock_scm_actions: MagicMock) -> None:
-        mock_scm_actions.delete_pull_request_review_reaction.side_effect = RuntimeError("boom")
-
-        _delete_own_review_eyes_reaction(
-            MagicMock(spec=_ReviewReactionScmProtocols), pr_number=7, review_id=500
-        )
 
 
 class BuildReviewFeedbackTest(TestCase):

@@ -2,7 +2,6 @@ import {Fragment, useMemo} from 'react';
 
 import {Alert} from '@sentry/scraps/alert';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {BooleanField} from 'sentry/components/forms/fields/booleanField';
 import {RangeField} from 'sentry/components/forms/fields/rangeField';
@@ -32,9 +31,7 @@ export function EditAdminOptionModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">Edit Option {option.groupingInfo ? 'Group' : null}</Heading>
-      </Header>
+      <Header title={option.groupingInfo ? 'Edit Option Group' : 'Edit Option'} />
       <Body>
         <Alert.Container>
           <Alert variant="info" showIcon={false}>
