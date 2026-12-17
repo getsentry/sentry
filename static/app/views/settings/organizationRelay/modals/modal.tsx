@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
@@ -27,9 +26,7 @@ export function Modal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{title}</Heading>
-      </Header>
+      <Header title={title} />
       <Body>{content}</Body>
       <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>

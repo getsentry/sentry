@@ -4,6 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 
 import {
+  fireEvent,
   render,
   screen,
   userEvent,
@@ -195,7 +196,7 @@ describe('ScheduledInvestigationForm', () => {
       );
     });
 
-    it('sends the crontab and timezone when creating', async () => {
+    it('sends the picked schedule and timezone when creating', async () => {
       const create = MockApiClient.addMockResponse({
         url: configsUrl,
         method: 'POST',
@@ -205,9 +206,15 @@ describe('ScheduledInvestigationForm', () => {
         organization,
       });
 
-      const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
-      await userEvent.clear(crontab);
-      await userEvent.type(crontab, '30 9 * * 1-5');
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Repeat'}),
+        'On specific days{Enter}'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Wed'}));
+      fireEvent.change(screen.getByLabelText('Time'), {target: {value: '09:30'}});
+      expect(
+        screen.getByText('At 09:30 AM, only on Monday and Wednesday')
+      ).toBeInTheDocument();
       await userEvent.type(
         screen.getByRole('combobox', {name: 'Timezone'}),
         'New York{Enter}'
@@ -219,7 +226,7 @@ describe('ScheduledInvestigationForm', () => {
           configsUrl,
           expect.objectContaining({
             data: expect.objectContaining({
-              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'America/New_York'}],
+              cronSchedules: [{crontab: '30 9 * * 1,3', timezone: 'America/New_York'}],
             }),
           })
         )
@@ -236,6 +243,10 @@ describe('ScheduledInvestigationForm', () => {
         organization,
       });
 
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Repeat'}),
+        'Custom{Enter}'
+      );
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
       await userEvent.click(crontab);
@@ -256,26 +267,6 @@ describe('ScheduledInvestigationForm', () => {
       );
     });
 
-    it('limits an automation to one crontab', async () => {
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
-        organization,
-      });
-
-      const add = screen.getByRole('button', {name: 'Add schedule'});
-      // The button marks itself disabled with aria-disabled so its tooltip still works
-      expect(add).toHaveAttribute('aria-disabled', 'true');
-      // An automation always has at least one schedule
-      expect(screen.getByRole('button', {name: 'Remove schedule'})).toBeDisabled();
-
-      await userEvent.click(add);
-      expect(screen.getAllByRole('textbox', {name: 'Crontab Schedule'})).toHaveLength(1);
-
-      await userEvent.hover(add);
-      expect(
-        await screen.findByText('An automation can have up to 1 crontab.')
-      ).toBeInTheDocument();
-    });
-
     it('blocks saving an invalid crontab', async () => {
       const create = MockApiClient.addMockResponse({
         url: configsUrl,
@@ -286,6 +277,10 @@ describe('ScheduledInvestigationForm', () => {
         organization,
       });
 
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Repeat'}),
+        'Custom{Enter}'
+      );
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
       await userEvent.type(crontab, 'every day');

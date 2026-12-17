@@ -204,7 +204,8 @@ class OrganizationGroupSearchViewsGetTest(GroupSearchViewAPITestCase):
         response = self.get_success_response(self.organization.slug, createdBy="others")
 
         service_account_view = next(v for v in response.data if v["id"] == str(view.id))
-        assert service_account_view["createdBy"] is None
+        assert service_account_view["createdBy"]["id"] == str(service_account.public_user_id)
+        assert service_account_view["createdBy"]["kind"] == "service_account"
 
         response = self.get_success_response(self.organization.slug, createdBy="me")
         assert str(view.id) not in {v["id"] for v in response.data}

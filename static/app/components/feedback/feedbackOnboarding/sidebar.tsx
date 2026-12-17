@@ -77,7 +77,7 @@ export function FeedbackOnboardingSidebar() {
       .map(project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
             <IdBadge
               maxWidth="100%"

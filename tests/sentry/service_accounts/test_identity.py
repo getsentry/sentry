@@ -8,7 +8,25 @@ from sentry.service_accounts.models import ServiceAccount, reserve_public_user_i
 from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.silo import control_silo_test
+from sentry.testutils.silo import cell_silo_test, control_silo_test
+
+
+def create_account_with_token(test: APITestCase, scopes: list[str]) -> tuple[ServiceAccount, str]:
+    account = test.create_service_account(
+        organization=test.organization, name="Claude via MCP", scope_list=scopes
+    )
+    token = generate_token(test.organization.slug, "https://test-region.sentry.io")
+    stored = stored_token_fields(token)
+    test.create_service_account_token(
+        service_account=account,
+        organization_id=test.organization.id,
+        name="mcp",
+        token_hashed=stored.token_hashed,
+        token_last_characters=stored.token_last_characters,
+        scope_list=scopes,
+        created_by=test.user,
+    )
+    return account, token
 
 
 @control_silo_test
@@ -17,20 +35,7 @@ class WhoAmITest(APITestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.service_account = self.create_service_account(
-            organization=self.organization, name="Claude via MCP", scope_list=["org:read"]
-        )
-        self.token = generate_token(self.organization.slug, "https://test-region.sentry.io")
-        stored = stored_token_fields(self.token)
-        self.create_service_account_token(
-            service_account=self.service_account,
-            organization_id=self.organization.id,
-            name="mcp",
-            token_hashed=stored.token_hashed,
-            token_last_characters=stored.token_last_characters,
-            scope_list=["org:read"],
-            created_by=self.user,
-        )
+        self.service_account, self.token = create_account_with_token(self, ["org:read"])
 
     def get(self, path: str) -> Any:
         return self.client.get(path, HTTP_AUTHORIZATION=f"Bearer {self.token}")
@@ -118,3 +123,35 @@ class WhoAmITest(APITestCase):
         response = self.client.get(f"/api/0/users/{self.service_account.public_user_id}/")
         assert response.status_code == 200, response.content
         self.assert_is_account(response.data)
+
+
+@cell_silo_test
+class CreatedByTest(APITestCase):
+    """Rows a service account creates name it as their creator, in the user shape."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.service_account, self.token = create_account_with_token(
+            self, ["org:read", "org:write"]
+        )
+
+    def assert_is_account(self, data: Mapping[str, Any]) -> None:
+        assert data["id"] == str(self.service_account.public_user_id)
+        assert data["kind"] == "service_account"
+        assert data["name"] == "Claude via MCP"
+
+    def test_dashboard(self) -> None:
+        path = f"/api/0/organizations/{self.organization.slug}/dashboards/"
+        response = self.client.post(
+            path, {"title": "Errors"}, format="json", HTTP_AUTHORIZATION=f"Bearer {self.token}"
+        )
+        assert response.status_code == 201, response.content
+        self.assert_is_account(response.data["createdBy"])
+
+        self.login_as(self.user)
+        listed = self.client.get(path)
+        assert listed.status_code == 200, listed.content
+        (dashboard,) = [d for d in listed.data if d["title"] == "Errors"]
+        self.assert_is_account(dashboard["createdBy"])
+        details = self.client.get(f"{path}{response.data['id']}/")
+        self.assert_is_account(details.data["createdBy"])
