@@ -168,7 +168,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
+    def test_cron_run_starts_agentic_triage(self, top_issue: MagicMock, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"skill": "agentic_triage"})
         self.create_project(organization=self.organization)  # Outside the automation's scope.
@@ -405,7 +405,7 @@ class RecordScheduledAutomationRunTest(TestCase):
             update.set_action_settings(settings)
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
+    def test_agentic_triage_does_not_start_without_service_account(self, post: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
@@ -415,7 +415,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
+    def test_agentic_triage_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
@@ -432,9 +432,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_autofix_workflow_fails_without_notebook_id(
-        self, _: MagicMock, post: MagicMock
-    ) -> None:
+    def test_agentic_triage_fails_without_notebook_id(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
@@ -451,7 +449,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
-    def test_autofix_workflow_does_not_start_without_an_issue(
+    def test_agentic_triage_does_not_start_without_an_issue(
         self, _: MagicMock, post: MagicMock
     ) -> None:
         with outbox_runner():
