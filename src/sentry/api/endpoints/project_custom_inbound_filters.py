@@ -499,11 +499,13 @@ def _validate_legacy_row_change(
 def _validate_feature_conditions_of_organization_for_inbound_filter(
     conditions: list[CustomInboundFilterCondition], organization: Any, request: Request
 ) -> None:
-    gated_condition_types = _REQUIRED_FEATURE_BY_CONDITION_TYPE.keys() & {
-        ConditionType(c["type"]) for c in conditions
-    }
-    for condition_type in sorted(gated_condition_types):
-        feature, name = _REQUIRED_FEATURE_BY_CONDITION_TYPE[condition_type]
+    selected_condition_types = {ConditionType(c["type"]) for c in conditions}
+    gated_condition_types = [
+        t for t in sorted(selected_condition_types) if t in _REQUIRED_FEATURE_BY_CONDITION_TYPE
+    ]
+
+    for condition in gated_condition_types:
+        feature, name = _REQUIRED_FEATURE_BY_CONDITION_TYPE[condition]
         if not features.has(
             feature,
             organization,
