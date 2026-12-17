@@ -410,9 +410,6 @@
   "components/featureFlags/hooks/useFlagSeries.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
-  "components/feedback/feedbackItem/feedbackActions.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 3}
-  },
   "components/feedback/feedbackItem/feedbackItemSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
