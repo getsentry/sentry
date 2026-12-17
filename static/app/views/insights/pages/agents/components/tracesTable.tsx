@@ -5,7 +5,7 @@ import {parseAsArrayOf, parseAsString, useQueryState, useQueryStates} from 'nuqs
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
@@ -322,13 +322,13 @@ export function TracesTable({
     return <FramelessContainer>{tableComponent}</FramelessContainer>;
   }
   return (
-    <Container>
+    <Stack minHeight="0">
       {tableComponent}
       <StyledPagination
         {...getPaginationProps(traceIdsRequest.pageLinks)}
         onCursor={setCursor}
       />
-    </Container>
+    </Stack>
   );
 }
 
@@ -354,7 +354,13 @@ const BodyCell = memo(function BodyCellImpl({
         traceSlug: dataRow.traceId,
         dateSelection: normalizeDateTimeParams(selection.datetime),
         timestamp: dataRow.timestamp / 1000,
-        location: {...location, query: {}},
+        location: {
+          ...location,
+          query: {
+            project: selection.projects.map(String),
+            environment: selection.environments,
+          },
+        },
         source: TraceViewSources.AGENT_MONITORING,
         tab: TraceLayoutTabKeys.AI_SPANS,
       });
@@ -425,7 +431,7 @@ function AgentTags({
   );
   const parsedGlobalFilters =
     filterMode === 'dashboard-global'
-      ? (getDashboardFiltersFromURL(location)?.globalFilter ?? [])
+      ? (getDashboardFiltersFromURL(location.query)?.globalFilter ?? [])
       : [];
   const pageAgentFilterValues = filterMode === 'page-agent' ? (urlAgents ?? []) : [];
 

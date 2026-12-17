@@ -6,8 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from requests import PreparedRequest, Response
 
-from sentry import options
 from sentry.integrations.client import ApiClient
+from sentry.integrations.jira.forge.rollout import in_forge_rollout
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -42,8 +42,8 @@ def _usable_forge_token(integration: RpcIntegration | Integration) -> dict[str, 
     if not forge:
         return None
     # Forge-only integrations can't use the Connect JWT, so they aren't gated.
-    if "shared_secret" in integration.metadata and integration.id not in options.get(
-        "jira.forge.integration-ids"
+    if "shared_secret" in integration.metadata and not in_forge_rollout(
+        integration.id, "jira.forge.integration-ids", "jira.forge.outbound-rollout-rate"
     ):
         return None
     expires_at = datetime.datetime.fromtimestamp(forge["system_token_expires_at"], datetime.UTC)

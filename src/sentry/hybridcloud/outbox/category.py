@@ -92,7 +92,7 @@ class OutboxCategory(IntEnum):
     SENTRY_APP_INSTALLATION_DELETE = 42
     IDENTITY_UPDATE = 43
     SENTRY_APP_NORMALIZE_ACTIONS = 44
-    PROJECT_KEY_UPDATE = 45
+    UNUSED_NINE = 45  # was PROJECT_KEY_UPDATE, no longer in use
     SCM_INTEGRATION_CONFIG_BACKFILL = 46
     ORGANIZATION_AVATAR_UPDATE = 47
     SEER_RUN_CREATE = 48
@@ -318,7 +318,6 @@ class OutboxScope(IntEnum):
             OutboxCategory.PROJECT_UPDATE,
             OutboxCategory.ORGANIZATION_INTEGRATION_UPDATE,
             OutboxCategory.SEND_SIGNAL,
-            OutboxCategory.ORGAUTHTOKEN_UPDATE_USED,
             OutboxCategory.POST_ORGANIZATION_PROVISION,
             OutboxCategory.ORGANIZATION_PROVISION_ANALYTICS,
             OutboxCategory.DISABLE_AUTH_PROVIDER,
@@ -336,7 +335,7 @@ class OutboxScope(IntEnum):
             OutboxCategory.ISSUE_COMMENT_UPDATE,
             OutboxCategory.SEND_VERCEL_INVOICE,
             OutboxCategory.FTC_CONSENT,
-            OutboxCategory.PROJECT_KEY_UPDATE,
+            OutboxCategory.UNUSED_NINE,
             OutboxCategory.SCM_INTEGRATION_CONFIG_BACKFILL,
             OutboxCategory.ORGANIZATION_AVATAR_UPDATE,
         },
@@ -400,7 +399,7 @@ class OutboxScope(IntEnum):
         },
     )
     # Sharded per token so org writers don't drain token last-used updates inline.
-    ORG_AUTH_TOKEN_SCOPE = scope_categories(16, set())
+    ORG_AUTH_TOKEN_SCOPE = scope_categories(16, {OutboxCategory.ORGAUTHTOKEN_UPDATE_USED})
 
     def __str__(self) -> str:
         return self.name

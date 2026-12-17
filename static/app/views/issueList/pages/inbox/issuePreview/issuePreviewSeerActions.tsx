@@ -210,7 +210,7 @@ function RunSeerActionButton({
       {actionButton}
       <DropdownMenu
         items={codingAgentOptions}
-        isDisabled={defined(codingAgentDisabledReason)}
+        disabled={defined(codingAgentDisabledReason)}
         trigger={(triggerProps, isOpen) => (
           <OverlayTrigger.IconButton
             {...triggerProps}

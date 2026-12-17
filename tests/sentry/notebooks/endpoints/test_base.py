@@ -181,6 +181,40 @@ class NotebookWriterTest(APITestCase):
         assert agent.get(url).data["writerRunUuid"] == newer.data["writerRunUuid"]
         assert system.put(writer_url, body).status_code == 409
 
+    def test_harness_writer_registration_rejects_older_attempts(self) -> None:
+        run_id = uuid4()
+        url = self.url("sentry-api-0-organization-notebook-workflow", workflow_run_id=run_id)
+        writer_url = self.url(
+            "sentry-api-0-organization-notebook-workflow-writer", workflow_run_id=run_id
+        )
+        assert self.agent_client().post(url, {"title": "Draft"}).status_code == 200
+        system = self.viewer_client(Actor(type=ActorType.SYSTEM), self.organization.id)
+        body = {
+            "conversationId": "conv-2",
+            "nodeRunId": str(uuid4()),
+            "attempt": 2,
+            "userId": self.user.id,
+        }
+        assert system.put(writer_url, {**body, "seerRunStateId": 9234}).status_code == 400
+        assert system.put(writer_url, {**body, "attempt": None}).status_code == 400
+        for _ in range(2):
+            receipt = system.put(writer_url, body)
+            assert receipt.status_code == 200, receipt.data
+            assert receipt.data == {"writerRunUuid": None}
+        for older in (1, 2):
+            stale = {**body, "conversationId": "conv-other", "attempt": older}
+            assert system.put(writer_url, stale).status_code == 409
+        assert (
+            system.put(writer_url, {**body, "conversationId": "conv-3", "attempt": 3}).status_code
+            == 200
+        )
+        conv_3 = {**body, "conversationId": "conv-3"}
+        assert system.put(writer_url, {**conv_3, "attempt": 5}).status_code == 200
+        assert system.put(writer_url, {**conv_3, "attempt": 4}).status_code == 409
+        explorer = system.put(writer_url, {"seerRunStateId": 9234, "userId": self.user.id})
+        assert explorer.status_code == 200
+        assert self.agent_client().get(url).data["writerRunUuid"] == explorer.data["writerRunUuid"]
+
     def test_destination_must_cover_evidence_even_after_binding(self) -> None:
         other = self.create_project(organization=self.organization)
         self.create_notebook_project(self.notebook, self.project)

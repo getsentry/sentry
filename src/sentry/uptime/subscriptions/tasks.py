@@ -7,6 +7,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from django.conf import settings
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from taskbroker_client.retry import Retry
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
@@ -28,7 +29,9 @@ from sentry.uptime.models import (
     UptimeRegionScheduleMode,
     UptimeSubscription,
     UptimeSubscriptionRegion,
+    load_regions_for_uptime_subscription,
 )
+from sentry.uptime.subscriptions.regions import get_active_regions
 from sentry.uptime.types import CheckConfig
 from sentry.utils import metrics
 from sentry.utils.audit import create_system_audit_entry
@@ -41,6 +44,7 @@ SUBSCRIPTION_STATUS_MAX_AGE = timedelta(minutes=10)
 BROKEN_MONITOR_AGE_LIMIT = timedelta(days=7)
 # After a wiped store the missing set is the whole slice, so bound the tasks queued per store.
 CONFIG_REPAIR_MAX_TASKS = 1000
+REGION_SYNC_MAX_SUBSCRIPTIONS = 1000
 
 
 @instrumented_task(
@@ -215,6 +219,72 @@ def subscription_checker(**kwargs: object) -> None:
             delete_remote_uptime_subscription.delay(uptime_subscription_id=subscription.id)
 
     metrics.incr("uptime.subscriptions.repair", amount=count, sample_rate=1.0)
+
+
+def find_subscriptions_with_stale_regions(limit: int) -> list[int]:
+    """
+    Returns ids of active subscriptions whose regions don't match the current region config.
+    """
+    active_modes = {r.slug: r.mode for r in get_active_regions()}
+    if not active_modes:
+        return []
+
+    stale_region = ~Q(region_slug__in=active_modes)
+    for slug, mode in active_modes.items():
+        stale_region |= Q(region_slug=slug) & ~Q(mode=mode)
+    ids = set(
+        UptimeSubscriptionRegion.objects.filter(
+            stale_region, uptime_subscription__status=UptimeSubscription.Status.ACTIVE.value
+        ).values_list("uptime_subscription_id", flat=True)[:limit]
+    )
+
+    missing_region = Q()
+    for slug in active_modes:
+        missing_region |= Q(
+            ~Exists(
+                UptimeSubscriptionRegion.objects.filter(
+                    uptime_subscription_id=OuterRef("id"), region_slug=slug
+                )
+            )
+        )
+    ids.update(
+        UptimeSubscription.objects.filter(
+            missing_region, status=UptimeSubscription.Status.ACTIVE.value
+        ).values_list("id", flat=True)[:limit]
+    )
+    return sorted(ids)[:limit]
+
+
+@instrumented_task(
+    name="sentry.uptime.tasks.sync_stale_subscription_regions",
+    namespace=uptime_tasks,
+    processing_deadline_duration=120,
+)
+def sync_stale_subscription_regions(**kwargs: object) -> None:
+    """
+    Region changes sync when a check result comes in, so a subscription whose regions all
+    stopped running never syncs. This syncs those subscriptions and republishes their configs.
+    """
+    from sentry.uptime.subscriptions.subscriptions import check_and_update_regions
+
+    count = 0
+    for subscription in UptimeSubscription.objects.filter(
+        id__in=find_subscriptions_with_stale_regions(REGION_SYNC_MAX_SUBSCRIPTIONS),
+        status=UptimeSubscription.Status.ACTIVE.value,
+    ):
+        # A delete or disable can land after the select above; its status must win.
+        claimed = UptimeSubscription.objects.filter(
+            id=subscription.id, status=UptimeSubscription.Status.ACTIVE.value
+        ).update(status=UptimeSubscription.Status.UPDATING.value, date_updated=timezone.now())
+        if not claimed:
+            continue
+        check_and_update_regions(
+            subscription, load_regions_for_uptime_subscription(subscription.id)
+        )
+        update_remote_uptime_subscription.delay(subscription.id)
+        count += 1
+
+    metrics.incr("uptime.subscriptions.region_sync.repaired", amount=count, sample_rate=1.0)
 
 
 @instrumented_task(

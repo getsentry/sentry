@@ -32,6 +32,10 @@ type SeerExplorerChatState = {
   /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
   chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
+  /**
+   * Changes whenever another conversation opens. Unlike `runId`, it stays the same when the
+   * unsaved chat on screen is created on the server.
+   */
   newChatId: string;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
@@ -80,7 +84,9 @@ function chatStateReducer(
     case 'set run id': {
       const newChatId = action.newChatId ?? state.newChatId;
       if (state.runId === action.payload) {
-        return state.newChatId === newChatId ? state : {...state, newChatId};
+        return state.runId !== null || state.newChatId === newChatId
+          ? state
+          : {...state, newChatId};
       }
       // A pending question belongs to the conversation it was asked in.
       return {
@@ -135,9 +141,7 @@ export function SeerExplorerChatStateProvider({children}: {children: ReactNode})
   const dispatch = useCallback(
     (action: ChatStateAction) =>
       dispatchToReducer(
-        action.type === 'set run id' && action.payload === null
-          ? {newChatId: uniqueId(), ...action}
-          : action
+        action.type === 'set run id' ? {newChatId: uniqueId(), ...action} : action
       ),
     []
   );

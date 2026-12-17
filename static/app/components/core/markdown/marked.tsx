@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import dompurify from 'dompurify';
 import type {MarkedExtension, Token, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
 import {Lexer as MarkedLexer, Marked, marked} from 'marked'; // eslint-disable-line no-restricted-imports
@@ -236,6 +237,7 @@ const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
 
       return new Promise(resolve => {
         loadPrismLanguage(lang, {
+          logger: Sentry.logger,
           onError: () => {
             resolve(code);
           },

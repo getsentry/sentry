@@ -1,3 +1,5 @@
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
+
 import type {
   TimeseriesAnnotation,
   TimeseriesAnnotationType,
@@ -33,3 +35,14 @@ export interface AnnotationCount {
   count: number;
   start: number;
 }
+
+export interface AnnotationClickDetails {
+  categories: AnnotationCategory[];
+  count: number;
+  element: 'band' | 'marker';
+}
+
+export type AnnotationClickHandler = (
+  range: BandBucket,
+  details: AnnotationClickDetails
+) => void;

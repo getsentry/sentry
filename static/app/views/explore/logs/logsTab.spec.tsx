@@ -271,11 +271,7 @@ describe('LogsTabContent', () => {
       organization: {
         ...organization,
         hideAiFeatures: false,
-        features: [
-          ...organization.features,
-          'explore-interpolation-and-smoothing',
-          'seer-assisted-query-codemode',
-        ],
+        features: [...organization.features, 'seer-assisted-query-codemode'],
       },
       initialRouterConfig,
       additionalWrapper: ProviderWrapper,
@@ -373,10 +369,7 @@ describe('LogsTabContent', () => {
             },
           },
         },
-        organization: OrganizationFixture({
-          ...organization,
-          features: [...organization.features, 'explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({...organization}),
         additionalWrapper: ProviderWrapper,
       }
     );

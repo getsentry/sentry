@@ -6,7 +6,7 @@ import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 
 type NavigateOptions = {preventScrollReset?: boolean; replace?: boolean; state?: any};
 
-export interface ReactRouter3Navigate {
+interface ReactRouter3Navigate {
   (to: LocationDescriptor, options?: NavigateOptions): void;
   (delta: number): void;
 }

@@ -10,10 +10,10 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
@@ -68,7 +68,7 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -102,7 +102,7 @@ interface VisualizationWidgetProps {
   isFullScreen?: boolean;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: {
     breakdownTotal?: number | null;
@@ -268,7 +268,7 @@ interface VisualizationWidgetContentProps {
   isSampled?: boolean | null;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
   pinnedAnnotations?: AnnotationItem[];
@@ -519,7 +519,7 @@ function VisualizationWidgetContent({
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
     confidenceFooter =
-      loading || !hasLowConfidencePlottables(plottables) ? null : (
+      loading || !shouldShowExtrapolationConfidenceFooter(plottables) ? null : (
         <ExtrapolationConfidenceFooter plottables={plottables} />
       );
   } else if (showConfidenceWarning) {

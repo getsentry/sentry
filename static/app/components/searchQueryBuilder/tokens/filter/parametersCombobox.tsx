@@ -91,10 +91,10 @@ function getParameterAtCursorPosition(
   const items = splitParameters(text);
 
   let characterCount = 0;
-  for (let i = 0; i < items.length; i++) {
-    characterCount += items[i]!.length + 1;
+  for (const [i, item] of items.entries()) {
+    characterCount += item.length + 1;
     if (characterCount > cursorPosition) {
-      return {parameterIndex: i, textValue: items[i]!.trim()};
+      return {parameterIndex: i, textValue: item.trim()};
     }
   }
 

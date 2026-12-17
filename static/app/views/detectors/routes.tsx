@@ -1,5 +1,6 @@
 import {makeLazyloadComponent as make} from 'sentry/makeLazyloadComponent';
 import type {SentryRouteObject} from 'sentry/router/types';
+import {SEER_AUTO_OPEN_HANDLE} from 'sentry/views/seerExplorer/autoOpen';
 
 export const detectorRoutes: SentryRouteObject = {
   path: 'monitors/',
@@ -7,6 +8,7 @@ export const detectorRoutes: SentryRouteObject = {
     {
       index: true,
       component: make(() => import('sentry/views/detectors/list/allMonitors')),
+      handle: SEER_AUTO_OPEN_HANDLE,
     },
     {
       path: 'new',

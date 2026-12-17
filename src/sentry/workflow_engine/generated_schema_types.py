@@ -1449,6 +1449,6 @@ DetectorConfigResponse: TypeAlias = (
 )
 
 
-# Workflow.config_schema
+# AlertWorkflowSettings.config_schema
 class WorkflowConfig(TypedDict):
     frequency: NotRequired[int]

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import ClassVar, NewType, Self
+from typing import Any, ClassVar, NewType, Self
 
 from django.conf import settings
 from django.contrib.postgres.fields.array import ArrayField
 from django.core.exceptions import ValidationError
-from django.db import models, router, transaction
+from django.db import connections, models, router, transaction
 from django.db.models import Q
+from django.db.models.functions import Now
 from django.utils import timezone
 
-from sentry.backup.scopes import RelocationScope
+from sentry.backup.dependencies import PrimaryKeyMap
+from sentry.backup.helpers import ImportFlags
+from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.db.models import (
+    BoundedBigIntegerField,
     DefaultFieldsModel,
     FlexibleForeignKey,
     Model,
@@ -88,6 +92,20 @@ def service_account_outboxes(
     )
 
 
+def reserve_public_user_id(using: str) -> int:
+    """
+    Take the next value of the user id sequence for a service account's public user id.
+
+    A sequence never hands out a value twice, so no user can get it. `using` must be the
+    database that holds `auth_user`.
+    """
+    with connections[using].cursor() as cursor:
+        cursor.execute("SELECT nextval(pg_get_serial_sequence('auth_user', 'id'))")
+        row = cursor.fetchone()
+    assert row is not None
+    return int(row[0])
+
+
 class ServiceAccountOwnerKind(models.TextChoices):
     """What owns an account's lifecycle. `created_by_id` records the person who made it."""
 
@@ -109,6 +127,8 @@ class ServiceAccount(ReplicatedControlModel):
 
     __relocation_scope__ = RelocationScope.Organization
     category = OutboxCategory.SERVICE_ACCOUNT_UPDATE
+    # 2: replicas copy `date_added` and `public_user_id`.
+    replication_version = 2
 
     organization_id = HybridCloudForeignKey("sentry.Organization", null=False, on_delete="CASCADE")
     name = models.CharField(max_length=MAX_NAME_LENGTH)
@@ -131,6 +151,9 @@ class ServiceAccount(ReplicatedControlModel):
     owner_kind = models.CharField(
         max_length=64, choices=ServiceAccountOwnerKind.choices, null=True, blank=True
     )
+    # The account's id where the API shows it as a user. Drawn from the user id sequence, so
+    # no user ever has it. Null only until the backfill in migration 0010 runs.
+    public_user_id = BoundedBigIntegerField(null=True, unique=True)
     date_added = models.DateTimeField(default=timezone.now)
     date_updated = models.DateTimeField(auto_now=True)
 
@@ -151,6 +174,21 @@ class ServiceAccount(ReplicatedControlModel):
         ]
 
     __repr__ = sane_repr("organization_id", "name")
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.public_user_id is None:
+            self.public_user_id = reserve_public_user_id(router.db_for_write(ServiceAccount))
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = [*update_fields, "public_user_id"]
+        super().save(*args, **kwargs)
+
+    def normalize_before_relocation_import(
+        self, pk_map: PrimaryKeyMap, scope: ImportScope, flags: ImportFlags
+    ) -> int | None:
+        # The exporting install drew this from its own user ids. Draw a new one on save.
+        self.public_user_id = None
+        return super().normalize_before_relocation_import(pk_map, scope, flags)
 
     def outboxes_for_update(self, shard_identifier: int | None = None) -> list[ControlOutboxBase]:
         return service_account_outboxes(self.id, self.organization_id, shard_identifier)
@@ -313,6 +351,13 @@ class ServiceAccountReplica(Model):
     scope_list = ArrayField(models.TextField(), default=list)
     is_active = models.BooleanField(default=True, db_default=True)
     all_projects = models.BooleanField(default=False, db_default=False)
+    # When the account was created on control. Not `date_added`, which replication keeps as
+    # the replica's own creation time. Replicas written before this was copied get the
+    # migration's time until the replication_version backfill rewrites them.
+    account_date_added = models.DateTimeField(default=timezone.now, db_default=Now())
+    # `ServiceAccount.public_user_id`, so the cell can show and recognize the account as a user.
+    # Unique on control; replication forbids unique indexes that aren't scoped by org.
+    public_user_id = BoundedBigIntegerField(null=True, db_index=True)
 
     class Meta:
         app_label = "service_accounts"

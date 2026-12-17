@@ -5,8 +5,10 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.db.models import QuerySet
+from django.test import override_settings
 from slack_sdk.models.blocks import ActionsBlock, ButtonElement, LinkButtonElement, SectionBlock
 from slack_sdk.web import SlackResponse
+from urllib3 import HTTPResponse
 
 from fixtures.seer.webhooks import MOCK_RUN_ID, MOCK_SEER_WEBHOOKS
 from sentry.constants import ObjectStatus
@@ -59,6 +61,7 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
+from sentry.seer.autofix.autofix_agent import SeerRepoAccess
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
 from sentry.seer.entrypoints.cache import (
@@ -115,14 +118,18 @@ from sentry.testutils.asserts import assert_halt_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
 
 SEER_OUT_OF_CREDITS_TEXT = (
     "Your organization doesn't have enough Seer credits for this, so I stopped here. "
     "Add credits to continue."
 )
+
+
+def seer_repos_response(repos: list[SeerRepoAccess]) -> HTTPResponse:
+    return HTTPResponse(body=json.dumps({"repos": repos}).encode(), status=200)
 
 
 class SlackAutofixEntrypointTest(TestCase):
@@ -308,8 +315,14 @@ class SlackAutofixEntrypointTest(TestCase):
         cache_payload = ep.create_autofix_cache_payload()
         assert cache_payload["handoff_target"] == CodingAgentProviderType.CURSOR_BACKGROUND_AGENT
 
+    @patch(
+        "sentry.seer.agent.client.make_agent_repos_request",
+        return_value=HTTPResponse(body=b"", status=500),
+    )
     @patch("sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates")
-    def test_on_autofix_update(self, mock_schedule_all_thread_updates: MagicMock) -> None:
+    def test_on_autofix_update(
+        self, mock_schedule_all_thread_updates: MagicMock, _mock_repos: MagicMock
+    ) -> None:
         ep = self._get_entrypoint()
         for event_type, event_payload in MOCK_SEER_WEBHOOKS.items():
             cache_payload = ep.create_autofix_cache_payload()
@@ -360,7 +373,14 @@ class SlackAutofixEntrypointTest(TestCase):
         update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
         assert update.has_next_trigger is False
 
-    def test_single_run_stopping_at_code_changes_keeps_draft_a_pr(self) -> None:
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_single_run_stopping_at_code_changes_keeps_draft_a_pr(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "owner/repo", "has_write_access": True}]
+        )
         self._create_single_run(AutofixStoppingPoint.CODE_CHANGES)
         update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
         assert update.has_next_trigger is True
@@ -396,6 +416,30 @@ class SlackAutofixEntrypointTest(TestCase):
             coding.changes
             == MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_CODING_COMPLETED]["changes"]
         )
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_coding_completed_hides_draft_a_pr_without_write_access(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "owner/repo", "has_write_access": False}]
+        )
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is False
+        assert mock_repos.call_args.args[0] == {
+            "run_id": MOCK_RUN_ID,
+            "organization_id": self.organization.id,
+        }
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_coding_completed_keeps_draft_a_pr_when_seer_cannot_report_access(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = HTTPResponse(body=b"", status=500)
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is True
 
     @patch.object(SeerAutofixOperator, "has_access", return_value=True)
     @patch(
@@ -648,7 +692,6 @@ class SlackAutofixEntrypointTest(TestCase):
             slack_user_id=self.slack_user_id,
         )
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
         return_value=True,
@@ -1076,7 +1119,6 @@ class SlackAutofixEntrypointTest(TestCase):
 
         mock_update_message.assert_called_once()
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_update_existing_message_records_sent(
@@ -1298,7 +1340,6 @@ class SlackAgentEntrypointTest(TestCase):
         assert payload["thread"]["channel_id"] == self.channel_id
         assert payload["slack_user_id"] == self.slack_user_id
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AGENT_RESPONSE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_edit_thread_message_records_sent(
@@ -2407,9 +2448,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert state["status_message_ts"] == self.status_ts
         assert state["last_sent_state"] is not None
 
-    @override_options(
-        {"notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_STATUS]}
-    )
     @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
     def test_status_message_links_are_tracked(self, mock_record_sent: Mock) -> None:
         self._set_cache(status_message_ts=None)

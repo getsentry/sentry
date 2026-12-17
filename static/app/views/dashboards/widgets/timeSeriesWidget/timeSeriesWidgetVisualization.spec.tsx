@@ -194,7 +194,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(fromAnnotations).toContain('Release');
   });
 
-  it('calls onAnnotationClick with the bucket of a clicked pinned marker', () => {
+  it('calls onAnnotationClick with the bucket and contents of a clicked pinned marker', () => {
     const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
     const pinned: AnnotationItem = {
       id: 'timeseriesAnnotation:1',
@@ -228,7 +228,8 @@ describe('TimeSeriesWidgetVisualization', () => {
         start,
         end: start + sampleThroughputTimeSeries.meta.interval,
         items: [pinned],
-      })
+      }),
+      {element: 'marker', categories: ['infrastructure_change'], count: 1}
     );
   });
 
@@ -265,6 +266,29 @@ describe('TimeSeriesWidgetVisualization', () => {
 
       expect(plottedLines()).toHaveLength(1);
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
+    });
+
+    it('keeps several lines solid', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[
+            ...lowConfidencePlottables,
+            new Line(
+              TimeSeriesFixture({
+                yAxis: 'p50(span.duration)',
+                values: [
+                  {timestamp: 1729796400000, value: 5},
+                  {timestamp: 1729798200000, value: 15},
+                  {timestamp: 1729800000000, value: 25},
+                ],
+              })
+            ),
+          ]}
+          showConfidence
+        />
+      );
+
+      expect(plottedLines().map(item => item.lineStyle)).toEqual([undefined, undefined]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {
