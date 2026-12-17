@@ -51,7 +51,6 @@ PAYMENT_PROVIDER_CONTEXTS: TraceItemAttributeContextListResponse = {
 }
 
 DELETED_PAYMENT_PROVIDER_CONTEXTS: TraceItemAttributeContextDeleteResponse = {
-    "deletedDatasets": ["spans"],
     "missingDatasets": ["logs"],
 }
 
@@ -157,7 +156,7 @@ class TraceItemAttributeExamples:
 
     DELETE_TRACE_ITEM_ATTRIBUTE_CONTEXT = [
         OpenApiExample(
-            "Delete the context for a custom attribute in several datasets",
+            "Delete context for a custom attribute that some requested datasets lack",
             value=DELETED_PAYMENT_PROVIDER_CONTEXTS,
             response_only=True,
             status_codes=["200"],

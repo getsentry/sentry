@@ -54,9 +54,6 @@ class TraceItemAttributeContextListResponse(TypedDict):
 
 
 class TraceItemAttributeContextDeleteResponse(TypedDict):
-    deletedDatasets: Annotated[
-        list[str], ApiDescription("The requested datasets that had context, which was deleted")
-    ]
     missingDatasets: Annotated[
         list[str], ApiDescription("The requested datasets that had no context to delete")
     ]

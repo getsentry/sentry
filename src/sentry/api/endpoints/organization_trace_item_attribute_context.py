@@ -35,6 +35,7 @@ from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
+    RESPONSE_NO_CONTENT,
     RESPONSE_NOT_FOUND,
     RESPONSE_UNAUTHORIZED,
 )
@@ -410,6 +411,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 "TraceItemAttributeContextDeleteResponse",
                 TraceItemAttributeContextDeleteResponse,
             ),
+            204: RESPONSE_NO_CONTENT,
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
@@ -419,7 +421,11 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
     )
     def delete(
         self, request: Request, organization: Organization, key: str
-    ) -> Response[TraceItemAttributeContextDeleteResponse] | Response[ValidationErrorResponse]:
+    ) -> (
+        Response[None]
+        | Response[TraceItemAttributeContextDeleteResponse]
+        | Response[ValidationErrorResponse]
+    ):
         """
         Delete the authored context for a custom trace item attribute, from a single
         project or from the whole organization when all projects (`-1`) are requested.
@@ -427,7 +433,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         Attributes that Sentry defines or renames are rejected. The attribute doesn't need to
         be in stored data. Returns `404` when no context matches the requested datasets,
         attribute type, and project. Otherwise deletes the context of every requested dataset
-        that has one, and lists which datasets were deleted and which had no context.
+        that has one, and returns `204`, or `200` listing the datasets that had no context.
         """
         if not self.has_feature(organization, request):
             return Response(status=404)
@@ -446,7 +452,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
             )
             internal_names[dataset] = attribute.internal_name
 
-        deleted_datasets: list[str] = []
         missing_datasets: list[str] = []
         with transaction.atomic(router.db_for_write(TraceItemAttributeContext)):
             for dataset in sorted(internal_names):
@@ -459,14 +464,12 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                         data["attribute_type"],
                     )
                 ).delete()
-                if count:
-                    deleted_datasets.append(dataset)
-                else:
+                if not count:
                     missing_datasets.append(dataset)
 
         # A wrong attribute type or project scope matches nothing, so tell the
         # caller instead of reporting a delete that never happened.
-        if not deleted_datasets:
+        if len(missing_datasets) == len(internal_names):
             datasets = ", ".join(f"`{dataset}`" for dataset in sorted(internal_names))
             scope = f"project `{scope_project.slug}`" if scope_project else "all projects"
             raise NotFound(
@@ -474,4 +477,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 f"`{data['attribute_type']}` for {scope}."
             )
 
-        return Response({"deletedDatasets": deleted_datasets, "missingDatasets": missing_datasets})
+        if missing_datasets:
+            return Response({"missingDatasets": missing_datasets})
+        return Response(status=204)
