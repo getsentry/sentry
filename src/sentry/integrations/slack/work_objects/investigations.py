@@ -15,6 +15,7 @@ from slack_sdk.models.metadata import (
     IncidentEntityFields,
 )
 
+from sentry import features
 from sentry.api.helpers.error_upsampling import (
     are_any_projects_error_upsampled,
     transform_query_columns_for_error_upsampling,
@@ -84,6 +85,9 @@ OPEN_CHART_TTL = 60 * 5
 CLOSED_CHART_TTL = 60 * 60 * 24
 # The flexpane has room for the size other Slack unfurls render their charts at.
 DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
+# The higher resolution anomaly chart has one size, the one metric alerts use, on the card and
+# in the flexpane. It is drawn at twice the pixel density, so the image is 1200 by 400.
+HIGHER_RESOLUTION_CHART_SIZE: ChartSize = {"width": 600, "height": 200}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
@@ -173,7 +177,17 @@ def get_trigger_name(notebook: Notebook) -> str | None:
     return (notebook.source.get("highlightQuery") or {}).get("title") or monitor.get("name")
 
 
-def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str | None:
+def get_anomaly_chart_style_and_size(
+    organization: Organization, size: ChartSize
+) -> tuple[ChartType, ChartSize]:
+    if features.has("organizations:higher-resolution-discover-charts", organization):
+        return ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD, HIGHER_RESOLUTION_CHART_SIZE
+    return ChartType.SLACK_DISCOVER_TOTAL_PERIOD, size
+
+
+def _anomaly_chart(
+    notebook: Notebook, highlight: dict[str, Any], style: ChartType, size: ChartSize
+) -> str | None:
     organization = notebook.organization
     project = Project.objects.get_or_none(
         id=highlight["projectId"],
@@ -237,7 +251,7 @@ def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSiz
         return None
     stats = SnubaTSResultSerializer(organization, None, None).serialize(result, column)
     return charts.generate_chart(
-        ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
+        style,
         {"seriesName": highlight["title"], "stats": stats},
         size=size,
     )
@@ -249,9 +263,10 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
     try:
         if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
             if highlight := notebook.source.get("highlightQuery"):
+                style, size = get_anomaly_chart_style_and_size(notebook.organization, size)
                 chart_url = cache.get_or_set(
                     f"slack-work-object:anomaly-chart:{notebook.id}:{size['width']}x{size['height']}",
-                    lambda: _anomaly_chart(notebook, highlight, size),
+                    lambda: _anomaly_chart(notebook, highlight, style, size),
                     OPEN_CHART_TTL,
                 )
                 logger.info(
