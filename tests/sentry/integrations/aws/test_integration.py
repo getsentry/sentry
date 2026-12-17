@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import responses
@@ -14,9 +16,11 @@ from rest_framework.exceptions import ValidationError
 
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
+    AWS_ACCOUNT_ID_MESSAGE,
+    AWS_CUSTOMER_ROLE_PATH,
+    AWS_MCP_REGIONS,
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
-    AWS_ROLE_ARN_MESSAGE,
 )
 from sentry.integrations.aws.integration import (
     AwsIntegration,
@@ -33,14 +37,21 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
 PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
+# A principal the published template accepts (AWS_SEER_PRINCIPAL_PATTERN).
+PUBLISHED_PRINCIPAL_ARN = "arn:aws:iam::943013980633:role/seer-aws-mcp-test"
+TEMPLATE_URL = "https://templates.example.com/seer-role-v1.json"
 
 
 @control_silo_test
 @override_settings(AWS_SEER_PRINCIPAL_ARN=PRINCIPAL_ARN)
 class AwsApiPipelineTest(APITestCase):
     method = "post"
-    role_arn = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
+    account_id = "123456789012"
     principal_arn = PRINCIPAL_ARN
+
+    @property
+    def role_arn(self) -> str:
+        return f"arn:aws:iam::{self.account_id}:role/sentry-seer/sentry-org-{self.organization.id}"
 
     @property
     def endpoint(self) -> str:
@@ -66,7 +77,7 @@ class AwsApiPipelineTest(APITestCase):
         )
 
     def _submit_role(self, **fields: Any) -> dict[str, Any]:
-        return self._step(roleArn=self.role_arn, region="us-east-1", **fields)
+        return self._step(accountId=self.account_id, region="us-east-1", **fields)
 
     def _org_integration(self) -> OrganizationIntegration:
         return OrganizationIntegration.objects.select_related("integration").get(
@@ -127,14 +138,64 @@ class AwsApiPipelineTest(APITestCase):
         setup = step["data"]
         external_id = setup["externalId"]
         assert external_id == f"sentry-org-{self.organization.id}"
-        trust = setup["cloudFormationTemplate"]["Resources"]["SeerRole"]["Properties"][
-            "AssumeRolePolicyDocument"
-        ]
-        assert trust["Statement"][0]["Condition"]["StringEquals"]["sts:ExternalId"] == external_id
+        parameters = setup["cloudFormationTemplate"]["Parameters"]
+        assert parameters["ExternalId"]["Default"] == external_id
+        assert parameters["SentryPrincipalArn"]["Default"] == setup["principalArn"]
 
         assert self._step(method="get")["data"]["externalId"] == external_id
         # Reinitialization discards the pipeline state, but not the deployed trust policy.
         assert self._initialize()["data"]["externalId"] == external_id
+
+    def test_setup_template_deploys_with_its_own_defaults(self) -> None:
+        # PRINCIPAL_ARN is not a Sentry cell role, as in development: the download must
+        # not carry a constraint that its own default fails.
+        parameters = self._initialize()["data"]["cloudFormationTemplate"]["Parameters"]
+        principal, external_id = parameters["SentryPrincipalArn"], parameters["ExternalId"]
+        assert principal["Default"] == PRINCIPAL_ARN
+        assert "AllowedPattern" not in principal
+        assert re.fullmatch(external_id["AllowedPattern"], external_id["Default"])
+
+    def test_setup_names_the_role_the_template_creates(self) -> None:
+        setup = self._initialize()["data"]
+        assert setup["roleName"] == f"sentry-org-{self.organization.id}"
+        assert setup["rolePath"] == AWS_CUSTOMER_ROLE_PATH
+        role = setup["cloudFormationTemplate"]["Resources"]["SeerRole"]["Properties"]
+        assert role["Path"] == setup["rolePath"]
+
+    def test_setup_has_no_quick_create_links_without_a_published_template(self) -> None:
+        with override_settings(
+            SENTRY_AWS_SEER_CLOUDFORMATION_URL="", AWS_SEER_PRINCIPAL_ARN=PUBLISHED_PRINCIPAL_ARN
+        ):
+            setup = self._initialize()["data"]
+        assert setup["quickCreateUrls"] == {}
+        # Setup still offers the template download.
+        assert setup["cloudFormationTemplate"]["Parameters"]
+
+    def test_setup_has_no_quick_create_links_for_an_unpublished_principal(self) -> None:
+        with override_settings(SENTRY_AWS_SEER_CLOUDFORMATION_URL=TEMPLATE_URL):
+            assert self._initialize()["data"]["quickCreateUrls"] == {}
+
+    def test_setup_links_to_quick_create_in_every_region(self) -> None:
+        with override_settings(
+            SENTRY_AWS_SEER_CLOUDFORMATION_URL=TEMPLATE_URL,
+            AWS_SEER_PRINCIPAL_ARN=PUBLISHED_PRINCIPAL_ARN,
+        ):
+            setup = self._initialize()["data"]
+        external_id = f"sentry-org-{self.organization.id}"
+        urls = setup["quickCreateUrls"]
+        assert list(urls) == setup["regions"] == list(AWS_MCP_REGIONS)
+        for region, url in urls.items():
+            parsed = urlsplit(url)
+            assert parsed.netloc == f"{region}.console.aws.amazon.com"
+            assert parse_qs(parsed.query) == {"region": [region]}
+            path, _, query = parsed.fragment.partition("?")
+            assert path == "/stacks/create/review"
+            assert parse_qs(query) == {
+                "templateURL": [TEMPLATE_URL],
+                "stackName": [f"Sentry-Seer-{external_id}"],
+                "param_SentryPrincipalArn": [PUBLISHED_PRINCIPAL_ARN],
+                "param_ExternalId": [external_id],
+            }
 
     def test_setup_external_id_is_organization_bound(self) -> None:
         other_org = self.create_organization(owner=self.user)
@@ -236,16 +297,29 @@ class AwsApiPipelineTest(APITestCase):
         assert list(error) == ["verificationReceipt"]
         assert not Integration.objects.filter(provider="aws").exists()
 
+    def test_setup_derives_the_role_arn_from_the_account_id(self) -> None:
+        self._initialize()
+        step = self._step(accountId=f" {self.account_id} ", region="us-east-1")
+        assert step["step"] == "aws_verification"
+        assert step["data"]["roleArn"] == (
+            f"arn:aws:iam::123456789012:role/sentry-seer/sentry-org-{self.organization.id}"
+        )
+
     def test_rejects_invalid_role_configuration(self) -> None:
         self._initialize()
         for data, field in [
-            ({"roleArn": "arn:aws:iam::123456789012:root", "region": "us-east-1"}, "roleArn"),
-            ({"roleArn": self.role_arn, "region": "us-east-1.example.com"}, "region"),
+            ({"region": "us-east-1"}, "accountId"),
+            ({"roleArn": self.role_arn, "region": "us-east-1"}, "accountId"),
+            ({"accountId": "1234", "region": "us-east-1"}, "accountId"),
+            ({"accountId": "12345678901a", "region": "us-east-1"}, "accountId"),
+            ({"accountId": self.account_id, "region": "us-east-1.example.com"}, "region"),
         ]:
             with self.subTest(data=data):
                 assert list(self._step(status_code=400, **data)) == [field]
-        error = self._step(status_code=400, roleArn="not-an-arn", region="us-east-1")
-        assert error == {"roleArn": [AWS_ROLE_ARN_MESSAGE]}
+        error = self._step(status_code=400, accountId="1234", region="us-east-1")
+        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
+        error = self._step(status_code=400, region="us-east-1")
+        assert error == {"accountId": [AWS_ACCOUNT_ID_MESSAGE]}
         assert not Integration.objects.filter(provider="aws").exists()
 
     def _install_connected(self) -> AwsIntegration:

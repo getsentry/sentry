@@ -1,5 +1,5 @@
-import type {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import type {Organization} from 'sentry/types/organization';
+import type {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import type {ArtifactType} from 'sentry/views/settings/project/preprod/types';
 
 type BasePreprodBuildEvent = {

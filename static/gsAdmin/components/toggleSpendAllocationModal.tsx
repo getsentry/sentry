@@ -5,7 +5,7 @@ import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -58,9 +58,7 @@ function SpendAllocationModal({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">Toggle Spend Allocations</Heading>
-      </Header>
+      <Header title="Toggle Spend Allocations" />
       <Body>
         <Stack gap="md">
           <Text as="p">

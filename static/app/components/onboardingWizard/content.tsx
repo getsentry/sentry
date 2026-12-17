@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
@@ -22,9 +23,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {DemoTour, useDemoTours} from 'sentry/utils/demoMode/demoTours';
 import {updateDemoWalkthroughTask} from 'sentry/utils/demoMode/guides';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useNavigationTour} from 'sentry/views/navigation/navigationTour';
 
@@ -219,8 +219,10 @@ function Task({task, hidePanel}: TaskProps) {
         window.open(task.location, '_blank');
       }
 
+      const {project: projectIds} = loadProjectQuery(location.search);
+
       if (task.actionType === 'action') {
-        task.action({navigate, location});
+        task.action({navigate, projectIds});
       }
 
       if (task.actionType === 'app') {
@@ -230,11 +232,11 @@ function Task({task, hidePanel}: TaskProps) {
         // Add referrer to all links
         to = {...to, query: {...to.query, referrer: 'onboarding_task'}};
 
-        navigateTo(to, navigate, location);
+        navigateTo(to, navigate, projectIds);
       }
       hidePanel();
     },
-    [task, organization, navigate, location, hidePanel, tours, sidebarTour]
+    [task, organization, navigate, location.search, hidePanel, tours, sidebarTour]
   );
 
   const handleMarkSkipped = () => {

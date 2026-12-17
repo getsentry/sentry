@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useState, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
@@ -9,7 +10,6 @@ import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -23,8 +23,8 @@ import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
 import {
@@ -213,9 +213,9 @@ export function AddToDashboardModal({
     }
 
     navigate(
-      normalizeUrl({
-        pathname,
-        query: {
+      {
+        pathname: normalizeUrl(pathname),
+        search: qs.stringifySearch({
           // Static widgets don't forward widget configuration to the widget builder, instead they open the widget library
           ...(shouldOpenWidgetLibrary && widgetTemplate
             ? {openWidgetTemplates: 'true', widgetTemplateId: widgetTemplate.id}
@@ -228,8 +228,8 @@ export function AddToDashboardModal({
           ...(selectedDashboard
             ? getSavedPageFilters(selectedDashboard)
             : pageFiltersToQueryParams(selection)),
-        },
-      }),
+        }),
+      },
       {state: {widgets: widgetsState ?? []}}
     );
     closeModal();
@@ -418,9 +418,7 @@ export function AddToDashboardModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Add to Dashboard')}</Heading>
-      </Header>
+      <Header title={t('Add to Dashboard')} />
       <Body>
         <Container marginBottom="xl">
           <DashboardCreateLimitWrapper>
@@ -474,7 +472,7 @@ export function AddToDashboardModal({
               }
               dashboardFilters={getMergedDashboardFilters(
                 selectedDashboard?.filters,
-                location
+                location.query
               )}
               widget={{
                 ...widget,

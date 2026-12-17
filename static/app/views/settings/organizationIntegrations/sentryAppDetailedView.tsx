@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconSubtract} from '@sentry/icons/subtract';
@@ -28,7 +29,6 @@ import {getSentryAppInstallStatus} from 'sentry/utils/integrationUtil';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {sentryAppComponentsApiOptions} from 'sentry/utils/useSentryAppComponents';
@@ -210,11 +210,8 @@ export default function SentryAppDetailedView() {
       // hack for split so we can show the install ID to users for them to copy
       // Will remove once the proper fix is in place
       if (['split', 'split-dev', 'split-testing'].includes(sentryApp.slug)) {
-        openModal(({closeModal}) => (
-          <SplitInstallationIdModal
-            installationId={newInstall.uuid}
-            closeModal={closeModal}
-          />
+        openModal(deps => (
+          <SplitInstallationIdModal {...deps} installationId={newInstall.uuid} />
         ));
       }
     }

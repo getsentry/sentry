@@ -66,13 +66,6 @@ _REQUIRED_FEATURE_BY_DATA_TYPE: Mapping[DataType, str] = {
     DataType.METRIC: "organizations:tracemetrics-ingestion",
 }
 
-# Feature an organization needs before a filter can use a condition type, and the name the
-# error message gives the condition.
-_REQUIRED_FEATURE_BY_CONDITION_TYPE: Mapping[ConditionType, tuple[str, str]] = {
-    ConditionType.BROWSER_NAME: ("organizations:inbound-filters-browser-condition", "browser"),
-    ConditionType.BROWSER_VERSION: ("organizations:inbound-filters-browser-condition", "browser"),
-}
-
 
 class CustomInboundFilterCondition(TypedDict):
     type: str
@@ -396,13 +389,6 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
         if stored is not None and stored.legacy_filter:
             _validate_legacy_row_change(stored, data_type, conditions)
 
-        if "conditions" in attrs:
-            _validate_feature_conditions_of_organization_for_inbound_filter(
-                conditions=conditions,
-                organization=self.context["project"].organization,
-                request=self.context["request"],
-            )
-
         supported = get_supported_condition_types(data_type)
         unsupported = sorted({condition["type"] for condition in conditions} - set(supported))
         if unsupported:
@@ -494,26 +480,6 @@ def _validate_legacy_row_change(
                 )
             }
         )
-
-
-def _validate_feature_conditions_of_organization_for_inbound_filter(
-    conditions: list[CustomInboundFilterCondition], organization: Any, request: Request
-) -> None:
-    selected_condition_types = {ConditionType(c["type"]) for c in conditions}
-    gated_condition_types = [
-        t for t in sorted(selected_condition_types) if t in _REQUIRED_FEATURE_BY_CONDITION_TYPE
-    ]
-
-    for condition in gated_condition_types:
-        feature, name = _REQUIRED_FEATURE_BY_CONDITION_TYPE[condition]
-        if not features.has(
-            feature,
-            organization,
-            actor=request.user,
-        ):
-            raise serializers.ValidationError(
-                {"conditions": f"The {name} condition is not enabled for this organization."}
-            )
 
 
 def _editors_by_filter(

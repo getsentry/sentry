@@ -723,6 +723,13 @@ register(
 )
 
 register(
+    "gitlab.webhook-reconcile.rate-limit.max-deferrals",
+    default=30,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+register(
     "gitlab.webhook-reconcile.forced-fanout-jitter-max-seconds",
     default=601,
     type=Int,
@@ -744,6 +751,15 @@ register(
     default=False,
     type=Bool,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Bitbucket Forge apps whose invocation tokens we accept, as app ARIs
+# (`ari:cloud:ecosystem::app/<uuid>`). Empty rejects every Bitbucket Forge request.
+register(
+    "bitbucket.forge.app-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Slack Integration
@@ -934,6 +950,25 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Shares of Jira integrations with a Connect secret switched to Forge, on top of the lists:
+# outbound calls (also needs a usable Forge token) and inbound issue changes (also needs
+# the rekey). Each integration keeps its bucket, so raising a rate only adds integrations,
+# and with the issue-events rate at or below the outbound one, its integrations are a
+# subset of the outbound ones. 1.0 switches everyone; lowering a rate switches back.
+# As with the list below, only raise the issue-events rate once the Forge version sites run
+# sends issue-updated events, or a rekeyed site inside it gets no inbound sync at all.
+register(
+    "jira.forge.outbound-rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "jira.forge.issue-events-rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Jira integrations that still have a Connect secret but take inbound issue changes from
 # Forge events instead of the Connect issue-updated webhook, which is ignored for them so
 # a change isn't applied twice while both feeds run. Forge-only integrations always do.
@@ -943,6 +978,15 @@ register(
 # inbound sync at all.
 register(
     "jira.forge.issue-events-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Jira integrations kept on Connect in both directions, whatever the lists and rates above
+# say, such as sites that asked to be switched last. Removing one lets the lists and rates
+# apply to it again. Forge-only integrations have no Connect secret and aren't affected.
+register(
+    "jira.forge.excluded-integration-ids",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -1954,7 +1998,7 @@ register(
 register(
     "store.enable-inline-payloads",
     type=Float,
-    default=0.0,
+    default=1.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Suppresses working-cache keys only for events entering in the inline cohort.
@@ -1963,7 +2007,7 @@ register(
 register(
     "store.disable-processing-store",
     type=Bool,
-    default=False,
+    default=True,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
@@ -2583,11 +2627,6 @@ register(
     default=3,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "performance.issues.web_vitals.count_threshold",
-    default=10,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 # Adjusting some time buffers in the trace endpoint
 register(
@@ -2655,12 +2694,6 @@ register(
     "performance.trace.span_with_errors_ok_status.sample_rate",
     type=Float,
     default=0.0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "insights.span-samples-query.sample-rate",
-    type=Float,
-    default=0.0,  # 0 acts as 'no sampling'
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -3877,6 +3910,13 @@ register(
     default=["5xx", "no_resp"],
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Turns on the detector. It scores windows and logs outage state changes, but doesn't notify anyone.
+register(
+    "outage_detector.detect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Overrides for each client class's detector thresholds, by name. See ClassSettings.
 register(
     "outage_detector.thresholds.backend",
@@ -3975,10 +4015,11 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Notification sources that record engagement tracking (sent and engagement events).
-# Sources become metric tags, so this list is also what keeps those tags bounded.
+# Notification sources that don't record engagement tracking (sent and engagement events) or
+# decorate their links. Every other source is tracked. Values are the string values of
+# `sentry.notifications.platform.types.NotificationSource`.
 register(
-    "notifications.tracking.sources",
+    "notifications.tracking.killswitch.sources",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -4309,6 +4350,32 @@ register(
     "secret-scanning.partners.deadline-report-days",
     type=Int,
     default=7,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Public self-service token revocation endpoint. While off, the endpoint accepts
+# nothing.
+register(
+    "secret-scanning.public.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, self-reported tokens are checked but none is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off. Independent of
+# the partner dry-run, so the public endpoint can roll out on its own.
+register(
+    "secret-scanning.public.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Requests accepted per minute across all callers of the public endpoint, on top
+# of the per-IP limit enforced by the endpoint's rate_limits.
+register(
+    "secret-scanning.public.requests-per-minute",
+    type=Int,
+    default=60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -4659,22 +4726,6 @@ register(
     type=Float,
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Killswitch for web vital issue detection
-register(
-    "issue-detection.web-vitals-detection.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Allow list for projects with web vital issue detection enabled
-register(
-    "issue-detection.web-vitals-detection.projects-allowlist",
-    type=Sequence,
-    default=[],
-    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Sets the sample rate for profiles collected via the JoinProfiler arroyo strategy
