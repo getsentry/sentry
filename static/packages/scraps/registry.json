@@ -12,19 +12,19 @@
         "theme": {
           "font-sans": "var(--scraps-font-family-sans)",
           "font-mono": "var(--scraps-font-family-mono)",
-          "radius-2xs": "var(--scraps-radius-2xs)",
-          "radius-xs": "var(--scraps-radius-xs)",
-          "radius-sm": "var(--scraps-radius-sm)",
-          "radius-md": "var(--scraps-radius-md)",
-          "radius-lg": "var(--scraps-radius-lg)",
-          "radius-xl": "var(--scraps-radius-xl)",
           "radius-2xl": "var(--scraps-radius-2xl)",
-          "breakpoint-xs": "500px",
-          "breakpoint-sm": "800px",
-          "breakpoint-md": "992px",
-          "breakpoint-lg": "1200px",
-          "breakpoint-xl": "1440px",
+          "radius-2xs": "var(--scraps-radius-2xs)",
+          "radius-lg": "var(--scraps-radius-lg)",
+          "radius-md": "var(--scraps-radius-md)",
+          "radius-sm": "var(--scraps-radius-sm)",
+          "radius-xl": "var(--scraps-radius-xl)",
+          "radius-xs": "var(--scraps-radius-xs)",
           "breakpoint-2xl": "2560px",
+          "breakpoint-lg": "1200px",
+          "breakpoint-md": "992px",
+          "breakpoint-sm": "800px",
+          "breakpoint-xl": "1440px",
+          "breakpoint-xs": "500px",
           "color-background": "var(--scraps-background-primary)",
           "color-foreground": "var(--scraps-content-primary)",
           "color-card": "var(--scraps-background-primary)",
@@ -356,6 +356,20 @@
           "path": "src/shadcn/ui/kbd.tsx",
           "type": "registry:ui",
           "target": "components/ui/scraps/kbd.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/link",
+      "type": "registry:ui",
+      "title": "Scraps Link",
+      "description": "The Link component from Sentry's Scraps design system. A themed link that renders an anchor, or your router's link through LinkBehaviorContextProvider. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/link.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/link.tsx"
         }
       ]
     },
