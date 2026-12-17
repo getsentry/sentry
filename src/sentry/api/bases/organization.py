@@ -1071,9 +1071,10 @@ class OrganizationReleasesBaseEndpoint(OrganizationEndpoint):
         if is_api_key_auth(request.auth):
             if request.auth.organization_id != organization.id:
                 return []
-            has_valid_api_key = request.auth.has_scope(
-                "project:releases"
-            ) or request.auth.has_scope("project:write")
+            has_valid_api_key = any(
+                request.auth.has_scope(scope)
+                for scope in ("project:releases", "project:write", "release:read", "release:write")
+            )
 
         if is_org_auth_token_auth(request.auth):
             if request.auth.organization_id != organization.id:
