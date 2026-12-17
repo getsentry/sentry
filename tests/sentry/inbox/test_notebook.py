@@ -48,12 +48,16 @@ class NotebookInboxNotificationsTest(TestCase):
         self.recipient = self.create_user(email="recipient@example.com")
         self.create_member(organization=self.organization, user=self.recipient)
         self.notebook = self.create_notebook(
-            organization=self.organization, title="Checkout latency spike"
+            organization=self.organization,
+            title="Checkout latency spike",
+            summary="A slow query blocked checkout.",
         )
         self.inbox_url = self.organization.absolute_url(
             f"/organizations/{self.organization.slug}/inbox/notebook/{self.notebook.id}/"
         )
         self.settings_url = self.organization.absolute_url("settings/account/notifications/inbox/")
+        # Notifications are sent by a task queued when the events commit.
+        self.enterContext(self.tasks())
 
     @with_feature(FEATURES)
     def test_user_mention_notifies_recipient(self, notify_async: MagicMock) -> None:
@@ -72,6 +76,9 @@ class NotebookInboxNotificationsTest(TestCase):
                     notebook_title="Checkout latency spike",
                     url=self.inbox_url,
                     settings_url=self.settings_url,
+                    summary="A slow query blocked checkout.",
+                    status="Draft",
+                    chart_alt_text="Breached metric",
                     actor_name="Jane Doe",
                     comment_text="take a look",
                     notification_uuid=notify_async.call_args.args[0].data.notification_uuid,
@@ -114,6 +121,9 @@ class NotebookInboxNotificationsTest(TestCase):
             notebook_title="Checkout latency spike",
             url=self.inbox_url,
             settings_url=self.settings_url,
+            summary="A slow query blocked checkout.",
+            status="Draft",
+            chart_alt_text="Breached metric",
             notification_uuid=data.notification_uuid,
         )
         assert resource_id == "recipient@example.com"
@@ -169,7 +179,7 @@ class NotebookInboxNotificationsTest(TestCase):
 
     @with_feature(FEATURES)
     def test_mention_of_a_deleted_comment_notifies_no_one(self, notify_async: MagicMock) -> None:
-        # Notifications go out when the transaction that records the mention commits.
+        # The send task is queued when the transaction that records the mention commits.
         with transaction.atomic(using=router.db_for_write(InboxItemEvent)):
             comment = create_comment(
                 notebook=self.notebook,

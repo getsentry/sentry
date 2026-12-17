@@ -7,6 +7,7 @@ don't depend on Slack, so anything else that shows the investigation can use the
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, TypedDict
 
@@ -27,6 +28,7 @@ from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_report import get_participants
 from sentry.models.environment import Environment
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
@@ -292,3 +294,29 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
         # A missing chart shouldn't stop the rest of the card from rendering.
         logger.exception("slack.investigation.chart_failed", extra={"notebook_id": notebook.id})
         return None
+
+
+@dataclass(frozen=True)
+class InvestigationCardFields:
+    title: str
+    summary: str | None
+    status: str
+    participants: list[str]
+    chart_url: str | None
+    chart_alt_text: str
+
+
+def get_investigation_card_fields(notebook: Notebook) -> InvestigationCardFields:
+    """
+    What the investigation's Slack card shows, for notifications that show the investigation
+    outside Slack, such as email. Keep in step with `build_investigation_entity`.
+    """
+    _, run = get_latest_workflow(notebook)
+    return InvestigationCardFields(
+        title=notebook.title,
+        summary=notebook.summary or None,
+        status=get_status(notebook=notebook, run=run),
+        participants=[person["name"] for person in get_participants(run)],
+        chart_url=get_investigation_chart(notebook),
+        chart_alt_text=get_trigger_name(notebook) or "Breached metric",
+    )

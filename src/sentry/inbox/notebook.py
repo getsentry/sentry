@@ -13,6 +13,7 @@ from sentry.inbox.event_data import (
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxNotebookSubjectResponse
 from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
+from sentry.investigations.services.card import get_investigation_card_fields
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
@@ -146,12 +147,20 @@ def _get_common_fields(
     *, subject: Notebook, url: str, target: NotificationTarget
 ) -> dict[str, Any]:
     organization = Organization.objects.get_from_cache(id=subject.organization_id)
+    # Everything the notification shows is gathered here, in the send task, so rendering needs
+    # no lookups. The chart is cached, so recipients after the first reuse it.
+    card = get_investigation_card_fields(subject)
     fields: dict[str, Any] = {
         "organization_id": subject.organization_id,
         "notebook_id": subject.id,
         "notebook_title": subject.title,
         "url": url,
         "settings_url": organization.absolute_url("settings/account/notifications/inbox/"),
+        "summary": card.summary,
+        "status": card.status,
+        "participants": card.participants,
+        "chart_url": card.chart_url,
+        "chart_alt_text": card.chart_alt_text,
     }
     # Slack's renderer needs the workspace and recipient to choose between linking the
     # investigation's channel thread and posting its card.
@@ -172,10 +181,12 @@ class NotebookMentionedNotifier(InboxNotifier[Notebook, NotebookMentionedData]):
         data: NotebookMentionedData,
         url: str,
         target: NotificationTarget,
-    ) -> NotificationData:
-        # A mention is only worth sending with its comment. Comments are deleted outright, so
-        # one deleted before this runs raises, and no one is notified, as for issue activity.
-        comment = NotebookComment.objects.get(id=data.comment_id, notebook=subject)
+    ) -> NotificationData | None:
+        # A mention is only worth sending with its comment. Comments are deleted outright, so a
+        # missing one was taken back: skip the recipient, as for deleted issue activity.
+        comment = NotebookComment.objects.get_or_none(id=data.comment_id, notebook=subject)
+        if comment is None:
+            return None
         author = (
             user_service.get_user(user_id=comment.author_id)
             if comment.author_id is not None
