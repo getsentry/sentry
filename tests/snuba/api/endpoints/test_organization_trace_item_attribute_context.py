@@ -846,7 +846,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         )
         response = self.do_delete("my_custom_attr", dataset="spans")
 
-        assert wrong_type_response.status_code == 204, wrong_type_response.data
+        assert wrong_type_response.status_code == 404, wrong_type_response.data
         assert response.status_code == 204, response.data
         context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
         assert context.item_type == TraceItemTypes.get_id_for_type_name("logs")
@@ -961,10 +961,37 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             attribute_key="is_starred_transaction"
         ).exists()
 
-    def test_delete_returns_204_when_there_is_no_context(self) -> None:
+    def test_delete_returns_404_when_there_is_no_context(self) -> None:
         response = self.do_delete("my_custom_attr")
 
-        assert response.status_code == 204, response.data
+        assert response.status_code == 404, response.data
+        assert response.data["detail"] == (
+            "No context found for `my_custom_attr` in `spans` with attributeType `string` "
+            f"for project `{self.project.slug}`."
+        )
+
+    def test_delete_404_names_every_dataset_and_org_wide_scope(self) -> None:
+        response = self.do_delete(
+            "my_custom_attr", dataset=["spans", "logs"], attributeType="number", project=-1
+        )
+
+        assert response.status_code == 404, response.data
+        assert response.data["detail"] == (
+            "No context found for `my_custom_attr` in `logs`, `spans` with attributeType "
+            "`number` for all projects."
+        )
+
+    def test_delete_returns_404_when_context_is_in_another_scope(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+            query={"project": -1, "statsPeriod": "7d"},
+        )
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 404, response.data
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_delete_requires_dataset(self) -> None:
         response = self.do_delete("my_custom_attr", dataset=[])

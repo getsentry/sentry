@@ -4,7 +4,7 @@ from typing import Any, Literal, Never
 from django.db import router, transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import ParseError
+from rest_framework.exceptions import NotFound, ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType as ProtoTraceItemType
@@ -421,7 +421,8 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         project or from the whole organization when all projects (`-1`) are requested.
         Deleting a project's context makes it go back to any organization-wide context.
         Attributes that Sentry defines or renames are rejected. The attribute doesn't need to
-        be in stored data, and returns `204` even when there is no context to delete.
+        be in stored data. Returns `404` when no context matches the requested datasets,
+        attribute type, and project.
         """
         if not self.has_feature(organization, request):
             return Response(status=404)
@@ -440,9 +441,10 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
             )
             internal_names[dataset] = attribute.internal_name
 
+        deleted = 0
         with transaction.atomic(router.db_for_write(TraceItemAttributeContext)):
             for dataset in sorted(internal_names):
-                TraceItemAttributeContext.objects.filter(
+                count, _ = TraceItemAttributeContext.objects.filter(
                     **get_context_lookup(
                         organization,
                         scope_project,
@@ -451,5 +453,16 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                         data["attribute_type"],
                     )
                 ).delete()
+                deleted += count
+
+        # A wrong attribute type or project scope matches nothing, so tell the
+        # caller instead of reporting a delete that never happened.
+        if not deleted:
+            datasets = ", ".join(f"`{dataset}`" for dataset in sorted(internal_names))
+            scope = f"project `{scope_project.slug}`" if scope_project else "all projects"
+            raise NotFound(
+                f"No context found for `{key}` in {datasets} with attributeType "
+                f"`{data['attribute_type']}` for {scope}."
+            )
 
         return Response(status=204)
