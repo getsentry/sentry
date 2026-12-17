@@ -21,6 +21,7 @@ func main() {
     Dsn: "${params.dsn.public}",${
       params.isPerformanceSelected
         ? `
+    EnableTracing: true,
     // Set TracesSampleRate to 1.0 to capture 100%
     // of transactions for tracing.
     // We recommend adjusting this value in production,
@@ -48,6 +49,7 @@ func main() {
     Dsn: "${params.dsn.public}",${
       params.isPerformanceSelected
         ? `
+    EnableTracing: true,
     // Set TracesSampleRate to 1.0 to capture 100%
     // of transactions for tracing.
     // We recommend adjusting this value in production,

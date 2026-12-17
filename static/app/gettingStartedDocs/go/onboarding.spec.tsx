@@ -22,7 +22,7 @@ describe('go onboarding docs', () => {
     });
 
     const elements = await screen.findAllByText(
-      textWithMarkupMatcher(/TracesSampleRate/)
+      textWithMarkupMatcher(/EnableTracing: true,[\s\S]*TracesSampleRate/)
     );
     for (const element of elements) {
       expect(element).toBeInTheDocument();
