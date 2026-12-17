@@ -9,6 +9,7 @@ import {
 import {bitbucketIntegrationPipeline} from '.';
 
 const BitbucketAuthorizeStep = bitbucketIntegrationPipeline.steps[0].component;
+const BitbucketForgeConfirmInstallStep = bitbucketIntegrationPipeline.steps[1].component;
 
 const makeStepProps = createMakeStepProps({totalSteps: 1});
 
@@ -137,5 +138,48 @@ describe('BitbucketAuthorizeStep', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Authorize Bitbucket'}));
 
     expect(screen.getByText(/authorization popup was blocked/)).toBeInTheDocument();
+  });
+});
+
+describe('BitbucketForgeConfirmInstallStep', () => {
+  const stepData = {
+    workspace: 'bitbucket.org/acme',
+    organization: 'My Org',
+    state: 'pipeline-sig',
+  };
+
+  it('shows the workspace, organization and a warning without advancing', () => {
+    const advance = jest.fn();
+    render(<BitbucketForgeConfirmInstallStep {...makeStepProps({stepData, advance})} />);
+
+    expect(
+      screen.getByRole('heading', {name: 'Connect Bitbucket to Sentry'})
+    ).toBeInTheDocument();
+    expect(screen.getByText('bitbucket.org/acme')).toBeInTheDocument();
+    expect(screen.getByText(/My Org/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/If you did not start this installation yourself/)
+    ).toBeInTheDocument();
+    expect(advance).not.toHaveBeenCalled();
+  });
+
+  it('advances with the pipeline state when confirmed', async () => {
+    const advance = jest.fn();
+    render(<BitbucketForgeConfirmInstallStep {...makeStepProps({stepData, advance})} />);
+
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Install Bitbucket integration'})
+    );
+
+    expect(advance).toHaveBeenCalledWith({state: 'pipeline-sig'});
+    expect(advance).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the install button until step data is available', () => {
+    render(<BitbucketForgeConfirmInstallStep {...makeStepProps({stepData: null})} />);
+
+    expect(
+      screen.getByRole('button', {name: 'Install Bitbucket integration'})
+    ).toBeDisabled();
   });
 });

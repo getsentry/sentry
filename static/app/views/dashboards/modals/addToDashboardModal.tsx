@@ -10,7 +10,6 @@ import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -419,9 +418,7 @@ export function AddToDashboardModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Add to Dashboard')}</Heading>
-      </Header>
+      <Header title={t('Add to Dashboard')} />
       <Body>
         <Container marginBottom="xl">
           <DashboardCreateLimitWrapper>

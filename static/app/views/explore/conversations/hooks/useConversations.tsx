@@ -20,7 +20,7 @@ export interface ConversationUser {
   username: string | null;
 }
 
-interface ConversationClassifier {
+export interface ConversationClassifier {
   classifierId: string;
   // The classifier's result: "true" or "false" for a binary classifier.
   label: string;
@@ -60,6 +60,12 @@ export interface Conversation {
   user: ConversationUser | null;
   // Only returned with the classifiers-ui feature.
   classifiers?: ConversationClassifier[];
+}
+
+export function getMatchedClassifiers(classifiers: ConversationClassifier[] = []) {
+  return classifiers.filter(
+    ({outputType, label}) => outputType === 'binary' && label === 'true'
+  );
 }
 
 const CONVERSATION_LIST_PER_PAGE = 50;
