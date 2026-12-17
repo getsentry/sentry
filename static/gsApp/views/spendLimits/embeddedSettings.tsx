@@ -6,7 +6,7 @@ import {SpendLimitSettings} from 'getsentry/views/spendLimits/spendLimitSettings
 
 interface EmbeddedSpendLimitSettingsProps extends Omit<
   SpendLimitSettingsProps,
-  'isOpen' | 'onDemandBudgets'
+  'header' | 'isOpen' | 'onDemandBudgets'
 > {
   initialOnDemandBudgets: OnDemandBudgets;
 }
