@@ -207,9 +207,14 @@ export function CustomerHistory({inPanel, orgId}: Props) {
     select: selectJsonWithHeaders,
   });
   const billedReceipts = receipts.data?.json;
-  // The open period sits above the first page only. Staff can mark an org
-  // migrated before it has a contract, and then there is no open period.
-  const openPeriod = cursor === undefined ? current.data : undefined;
+  const pageLinks = receipts.data?.headers.Link;
+  // The open period sits above the first page only. Previous goes back to it
+  // with a cursor, so the list's links tell: the first page has no previous
+  // page. Staff can mark an org migrated before it has a contract, and then
+  // there is no open period.
+  const isFirstPage =
+    cursor === undefined || getPaginationProps(pageLinks).previous?.disabled === true;
+  const openPeriod = isFirstPage ? current.data : undefined;
 
   let body: React.ReactNode;
   if (receipts.isPending) {
@@ -269,7 +274,6 @@ export function CustomerHistory({inPanel, orgId}: Props) {
     </PanelBodyTable>
   );
   const CustomPanel = inPanel;
-  const pageLinks = receipts.data?.headers.Link;
 
   return (
     <Fragment>
