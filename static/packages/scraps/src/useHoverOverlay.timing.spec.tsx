@@ -160,6 +160,27 @@ describe('useHoverOverlay timing', () => {
     ).toHaveAccessibleDescription();
   });
 
+  it('keeps the tooltip open when the pointer leaves a focused button', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(
+      <Tooltip title={<button>Copy</button>}>
+        <button>Show details</button>
+      </Tooltip>
+    );
+
+    const trigger = screen.getByRole('button', {name: 'Show details'});
+    await user.hover(trigger);
+    advance(OPEN_DELAY);
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    await user.click(copy);
+    expect(copy).toHaveFocus();
+
+    await user.unhover(copy);
+    advance(CLOSE_DELAY);
+    expect(trigger).toHaveAccessibleDescription('Copy');
+    expect(copy).toHaveFocus();
+  });
+
   it('keeps the open delay when a pointer focuses the trigger', async () => {
     const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     renderInGroup(<Trigger label="a" />);
