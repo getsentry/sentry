@@ -3911,6 +3911,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Log metric monitors that triggered or resolved while Sentry was missing data for their window.
+register(
+    "ingest_health.metric_monitors.report_enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # OUTAGE DETECTOR
 # Count outbound calls to third-party dependencies in process-spans and post_process.
