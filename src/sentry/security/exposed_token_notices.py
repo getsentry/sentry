@@ -9,6 +9,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import router, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from sentry import options
@@ -39,6 +40,16 @@ logger = logging.getLogger(__name__)
 # partner. Their notices say only that the token was found in a public location,
 # and leave out the token's name and last use.
 PARTNER_REFERENCE_PREFIX = "partner:"
+
+# Revocations under references with this prefix came from a public self-report:
+# someone submitted a token they found to the public revocation endpoint. Treated
+# the same as a partner finding for notices, since both are "found in public" and
+# the reporter is untrusted, so the notice must not leak the token's details.
+SELF_REPORT_REFERENCE_PREFIX = "self-report:"
+
+# Prefixes whose revocations were found exposed in a public location. Their
+# notices leave out the token's name and last use.
+FOUND_IN_PUBLIC_PREFIXES = (PARTNER_REFERENCE_PREFIX, SELF_REPORT_REFERENCE_PREFIX)
 
 # Rows with no recipients are retried on every run, in case an owner was added since.
 _UNNOTIFIED = (
@@ -283,14 +294,18 @@ def _pending_groups(reference: str) -> list[list[ExposedTokenRevocation]]:
     return list(groups.values())
 
 
-def unnotified_partner_references(since: datetime) -> list[str]:
+def unnotified_public_references(since: datetime) -> list[str]:
     """
-    Partner references that have revocations since `since` whose owners
-    haven't been notified yet.
+    References for tokens found exposed in a public location (by a partner or a
+    self-report) that have revocations since `since` whose owners haven't been
+    notified yet.
     """
+    found_in_public = Q()
+    for prefix in FOUND_IN_PUBLIC_PREFIXES:
+        found_in_public |= Q(reference__startswith=prefix)
     return list(
         ExposedTokenRevocation.objects.filter(
-            reference__startswith=PARTNER_REFERENCE_PREFIX,
+            found_in_public,
             date_added__gte=since,
             notification_status__in=_UNNOTIFIED,
         )
@@ -304,7 +319,7 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     first = rows[0]
     if first.token_kind:
         return _build_app_token_notice(rows)
-    found_by_partner = first.reference.startswith(PARTNER_REFERENCE_PREFIX)
+    found_in_public = first.reference.startswith(FOUND_IN_PUBLIC_PREFIXES)
     org_name = org_slug = None
     project_slugs: dict[int, str | None] = {}
     if first.organization_id is None:
@@ -315,8 +330,8 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
             org_name = organization.name
             org_slug = organization.slug
             # Project lookups route through the org's mapping, so skip them once it's gone.
-            # Partner notices leave out where the token was last used.
-            if not found_by_partner:
+            # Found-in-public notices leave out where the token was last used.
+            if not found_in_public:
                 project_slugs = {
                     project_id: _project_slug(organization.id, project_id)
                     for project_id in {row.project_last_used_id for row in rows}
@@ -334,13 +349,13 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     tokens = [
         {
             "type": TOKEN_TYPE_LABELS[row.token_type],
-            "name": None if found_by_partner else row.token_name,
+            "name": None if found_in_public else row.token_name,
             "last_characters": row.token_last_characters,
             "sha256": row.token_hash,
             "scopes": ", ".join(row.scopes),
             "created_at": row.token_date_added,
             "created_by": creators.get(row.created_by_id) if row.created_by_id else None,
-            "last_used_at": None if found_by_partner else row.date_last_used,
+            "last_used_at": None if found_in_public else row.date_last_used,
             "last_used_project": project_slugs.get(row.project_last_used_id),
             "revoked_at": row.date_added,
         }
@@ -348,7 +363,7 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
     ]
     context = {
         "organization_name": org_name,
-        "found_in_public_location": found_by_partner,
+        "found_in_public_location": found_in_public,
         "audit_log_url": absolute_uri(f"/settings/{org_slug}/audit-log/") if org_slug else None,
         "tokens": tokens,
         "manage_links": [

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconSubtract} from '@sentry/icons/subtract';
@@ -28,7 +29,6 @@ import {getSentryAppInstallStatus} from 'sentry/utils/integrationUtil';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {sentryAppComponentsApiOptions} from 'sentry/utils/useSentryAppComponents';

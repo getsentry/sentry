@@ -423,7 +423,7 @@ function buildColumnOptions({
   validatedFieldTypes,
 }: BuildColumnOptionsParams) {
   const hidden = new Set(hiddenKeys);
-  return buildAttributeOptions({
+  const options = buildAttributeOptions({
     numberTags: removeHiddenKeys(numberTags, hidden),
     stringTags: removeHiddenKeys(stringTags, hidden),
     booleanTags: removeHiddenKeys(booleanTags, hidden),
@@ -434,7 +434,8 @@ function buildColumnOptions({
     ),
     extraColumnKind: column =>
       fieldKindFromFieldType(validatedFieldTypes?.[column]) ?? classifyTagKey(column),
-  }).toSorted((a, b) => sortKnownAttributes(a, b, traceItemType));
+  });
+  return sortKnownAttributes(options, traceItemType);
 }
 
 function fieldKindFromFieldType(fieldType?: FieldValueType) {

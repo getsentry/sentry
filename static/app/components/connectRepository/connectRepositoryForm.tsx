@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
@@ -20,7 +20,6 @@ import {
 } from './connectionModalFrame';
 import {PathMappingList} from './pathMappingList';
 import {
-  projectCodeMappingsOptions,
   saveProjectRepoConnection,
   useGroupedRepoOptions,
   useInvalidateRepoQueries,
@@ -71,14 +70,6 @@ export function ConnectRepositoryForm({
     onSubmit: () => {},
   });
 
-  const {
-    data: codeMappings = [],
-    isPending: codeMappingsPending,
-    isError: codeMappingsError,
-  } = useQuery(
-    projectCodeMappingsOptions({orgSlug: organization.slug, projectId: project.id})
-  );
-
   const saveMutation = useMutation({
     mutationFn: saveProjectRepoConnection,
     onSuccess: async () => {
@@ -105,10 +96,6 @@ export function ConnectRepositoryForm({
     </Stack>
   );
 
-  const existingMappings = codeMappings.filter(
-    m => !selectedOption || m.repoId !== selectedOption.repositoryId
-  );
-
   const pathsSection = selectedOption ? (
     <Container paddingTop="2xl">
       <PathMappingList
@@ -118,7 +105,6 @@ export function ConnectRepositoryForm({
         repositoryId={selectedOption.repositoryId}
         providerKey={selectedOption.providerKey}
         defaultBranch={selectedOption.defaultBranch ?? undefined}
-        existingMappings={existingMappings}
       />
     </Container>
   ) : (
@@ -144,7 +130,7 @@ export function ConnectRepositoryForm({
         saveMutation.reset();
       }}
       placeholder={t('Search repositories')}
-      isLoading={isReposPending}
+      loading={isReposPending}
       searchable
     />
   );
@@ -156,19 +142,10 @@ export function ConnectRepositoryForm({
           const canSave =
             selectedOption !== null &&
             pathMappings.length > 0 &&
-            !codeMappingsPending &&
-            !codeMappingsError &&
-            !hasExactDuplicate(pathMappings, existingMappings);
+            !hasExactDuplicate(pathMappings);
 
           const alerts = (
             <Stack gap="xs">
-              {codeMappingsError && (
-                <Alert.Container>
-                  <Alert variant="danger">
-                    {t('Failed to load existing path mappings. Try again before saving.')}
-                  </Alert>
-                </Alert.Container>
-              )}
               {saveMutation.isError && (
                 <Alert.Container>
                   <Alert variant="danger">{getApiErrorMessage(saveMutation.error)}</Alert>

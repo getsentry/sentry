@@ -1,14 +1,12 @@
 import type {ReactNode} from 'react';
 import {useState} from 'react';
 
-import type {SelectValue} from './types';
+import type {SelectOptions, SelectValue} from './types';
 
 export const CREATE_KEY = 'create';
 
 export type OptionRow<T> = {key: string; option: T};
 type OptionEntry<T> = OptionRow<T> | {rows: Array<OptionRow<T>>; label?: ReactNode};
-
-type Options<T> = ReadonlyArray<T | {options: readonly T[]; label?: ReactNode}>;
 
 function matchesValue<TValue>(
   optionValue: TValue,
@@ -21,7 +19,7 @@ function matchesValue<TValue>(
 }
 
 function indexOptions<TValue, TOption extends SelectValue<TValue>>(
-  options: Options<TOption>,
+  options: SelectOptions<TOption>,
   previousRows: ReadonlyArray<OptionRow<TOption>>,
   nextId: number,
   isValueEqual?: (a: TValue, b: TValue) => boolean
@@ -61,19 +59,19 @@ function indexOptions<TValue, TOption extends SelectValue<TValue>>(
 }
 
 export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
-  options: Options<TOption>,
+  options: SelectOptions<TOption>,
   {
     creatable,
-    isLoading,
     isValueEqual,
+    loading,
     query,
     values,
   }: {
     query: string;
     values: ReadonlyArray<TValue | null>;
     creatable?: boolean;
-    isLoading?: boolean;
     isValueEqual?: (a: TValue, b: TValue) => boolean;
+    loading?: boolean;
   }
 ) {
   const [previousIndex, setIndex] = useState(() =>
@@ -108,7 +106,7 @@ export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
   const canCreate =
     creatable &&
     query !== '' &&
-    !isLoading &&
+    !loading &&
     ![...index.rows, ...selectedRows].some(({option}) =>
       [option.label, option.value, option.textValue].some(
         value => typeof value === 'string' && value.toLowerCase() === normalizedQuery

@@ -17,7 +17,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DemoTourElement, DemoTourStep} from 'sentry/utils/demoMode/demoTours';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EmptyState} from 'sentry/views/explore/releases/detail/commitsAndFiles/emptyState';
@@ -236,9 +236,9 @@ export function ReleaseIssues({
     }, []);
 
   const renderEmptyMessage = useCallback(() => {
-    const {pageStart, pageStatsPeriod} = loadQueryParamsFromLocation(
+    const {pageStart, pageStatsPeriod} = loadQueryParams(
       releasePeriodParsers,
-      location
+      location.query
     );
     const isEntireReleasePeriod = !pageStatsPeriod && !pageStart;
 

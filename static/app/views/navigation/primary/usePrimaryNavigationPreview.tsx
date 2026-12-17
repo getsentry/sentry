@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {useLocation} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {FocusScope} from '@react-aria/focus';
 import {motion, useReducedMotion} from 'motion/react';
@@ -13,7 +14,6 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {NavigationPeekDismissReason} from 'sentry/utils/analytics/navigationAnalyticsEvents';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {PRIMARY_NAVIGATION_OVERLAY_OFFSET} from 'sentry/views/navigation/constants';
 import {NavigationPeekAnalyticsContext} from 'sentry/views/navigation/navigationTrayAnalytics';

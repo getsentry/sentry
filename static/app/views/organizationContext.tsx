@@ -18,6 +18,7 @@ import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {User} from 'sentry/types/user';
+import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 import {shutdownIntercom} from 'sentry/utils/intercom';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {useParams} from 'sentry/utils/useParams';
@@ -138,10 +139,7 @@ export function OrganizationContextProvider({children}: Props) {
       });
     }
 
-    // This `catch` can swallow up errors in development (and tests)
-    // So let's log them. This may create some noise, especially the test case where
-    // we specifically test this branch
-    console.error(error); // eslint-disable-line no-console
+    Sentry.logger.error('Failed to load organization', getErrorLogAttributes(error));
   }, [user, error, organization]);
 
   // Switch organizations when the orgId changes

@@ -134,7 +134,7 @@ export function SpanDescription({
         <StyledLink
           to={getSearchInExploreTarget(
             organization,
-            location,
+            location.query,
             node.projectId?.toString(),
             exploreAttributeName,
             exploreAttributeValue,
