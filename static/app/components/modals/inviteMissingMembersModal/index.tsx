@@ -232,9 +232,18 @@ export function InviteMissingMembersModal({
       )
         .then(statuses => {
           setInviteResults(results => ({...results, ...statuses}));
-          // Sent rows can't be invited again, so only failed rows stay selected
-          formApi.setFieldValue('selectedEmails', emails =>
-            emails.filter(email => !statuses[email]?.sent)
+          // Sent rows can't be invited again, so only failed rows stay selected.
+          // Resetting also clears the submit attempt, so an empty selection
+          // isn't flagged until the next submit.
+          const values = formApi.state.values;
+          formApi.reset(
+            {
+              ...values,
+              selectedEmails: values.selectedEmails.filter(
+                email => !statuses[email]?.sent
+              ),
+            },
+            {keepDefaultValues: true}
           );
         })
         .catch(() => {}),
@@ -427,21 +436,22 @@ export function InviteMissingMembersModal({
         </Stack>
       </Body>
       <Footer>
-        <Button
-          onClick={() => {
-            closeModal();
-          }}
-        >
-          {t('Cancel')}
-        </Button>
-        <form.SubmitButton
-          aria-label={t('Send Invites')}
-          analyticsEventName="Github Invite Modal: Invite"
-          analyticsEventKey="github_invite_modal.invite"
-          analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
-        >
-          {inviteButtonLabel()}
-        </form.SubmitButton>
+        {selectableEmails.length === 0 ? (
+          <Button variant="primary" onClick={closeModal}>
+            {t('Done')}
+          </Button>
+        ) : (
+          <Fragment>
+            <Button onClick={closeModal}>{t('Cancel')}</Button>
+            <form.SubmitButton
+              analyticsEventName="Github Invite Modal: Invite"
+              analyticsEventKey="github_invite_modal.invite"
+              analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
+            >
+              {inviteButtonLabel()}
+            </form.SubmitButton>
+          </Fragment>
+        )}
       </Footer>
     </Fragment>
   );
