@@ -15,6 +15,7 @@ from sentry import analytics
 from sentry import ratelimits as ratelimiter
 from sentry.analytics.events.signup_email_verification import SignupEmailVerificationSentEvent
 from sentry.auth.signup_verification_code import issue_signup_code
+from sentry.utils import metrics
 from sentry.utils.dates import format_duration
 from sentry.utils.email import MessageBuilder
 from sentry.utils.hashlib import sha256_text
@@ -149,13 +150,25 @@ def send_signup_verification_code_email(
     )
     msg.send_async([email])
 
+    email_hash = email_hash or hash_email(email)
     logger.info(
         "signup_verification.sent",
         extra={
-            "email_hash": email_hash or hash_email(email),
+            "email_hash": email_hash,
             "signup_method": signup_method,
             "verification_method": "code",
         },
+    )
+    metrics.incr(
+        "signup_verification.code",
+        tags={"result": "sent", "signup_method": signup_method},
+        sample_rate=1.0,
+        skip_internal=False,
+    )
+    analytics.record(
+        SignupEmailVerificationSentEvent(
+            email_hash=email_hash, signup_method=signup_method, verification_method="code"
+        )
     )
     return issued.verification_id
 
