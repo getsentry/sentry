@@ -29,7 +29,7 @@ nodestore: 0001_squashed_0002_nodestore_no_dictfield
 
 notebooks: 0009_add_workflow_run_writer_conversation
 
-notifications: 0023_backfill_inbox_assignments_from_workflow
+notifications: 0024_remove_inbox_workflow_backfill
 
 preprod: 0032_add_artifact_date_expires_index
 
