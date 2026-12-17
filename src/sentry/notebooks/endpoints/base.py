@@ -85,12 +85,12 @@ def require_project_access(request: Request, project_ids: Collection[int]) -> No
     access = request.access
     if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
         return
-    # An empty list asks for every project.
+    # An empty list asks for every project; naming the rest would let the account enumerate them.
+    if not project_ids:
+        raise PermissionDenied
     denied = Project.objects.filter(
-        organization_id=access.organization_id, status=ObjectStatus.ACTIVE
+        id__in=project_ids, organization_id=access.organization_id, status=ObjectStatus.ACTIVE
     ).exclude(id__in=access.accessible_project_ids)
-    if project_ids:
-        denied = denied.filter(id__in=project_ids)
     raise PermissionDenied(
         detail={
             "detail": "You do not have permission to perform this action.",

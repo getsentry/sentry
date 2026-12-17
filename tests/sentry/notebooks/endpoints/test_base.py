@@ -101,7 +101,9 @@ class NotebookWriterTest(APITestCase):
             ).status_code
             == 403
         )
-        assert restricted.get(url, {"preflight": 1}).status_code == 403
+        every_project = restricted.get(url, {"preflight": 1})
+        assert every_project.status_code == 403
+        assert "projects" not in every_project.data
         denied = restricted.post(url, data)
         assert denied.status_code == 403
         assert denied.data == {
