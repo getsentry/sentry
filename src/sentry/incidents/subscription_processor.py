@@ -6,9 +6,15 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from sentry_redis_tools.retrying_cluster import RetryingRedisCluster
 
+from sentry import features
 from sentry.constants import ObjectStatus
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+from sentry.incidents.utils.floors import (
+    METRIC_DETECTOR_FLOOR_REGISTRY,
+    MetricDetectorFloorType,
+    floor_type_is_valid_for_detector,
+)
 from sentry.incidents.utils.query_helpers import (
     get_window_for_query,
     normalize_snuba_query_result,
@@ -156,6 +162,7 @@ class SubscriptionProcessor:
         self,
         window: tuple[datetime, datetime],
         referrer: str,
+        aggregate: str | None = None,
     ) -> float | None:
         window_start, window_end = window
         return run_query_for_window(
@@ -166,7 +173,91 @@ class SubscriptionProcessor:
             window_start=window_start,
             window_end=window_end,
             referrer=referrer,
+            aggregate=aggregate,
         )
+
+    def _maybe_add_floor_comparison_value(
+        self,
+        subscription_update: QuerySubscriptionUpdate,
+        processed_update: MetricDetectorProcessedSubscriptionUpdate,
+    ) -> None:
+        """
+        If the detector has a valid floor configured, and its org has the feature flag on, add a
+        `floor_comparison_value` entry to the processed update's `values` dict, for use by the
+        detector handler when comparing against the floor value set in the detector's config.
+
+        For floors whose aggregate matches that of the detector itself, this requires no new
+        querying. If there's a mismatch, a snuba query is run to get the value.
+        """
+        floor_config = self.detector.config.get("floor")
+        if not floor_config:
+            return
+
+        if not features.has("organizations:metric-detector-volume-floor", self.organization):
+            return
+
+        floor_type = floor_config.get("type")
+        detection_type = self.detector.config["detection_type"]
+
+        # The API only allows supported floor types, but anything which skips the validator could
+        # store an unsupported one
+        if not floor_type_is_valid_for_detector(floor_type, detection_type, self.dataset):
+            logger.warning(
+                "metric_detector.floor.unsupported",
+                extra={
+                    "detector_id": self.detector.id,
+                    "floor_type": floor_type,
+                    "dataset": self.dataset,
+                    "detection_type": detection_type,
+                },
+            )
+            return
+
+        floor_aggregate = METRIC_DETECTOR_FLOOR_REGISTRY[
+            MetricDetectorFloorType(floor_type)
+        ].aggregate
+
+        # For percent detectors, the floor applies to whichever time window has a larger value. For
+        # increase detectors, we care if the current value is big enough, whereas for decrease
+        # detectors, the baseline value is what matters. Rather than check the detector's conditions
+        # to determine its direction, we instead check the values themselves, which we already have.
+        # This works because the larger value tells us which way things are moving, and a detector
+        # can only fire on a change in its own direction. So if the larger window isn't the one the
+        # detector cares about, the detector can't fire on this update anyway, and it doesn't matter
+        # which value we use.
+        if isinstance(processed_update, PercentDetectorProcessedSubscriptionUpdate):
+            current_value = processed_update.values["current"]
+            baseline_value = processed_update.values["baseline"]
+            use_baseline = baseline_value > current_value
+            existing_value = baseline_value if use_baseline else current_value
+            query_offset = self.detector.config["comparison_delta"] if use_baseline else 0
+        else:
+            existing_value = processed_update.values["value"]
+            query_offset = 0
+
+        floor_comparison_value: float | None
+
+        # If the floor measures the same thing as the detector, we already have the value
+        if floor_aggregate == self.snuba_query.aggregate:
+            floor_comparison_value = existing_value
+        # Otherwise, we have to run another query
+        # TODO: This branch is currently inactive, since the validator only allows floors on detectors
+        # whose aggregate matches the floor's. It will remain that way until we relax that
+        # restriction or add a floor type with a different aggregate.
+        else:
+            query_window = get_window_for_query(
+                self.snuba_query, subscription_update, offset_seconds=query_offset
+            )
+            floor_comparison_value = self._run_query_for_window(
+                query_window,
+                referrer=Referrer.SUBSCRIPTION_PROCESSOR_FLOOR_QUERY,
+                aggregate=floor_aggregate,
+            )
+            if floor_comparison_value is None:
+                metrics.incr("incidents.subscription_processor.floor_query_failed")
+                return
+
+        processed_update.values["floor_comparison_value"] = floor_comparison_value
 
     def _create_data_packet(
         self, subscription_update: QuerySubscriptionUpdate
@@ -251,6 +342,11 @@ class SubscriptionProcessor:
                 extra={"subscription_id": self.subscription_id, "detector_id": self.detector.id},
             )
             return None
+
+        # If the detector has a floor configured, add a `floor_comparison_value` entry to the
+        # processed update's `values` dict, so it can be considered alongside the main evaluation
+        # value.
+        self._maybe_add_floor_comparison_value(subscription_update, processed_subscription_update)
 
         return MetricDetectorDataPacket(
             source_id=self.subscription_id, packet=processed_subscription_update

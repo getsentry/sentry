@@ -1,5 +1,6 @@
 import logging
 import math
+from copy import copy
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -140,12 +141,20 @@ def run_query_for_window(
     window_start: datetime,
     window_end: datetime,
     referrer: str,
+    aggregate: str | None = None,
 ) -> float | None:
     """
     Run the detector's query over `[start, end)` and return its value, or None if the query fails
     or returns no usable value. EAP queries go through the RPC time-series endpoint, everything else
     through SnQL.
+
+    Pass `aggregate` to measure something else (e.g. for a floor) with the same filters.
     """
+    if aggregate is not None and aggregate != snuba_query.aggregate:
+        # An unsaved copy, so the stored query is untouched
+        snuba_query = copy(snuba_query)
+        snuba_query.aggregate = aggregate
+
     subscription = get_entity_subscription_from_snuba_query(snuba_query, org_id)
     logger_extra = {
         "subscription_id": subscription_id,
