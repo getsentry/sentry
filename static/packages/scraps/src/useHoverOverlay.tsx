@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -316,6 +317,7 @@ export function useHoverOverlay({
 
   // TODO: Use a ref callback instead of holding the overlay element in state
   const [overlayElement, setOverlayElement] = useState<HTMLElement | null>(null);
+  const hasOverlayFocus = useEffectEvent(() => overlayElement?.matches(':focus-within'));
 
   // Subscribe to group-open events. Only overlays that are currently visible
   // or mid-exit-animation need to snap shut — idle overlays that have never
@@ -337,7 +339,7 @@ export function useHoverOverlay({
       if (origin === selfTokenRef.current) {
         return;
       }
-      if (!mayBeAnimatingOutRef.current || overlayElement?.matches(':focus-within')) {
+      if (!mayBeAnimatingOutRef.current || hasOverlayFocus()) {
         return;
       }
       maybeClearRefTimeout(openTimerRef);
@@ -352,7 +354,7 @@ export function useHoverOverlay({
     return () => {
       group.openListeners.delete(listener);
     };
-  }, [group, forceVisible, commitStatus, overlayElement]);
+  }, [group, forceVisible, commitStatus]);
 
   const isOpen =
     forceVisible === true
