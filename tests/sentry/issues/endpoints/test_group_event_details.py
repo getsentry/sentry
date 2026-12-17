@@ -7,6 +7,7 @@ from uuid import uuid4
 from sentry.models.group import GroupStatus
 from sentry.models.release import Release
 from sentry.search.events.constants import SEMVER_ALIAS
+from sentry.services import eventstore
 from sentry.services.eventstore.snuba.backend import SnubaEventStorage
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -262,6 +263,32 @@ class GroupEventDetailsEndpointTest(GroupEventDetailsEndpointTestBase, APITestCa
                 assert response.json() == {
                     "detail": "Invalid date range. Please try a more recent date range."
                 }
+
+    def test_expired_default_recommendation_falls_back_to_filtered_latest(self) -> None:
+        # The default window can expire between the retention check and the lookup.
+        with mock.patch.object(
+            SnubaEventStorage,
+            "get_events_snql",
+            wraps=eventstore.backend.get_events_snql,
+            side_effect=[QueryOutsideRetentionError, mock.DEFAULT],
+        ) as lookup:
+            response = self.client.get(
+                self._event_url("recommended"), {"environment": "production"}
+            )
+
+        assert response.status_code == 200, response.content
+        assert response.data["id"] == self.event_b.event_id
+        assert lookup.call_args.kwargs["start"] is None
+        assert lookup.call_args.kwargs["end"] is None
+
+    def test_expired_default_recommendation_without_a_latest_event(self) -> None:
+        with mock.patch.object(
+            SnubaEventStorage, "get_events_snql", side_effect=[QueryOutsideRetentionError, []]
+        ) as lookup:
+            response = self.client.get(self._event_url("recommended"))
+
+        assert response.status_code == 404, response.content
+        assert lookup.call_count == 2
 
     def test_date_range_partially_outside_retention(self) -> None:
         now = before_now()
