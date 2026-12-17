@@ -41,7 +41,7 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
-from sentry.seer.workflows.scheduled.definition import (
+from sentry.seer.workflows.scheduled import (
     SCHEDULED_EXECUTION_FEATURE,
     SeerWorkflowTriggerHandler,
     record_scheduled_automation_run,
@@ -102,7 +102,7 @@ class SeerWorkflowTriggerHandlerTest(TestCase):
 
         assert SeerWorkflowTriggerHandler().find_missing([existing, deleted]) == [deleted]
 
-    @patch("sentry.seer.workflows.scheduled.definition.record_scheduled_automation_run.apply_async")
+    @patch("sentry.seer.workflows.scheduled.record_scheduled_automation_run.apply_async")
     def test_enqueues_a_task_per_firing(self, mock_apply_async: MagicMock) -> None:
         firings = [
             TriggerFiring(
@@ -166,8 +166,8 @@ class RecordScheduledAutomationRunTest(TestCase):
             target_ids=[config_id],
         )
 
-    @patch("sentry.seer.workflows.scheduled.definition.client.post")
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"skill": "agentic_triage"})
@@ -225,7 +225,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
@@ -259,7 +259,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-prompt-test-key")
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_cron_run_sends_the_original_prompt_to_seer_once(self, top_issue: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         prompt = "Summarize this week's production errors."
@@ -374,7 +374,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
 
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_unknown_skill_does_not_run_autofix(self, top_issue: MagicMock) -> None:
         Action.objects.filter(
             type=Action.Type.SEER_INVESTIGATION,
@@ -404,7 +404,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         with workflow.update_config() as update:
             update.set_action_settings(settings)
 
-    @patch("sentry.seer.workflows.scheduled.definition.client.post")
+    @patch("sentry.seer.workflows.scheduled.client.post")
     def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
@@ -413,8 +413,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "service_account_unavailable"
         post.assert_not_called()
 
-    @patch("sentry.seer.workflows.scheduled.definition.client.post")
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
@@ -430,8 +430,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "dispatch_failed"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @patch("sentry.seer.workflows.scheduled.definition.client.post")
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=TOP_ISSUE)
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_fails_without_notebook_id(
         self, _: MagicMock, post: MagicMock
     ) -> None:
@@ -449,8 +449,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "output_unavailable"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
-    @patch("sentry.seer.workflows.scheduled.definition.client.post")
-    @patch("sentry.seer.workflows.scheduled.definition.top_issue_by_volume", return_value=None)
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
     def test_autofix_workflow_does_not_start_without_an_issue(
         self, _: MagicMock, post: MagicMock
     ) -> None:
@@ -646,7 +646,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
 @with_feature("organizations:seer-automations")
 class ScheduledAutomationEndToEndTest(TestCase):
-    @patch("sentry.seer.workflows.scheduled.definition.logger.info")
+    @patch("sentry.seer.workflows.scheduled.logger.info")
     def test_cadence_tick_reaches_disabled_execution_without_creating_history(
         self, mock_log: MagicMock
     ) -> None:
