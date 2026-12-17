@@ -19,7 +19,6 @@ from sentry.integrations.services.repository.impl import DatabaseBackedRepositor
 from sentry.integrations.source_code_management import sync_repos as sync_repos_module
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
 from sentry.integrations.source_code_management.repo_sync_status import (
-    FEATURE,
     RepoSyncFailed,
     RepoSyncOk,
     RepoSyncTrigger,
@@ -851,7 +850,6 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
         with assume_test_silo_mode(SiloMode.CELL):
             assert Repository.objects.count() == 0
 
-    @with_feature(FEATURE)
     @responses.activate
     def test_requested_sync_is_done_once_its_batches_finish(self, _: MagicMock) -> None:
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
@@ -870,7 +868,6 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
             state="done", trigger=RepoSyncTrigger.MANUAL
         )
 
-    @with_feature(FEATURE)
     @responses.activate
     def test_requested_sync_records_why_it_halted(self, _: MagicMock) -> None:
         responses.add(
@@ -887,7 +884,6 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
             trigger=RepoSyncTrigger.MANUAL, reason="rate_limited"
         )
 
-    @with_feature(FEATURE)
     @responses.activate
     def test_daily_sync_batch_does_not_finish_a_requested_sync(self, _: MagicMock) -> None:
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
@@ -1455,7 +1451,6 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
                 == 3
             )
 
-    @with_feature(FEATURE)
     @responses.activate
     def test_unauthorized_halts_with_its_reason(self) -> None:
         responses.add(
