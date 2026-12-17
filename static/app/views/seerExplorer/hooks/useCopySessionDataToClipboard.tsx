@@ -11,7 +11,7 @@ import {
   resolveLink,
   subjectFromToolLink,
 } from 'sentry/views/seerExplorer/links';
-import type {Block, ToolCall} from 'sentry/views/seerExplorer/types';
+import type {Block, ToolCall, ToolLink} from 'sentry/views/seerExplorer/types';
 
 export function useCopySessionDataToClipboard({
   blocks,
@@ -69,7 +69,7 @@ function formatSessionData(
     );
 
     const toolCallsWithLinks: Array<{
-      metadata: Record<string, any> | null;
+      metadata: ToolLink['params'] | null;
       tool_call: ToolCall;
       url: string | null;
     }> = (tool_calls || []).map((tool_call, idx) => {

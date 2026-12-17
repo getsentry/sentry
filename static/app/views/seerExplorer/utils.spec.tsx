@@ -11,6 +11,7 @@ import {
 
 import type {SeerExplorerRunId} from './types';
 import {
+  getToolsStringFromBlock,
   parseRunIdParam,
   SeerExplorerDeepLinkParamProvider,
   TOOL_FORMATTERS,
@@ -20,6 +21,38 @@ import {
 
 // URL construction moved to `links.tsx`; its specs (including the metrics query encoding these two
 // cases used to cover) live in `links.spec.tsx`.
+
+describe('getToolsStringFromBlock', () => {
+  it('keeps valid labels when another tool sends malformed arguments', () => {
+    const labels = getToolsStringFromBlock({
+      id: 'block-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      message: {
+        role: 'tool_use',
+        content: null,
+        tool_calls: [
+          {function: 'read_file', args: 'null'},
+          {function: 'google_search', args: '{'},
+          {
+            function: 'get_issue_details',
+            args: JSON.stringify({issue_id: 42, event_id: {}}),
+          },
+          {
+            function: 'get_trace_waterfall',
+            args: JSON.stringify({trace_id: '1234567890', span_id: []}),
+          },
+        ],
+      },
+    });
+
+    expect(labels).toEqual([
+      'Read file from repository',
+      "Googled 'query'",
+      'Inspected issue 42',
+      'Viewed waterfall for trace 12345678',
+    ]);
+  });
+});
 
 describe('TOOL_FORMATTERS.telemetry_live_search', () => {
   const formatter = TOOL_FORMATTERS.telemetry_live_search!;

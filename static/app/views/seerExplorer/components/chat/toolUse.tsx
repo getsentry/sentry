@@ -257,7 +257,7 @@ function useToolLinks(block: Block) {
   ]);
 
   const toolLinkByCallId = useMemo(() => {
-    const map = new Map<string, Record<string, any> | undefined>();
+    const map = new Map<string, ToolLink['params'] | undefined>();
     (block.tool_results || []).forEach((result, idx) => {
       if (result?.tool_call_id) {
         map.set(result.tool_call_id, block.tool_links?.[idx]?.params);

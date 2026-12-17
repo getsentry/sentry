@@ -83,7 +83,7 @@ export interface TodoItem {
 
 export interface ToolLink {
   kind: string;
-  params: Record<string, any>;
+  params: Record<string, unknown>;
 }
 
 export type AgentWriteApproval = EmbedOutput<'agentWriteApproval'>;

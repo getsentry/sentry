@@ -515,6 +515,41 @@ describe('entity links added for Code Mode API coverage', () => {
   });
 });
 
+describe('continuous profile links', () => {
+  const params = {
+    profile_id: 'profile1',
+    project_id: '2',
+    is_continuous: true,
+    start_ts: '1704067200',
+    end_ts: 1704067260,
+    thread_id: 12,
+  };
+
+  it('keeps the time window and thread for numeric and string timestamps', () => {
+    const link = subjectFromToolLink({kind: 'get_profile_flamegraph', params});
+    expect(resolveLink(link, ctx)?.url).toEqual({
+      pathname: '/organizations/org-slug/explore/profiles/profile/javascript/flamegraph/',
+      query: {
+        start: '2024-01-01T00:00:00.000Z',
+        end: '2024-01-01T00:01:00.000Z',
+        profilerId: 'profile1',
+        tid: 12,
+      },
+    });
+  });
+
+  it.each(['invalid', 1e20, null])(
+    'skips a link with an invalid start time of %p',
+    start => {
+      const link = subjectFromToolLink({
+        kind: 'get_profile_flamegraph',
+        params: {...params, start_ts: start},
+      });
+      expect(resolveLink(link, ctx)).toBeNull();
+    }
+  );
+});
+
 describe('project links', () => {
   function record(pathParams: Record<string, string>): CallRecord {
     return {
