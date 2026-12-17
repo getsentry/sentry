@@ -58,7 +58,14 @@ type RemoveModalProps = ModalRenderProps & {
   user: User;
 };
 
-function RemoveUserModal({user, onRemove, closeModal, Header, Footer}: RemoveModalProps) {
+function RemoveUserModal({
+  user,
+  onRemove,
+  closeModal,
+  Header,
+  Body,
+  Footer,
+}: RemoveModalProps) {
   const [deleteType, setDeleteType] = useState<DeleteType>('disable');
 
   const handleRemove = () => {
@@ -68,16 +75,18 @@ function RemoveUserModal({user, onRemove, closeModal, Header, Footer}: RemoveMod
 
   return (
     <Fragment>
-      <Header aria-label={t('Remove user')} />
-      <RadioGroup
-        value={deleteType}
-        label={t('Remove user %s', user.email)}
-        onChange={type => setDeleteType(type)}
-        choices={[
-          ['disable', t('Disable the account.')],
-          ['delete', t('Permanently remove the user and their data.')],
-        ]}
-      />
+      <Header title={t('Remove user')} />
+      <Body>
+        <RadioGroup
+          value={deleteType}
+          label={t('Remove user %s', user.email)}
+          onChange={type => setDeleteType(type)}
+          choices={[
+            ['disable', t('Disable the account.')],
+            ['delete', t('Permanently remove the user and their data.')],
+          ]}
+        />
+      </Body>
       <Footer>
         <Button onClick={closeModal}>{t('Cancel')}</Button>
         <Button variant="danger" onClick={handleRemove}>
