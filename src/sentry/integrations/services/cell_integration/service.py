@@ -5,17 +5,17 @@ from sentry.hybridcloud.rpc.service import RpcService, cell_rpc_method
 from sentry.silo.base import SiloMode
 
 
-class OrganizationIntegrationService(RpcService):
-    key = "organization_integration"
+class CellIntegrationService(RpcService):
+    key = "cell_integration"
     local_mode = SiloMode.CELL
 
     @classmethod
     def get_local_implementation(cls) -> RpcService:
-        from sentry.integrations.services.organization_integration.impl import (
-            DatabaseBackedOrganizationIntegrationService,
+        from sentry.integrations.services.cell_integration.impl import (
+            DatabaseBackedCellIntegrationService,
         )
 
-        return DatabaseBackedOrganizationIntegrationService()
+        return DatabaseBackedCellIntegrationService()
 
     @cell_rpc_method(resolve=ByOrganizationId(), return_none_if_mapping_not_found=True)
     @abstractmethod
@@ -26,4 +26,4 @@ class OrganizationIntegrationService(RpcService):
         """
 
 
-organization_integration_service = OrganizationIntegrationService.create_delegation()
+cell_integration_service = CellIntegrationService.create_delegation()
