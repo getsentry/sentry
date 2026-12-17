@@ -80,7 +80,8 @@ class User(Model, AbstractBaseUser):
 
     # outbox settings
     replication_version: int = 2
-    # True until a rotated nonce is saved; that save doesn't wait for the scheduled drain
+    # Set by a nonce rotation so that the next save drains soon: until a cell gets the new
+    # nonce, it accepts the user's old sessions and rejects new ones.
     _session_nonce_rotated: bool = False
 
     username = models.CharField(_("username"), max_length=MAX_USERNAME_LENGTH, unique=True)

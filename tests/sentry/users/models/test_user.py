@@ -228,27 +228,27 @@ class UserUpdateCellsTest(TestCase):
         assert self.cells_cleared_by(lambda: self.create_user_avatar(user=staff)) == {"na", "eu"}
 
     def test_only_nonce_rotations_drain_soon(self) -> None:
-        user = self.create_na_member()
+        member = self.create_na_member()
         # drain outboxes queued by setup, so only the changes below are pending
         with outbox_runner():
             pass
-        pending = ControlOutbox.objects.filter(shard_identifier=user.id)
+        pending = ControlOutbox.objects.filter(shard_identifier=member.id)
+        user = User.objects.get(id=member.id)
 
         with self.tasks():
+            user.update(name="bob")
+            assert pending.exists()
+
             user.refresh_session_nonce()
             user.save()
             assert not pending.exists()
-
-            user.refresh_session_nonce()
-            user.save(update_fields=["session_nonce"])
-            assert not pending.exists()
+            user.update(name="bobby")
+            assert pending.exists()
 
             user.refresh_session_nonce()
             user.update(session_nonce=user.session_nonce)
             assert not pending.exists()
-
-            user.name = "bob"
-            user.save()
+            user.update(name="bob")
             assert pending.exists()
 
     def test_granting_staff_access_reaches_every_cell(self) -> None:
