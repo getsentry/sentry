@@ -40,6 +40,7 @@ import {
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
+import {ISSUE_TRIGGER_LABELS, ISSUE_TRIGGERS} from './issueTriggers';
 import {isValidCrontab, ScheduleField, ScheduleSummary} from './scheduleField';
 import {
   DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
@@ -70,6 +71,8 @@ const MAX_PROMPT_LENGTH = 4096;
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
   enabled: z.boolean(),
+  startsOn: z.enum(['schedule', 'issue_event']),
+  issueTriggers: z.array(z.enum(ISSUE_TRIGGERS)),
   crontabs: z
     .array(
       z
@@ -161,6 +164,10 @@ export function ScheduledInvestigationForm(
     props.mode === 'create'
       ? props.kind === 'custom'
       : 'prompt' in props.config.actionSettings;
+  const canStartOnIssueEvents =
+    props.mode === 'create' &&
+    isCustom &&
+    organization.features.includes('seer-issue-event-automations');
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -175,6 +182,13 @@ export function ScheduledInvestigationForm(
           allProjects: hasAllProjectsAccess,
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
+
+  const savedStartsOn: z.infer<typeof schema>['startsOn'] =
+    props.mode === 'edit' && props.config.strategy === 'issue_event_investigation'
+      ? 'issue_event'
+      : 'schedule';
+  const savedIssueTriggers: Array<z.infer<typeof schema>['issueTriggers'][number]> =
+    props.mode === 'edit' ? (props.config.triggers ?? []) : ['issue.created'];
 
   // Nothing is saved yet when creating
   const savedSchedule =
@@ -219,24 +233,39 @@ export function ScheduledInvestigationForm(
           value.projects.allProjects || value.serviceAccountProjects.allProjects,
       },
     };
+    const {cronSchedules, ...sharedFields} = fields;
     const environments = value.environment ? [value.environment] : [];
     if (props.mode === 'create') {
-      const config = await createConfig.mutateAsync({
-        ...fields,
-        actionSettings: isCustom ? {prompt: value.prompt} : {skill: 'agentic_triage'},
-        environments,
-        enabled: value.enabled,
-        strategy: 'scheduled_investigation',
-        name: value.name,
-      });
+      const config = await createConfig.mutateAsync(
+        value.startsOn === 'issue_event'
+          ? {
+              ...sharedFields,
+              actionSettings: {prompt: value.prompt},
+              triggers: value.issueTriggers,
+              enabled: value.enabled,
+              strategy: 'issue_event_investigation',
+              name: value.name,
+            }
+          : {
+              ...fields,
+              actionSettings: isCustom
+                ? {prompt: value.prompt}
+                : {skill: 'agentic_triage'},
+              environments,
+              enabled: value.enabled,
+              strategy: 'scheduled_investigation',
+              name: value.name,
+            }
+      );
       toast.success(t('Automation created.'));
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
     const config = await updateConfig.mutateAsync({
-      ...fields,
+      ...(value.startsOn === 'issue_event'
+        ? {...sharedFields, triggers: value.issueTriggers}
+        : {...fields, environments}),
       ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
-      environments,
       name: props.name,
     });
     toast.success(t('Automation saved.'));
@@ -255,6 +284,8 @@ export function ScheduledInvestigationForm(
             ? t('Custom automation')
             : t('Agentic Triage')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
+      startsOn: savedStartsOn,
+      issueTriggers: savedIssueTriggers,
       crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
       timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
@@ -276,12 +307,29 @@ export function ScheduledInvestigationForm(
         });
         return;
       }
+      if (value.startsOn === 'issue_event') {
+        if (value.issueTriggers.length === 0) {
+          setFieldErrors(formApi, {
+            issueTriggers: {message: t('Choose at least one event.')},
+          });
+          return;
+        }
+        // Issue events can't cover every project until all-project detectors roll out
+        if (value.projects.allProjects) {
+          setFieldErrors(formApi, {
+            projects: {message: t('Choose the projects whose issues start a run.')},
+          });
+          return;
+        }
+      }
       try {
         const config = await saveConfig(schema.parse(value));
         if (props.mode === 'edit') {
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
+            startsOn: value.startsOn,
+            issueTriggers: config.triggers ?? value.issueTriggers,
             // Shows the schedules as they were saved
             crontabs: getSavedSchedule(config.cronSchedules)?.crontabs ?? value.crontabs,
             timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
@@ -316,6 +364,7 @@ export function ScheduledInvestigationForm(
   );
   const scopes = useStore(form.store, state => state.values.scopes);
   const crontabs = useStore(form.store, state => state.values.crontabs);
+  const startsOn = useStore(form.store, state => state.values.startsOn);
   // Projects in the automation's scope are always granted to its service account
   const scopeProjects = useStore(form.store, state => state.values.projects);
   const scopeProjectIds = scopeProjects.allProjects ? [] : scopeProjects.projectIds;
@@ -348,7 +397,13 @@ export function ScheduledInvestigationForm(
               {props.mode === 'edit' && (
                 <Container padding="lg xl">
                   <Text variant="muted">
-                    {STRATEGY_META.scheduled_investigation.description}
+                    {
+                      STRATEGY_META[
+                        startsOn === 'issue_event'
+                          ? 'issue_event_investigation'
+                          : 'scheduled_investigation'
+                      ].description
+                    }
                   </Text>
                 </Container>
               )}
@@ -357,65 +412,107 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
-              <form.AppField name="crontabs" mode="array">
-                {field => (
-                  <Flex
-                    direction={{zero: 'column', md: 'row'}}
-                    align={{zero: 'stretch', md: 'start'}}
-                    justify="between"
-                    gap={{zero: 'md', md: 'xl'}}
-                  >
-                    <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
-                      <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
-                      <field.Meta.HintText>
-                        {t('How often Seer runs this automation.')}
-                      </field.Meta.HintText>
-                    </Stack>
-                    <Stack gap="md" flexGrow={1}>
-                      {field.state.value.map((_, index) => (
-                        <form.AppField key={index} name={`crontabs[${index}]`}>
-                          {crontabField => (
-                            <crontabField.Base<HTMLInputElement>>
-                              {({disabled: _disabled, ...inputProps}) => (
-                                <ScheduleField
-                                  // Leaving edit mode can reset the crontab under the picker
-                                  key={String(readOnly)}
-                                  value={crontabField.state.value}
-                                  onChange={crontabField.handleChange}
-                                  disabled={readOnly}
-                                  inputProps={inputProps}
-                                />
+              {canStartOnIssueEvents && (
+                <form.AppField name="startsOn">
+                  {field => (
+                    <field.RadioGroup
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    >
+                      {({Item}) => (
+                        <field.Layout.Row label={t('Starts')}>
+                          <Item value="schedule">{t('On a schedule')}</Item>
+                          <Item value="issue_event">
+                            {t('When something happens to an issue')}
+                          </Item>
+                        </field.Layout.Row>
+                      )}
+                    </field.RadioGroup>
+                  )}
+                </form.AppField>
+              )}
+              {startsOn === 'issue_event' ? (
+                <form.AppField name="issueTriggers">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Events')}
+                      hintText={t('Seer runs once for each issue an event happens to.')}
+                      required
+                    >
+                      <field.Select
+                        multiple
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        disabled={readOnly}
+                        options={ISSUE_TRIGGERS.map(trigger => ({
+                          value: trigger,
+                          label: ISSUE_TRIGGER_LABELS[trigger],
+                        }))}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              ) : (
+                <form.AppField name="crontabs" mode="array">
+                  {field => (
+                    <Flex
+                      direction={{zero: 'column', md: 'row'}}
+                      align={{zero: 'stretch', md: 'start'}}
+                      justify="between"
+                      gap={{zero: 'md', md: 'xl'}}
+                    >
+                      <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
+                        <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
+                        <field.Meta.HintText>
+                          {t('How often Seer runs this automation.')}
+                        </field.Meta.HintText>
+                      </Stack>
+                      <Stack gap="md" flexGrow={1}>
+                        {field.state.value.map((_, index) => (
+                          <form.AppField key={index} name={`crontabs[${index}]`}>
+                            {crontabField => (
+                              <crontabField.Base<HTMLInputElement>>
+                                {({disabled: _disabled, ...inputProps}) => (
+                                  <ScheduleField
+                                    // Leaving edit mode can reset the crontab under the picker
+                                    key={String(readOnly)}
+                                    value={crontabField.state.value}
+                                    onChange={crontabField.handleChange}
+                                    disabled={readOnly}
+                                    inputProps={inputProps}
+                                  />
+                                )}
+                              </crontabField.Base>
+                            )}
+                          </form.AppField>
+                        ))}
+                        <form.AppField name="timezone">
+                          {timezoneField => (
+                            <timezoneField.Base>
+                              {() => (
+                                <Stack width="100%">
+                                  <Select
+                                    aria-label={t('Timezone')}
+                                    value={timezoneField.state.value}
+                                    options={timezoneOptions}
+                                    disabled={readOnly}
+                                    onChange={option =>
+                                      timezoneField.handleChange(option.value)
+                                    }
+                                  />
+                                </Stack>
                               )}
-                            </crontabField.Base>
+                            </timezoneField.Base>
                           )}
                         </form.AppField>
-                      ))}
-                      <form.AppField name="timezone">
-                        {timezoneField => (
-                          <timezoneField.Base>
-                            {() => (
-                              <Stack width="100%">
-                                <Select
-                                  aria-label={t('Timezone')}
-                                  value={timezoneField.state.value}
-                                  options={timezoneOptions}
-                                  disabled={readOnly}
-                                  onChange={option =>
-                                    timezoneField.handleChange(option.value)
-                                  }
-                                />
-                              </Stack>
-                            )}
-                          </timezoneField.Base>
-                        )}
-                      </form.AppField>
-                      {crontabs.map((crontab, index) => (
-                        <ScheduleSummary key={index} crontab={crontab} />
-                      ))}
-                    </Stack>
-                  </Flex>
-                )}
-              </form.AppField>
+                        {crontabs.map((crontab, index) => (
+                          <ScheduleSummary key={index} crontab={crontab} />
+                        ))}
+                      </Stack>
+                    </Flex>
+                  )}
+                </form.AppField>
+              )}
             </form.FieldGroup>
           </FormSection>
 
@@ -461,26 +558,28 @@ export function ScheduledInvestigationForm(
                   </field.Layout.Stack>
                 )}
               </form.AppField>
-              <form.AppField name="environment">
-                {field => (
-                  <field.Layout.Row label={t('Environments')}>
-                    <field.Select
-                      value={field.state.value || ALL_ENVIRONMENTS}
-                      onChange={value =>
-                        field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
-                      }
-                      disabled={readOnly}
-                      options={[
-                        {value: ALL_ENVIRONMENTS, label: t('All environments')},
-                        ...environmentOptions.map(environment => ({
-                          value: environment,
-                          label: environment,
-                        })),
-                      ]}
-                    />
-                  </field.Layout.Row>
-                )}
-              </form.AppField>
+              {startsOn === 'schedule' && (
+                <form.AppField name="environment">
+                  {field => (
+                    <field.Layout.Row label={t('Environments')}>
+                      <field.Select
+                        value={field.state.value || ALL_ENVIRONMENTS}
+                        onChange={value =>
+                          field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
+                        }
+                        disabled={readOnly}
+                        options={[
+                          {value: ALL_ENVIRONMENTS, label: t('All environments')},
+                          ...environmentOptions.map(environment => ({
+                            value: environment,
+                            label: environment,
+                          })),
+                        ]}
+                      />
+                    </field.Layout.Row>
+                  )}
+                </form.AppField>
+              )}
             </form.FieldGroup>
           </FormSection>
 

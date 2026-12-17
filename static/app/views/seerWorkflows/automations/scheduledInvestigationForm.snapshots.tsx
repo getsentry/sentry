@@ -138,6 +138,38 @@ describe('ScheduledInvestigationForm', () => {
     wide
   );
 
+  it.snapshot(
+    'create-custom-with-issue-events',
+    () => (
+      <AutomationSnapshotFrame
+        width={1024}
+        organization={OrganizationFixture({
+          features: [...snapshotOrganization.features, 'seer-issue-event-automations'],
+          access: snapshotOrganization.access,
+        })}
+      >
+        <ScheduledInvestigationForm mode="create" kind="custom" />
+      </AutomationSnapshotFrame>
+    ),
+    wide
+  );
+
+  it.snapshot(
+    'edit-issue-events',
+    () =>
+      renderEdit(1024, {
+        readOnly: false,
+        config: makeConfig({
+          strategy: 'issue_event_investigation',
+          actionSettings: {prompt: 'Triage this issue and suggest an owner.'},
+          triggers: ['issue.created', 'issue.unresolved'],
+          cronSchedules: null,
+          environments: [],
+        }),
+      }),
+    wide
+  );
+
   const configWithSlack = makeConfig({
     slackChannel: {
       integrationId: slackWorkspace.id,

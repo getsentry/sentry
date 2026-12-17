@@ -1,7 +1,10 @@
+import type {IssueTrigger} from './automations/issueTriggers';
+
 export type WorkflowStrategy =
   | 'agentic_triage'
   | 'breached_metric_investigation'
   | 'duplicate_monitors'
+  | 'issue_event_investigation'
   | 'scheduled_investigation';
 
 type SeerWorkflowError = {code: string; message: string};
@@ -59,6 +62,21 @@ type MonitorTrigger = {
 };
 
 /**
+ * The issue event that started a run
+ */
+type IssueRunTrigger = {
+  event: IssueTrigger;
+  /**
+   * False once the triggering issue is deleted
+   */
+  groupExists: boolean;
+  groupId: string;
+  groupShortId: string | null;
+  projectId: string;
+  type: 'issue';
+};
+
+/**
  * A scheduled run
  */
 type CronTrigger = {type: 'cron'};
@@ -77,7 +95,7 @@ type ManualTrigger = {
 /**
  * What started a run. Discriminated by `type`; add new trigger variants to this union.
  */
-type WorkflowTrigger = MonitorTrigger | CronTrigger | ManualTrigger;
+type WorkflowTrigger = MonitorTrigger | IssueRunTrigger | CronTrigger | ManualTrigger;
 
 type SeerAutomationRunBase = {
   configId: string;
@@ -173,6 +191,10 @@ export type SeerWorkflowConfigResponse = {
   serviceAccount: SeerServiceAccountResponse | null;
   slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
+  /**
+   * The issue events that start a run. Null when the automation isn't started by them
+   */
+  triggers: IssueTrigger[] | null;
   version: number;
   /**
    * ID of the user who created the config. Omitted if unset
@@ -242,6 +264,12 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
         projectIds?: number[];
       }
     | {
+        actionSettings: {prompt: string};
+        strategy: 'issue_event_investigation';
+        triggers: IssueTrigger[];
+        projectIds?: number[];
+      }
+    | {
         strategy: 'breached_metric_investigation';
         /**
          * Their projects come from the connected monitors
@@ -272,12 +300,14 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
          * [-1] for all projects, otherwise selected project IDs
          */
         projectIds?: number[];
+        triggers?: IssueTrigger[];
       }
     | {
         actionSettings?: never;
         cronSchedules?: never;
         monitorIds?: number[];
         projectIds?: never;
+        triggers?: never;
       }
   );
 

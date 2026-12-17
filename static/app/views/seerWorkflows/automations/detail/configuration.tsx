@@ -40,7 +40,10 @@ export default function AutomationConfiguration() {
     );
   }
 
-  if (context?.config.strategy === 'scheduled_investigation') {
+  if (
+    context?.config.strategy === 'scheduled_investigation' ||
+    context?.config.strategy === 'issue_event_investigation'
+  ) {
     return (
       <ScheduledInvestigationForm
         mode="edit"
