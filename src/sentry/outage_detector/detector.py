@@ -16,6 +16,13 @@ from sentry.outage_detector.checks import (
     overall_status,
     run_checks,
 )
+from sentry.outage_detector.chronic import (
+    FailureRate,
+    add_votes,
+    chronic_orgs,
+    read_failure_rates,
+    record_failure_rates,
+)
 from sentry.outage_detector.client_classes import CLIENT_CLASSES, ClientClass
 from sentry.outage_detector.dependencies import all_dependencies
 from sentry.outage_detector.history import (
@@ -46,6 +53,7 @@ from sentry.outage_detector.settings import (
 )
 from sentry.outage_detector.state import (
     HEALTHY,
+    OPEN_STATUSES,
     OUTAGE_STATUSES,
     OutageState,
     Status,
@@ -60,6 +68,7 @@ from sentry.outage_detector.store import Client, redis_client
 from sentry.outage_detector.windows import (
     VoteKind,
     WindowCounts,
+    is_failing,
     merge_windows,
     read_recent_call_rates,
     read_windows,
@@ -80,7 +89,6 @@ PARENTS = frozenset(parent for dep in DEPENDENCIES for parent in rollup_parents(
 LOCK_SECONDS = 30
 # Caps a run that's catching up so it ends before the deadline. The next run picks up from there.
 MAX_WINDOWS_PER_RUN = 10
-GAUGE_STATUSES = frozenset({Status.ABNORMAL, Status.SUSPECTED, Status.CONFIRMED})
 # Keeps a window_orgs log line well under 256 KB.
 ORGS_PER_LOG_LINE = 500
 # How many windows before an outage's first suspected window get their orgs logged too.
@@ -99,6 +107,9 @@ class _Run:
     now: float
     leaves: dict[str, WindowCounts]
     windows: dict[str, WindowCounts]
+    failure_rates: dict[str, dict[int, FailureRate]]
+    rate_updates: dict[str, dict[int, FailureRate]] = dataclasses.field(default_factory=dict)
+    chronic_votes: Counter[str] = dataclasses.field(default_factory=Counter)
     changed: dict[str, OutageState] = dataclasses.field(default_factory=dict)
     abnormal_leaves: Counter[str] = dataclasses.field(default_factory=Counter)
     outage_leaves: dict[str, OutageState] = dataclasses.field(default_factory=dict)
@@ -128,6 +139,11 @@ class _Scored:
     score: WindowScore
     checks: dict[str, CheckResult]
     status: CheckStatus
+    all_active: int
+    chronic: frozenset[int]
+    chronic_failing: int
+    # The chronic orgs when they're left out of the vote.
+    excluded: frozenset[int]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -140,10 +156,16 @@ class LoggedWindow:
     # Whether to log an outage_detector.window line, and whether that's only from the sample.
     window_line: bool
     sampled: bool
+    chronic: frozenset[int]
 
 
-def org_rows(window: WindowCounts) -> list[list[int | float | None]]:
-    """One row per org for the window_orgs log: its ID, then its counts in this order."""
+def org_rows(
+    window: WindowCounts, chronic: frozenset[int] = frozenset()
+) -> list[list[int | float | None]]:
+    """One row per org for the window_orgs log.
+
+    Each row is the org's ID, its counts in this order, then whether it's chronic.
+    """
     return [
         [
             org_id,
@@ -154,6 +176,7 @@ def org_rows(window: WindowCounts) -> list[list[int | float | None]]:
             org.span_failures,
             org.real_failed_spans,
             None if org.recent_call_rate is None else round(org.recent_call_rate, 3),
+            org_id in chronic,
         ]
         for org_id, org in window.orgs.items()
     ]
@@ -271,7 +294,9 @@ class ClassDetector:
         read_recent_call_rates(
             self.client, size, name, leaves, self.settings.recent_call_rate_weight
         )
-        run = _Run(bucket, readiness, volume_share, now, leaves, with_rollups(leaves))
+        windows = with_rollups(leaves)
+        failure_rates = read_failure_rates(self.client, size, name, bucket, windows)
+        run = _Run(bucket, readiness, volume_share, now, leaves, windows, failure_rates)
         self._score_all(run, states)
         # A retry skips windows whose states are saved, so send these first.
         self._emit(run)
@@ -326,6 +351,8 @@ class ClassDetector:
         settings = self.settings
         for dependency, baseline in leaves:
             scored = self._score(run, dependency, baseline)
+            run.chronic_votes["failing"] += scored.chronic_failing
+            run.chronic_votes["healthy"] += len(scored.chronic) - scored.chronic_failing
             # Only leaves vote, since a parent's orgs are already counted in its leaves.
             for org in scored.window.orgs.values():
                 kind = vote_kind(org, settings)
@@ -371,7 +398,7 @@ class ClassDetector:
             history_failing = scored.failing
             if run.outage_leaves:
                 history_failing = self.failing_outside_outages(
-                    dependency, run.leaves, run.outage_leaves
+                    dependency, run.leaves, run.outage_leaves, scored.excluded
                 )
             self._collect(run, dependency, baseline, scored, old, new, history_failing)
 
@@ -382,22 +409,38 @@ class ClassDetector:
             # Errors can arrive long before their window's spans. Orgs that only have errors
             # would all look failing.
             window = window.spans_only()
-        active = window.active_orgs(self.settings)
-        failing = window.failing_orgs(self.settings)
-        score = score_window(
-            failing, active, baseline.failing_share, baseline.recent_active_orgs, self.settings
-        )
+        settings = self.settings
+        chronic = chronic_orgs(window, run.failure_rates.get(dependency, {}), settings)
+        excluded = chronic if settings.exclude_chronic_orgs else frozenset()
+        all_active = window.active_orgs(settings)
+        active = window.active_orgs(settings, excluded)
+        failing = window.failing_orgs(settings, excluded)
+        # Chronic orgs still count toward min_active_orgs.
+        usual_active = max(baseline.recent_active_orgs or 0, all_active)
+        score = score_window(failing, active, baseline.failing_share, usual_active, settings)
         checks = run_checks(
             self.client_class.window_checks,
             window,
-            CheckContext(run.readiness, active, baseline.recent_active_orgs),
+            CheckContext(run.readiness, all_active, active, baseline.recent_active_orgs),
         )
         run.check_counts.update(
             (check, result.status)
             for check, result in checks.items()
             if result.status is not CheckStatus.OK
         )
-        return _Scored(window, active, failing, score, checks, overall_status(checks))
+        chronic_failing = sum(1 for org_id in chronic if is_failing(window.orgs[org_id], settings))
+        return _Scored(
+            window,
+            active,
+            failing,
+            score,
+            checks,
+            overall_status(checks),
+            all_active,
+            chronic,
+            chronic_failing,
+            excluded,
+        )
 
     def _next_state(
         self, run: _Run, old: OutageState, scored: _Scored, warmed_up: bool, gated: bool
@@ -428,6 +471,9 @@ class ClassDetector:
     ) -> None:
         if new != old:
             run.changed[dependency] = new
+        if old.status not in OPEN_STATUSES and new.status not in OPEN_STATUSES:
+            rates = run.failure_rates.get(dependency, {})
+            run.rate_updates[dependency] = add_votes(scored.window, rates, self.settings)
         level_shift = new.level_shift and not old.level_shift
         self._update_baseline(run, dependency, baseline, scored, old, new, level_shift)
         record = self._history_record(
@@ -436,7 +482,7 @@ class ClassDetector:
         if record is not None:
             run.records.append(record)
         score = scored.score
-        if new.status in GAUGE_STATUSES:
+        if new.status in OPEN_STATUSES:
             run.gauges.append((dependency, score.score))
         window_line = self.logs_window(new, score)
         # Log a sample of the rest too, to see the share of healthy windows and how baselines
@@ -445,7 +491,16 @@ class ClassDetector:
         if new.status is not old.status or window_line or sampled:
             fields = self._window_log(run, dependency, baseline, scored, new)
             run.logged.append(
-                LoggedWindow(dependency, old, new, score, fields, window_line or sampled, sampled)
+                LoggedWindow(
+                    dependency,
+                    old,
+                    new,
+                    score,
+                    fields,
+                    window_line or sampled,
+                    sampled,
+                    scored.chronic,
+                )
             )
 
     def _window_log(
@@ -465,6 +520,8 @@ class ClassDetector:
             "score": round(score.score, 2),
             "failing": score.failing,
             "active": score.active,
+            "chronic": len(scored.chronic),
+            "chronic_failing": scored.chronic_failing,
             "vote_kinds": {k.value: n for k, n in scored.window.vote_kinds(self.settings).items()},
             "recent_active": baseline.recent_active_orgs,
             "baseline": score.baseline,
@@ -596,7 +653,9 @@ class ClassDetector:
             )
         in_outage = new.status in OUTAGE_STATUSES
         usable = scored.status is CheckStatus.OK and not in_outage and not abnormal
-        return WindowRecord(dependency, active, history_failing, usable, in_outage)
+        return WindowRecord(
+            dependency, active, history_failing, usable, in_outage, scored.all_active
+        )
 
     def _transition_log(
         self,
@@ -627,9 +686,11 @@ class ClassDetector:
             self.client, size, name, run.leaves, settings.recent_call_rate_weight
         )
         save_states(self.client, skey, run.bucket, run.changed)
-        # Write the baselines after the states are saved, so a failed save can be retried.
+        # Write the baselines and failure rates after the states are saved, so a failed save can be
+        # retried.
         for write in run.baseline_writes:
             write()
+        record_failure_rates(self.client, size, name, run.bucket, run.rate_updates)
         record_windows(self.client, size, name, run.bucket, run.records, settings)
         compact_baselines(self.client, run.to_compact, run.now, settings.baseline_max_days)
         if run.stash_healthy:
@@ -655,6 +716,13 @@ class ClassDetector:
                 amount=count,
                 tags={"class": name, "kind": kind},
             )
+        for vote, count in run.chronic_votes.items():
+            if count:
+                metrics.incr(
+                    "outage_detector.detector.chronic_votes",
+                    amount=count,
+                    tags={"class": name, "vote": vote},
+                )
         for kind, rate in run.sparse_rates:
             metrics.distribution(
                 "outage_detector.detector.sparse_org_call_rate",
@@ -683,7 +751,9 @@ class ClassDetector:
                 logger.info("outage_detector.window", extra=extra)
                 if item.dependency in run.leaves:
                     # Log the orgs with their errors, even if the window was scored on spans alone.
-                    self.log_window_orgs(run.leaves[item.dependency], run.readiness)
+                    self.log_window_orgs(
+                        run.leaves[item.dependency], run.readiness, chronic=item.chronic
+                    )
         # Unlisted dependencies have no window, so their transitions aren't in logged.
         for old, new, extra in run.transitions:
             metrics.incr(
@@ -731,9 +801,13 @@ class ClassDetector:
         )
 
     def log_window_orgs(
-        self, window: WindowCounts, readiness: Readiness | None, lead_up: bool = False
+        self,
+        window: WindowCounts,
+        readiness: Readiness | None,
+        lead_up: bool = False,
+        chronic: frozenset[int] = frozenset(),
     ) -> None:
-        rows = org_rows(window)
+        rows = org_rows(window, chronic)
         parts = -(-len(rows) // ORGS_PER_LOG_LINE)
         for part in range(parts):
             start = part * ORGS_PER_LOG_LINE
@@ -772,6 +846,7 @@ class ClassDetector:
         parent: str,
         leaves: Mapping[str, WindowCounts],
         outage_leaves: Mapping[str, OutageState],
+        excluded: frozenset[int] = frozenset(),
     ) -> int:
         """Count a parent's failing orgs for its baseline.
 
@@ -783,7 +858,7 @@ class ClassDetector:
             for leaf, window in leaves.items()
             if leaf not in outage_leaves and parent in rollup_parents(leaf)
         ]
-        return merge_windows(parent, healthy_leaves).failing_orgs(self.settings)
+        return merge_windows(parent, healthy_leaves).failing_orgs(self.settings, excluded)
 
     def is_abnormal_leaf(self, status: CheckStatus, score: WindowScore) -> bool:
         """Whether a leaf counts toward the 2 abnormal leaves its parents need to open.
