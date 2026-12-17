@@ -5,6 +5,8 @@ import posixpath
 import sentry_sdk
 from django.core.exceptions import ValidationError
 from django.http.response import FileResponse, HttpResponseBase
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -13,6 +15,13 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.endpoints.debug_files import has_download_permission
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.apidocs.parameters import ArtifactBundleParams, GlobalParams
 from sentry.models.artifactbundle import ArtifactBundle, ArtifactBundleArchive
 from sentry.models.project import Project
 from sentry.releases.endpoints.project_release_file_details import ClosesDependentFiles
@@ -47,35 +56,45 @@ class ProjectArtifactBundleFileDetailsMixin:
         return response
 
 
+@extend_schema(tags=["Releases"])
 @cell_silo_endpoint
 class ProjectArtifactBundleFileDetailsEndpoint(
     ProjectEndpoint, ProjectArtifactBundleFileDetailsMixin
 ):
     owner = ApiOwner.OWNERS_INGEST
     publish_status = {
-        "GET": ApiPublishStatus.PRIVATE,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
     permission_classes = (ProjectArtifactPermission,)
 
+    @extend_schema(
+        operation_id="getProjectArtifactBundleFile",
+        summary="Retrieve an Artifact Bundle's File",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.PROJECT_ID_OR_SLUG,
+            ArtifactBundleParams.BUNDLE_ID,
+            ArtifactBundleParams.FILE_ID,
+        ],
+        responses={
+            (200, "application/octet-stream"): OpenApiResponse(
+                response=OpenApiTypes.BINARY,
+                description="The file contents, as an attachment. The `Content-Type` header is the one stored with the file, or `application/octet-stream`.",
+            ),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
     def get(
         self, request: Request, project: Project, bundle_id: str, file_id: str
     ) -> HttpResponseBase:
         """
-        Retrieve the file of an artifact bundle
-        `````````````````````````````````
-
-        Return details on an individual file within a release.  This does
-        not actually return the contents of the file, just the associated
-        metadata.
-
-        :pparam string organization_id_or_slug: the id or slug of the organization the
-                                          release belongs to.
-        :pparam string project_id_or_slug: the id or slug of the project to retrieve the
-                                     file of.
-        :pparam string bundle_id: the bundle_id of the artifact bundle that
-                                    should contain the file identified by file_id.
-        :pparam string file_id: the ID of the file to retrieve.
-        :auth: required
+        Download a file from an artifact bundle of a project. Returns 400 if the bundle
+        doesn't exist or doesn't belong to the project, 403 if the requesting user's role is
+        below the role the organization or project requires to download debug files, and 404
+        if the bundle has no such file.
         """
         if not has_download_permission(request, project):
             return Response(
