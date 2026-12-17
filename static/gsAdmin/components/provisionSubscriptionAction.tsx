@@ -8,7 +8,6 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading} from '@sentry/scraps/text';
 
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {DataCategory} from 'sentry/types/core';
@@ -623,9 +622,7 @@ function ProvisionSubscriptionModal({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">Provision Subscription Changes</Heading>
-      </Header>
+      <Header title="Provision Subscription Changes" />
       <Body>
         <form
           onSubmit={e => {

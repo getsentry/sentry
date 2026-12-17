@@ -1,6 +1,7 @@
 import builtins
 from typing import Any, NotRequired, TypedDict, TypeVar
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import router, transaction
 from rest_framework import serializers
 
@@ -43,6 +44,7 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition, get_internal_condition_types
+from sentry.workflow_engine.registry import workflow_settings_registry
 from sentry.workflow_engine.types import (
     DataConditionHandler,
     NoWorkflowCreationLimit,
@@ -152,10 +154,28 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
 
         return actions, action_filter
 
-    def validate_config[T](self, value: T) -> T:
-        schema = Workflow.config_schema
-        validate_json_schema(value, schema)
-        return value
+    def _validate_config(self, attrs: InputData) -> None:
+        workflow: Workflow | None = self.context.get("workflow")
+        if workflow is not None and "config" not in attrs:
+            return
+
+        config = attrs.get("config", {})
+        if isinstance(config, dict):
+            # Only the server can assign a managed workflow's identity.
+            if "default_key" in config:
+                raise serializers.ValidationError({"config": "defaultKey is read-only."})
+            if workflow is not None and "default_key" in workflow.config:
+                config = {**config, "default_key": workflow.config["default_key"]}
+
+        settings = (
+            workflow.settings
+            if workflow is not None
+            else workflow_settings_registry.get(attrs["type"])
+        )
+        try:
+            attrs["config"] = validate_json_schema(config, settings.config_schema)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"config": exc.messages}) from exc
 
     def validate_type(self, value: str) -> str:
         workflow: Workflow | None = self.context.get("workflow")
@@ -232,6 +252,8 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         from sentry.notifications.notification_action.activity_registry.base import (
             get_supported_action_types,
         )
+
+        self._validate_config(attrs)
 
         has_activity_trigger = self.has_seer_activity_trigger(triggers=attrs.get("triggers"))
         if not has_activity_trigger:

@@ -13,7 +13,6 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading} from '@sentry/scraps/text';
 
 import type {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
@@ -112,9 +111,7 @@ export function AggregateColumnEditorModal({
     <DragNDropContext columns={tempColumns} setColumns={setTempColumns}>
       {({insertColumn, updateColumnAtIndex, deleteColumnAtIndex, editableColumns}) => (
         <Fragment>
-          <Header closeButton data-test-id="editor-header">
-            <Heading as="h4">{t('Edit Table')}</Heading>
-          </Header>
+          <Header data-test-id="editor-header" title={t('Edit Table')} />
           <Body data-test-id="editor-body">
             {editableColumns.map((column, i) => {
               return (

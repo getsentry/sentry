@@ -398,7 +398,7 @@ export function GroupActions({
     discardIssue({groupId: group.id, orgSlug: organization.slug, projectId: project.id});
   };
 
-  const renderDiscardModal = ({Body, Footer, closeModal}: ModalRenderProps) => {
+  const renderDiscardModal = ({Header, Body, Footer, closeModal}: ModalRenderProps) => {
     function renderDiscardDisabled({children, ...innerProps}: any) {
       return children({
         ...innerProps,
@@ -422,6 +422,7 @@ export function GroupActions({
       >
         {({hasFeature, renderDisabled, ...innerProps}) => (
           <Fragment>
+            <Header aria-label={t('Discard future events')} />
             <Body>
               {!hasFeature &&
                 typeof renderDisabled === 'function' &&

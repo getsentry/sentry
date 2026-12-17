@@ -419,14 +419,6 @@ class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
     validate_id = validate_id
 
     def validate_transformations(self, value: dict[str, list[str]]) -> dict[str, list[str]]:
-        if value and not features.has(
-            "organizations:explore-interpolation-and-smoothing",
-            self.context["organization"],
-            actor=self.context.get("user"),
-        ):
-            raise serializers.ValidationError(
-                "Transformations are not enabled for this organization."
-            )
         if any(
             not index.isascii() or not index.isdigit() or (len(index) > 1 and index.startswith("0"))
             for index in value

@@ -11,10 +11,12 @@ from rest_framework.response import Response
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
+from sentry.silo.base import SiloMode
 from sentry.snuba.metrics import to_intervals
 from sentry.testutils.cases import APITestCase, BaseMetricsTestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.link_header import parse_link_header
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
 
 pytestmark = pytest.mark.sentry_metrics
@@ -306,6 +308,21 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
                 {"by": {}, "series": {"sum(session)": [0, 11]}, "totals": {"sum(session)": 11}}
             ],
         }
+
+    @freeze_time(MOCK_DATETIME)
+    def test_telemetry_read_token(self) -> None:
+        url = reverse(
+            "sentry-api-0-organization-sessions",
+            kwargs={"organization_id_or_slug": self.organization.slug},
+        )
+        query = {"project": [-1], "statsPeriod": "1d", "interval": "1d", "field": ["sum(session)"]}
+        for scope, status_code in (("telemetry:read", 200), ("event:read", 403)):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+            response = self.client.get(
+                url, query, format="json", HTTP_AUTHORIZATION=f"Bearer {token.token}"
+            )
+            assert response.status_code == status_code, (scope, response.content)
 
     def test_no_projects(self) -> None:
         response = self.do_request(

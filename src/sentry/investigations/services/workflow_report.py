@@ -39,13 +39,15 @@ def work_status(status: str) -> str:
     }.get(status, status)
 
 
-def public_activity(node_id: str, attempt: dict[str, Any]) -> list[tuple[str, dict[str, str]]]:
+def public_activity(
+    node_id: str, child: str, attempt: dict[str, Any]
+) -> list[tuple[str, dict[str, str]]]:
     """Only display the public messages and tool labels from the current Explorer attempt."""
     entries: list[tuple[str, dict[str, str]]] = []
     if not attempt:
         return entries
     for index, block in enumerate(attempt["session"]["blocks"]):
-        prefix = f"{node_id}:{attempt['explorer_run_id']}:{block.get('id') or index}"
+        prefix = f"{node_id}:{child}:{block.get('id') or index}"
         when = block.get("timestamp") or attempt["updatedAt"]
         msg = block["message"]
         if msg.get("role") == "assistant" and msg.get("content"):
@@ -170,16 +172,23 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
     transcripts = (
         node_runs.filter(transcript_filter)
         .exclude(activity={})
-        .values_list("uuid", "checkpoint__status", "checkpoint__explorer_run_id", "activity")
+        .values_list(
+            "uuid",
+            "checkpoint__status",
+            "checkpoint__child__id",
+            "checkpoint__explorer_run_id",
+            "activity",
+        )
     )
     prompts = []
     activity = []
     history = {}
-    for node_id, node_status, explorer_id, attempts in transcripts:
+    for node_id, node_status, child_id, explorer_id, attempts in transcripts:
         history[node_id] = attempts
-        attempt = attempts.get(str(explorer_id), {})
+        child = str(child_id or explorer_id)
+        attempt = attempts.get(child, {})
         if status == "running" and node_status == "running":
-            activity.extend(public_activity(str(node_id), attempt))
+            activity.extend(public_activity(str(node_id), child, attempt))
         if node_status == "awaiting_input" and (
             pending := attempt.get("session", {}).get("pendingInput")
         ):
@@ -266,7 +275,8 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
         output = row["output"] or {}
         report["summary"] = output.get("summary")
         for attempt in sorted(
-            history.get(row["uuid"], {}).values(), key=lambda entry: entry["explorer_run_id"]
+            history.get(row["uuid"], {}).values(),
+            key=lambda entry: (int(entry.get("attempt", 0)), entry.get("explorer_run_id", 0)),
         ):
             for block in attempt["session"]["blocks"]:
                 msg = block["message"]
