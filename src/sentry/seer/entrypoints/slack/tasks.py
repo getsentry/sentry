@@ -9,8 +9,10 @@ from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
 )
 from slack_sdk.models.blocks import MarkdownBlock
 from taskbroker_client.retry import Retry
+from urllib3.exceptions import HTTPError
 
 from sentry import analytics, features
+from sentry.constants import ObjectStatus
 from sentry.identity.services.identity import identity_service
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.integrations.services.integration.model import RpcIntegration
@@ -18,13 +20,15 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.models.organization import Organization
 from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.templates.seer import SeerAgentOutOfCredits
-from sentry.seer.agent.client_utils import SlackThread
+from sentry.seer.agent.client_utils import SlackThread, make_agent_update_request
+from sentry.seer.agent.tools import get_repository_definition
 from sentry.seer.credits import (
     SeerCreditDenialReason,
     SeerOperation,
     check_seer_operation,
     get_denial_reason,
 )
+from sentry.seer.entrypoints.cache import SeerOperatorAgentCache
 from sentry.seer.entrypoints.metrics import (
     SlackEntrypointEventLifecycleMetric,
     SlackEntrypointInteractionType,
@@ -34,7 +38,7 @@ from sentry.seer.entrypoints.slack.analytics import (
     SlackSeerAgentConversation,
     SlackSeerAgentResponded,
 )
-from sentry.seer.entrypoints.slack.cache import SlackSeerAgentMessageCache
+from sentry.seer.entrypoints.slack.cache import SlackScmWaitingChats, SlackSeerAgentMessageCache
 from sentry.seer.entrypoints.slack.entrypoint import (
     EntrypointSetupError,
     SlackAgentEntrypoint,
@@ -61,10 +65,15 @@ from sentry.seer.entrypoints.slack.metrics import (
 )
 from sentry.seer.entrypoints.slack.types import SlackThreadDetails
 from sentry.seer.entrypoints.types import SeerEntrypointKey
+from sentry.seer.models import SeerApiError
+from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_tasks
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
+from sentry.utils import json
+from sentry.utils.cache import cache
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 _logger = logging.getLogger(__name__)
 
@@ -641,3 +650,56 @@ def process_reaction_for_slack(
             )
         except Exception:
             _logger.warning("seer.slack.process_reaction.send_ephemeral_failed", exc_info=True)
+
+
+@instrumented_task(
+    name="sentry.seer.entrypoints.slack.resume_after_scm_connect",
+    namespace=integrations_tasks,
+    processing_deadline_duration=30,
+    retry=Retry(times=3, delay=10, on=(SeerApiError, HTTPError)),
+)
+def resume_after_scm_connect(organization_id: int, chat: str) -> None:
+    waiting = json.loads(chat)
+    payload, run_id, input_id = waiting["payload"], waiting["run_id"], waiting["input_id"]
+    organization = Organization.objects.get_from_cache(id=organization_id)
+    if waiting["repo_name"]:
+        if not get_repository_definition(
+            organization_id=organization_id, repo_full_name=waiting["repo_name"]
+        ):
+            return
+    else:
+        sync = integration_service.get_scm_repo_sync_state(
+            organization_id=organization_id, providers=get_supported_scm_providers(organization)
+        )
+        if sync.syncing and cache.add(f"seer:resume_scm_chat:{input_id}", True, timeout=9):
+            resume_after_scm_connect.apply_async(args=[organization_id, chat], countdown=10)
+        if sync.syncing or not sync.has_integration:
+            return
+
+    integration = integration_service.get_integration(
+        integration_id=payload["integration_id"],
+        organization_id=organization_id,
+        status=ObjectStatus.ACTIVE,
+    )
+    user = integration and _resolve_user(
+        integration=integration, slack_user_id=payload["slack_user_id"]
+    )
+    if not user or not organization.has_access(user):
+        return
+    answer = {
+        "type": "user_input_response",
+        "input_id": input_id,
+        "response_data": {"decision": "retry"},
+    }
+    actor = Actor(type=ActorType.USER, actor_id=user.id)
+    with viewer_context_scope(ViewerContext(actor=actor, organization_id=organization_id)):
+        response = make_agent_update_request(
+            {"run_id": run_id, "organization_id": organization_id, "payload": answer}
+        )
+    if response.status != 409:
+        if response.status >= 400:
+            raise SeerApiError("Seer request failed", response.status)
+        SeerOperatorAgentCache.set(
+            entrypoint_key=SeerEntrypointKey.SLACK, run_id=run_id, cache_payload=payload
+        )
+    SlackScmWaitingChats.remove(organization_id, chat)

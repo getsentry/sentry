@@ -5,6 +5,8 @@ from typing import Any
 from unittest import mock
 from unittest.mock import ANY, MagicMock, patch
 
+import meteorjson as orjson
+import pytest
 from django.test import override_settings
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -14,17 +16,27 @@ from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_se
 )
 
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
+from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.services.repository.model import RpcCreateRepository
+from sentry.integrations.services.repository.service import repository_service
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+    record_synced,
+)
 from sentry.notifications.platform.templates.seer import (
     AGENT_DAILY_LIMIT_MESSAGE,
     AGENT_OUT_OF_CREDITS_MESSAGE,
 )
 from sentry.seer.credits import SeerOperation
+from sentry.seer.entrypoints.cache import SeerOperatorAgentCache
 from sentry.seer.entrypoints.slack.analytics import (
     SlackSeerAgentConversation,
     SlackSeerAgentFeedback,
     SlackSeerAgentResponded,
 )
-from sentry.seer.entrypoints.slack.entrypoint import EntrypointSetupError
+from sentry.seer.entrypoints.slack.cache import SlackScmWaitingChats
+from sentry.seer.entrypoints.slack.entrypoint import EntrypointSetupError, SlackAgentCachePayload
 from sentry.seer.entrypoints.slack.metrics import (
     ProcessMentionFailureReason,
     ProcessMentionHaltReason,
@@ -35,8 +47,12 @@ from sentry.seer.entrypoints.slack.tasks import (
     _build_inaccessible_links_renderable,
     process_mention_for_slack,
     process_reaction_for_slack,
+    resume_after_scm_connect,
 )
+from sentry.seer.entrypoints.types import SeerEntrypointKey
+from sentry.seer.models import SeerApiError
 from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.signals import integration_added
 from sentry.testutils.asserts import assert_failure_metric, assert_halt_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.analytics import (
@@ -44,6 +60,10 @@ from sentry.testutils.helpers.analytics import (
     assert_last_analytics_event,
     assert_not_analytics_event,
 )
+from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.silo import assume_test_silo_mode_of
+from sentry.users.models.user import User
+from sentry.utils import json
 
 TASK_KWARGS: dict[str, Any] = {
     "integration_id": 123,
@@ -1236,3 +1256,123 @@ class ProcessReactionForSlackTest(TestCase):
 
         assert_not_analytics_event(mock_record, SlackSeerAgentFeedback)
         assert_failure_metric(mock_lifecycle_record, ProcessReactionFailureReason.ORG_NOT_FOUND)
+
+
+@patch("sentry.seer.agent.client_utils.agent_connection_pool.urlopen")
+@override_settings(SEER_API_SHARED_SECRET="secret")
+class ResumeAfterScmConnectTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.slack = self.create_integration(self.organization, "T1", provider="slack")
+        self.github = self.create_integration(self.organization, "1", provider="github")
+        self.payload = SlackAgentCachePayload(
+            organization_id=self.organization.id,
+            integration_id=self.slack.id,
+            thread={"channel_id": "C1", "thread_ts": "1.1"},
+            slack_user_id="U1",
+        )
+
+    def _wait(self, *, user: User | None = None, repo_name: str | None = "a/b") -> str:
+        self.create_identity(
+            user=user or self.user,
+            identity_provider=self.create_identity_provider(integration=self.slack),
+            external_id="U1",
+        )
+        chat = json.dumps(
+            {"payload": self.payload, "run_id": 1, "input_id": "in", "repo_name": repo_name}
+        )
+        SlackScmWaitingChats.add(self.organization.id, chat)
+        return chat
+
+    def _connect_repo(self) -> None:
+        create = RpcCreateRepository(
+            name="a/b",
+            external_id="1",
+            url="https://github.com/a/b",
+            config={},
+            provider="integrations:github",
+            integration_id=self.github.id,
+            status=0,
+        )
+        with self.tasks():
+            repository_service.create_repository(
+                organization_id=self.organization.id, create=create
+            )
+
+    def _cached_payload(self) -> object:
+        return SeerOperatorAgentCache.get(entrypoint_key=SeerEntrypointKey.SLACK, run_id=1)
+
+    def test_resumes_when_the_repo_is_added(self, mock_seer: MagicMock) -> None:
+        mock_seer.return_value.status = 202
+        chat = self._wait()
+        resume_after_scm_connect(self.organization.id, chat)
+        mock_seer.assert_not_called()
+
+        self._connect_repo()
+
+        answer = orjson.loads(mock_seer.call_args.kwargs["body"])["payload"]
+        assert (answer["input_id"], answer["response_data"]) == ("in", {"decision": "retry"})
+        assert self._cached_payload() == self.payload
+        assert SlackScmWaitingChats.get(self.organization.id) == []
+
+    def test_waits_for_the_import_without_a_repo_name(self, mock_seer: MagicMock) -> None:
+        mock_seer.return_value.status = 202
+        chat = self._wait(repo_name=None)
+        ids = (self.organization.id, self.github.id)
+        with self.feature("organizations:ask-seer-scm-connect-prompt"):
+            record_sync_requested(*ids, RepoSyncTrigger.INSTALL)
+
+        with patch.object(resume_after_scm_connect, "apply_async") as mock_requeue:
+            resume_after_scm_connect(self.organization.id, chat)
+            resume_after_scm_connect(self.organization.id, chat)
+        mock_requeue.assert_called_once_with(args=[self.organization.id, chat], countdown=10)
+        mock_seer.assert_not_called()
+
+        record_synced(*ids)
+        with self.tasks():
+            integration_added.send_robust(
+                sender=None,
+                organization_id=self.organization.id,
+                integration_id=self.github.id,
+                user_id=self.user.id,
+            )
+        mock_seer.assert_called_once()
+
+    def test_does_not_resume_after_two_hours(self, mock_seer: MagicMock) -> None:
+        with freeze_time(before_now(hours=3)):
+            self._wait()
+        self._connect_repo()
+        mock_seer.assert_not_called()
+
+    def test_does_not_resume_for_someone_outside_the_org(self, mock_seer: MagicMock) -> None:
+        self._wait(user=self.create_user())
+        self._connect_repo()
+        mock_seer.assert_not_called()
+
+    def test_does_not_resume_after_slack_is_removed(self, mock_seer: MagicMock) -> None:
+        self._wait()
+        with assume_test_silo_mode_of(OrganizationIntegration):
+            OrganizationIntegration.objects.get(integration_id=self.slack.id).delete()
+        self._connect_repo()
+        mock_seer.assert_not_called()
+
+    def test_drops_a_prompt_that_was_already_answered(self, mock_seer: MagicMock) -> None:
+        mock_seer.return_value.status = 409
+        self._wait()
+        self._connect_repo()
+
+        mock_seer.assert_called_once()
+        assert self._cached_payload() is None
+        assert SlackScmWaitingChats.get(self.organization.id) == []
+
+    def test_keeps_waiting_when_seer_fails(self, mock_seer: MagicMock) -> None:
+        mock_seer.return_value.status = 500
+        chat = self._wait()
+        with patch.object(resume_after_scm_connect, "apply_async"):
+            self._connect_repo()
+
+        with pytest.raises(SeerApiError):
+            resume_after_scm_connect(self.organization.id, chat)
+
+        assert self._cached_payload() is None
+        assert SlackScmWaitingChats.get(self.organization.id) == [chat]
