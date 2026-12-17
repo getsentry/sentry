@@ -21,6 +21,18 @@ import {
 import {Text} from '@sentry/scraps/text';
 
 import {openReprocessEventModal} from 'sentry/actionCreators/modal';
+import {DebugImage} from 'sentry/components/events/interfaces/debugMeta/debugImage';
+import {Status} from 'sentry/components/events/interfaces/debugMeta/debugImage/status';
+import {
+  DebugImageDetails,
+  modalCss,
+} from 'sentry/components/events/interfaces/debugMeta/debugImageDetails';
+import {useDebugMetaSearch} from 'sentry/components/events/interfaces/debugMeta/debugMetaSearchContext';
+import {
+  combineStatus,
+  getFileName,
+  normalizeId,
+} from 'sentry/components/events/interfaces/debugMeta/utils';
 import {SearchBarAction} from 'sentry/components/events/interfaces/searchBarAction';
 import {getImageRange, parseAddress} from 'sentry/components/events/interfaces/utils';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
@@ -34,12 +46,6 @@ import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
-
-import {Status} from './debugImage/status';
-import {DebugImage} from './debugImage';
-import {DebugImageDetails, modalCss} from './debugImageDetails';
-import {useDebugMetaSearch} from './debugMetaSearchContext';
-import {combineStatus, getFileName, normalizeId} from './utils';
 
 const ROW_HEIGHT = 61;
 const MAX_BODY_HEIGHT = 400;

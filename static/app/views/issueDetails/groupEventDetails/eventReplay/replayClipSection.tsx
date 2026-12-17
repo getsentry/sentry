@@ -5,6 +5,7 @@ import {LinkButton} from '@sentry/scraps/button';
 
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {REPLAY_LOADING_HEIGHT} from 'sentry/components/events/eventReplay/constants';
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ReplayAccess} from 'sentry/components/replays/replayAccess';
@@ -20,8 +21,6 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
-import {REPLAY_LOADING_HEIGHT} from './constants';
-
 interface Props {
   event: Event;
   group: Group | undefined;
@@ -30,7 +29,9 @@ interface Props {
 
 const REPLAY_CLIP_OFFSETS = {durationAfterMs: 5_000, durationBeforeMs: 5_000};
 
-const ReplayClipPreview = lazy(() => import('./replayClipPreview'));
+const ReplayClipPreview = lazy(
+  () => import('sentry/components/events/eventReplay/replayClipPreview')
+);
 
 export function ReplayClipSection({event, group, replayId}: Props) {
   const organization = useOrganization();

@@ -221,9 +221,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "components/errors/notFound.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "components/events/breadcrumbs/breadcrumbsDataSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/events/breadcrumbs/breadcrumbsTimeline.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -247,10 +244,6 @@
   "components/events/eventMessage.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/events/eventReplay/replayInlineOnboardingPanel.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/eventReplay/replayPreviewPlayer.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -288,24 +281,6 @@
   "components/events/featureFlags/onboarding/onboardingAdditionalFeatures.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/gpuCrashReport.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 2}
-  },
-  "components/events/groupingInfo/groupingComponent.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
-  "components/events/groupingInfo/groupingInfo.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/highlights/editHighlightsModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 7}
-  },
-  "components/events/highlights/highlightsDataSection.tsx": {
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
   },
   "components/events/highlights/highlightsIconSummary.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 3},
@@ -2739,7 +2714,18 @@
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
+  "views/issueDetails/groupEventDetails/eventReplay/replayInlineOnboardingPanel.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
   "views/issueDetails/groupEventDetails/groupEventDetailsLoading.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/issueDetails/groupEventDetails/groupingInfo/groupingComponent.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 1},
+    "@sentry/scraps/no-raw-values": {"count": 1}
+  },
+  "views/issueDetails/groupEventDetails/groupingInfo/groupingInfo.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/issueDetails/groupEventDetails/ourlogs/ourlogsSection.tsx": {

@@ -4,7 +4,7 @@ import {EventFixture} from 'sentry-fixture/event';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {EventExtraData} from 'sentry/components/events/eventExtraData';
+import {EventExtraData} from 'sentry/views/issueDetails/groupEventDetails/eventExtraData';
 
 describe('EventExtraData', () => {
   it('preserves empty strings and other falsy values in the formatted view', () => {
