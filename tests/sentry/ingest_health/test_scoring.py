@@ -13,6 +13,7 @@ FIRST = NOW - timedelta(minutes=30)
 OPTIONS = {
     "ingest_health.scoring.enabled": True,
     "ingest_health.errors_stored.enabled": True,
+    "ingest_health.spans_handed_off.enabled": False,
 }
 
 
