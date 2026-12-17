@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TypedDict
 from urllib.parse import urlencode
 
 from django.core.cache import cache
@@ -185,7 +185,12 @@ def get_anomaly_chart_style_and_size(
     return ChartType.SLACK_DISCOVER_TOTAL_PERIOD, size
 
 
-def get_anomaly_period(incident_start: str, end: datetime) -> dict[str, int]:
+class AnomalyPeriod(TypedDict):
+    start: int
+    end: int
+
+
+def get_anomaly_period(incident_start: str, end: datetime) -> AnomalyPeriod:
     return {
         "start": int(datetime.fromisoformat(incident_start).timestamp()),
         "end": int(end.timestamp()),
