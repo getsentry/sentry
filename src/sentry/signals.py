@@ -199,6 +199,7 @@ team_created = (
     BetterSignal()
 )  # ["organization", "user", "team", "team_id", "organization_id", "user_id"]
 integration_added = BetterSignal()  # ["integration_id", "organization_id", "user_id"]
+repos_changed = BetterSignal()
 integration_issue_created = BetterSignal()  # ["integration", "organization", "user"]
 integration_issue_linked = BetterSignal()  # ["integration", "organization", "user"]
 
