@@ -96,7 +96,7 @@ def _require_project_access(
     access = request.access
     if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
         return
-    # An empty request means every project, so every project the account can't reach is denied.
+    # An empty list asks for every project.
     denied = Project.objects.filter(organization=organization, status=ObjectStatus.ACTIVE).exclude(
         id__in=access.accessible_project_ids
     )
