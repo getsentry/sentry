@@ -1,5 +1,10 @@
 import type {SeriesOption} from 'echarts';
+import uniq from 'lodash/uniq';
 
+import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
+import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
+import {defined} from 'sentry/utils/defined';
+import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
@@ -18,6 +23,7 @@ import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesW
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
 
@@ -90,6 +96,22 @@ export abstract class ContinuousTimeSeries<
 
   get label(): string {
     return this.config?.alias ?? formatTimeSeriesLabel(this.timeSeries);
+  }
+
+  /**
+   * Names of the aggregate functions this series plots, e.g. `['p95']` for `p95(span.duration)`, or `['count', 'count_unique']` for `equation|count() / count_unique(user)`. Conditional aggregates report their base aggregate, so `count_unique_if(...)` is `count_unique`. Empty if the `yAxis` has no aggregates.
+   */
+  get aggregates(): string[] {
+    const {yAxis} = this.timeSeries;
+    const fields = isEquation(yAxis)
+      ? tokenizeExpression(stripEquationPrefix(yAxis))
+          .filter(isTokenFunction)
+          .map(token => token.text)
+      : [yAxis];
+
+    return uniq(
+      fields.map(field => parseConditionalAggregate(field)?.name).filter(defined)
+    );
   }
 
   get labelSuffix(): string {
