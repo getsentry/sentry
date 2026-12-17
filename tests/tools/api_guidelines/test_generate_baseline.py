@@ -765,3 +765,39 @@ def test_update_records_the_new_commit(fake_repo: Path) -> None:
 
     assert _run_main(fake_repo, "--update") == 0
     assert json.loads((fake_repo / "out.json").read_text())["commit"] == head
+
+
+# an entry from the OpenAPI response check which the flake scan can't find
+RESPONSE_CHECK_ENTRY: dict[str, object] = {
+    "rule": "S036",
+    "path": PATH,
+    "scope": "ExampleEndpoint.get",
+    "key": "status:404",
+    "count": 1,
+    "owner": "issues-feed",
+    "publish_status": "public",
+    "status": "debt-breaking",
+    "reason": "legacy: predates S036",
+    "first_seen": "2026-11-02",
+}
+
+
+def _add_response_check_entry(output: Path) -> None:
+    """Adds RESPONSE_CHECK_ENTRY to a generated file, as if the response check had written it"""
+    entries = _entries(output)
+    entries.append(RESPONSE_CHECK_ENTRY)
+    write_exceptions(entries, output, generated=TODAY)
+
+
+@pytest.mark.parametrize("args", [["--update"], ["--files", PATH]])
+def test_rescan_keeps_other_sources_entries(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str], args: list[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    _add_response_check_entry(fake_repo / "out.json")
+
+    assert _run_main(fake_repo, *args) == 0
+
+    entry = _find(_entries(fake_repo / "out.json"), "ExampleEndpoint.get", "status:404")
+    assert entry == RESPONSE_CHECK_ENTRY
+    assert "0 new, 0 fixed, 0 with a changed count" in capsys.readouterr().out
