@@ -117,7 +117,6 @@ if TYPE_CHECKING:
     )
     from sentry.investigations.models import (
         InvestigationOrchestrationCommand,
-        InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
         WorkflowNodeRun,
         WorkflowRun,
@@ -354,11 +353,6 @@ class Fixtures:
     ) -> InvestigationOrchestrationRun:
         return Factories.create_investigation_orchestration_run(*args, **kwargs)
 
-    def create_legacy_investigation(
-        self, *args: Any, **kwargs: Any
-    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
-        return Factories.create_legacy_investigation(*args, **kwargs)
-
     def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
         return Factories.create_workflow_run(*args, **kwargs)
 
@@ -367,11 +361,6 @@ class Fixtures:
 
     def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
         return Factories.create_notebook_workflow_run(*args, **kwargs)
-
-    def create_investigation_orchestration_event(
-        self, *args: Any, **kwargs: Any
-    ) -> InvestigationOrchestrationEvent:
-        return Factories.create_investigation_orchestration_event(*args, **kwargs)
 
     def create_investigation_orchestration_command(
         self, *args: Any, **kwargs: Any
