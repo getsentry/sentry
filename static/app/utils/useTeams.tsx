@@ -1,9 +1,8 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useState} from 'react';
 import * as Sentry from '@sentry/react';
 import uniqBy from 'lodash/uniqBy';
 import {useStore} from 'zustand';
 
-import {fetchUserTeams} from 'sentry/actionCreators/teams';
 import type {Client} from 'sentry/api';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {TeamStore} from 'sentry/stores/teamStore';
@@ -12,7 +11,6 @@ import type {Team} from 'sentry/types/organization';
 import {getApiUrl} from './api/getApiUrl';
 import type {RequestError} from './requestError/requestError';
 import {getErrorLogAttributes} from './getErrorLogAttributes';
-import {isActiveSuperuser} from './isActiveSuperuser';
 import {parseLinkHeader} from './parseLinkHeader';
 import {useApi} from './useApi';
 
@@ -32,11 +30,6 @@ type State = {
    * A null value indicates that we don't know if there are more values.
    */
   hasMore: null | boolean;
-  /**
-   * Reflects whether or not the initial fetch for the requested teams was
-   * fulfilled
-   */
-  initiallyLoaded: boolean;
   /**
    * The last query we searched. Used to validate the cursor
    */
@@ -64,20 +57,13 @@ type Result = {
    * The loaded teams list
    */
   teams: Team[];
-} & Pick<State, 'fetching' | 'hasMore' | 'fetchError' | 'initiallyLoaded'>;
+} & Pick<State, 'fetching' | 'hasMore' | 'fetchError'>;
 
 type Options = {
   /**
    * Number of teams to return
    */
   limit?: number;
-  /**
-   * When true, fetches user's teams if necessary and only provides user's
-   * teams (isMember = true).
-   *
-   * @deprecated use `useUserTeams()`
-   */
-  provideUserTeams?: boolean;
 };
 
 type FetchTeamOptions = {
@@ -149,52 +135,23 @@ async function fetchTeams(
  * - useTeamsById({ids: []}) - get teams by id
  * - useTeamsById({slugs: []}) - get teams by slug
  * - useTeamsById() - just reading from the teams store
- * - useUserTeams() - same as `provideUserTeams: true`
+ * - useUserTeams() - get the user's teams
  *
  */
-export function useTeams({limit, provideUserTeams}: Options = {}) {
+export function useTeams({limit}: Options = {}) {
   const api = useApi();
   const organization = useStore(OrganizationStore, state => state.organization);
   const store = useStore(TeamStore);
 
   const orgId = organization?.slug;
 
-  const shouldLoadUserTeams = provideUserTeams && !store.loadedUserTeams;
-
-  // If we don't need to make a request for user teams, set initiallyLoaded to true
-  const initiallyLoaded = !shouldLoadUserTeams;
-
   const [state, setState] = useState<State>({
-    initiallyLoaded,
     fetching: false,
     hasMore: store.hasMore,
     lastSearch: null,
     nextCursor: store.cursor,
     fetchError: null,
   });
-
-  const loadUserTeams = useCallback(async () => {
-    if (orgId === undefined) {
-      return;
-    }
-
-    setState(prev => ({...prev, fetching: true}));
-    try {
-      await fetchUserTeams(api, {orgId});
-
-      setState(prev => ({...prev, fetching: false, initiallyLoaded: true}));
-    } catch (err) {
-      Sentry.logger.error('Failed to fetch user teams', getErrorLogAttributes(err));
-
-      setState(prev => ({
-        ...prev,
-        fetching: false,
-        initiallyLoaded: true,
-        // oxlint-disable-next-line react/invariant
-        fetchError: err as RequestError,
-      }));
-    }
-  }, [api, orgId]);
 
   const handleFetchAdditionalTeams = useCallback(
     async (search?: string) => {
@@ -242,6 +199,7 @@ export function useTeams({limit, provideUserTeams}: Options = {}) {
       } catch (err) {
         Sentry.logger.error('Failed to search teams', getErrorLogAttributes(err));
 
+        // oxlint-disable-next-line react/invariant
         setState(prev => ({...prev, fetching: false, fetchError: err as RequestError}));
       }
     },
@@ -284,24 +242,9 @@ export function useTeams({limit, provideUserTeams}: Options = {}) {
     ]
   );
 
-  useEffect(() => {
-    if (shouldLoadUserTeams) {
-      loadUserTeams();
-    }
-  }, [shouldLoadUserTeams, loadUserTeams]);
-
-  const isSuperuser = isActiveSuperuser();
-
-  const filteredTeams = useMemo(() => {
-    return provideUserTeams && !isSuperuser
-      ? store.teams.filter(t => t.isMember)
-      : store.teams;
-  }, [store.teams, provideUserTeams, isSuperuser]);
-
   const result: Result = {
-    teams: filteredTeams,
+    teams: store.teams,
     fetching: state.fetching || store.loading,
-    initiallyLoaded: state.initiallyLoaded,
     fetchError: state.fetchError,
     hasMore: state.hasMore ?? store.hasMore,
     onSearch: handleSearch,
