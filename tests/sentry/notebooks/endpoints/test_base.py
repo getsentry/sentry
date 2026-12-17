@@ -102,7 +102,13 @@ class NotebookWriterTest(APITestCase):
             == 403
         )
         assert restricted.get(url, {"preflight": 1}).status_code == 403
-        assert restricted.post(url, data).status_code == 403
+        denied = restricted.post(url, data)
+        assert denied.status_code == 403
+        assert denied.data == {
+            "detail": "You do not have permission to perform this action.",
+            "code": "project_access_denied",
+            "projects": [{"id": other.id, "slug": other.slug}],
+        }
         opened = self.agent_client().post(url, data)
         details = self.url(
             "sentry-api-0-organization-notebook-details", notebook_id=opened.data["notebookId"]
