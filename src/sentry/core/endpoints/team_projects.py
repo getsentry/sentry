@@ -33,6 +33,7 @@ from sentry.auth.principal import is_owned_by_acting_user, require_user
 from sentry.constants import PROJECT_SLUG_MAX_LENGTH, RESERVED_PROJECT_SLUGS, ObjectStatus
 from sentry.issue_detection.detectors.disable_detectors import set_default_disabled_detectors
 from sentry.models.organization import Organization
+from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.team import Team
@@ -155,26 +156,42 @@ class TeamProjectPermission(TeamPermission):
         )
 
 
-def _has_team_admin_membership(request: Request, team: Team) -> bool:
-    """Whether the caller holds a team role with team:admin on this team.
+# Scopes that let a token create projects. The project:* scopes predate project:create, and
+# the deprecated scope translation that adds it can be turned off.
+_PROJECT_CREATE_TOKEN_SCOPES = frozenset(
+    {"project:create", "project:read", "project:write", "project:admin"}
+)
 
-    Access.has_team_scope honors team roles only when the organization has the
-    team-roles feature. Project creation does not depend on that feature, so
-    this reads the stored membership role instead.
+
+def _role_grants_project_create(
+    request: Request, organization: Organization, team: Team | None
+) -> bool:
+    """Whether the caller's org role, or their role on `team`, grants project:create.
+
+    Reads the stored roles rather than the token's scopes, so a token only needs a scope that
+    can create projects. Team roles count without the team-roles feature, because project
+    creation never depended on it.
     """
     if not request.user.is_authenticated:
         return False
-    if (
-        request.access.scopes_upper_bound is not None
-        and "team:admin" not in request.access.scopes_upper_bound
-    ):
+    upper_bound = request.access.scopes_upper_bound
+    if upper_bound is not None and not upper_bound & _PROJECT_CREATE_TOKEN_SCOPES:
         return False
-    return OrganizationMemberTeam.objects.filter(
-        is_owned_by_acting_user(request.user, "organizationmember__user_id"),
-        team=team,
-        is_active=True,
-        role__in=[role.id for role in team_roles.with_scope("team:admin")],
-    ).exists()
+    member = OrganizationMember.objects.filter(
+        is_owned_by_acting_user(request.user, "user_id"), organization_id=organization.id
+    ).get_or_none()
+    if member is None:
+        return False
+    if "project:create" in member.get_scopes():
+        return True
+    if team is None:
+        return False
+    membership = OrganizationMemberTeam.objects.filter(
+        organizationmember=member, team=team, is_active=True
+    ).get_or_none()
+    if membership is None or membership.role is None:
+        return False
+    return "project:create" in organization.get_scopes(team_roles.get(membership.role))
 
 
 def can_create_project(
@@ -182,23 +199,24 @@ def can_create_project(
 ) -> bool:
     """Whether `disable_member_project_creation` lets the caller create a project.
 
-    Callers holding project:create pass: the setting removes it from roles below Manager,
-    from team roles below Team Admin, and from Sentry Apps without org:write or team:admin.
-    The org:write and Team Admin checks remain for tokens without project:create: existing
-    tokens only get it from the deprecated scope translation, which can be turned off.
+    While it's set, roles below Manager and team roles below Team Admin lose project:create,
+    so the caller's roles decide.
     """
     if not organization.flags.disable_member_project_creation:
         return True
     access = request.access
-    if access.has_scope("project:create") or access.has_scope("org:write"):
+    if access.has_scope("project:create") or (
+        team is not None and access.has_team_scope(team, "project:create")
+    ):
         return True
-    if team is None:
-        return False
-    return (
-        access.has_team_scope(team, "project:create")
-        or access.has_team_scope(team, "team:admin")
-        or _has_team_admin_membership(request, team)
-    )
+    if getattr(request.user, "is_sentry_app", False):
+        # Sentry Apps have no role, and they only hold project:create with the
+        # granular-permission-scopes translation. Keep the scopes that let them create
+        # projects before.
+        return access.has_scope("org:write") or (
+            team is not None and access.has_team_scope(team, "team:admin")
+        )
+    return _role_grants_project_create(request, organization, team)
 
 
 class AuditData(TypedDict):
@@ -298,7 +316,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         examples=ProjectExamples.CREATE_PROJECT,
         description="""Create a new project bound to a team.
 
-        Note: If your organization has disabled member project creation, the `project:create` scope (kept only by the Admin, Manager, Owner, and Team Admin roles), the `org:write` scope, or the Team Admin role on the team is required.
+        Note: If your organization has disabled member project creation, the Admin, Manager, or Owner role, or the Team Admin role on the team, is required.
         """,
     )
     def post(

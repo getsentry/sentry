@@ -282,29 +282,12 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         )
 
     @with_feature({"organizations:team-roles": False})
-    def test_token_without_team_admin_scope_cannot_bypass_disabled_member_creation(
+    def test_team_admin_token_creates_project_when_member_creation_disabled_without_team_roles(
         self,
     ) -> None:
-        organization = self.create_organization(flags=256)
-        team = self.create_team(organization=organization)
-        user = self.create_user(is_superuser=False)
-        self.create_member(
-            user=user,
-            organization=organization,
-            role="member",
-            team_roles=[(team, "admin")],
-        )
-        token = self.create_user_auth_token(user=user, scope_list=["project:read", "project:write"])
-        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}")
-
-        response = self.get_error_response(
-            organization.slug,
-            team.slug,
-            **self.data,
-            status_code=403,
-        )
-
-        assert response.data["detail"] == DISABLED_FEATURE_ERROR_STRING
+        # The stored team role decides, not team:admin on the token.
+        self._token_create_response("member", "admin", 201)
+        self._token_create_response("member", "contributor", 403)
 
     def _token_create_response(self, role: str, team_role: str | None, status_code: int) -> None:
         organization = self.create_organization(flags=256)
@@ -320,6 +303,8 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}")
         response = self.get_response(organization.slug, team.slug, **self.data)
         assert response.status_code == status_code, response.data
+        if status_code == 403:
+            assert response.data["detail"] == DISABLED_FEATURE_ERROR_STRING
 
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_project_write_token_creates_project_for_roles_above_member(self) -> None:
@@ -335,8 +320,10 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         self._token_create_response("member", "contributor", 403)
 
     @override_options({"auth.deprecated-scope-translation.enabled": False})
-    def test_project_write_token_needs_org_write_without_translation(self) -> None:
-        self._token_create_response("owner", None, 403)
+    def test_project_write_token_creates_project_without_translation(self) -> None:
+        # Without project:create on the token, the caller's role decides.
+        self._token_create_response("owner", None, 201)
+        self._token_create_response("member", None, 403)
 
     @with_feature("organizations:granular-permission-scopes")
     @override_options({"auth.deprecated-scope-translation.enabled": True})

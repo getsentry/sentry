@@ -331,8 +331,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
             "Create a new project for an organization. A personal team (`team-{username}`) "
             "is automatically created for the caller with Team Admin role, and the project is "
             "bound to it. If the org has member project creation disabled "
-            "(`disable_member_project_creation`), the `project:create` scope (kept only by the "
-            "Admin, Manager, and Owner roles) or the `org:write` scope is required."
+            "(`disable_member_project_creation`), the Admin, Manager, or Owner role is required."
         ),
     )
     def post(
