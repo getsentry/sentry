@@ -6,6 +6,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
+from urllib3.exceptions import ReadTimeoutError
 
 from sentry import analytics, features
 from sentry.analytics.events.autofix_automation_events import AiAutofixAutomationEvent
@@ -167,7 +168,17 @@ def generate_issue_summary_only(group_id: int) -> None:
     except IssueSummaryUnavailable:
         return
 
-    get_and_update_group_fixability_score(group, force_generate=True)
+    try:
+        get_and_update_group_fixability_score(group, force_generate=True)
+    except ReadTimeoutError:
+        # Retries hit the same short read timeout and fail again. Callers that need the
+        # score generate it when it is missing, so give up instead of retrying.
+        metrics.incr(
+            "sentry.tasks.autofix.generate_issue_summary_only.fixability_timeout", sample_rate=1.0
+        )
+        logger.warning(
+            "generate_issue_summary_only.fixability_timeout", extra={"group_id": group.id}
+        )
 
 
 @instrumented_task(
