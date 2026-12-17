@@ -25,7 +25,7 @@ an integration.
      `granted_organizations` keeps none of the listed organizations.
    - `organization_change_error`. It's shown when a Sentry organization that already has a
      grant authorizes other provider organizations: the user has to uninstall the
-     integration, then install it again.
+     integration, then install it again once the uninstall's scheduled deletion has run.
    - `allows_multiple_organizations`, which is `False`. When it is `True`, override
      `granted_organizations` if `organizations_url` lists organizations the grant doesn't
      cover, and `granted_organization_names` so Seer queries only those. The configuration

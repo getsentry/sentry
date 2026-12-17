@@ -11,7 +11,7 @@ has no provider-specific logic.
 - `SeerContextIntegrationProvider.build_integration` creates or reuses one integration per
   set of provider organizations. Sentry organizations that authorize the same set share
   the grant. Switching a Sentry organization to a different set requires removing the
-  current connection first.
+  current connection first. Neither set can be connected until that removal finishes.
 - `SeerContextIntegration` has no user-editable config. When no other Sentry organization
   still uses the grant, uninstall clears the local tokens and revokes the grant at the
   provider. It clears the tokens even when revocation fails or a token refresh holds the
@@ -248,17 +248,23 @@ class SeerContextIntegrationProvider(IntegrationProvider):
             raise IntegrationConfigurationError(f"Missing {self.app.name} authorization data.")
         assert self.pipeline.organization is not None
         integration_external_id = external_id(organizations)
-        # The external id covers the whole set of provider organizations, so a grant for any
-        # other set is a different integration. An uninstalled one waits for its scheduled
-        # deletion, and shouldn't block connecting again.
-        if (
-            OrganizationIntegration.objects.filter(
-                organization_id=self.pipeline.organization.id, integration__provider=self.key
+        links = OrganizationIntegration.objects.filter(
+            organization_id=self.pipeline.organization.id, integration__provider=self.key
+        )
+        # Uninstalling leaves the link until the deletion cron, every 15 minutes, removes it.
+        # Connecting the same provider organizations before then would keep that link and
+        # lose it to the deletion, and connecting others would leave two integrations that
+        # the monitoring provider can't choose between.
+        if links.filter(
+            status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS)
+        ).exists():
+            raise IntegrationConfigurationError(
+                f"The previous {self.app.name} connection is still being removed. "
+                "Try connecting again in about 15 minutes."
             )
-            .exclude(integration__external_id=integration_external_id)
-            .exclude(status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS))
-            .exists()
-        ):
+        # The external id covers the whole set of provider organizations, so a grant for any
+        # other set is a different integration.
+        if links.exclude(integration__external_id=integration_external_id).exists():
             raise IntegrationConfigurationError(self.app.organization_change_error)
         return {
             "external_id": integration_external_id,
