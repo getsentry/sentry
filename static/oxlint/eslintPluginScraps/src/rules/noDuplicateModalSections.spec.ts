@@ -1,0 +1,139 @@
+import {RuleTester} from 'oxlint/plugins-dev';
+
+import {noDuplicateModalSections} from './noDuplicateModalSections';
+
+const ruleTester = new RuleTester({languageOptions: {parserOptions: {lang: 'tsx'}}});
+
+ruleTester.run('no-duplicate-modal-sections', noDuplicateModalSections, {
+  valid: [
+    {
+      code: `openModal(({Header, Body, Footer}) => (
+        <Fragment>
+          <Header title="Delete" />
+          <Body>Sure?</Body>
+          <Footer>Buttons</Footer>
+        </Fragment>
+      ));`,
+    },
+    {
+      code: `function Modal({Header, isLoading}) {
+        return isLoading ? <Header title="Loading" /> : <Header title="Ready" />;
+      }`,
+    },
+    {
+      code: `function Modal({Header, Body, isLoading}) {
+        if (isLoading) {
+          return <Header title="Loading" />;
+        }
+        return (
+          <Fragment>
+            <Header title="Ready" />
+            <Body />
+          </Fragment>
+        );
+      }`,
+    },
+    {
+      code: `function Modal({Header, error}) {
+        return (
+          <Fragment>
+            {error ? <Header title="Error" /> : <Header title="Ready" />}
+          </Fragment>
+        );
+      }`,
+    },
+    {
+      code: `openModal(deps => (
+        <Suspense fallback={<deps.Header title="Loading" />}>
+          <deps.Header title="Ready" />
+        </Suspense>
+      ));`,
+    },
+    {
+      code: `import {Header} from './eventListTable';
+      function List() {
+        return (
+          <Fragment>
+            <Header />
+            <Header />
+          </Fragment>
+        );
+      }`,
+    },
+    {
+      code: `const Body = styled('div')\`\`;
+      function Card() {
+        return (
+          <div>
+            <Body />
+            <Body />
+          </div>
+        );
+      }`,
+    },
+    {
+      code: `<PageOverlay
+        text={({Header, Body}) => (
+          <Fragment>
+            <Header>Upgrade</Header>
+            <Body>Description</Body>
+            <Body>Plan</Body>
+          </Fragment>
+        )}
+      />;`,
+    },
+    {
+      code: `function Modal({Body, items}) {
+        return items.map(item => <Body key={item}>{item}</Body>);
+      }`,
+    },
+  ],
+  invalid: [
+    {
+      code: `openModal(({Header}) => (
+        <Fragment>
+          <Header title="First" />
+          <Header title="Second" />
+        </Fragment>
+      ));`,
+      errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
+    {
+      code: `function Modal({Body, Footer, showMore}) {
+        return (
+          <Fragment>
+            <Body />
+            {showMore && <Body />}
+            <Footer />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Body'}}],
+    },
+    {
+      code: `function Modal(props) {
+        const {Footer} = props;
+        return (
+          <div>
+            <Footer />
+            <Flex>
+              <Footer />
+            </Flex>
+          </div>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Footer'}}],
+    },
+    {
+      code: `function Modal(props) {
+        return (
+          <Fragment>
+            <props.Header title="First" />
+            {props.isOpen ? <props.Header title="Second" /> : null}
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
+  ],
+});
