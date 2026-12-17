@@ -4,6 +4,7 @@ import binascii
 import logging
 import time
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
@@ -13,6 +14,7 @@ from django.urls import reverse
 from sentry import analytics
 from sentry import ratelimits as ratelimiter
 from sentry.analytics.events.signup_email_verification import SignupEmailVerificationSentEvent
+from sentry.auth.signup_verification_code import issue_signup_code
 from sentry.utils.dates import format_duration
 from sentry.utils.email import MessageBuilder
 from sentry.utils.hashlib import sha256_text
@@ -116,6 +118,46 @@ def send_signup_verification_email(
         analytics.record(
             SignupEmailVerificationSentEvent(email_hash=email_hash, signup_method=url_name)
         )
+
+
+def send_signup_verification_code_email(
+    email: str,
+    signup_method: str,
+    max_age_minutes: int = DEFAULT_MAX_AGE_MINUTES,
+    email_hash: str | None = None,
+) -> str:
+    """
+    Send a signup verification email with a code and no link, and return the
+    verification id the code was issued for.
+
+    For signups without the browser session that a link needs, such as from
+    the CLI. The caller hands the verification id to whoever finishes the
+    signup, who checks the code with check_signup_code.
+    """
+    issued = issue_signup_code(email, ttl=timedelta(minutes=max_age_minutes))
+
+    msg = MessageBuilder(
+        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Confirm Email",
+        template="sentry/emails/signup_verification_code.txt",
+        html_template="sentry/emails/signup_verification_code.html",
+        type="user.confirm_email",
+        context={
+            "confirm_email": email,
+            "code": issued.code,
+            "expiry_text": format_duration(max_age_minutes, floor_to_largest_unit=False),
+        },
+    )
+    msg.send_async([email])
+
+    logger.info(
+        "signup_verification.sent",
+        extra={
+            "email_hash": email_hash or hash_email(email),
+            "signup_method": signup_method,
+            "verification_method": "code",
+        },
+    )
+    return issued.verification_id
 
 
 def verify_signup_link(signed_data: str) -> dict[str, Any]:

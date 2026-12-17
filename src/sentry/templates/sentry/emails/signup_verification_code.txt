@@ -1,0 +1,9 @@
+Thanks for signing up for Sentry!
+
+Enter this code to confirm your email ({{ confirm_email|safe }}):
+
+{{ code }}
+
+This code will expire in {{ expiry_text }}.
+
+If you did not sign up, you may simply ignore this email.
