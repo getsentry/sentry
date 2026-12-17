@@ -2,7 +2,6 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
@@ -100,11 +99,9 @@ export function InviteMembersModal({
                 isOverMemberLimit,
               }}
             >
-              <Header closeButton>
-                <ErrorAlert />
-                <Heading as="h4">{t('Invite New Members')}</Heading>
-              </Header>
+              <Header title={t('Invite New Members')} />
               <Body>
+                <ErrorAlert />
                 <InviteMessage />
                 {headerInfo}
                 <StyledInviteRow

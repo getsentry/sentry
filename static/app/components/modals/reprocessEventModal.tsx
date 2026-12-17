@@ -8,7 +8,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Separator} from '@sentry/scraps/separator';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
@@ -84,9 +83,7 @@ export function ReprocessingEventModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Reprocess Events')}</Heading>
-      </Header>
+      <Header title={t('Reprocess Events')} />
       <Body>
         <Introduction>
           {t(

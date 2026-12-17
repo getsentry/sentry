@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -67,7 +68,9 @@ class OAuthToken(BaseModel):
 
 
 class SeerContextOAuthApp(ABC):
-    """A provider's OAuth app that grants Seer read-only access to one provider organization.
+    """A provider's OAuth app that grants Seer read-only access to provider organizations.
+
+    A grant covers one organization unless the app sets `allows_multiple_organizations`.
 
     Subclasses describe how the provider's OAuth endpoints differ; token storage, rotation
     and revocation are shared.
@@ -87,6 +90,8 @@ class SeerContextOAuthApp(ABC):
     max_token_lifetime = timedelta(days=30)
     token_success_statuses: frozenset[int] = frozenset({200})
     revoke_success_statuses: frozenset[int] = frozenset({200})
+    # Whether one grant may cover several provider organizations.
+    allows_multiple_organizations = False
 
     @property
     def authorization_error(self) -> str:
@@ -103,6 +108,24 @@ class SeerContextOAuthApp(ABC):
     @property
     def multiple_organizations_error(self) -> str:
         return self.response_error
+
+    @property
+    def no_granted_organizations_error(self) -> str:
+        """The error when `granted_organizations` keeps none of the listed organizations."""
+        return self.permissions_error
+
+    @property
+    def organization_change_error(self) -> str:
+        """The error when a Sentry organization that already has a grant authorizes other
+        provider organizations."""
+        if self.allows_multiple_organizations:
+            return (
+                f"To change which {self.name} organizations Seer can read, uninstall the current "
+                f"{self.name} integration, then install it again."
+            )
+        return (
+            f"Remove the current {self.name} connection before connecting a different organization."
+        )
 
     @property
     def client_id(self) -> str:
@@ -140,9 +163,18 @@ class SeerContextOAuthApp(ABC):
         organization is renamed.
         """
 
+    def granted_organizations(
+        self, access_token: str, organizations: list[SeerContextOrganization]
+    ) -> list[SeerContextOrganization]:
+        """The listed organizations the grant covers.
+
+        Override this when `organizations_url` lists more than the grant covers.
+        """
+        return organizations
+
     @abstractmethod
-    def organization_metadata(self, organization: SeerContextOrganization) -> dict[str, str]:
-        """Integration metadata that identifies the organization and outlives the grant.
+    def organization_metadata(self, organizations: list[SeerContextOrganization]) -> dict[str, Any]:
+        """Integration metadata that identifies the organizations and outlives the grant.
 
         Uninstall keeps this metadata and drops only `TOKEN_METADATA_KEYS`, so it must not
         contain credentials.
@@ -222,8 +254,12 @@ class SeerContextOAuthApp(ABC):
     def refresh_access_token(self, refresh_token: str) -> OAuthToken:
         return self._request_token({"grant_type": "refresh_token", "refresh_token": refresh_token})
 
-    def fetch_organization(self, access_token: str) -> SeerContextOrganization:
-        """Identify the single organization selected in the provider's consent screen."""
+    def granted_organization_names(self, metadata: Mapping[str, Any]) -> list[str] | None:
+        """The organization names Seer may query with the grant, or None for no limit."""
+        return None
+
+    def fetch_organizations(self, access_token: str) -> list[SeerContextOrganization]:
+        """Identify the organizations selected in the provider's consent screen."""
         try:
             response = safe_urlopen(
                 self.organizations_url,
@@ -243,16 +279,20 @@ class SeerContextOAuthApp(ABC):
         organizations = self.organizations(body) if response.status_code == 200 else None
         if not organizations:
             raise IntegrationConfigurationError(self.response_error)
-        if len(organizations) > 1:
+        if len(organizations) > 1 and not self.allows_multiple_organizations:
             raise IntegrationConfigurationError(self.multiple_organizations_error)
-        organization = (
-            self.parse_organization(organizations[0])
-            if isinstance(organizations[0], dict)
-            else None
-        )
-        if organization is None:
+        parsed = [
+            self.parse_organization(organization) if isinstance(organization, dict) else None
+            for organization in organizations
+        ]
+        if any(organization is None for organization in parsed):
             raise IntegrationConfigurationError(self.response_error)
-        return organization
+        granted = self.granted_organizations(
+            access_token, [organization for organization in parsed if organization is not None]
+        )
+        if not granted:
+            raise IntegrationConfigurationError(self.no_granted_organizations_error)
+        return granted
 
 
 def _stored_token(

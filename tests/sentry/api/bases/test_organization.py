@@ -30,6 +30,7 @@ from sentry.api.bases.organization import (
     OrganizationPermission,
     OrganizationReleasePermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTelemetryAndStaffPermission,
     OrganizationTelemetryPermission,
     OrganizationTraceItemPermission,
 )
@@ -618,6 +619,16 @@ class OrganizationTelemetryPermissionTest(TestCase):
         assert self.has_perm(["telemetry:read"])
         assert self.has_perm(["org:read"])
         assert not self.has_perm(["event:read"])
+
+    def test_staff_variant_accepts_telemetry_read(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method="GET")
+        )
+        permission = OrganizationTelemetryAndStaffPermission()
+        assert permission.has_permission(request, APIView())
+        assert permission.has_object_permission(request, APIView(), self.organization)
 
 
 class OrganizationReleasePermissionTest(TestCase):

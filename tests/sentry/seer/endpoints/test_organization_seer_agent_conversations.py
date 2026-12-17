@@ -319,7 +319,6 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
     @with_feature(
         [
             "organizations:seer-assisted-query-cross-event-explorer",
-            "organizations:explore-interpolation-and-smoothing",
             "organizations:visibility-explore-view",
             "organizations:ourlogs-enabled",
         ]

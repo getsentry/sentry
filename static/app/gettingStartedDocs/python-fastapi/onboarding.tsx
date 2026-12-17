@@ -3,6 +3,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {
   StepType,
   type DocsParams,
+  type NextStep,
   type OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {logsVerify} from 'sentry/gettingStartedDocs/python/logs';
@@ -133,7 +134,7 @@ async def trigger_error():
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [] as any[];
+    const steps: NextStep[] = [];
     if (params.isLogsSelected) {
       steps.push({
         id: 'logs',

@@ -2146,6 +2146,25 @@ class OrganizationReleaseCreateTest(APITestCase):
         )
         assert response.status_code == 201, response.content
 
+    def test_api_key_with_release_write(self) -> None:
+        org = self.create_organization()
+        org.flags.allow_joinleave = False
+        org.save()
+        team = self.create_team(organization=org)
+        project = self.create_project(teams=[team], organization=org)
+        url = reverse(
+            "sentry-api-0-organization-releases", kwargs={"organization_id_or_slug": org.slug}
+        )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            api_key = ApiKey.objects.create(organization_id=org.id, scope_list=["release:write"])
+        response = self.client.post(
+            url,
+            data={"version": "1.2.1", "projects": [project.slug]},
+            HTTP_AUTHORIZATION=self.create_basic_auth_header(api_key.key),
+        )
+        assert response.status_code == 201, response.content
+
     def test_org_auth_token(self) -> None:
         org = self.create_organization()
         org.flags.allow_joinleave = False
@@ -3280,6 +3299,17 @@ class OrganizationReleasesBaseEndpointGetProjectsTest(TestCase):
 
         # Should return empty list - no cross-org access allowed
         assert projects == []
+
+    def test_api_key_with_release_read_returns_projects(self) -> None:
+        org = self.create_organization()
+        project = self.create_project(organization=org)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            api_key = ApiKey.objects.create(organization_id=org.id, scope_list=["release:read"])
+
+        request = drf_request_from_request(self.make_request(auth=api_key))
+        request.access = access.from_request(request, org)
+
+        assert self.endpoint.get_projects(request, org) == [project]
 
     def test_api_token_same_organization_returns_projects(self) -> None:
         """

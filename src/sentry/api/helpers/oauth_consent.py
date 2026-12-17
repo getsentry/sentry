@@ -179,7 +179,7 @@ _PERMISSION_RESOURCES = (
         ("release:read", "release:write"),
         access_descriptions={
             "read": "View releases, their commits and deploys, and release threshold statuses. Doesn't include release files, source maps, or debug files.",
-            "write": "Create, update, and delete releases, set their commits, and create deploys. Doesn't include uploading files.",
+            "write": "Create, update, and delete releases, set their commits, and create deploys.",
         },
     ),
     OAuthPermissionResource(
@@ -286,7 +286,7 @@ _PERMISSION_RESOURCES = (
         "Telemetry",
         ("telemetry:read",),
         access_descriptions={
-            "read": "View errors, spans, logs, trace metrics, profiles, and issue occurrences, including user feedback.",
+            "read": "View errors, spans, logs, trace metrics, profiles, release health sessions, and issue occurrences, including user feedback.",
         },
     ),
     OAuthPermissionResource(

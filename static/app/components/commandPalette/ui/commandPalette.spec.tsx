@@ -26,7 +26,6 @@ jest.mock('@tanstack/react-virtual', () => ({
 }));
 
 import {
-  makeCloseButton,
   makeClosableHeader,
   ModalBody,
   ModalFooter,
@@ -53,7 +52,6 @@ function makeRenderProps(onClose: () => void) {
     Body: ModalBody,
     Footer: ModalFooter,
     Header: makeClosableHeader(onClose),
-    CloseButton: makeCloseButton(onClose),
   };
 }
 

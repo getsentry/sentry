@@ -115,8 +115,8 @@ function getAbuseData(
   let regionStart: number | null = null;
   let regionEnd: number | null = null;
 
-  for (let i = 0; i < intervals.length; i++) {
-    const ts = new Date(intervals[i]!).getTime();
+  for (const [i, interval] of intervals.entries()) {
+    const ts = new Date(interval).getTime();
     allTimestamps.push(ts);
 
     if (abuseByInterval[i]! > 0) {

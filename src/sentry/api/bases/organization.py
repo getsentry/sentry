@@ -218,7 +218,8 @@ class OrganizationEventPermission(OrganizationPermission):
 
 class OrganizationTelemetryPermission(OrganizationPermission):
     """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
-    metrics, profiles, and issue occurrences, such as performance issues and user feedback.
+    metrics, profiles, release health sessions, and issue occurrences, such as performance
+    issues and user feedback.
 
     Issues themselves, such as their status and assignment, aren't telemetry.
     """
@@ -226,6 +227,12 @@ class OrganizationTelemetryPermission(OrganizationPermission):
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
+
+
+class OrganizationTelemetryAndStaffPermission(
+    StaffPermissionMixin, OrganizationTelemetryPermission
+):
+    pass
 
 
 # The scope that reads each trace item type, besides the broad org or project scopes. Every type
@@ -1079,9 +1086,10 @@ class OrganizationReleasesBaseEndpoint(OrganizationEndpoint):
         if is_api_key_auth(request.auth):
             if request.auth.organization_id != organization.id:
                 return []
-            has_valid_api_key = request.auth.has_scope(
-                "project:releases"
-            ) or request.auth.has_scope("project:write")
+            has_valid_api_key = any(
+                request.auth.has_scope(scope)
+                for scope in ("project:releases", "project:write", "release:read", "release:write")
+            )
 
         if is_org_auth_token_auth(request.auth):
             if request.auth.organization_id != organization.id:

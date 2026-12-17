@@ -85,8 +85,7 @@ type FrameIndex = Record<string | number, ProfilingFrame>;
 export function createStacktraceFrameIndex(frames: StacktraceFrame[]): FrameIndex {
   const index: FrameIndex = {};
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     index[i] = new ProfilingFrame(
       {
         key: i,

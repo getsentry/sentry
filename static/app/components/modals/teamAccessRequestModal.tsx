@@ -18,7 +18,7 @@ export interface CreateTeamAccessRequestModalProps
 }
 
 export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModalProps) {
-  const {memberId, orgId, teamId, closeModal, Body, Footer} = props;
+  const {memberId, orgId, teamId, closeModal, Header, Body, Footer} = props;
 
   const {mutate: createRequest, isPending} = useMutation({
     mutationFn: () =>
@@ -36,6 +36,7 @@ export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModal
 
   return (
     <Fragment>
+      <Header aria-label={t('Request team access')} />
       <Body>
         {tct(
           'You do not have permission to add members to the #[team] team, but we will send a request to your organization admins for approval.',
