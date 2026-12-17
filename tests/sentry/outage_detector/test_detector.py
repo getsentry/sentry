@@ -337,6 +337,21 @@ def test_abnormal_windows_dont_feed_the_baseline(client: Client) -> None:
     assert (result.windows, result.active, result.failing) == (4, 200_400 + 201, 2_004 + 1)
 
 
+def test_windows_with_too_few_failing_orgs_feed_the_baseline(client: Client) -> None:
+    records = [WindowRecord("openai", 20, 0, usable=True)]
+    record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
+    # 2 of 20 scores over abnormal_score at the floored baseline.
+    for i in range(4):
+        write_window(client, "openai", W0 + i * WINDOW, healthy=18, failing=2)
+    start_at(client, W0)
+
+    detector(client).score_ready_windows(NOW)
+
+    assert states(client) == {}
+    result = baseline(client, "openai")
+    assert (result.windows, result.active, result.failing) == (5, 20 + 80, 8)
+
+
 def test_open_outage_without_calls_pauses_then_expires(
     client: Client, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1006,8 +1021,8 @@ def test_logs_a_sample_of_the_other_windows(
     assert (logs[0]["state"], logs[0]["failing"], logs[0]["active"]) == ("healthy", 0, 200)
 
 
-@pytest.mark.parametrize("failing,logged", [(1, False), (SETTINGS.min_failing_orgs, True)])
-def test_logs_healthy_windows_with_enough_failing_orgs_to_suspect(
+@pytest.mark.parametrize("failing,logged", [(2, False), (SETTINGS.abnormal_min_failing_orgs, True)])
+def test_logs_healthy_windows_with_enough_failing_orgs_to_be_abnormal(
     client: Client, caplog: pytest.LogCaptureFixture, failing: int, logged: bool
 ) -> None:
     # With no baseline the state stays healthy, and any failing org scores over log_score.
