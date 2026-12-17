@@ -42,8 +42,9 @@ export function handleTriggerTab(event: KeyboardEvent, overlay: HTMLElement) {
   }
 }
 
-// Treat the portal as if it followed the trigger. The browser handles Tab
-// between controls inside the overlay.
+// Tab enters the overlay after the last trigger control. Once the overlay
+// closes, Shift+Tab from the next page control returns directly to the trigger.
+// The browser handles Tab between controls inside the overlay.
 export function handleOverlayTab(
   event: KeyboardEvent<HTMLElement>,
   getTrigger: () => HTMLElement | null,
