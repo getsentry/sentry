@@ -20,7 +20,10 @@ from sentry import features, options
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
 from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.incidents.utils.types import ProcessedSubscriptionUpdate, StaticDetectorDataPacket
+from sentry.incidents.utils.types import (
+    StaticDetectorDataPacket,
+    StaticDetectorProcessedSubscriptionUpdate,
+)
 from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.models.team import Team
@@ -130,7 +133,7 @@ class MetricBreachTrigger:
         process_data_packet(
             StaticDetectorDataPacket(
                 source_id=str(subscription.id),
-                packet=ProcessedSubscriptionUpdate(
+                packet=StaticDetectorProcessedSubscriptionUpdate(
                     entity="events",
                     subscription_id=subscription.subscription_id or str(subscription.id),
                     values={"value": value},
