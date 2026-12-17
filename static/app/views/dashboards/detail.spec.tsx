@@ -1215,27 +1215,36 @@ describe('Dashboards > Detail', () => {
       });
     });
 
-    it('closes the fullscreen widget on Escape and keeps the dashboard filters', async () => {
-      const {router} = render(<ViewEditDashboard />, {
-        ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/widget/0/',
-          routes: [DASHBOARD_WIDGET_ROUTE, DASHBOARD_ROUTE],
-          query: {statsPeriod: '7d', sort: '-count()'},
-        }),
-        organization: initialData.organization,
-      });
-      const {waitForModalToHide} = renderGlobalModal({
-        organization: initialData.organization,
-      });
+    it.each([
+      {action: 'Escape', close: () => userEvent.keyboard('{Escape}')},
+      {
+        action: 'a backdrop click',
+        close: () => userEvent.click(screen.getByTestId('modal-backdrop')),
+      },
+    ])(
+      'closes the fullscreen widget on $action and keeps the dashboard filters',
+      async ({close}) => {
+        const {router} = render(<ViewEditDashboard />, {
+          ...makeDashboardRouterConfig({
+            pathname: '/organizations/org-slug/dashboard/1/widget/0/',
+            routes: [DASHBOARD_WIDGET_ROUTE, DASHBOARD_ROUTE],
+            query: {statsPeriod: '7d', sort: '-count()'},
+          }),
+          organization: initialData.organization,
+        });
+        const {waitForModalToHide} = renderGlobalModal({
+          organization: initialData.organization,
+        });
 
-      const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByRole('heading', {name: 'Errors'})).toBeInTheDocument();
-      await userEvent.keyboard('{Escape}');
-      await waitForModalToHide();
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('heading', {name: 'Errors'})).toBeInTheDocument();
+        await close();
+        await waitForModalToHide();
 
-      expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
-      expect(router.location.query).toEqual({statsPeriod: '7d'});
-    });
+        expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
+        expect(router.location.query).toEqual({statsPeriod: '7d'});
+      }
+    );
 
     it('redirects user to dashboard url if widget is not found', async () => {
       const {router} = render(<ViewEditDashboard />, {
