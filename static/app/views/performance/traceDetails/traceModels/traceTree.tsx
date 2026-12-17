@@ -496,7 +496,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
       visit(traceNode, item);
     }
 
-    // Moves the pageload of a server rendered page above the server handler that rendered it.
+    // Moves the pageload of a server rendered page above the server handler that rendered it,
+    // and above the middleware that ran before it.
     traceNode.forEachChild(c => {
       if (
         c.parent &&
@@ -507,8 +508,16 @@ export class TraceTree extends TraceTreeEventDispatcher {
       ) {
         // The swap can occur at a later point when new transactions are fetched,
         // which means we need to invalidate the tree and re-render the UI.
-        const parent = c.parent.parent;
-        TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
+        const serverHandler = c.parent;
+        const documentRequest = getDocumentRequestRoot(serverHandler);
+        const parent = documentRequest.parent;
+        TraceTree.Swap({
+          parent: documentRequest,
+          child: c,
+          reason: 'pageload server handler',
+        });
+        // With a middleware, the swap only marks the middleware
+        serverHandler.reparent_reason = 'pageload server handler';
         parent!.invalidateSubtreeVisibleState();
       }
     });
@@ -1238,7 +1247,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
     return Promise.resolve();
   }
 
-  // Only supports parent/child swaps (the only ones we need)
+  // Moves the child above the parent, which can also be a more distant ancestor. The nodes between
+  // them stay below the parent.
   // E.g. needed for swapping SSR spans: https://github.com/getsentry/rfcs/blob/main/text/0138-achieving-order-between-pageload-and-srr-spans.md
   static Swap({
     parent,
@@ -1515,6 +1525,25 @@ function printTraceTreeNode(node: BaseNode, offset: number): string {
   // +1 because we may be printing from the root which is -1 indexed
   const padding = '  '.repeat(TraceTree.depth(node) + offset);
   return padding + node.printNode();
+}
+
+/**
+ * The topmost server span of a document request. Usually the server handler, but a middleware (e.g.
+ * the Next.js proxy) can run in its own transaction and be the parent of the server handler.
+ */
+function getDocumentRequestRoot(serverHandler: BaseNode): BaseNode {
+  const parent = serverHandler.parent;
+  if (
+    parent &&
+    isEAPSpanNode(parent) &&
+    parent.value.is_transaction &&
+    parent.op === 'middleware' &&
+    // With more pageloads, we can't tell which one the middleware ran for
+    parent.findAllChildren(child => child.op === 'pageload').length === 1
+  ) {
+    return parent;
+  }
+  return serverHandler;
 }
 
 const CANDIDATE_TRACE_TITLE_OPS = ['pageload', 'navigation', 'ui.load'];
