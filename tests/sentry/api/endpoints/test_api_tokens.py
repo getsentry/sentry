@@ -12,6 +12,7 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.apitoken import ApiToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
@@ -103,6 +104,33 @@ class ApiTokensCreateTest(APITestCase):
                 ]
             },
         )
+        assert response.status_code == 400
+        assert not ApiToken.objects.filter(user=self.user).exists()
+
+    def test_read_only_bundle_requires_flag(self) -> None:
+        self.create_organization(owner=self.user)
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["bundle:read_only", "event:read"]})
+        assert response.status_code == 400
+        assert response.data == {"scopes": ["bundle:read_only is not available."]}
+        assert not ApiToken.objects.filter(user=self.user).exists()
+
+    @with_feature("organizations:read-only-scope-bundle")
+    def test_read_only_bundle_with_flag(self) -> None:
+        self.create_organization(owner=self.user)
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["bundle:read_only"]})
+        assert response.status_code == 201
+        token = ApiToken.objects.get(user=self.user)
+        assert token.get_scopes() == ["bundle:read_only"]
+
+    @with_feature("organizations:read-only-scope-bundle")
+    def test_read_only_bundle_without_organization(self) -> None:
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["bundle:read_only"]})
         assert response.status_code == 400
         assert not ApiToken.objects.filter(user=self.user).exists()
 

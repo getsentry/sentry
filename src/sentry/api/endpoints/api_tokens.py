@@ -9,7 +9,7 @@ from rest_framework.fields import CharField
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import analytics
+from sentry import analytics, features
 from sentry.analytics.events.api_token_created import ApiTokenCreated
 from sentry.analytics.events.api_token_deleted import ApiTokenDeleted
 from sentry.api.api_owners import ApiOwner
@@ -29,15 +29,34 @@ from sentry.hybridcloud.models.outbox import (
 from sentry.models.apitoken import ApiToken
 from sentry.security.utils import capture_security_activity
 from sentry.types.token import AuthTokenType
+from sentry.users.models.user import User
+from sentry.users.services.user.service import user_service
 
 logger = logging.getLogger(__name__)
 
 ALLOWED_FIELDS = ["name", "tokenId"]
 
+READ_ONLY_BUNDLE = "bundle:read_only"
+
+
+def can_use_read_only_bundle(user: User) -> bool:
+    # Personal tokens aren't tied to an organization, so the bundle is allowed once any
+    # organization the user belongs to has it. Access still caps the bundle's scopes to the
+    # user's role in whichever organization the token is used against.
+    return any(
+        features.has("organizations:read-only-scope-bundle", organization, actor=user)
+        for organization in user_service.get_organizations(user_id=user.id)
+    )
+
 
 class ApiTokenSerializer(serializers.Serializer):
     name = CharField(max_length=255, allow_blank=True, required=False)
     scopes = serializers.MultipleChoiceField(required=True, choices=list(settings.SENTRY_SCOPES))
+
+    def validate_scopes(self, scopes: set[str]) -> set[str]:
+        if READ_ONLY_BUNDLE in scopes and not can_use_read_only_bundle(self.context["user"]):
+            raise serializers.ValidationError(f"{READ_ONLY_BUNDLE} is not available.")
+        return scopes
 
 
 def get_appropriate_user_id(request: Request) -> int:
@@ -89,12 +108,11 @@ class ApiTokensEndpoint(Endpoint):
 
     @method_decorator(never_cache)
     def post(self, request: Request) -> Response:
-        serializer = ApiTokenSerializer(data=request.data)
+        user = require_user(request)
+        serializer = ApiTokenSerializer(data=request.data, context={"user": user})
 
         if serializer.is_valid():
             result = serializer.validated_data
-            assert request.user.is_authenticated, "User must not be anonymous"
-            user = require_user(request)
 
             token: ApiToken | None = None
             try:
