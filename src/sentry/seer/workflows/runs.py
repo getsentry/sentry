@@ -14,6 +14,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 from pydantic import ValidationError
 
+from sentry.notebooks.models import Notebook
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.types import FeatureRunStatus
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus
@@ -93,15 +94,32 @@ class SeerWorkflowRunLifecycle:
             self._queue_slack_announcement(run)
         return run
 
-    def link_output(self, *, execution_id: int, notebook_id: int) -> None:
-        """Link a notebook to one of the run's executions as its output."""
-        _, created = SeerWorkflowOutputLink.objects.get_or_create(
-            execution_id=execution_id, notebook_id=notebook_id
-        )
+    def link_output(self, *, execution_id: int, notebook_id: int, started_notebook: bool) -> None:
+        """Link a notebook to one of the run's executions as its output.
+
+        Pass `started_notebook=False` when the run reused a notebook something else started.
+        """
+        run = self._run_queryset().select_related("workflow_config__backing_workflow").get()
+        with transaction.atomic(using=router.db_for_write(Notebook)):
+            _, created = SeerWorkflowOutputLink.objects.get_or_create(
+                execution_id=execution_id, notebook_id=notebook_id
+            )
+            if started_notebook and (config := run.workflow_config):
+                workflow = config.backing_workflow
+                Notebook.objects.filter(
+                    id=notebook_id, organization_id=self.organization_id
+                ).update(
+                    started_by_automation={
+                        "id": config.id,
+                        "name": workflow.name if workflow else None,
+                        "strategy": config.strategy,
+                        "runId": run.id,
+                    }
+                )
         if created:
             # The run's Slack message links its investigation once there is one. A failure to
             # queue that refresh must not fail the link, which the run needs to finish.
-            safe_execute(self._queue_slack_announcement, self.get_run())
+            safe_execute(self._queue_slack_announcement, run)
 
     def _queue_slack_announcement(self, run: SeerWorkflowRun) -> None:
         if not self._parse_extras(run, SeerWorkflowRunExtras).snapshot.slack_destination:

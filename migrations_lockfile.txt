@@ -27,7 +27,7 @@ monitors: 0034_add_monitor_creator
 
 nodestore: 0001_squashed_0002_nodestore_no_dictfield
 
-notebooks: 0009_add_workflow_run_writer_conversation
+notebooks: 0010_add_notebook_started_by_automation
 
 notifications: 0023_backfill_inbox_assignments_from_workflow
 

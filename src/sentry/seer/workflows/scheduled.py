@@ -418,7 +418,7 @@ def start_automation_prompt(
             )
             # The finished workflow run finds the execution through this link.
             SeerWorkflowRunLifecycle(run_id=run_id, organization_id=organization_id).link_output(
-                execution_id=execution_id, notebook_id=notebook.id
+                execution_id=execution_id, notebook_id=notebook.id, started_notebook=True
             )
         if not start_automation_prompt_workflow(
             notebook=notebook, prompt=prompt, request_id=UUID(request_id)
@@ -533,7 +533,10 @@ def _start_autofix_workflow(
                 ),
             )
             return
-        run.link_output(execution_id=execution.id, notebook_id=int(notebook_id))
+        # Seer opens a notebook of its own for each request ID, so it's never a reused one.
+        run.link_output(
+            execution_id=execution.id, notebook_id=int(notebook_id), started_notebook=True
+        )
         logger.info(
             "scheduled_automation.autofix.started",
             extra={**log_extra, "notebook_id": notebook_id},

@@ -256,6 +256,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert SeerWorkflowOutputLink.objects.filter(
             execution=execution, notebook=notebook
         ).exists()
+        notebook.refresh_from_db()
+        assert notebook.started_by_automation is not None
+        assert notebook.started_by_automation["runId"] == run.id
 
     @with_feature("organizations:investigations")
     @override_settings(SEER_API_SHARED_SECRET="scheduled-prompt-test-key")
@@ -298,6 +301,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         }
         assert notebook.source_type == NotebookSourceType.AUTOMATION
         assert notebook.created_by_service_account_id == self.config.service_account_id
+        assert notebook.started_by_automation is not None
+        assert notebook.started_by_automation["runId"] == run.id
         assert list(notebook.projects.all()) == [self.project]
 
     def failed_execution(self) -> SeerWorkflowRunExecution:
@@ -538,7 +543,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         ):
             SeerWorkflowRunLifecycle(
                 run_id=run.id, organization_id=self.organization.id
-            ).link_output(execution_id=execution.id, notebook_id=notebook.id)
+            ).link_output(execution_id=execution.id, notebook_id=notebook.id, started_notebook=True)
         enqueue.assert_called_once_with(organization_id=self.organization.id, run_id=run.id)
         announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
         announce_workflow_run(organization_id=self.organization.id, run_id=run.id)

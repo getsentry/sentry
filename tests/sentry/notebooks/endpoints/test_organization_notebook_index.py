@@ -480,16 +480,26 @@ class OrganizationNotebookIndexTest(APITestCase):
             source_revision=1,
             source={"type": NotebookSourceType.DETECTOR, "ref": {"detectorId": detector.id}},
         )
+        # Its automation was deleted, along with the run and output link that started it.
+        self.create_automation_notebook("Orphaned").update(
+            started_by_automation={
+                "id": 1,
+                "name": "Weekly errors",
+                "strategy": SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+                "runId": 1,
+            }
+        )
 
         assert self.list_titles(trigger="me") == ["Mine", "Reused"]
         assert self.list_titles(trigger="user") == ["Mine", "Reused", "Theirs"]
-        assert self.list_titles(trigger="automation") == ["Breached", "Triage"]
+        assert self.list_titles(trigger="automation") == ["Breached", "Orphaned", "Triage"]
         assert self.list_titles(trigger="detector") == ["Anomaly"]
         assert self.list_titles(strategy="breached_metric_investigation") == ["Breached"]
         assert self.list_titles(trigger="automation", strategy="scheduled_investigation") == [
-            "Triage"
+            "Orphaned",
+            "Triage",
         ]
-        assert len(self.list_titles()) == 7
+        assert len(self.list_titles()) == 8
 
     def test_automation_trigger_uses_the_first_run_in_this_organization(self) -> None:
         notebook = self.create_automation_notebook("Breached")
