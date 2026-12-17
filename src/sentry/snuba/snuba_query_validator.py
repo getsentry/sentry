@@ -18,7 +18,6 @@ from sentry.exceptions import (
 )
 from sentry.explore.utils import is_logs_enabled, is_trace_metrics_enabled
 from sentry.incidents.logic import (
-    EAP_FUNCTIONS,
     check_aggregate_column_support,
     get_column_from_aggregate,
     query_datasets_to_type,
@@ -313,7 +312,6 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
                 self.context["organization"],
                 [self.context["project"]],
                 SPAN_DEFINITIONS,
-                EAP_FUNCTIONS,
             )
         elif is_enrichment and is_equation(aggregate):
             validate_equation_aggregate(
@@ -321,7 +319,6 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
                 self.context["organization"],
                 [self.context["project"]],
                 ENRICHMENT_DEFINITIONS,
-                {"count_unique", "count_unique_if"},
             )
         else:
             try:

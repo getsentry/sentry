@@ -1,4 +1,3 @@
-from collections.abc import Container
 from datetime import timedelta
 
 from django.utils import timezone
@@ -7,6 +6,7 @@ from rest_framework import serializers
 
 from sentry.discover.arithmetic import ArithmeticError, parse_arithmetic, strip_equation
 from sentry.exceptions import InvalidSearchQuery
+from sentry.incidents.logic import EAP_FUNCTIONS
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.search.eap.columns import ColumnDefinitions
@@ -21,7 +21,6 @@ def validate_equation_aggregate(
     organization: Organization,
     projects: list[Project],
     definitions: ColumnDefinitions,
-    allowed_functions: Container[str],
 ) -> None:
     equation = strip_equation(aggregate)
     try:
@@ -43,7 +42,7 @@ def validate_equation_aggregate(
 
     for function in functions:
         match = is_function(function)
-        if match is None or match.group("function") not in allowed_functions:
+        if match is None or match.group("function").removesuffix("_if") not in EAP_FUNCTIONS:
             raise serializers.ValidationError(
                 {"aggregate": _(f"Invalid Metric: {function} is not supported in monitors.")}
             )

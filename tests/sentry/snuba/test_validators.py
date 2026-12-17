@@ -361,13 +361,12 @@ class SnubaQueryValidatorTest(TestCase):
         assert validator.validated_data["aggregate"] == aggregate
 
         validator = SnubaQueryValidator(
-            data={**data, "aggregate": "equation|count() / count_unique(user)"},
-            context=self.context,
+            data={**data, "aggregate": "equation|failure_rate() * 100"}, context=self.context
         )
         assert not validator.is_valid()
         assert validator.errors["aggregate"] == [
             ErrorDetail(
-                string="Invalid Metric: count() is not supported in monitors.", code="invalid"
+                string="Invalid Metric: failure_rate not allowed in arithmetic", code="invalid"
             )
         ]
 
