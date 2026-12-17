@@ -145,7 +145,7 @@ function startGroupCoolDown(group: DelayGroup) {
 }
 
 type OverlayStatus = 'idle' | 'warming' | 'open' | 'cooling';
-type UnderlineColor = 'warning' | 'danger' | 'success' | 'muted' | 'primary';
+type UnderlineColor = 'warning' | 'danger' | 'success' | 'muted' | 'primary' | 'inherit';
 
 export interface UseHoverOverlayProps {
   /**
@@ -249,17 +249,9 @@ const tooltipUnderline = (theme: Theme, underlineColor: UnderlineColor = 'muted'
     textDecorationThickness: '0.75px',
     textUnderlineOffset: '1.25px',
     textDecorationColor:
-      underlineColor === 'warning'
-        ? theme.tokens.content.warning
-        : underlineColor === 'danger'
-          ? theme.tokens.content.danger
-          : underlineColor === 'success'
-            ? theme.tokens.content.success
-            : underlineColor === 'muted'
-              ? theme.tokens.content.secondary
-              : underlineColor === 'primary'
-                ? theme.tokens.content.primary
-                : undefined,
+      underlineColor === 'inherit'
+        ? 'currentColor'
+        : theme.tokens.content[underlineColor === 'muted' ? 'secondary' : underlineColor],
     textDecorationStyle: 'dotted',
   }) as const;
 
