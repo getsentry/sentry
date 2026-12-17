@@ -3896,6 +3896,14 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Follow how far Snuba has stored spans, from span metric monitor results, and hold span minutes
+# it hasn't stored yet.
+register(
+    "ingest_health.span_storage.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Score each recent minute against the same minute of past weeks.
 register(
     "ingest_health.scoring.enabled",

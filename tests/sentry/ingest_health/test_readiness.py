@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from sentry.ingest_health import span_storage
 from sentry.ingest_health.counts import ERRORS_STORED, SPANS_HANDED_OFF, Source, redis_client
 from sentry.ingest_health.readiness import get_incomplete_minutes
 from sentry.ingest_health.scoring import Score, Verdict, store_verdicts
@@ -50,6 +51,18 @@ def test_minute_that_filled_up_since_it_was_scored_is_complete() -> None:
     store(ERRORS_STORED, {1: Verdict.INCOMPLETE})
 
     assert incomplete_ages(ERRORS_STORED, oldest=1) == []
+
+
+def test_span_minutes_snuba_has_not_stored_are_incomplete() -> None:
+    store(ERRORS_STORED, {3: Verdict.COMPLETE, 2: Verdict.COMPLETE, 1: Verdict.COMPLETE})
+    store(SPANS_HANDED_OFF, {3: Verdict.COMPLETE, 2: Verdict.COMPLETE, 1: Verdict.COMPLETE})
+    options = {**OPTIONS, "ingest_health.span_storage.enabled": True}
+    with override_options(options), mock.patch.object(span_storage, "_last_recorded_minute", 0):
+        # Snuba scheduled a metric monitor for 3 minutes ago, so it's stored through 2 minutes ago.
+        span_storage.record_result(NOW - timedelta(minutes=3))
+
+    assert incomplete_ages(ERRORS_STORED, oldest=3, options=options) == []
+    assert incomplete_ages(SPANS_HANDED_OFF, oldest=3, options=options) == [1, 2]
 
 
 def test_source_that_is_off_is_ignored() -> None:

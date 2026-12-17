@@ -8,6 +8,7 @@ from django.utils import timezone
 from sentry import options
 from sentry.ingest_health.counts import SOURCES, Source
 from sentry.ingest_health.scoring import Score, Verdict, score_minutes, store_verdicts
+from sentry.ingest_health.span_storage import get_stored_through
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import workflow_engine_tasks
@@ -43,6 +44,23 @@ def score_ingest_health() -> None:
         scores = score_minutes(source, now - timedelta(minutes=SCORED_MINUTES), now)
         store_verdicts(source, scores)
         _report(source, scores, now)
+
+
+@instrumented_task(
+    name="sentry.ingest_health.tasks.report_span_storage_lag",
+    namespace=workflow_engine_tasks,
+    processing_deadline_duration=50,
+    silo_mode=SiloMode.CELL,
+)
+def report_span_storage_lag() -> None:
+    """Report how far behind Snuba is at storing spans, across the region."""
+    stored_through = get_stored_through()
+    if stored_through is None:
+        return
+    lag = timezone.now() - stored_through
+    metrics.distribution(
+        "ingest_health.span_storage_lag", lag.total_seconds(), unit="second", sample_rate=1.0
+    )
 
 
 def _report(source: Source, scores: list[Score], now: datetime) -> None:

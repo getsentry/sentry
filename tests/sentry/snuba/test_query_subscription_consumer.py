@@ -9,6 +9,7 @@ import pytest
 from sentry_kafka_schemas import get_codec
 
 from sentry.conf.types.kafka_definition import Topic
+from sentry.ingest_health import span_storage
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.query_subscriptions.consumer import (
@@ -20,6 +21,7 @@ from sentry.snuba.query_subscriptions.consumer import (
 from sentry.snuba.query_subscriptions.run import _process_subscription_message
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.skips import requires_snuba
 from sentry.utils import json
 
@@ -98,6 +100,20 @@ class HandleMessageTest(BaseQuerySubscriptionTest, TestCase):
             tzinfo=timezone.utc
         )
         mock_callback.assert_called_once_with(data["payload"], sub)
+
+    @override_options({"ingest_health.span_storage.enabled": True})
+    def test_span_result_records_how_far_snuba_has_stored(self) -> None:
+        data = deepcopy(self.valid_wrapper)
+        with (
+            mock.patch.object(span_storage, "_last_recorded_minute", 0),
+            mock.patch("sentry.snuba.query_subscriptions.consumer._delete_from_snuba"),
+        ):
+            _process_subscription_message(
+                json.dumps(data).encode("utf-8"), Dataset.EventsAnalyticsPlatform
+            )
+
+        # Results are timestamped 01:23:45, and Snuba schedules them a minute behind storage.
+        assert span_storage.get_stored_through() == datetime(2020, 1, 1, 1, 24, tzinfo=timezone.utc)
 
 
 class ParseMessageValueTest(BaseQuerySubscriptionTest, unittest.TestCase):

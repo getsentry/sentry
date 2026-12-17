@@ -9,7 +9,8 @@ from sentry_kafka_schemas.schema_types.events_subscription_results_v1 import Sub
 from sentry_sdk import traces
 
 from sentry.incidents.utils.types import QuerySubscriptionUpdate
-from sentry.snuba.dataset import EntityKey
+from sentry.ingest_health import span_storage
+from sentry.snuba.dataset import Dataset, EntityKey
 from sentry.snuba.models import QuerySubscription
 from sentry.snuba.query_subscriptions.constants import topic_to_dataset
 from sentry.snuba.tasks import _delete_from_snuba
@@ -95,6 +96,9 @@ def handle_message(
                 },
             )
             return
+        if dataset == Dataset.EventsAnalyticsPlatform.value:
+            # Snuba only ran this query once storage was past its timestamp, for every organization.
+            span_storage.record_result(contents["timestamp"])
         scope.set_tag("query_subscription_id", contents["subscription_id"])
         scope.set_attribute("query_subscription_id", contents["subscription_id"])
 

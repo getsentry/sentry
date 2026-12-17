@@ -1116,6 +1116,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "workflow_engine:sentry.ingest_health.tasks.score_ingest_health",
         "schedule": timedelta(minutes=1),
     },
+    "report-span-storage-lag": {
+        "task": "workflow_engine:sentry.ingest_health.tasks.report_span_storage_lag",
+        "schedule": timedelta(minutes=1),
+    },
     "schedule-anomaly-detectors": {
         "task": "workflow_engine:sentry.anomaly_detection.schedule.schedule_anomaly_detectors",
         "schedule": timedelta(minutes=1),
