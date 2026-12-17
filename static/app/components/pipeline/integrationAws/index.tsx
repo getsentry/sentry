@@ -167,6 +167,11 @@ function AwsRoleStep({
                 )}
               </Text>
             )}
+            <Text variant="muted" size="sm">
+              {t(
+                'AWS accounts on the free plan can’t be connected: they block access from other AWS accounts.'
+              )}
+            </Text>
           </li>
           <li>
             <form.AppField name="accountId">
