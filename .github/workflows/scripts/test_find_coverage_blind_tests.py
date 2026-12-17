@@ -50,6 +50,11 @@ def _write(root: Path, files: dict[str, str]) -> list[str]:
             "walks a registry (get_exportable_sentry_models)",
         ),
         (
+            "import django.urls\n\ndef test_it():\n"
+            "    for view in django.urls.get_resolver().reverse_dict.keys():\n        assert view\n",
+            "walks a registry (get_resolver)",
+        ),
+        (
             "def test_it():\n    assert all(c.scope_map for c in Base.__subclasses__())\n",
             "walks a registry (__subclasses__)",
         ),

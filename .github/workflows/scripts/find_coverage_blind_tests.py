@@ -6,7 +6,7 @@ depend on code that never runs under their coverage context:
 
 - they start a subprocess, which coverage doesn't trace,
 - they read source as text, with ast, inspect.getsource or a glob over *.py files,
-- they walk a registry or class hierarchy that modules fill at import time,
+- they walk a registry, URL conf or class hierarchy that modules fill at import time,
   before any test's coverage context starts.
 
 Selective testing can't select these tests for a source change, so it runs
@@ -49,13 +49,13 @@ SOURCE_CALLS = frozenset(
 # iter_modules on arbitrary directories, too often to count there.
 TEST_ONLY_SOURCE_CALLS = frozenset({("ast", "parse"), ("pkgutil", "iter_modules")})
 REGISTRY_WALK_CALLS = frozenset({"__subclasses__", "get_models", "get_exportable_sentry_models"})
-REGISTRY_NAME = re.compile(r"registr", re.IGNORECASE)
+REGISTRY_NAME = re.compile(r"registr|get_resolver|url_patterns", re.IGNORECASE)
 
 # Files without any of these can't match, so they're skipped without parsing.
 TEST_HINTS = re.compile(
     r"subprocess|os\.system|os\.popen|create_subprocess|getsource|walk_packages|iter_modules"
     r"|ast\.parse|from ast import|glob\(|__subclasses__|get_models|get_exportable_sentry_models"
-    r"|registr",
+    r"|registr|get_resolver|url_patterns",
 )
 HELPER_HINTS = re.compile(r"subprocess|os\.system|os\.popen|getsource|walk_packages|glob\(")
 FROM_IMPORT = re.compile(r"^\s*from\s+((?:sentry|tools)(?:\.\w+)+)\s+import\b", re.MULTILINE)
