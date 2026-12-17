@@ -8,7 +8,6 @@ from rest_framework.response import Response
 
 from sentry import features
 from sentry.anomaly_detection.checkpoint.codec import decode
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
 from sentry.anomaly_detection.endpoints import SeriesQuerySerializer
 from sentry.anomaly_detection.evaluation.deviations import SeriesState
 from sentry.anomaly_detection.schedule import FEATURE
@@ -65,17 +64,12 @@ class OrganizationAnomalyDetectionSeriesCurrentEndpoint(OrganizationEndpoint):
 
         query = SeriesQuerySerializer(data=request.GET)
         query.is_valid(raise_exception=True)
-        params = query.validated_data
 
-        (project,) = self.get_projects(request, organization, project_ids={params["projectId"]})
-
-        key = SeriesKey(
-            project.id,
-            params["environment"],
-            Signal(params["signal"]),
-            Metric(params["metric"]),
-            params["dimensionValue"],
+        (project,) = self.get_projects(
+            request, organization, project_ids={query.validated_data["projectId"]}
         )
+
+        key = query.series_key(project)
 
         state = get_state(organization.id)
         if state is None:

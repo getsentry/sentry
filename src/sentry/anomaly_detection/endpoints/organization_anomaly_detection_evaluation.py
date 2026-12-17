@@ -14,10 +14,8 @@ from rest_framework.response import Response
 from sentry import features
 from sentry.anomaly_detection.contracts import (
     ExpectedValue,
-    Metric,
     Minute,
     SeriesKey,
-    Signal,
     as_minute,
     hour_of,
 )
@@ -135,13 +133,7 @@ class OrganizationAnomalyDetectionEvaluationEndpoint(OrganizationEndpoint):
         params = query.validated_data
         # Raises PermissionDenied without access to the project.
         (project,) = self.get_projects(request, organization, project_ids={params["projectId"]})
-        key = SeriesKey(
-            project.id,
-            params["environment"],
-            Signal(params["signal"]),
-            Metric(params["metric"]),
-            params["dimensionValue"],
-        )
+        key = query.series_key(project)
 
         now = timezone.now()
         detected_at = params["detectedAt"]
