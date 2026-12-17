@@ -83,6 +83,13 @@ from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.rpc import IDEMPOTENCY_KEY_LENGTH
 from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.integrations.services.integration import integration_service
+from sentry.integrations.slack.default_channel import (
+    SLACK_DEFAULT_CHANNEL_FEATURE,
+    SLACK_DEFAULT_CHANNEL_OPTION,
+    SlackDefaultChannel,
+    SlackDefaultChannelSerializer,
+    build_default_channel,
+)
 from sentry.lang.native.utils import (
     STORE_CRASH_REPORTS_DEFAULT,
     STORE_CRASH_REPORTS_MAX,
@@ -266,6 +273,12 @@ ORG_OPTIONS = (
         None,
     ),
     (
+        "defaultSlackChannel",
+        SLACK_DEFAULT_CHANNEL_OPTION,
+        dict,
+        None,
+    ),
+    (
         "defaultCodeReviewTriggers",
         "sentry:default_code_review_triggers",
         list,
@@ -385,6 +398,11 @@ class OrganizationSerializer(BaseOrganizationSerializer):
     seerInvestigationSlackChannelId = serializers.CharField(
         required=False, allow_null=True, max_length=255
     )
+    defaultSlackChannel = SlackDefaultChannelSerializer(
+        required=False,
+        allow_null=True,
+        help_text="The organization's default Slack channel. Null clears it.",
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     defaultSeerChatModelSelection = ModelSelectionSerializer(
         required=False,
@@ -451,6 +469,22 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         ):
             raise serializers.ValidationError("This organization can't choose a channel yet.")
         return value
+
+    def validate_defaultSlackChannel(
+        self, value: dict[str, Any] | None
+    ) -> SlackDefaultChannel | None:
+        organization = self.context["organization"]
+        if not features.has(
+            SLACK_DEFAULT_CHANNEL_FEATURE, organization, actor=self.context["user"]
+        ):
+            raise serializers.ValidationError("This organization can't set a default channel.")
+        if value is None:
+            return None
+        return build_default_channel(
+            organization_id=organization.id,
+            integration_id=value["integrationId"],
+            channel_id=value["channelId"],
+        )
 
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:
         organization = self.context["organization"]

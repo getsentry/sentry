@@ -639,6 +639,12 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         }
 
 
+class SlackDefaultChannelResponse(TypedDict):
+    integrationId: str
+    channelId: str
+    channelName: str
+
+
 # omitted here, where the fields are defined, so every subclass and union branch leaves them out
 @sentry_schema_serializer(
     omit_from_public_schema={
@@ -669,6 +675,10 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
         ApiDescription(
             "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when the organization follows Sentry's default, including when Seer chat no longer offers the model it set"
         ),
+    ]
+    defaultSlackChannel: Annotated[
+        SlackDefaultChannelResponse | None,
+        ApiDescription("The organization's default Slack channel, or null"),
     ]
 
 
@@ -1086,6 +1096,18 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         # Only token-billed organizations choose the model, so other organizations see no default.
         if features.has("organizations:token-billed-seer-enabled", obj, actor=user):
             context["defaultSeerChatModelSelection"] = get_org_set_chat_model_selection(obj)
+
+        # Importing the Slack package at module load is circular.
+        from sentry.integrations.slack.default_channel import (
+            SLACK_DEFAULT_CHANNEL_FEATURE,
+            SLACK_DEFAULT_CHANNEL_OPTION,
+            serialize_default_channel,
+        )
+
+        if features.has(SLACK_DEFAULT_CHANNEL_FEATURE, obj, actor=user):
+            context["defaultSlackChannel"] = serialize_default_channel(
+                obj.get_option(SLACK_DEFAULT_CHANNEL_OPTION)
+            )
 
         context["ingestThroughTrustedRelaysOnly"] = obj.get_option(
             "sentry:ingest-through-trusted-relays-only",
