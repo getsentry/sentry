@@ -1,4 +1,5 @@
-import {Fragment, useState} from 'react';
+import {useState} from 'react';
+import {css} from '@emotion/react';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconFire} from '@sentry/icons/fire';
 import {useQuery} from '@tanstack/react-query';
@@ -25,6 +26,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
 import {DetectorLink} from 'sentry/views/detectors/components/detectorLink';
+import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
 import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
 
 import {AlertTargetTag, type AlertTarget} from './alertTargetTag';
@@ -170,6 +172,7 @@ export function MonitorTable({
 }: Props) {
   const alertTargets = useMonitorAlertTargets(monitors.map(monitor => monitor.id));
   const {projects} = useProjects();
+  const {pageContentTop} = useTopOffset();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const projectGroups = groupByProject
     ? Array.from(
@@ -218,10 +221,11 @@ export function MonitorTable({
     </Table.Row>
   );
 
+  const isGrouped = !isError && pendingRows === 0 && projectGroups.length > 1;
+
   return (
-    <Table
-      columns={COLUMNS}
-      header={
+    <Table columns={COLUMNS} customSections css={clipOverflow}>
+      <Table.Head>
         <Table.HeaderRow>
           <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
           <Table.HeaderCell
@@ -233,74 +237,87 @@ export function MonitorTable({
           <Table.HeaderCell>{t('Notifies')}</Table.HeaderCell>
           <Table.HeaderCell />
         </Table.HeaderRow>
-      }
-    >
-      {isError && <Table.Error />}
-      {!isError &&
-        pendingRows > 0 &&
-        Array.from({length: pendingRows}, (_, index) => (
-          <Table.Row key={index}>
-            <Table.RowCell>
-              <Stack gap="xs" width="100%">
-                <Placeholder height="20px" width="50%" />
-                <Placeholder height="16px" width="70%" />
-              </Stack>
-            </Table.RowCell>
-            <Table.RowCell>
-              <Placeholder height="20px" />
-            </Table.RowCell>
-            <Table.RowCell>
-              <Placeholder height="20px" />
-            </Table.RowCell>
-            <Table.RowCell />
-          </Table.Row>
-        ))}
-      {!isError && pendingRows === 0 && monitors.length === 0 && (
-        <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
+      </Table.Head>
+      {isGrouped ? (
+        projectGroups.map(group => {
+          const isCollapsed = collapsed.has(group.id);
+          return (
+            <Table.Body key={group.id}>
+              <Table.Row css={stickyGroupHeader(pageContentTop)}>
+                <Table.RowCell
+                  column="1 / -1"
+                  gap="sm"
+                  padding="sm xl"
+                  background="secondary"
+                >
+                  <Button
+                    size="zero"
+                    variant="transparent"
+                    aria-expanded={!isCollapsed}
+                    icon={<IconChevron direction={isCollapsed ? 'right' : 'down'} />}
+                    onClick={() => toggleProject(group.id)}
+                  >
+                    <Flex align="center" gap="sm">
+                      {group.project ? (
+                        <ProjectBadge
+                          project={group.project}
+                          avatarSize={16}
+                          disableLink
+                        />
+                      ) : (
+                        t('Project %s', group.id)
+                      )}
+                      <Text size="sm" variant="muted">
+                        {tn('%s monitor', '%s monitors', group.monitors.length)}
+                      </Text>
+                    </Flex>
+                  </Button>
+                </Table.RowCell>
+              </Table.Row>
+              {!isCollapsed && group.monitors.map(renderRow)}
+            </Table.Body>
+          );
+        })
+      ) : (
+        <Table.Body>
+          {isError && <Table.Error />}
+          {!isError &&
+            pendingRows > 0 &&
+            Array.from({length: pendingRows}, (_, index) => (
+              <Table.Row key={index}>
+                <Table.RowCell>
+                  <Stack gap="xs" width="100%">
+                    <Placeholder height="20px" width="50%" />
+                    <Placeholder height="16px" width="70%" />
+                  </Stack>
+                </Table.RowCell>
+                <Table.RowCell>
+                  <Placeholder height="20px" />
+                </Table.RowCell>
+                <Table.RowCell>
+                  <Placeholder height="20px" />
+                </Table.RowCell>
+                <Table.RowCell />
+              </Table.Row>
+            ))}
+          {!isError && pendingRows === 0 && monitors.length === 0 && (
+            <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
+          )}
+          {!isError && pendingRows === 0 && monitors.map(renderRow)}
+        </Table.Body>
       )}
-      {!isError &&
-        pendingRows === 0 &&
-        (projectGroups.length > 1
-          ? projectGroups.map(group => {
-              const isCollapsed = collapsed.has(group.id);
-              return (
-                <Fragment key={group.id}>
-                  <Table.Row>
-                    <Table.RowCell
-                      column="1 / -1"
-                      gap="sm"
-                      padding="sm xl"
-                      background="secondary"
-                    >
-                      <Button
-                        size="zero"
-                        variant="transparent"
-                        aria-expanded={!isCollapsed}
-                        icon={<IconChevron direction={isCollapsed ? 'right' : 'down'} />}
-                        onClick={() => toggleProject(group.id)}
-                      >
-                        <Flex align="center" gap="sm">
-                          {group.project ? (
-                            <ProjectBadge
-                              project={group.project}
-                              avatarSize={16}
-                              disableLink
-                            />
-                          ) : (
-                            t('Project %s', group.id)
-                          )}
-                          <Text size="sm" variant="muted">
-                            {tn('%s monitor', '%s monitors', group.monitors.length)}
-                          </Text>
-                        </Flex>
-                      </Button>
-                    </Table.RowCell>
-                  </Table.Row>
-                  {!isCollapsed && group.monitors.map(renderRow)}
-                </Fragment>
-              );
-            })
-          : monitors.map(renderRow))}
     </Table>
   );
+}
+
+const clipOverflow = css`
+  overflow: clip;
+`;
+
+function stickyGroupHeader(fallbackTop: string) {
+  return css`
+    position: sticky;
+    top: var(--automation-sticky-top, ${fallbackTop});
+    z-index: 1;
+  `;
 }
