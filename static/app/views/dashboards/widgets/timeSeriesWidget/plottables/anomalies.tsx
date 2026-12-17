@@ -3,7 +3,7 @@ import {IconClock} from '@sentry/icons/clock';
 import type {CustomSeriesRenderItem, LineSeriesOption, SeriesOption} from 'echarts';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
@@ -16,7 +16,6 @@ import {
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {smartRound} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 
 import type {
   Plottable,
@@ -140,23 +139,9 @@ export class Anomalies implements Plottable {
     return threshold === null ? {} : {thresholds: {[this.config.seriesName]: threshold}};
   }
 
-  extraTooltipContent({
-    timestamp,
-    formatValue,
-    utc,
-  }: PlottableTooltipContext): React.ReactNode {
+  extraTooltipContent({timestamp, utc}: PlottableTooltipContext): React.ReactNode {
     const anomaly = this.getAnomalyAt(timestamp);
-    if (!anomaly) {
-      return null;
-    }
-    return (
-      <AnomalyTooltipDetails
-        anomaly={anomaly}
-        threshold={this.getThresholdAt(timestamp)}
-        formatValue={value => formatValue(value, this.dataType)}
-        utc={utc}
-      />
-    );
+    return anomaly ? <AnomalyTooltipDetails anomaly={anomaly} utc={utc} /> : null;
   }
 
   get name(): string {
@@ -267,8 +252,6 @@ export class Anomalies implements Plottable {
 
 interface AnomalyTooltipDetailsProps {
   anomaly: Anomaly;
-  formatValue: (value: number) => string;
-  threshold: number | null;
   utc: boolean;
 }
 
@@ -296,36 +279,13 @@ function PeriodRow({label, time}: {label: string; time: string}) {
 }
 
 /**
- * The threshold, and when the anomaly started and ended, for a tooltip over an
- * anomaly
+ * When the anomaly started and ended, for a tooltip over an anomaly
  */
-function AnomalyTooltipDetails({
-  anomaly,
-  formatValue,
-  threshold,
-  utc,
-}: AnomalyTooltipDetailsProps) {
+function AnomalyTooltipDetails({anomaly, utc}: AnomalyTooltipDetailsProps) {
   const {range, isOngoing} = anomaly;
 
   return (
     <Stack width="100%">
-      {threshold === null ? null : (
-        <Flex justify="between" align="baseline">
-          <Flex as="span" align="center" gap="xs">
-            <Container
-              as="span"
-              display="inline-block"
-              width="10px"
-              height="10px"
-              radius="full"
-              borderColor="primary"
-            />
-            <Text>{t('threshold')}</Text>
-          </Flex>
-          {/* Prophet's bounds aren't whole numbers, so round them like detector charts do */}
-          <Text>{formatValue(smartRound(threshold))}</Text>
-        </Flex>
-      )}
       <PeriodRow label={t('Started')} time={formatTime(range.start, utc)} />
       <PeriodRow
         label={t('Ended')}

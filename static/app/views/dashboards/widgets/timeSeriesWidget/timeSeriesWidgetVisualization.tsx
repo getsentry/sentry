@@ -495,9 +495,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               </Flex>
             )
           : '',
+      // Plottables' extra content, like anomalies, goes last
       renderSeriesDetails: (seriesNames, timestamp) =>
-        renderExtraTooltipContent(timestamp) +
-        (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? ''),
+        (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '') +
+        renderExtraTooltipContent(timestamp),
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,

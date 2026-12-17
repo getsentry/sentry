@@ -471,8 +471,25 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0]).toHaveTextContent(line.label);
       expect(rows[0]).toHaveTextContent('+10');
-      expect(rows[1]).toHaveTextContent('threshold');
       expect(rows[1]).toHaveTextContent('Started');
+    });
+
+    it('shows the anomaly after other series details', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[line]}
+          anomalies={anomalies}
+          renderTooltipSeriesDetails={() => '<div>Event ingestion is incomplete.</div>'}
+        />
+      );
+
+      const rows = renderTooltipAt(1729800000000).querySelectorAll(
+        '.tooltip-series > div'
+      );
+
+      expect(rows).toHaveLength(3);
+      expect(rows[1]).toHaveTextContent('Event ingestion is incomplete.');
+      expect(rows[2]).toHaveTextContent('Started');
     });
 
     it('shows only the series row outside anomalies', () => {

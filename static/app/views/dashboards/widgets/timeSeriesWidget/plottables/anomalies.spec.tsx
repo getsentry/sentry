@@ -153,13 +153,10 @@ describe('Anomalies', () => {
       config
     );
 
-    function getContext(
-      timestamp: number,
-      formatValue: (value: number) => string = value => `${value}M`
-    ): PlottableTooltipContext {
+    function getContext(timestamp: number): PlottableTooltipContext {
       return {
         baggage: {},
-        formatValue: value => formatValue(Number(value)),
+        formatValue: value => `${value}M`,
         showConfidence: false,
         timestamp,
         utc: true,
@@ -183,9 +180,9 @@ describe('Anomalies', () => {
       expect(anomalies.getBaggage(HOUR_MS / 2)).toEqual({});
     });
 
-    it('shows the threshold and when the anomaly started and ended', () => {
+    it('shows when the anomaly started and ended', () => {
       expect(renderContent(anomalies.extraTooltipContent(getContext(HOUR_MS)))).toBe(
-        'threshold11MStartedJan 1, 1970 1:00 AMEndedJan 1, 1970 3:00 AM'
+        'StartedJan 1, 1970 1:00 AMEndedJan 1, 1970 3:00 AM'
       );
     });
 
@@ -199,29 +196,6 @@ describe('Anomalies', () => {
 
     it('shows nothing outside anomalies', () => {
       expect(anomalies.extraTooltipContent(getContext(0))).toBeNull();
-    });
-
-    it('rounds large thresholds', () => {
-      const large = new Anomalies(
-        [
-          AnomalyDetectionBucketFixture({
-            timestamp: HOUR_MS,
-            isAnomaly: true,
-            yhatUpper: 5_123_456.7891,
-          }),
-        ],
-        config
-      );
-
-      expect(
-        renderContent(
-          large.extraTooltipContent(
-            getContext(HOUR_MS, value =>
-              value.toLocaleString(undefined, {maximumFractionDigits: 4})
-            )
-          )
-        )
-      ).toContain('threshold5,123,457');
     });
   });
 });
