@@ -216,6 +216,17 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
+class OrganizationMetaPermission(OrganizationPermission):
+    """For endpoints about the organization itself, such as its details and settings."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "organization_meta:read"],
+        "POST": ["org:write", "org:admin"],
+        "PUT": ["org:write", "org:admin"],
+        "DELETE": ["org:admin"],
+    }
+
+
 class OrganizationProjectMetaPermission(OrganizationPermission):
     """For endpoints that list the organization's projects or read facts about them, such as
     how many there are or whether they have received events."""

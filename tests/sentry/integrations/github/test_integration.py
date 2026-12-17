@@ -686,6 +686,24 @@ class GitHubIntegrationTest(IntegrationTestCase):
             ]
 
     @responses.activate
+    def test_get_repositories_sync_reads_past_the_default_page_limit(self) -> None:
+        with self.tasks():
+            self.assert_setup_flow()
+
+        integration = Integration.objects.get(provider=self.provider.key)
+        installation = get_installation_of_type(
+            GitHubIntegration, integration, self.organization.id
+        )
+
+        with (
+            patch.object(client.GitHubBaseClient, "page_number_limit", 1),
+            patch.object(client.GitHubBaseClient, "page_size", 1),
+        ):
+            result = installation.get_repositories(raise_on_page_limit=True, parallel=True)
+
+        assert len(result) > 1
+
+    @responses.activate
     def test_get_stacktrace_link_file_exists(self) -> None:
         self.assert_setup_flow()
         integration = Integration.objects.get(provider=self.provider.key)

@@ -44,6 +44,8 @@ class ApiScopes(Sequence[str]):
 
     integration = (("integration:read"), ("integration:write"), ("integration:admin"))
 
+    member_directory = ("member_directory:read",)
+
     membership = (
         ("membership:read"),
         ("membership:write"),
@@ -51,6 +53,7 @@ class ApiScopes(Sequence[str]):
         ("membership:invite"),
     )
 
+    organization_meta = ("organization_meta:read",)
     project_meta = ("project_meta:read",)
 
     release = (("release:read"), ("release:write"))
@@ -83,7 +86,9 @@ class ApiScopes(Sequence[str]):
             + self.__class__.attachment
             + self.__class__.dashboard
             + self.__class__.integration
+            + self.__class__.member_directory
             + self.__class__.membership
+            + self.__class__.organization_meta
             + self.__class__.project_meta
             + self.__class__.release
             + self.__class__.replay

@@ -143,6 +143,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "member_directory",
+        "Member directory",
+        ("member_directory:read",),
+        access_descriptions={
+            "read": "View organization members, including their emails and teams, and pending invite requests.",
+        },
+    ),
+    OAuthPermissionResource(
         "membership",
         "Organization and team membership",
         ("membership:read", "membership:write", "membership:admin", "membership:invite"),
@@ -151,6 +159,14 @@ _PERMISSION_RESOURCES = (
             "write": "Invite members, handle invite and team access requests, and manage team membership.",
             "admin": "Change member roles and remove organization members.",
             "invite": "Invite organization members.",
+        },
+    ),
+    OAuthPermissionResource(
+        "organization_meta",
+        "Organization details (read-only)",
+        ("organization_meta:read",),
+        access_descriptions={
+            "read": "View organization details and settings. Doesn't include members, projects' data, or API keys.",
         },
     ),
     OAuthPermissionResource(
