@@ -46,6 +46,10 @@ export type GrowthEventParameters = {
   'growth.demo_modal_clicked_close': Record<string, unknown>;
   'growth.demo_modal_clicked_demo': Record<string, unknown>;
   'growth.demo_modal_clicked_signup': Record<string, unknown>;
+  'growth.end_modal_close': Record<string, unknown>;
+  'growth.end_modal_more_tours': Record<string, unknown>;
+  'growth.end_modal_restart_tours': Record<string, unknown>;
+  'growth.end_modal_signup': Record<string, unknown>;
   'growth.onboarding_take_to_error': {platform?: string};
   'growth.onboarding_view_sample_event': SampleEventParam;
   'growth.platformpicker_search': PlatformSearchParam;
@@ -93,4 +97,8 @@ export const growthEventMap: Record<GrowthAnalyticsKey, string | null> = {
   'sample_event.created': 'Sample Event Created',
   'sample_event.failed': 'Sample Event Failed',
   'assistant.guide_cued': 'Assistant Guide Cued',
+  'growth.end_modal_more_tours': 'Growth: End Modal More Tours',
+  'growth.end_modal_restart_tours': 'Growth: End Modal Restart Tours',
+  'growth.end_modal_close': 'Growth: End Modal Close',
+  'growth.end_modal_signup': 'Growth: End Modal Signup',
 };
