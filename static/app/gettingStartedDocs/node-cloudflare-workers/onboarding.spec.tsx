@@ -40,7 +40,7 @@ describe('cloudflare onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows cloudflare.config.ts first and the cf commands for the Vite setup', () => {
+  it('shows only cloudflare.config.ts and the cf commands for the default setup', () => {
     renderWithOnboardingLayout(docs);
 
     expect(
@@ -50,26 +50,61 @@ describe('cloudflare onboarding docs', () => {
       screen.getByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        textWithMarkupMatcher(
-          /Still using Wrangler\? Run vite build before wrangler deploy/
-        )
+      screen.queryByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        textWithMarkupMatcher(/wrangler\.(jsonc|toml)|wrangler (dev|deploy)|cf migrate/)
       )
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
   });
 
-  it('only shows the wrangler config for the pages setup', () => {
+  it('builds with Vite and deploys with Wrangler for the Vite and Wrangler setup', () => {
     renderWithOnboardingLayout(docs, {
-      selectedOptions: {setupType: CloudflareSetupType.PAGES},
+      selectedOptions: {setupType: CloudflareSetupType.VITE_WRANGLER},
     });
 
     expect(
       screen.getByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
     ).toBeInTheDocument();
     expect(
+      screen.getByText(
+        textWithMarkupMatcher(/after version 1 of the Cloudflare Vite plugin/)
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(textWithMarkupMatcher(/vite build && wrangler deploy/))
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /import \{ sentryCloudflareVitePlugin \} from "@sentry\/cloudflare\/vite"/
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
       screen.queryByText(textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/))
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
+    ).not.toBeInTheDocument();
   });
+
+  it.each([CloudflareSetupType.MANUAL, CloudflareSetupType.PAGES])(
+    'only shows the wrangler config for the %s setup',
+    setupType => {
+      renderWithOnboardingLayout(docs, {selectedOptions: {setupType}});
+
+      expect(
+        screen.getByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/)
+        )
+      ).not.toBeInTheDocument();
+    }
+  );
 
   it('wraps the handler manually when the manual setup type is selected', () => {
     renderWithOnboardingLayout(docs, {

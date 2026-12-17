@@ -13,7 +13,7 @@ import {getInstallCodeBlock} from 'sentry/gettingStartedDocs/node/utils';
 import {t, tct} from 'sentry/locale';
 
 import type {Params, PlatformOptions} from './utils';
-import {getCompatibilityDate, isPagesSetup, isViteSetup} from './utils';
+import {getCompatibilityDate, isCfSetup, isPagesSetup, isViteSetup} from './utils';
 
 const getSdkConfigureSnippetCloudflareConfig = () => `
 import { defineConfig } from "cf/config";
@@ -64,6 +64,10 @@ export default defineConfig({
 const getCfCommandsSnippet = () => `
 cf dev     # local development
 cf deploy  # build and deploy`;
+
+const getViteWranglerCommandsSnippet = () => `
+vite dev                       # local development
+vite build && wrangler deploy  # build and deploy`;
 
 const getInstrumentFileSnippet = (params: Params) => `
 import { defineCloudflareOptions } from "@sentry/cloudflare";
@@ -181,16 +185,21 @@ const getWranglerConfigTabs = () => [
 ];
 
 const getCompatibilityContent = (params: Params): ContentBlock[] => {
-  if (isPagesSetup(params)) {
+  if (isCfSetup(params)) {
     return [
       {
         type: 'text',
         text: tct(
-          "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:wrangler.jsonc]/[code:wrangler.toml]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
+          "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:cloudflare.config.ts]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
           {code: <code />}
         ),
       },
-      {type: 'code', tabs: getWranglerConfigTabs()},
+      {
+        type: 'code',
+        language: 'typescript',
+        filename: 'cloudflare.config.ts',
+        code: getSdkConfigureSnippetCloudflareConfig(),
+      },
     ];
   }
 
@@ -198,25 +207,11 @@ const getCompatibilityContent = (params: Params): ContentBlock[] => {
     {
       type: 'text',
       text: tct(
-        "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag: in your [code:cloudflare.config.ts] if you use the [cliLink:Cloudflare CLI] ([code:cf]), which Cloudflare recommends, or in your [code:wrangler.jsonc]/[code:wrangler.toml] if you use Wrangler. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
-        {
-          code: <code />,
-          cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
-        }
+        "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:wrangler.jsonc]/[code:wrangler.toml]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
+        {code: <code />}
       ),
     },
-    {
-      type: 'code',
-      tabs: [
-        {
-          label: 'cloudflare.config.ts',
-          language: 'typescript',
-          filename: 'cloudflare.config.ts',
-          code: getSdkConfigureSnippetCloudflareConfig(),
-        },
-        ...getWranglerConfigTabs(),
-      ],
-    },
+    {type: 'code', tabs: getWranglerConfigTabs()},
   ];
 };
 
@@ -252,18 +247,22 @@ const getSetupContent = (params: Params) => {
   }
 
   if (isViteSetup(params)) {
+    const pluginLink = (
+      <ExternalLink href="https://developers.cloudflare.com/workers/vite-plugin/" />
+    );
+
     return [
       {
         type: 'text',
-        text: tct(
-          'Add the Sentry plugin to your [code:vite.config.ts], after the [pluginLink:Cloudflare Vite plugin]. It wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your [code:cloudflare.config.ts] or wrangler config, at build time.',
-          {
-            code: <code />,
-            pluginLink: (
-              <ExternalLink href="https://developers.cloudflare.com/workers/vite-plugin/" />
+        text: isCfSetup(params)
+          ? tct(
+              'Add the Sentry plugin to your [code:vite.config.ts], after the [pluginLink:Cloudflare Vite plugin]. It wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your [code:cloudflare.config.ts], at build time.',
+              {code: <code />, pluginLink}
+            )
+          : tct(
+              'Add the Sentry plugin to your [code:vite.config.ts], after version 1 of the [pluginLink:Cloudflare Vite plugin] ([code:@cloudflare/vite-plugin@1]), which reads your wrangler config. Version 2 reads only [code:cloudflare.config.ts]. The Sentry plugin wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your wrangler config, at build time.',
+              {code: <code />, pluginLink}
             ),
-          }
-        ),
       },
       {
         type: 'code',
@@ -284,24 +283,33 @@ const getSetupContent = (params: Params) => {
         filename: 'src/instrument.server.ts',
         code: getInstrumentFileSnippet(params),
       },
-      {
-        type: 'text',
-        text: tct(
-          'Run your worker locally with [code:cf dev] and deploy it with [code:cf deploy] from the [cliLink:Cloudflare CLI]. Both run the Vite build, so the plugin is applied.',
-          {
-            code: <code />,
-            cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
-          }
-        ),
-      },
-      {type: 'code', language: 'bash', code: getCfCommandsSnippet()},
-      {
-        type: 'text',
-        text: tct(
-          'Still using Wrangler? Run [code:vite build] before [code:wrangler deploy], and use [code:vite dev] instead of [code:wrangler dev]. Version 2 of the Cloudflare Vite plugin only reads [code:cloudflare.config.ts], so stay on version 1 until you migrate with [code:cf migrate].',
-          {code: <code />}
-        ),
-      },
+      ...(isCfSetup(params)
+        ? ([
+            {
+              type: 'text',
+              text: tct(
+                'Run your worker locally with [code:cf dev] and deploy it with [code:cf deploy] from the [cliLink:Cloudflare CLI]. Both run the Vite build, so the plugin is applied.',
+                {
+                  code: <code />,
+                  cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
+                }
+              ),
+            },
+            {type: 'code', language: 'bash', code: getCfCommandsSnippet()},
+          ] as const)
+        : ([
+            {
+              type: 'text',
+              text: tct(
+                'Use [code:vite dev] in place of [code:wrangler dev] for local development, and run [code:vite build] before [code:wrangler deploy], so the plugin is applied. To move to the [cliLink:Cloudflare CLI] later, run [code:cf migrate].',
+                {
+                  code: <code />,
+                  cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
+                }
+              ),
+            },
+            {type: 'code', language: 'bash', code: getViteWranglerCommandsSnippet()},
+          ] as const)),
     ] as const;
   }
 
