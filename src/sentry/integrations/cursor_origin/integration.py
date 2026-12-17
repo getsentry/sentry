@@ -204,9 +204,9 @@ class CursorOriginIntegration(RepositoryIntegration[CursorOriginApiClient], Repo
 
 
 DESCRIPTION = """
-Connect your Cursor Origin repositories to Sentry. Origin is SpaceXAI's git forge --
-linking it lets Sentry suggest the right platform when you create a project and map
-stack traces back to source.
+Connect your Origin repositories to Sentry. Origin is Grok Build's Git hosting service.
+Sentry uses your repositories to suggest a platform when you create a project and
+map stack traces back to source code.
 """
 
 FEATURES = [
@@ -244,7 +244,7 @@ metadata = IntegrationMetadata(
 
 class CursorOriginIntegrationProvider(IntegrationProvider):
     key = IntegrationProviderSlug.CURSOR_ORIGIN.value
-    name = "Cursor Origin"
+    name = "Origin"
     metadata = metadata
     integration_cls = CursorOriginIntegration
 
@@ -278,7 +278,7 @@ class CursorOriginIntegrationProvider(IntegrationProvider):
         try:
             installation = CursorOriginSetupApiClient().get_installation(installation_id)
         except ApiError as e:
-            raise IntegrationError(f"Could not read the Cursor Origin installation: {e}")
+            raise IntegrationError(f"Could not read the Origin installation: {e}")
 
         if installation.get("suspendedAt"):
             raise IntegrationError(

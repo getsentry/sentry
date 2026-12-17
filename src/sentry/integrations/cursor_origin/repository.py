@@ -66,7 +66,7 @@ def file_changes_from(files: Sequence[OriginCommitFile]) -> list[CommitPatchFile
 
 
 class CursorOriginRepositoryProvider(IntegrationRepositoryProvider[CursorOriginIntegration]):
-    name = "Cursor Origin"
+    name = "Origin"
     repo_provider = IntegrationProviderSlug.CURSOR_ORIGIN.value
     can_transfer_repositories = True
 
@@ -79,7 +79,7 @@ class CursorOriginRepositoryProvider(IntegrationRepositoryProvider[CursorOriginI
         try:
             repo = installation.get_client().get_repo(repo_name)
         except ApiError as e:
-            raise IntegrationError(f"Could not read {repo_name} from Cursor Origin: {e}")
+            raise IntegrationError(f"Could not read {repo_name} from Origin: {e}")
 
         config["external_id"] = str(repo["id"])
         config["name"] = repo["fullName"]

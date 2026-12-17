@@ -68,7 +68,7 @@ def test_build_integration_with_user_api_key(provider: CursorAgentIntegrationPro
         integration_data = provider.build_integration(state={"config": {"api_key": "cursor-api"}})
 
     mock_verify.assert_called_once()
-    assert integration_data["name"] == "Cursor Cloud Agent - Production API Key"
+    assert integration_data["name"] == "Grok Build Cloud Agent - Production API Key"
     assert integration_data["metadata"]["api_key_name"] == "Production API Key"
     assert integration_data["metadata"]["user_email"] == "developer@example.com"
 
@@ -88,7 +88,7 @@ def test_build_integration_with_service_account(provider: CursorAgentIntegration
         )
 
     mock_verify.assert_called_once()
-    assert integration_data["name"] == "Cursor Cloud Agent - Service Account Key"
+    assert integration_data["name"] == "Grok Build Cloud Agent - Service Account Key"
     assert integration_data["metadata"]["api_key_name"] == "Service Account Key"
     assert integration_data["metadata"]["user_email"] is None
 
@@ -107,7 +107,7 @@ def test_build_integration_raises_on_api_error(provider: CursorAgentIntegrationP
         mock_get_metadata.side_effect = ApiError("API Error", 500)
         with pytest.raises(
             IntegrationConfigurationError,
-            match="Unable to validate Cursor API key",
+            match="Unable to validate Grok Build API key",
         ):
             provider.build_integration(state={"config": {"api_key": "cursor-api"}})
 
@@ -128,7 +128,7 @@ def test_build_integration_raises_on_invalid_api_key(
         mock_get_metadata.side_effect = ApiError("Unauthorized", 401)
         with pytest.raises(
             IntegrationConfigurationError,
-            match="Invalid Cursor API key",
+            match="Invalid Grok Build API key",
         ):
             provider.build_integration(state={"config": {"api_key": "invalid-api-key"}})
 
@@ -307,7 +307,7 @@ class CursorIntegrationTest(IntegrationTestCase):
         integration.refresh_from_db()
         assert integration.metadata["api_key"] == "new_secret_key"
         assert integration.metadata["webhook_secret"] == "secret123"
-        assert integration.name == "Cursor Cloud Agent - Service Account Key"
+        assert integration.name == "Grok Build Cloud Agent - Service Account Key"
 
         from sentry.integrations.models.organization_integration import OrganizationIntegration
 
@@ -430,7 +430,7 @@ class CursorIntegrationTest(IntegrationTestCase):
         mock_verify.assert_not_called()
 
         integration.refresh_from_db()
-        assert integration.name == "Cursor Cloud Agent - Production Key"
+        assert integration.name == "Grok Build Cloud Agent - Production Key"
         assert integration.metadata["display_name"] is None
 
     def test_get_config_data_returns_display_name(self) -> None:
@@ -471,7 +471,7 @@ class CursorIntegrationTest(IntegrationTestCase):
         fields = {field["name"]: field for field in config}
         assert "display_name" in fields
         assert fields["display_name"]["type"] == "string"
-        assert fields["display_name"]["placeholder"] == "Cursor Cloud Agent - Production Key"
+        assert fields["display_name"]["placeholder"] == "Grok Build Cloud Agent - Production Key"
 
     @patch("sentry.integrations.cursor.client.CursorAgentClient.verify_api_key")
     def test_update_organization_config_raises_on_invalid_key(
@@ -493,7 +493,7 @@ class CursorIntegrationTest(IntegrationTestCase):
 
         installation = integration.get_installation(organization_id=self.organization.id)
 
-        with pytest.raises(IntegrationConfigurationError, match="Invalid Cursor API key"):
+        with pytest.raises(IntegrationConfigurationError, match="Invalid Grok Build API key"):
             installation.update_organization_config({"api_key": "invalid_key"})
 
         integration.refresh_from_db()
@@ -520,7 +520,7 @@ class CursorIntegrationTest(IntegrationTestCase):
         installation = integration.get_installation(organization_id=self.organization.id)
 
         with pytest.raises(
-            IntegrationConfigurationError, match="Unable to validate Cursor API key"
+            IntegrationConfigurationError, match="Unable to validate Grok Build API key"
         ):
             installation.update_organization_config({"api_key": "new_key"})
 

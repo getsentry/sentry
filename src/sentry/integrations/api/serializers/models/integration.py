@@ -242,6 +242,19 @@ class IntegrationSerializerResponse(TypedDict):
     provider: Annotated[IntegrationProviderInfo, ApiDescription("Integration provider details")]
 
 
+def get_integration_display_name(integration: Integration | RpcIntegration) -> str:
+    name = integration.name
+    if integration.provider != "cursor" or integration.metadata.get("display_name"):
+        return name
+
+    # Older installs saved the provider name alone or with an API key name or hint.
+    if name in ("Cursor Agent", "Cursor Cloud Agent"):
+        return integration.get_provider().name
+    if name.startswith(("Cursor Cloud Agent - ", "Cursor Cloud Agent (")):
+        return integration.get_provider().name + name.removeprefix("Cursor Cloud Agent")
+    return name
+
+
 @register(Integration)
 class IntegrationSerializer(Serializer):
     def serialize(
@@ -297,7 +310,7 @@ class IntegrationSerializer(Serializer):
 
         return {
             "id": str(obj.id),
-            "name": obj.name,
+            "name": get_integration_display_name(obj),
             "icon": obj.metadata.get("icon"),
             "domainName": obj.metadata.get("domain_name"),
             "accountType": obj.metadata.get("account_type"),

@@ -292,14 +292,14 @@ class CursorOriginApiClient(IntegrationProxyClient, RepositoryClient, RepoTreesC
 
         data = self.post(f"/app/installations/{self.integration.external_id}/access_tokens")
         if not isinstance(data, Mapping):
-            raise ApiError("no token or expiresAt from Cursor Origin")
+            raise ApiError("no token or expiresAt from Origin")
 
         token = data.get("token")
         expires_at = data.get("expiresAt")
         if not isinstance(token, str) or not isinstance(expires_at, str):
-            raise ApiError("no token or expiresAt from Cursor Origin")
+            raise ApiError("no token or expiresAt from Origin")
         if _parse_expires_at(expires_at) is None:
-            raise ApiError(f"unparseable expiresAt from Cursor Origin: {expires_at!r}")
+            raise ApiError(f"unparseable expiresAt from Origin: {expires_at!r}")
 
         # Re-read and write only the metadata: saving the copy read before the request would
         # undo a rename or an uninstall that landed meanwhile. No row lock, since locks on

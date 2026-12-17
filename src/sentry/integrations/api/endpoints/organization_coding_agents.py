@@ -12,6 +12,7 @@ from sentry.api.bases.organization import OrganizationEndpoint, OrganizationEven
 from sentry.auth.principal import acting_user_id
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
+from sentry.integrations.api.serializers.models.integration import get_integration_display_name
 from sentry.integrations.coding_agent.utils import get_coding_agent_providers
 from sentry.integrations.services.github_copilot_identity import github_copilot_identity_service
 from sentry.integrations.services.integration import integration_service
@@ -39,7 +40,7 @@ class OrganizationCodingAgentsEndpoint(OrganizationEndpoint):
         integrations_data: list[dict[str, str | bool | None]] = [
             {
                 "id": str(integration.id),
-                "name": integration.name,
+                "name": get_integration_display_name(integration),
                 "provider": integration.provider,
             }
             for integration in integrations

@@ -175,7 +175,7 @@ class CursorOriginInstallApiStep:
         installation_id = verify_receipt(receipt, install_state) if receipt else None
         if not installation_id:
             return PipelineStepResult.error(
-                "Cursor Origin did not return a valid installation. Please try again."
+                "Origin did not return a valid installation. Please try again."
             )
 
         pipeline.bind_state("installation_id", installation_id)

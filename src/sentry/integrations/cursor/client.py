@@ -141,7 +141,7 @@ class CursorAgentClient(CodingAgentClient):
             id=launch_response.id,
             status=CodingAgentStatus.RUNNING,
             provider=CodingAgentProviderType.CURSOR_BACKGROUND_AGENT,
-            name=f"{request.repository.owner}/{request.repository.name}: {launch_response.name or f'Cursor Agent {launch_response.id}'}",
+            name=f"{request.repository.owner}/{request.repository.name}: {launch_response.name or f'Grok Build Cloud Agent {launch_response.id}'}",
             started_at=launch_response.createdAt,
             agent_url=launch_response.target.url,
         )

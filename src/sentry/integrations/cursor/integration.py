@@ -30,11 +30,11 @@ from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps
 from sentry.shared_integrations.exceptions import ApiError, IntegrationConfigurationError
 
-DESCRIPTION = "Connect your Sentry organization with Cursor Cloud Agents."
+DESCRIPTION = "Connect your Sentry organization with Grok Build Cloud Agents."
 
 FEATURES = [
     FeatureDescription(
-        "Launch Cursor Cloud Agents via Seer to fix issues.",
+        "Launch Grok Build Cloud Agents via Seer to fix issues.",
         IntegrationFeatures.CODING_AGENT,
     ),
 ]
@@ -55,9 +55,9 @@ INTEGRATION_NAME_MAX_LENGTH = 200
 def build_default_integration_name(api_key_name: str | None, api_key: str) -> str:
     """Auto-generate the display name from the API key's name (or a key hint)."""
     if api_key_name:
-        return f"Cursor Cloud Agent - {api_key_name}"
+        return f"Grok Build Cloud Agent - {api_key_name}"
     key_hint = api_key[:8] if len(api_key) >= 8 else api_key
-    return f"Cursor Cloud Agent ({key_hint}...)"
+    return f"Grok Build Cloud Agent ({key_hint}...)"
 
 
 def resolve_integration_name(metadata: CursorIntegrationMetadata) -> str:
@@ -72,7 +72,7 @@ metadata = IntegrationMetadata(
     features=FEATURES,
     author="The Sentry Team",
     noun=_("Agent"),
-    issue_url="https://github.com/getsentry/sentry/issues/new?assignees=&labels=Component:%20Integrations&template=bug.yml&title=Cursor%20Agent%20Integration%20Problem",
+    issue_url="https://github.com/getsentry/sentry/issues/new?assignees=&labels=Component:%20Integrations&template=bug.yml&title=Grok%20Build%20Cloud%20Agent%20Integration%20Problem",
     source_url="https://github.com/getsentry/sentry/tree/master/src/sentry/integrations/cursor",
     aspects={},
 )
@@ -103,7 +103,7 @@ class CursorApiKeyApiStep:
 
 class CursorAgentIntegrationProvider(CodingAgentIntegrationProvider):
     key = "cursor"
-    name = "Cursor Agent"
+    name = "Grok Build Cloud Agent"
     metadata = metadata
     # The organizations:integrations-cursor flag has graduated; skip the
     # parent class's flag check rather than rely on a removed registration.
@@ -134,10 +134,10 @@ class CursorAgentIntegrationProvider(CodingAgentIntegrationProvider):
                 status_code = e.response.status_code
             if status_code in (401, 403):
                 raise IntegrationConfigurationError(
-                    "Invalid Cursor API key. Please verify that your API key is correct and has not been revoked."
+                    "Invalid Grok Build API key. Please verify that your API key is correct and has not been revoked."
                 )
             raise IntegrationConfigurationError(
-                "Unable to validate Cursor API key. Please try again or contact support if the issue persists."
+                "Unable to validate Grok Build API key. Please try again or contact support if the issue persists."
             )
 
         integration_name = build_default_integration_name(api_key_name, api_key)
@@ -160,7 +160,7 @@ class CursorAgentIntegrationProvider(CodingAgentIntegrationProvider):
         }
 
     def get_agent_name(self) -> str:
-        return "Cursor Agent"
+        return "Grok Build Cloud Agent"
 
     def get_agent_key(self) -> str:
         return "cursor"
@@ -182,7 +182,7 @@ class CursorAgentIntegration(CodingAgentIntegration):
                 "type": "string",
                 "label": _("Display Name"),
                 "help": _(
-                    "Customize the name shown when launching Cursor Cloud Agents. "
+                    "Customize the name shown when launching Grok Build Cloud Agents. "
                     "Leave blank to use the default."
                 ),
                 "required": False,
@@ -191,8 +191,8 @@ class CursorAgentIntegration(CodingAgentIntegration):
             {
                 "name": "api_key",
                 "type": "secret",
-                "label": _("Cursor API Key"),
-                "help": _("Update the API key used by Cursor Cloud Agents."),
+                "label": _("Grok Build API Key"),
+                "help": _("Update the API key used by Grok Build Cloud Agents."),
                 "required": True,
                 "placeholder": "***********************",
                 "formatMessageValue": False,
@@ -234,10 +234,10 @@ class CursorAgentIntegration(CodingAgentIntegration):
                 status_code = e.response.status_code
             if status_code in (401, 403):
                 raise IntegrationConfigurationError(
-                    "Invalid Cursor API key. Please verify that your API key is correct and has not been revoked."
+                    "Invalid Grok Build API key. Please verify that your API key is correct and has not been revoked."
                 )
             raise IntegrationConfigurationError(
-                "Unable to validate Cursor API key. Please try again or contact support if the issue persists."
+                "Unable to validate Grok Build API key. Please try again or contact support if the issue persists."
             )
 
         self._update_display_name(metadata, data)

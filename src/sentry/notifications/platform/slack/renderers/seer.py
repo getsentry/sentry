@@ -72,7 +72,7 @@ MAX_CHANGES = 5
 MAX_PRS = 3
 
 HANDOFF_TARGET_LABELS: dict[CodingAgentProviderType, str] = {
-    CodingAgentProviderType.CURSOR_BACKGROUND_AGENT: "Cursor",
+    CodingAgentProviderType.CURSOR_BACKGROUND_AGENT: "Grok Build",
     CodingAgentProviderType.CLAUDE_CODE_AGENT: "Claude",
     CodingAgentProviderType.GITHUB_COPILOT_AGENT: "Copilot",
 }

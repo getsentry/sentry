@@ -59,7 +59,7 @@ class CursorOriginProviderRegistrationTest(TestCase):
     def test_provider_is_registered(self) -> None:
         provider = default_manager.get(IntegrationProviderSlug.CURSOR_ORIGIN.value)
 
-        assert provider.name == "Cursor Origin"
+        assert provider.name == "Origin"
         assert provider.integration_cls is CursorOriginIntegration
 
     def test_declares_the_features_that_surface_it(self) -> None:

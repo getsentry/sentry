@@ -455,7 +455,7 @@ class TestLaunchCodingAgents(TestCase):
         assert len(result["failures"]) == 1
         failure = result["failures"][0]
         assert failure["failure_type"] == "cursor_github_access"
-        assert "Cursor does not have GitHub access" in failure["error_message"]
+        assert "Grok Build does not have GitHub access" in failure["error_message"]
         assert "install the Cursor GitHub App" in failure["error_message"]
 
 

@@ -125,6 +125,28 @@ class OrganizationCodingAgentsGetTest(BaseOrganizationCodingAgentsTest):
         assert response.status_code == 200
         assert response.data["integrations"] == []
 
+    def test_preserves_custom_name_matching_a_legacy_default(self) -> None:
+        legacy_name = "Cursor Agent"
+        default = self.create_integration(
+            organization=self.organization,
+            provider="cursor",
+            external_id="default",
+            name=legacy_name,
+        )
+        custom = self.create_integration(
+            organization=self.organization,
+            provider="cursor",
+            external_id="custom",
+            name=legacy_name,
+            metadata={"display_name": legacy_name},
+        )
+
+        response = self.get_success_response(self.organization.slug)
+        names = {item["id"]: item["name"] for item in response.data["integrations"]}
+
+        assert names[str(default.id)] == default.get_provider().name
+        assert names[str(custom.id)] == custom.name
+
     def test_with_mock_integration(self) -> None:
         """Test GET request with mocked coding agent integration."""
         organization = self.create_organization(owner=self.user)

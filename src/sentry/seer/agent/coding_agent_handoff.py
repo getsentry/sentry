@@ -213,7 +213,7 @@ def launch_coding_agents(
                     and "Failed to verify existence of branch" in e.text
                 ):
                     failure_type = "cursor_github_access"
-                    error_message = "Cursor does not have GitHub access to this repository. Please install the Cursor GitHub App to grant access."
+                    error_message = "Grok Build does not have GitHub access to this repository. Please install the Cursor GitHub App to grant access."
 
             failure: CodingAgentHandoffFailure = {
                 "repo_name": repo_name,

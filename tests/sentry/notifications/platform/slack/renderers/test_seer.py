@@ -184,7 +184,7 @@ class SeerSlackRendererTest(TestCase):
         working_section = working[0]
         assert isinstance(working_section, SectionBlock)
         assert working_section.text is not None
-        assert "Cursor" in working_section.text.text
+        assert "Grok Build" in working_section.text.text
         # Generic stopping-point text is suppressed when a handoff target is set.
         assert config["working_text"] not in working_section.text.text
 
@@ -194,7 +194,7 @@ class SeerSlackRendererTest(TestCase):
         completed_section = completed[0]
         assert isinstance(completed_section, SectionBlock)
         assert completed_section.text is not None
-        assert "Cursor" in completed_section.text.text
+        assert "Grok Build" in completed_section.text.text
         assert config["completed_text"] not in completed_section.text.text
 
     def test_render_footer_blocks_with_extra_text(self) -> None:
@@ -315,7 +315,7 @@ class SeerSlackRendererTest(TestCase):
         handoff_button = actions_block.elements[1]
         assert isinstance(handoff_button, ButtonElement)
         assert handoff_button.text is not None
-        assert handoff_button.text.text == "Hand off to Cursor"
+        assert handoff_button.text.text == "Hand off to Grok Build"
         assert handoff_button.action_id is not None
         assert handoff_button.action_id.startswith("seer_autofix_handoff::")
 
