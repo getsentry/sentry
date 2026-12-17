@@ -459,7 +459,8 @@ class EventManager:
 
         If an error event's nodestore write fails with `BigtableTransientError`, the error
         is raised as usual, and `persist_failure.state` holds what
-        `resume_persist_error_event` needs to finish saving the event later.
+        `resume_persist_error_event` needs to finish saving the event later. For a
+        transaction, it holds what `resume_persist_transaction_event` needs.
 
         We re-insert events with duplicate IDs into Snuba, which is responsible
         for deduplicating events. Since deduplication in Snuba is on the primary
@@ -503,7 +504,9 @@ class EventManager:
         event_type = self._data.get("type")
         if event_type == "transaction":
             job["data"]["project"] = project.id
-            jobs = save_transaction_events([job], projects, skip_send_first_transaction)
+            jobs = save_transaction_events(
+                [job], projects, skip_send_first_transaction, persist_failure
+            )
             return _event_from_job(jobs[0])
         elif event_type == "generic":
             job["data"]["project"] = project.id
@@ -632,15 +635,32 @@ class PersistRetryState(TypedDict):
     unprocessed: MutableMapping[str, Any] | None
 
 
+class TransactionPersistRetryState(TypedDict):
+    """
+    What `resume_persist_transaction_event` needs to store and publish a transaction that
+    was already prepared. It's sent as task arguments, so every value is serializable.
+    """
+
+    project_id: int
+    # The finalized event payload.
+    data: dict[str, Any]
+    key_id: int | None
+    category: int
+    start_time: float | None
+    received_timestamp: float
+    cache_key: str | None
+    skip_send_first_transaction: bool
+
+
 @dataclass
 class PersistFailure:
     """
-    Filled in when an error event's nodestore write fails with `BigtableTransientError`,
-    after the event was assigned to a group. Nothing after the write ran, so the event can
-    be saved later from `state` without being grouped again.
+    Filled in when an event's nodestore write fails with `BigtableTransientError`. Nothing
+    after the write ran, so the event can be saved later from `state` without being
+    prepared again. An error event's state includes the group it was assigned to.
     """
 
-    state: PersistRetryState | None = None
+    state: PersistRetryState | TransactionPersistRetryState | None = None
 
 
 def _persist_retry_state(job: Job, group_info: GroupInfo) -> PersistRetryState:
@@ -1892,13 +1912,16 @@ def _handle_regression(
     if not group.is_resolved():
         return None
 
-    # we only mark it as a regression if the event's release is newer than
-    # the release which we originally marked this as resolved
-    elif GroupResolution.has_resolution(group, release):
-        return None
+    # Releases and commits can't resolve these issue types, so don't let them
+    # hold back a regression.
+    if group.issue_type.enable_user_resolution:
+        # we only mark it as a regression if the event's release is newer than
+        # the release which we originally marked this as resolved
+        if GroupResolution.has_resolution(group, release):
+            return None
 
-    elif has_pending_commit_resolution(group):
-        return None
+        if has_pending_commit_resolution(group):
+            return None
 
     # we now think its a regression, rely on the database to validate that
     # no one beat us to this
@@ -1935,6 +1958,10 @@ def _handle_regression(
             transition_type="automatic",
             sender="handle_regression",
         )
+        if not group.issue_type.enable_user_resolution:
+            # A leftover release resolution would make the issue show as resolved in that
+            # release the next time its detector resolves it.
+            GroupResolution.objects.filter(group=group).delete()
 
     follows_semver = False
     resolved_in_activity = None
@@ -2757,9 +2784,14 @@ def save_transaction_events(
     jobs: Sequence[Job],
     projects: ProjectsMapping,
     skip_send_first_transaction: bool = False,
+    persist_failure: PersistFailure | None = None,
 ) -> Sequence[Job]:
-    from .ingest.types import ConsumerType
-
+    """
+    Saves transaction events in two phases. The first works out each event: releases,
+    users, tags, span grouping, metadata, environment and release models, and event
+    metrics. The second, `_persist_transaction_events`, stores and publishes the
+    finalized events.
+    """
     organization_ids = {project.organization_id for project in projects.values()}
     organizations = {o.id: o for o in Organization.objects.get_many_from_cache(organization_ids)}
 
@@ -2786,7 +2818,42 @@ def save_transaction_events(
     _get_or_create_environment_many(jobs, projects)
     _get_or_create_release_associated_models(jobs, projects)
     _materialize_event_metrics(jobs)
-    _nodestore_save_many(jobs=jobs, app_feature="transactions")
+    _persist_transaction_events(jobs, projects, skip_send_first_transaction, persist_failure)
+
+    return jobs
+
+
+@traces.trace
+def _persist_transaction_events(
+    jobs: Sequence[Job],
+    projects: ProjectsMapping,
+    skip_send_first_transaction: bool = False,
+    persist_failure: PersistFailure | None = None,
+) -> None:
+    """
+    Store and publish transaction events whose payloads have already been finalized.
+
+    Writes the events to nodestore, inserts them into the eventstream, saves pending
+    attachments, tracks accepted outcomes, detects performance problems and records
+    transaction info.
+
+    If the nodestore write fails with `BigtableTransientError`, fills in `persist_failure`
+    before re-raising (see `EventManager.save`).
+    """
+    from .ingest.types import ConsumerType
+
+    try:
+        _nodestore_save_many(jobs=jobs, app_feature="transactions")
+    except BigtableTransientError:
+        if persist_failure is not None:
+            # Only `EventManager.save` passes `persist_failure`, and it saves one
+            # transaction at a time, so `jobs[0]` is that transaction's job: the dict the
+            # preparation steps filled in, with its event, finalized payload, key, category
+            # and timestamps. The retry state copies what the retry needs out of it.
+            persist_failure.state = _transaction_persist_retry_state(
+                jobs[0], skip_send_first_transaction
+            )
+        raise
     _eventstream_insert_many(jobs)
 
     if options.get("store.transactions.check-pending-attachments"):
@@ -2815,7 +2882,53 @@ def save_transaction_events(
     _send_occurrence_to_platform(jobs, projects)
     _record_transaction_info(jobs, projects, skip_send_first_transaction)
 
-    return jobs
+
+def _transaction_persist_retry_state(
+    job: Job, skip_send_first_transaction: bool
+) -> TransactionPersistRetryState:
+    return {
+        "project_id": job["project_id"],
+        "data": dict(job["data"]),
+        "key_id": job["key_id"],
+        "category": int(job["category"]),
+        "start_time": job["start_time"],
+        "received_timestamp": job["received_timestamp"],
+        "cache_key": job["cache_key"],
+        "skip_send_first_transaction": skip_send_first_transaction,
+    }
+
+
+@traces.trace
+def resume_persist_transaction_event(
+    project: Project, state: TransactionPersistRetryState
+) -> Event:
+    """
+    Store and publish a transaction whose earlier nodestore write failed, from the payload
+    that was finalized then.
+    """
+    event = _get_event_instance(state["data"], project_id=project.id)
+    event._project_cache = project
+    data = event.data.data
+    # Only looks the release up: preparing the transaction created it, if it was allowed to.
+    release_version = data.get("release")
+
+    job: Job = {
+        "event": event,
+        "data": data,
+        "project_id": project.id,
+        "key_id": state["key_id"],
+        "category": DataCategory(state["category"]),
+        "start_time": state["start_time"],
+        "received_timestamp": state["received_timestamp"],
+        "level": data.get("level"),
+        "release": Release.get(project, release_version) if release_version else None,
+        "event_metrics": data["_metrics"],
+        "groups": [],
+        "cache_key": state["cache_key"],
+    }
+
+    _persist_transaction_events([job], {project.id: project}, state["skip_send_first_transaction"])
+    return event
 
 
 @traces.trace

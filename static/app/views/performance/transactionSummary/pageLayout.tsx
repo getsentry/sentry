@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
-import {Outlet} from 'react-router';
+import {useNavigate, Outlet} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {isString} from '@sentry/core';
@@ -17,6 +17,7 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {PickProjectToContinue} from 'sentry/components/pickProjectToContinue';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -29,10 +30,9 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {
   getPerformanceBaseUrl,
   getSelectedProjectPlatforms,
@@ -69,7 +69,7 @@ export function PageLayout(props: Props) {
   }
 
   const navigate = useNavigate();
-  const transactionName = getTransactionName(location);
+  const transactionName = getTransactionName(location.query.transaction);
   const [error, setError] = useState<string | undefined>();
   const [transactionThreshold, setTransactionThreshold] = useState<number | undefined>();
   const [transactionThresholdMetric, setTransactionThresholdMetric] = useState<
@@ -132,15 +132,17 @@ export function PageLayout(props: Props) {
     if (analyticsKey) {
       trackAnalytics(analyticsKey, {
         organization,
-        project_platforms: getSelectedProjectPlatforms(location, projects),
+        project_platforms: getSelectedProjectPlatforms(location.query.project, projects),
       });
     }
 
-    navigate(normalizeUrl(getNewRoute(newTab)));
+    navigate(legacyLocationDescriptorToTo(normalizeUrl(getNewRoute(newTab))));
   };
 
   if (!defined(transactionName)) {
-    redirectToPerformanceHomepage(organization, location, navigate);
+    redirectToPerformanceHomepage(organization, location.search, to =>
+      navigate(to, {replace: true})
+    );
     return null;
   }
 
@@ -186,7 +188,9 @@ export function PageLayout(props: Props) {
         {({isLoading, tableData, error: discoverQueryError}) => {
           if (discoverQueryError) {
             toast.error(t('Unable to get projects associated with transaction'));
-            redirectToPerformanceHomepage(organization, location, navigate);
+            redirectToPerformanceHomepage(organization, location.search, to =>
+              navigate(to, {replace: true})
+            );
             return null;
           }
 
@@ -306,15 +310,11 @@ const StyledBody = styled(Layout.Body)<{fillSpace?: boolean; hasError?: boolean}
 
 export function redirectToPerformanceHomepage(
   organization: Organization,
-  location: Location,
-  navigate: ReactRouter3Navigate
+  search: string,
+  replace: (to: {pathname: string; search: string}) => void
 ) {
-  // If there is no transaction name, redirect to the Performance landing page
-  navigate(
-    normalizeUrl({
-      pathname: getPerformanceBaseUrl(organization.slug),
-      query: {...location.query},
-    }),
-    {replace: true}
-  );
+  replace({
+    pathname: normalizeUrl(getPerformanceBaseUrl(organization.slug)),
+    search: qs.stringifySearch(qs.parse(search)),
+  });
 }

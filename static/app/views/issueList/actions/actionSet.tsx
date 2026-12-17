@@ -5,9 +5,11 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {ArchiveActions} from 'sentry/components/actions/archive';
+import {MergeIssueModal} from 'sentry/components/actions/mergeIssueModal';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {makeGroupPriorityDropdownOptions} from 'sentry/components/badge/groupPriority';
 import {t} from 'sentry/locale';
@@ -15,7 +17,10 @@ import {GroupStore} from 'sentry/stores/groupStore';
 import type {BaseGroup} from 'sentry/types/group';
 import {GroupStatus} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import {
+  BULK_DELETE_CATEGORIES,
+  getConfigForIssueType,
+} from 'sentry/utils/issueTypeConfig';
 import type {IssueTypeConfig} from 'sentry/utils/issueTypeConfig/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {IssueUpdateData} from 'sentry/views/issueList/types';
@@ -30,7 +35,7 @@ type Props = {
   issues: Set<string>;
   multiSelected: boolean;
   onDelete: () => void;
-  onMerge: () => void;
+  onMerge: (pair?: [string, string]) => void;
   onShouldConfirm: (action: ConfirmAction) => boolean;
   onUpdate: (data: IssueUpdateData) => void;
   query: string;
@@ -53,6 +58,7 @@ export function ActionSet({
 }: Props) {
   const organization = useOrganization();
   const area = useAnalyticsArea();
+  const {openModal} = useModal();
 
   const handleUpdate = useCallback(
     (data: IssueUpdateData) => {
@@ -109,19 +115,24 @@ export function ActionSet({
     issue => issue !== undefined
   );
 
-  // Merges require multiple issues of a single project type
+  const singleIssue =
+    !allInQuerySelected && numIssues === 1 ? selectedIssues[0] : undefined;
   const multipleIssueProjectsSelected = multiSelected && !selectedProjectSlug;
   const {enabled: mergeSupported, disabledReason: mergeDisabledReason} =
     isActionSupported(selectedIssues, 'merge');
 
   // Members may or may not have access to delete events based on organization settings
   const hasDeleteAccess = organization.access.includes('event:admin');
-  const {enabled: deleteSupported, disabledReason: deleteDisabledReason} = hasDeleteAccess
-    ? isActionSupported(selectedIssues, 'delete')
-    : {enabled: false, disabledReason: t('You do not have permission to delete issues')};
+  const deleteAction = allInQuerySelected
+    ? {
+        enabled: selectedIssues.some(issue =>
+          BULK_DELETE_CATEGORIES.includes(issue.issueCategory)
+        ),
+      }
+    : isActionSupported(selectedIssues, 'delete');
 
   const mergeDisabled =
-    !multiSelected || multipleIssueProjectsSelected || !mergeSupported;
+    (!multiSelected && !singleIssue) || multipleIssueProjectsSelected || !mergeSupported;
   const ignoreDisabled = !anySelected;
 
   // determine which ... dropdown options to show based on issue(s) selected
@@ -148,9 +159,20 @@ export function ActionSet({
   };
 
   const handleMergeClick = () => {
+    if (singleIssue) {
+      openModal(props => (
+        <MergeIssueModal
+          {...props}
+          issue={singleIssue}
+          onMerge={otherId => onMerge([singleIssue.id, otherId])}
+        />
+      ));
+      return;
+    }
+
     openConfirmModal({
       bypass: !onShouldConfirm(ConfirmAction.MERGE),
-      onConfirm: onMerge,
+      onConfirm: () => onMerge(),
       message: confirm({action: ConfirmAction.MERGE, canBeUndone: false}),
       confirmText: label('merge'),
     });
@@ -205,8 +227,10 @@ export function ActionSet({
       key: 'delete',
       label: t('Delete'),
       priority: 'danger',
-      disabled: !deleteSupported,
-      details: deleteDisabledReason,
+      disabled: !hasDeleteAccess || !deleteAction.enabled,
+      details: hasDeleteAccess
+        ? deleteAction.disabledReason
+        : t('You do not have permission to delete issues'),
       onAction: () => {
         openConfirmModal({
           bypass: !onShouldConfirm(ConfirmAction.DELETE),
@@ -259,7 +283,7 @@ export function ActionSet({
         disabled={mergeDisabled}
         tooltipProps={{title: makeMergeTooltip()}}
       >
-        {t('Merge')}
+        {singleIssue ? t('Merge with...') : t('Merge Selected')}
       </Button>
       <DropdownMenu
         triggerLabel={t('Set Priority')}
@@ -295,7 +319,7 @@ export function ActionSet({
             size="xs"
           />
         )}
-        isDisabled={!anySelected}
+        disabled={!anySelected}
       />
     </Fragment>
   );

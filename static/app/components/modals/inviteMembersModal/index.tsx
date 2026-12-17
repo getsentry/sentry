@@ -99,11 +99,9 @@ export function InviteMembersModal({
                 isOverMemberLimit,
               }}
             >
-              <Header closeButton>
-                <ErrorAlert />
-                <Heading>{t('Invite New Members')}</Heading>
-              </Header>
+              <Header title={t('Invite New Members')} />
               <Body>
+                <ErrorAlert />
                 <InviteMessage />
                 {headerInfo}
                 <StyledInviteRow
@@ -126,13 +124,6 @@ export const modalCss = css`
   width: 100%;
   max-width: 900px;
   margin: 50px auto;
-`;
-
-const Heading = styled('h1')`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.xl};
-  margin-top: 0;
-  margin-bottom: ${p => p.theme.space.sm};
 `;
 
 const StyledInviteRow = styled(InviteRowControl)`

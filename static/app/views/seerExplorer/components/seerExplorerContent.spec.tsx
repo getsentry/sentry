@@ -84,7 +84,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   featureId: null,
   billingFeature: null,
   ownerOnly: true,
-  isPolling: false,
+  isBusy: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
@@ -217,6 +217,117 @@ describe('SeerExplorerContent', () => {
       expect(
         screen.queryByRole('button', {name: 'Seer settings'})
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Response durations', () => {
+    function mockRun(runId: number, start: string, end: string) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            run_id: runId,
+            status: 'completed',
+            updated_at: end,
+            blocks: [
+              {
+                id: `user-${runId}`,
+                message: {role: 'user', content: `Question ${runId}`},
+                timestamp: start,
+                loading: false,
+              },
+              {
+                id: `tool-${runId}`,
+                message: {
+                  role: 'tool_use',
+                  content: null,
+                  thinking_content: 'Let me look.',
+                },
+                timestamp: start,
+                loading: false,
+              },
+              {
+                id: `answer-${runId}`,
+                message: {role: 'assistant', content: `Answer ${runId}`},
+                timestamp: end,
+                loading: false,
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    function RunSwitcher() {
+      const dispatch = useSeerExplorerChatDispatch();
+      return [1, 2].map(runId => (
+        <button
+          key={runId}
+          onClick={() => dispatch({type: 'set run id', payload: runId})}
+        >{`Open run ${runId}`}</button>
+      ));
+    }
+
+    function renderContent() {
+      return render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <RunSwitcher />
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      );
+    }
+
+    beforeEach(() => {
+      jest.mocked(useSeerExplorerModule.useSeerExplorer).mockRestore();
+    });
+
+    it("shows each chat's own duration when switching between loaded chats", async () => {
+      mockRun(1, '2024-01-01T00:00:00Z', '2024-01-01T00:00:05Z');
+      mockRun(2, '2024-01-01T10:00:00Z', '2024-01-01T10:00:07Z');
+      renderContent();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 1'}));
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 2'}));
+      expect(await screen.findByText('Answer 2')).toBeInTheDocument();
+      expect(screen.getByText('7.0s')).toBeInTheDocument();
+
+      // Both chats are cached now, so this swaps the blocks without an empty state between.
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 1'}));
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 2'}));
+      expect(await screen.findByText('Answer 2')).toBeInTheDocument();
+      expect(screen.getByText('7.0s')).toBeInTheDocument();
+    });
+
+    it('keeps the response mounted when a new chat gets its run id', async () => {
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'POST',
+        body: {run_id: 1},
+        asyncDelay: 50,
+      });
+      mockRun(1, '2024-01-01T00:00:00Z', '2024-01-01T00:00:05Z');
+      renderContent();
+
+      await userEvent.type(await getSeerExplorerInput(), 'Question 1');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(postMock).toHaveBeenCalled());
+      const pendingResponse = screen.getByRole('button', {name: /^Thinking/});
+
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(pendingResponse).toBeInTheDocument();
     });
   });
 
@@ -430,7 +541,7 @@ describe('SeerExplorerContent', () => {
           runId: 123,
           isError: true,
           errorStatusCode: 500,
-          isPolling: true,
+          isBusy: true,
         });
 
       render(
@@ -702,6 +813,130 @@ describe('SeerExplorerContent', () => {
       const textarea = await getSeerExplorerInput();
       await userEvent.type(textarea, 'Test message');
       expect(textarea).toHaveTextContent('Test message');
+    });
+
+    it('reports typing in the composer', async () => {
+      const onUse = jest.fn();
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await getSeerExplorerInput();
+      await userEvent.click(textarea);
+      expect(onUse).not.toHaveBeenCalled();
+
+      await userEvent.type(textarea, 'Test message');
+      expect(onUse).toHaveBeenCalled();
+    });
+
+    it('reports a sent message before Seer responds', async () => {
+      const onUse = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, sendMessage: jest.fn()});
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.type(await getSeerExplorerInput(), 'Test message');
+      onUse.mockClear();
+      await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports opening a chat from the history', async () => {
+      const onUse = jest.fn();
+      const switchToRun = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, switchToRun});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/runs/`,
+        method: 'GET',
+        body: [{id: 1, title: 'Flaky deploy', lastTriggeredAt: '2026-11-11T00:00:00Z'}],
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      // Both the inline and overflow header variants mount a chat history trigger.
+      const [chatHistory] = await screen.findAllByRole('button', {name: 'Chat history'});
+      await userEvent.click(chatHistory!);
+      await userEvent.click(await screen.findByRole('option', {name: /Flaky deploy/}));
+
+      expect(switchToRun).toHaveBeenCalledWith(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports starting a new chat', async () => {
+      const onUse = jest.fn();
+      const startNewSession = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          startNewSession,
+          sessionData: {
+            blocks: [
+              {
+                id: 'user-1',
+                message: {role: 'user', content: 'First question'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'New chat'}));
+
+      expect(startNewSession).toHaveBeenCalledTimes(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
     });
 
     it('calls sendMessage and clears input when send button is clicked', async () => {
@@ -1115,7 +1350,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, sendMessage, isPolling: true});
+        .mockReturnValue({...defaultHookReturn, sendMessage, isBusy: true});
 
       render(
         <PictureInPictureProvider>
@@ -2044,7 +2279,7 @@ describe('SeerExplorerContent', () => {
       {
         state: 'loading',
         integrations: [OrganizationIntegrationsFixture()],
-        hook: {isPolling: true},
+        hook: {isBusy: true},
       },
       {
         state: 'failed to load',
@@ -2507,7 +2742,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, isPolling: true, sendMessage});
+        .mockReturnValue({...defaultHookReturn, isBusy: true, sendMessage});
       const createMock = MockApiClient.addMockResponse({
         url: `/organizations/${investigationsOrganization.slug}/investigations/`,
         method: 'POST',

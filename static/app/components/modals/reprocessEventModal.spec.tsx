@@ -4,12 +4,7 @@ import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
@@ -25,7 +20,6 @@ describe('ReprocessEventModal', () => {
       <ReprocessingEventModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         groupId="1337"
@@ -76,7 +70,6 @@ describe('ReprocessEventModal', () => {
       <ReprocessingEventModal
         Body={ModalBody}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         groupId="1337"

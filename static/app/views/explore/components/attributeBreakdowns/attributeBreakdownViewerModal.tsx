@@ -300,9 +300,8 @@ export default function AttributeBreakdownViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Flex align="center" gap="xl">
-          <h3>{computedData.attributeName}</h3>
+      <Header title={computedData.attributeName}>
+        <Flex align="center" gap="xl" flex="1">
           {computedData.mode === 'single' ? (
             <PopulationIndicatorComponent
               color={primaryColor}
