@@ -67,8 +67,12 @@ def extract_file_stem(path: str) -> str:
     The URL lookup is a substring match, so the stem matches every stored variant of the file,
     such as `~/path/to/file.js`, `https://example.com/path/to/file.min.js`, or source maps.
 
-    This is a port of `extract_file_stem` in Symbolicator. Symbolicator also sends stems while
-    it moves this step to Sentry, so the output must not change when it is applied again.
+    Keep this in sync with `extract_file_stem` in Symbolicator, whose `symbolicli` emulates this
+    endpoint locally:
+    https://github.com/getsentry/symbolicator/blob/master/crates/symbolicli/src/js_local_source.rs
+
+    Older Symbolicator versions send stems that they computed themselves, so applying this to a
+    stem must not lose matches.
     """
     path = _strip_hostname(path)
     prefix, slash, name = path.rpartition("/")
