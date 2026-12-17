@@ -19,13 +19,12 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
 from sentry.notebooks.models import Notebook, NotebookComment
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
-from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.notebook import (
     NotebookMentioned,
     NotebookParticipantAdded,
 )
 from sentry.notifications.platform.threading import INBOX_NOTEBOOK_THREAD_KEY, ThreadKey
-from sentry.notifications.platform.types import SLACK_PROVIDERS, NotificationSource
+from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 from sentry.users.services.user.service import user_service
 
@@ -152,7 +151,6 @@ def _get_common_fields(
     card = get_investigation_card_fields(subject)
     fields: dict[str, Any] = {
         "organization_id": subject.organization_id,
-        "notebook_id": subject.id,
         "notebook_title": subject.title,
         "url": url,
         "settings_url": organization.absolute_url("settings/account/notifications/inbox/"),
@@ -162,11 +160,6 @@ def _get_common_fields(
         "chart_url": card.chart_url,
         "chart_alt_text": card.chart_alt_text,
     }
-    # Slack's renderer needs the workspace and recipient to choose between linking the
-    # investigation's channel thread and posting its card.
-    if isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS:
-        fields["slack_integration_id"] = target.integration_id
-        fields["slack_user_id"] = target.resource_id
     return fields
 
 
