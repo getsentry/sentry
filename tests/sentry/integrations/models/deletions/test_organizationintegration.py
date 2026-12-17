@@ -212,7 +212,7 @@ class DeleteOrganizationIntegrationTest(TransactionTestCase, HybridCloudTestMixi
         organization_integration.update(status=ObjectStatus.PENDING_DELETION)
         ScheduledDeletion.schedule(instance=organization_integration, days=0)
 
-        with self.tasks():
+        with self.tasks(), outbox_runner():
             run_scheduled_deletions_control()
 
         with assume_test_silo_mode(SiloMode.CELL):

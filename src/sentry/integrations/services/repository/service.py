@@ -216,8 +216,7 @@ class RepositoryService(RpcService):
     ) -> None:
         """
         Disassociates all repositories for an organization integration.
-        This will also delete code owners, and code mapping associated with matching repositories,
-        and unset the organization and project default Slack channels that use the integration.
+        This will also delete code owners, and code mapping associated with matching repositories.
         """
 
     @cell_rpc_method(resolve=ByOrganizationId())
