@@ -628,8 +628,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         the caller needs read access to each monitor's project.
 
         ``serviceAccount`` sets the scopes and projects investigations run with, on a
-        service account created for the automation. It always gets ``seer:write``, which
-        starting an investigation needs. An optional ``slackChannel``
+        service account created for the automation. It always gets ``seer:read`` and
+        ``seer:write``, which starting an investigation needs. An optional ``slackChannel``
         announces each run in a channel or a direct message to a user. Provide an
         ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
         channels and users. Name lookup strips leading ``#`` or ``@`` and checks channels

@@ -1293,7 +1293,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         assert response.data["serviceAccount"]["projectIds"] == [accessible.id]
         account = get_service_account(workflow.config_id)
-        assert account.scope_list == ["event:read", "seer:write"]
+        assert account.scope_list == ["event:read", "seer:read", "seer:write"]
         assert service_account_project_ids(account) == sorted([accessible.id, hidden.id])
 
     def test_put_service_account_on_a_config_without_one_returns_400(self) -> None:
@@ -1324,12 +1324,12 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             )
 
         account = get_service_account(workflow.config_id)
-        assert account.scope_list == ["project:read", "seer:write"]
+        assert account.scope_list == ["project:read", "seer:read", "seer:write"]
         assert account.all_projects
         assert response.data["updatedBy"] == str(self.user.id)
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
-            "scopes": ["project:read", "seer:write"],
+            "scopes": ["project:read", "seer:read", "seer:write"],
             "projectIds": [],
             "allProjects": True,
         }
@@ -1965,7 +1965,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "monitorIds": [],
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
-                "scopes": ["event:read", "seer:write"],
+                "scopes": ["event:read", "seer:read", "seer:write"],
                 "projectIds": [],
                 "allProjects": False,
             },
@@ -2066,7 +2066,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
             **agent,
-            "scopes": ["event:read", "org:read", "project:read", "seer:write"],
+            "scopes": ["event:read", "org:read", "project:read", "seer:read", "seer:write"],
         }
         assert response.data["projects"] == [self.project.id]
         assert response.data["monitorIds"] == [monitor.id]
@@ -2086,7 +2086,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert account.all_projects
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
-            "scopes": ["event:read", "seer:write"],
+            "scopes": ["event:read", "seer:read", "seer:write"],
             "projectIds": [],
             "allProjects": True,
         }
@@ -2123,11 +2123,12 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         )
 
         account = get_service_account(int(response.data["id"]))
-        assert account.scope_list == ["event:read", "project:read", "seer:write"]
+        assert account.scope_list == ["event:read", "project:read", "seer:read", "seer:write"]
         assert service_account_project_ids(account) == [self.project.id]
         assert response.data["serviceAccount"]["scopes"] == [
             "event:read",
             "project:read",
+            "seer:read",
             "seer:write",
         ]
         assert response.data["serviceAccount"]["projectIds"] == [self.project.id]
@@ -2136,7 +2137,8 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
         token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
         api_key = self.create_api_key(
-            organization=self.organization, scope_list=["org:write", "event:read", "seer:write"]
+            organization=self.organization,
+            scope_list=["org:write", "event:read", "seer:read", "seer:write"],
         )
 
         lacks_scope = self.client.post(
