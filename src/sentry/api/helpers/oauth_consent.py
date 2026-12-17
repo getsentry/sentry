@@ -162,6 +162,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "organization_meta",
+        "Organization details (read-only)",
+        ("organization_meta:read",),
+        access_descriptions={
+            "read": "View organization details and settings. Doesn't include members, projects' data, or API keys.",
+        },
+    ),
+    OAuthPermissionResource(
         "projects",
         "Projects",
         ("project:read", "project:write", "project:admin"),

@@ -220,6 +220,117 @@ describe('SeerExplorerContent', () => {
     });
   });
 
+  describe('Response durations', () => {
+    function mockRun(runId: number, start: string, end: string) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            run_id: runId,
+            status: 'completed',
+            updated_at: end,
+            blocks: [
+              {
+                id: `user-${runId}`,
+                message: {role: 'user', content: `Question ${runId}`},
+                timestamp: start,
+                loading: false,
+              },
+              {
+                id: `tool-${runId}`,
+                message: {
+                  role: 'tool_use',
+                  content: null,
+                  thinking_content: 'Let me look.',
+                },
+                timestamp: start,
+                loading: false,
+              },
+              {
+                id: `answer-${runId}`,
+                message: {role: 'assistant', content: `Answer ${runId}`},
+                timestamp: end,
+                loading: false,
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    function RunSwitcher() {
+      const dispatch = useSeerExplorerChatDispatch();
+      return [1, 2].map(runId => (
+        <button
+          key={runId}
+          onClick={() => dispatch({type: 'set run id', payload: runId})}
+        >{`Open run ${runId}`}</button>
+      ));
+    }
+
+    function renderContent() {
+      return render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <RunSwitcher />
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      );
+    }
+
+    beforeEach(() => {
+      jest.mocked(useSeerExplorerModule.useSeerExplorer).mockRestore();
+    });
+
+    it("shows each chat's own duration when switching between loaded chats", async () => {
+      mockRun(1, '2024-01-01T00:00:00Z', '2024-01-01T00:00:05Z');
+      mockRun(2, '2024-01-01T10:00:00Z', '2024-01-01T10:00:07Z');
+      renderContent();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 1'}));
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 2'}));
+      expect(await screen.findByText('Answer 2')).toBeInTheDocument();
+      expect(screen.getByText('7.0s')).toBeInTheDocument();
+
+      // Both chats are cached now, so this swaps the blocks without an empty state between.
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 1'}));
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 2'}));
+      expect(await screen.findByText('Answer 2')).toBeInTheDocument();
+      expect(screen.getByText('7.0s')).toBeInTheDocument();
+    });
+
+    it('keeps the response mounted when a new chat gets its run id', async () => {
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'POST',
+        body: {run_id: 1},
+        asyncDelay: 50,
+      });
+      mockRun(1, '2024-01-01T00:00:00Z', '2024-01-01T00:00:05Z');
+      renderContent();
+
+      await userEvent.type(await getSeerExplorerInput(), 'Question 1');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(postMock).toHaveBeenCalled());
+      const pendingResponse = screen.getByRole('button', {name: /^Thinking/});
+
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(pendingResponse).toBeInTheDocument();
+    });
+  });
+
   describe('Empty State', () => {
     it('renders the drawer root element', async () => {
       render(

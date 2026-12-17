@@ -20,6 +20,7 @@ def test_read_only_bundle_scopes() -> None:
         "inbox:read",
         "integration:read",
         "member_directory:read",
+        "organization_meta:read",
         "project_meta:read",
         "release:read",
         "replay:read",
