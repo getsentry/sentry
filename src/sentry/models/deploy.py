@@ -24,7 +24,7 @@ class Deploy(Model):
     organization_id = BoundedBigIntegerField(db_index=True)
     release = FlexibleForeignKey("sentry.Release")
     environment_id = BoundedPositiveIntegerField(db_index=True)
-    new_environment_id = BoundedBigIntegerField()
+    new_environment_id = BoundedBigIntegerField(db_index=True)
     date_finished = models.DateTimeField(default=timezone.now, db_index=True)
     date_started = models.DateTimeField(null=True, blank=True)
     name = models.CharField(max_length=64, null=True, blank=True)
@@ -36,6 +36,7 @@ class Deploy(Model):
     class Meta:
         app_label = "sentry"
         db_table = "sentry_deploy"
+        indexes = (models.Index(fields=("organization_id", "date_finished")),)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.new_environment_id = self.environment_id
