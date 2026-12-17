@@ -33,7 +33,6 @@ from sentry.models.dashboard_widget import (
 from sentry.organizations.absolute_url import has_customer_domain, organization_absolute_url
 from sentry.search.eap.constants import QueryPriorities
 from sentry.search.events.fields import is_function, parse_arguments
-from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -43,6 +42,9 @@ from sentry.utils.avatar import get_gravatar_url
 from sentry.utils.dates import outside_retention_with_modified_start, parse_timestamp
 
 DATASET_SOURCES = dict(DatasetSourcesTypes.as_choices())
+
+# Preserve the version selected for the dashboard API's historical onDemand field.
+LEGACY_ON_DEMAND_SPEC_VERSION = 1
 
 
 class OnDemandResponse(TypedDict):
@@ -502,16 +504,13 @@ class DashboardWidgetQuerySerializer(Serializer[DashboardWidgetQueryResponse]):
     ) -> dict[DashboardWidgetQuery, dict[str, list[object]]]:
         result = {}
 
-        stateful_extraction_version = (
-            OnDemandMetricSpecVersioning.get_default_spec_version().version
-        )
         data_sources = cast(
             "list[OnDemandResponse]",
             serialize(
                 list(
                     DashboardWidgetQueryOnDemand.objects.filter(
                         dashboard_widget_query_id__in=[i.id for i in item_list],
-                        spec_version=stateful_extraction_version,
+                        spec_version=LEGACY_ON_DEMAND_SPEC_VERSION,
                     )
                 )
             ),
