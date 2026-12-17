@@ -304,15 +304,32 @@ describe('useConnectScmModalFromUrl', () => {
     ).toBeInTheDocument();
   });
 
-  it("doesn't open for a member, who can't install integrations", async () => {
+  it("lets a member, who can't install integrations, request them", async () => {
     const member = OrganizationFixture({
       access: ['org:read'],
       features: ['ask-seer-scm-connect-prompt'],
     });
+    mockRepoAccess('scm_account_not_connected', 'acme-labs/app');
+    const request = MockApiClient.addMockResponse({
+      url: `/organizations/${member.slug}/integration-requests/`,
+      method: 'POST',
+    });
     const {router} = renderFromUrl({connectScmRepo: 'acme-labs/app'}, member);
 
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Request installation'})
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Installation requested'})
+    ).toBeDisabled();
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({repoName: 'acme-labs/app'}),
+      })
+    );
+    expect(screen.queryByRole('button', {name: 'Add GitHub'})).not.toBeInTheDocument();
     await waitFor(() => expect(router.location.query).toEqual({}));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it("doesn't open without the Seer chat's source control prompt", async () => {

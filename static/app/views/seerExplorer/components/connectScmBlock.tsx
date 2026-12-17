@@ -49,7 +49,7 @@ type RequestFailureReason = 'repo_not_in_sentry';
  * client rather than in the popup, so moving the chat in or out of its popped-out window (which
  * remounts the popup) doesn't forget them.
  */
-function getRequestInstallKey(pauseId: string) {
+export function getRequestInstallKey(pauseId?: string) {
   return ['seer-explorer-request-scm-install', {pauseId}] as const;
 }
 
@@ -163,7 +163,7 @@ function getProblem(
  * For members, who can't install integrations: emails the organization's owners to install
  * source control, with why Seer needs it.
  */
-function RequestInstallButton({
+export function RequestInstallButton({
   failureReason,
   message,
   pauseId,
@@ -172,10 +172,10 @@ function RequestInstallButton({
 }: {
   failureReason: RequestFailureReason | undefined;
   message: string;
-  pauseId: string;
   /** Null when there's no repo: a list of repos came back empty. */
   repoName: string | null;
   requested: boolean;
+  pauseId?: string;
 }) {
   const organization = useOrganization();
   const request = useMutation({
@@ -244,7 +244,7 @@ type PromptAction =
  * How the popup names what Seer couldn't reach: a repo, or, when a list of repos came back empty
  * because no source control is connected, the organization's repos.
  */
-function getTitles(repoName: string | null) {
+export function getTitles(repoName: string | null) {
   if (!repoName) {
     return {
       checking: t('Checking whether source control is connected'),

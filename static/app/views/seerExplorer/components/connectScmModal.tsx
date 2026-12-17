@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useId, useState} from 'react';
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useMutationState, useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -27,6 +27,7 @@ import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
+import {getRequestInstallKey, getTitles, RequestInstallButton} from './connectScmBlock';
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
@@ -76,7 +77,6 @@ export function useConnectScmModalFromUrl() {
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
   );
-  const canInstall = canManageIntegrations(organization);
   const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export function useConnectScmModalFromUrl() {
       return;
     }
     setRepoParam(null);
-    if (!canInstall || !hasPrompt) {
+    if (!hasPrompt) {
       return;
     }
     const repoName = repoParam.trim() || null;
@@ -128,7 +128,7 @@ export function useConnectScmModalFromUrl() {
             ),
         });
       });
-  }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization]);
+  }, [repoParam, setRepoParam, hasPrompt, queryClient, organization]);
 }
 
 function ConnectScmModal({
@@ -141,9 +141,16 @@ function ConnectScmModal({
   const {Header, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
-  const {data, isPending, isLoadingError} = useQuery(
-    organizationConfigIntegrationsQueryOptions({organization})
-  );
+  const canInstall = canManageIntegrations(organization);
+  const requestMessage = getTitles(repoName).requestStart;
+  const requestedMessages = useMutationState({
+    filters: {mutationKey: getRequestInstallKey(), status: 'success'},
+    select: mutation => mutation.state.variables,
+  });
+  const {data, isPending, isLoadingError} = useQuery({
+    ...organizationConfigIntegrationsQueryOptions({organization}),
+    enabled: canInstall,
+  });
   // The providers Seer can use for this org, the same list as the rest of Seer.
   const supportedProviderIds = useSeerSupportedProviderIds();
   const providers = (data?.providers ?? []).filter(provider =>
@@ -176,6 +183,25 @@ function ConnectScmModal({
         );
       },
     });
+  }
+
+  if (!canInstall) {
+    return (
+      <Fragment>
+        <Header title={t('Connect source control')} />
+        <Body>
+          <Stack gap="xl" align="start">
+            <Text>{`${requestMessage} ${t('Request source control from your Sentry organization owners.')}`}</Text>
+            <RequestInstallButton
+              failureReason={undefined}
+              message={requestMessage}
+              repoName={repoName}
+              requested={requestedMessages.includes(requestMessage)}
+            />
+          </Stack>
+        </Body>
+      </Fragment>
+    );
   }
 
   if (installed) {
