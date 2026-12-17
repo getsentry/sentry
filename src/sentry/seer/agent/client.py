@@ -292,7 +292,7 @@ class SeerAgentClient:
             enable_investigation_tools: Let Code Mode read and change investigations: notebooks, cells and their runs, the agent workflow, and comments. Only takes effect where the investigation endpoints themselves would answer, i.e. with the organizations:investigations feature and open membership. Default is False.
             enable_inbox_tools: Let Code Mode read and update the user's personal inbox. Only takes effect where the inbox endpoints themselves would answer, i.e. for a user with the organizations:universal-inbox feature. Default is False.
             enable_automation_tools: Let Code Mode list, create, update and run Seer automations. Only takes effect where the automation endpoints themselves would answer, i.e. with the organizations:seer-automations feature. Default is False.
-            enable_scm_connect_prompt: Let an interactive agent pause and ask the user to fix access when a tool cannot open a repository: no source control is connected, the repository's account isn't connected, or the repository isn't in Sentry. Pass True only when the user can install integrations (the org:integrations scope). Default is False.
+            enable_scm_connect_prompt: Let an interactive agent pause and ask the user to fix access when a tool cannot open a repository: no source control is connected, the repository's account isn't connected, or the repository isn't in Sentry. Default is False.
             code_mode_read_only: Withhold every Code Mode operation that changes state outside the run, such as Sentry writes that start Autofix or other billed features. Pass True for runs that only read. Default is False.
     """
 

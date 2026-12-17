@@ -1685,7 +1685,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
             == SEER_BILLING_FEATURE_SEER_AGENT_SLACK
         )
 
-    def _trigger_slack(self, mock_client_cls: Mock) -> None:
+    def _trigger_slack(self, mock_client_cls: Mock, enable_turn_queue: bool = False) -> None:
         mock_client = Mock()
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
         mock_client.latest_run.return_value = None
@@ -1696,7 +1696,21 @@ class TestSeerAgentOperatorCodeMode(TestCase):
             prompt="hi",
             category_key="slack_thread",
             category_value="thread-123",
+            enable_turn_queue=enable_turn_queue,
         )
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_scm_connect_prompt_needs_the_flag_and_no_turn_queue(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        for flag, turn_queue, expected in (
+            (True, False, True),
+            (True, True, False),
+            (False, False, False),
+        ):
+            with self.feature({"organizations:ask-seer-scm-connect-prompt": flag}):
+                self._trigger_slack(mock_client_cls, enable_turn_queue=turn_queue)
+            assert mock_client_cls.call_args.kwargs["enable_scm_connect_prompt"] is expected
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_thread_reaches_new_and_continued_runs(self, mock_client_cls: MagicMock) -> None:
