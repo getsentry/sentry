@@ -453,7 +453,7 @@ jobs:
             .artifacts/resource-usage-summary.json
           retention-days: 30
 
-      # `make api-response-baseline` records these in tests/apidocs/openapi-response-baseline.json
+      # `make api-response-baseline` records these in api_exceptions/exceptions.json
       - name: Upload OpenAPI response check reports
         if: ${{ !cancelled() && hashFiles('.artifacts/openapi-response-check/report-*.json') != '' }}
         continue-on-error: true
