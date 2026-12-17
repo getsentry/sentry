@@ -206,7 +206,7 @@ const issuesCountRenderer = (
     <Container>
       <Tooltip
         skipWrapper
-        aria-label={t('Event count')}
+        aria-label={isUserField ? t('User count') : t('Event count')}
         title={
           <div data-tooltip-section>
             {filteredCount ? (
