@@ -8,6 +8,7 @@ import {Text} from '@sentry/scraps/text';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import {SnapshotStatusBadge} from 'sentry/views/preprod/components/snapshotStatusBadge';
 import type {
   BuildDetailsApiResponse,
   SnapshotComparisonState,
@@ -19,7 +20,6 @@ import {
   buildsTableColumns,
   FullRowLink,
 } from './preprodBuildsTableStyles';
-import {SnapshotStatusBadge} from './snapshotStatusBadge';
 
 interface PreprodBuildsSnapshotTableProps {
   builds: BuildDetailsApiResponse[];
