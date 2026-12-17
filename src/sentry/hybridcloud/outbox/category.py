@@ -399,6 +399,7 @@ class OutboxScope(IntEnum):
             OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED,
         },
     )
+    SENTRY_APP_INSTALLATION_SCOPE = scope_categories(16, set())
 
     def __str__(self) -> str:
         return self.name
@@ -427,6 +428,8 @@ class OutboxScope(IntEnum):
             return "group_id"
         if scope == OutboxScope.SERVICE_ACCOUNT_SCOPE:
             return "organization_id"
+        if scope == OutboxScope.SENTRY_APP_INSTALLATION_SCOPE:
+            return "sentry_app_installation_id"
 
         return "shard_identifier"
 
