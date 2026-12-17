@@ -119,8 +119,6 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:explore-ignore-case-default", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Incrementally load Explore timeseries charts
     manager.add("organizations:explore-incremental-timeseries", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
-    # Enable interpolation and smoothing for Explore charts
-    manager.add("organizations:explore-interpolation-and-smoothing", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Enable anomaly detection for Explore charts
     manager.add("organizations:explore-anomaly-detection", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Limit Explore search bar key suggestions to attributes on items matching the current query
@@ -287,6 +285,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:issue-details-verify-recommended-replay", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Show the agent run an error was raised in on issue details, with a link to the trace's Agent Activity tab
     manager.add("organizations:issue-details-agent-run", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    # Open error issues from the issue feed with the feed's selected time range instead of "since first seen"
+    manager.add("organizations:issue-details-feed-time-range", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Support boolean event filters when selecting and navigating issue events.
     manager.add("organizations:issue-details-boolean-search", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Block transactions/discover dataset usage of the events endpoints for external API requests
@@ -300,8 +300,6 @@ def register_temporary_features(manager: FeatureManager) -> None:
     # Relay git fetches and pushes for coding jobs through Sentry's git endpoint, with the org's integration credentials.
     # Also gates coding and PR creation in Seer chats.
     manager.add("organizations:scm-git-endpoint", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
-    # Serve Sentry's own Bitbucket features through scm-platform rather than the Bitbucket integration client.
-    manager.add("organizations:scm-platform-bitbucket", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Repair renamed GitHub and GitHub Enterprise repositories during sync.
     manager.add("organizations:scm-repo-sync-renames", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enable Seer Agent panel for AI-powered data exploration
@@ -355,9 +353,6 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:seer-explorer-thinking-blocks", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Enable Seer Explorer to generate rich component embeds from an adjusted prompt
     manager.add("organizations:seer-explorer-embeds", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
-    manager.add("organizations:seer-explorer-transformed-query-embeds", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE)
-    # Let Seer use chart transformations (fill and smoothing) in Code Mode queries and embeds
-    manager.add("organizations:seer-chart-transformations", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Enable thinking + tool-call summaries in Seer Agent
     manager.add("organizations:seer-explorer-thinking-summary", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     manager.add("organizations:seer-explorer-stream", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)

@@ -1,5 +1,5 @@
 import {lazy, Suspense, useCallback, useEffect} from 'react';
-import {Outlet} from 'react-router';
+import {useLocation, Outlet} from 'react-router';
 import styled from '@emotion/styled';
 import {useStore} from 'zustand';
 
@@ -24,7 +24,6 @@ import {onRenderCallback, Profiler} from 'sentry/utils/performanceForSentry';
 import {shouldPreloadData} from 'sentry/utils/shouldPreloadData';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
 

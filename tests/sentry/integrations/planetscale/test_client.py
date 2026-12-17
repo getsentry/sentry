@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+import requests
 import responses
 from django.test import override_settings
 
@@ -110,3 +111,60 @@ def test_rejects_token_lifetime_over_31_days() -> None:
     with pytest.raises(IntegrationConfigurationError) as excinfo:
         PLANETSCALE.refresh_access_token("refresh-token")
     assert str(excinfo.value) == PLANETSCALE.response_error
+
+
+def mock_organizations(*names: str) -> None:
+    responses.add(
+        responses.GET,
+        PLANETSCALE.organizations_url,
+        json={"data": [{"id": f"{name}-id", "name": name} for name in names]},
+    )
+
+
+@responses.activate
+def test_keeps_only_organizations_the_grant_can_read() -> None:
+    # The organization list includes ones not selected on the consent screen.
+    mock_organizations("selected", "unselected", "hidden")
+    responses.add(responses.GET, f"{PLANETSCALE.organizations_url}/selected/databases", json={})
+    responses.add(
+        responses.GET, f"{PLANETSCALE.organizations_url}/unselected/databases", status=403
+    )
+    responses.add(responses.GET, f"{PLANETSCALE.organizations_url}/hidden/databases", status=404)
+    assert PLANETSCALE.fetch_organizations("token") == [
+        {"external_id": "selected-id", "name": "selected"}
+    ]
+    assert responses.calls[1].request.params == {"per_page": "1"}
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [(401, "authorization_error"), (500, "response_error")],
+)
+def test_grant_check_errors(status: int, message: str) -> None:
+    mock_organizations("selected")
+    responses.add(
+        responses.GET, f"{PLANETSCALE.organizations_url}/selected/databases", status=status
+    )
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.fetch_organizations("token")
+    assert str(excinfo.value) == getattr(PLANETSCALE, message)
+
+
+@responses.activate
+def test_grant_check_network_error() -> None:
+    mock_organizations("selected")
+    responses.add(
+        responses.GET,
+        f"{PLANETSCALE.organizations_url}/selected/databases",
+        body=requests.ConnectionError(),
+    )
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.fetch_organizations("token")
+    assert str(excinfo.value) == PLANETSCALE.unreachable_error
+
+
+def test_organization_names_for_seer() -> None:
+    assert PLANETSCALE.granted_organization_names({"organization_names": ["a", "b"]}) == ["a", "b"]
+    assert PLANETSCALE.granted_organization_names({"organization_name": "a"}) == ["a"]
+    assert PLANETSCALE.granted_organization_names({}) == []

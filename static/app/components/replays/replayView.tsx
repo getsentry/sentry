@@ -16,10 +16,10 @@ import {t, tct} from 'sentry/locale';
 import {LayoutKey} from 'sentry/utils/replays/hooks/useReplayLayout';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useIsFullscreen} from 'sentry/utils/window/useIsFullscreen';
-import {Breadcrumbs} from 'sentry/views/explore/replays/detail/breadcrumbs';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 import {ReplayViewScale} from 'sentry/views/explore/replays/detail/replayViewScale';
 
+import {FluidHeight} from './layout/fluidHeight';
+import {Breadcrumbs} from './breadcrumbs';
 import {CanvasSupportNotice} from './canvasSupportNotice';
 import {
   JetpackComposePiiNotice,

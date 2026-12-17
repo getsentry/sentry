@@ -26,12 +26,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeCloseButton,
-  makeClosableHeader,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {CommandPaletteProvider} from 'sentry/components/commandPalette/ui/cmdk';
 import {CommandPalette} from 'sentry/components/commandPalette/ui/commandPalette';
@@ -48,7 +43,6 @@ function makeRenderProps(closeModal: jest.Mock) {
     Body: ModalBody,
     Footer: ModalFooter,
     Header: makeClosableHeader(closeModal),
-    CloseButton: makeCloseButton(closeModal),
   };
 }
 

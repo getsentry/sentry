@@ -2053,6 +2053,16 @@ class OrganizationUpdateAsyncReplicationTest(OrganizationDetailsTestBase):
         assert self._put(name="hello again")
         assert not self._put(require2FA=False)
 
+    @override_options({"hybridcloud.outbox.organization_async_replication.enabled": True})
+    def test_only_renames_enqueue_a_drain(self) -> None:
+        with self.tasks():
+            assert self._put(isEarlyAdopter=True)
+            assert not self._put(name="hello world")
+
+        with assume_test_silo_mode_of(OrganizationMapping):
+            mapping = OrganizationMapping.objects.get(organization_id=self.organization.id)
+        assert mapping.name == "hello world"
+
 
 class OrganizationDeleteTest(OrganizationDetailsTestBase):
     method = "delete"

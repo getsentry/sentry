@@ -30,10 +30,9 @@ describe('InfoText', () => {
 
     const text = screen.getByText('Text content');
     expect(text).toHaveAttribute('tabindex', '0');
-    expect(text).toHaveAttribute('aria-describedby');
 
     await userEvent.hover(text);
-    expect(screen.getByText('Tooltip content')).toBeInTheDocument();
+    expect(text).toHaveAccessibleDescription('Tooltip content');
   });
 
   it('does not show the tooltip when text does not overflow', async () => {
@@ -60,6 +59,63 @@ describe('InfoText', () => {
     });
 
     expect(screen.getByText('Text content')).toHaveAttribute('tabindex', '0');
+  });
+
+  it('tabs through the links before continuing to the next page control', async () => {
+    const onFocus = jest.fn();
+    render(
+      <div>
+        <InfoText
+          onFocus={onFocus}
+          title={
+            <div>
+              <a href="/plans/">Compare plans</a>
+              <a href="/pricing/">Pricing</a>
+            </div>
+          }
+        >
+          90 days
+        </InfoText>
+        <button>Next</button>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    const trigger = screen.getByText('90 days');
+    expect(trigger).toHaveFocus();
+    const link = screen.getByRole('link', {name: 'Compare plans'});
+    await userEvent.tab();
+    expect(link).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(trigger).toHaveFocus();
+
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Pricing'})).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(link).toHaveFocus();
+    await userEvent.tab();
+    onFocus.mockClear();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
+    expect(onFocus).not.toHaveBeenCalled();
+    expect(link).not.toBeInTheDocument();
+  });
+
+  it('adds no tab stop for a text-only tooltip', async () => {
+    render(
+      <div>
+        <InfoText title="Retention period">90 days</InfoText>
+        <button>Next</button>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByText('Retention period')).toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
   });
 
   it('keeps ellipsized text keyboard interactive with the regular tooltip', () => {
