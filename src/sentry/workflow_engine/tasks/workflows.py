@@ -72,7 +72,7 @@ def process_workflow_activity(activity_id: int, group_id: int, detector_id: Dete
         group=group,
         organization=activity.project.organization,
     )
-    with quiet_redis_noise(capture_cluster_exceptions=current_task() is None):
+    with quiet_redis_noise(report_cluster_exceptions_to_sentry=current_task() is None):
         batch_client = DelayedWorkflowClient()
         result = process_workflows(
             batch_client, event_data, event_start_time=activity.datetime, detector=detector
@@ -166,7 +166,7 @@ def _process_workflows_event(
             if start_timestamp_seconds
             else datetime.now(tz=UTC)
         )
-        with quiet_redis_noise(capture_cluster_exceptions=current_task() is None):
+        with quiet_redis_noise(report_cluster_exceptions_to_sentry=current_task() is None):
             batch_client = DelayedWorkflowClient()
             result = process_workflows(batch_client, event_data, event_start_time=event_start_time)
             if isinstance(event_data.event, GroupEvent):

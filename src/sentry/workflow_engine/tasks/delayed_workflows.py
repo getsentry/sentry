@@ -42,6 +42,6 @@ def process_delayed_workflows(
 
     with (
         quiet_retriable_timeouts(),
-        quiet_redis_noise(capture_cluster_exceptions=current_task() is None),
+        quiet_redis_noise(report_cluster_exceptions_to_sentry=current_task() is None),
     ):
         _process_delayed_workflows(batch_client, project_id, batch_key)

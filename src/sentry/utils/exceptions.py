@@ -118,15 +118,17 @@ def quiet_retriable_timeouts() -> Generator[None]:
 
 
 @contextmanager
-def quiet_redis_noise(*, capture_cluster_exceptions: bool = True) -> Generator[None]:
+def quiet_redis_noise(*, report_cluster_exceptions_to_sentry: bool = True) -> Generator[None]:
     """
     Context manager that sets up a Sentry error processor to quiet Redis noise.
     Specifically, the current library versions report TimeoutError and MovedError
     internally even when they're being appropriately handled, and it's incorrect for
     those to be treated as errors in Sentry.
 
-    RedisClusterException always propagates. Set capture_cluster_exceptions=False
-    when the caller handles reporting, for example after exhausting retries.
+    RedisClusterException always propagates. By default, report it to Sentry here
+    so failures in the same task group together regardless of the Redis call site.
+    Disable reporting only when the caller handles it, for example when Taskbroker
+    groups exhausted retries by namespace and task name.
     """
     from redis.exceptions import TimeoutError
     from rediscluster.exceptions import MovedError, RedisClusterException
@@ -138,7 +140,6 @@ def quiet_redis_noise(*, capture_cluster_exceptions: bool = True) -> Generator[N
         try:
             yield
         except RedisClusterException:
-            if capture_cluster_exceptions:
-                # Capture before leaving the Redis grouping context.
+            if report_cluster_exceptions_to_sentry:
                 sentry_sdk.capture_exception()
             raise
