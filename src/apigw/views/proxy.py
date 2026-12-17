@@ -83,6 +83,18 @@ proxy.route(
 )(proxy_cell_from_org)
 
 
+# NOTE: token rotation updates every linked Vercel project synchronously while
+#       holding a 120s lock, which outlasts the default 60s upstream read timeout
+@proxy.route(
+    "/api/0/organizations/<str:org>/integrations/<str:subp>/vercel/rotate-token",
+    methods=["get", "post", "put", "patch", "delete", "head", "options"],
+    pipeline=[ProxyTimeoutPipe(120.0)],
+    name="proxy_control_from_org_timeout_120",
+)
+async def proxy_control_from_org_with_timeout(timeout: float, **kwargs: Any) -> Any:
+    return await proxy_control_request(request, timeout=timeout)
+
+
 # NOTE: this is defined before other cells routes to catch paths that should
 #       reach control, but due to wider routing rules would instead reach
 #       cells through below route `proxy_cell_from_org`
@@ -101,7 +113,6 @@ proxy.route(
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channel-validate",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channels",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/repo-sync",
-        "/api/0/organizations/<str:org>/integrations/<str:subp>/vercel/rotate-token",
         "/api/0/organizations/<str:org>/integrations/direct-enable(/<any:subp>)?",
         "/api/0/organizations/<str:org>/intercom-jwt",
         "/api/0/organizations/<str:org>/agent-handoff/prompts",
