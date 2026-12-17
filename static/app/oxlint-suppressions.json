@@ -677,9 +677,6 @@
     "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/onboardingWizard/modalTask.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/pageFilters/pageFilterBar.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 7},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1}

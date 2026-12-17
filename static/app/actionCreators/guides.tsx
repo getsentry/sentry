@@ -11,8 +11,6 @@ import {
   updateDemoWalkthroughTask,
 } from 'sentry/utils/demoMode/guides';
 
-import {demoEndModal} from './modal';
-
 const api = new Client();
 
 export async function fetchGuides() {
@@ -63,9 +61,8 @@ export function recordFinish(guide: string, orgId: string | null) {
   const tourTask = getTourTask(guide);
 
   if (isDemoModeActive() && tourTask) {
-    const {tour, task} = tourTask;
+    const {task} = tourTask;
     updateDemoWalkthroughTask({task, status: 'complete', completionSeen: true});
-    demoEndModal({tour});
   }
 
   const user = ConfigStore.get('user');
