@@ -179,7 +179,7 @@ function AwsRoleStep({
                 <field.Layout.Stack
                   label={t('AWS Account ID')}
                   hintText={t(
-                    'The 12-digit ID of the account where you created the stack.'
+                    'The 12-digit ID of the account where you created the stack, or the RoleArn value from the stack’s Outputs tab.'
                   )}
                   required
                 >
@@ -187,7 +187,6 @@ function AwsRoleStep({
                     value={field.state.value}
                     onChange={field.handleChange}
                     placeholder="123456789012"
-                    inputMode="numeric"
                     autoComplete="off"
                   />
                 </field.Layout.Stack>
