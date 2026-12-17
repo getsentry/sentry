@@ -3,10 +3,11 @@ import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 
+import {ProgressRing} from '@sentry/scraps/progressRing';
+
 import {useOnboardingSidebar} from 'sentry/components/onboarding/useOnboardingSidebar';
 import {OnboardingSidebarContent} from 'sentry/components/onboardingWizard/content';
 import {useOnboardingTasks} from 'sentry/components/onboardingWizard/useOnboardingTasks';
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t} from 'sentry/locale';
 import {
   OnboardingDrawerKey,

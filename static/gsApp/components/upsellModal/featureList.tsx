@@ -4,7 +4,8 @@ import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
 import {AnimatePresence, motion} from 'motion/react';
 
-import {ProgressRing} from 'sentry/components/progressRing';
+import {ProgressRing} from '@sentry/scraps/progressRing';
+
 import {t} from 'sentry/locale';
 
 import {MoreFeaturesLink} from 'getsentry/views/amCheckout/components/moreFeaturesLink';

@@ -1,6 +1,4 @@
 import {Fragment, useId, useState} from 'react';
-import {IconHide} from '@sentry/icons/hide';
-import {IconShow} from '@sentry/icons/show';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -10,7 +8,6 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
-import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
 import type {
   SignupAttribution,
@@ -80,7 +77,6 @@ export function SignupForm({
   initialCaptchaChallenge,
   secondaryAction,
 }: Props) {
-  const [isPasswordVisible, setPasswordVisible] = useState(false);
   const [showPromoCode, setShowPromoCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -194,32 +190,12 @@ export function SignupForm({
           <form.AppField name="password">
             {field => (
               <field.Layout.Stack label={t('Password')} required>
-                <field.Input
-                  type={isPasswordVisible ? 'text' : 'password'}
+                <field.Password
                   value={field.state.value}
                   onChange={field.handleChange}
                   autoComplete="new-password"
                   placeholder="hunter2"
-                  trailingItems={
-                    <Fragment>
-                      <PasswordStrengthIndicator value={field.state.value} />
-                      <Button
-                        size="xs"
-                        variant="transparent"
-                        icon={
-                          isPasswordVisible ? (
-                            <IconShow size="xs" />
-                          ) : (
-                            <IconHide size="xs" />
-                          )
-                        }
-                        aria-label={
-                          isPasswordVisible ? t('Hide password') : t('Show password')
-                        }
-                        onClick={() => setPasswordVisible(visible => !visible)}
-                      />
-                    </Fragment>
-                  }
+                  showStrength
                 />
               </field.Layout.Stack>
             )}

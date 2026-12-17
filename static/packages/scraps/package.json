@@ -173,6 +173,10 @@
       "types": "./dist/statusIndicator/index.d.ts",
       "import": "./dist/statusIndicator/index.js"
     },
+    "./progressRing": {
+      "types": "./dist/progressRing/index.d.ts",
+      "import": "./dist/progressRing/index.js"
+    },
     "./hotkey": {
       "types": "./dist/hotkey/index.d.ts",
       "import": "./dist/hotkey/index.js"
@@ -422,7 +426,8 @@
     "react-textarea-autosize": "8.5.7",
     "sonner": "2.0.8",
     "type-fest": "^5.10.0",
-    "zustand": "5.0.16"
+    "zustand": "5.0.16",
+    "zxcvbn": "^4.4.2"
   },
   "devDependencies": {
     "@emotion/react": "^11.14.0",

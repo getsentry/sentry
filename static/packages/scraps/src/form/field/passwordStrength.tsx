@@ -1,27 +1,27 @@
 import {css, useTheme, type Theme} from '@emotion/react';
 import zxcvbn from 'zxcvbn';
 
-import {t} from 'sentry/locale';
-
-import {ProgressRing} from './progressRing';
+import {ProgressRing} from '@sentry/scraps/progressRing';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 /**
- * The maximum score that zxcvbn reports
+ * zxcvbn scores range from 0 to 4. The ring fills one extra step so that even
+ * the weakest password shows some progress.
  */
-const MAX_SCORE = 5;
+const MAX_PASSWORD_STRENGTH = 5;
 
-type Props = {
-  /**
-   * The password value.
-   */
-  value: string;
-};
-
-/** @public */
-export function PasswordStrengthRing({value}: Props) {
+export function PasswordStrengthRing({value}: {value: string}) {
   const theme = useTheme();
+  const {t} = useTranslation();
   const strength = getPasswordStrength(value, theme);
-  const label = strength?.label ?? t('No password entered');
+
+  const labels = [
+    t('Very Weak'),
+    t('Very Weak'),
+    t('Weak'),
+    t('Strong'),
+    t('Very Strong'),
+  ] as const;
 
   return (
     <ProgressRing
@@ -29,10 +29,10 @@ export function PasswordStrengthRing({value}: Props) {
       aria-label={t('Password strength')}
       aria-valuenow={strength ? strength.score + 1 : 0}
       aria-valuemin={0}
-      aria-valuemax={MAX_SCORE}
-      aria-valuetext={label}
+      aria-valuemax={MAX_PASSWORD_STRENGTH}
+      aria-valuetext={strength ? labels[strength.score] : t('No password entered')}
       value={strength ? strength.score + 1 : 0}
-      maxValue={MAX_SCORE}
+      maxValue={MAX_PASSWORD_STRENGTH}
       progressColor={strength?.color}
       text={strength?.grade}
       textCss={() => css`
@@ -51,9 +51,7 @@ function getPasswordStrength(value: string, theme: Theme) {
     return null;
   }
 
-  const result = zxcvbn(value);
-
-  const score = result.score;
+  const {score} = zxcvbn(value);
   const colors = [
     theme.colors.red400,
     theme.colors.red400,
@@ -61,14 +59,7 @@ function getPasswordStrength(value: string, theme: Theme) {
     theme.colors.green400,
     theme.colors.green400,
   ] as const;
-  const labels = [
-    t('Very Weak'),
-    t('Very Weak'),
-    t('Weak'),
-    t('Strong'),
-    t('Very Strong'),
-  ] as const;
   const grades = ['F', 'D', 'C', 'B', 'A'] as const;
 
-  return {score, color: colors[score], grade: grades[score], label: labels[score]};
+  return {score, color: colors[score], grade: grades[score]};
 }
