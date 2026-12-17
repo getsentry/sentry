@@ -152,6 +152,68 @@ describe('Sudo Modal', () => {
     expect(testableWindowLocation.reload).toHaveBeenCalled();
   });
 
+  it('retries a write interrupted by staff auth instead of reloading', async () => {
+    ConfigStore.set('disableU2FForSUForm', true);
+    MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      method: 'POST',
+      statusCode: 403,
+      body: {detail: {code: 'staff-required'}},
+    });
+    // Holds staff auth until the write's mock is swapped for a successful one.
+    const {promise: staffAuthDelay, resolve: finishStaffAuth} =
+      Promise.withResolvers<void>();
+    MockApiClient.addMockResponse({
+      url: '/staff-auth/',
+      method: 'PUT',
+      asyncDelay: staffAuthDelay,
+    });
+    const successCb = jest.fn();
+
+    new MockApiClient().request('/_admin/test-orgs/', {
+      method: 'POST',
+      success: successCb,
+    });
+
+    render(<App />);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    const createRequest = MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      method: 'POST',
+      body: {slug: 'test-org'},
+    });
+    act(() => finishStaffAuth());
+
+    await waitFor(() =>
+      expect(successCb).toHaveBeenCalledWith(
+        {slug: 'test-org'},
+        expect.anything(),
+        expect.anything()
+      )
+    );
+    expect(createRequest).toHaveBeenCalledTimes(1);
+    expect(testableWindowLocation.reload).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('reloads instead of retrying a read interrupted by staff auth', async () => {
+    ConfigStore.set('disableU2FForSUForm', true);
+    MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      statusCode: 403,
+      body: {detail: {code: 'staff-required'}},
+    });
+
+    MockApiClient.addMockResponse({url: '/staff-auth/', method: 'PUT'});
+
+    new MockApiClient().request('/_admin/test-orgs/');
+
+    render(<App />);
+
+    await waitFor(() => expect(testableWindowLocation.reload).toHaveBeenCalled());
+  });
+
   it('waits for bootstrap requests before authenticating staff', async () => {
     ConfigStore.set('disableU2FForSUForm', true);
     const {promise, resolve} = Promise.withResolvers<void>();

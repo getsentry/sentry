@@ -167,8 +167,9 @@ function SudoModalContent({
   });
 
   const handleSuccess = useCallback(() => {
-    if (isOrgAuth || isSuperuser || isStaff) {
-      // Elevated sessions change bootstrap permissions and the available cells.
+    // Elevated sessions change bootstrap permissions and the available cells,
+    // so reload, unless there's an interrupted write to finish first.
+    if (isOrgAuth || ((isSuperuser || isStaff) && !retryRequest)) {
       testableWindowLocation.reload();
       return;
     }
