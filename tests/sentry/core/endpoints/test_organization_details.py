@@ -1847,9 +1847,9 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         nonexistent_id = 999999999
         data = {"replayAccessMembers": [valid_member.user_id, nonexistent_id]}
         response = self.get_error_response(self.organization.slug, **data, status_code=400)
-        assert "replayAccessMembers" in response.data
-        assert str(nonexistent_id) in response.data["replayAccessMembers"]
-        assert str(valid_member.user_id) not in response.data["replayAccessMembers"]
+        assert response.data["replayAccessMembers"] == (
+            f"Invalid user IDs (not members of this organization): [{nonexistent_id}]"
+        )
 
         access_count = OrganizationMemberReplayAccess.objects.filter(
             organizationmember__organization=self.organization
