@@ -111,7 +111,7 @@ class OrganizationAnomalyDetectionSeriesCurrentTest(APITestCase):
         m1 = as_minute(datetime(2024, 1, 1, 12, 0, tzinfo=UTC))
         rule = WatchRule(Signal.ENDPOINTS, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN)
         episode = Episode(
-            key=key,
+            series_key=key,
             change_type=ChangeType.SLOWDOWN,
             start=m1,
             actual=1200.0,

@@ -219,11 +219,11 @@ def replay(
                         {
                             "timestamp": minute.isoformat(),
                             "startedAt": episode.start.isoformat(),
-                            "series": _series(episode.key),
+                            "series": _series(episode.series_key),
                             "changeType": str(episode.change_type),
                         }
                     )
-            event = next((kind for kind, episode in actions if episode.key == key), None)
+            event = next((kind for kind, episode in actions if episode.series_key == key), None)
             minutes.append(_minute(tracker, key, minute, event))
         minute += MINUTE
 
