@@ -3917,6 +3917,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Leave chronic orgs out of the score and the baseline. ClassSettings says which orgs are chronic.
+register(
+    "outage_detector.exclude_chronic_orgs",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Overrides for each client class's detector thresholds, by name. See ClassSettings.
 register(
     "outage_detector.thresholds.backend",
