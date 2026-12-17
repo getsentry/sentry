@@ -2526,7 +2526,6 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "release:write",
             "artifact:read",
             "artifact:write",
-            "artifact:admin",
         },
     },
     {
@@ -2723,6 +2722,8 @@ SENTRY_TEAM_ROLES: tuple[RoleDict, ...] = (
             "alerts:read",
             "replay:read",
             # "alerts:write",  # Scope granted/withdrawn by "sentry:alerts_member_write" to org-level role
+            "artifact:read",
+            "artifact:write",
         },
     },
     {
@@ -2754,6 +2755,9 @@ SENTRY_TEAM_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "replay:write",
             "attachment:write",
+            "artifact:read",
+            "artifact:write",
+            "artifact:admin",
         },
         "is_minimum_role_for": "admin",
     },
@@ -2800,7 +2804,6 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "release:write",
             "artifact:read",
             "artifact:write",
-            "artifact:admin",
         },
     },
     {

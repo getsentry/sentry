@@ -158,9 +158,15 @@ class ScopesTest(TestCase):
         ):
             for scope, method in scope_methods:
                 other_scopes = set(scope_map[method]) - {scope}
+                # Deleting debug files needed `project:write`, which members don't hold.
+                expected = (
+                    {"admin", "manager", "owner"}
+                    if scope == "artifact:admin"
+                    else {"member", "admin", "manager", "owner"}
+                )
                 for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
                     granted = {role["id"] for role in roles if scope in role["scopes"]}
-                    assert granted == {"member", "admin", "manager", "owner"}, scope
+                    assert granted == expected, scope
                     for role in roles:
                         if scope in role["scopes"]:
                             assert other_scopes & role["scopes"], (scope, role["id"])
