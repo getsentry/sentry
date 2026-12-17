@@ -195,7 +195,7 @@ def test_project_update_option(
     # anything.
     redis_cache.set_many({cast(str, default_projectkey.public_key): {"dummy": "dummy"}})
 
-    # XXX: there should only be one hook triggered, regardless of debouncing
+    # The post_save callback evicts the options and schedules one Relay invalidation.
     with emulate_transactions(assert_num_callbacks=2):
         default_project.update_option(
             "sentry:relay_pii_config", '{"applications": {"$string": ["@creditcard:mask"]}}'
@@ -232,33 +232,29 @@ def test_project_delete_option(
     # anything.
     redis_cache.set_many({cast(str, default_projectkey.public_key): {"dummy": "dummy"}})
 
-    # XXX: there should only be one hook triggered, regardless of debouncing
-    with emulate_transactions(assert_num_callbacks=1):
+    # Evict the option cache, then schedule Relay invalidation.
+    with emulate_transactions(assert_num_callbacks=2):
         default_project.delete_option("sentry:relay_pii_config")
 
     assert redis_cache.get(cast(str, default_projectkey.public_key))["config"]["piiConfig"] == {}
 
 
-@django_db_all
-def test_project_get_option_does_not_reload(
+@django_db_all(transaction=True)
+def test_project_option_cache_miss_does_not_invalidate_relay(
     default_project: Project,
-    emulate_transactions: Callable[..., AbstractContextManager[None]],
     django_cache: object,
 ) -> None:
-    ProjectOption.objects._option_cache.clear()
+    ProjectOption.objects.clear_local_cache()
     with (
-        emulate_transactions(assert_num_callbacks=0),
         mock.patch("sentry.utils.cache.cache.get", return_value=None),
-        mock.patch("sentry.tasks.relay.schedule_build_project_config") as build_project_config,
+        mock.patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
     ):
-        default_project.get_option(
-            "sentry:relay_pii_config", '{"applications": {"$string": ["@creditcard:mask"]}}'
-        )
+        default_project.get_option("sentry:relay_pii_config")
 
-    assert not build_project_config.called
+    invalidate.assert_not_called()
 
 
-@django_db_all
+@django_db_all(transaction=True)
 def test_compute_projectkey_config_sees_options_saved_by_another_process(
     default_project: Project,
     default_projectkey: ProjectKey,
@@ -281,8 +277,8 @@ def test_compute_projectkey_config_sees_options_saved_by_another_process(
     stale_org = OrganizationOption.objects._option_cache[org_key]
     stale_project = ProjectOption.objects._option_cache[project_key]
 
-    # Another process (a web request) saves new values. The database and the
-    # shared cache have them; this worker's local cache does not.
+    # A web request saves new values and evicts the shared project options.
+    # The worker still holds the values it read during the previous build.
     OrganizationOption.objects.set_value(organization, "sentry:sensitive_fields", ["org_new"])
     ProjectOption.objects.set_value(default_project, "sentry:sensitive_fields", ["project_new"])
     OrganizationOption.objects._option_cache[org_key] = stale_org
@@ -314,8 +310,8 @@ def test_invalidation_project_deleted(
     project_id = default_project.id
 
     # Delete the project normally, this will delete it from the cache.
-    # Callbacks: OutboxBase.save, _delete_project_key_mapping, 2x detector cache invalidation
-    # (cascade delete), 2x schedule_invalidate_project_config, process_resource_change
+    # Callbacks: OutboxBase.save, 2x detector cache invalidation (cascade delete),
+    # project option cache eviction, 2x schedule_invalidate_project_config, process_resource_change
     with emulate_transactions(assert_num_callbacks=7):
         default_project.delete()
     assert redis_cache.get(project_key)["disabled"]
@@ -336,9 +332,9 @@ def test_projectkeys(
     # should be cached as disabled.
 
     # XXX: there should only be one hook triggered, regardless of debouncing
-    # Callbacks: schedule_invalidate_project_config (delete), ProjectKey.save outbox,
+    # Callbacks: schedule_invalidate_project_config (delete),
     # schedule_invalidate_project_config (save)
-    with emulate_transactions(assert_num_callbacks=3):
+    with emulate_transactions(assert_num_callbacks=2):
         deleted_pks = list(ProjectKey.objects.filter(project=default_project))
         for key in deleted_pks:
             key.delete()
@@ -352,7 +348,7 @@ def test_projectkeys(
     (pk_json,) = redis_cache.get(cast(str, pk.public_key))["publicKeys"]
     assert pk_json["publicKey"] == pk.public_key
 
-    with emulate_transactions(assert_num_callbacks=2):
+    with emulate_transactions(assert_num_callbacks=1):
         pk.status = ProjectKeyStatus.INACTIVE
         pk.save()
 
@@ -407,6 +403,10 @@ def test_db_transaction(
     assert redis_cache.get(cast(str, default_projectkey.public_key))["config"]["piiConfig"] == {
         "applications": {"$string": ["@creditcard:mask"]}
     }
+    ProjectOption.objects.clear_local_cache()
+    assert default_project.get_option("sentry:relay_pii_config") == (
+        '{"applications": {"$string": ["@creditcard:mask"]}}'
+    )
 
 
 @django_db_all(transaction=True)

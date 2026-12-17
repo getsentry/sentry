@@ -16,6 +16,7 @@ import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
@@ -164,7 +165,7 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Called with a bucket's range when it's clicked in the annotations band or
    * on a pinned marker.
    */
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
 
   /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
@@ -209,12 +210,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Default: `auto`
    */
   showLegend?: 'auto' | 'never' | 'always';
-
-  /**
-   * Hides the tooltip. The axis pointer still follows the cursor and
-   * highlights the hovered values.
-   */
-  showTooltip?: boolean;
 
   /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
@@ -668,7 +663,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             function onReleaseClick(release: Release) {
               navigate(
                 makeReleaseDrawerPathname({
-                  location,
+                  query: location.query,
                   release: release.version,
                   source: 'time-series-widget',
                 })
@@ -797,8 +792,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.background.tertiary,
-          fadeColor: theme.tokens.background.primary,
+          // Muted graphics stand out over the dark theme's column, so the
+          // column there sits a step lighter and the lines a step above it
+          color:
+            theme.type === 'dark'
+              ? theme.tokens.background.primary
+              : theme.tokens.graphics.neutral.muted,
+          fillColor:
+            theme.type === 'dark'
+              ? theme.tokens.background.secondary
+              : theme.tokens.background.tertiary,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -1016,7 +1019,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
-            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}

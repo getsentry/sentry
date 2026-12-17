@@ -12,6 +12,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
     OrganizationTraceItemAttributesEndpoint,
@@ -216,6 +217,8 @@ def _is_listable_sentry_column(name: str, attribute_type: str, datasets: Iterabl
 
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttributesEndpoint):
+    # It takes several datasets, all of them telemetry.
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }

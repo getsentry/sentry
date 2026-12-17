@@ -258,4 +258,9 @@ OPENAPI_TAGS = [
             "url": "https://github.com/getsentry/sentry-docs/issues/new/?title=API%20Documentation%20Error:%20/api/organizations/timeseries-annotations/&template=api_error_template.md",
         },
     },
+    {
+        "name": "Secret Scanning",
+        "description": "Endpoints for reporting exposed Sentry tokens so they can be revoked.",
+        "x-display-description": False,
+    },
 ]

@@ -28,6 +28,7 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
+    join_rendered_text,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.utils.email.address import get_from_email_domain
@@ -144,18 +145,22 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             escaped_text = escape(block.text)
 
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(escaped_text)
+                texts.append(block.add_affixes(escaped_text, escape))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(f"<strong>{escaped_text}</strong>")
+                texts.append(block.add_affixes(f"<strong>{escaped_text}</strong>", escape))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(f"<em>{escaped_text}</em>")
+                texts.append(block.add_affixes(f"<em>{escaped_text}</em>", escape))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(f"<code>{escaped_text}</code>")
+                texts.append(block.add_affixes(f"<code>{escaped_text}</code>", escape))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
                 escaped_url = escape(block.url)
-                texts.append(f'<a href="{escaped_url}">{escaped_text}</a>')
+                texts.append(
+                    block.add_affixes(f'<a href="{escaped_url}">{escaped_text}</a>', escape)
+                )
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
+                texts.append("<br>")
 
-        return " ".join(texts)
+        return join_rendered_text(texts, line_break="<br>")
 
     @classmethod
     def render_body_blocks_to_txt_string(cls, blocks: list[NotificationSection]) -> str:
@@ -176,16 +181,18 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         texts = []
         for block in blocks:
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(block.text)
+                texts.append(block.add_affixes(block.text))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(f"**{block.text}**")
+                texts.append(block.add_affixes(f"**{block.text}**"))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(f"_{block.text}_")
+                texts.append(block.add_affixes(f"_{block.text}_"))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(f"`{block.text}`")
+                texts.append(block.add_affixes(f"`{block.text}`"))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
-                texts.append(f"{block.text} ({block.url})")
-        return " ".join(texts)
+                texts.append(block.add_affixes(f"{block.text} ({block.url})"))
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
+                texts.append("\n")
+        return join_rendered_text(texts)
 
 
 @provider_registry.register(NotificationProviderKey.EMAIL)
