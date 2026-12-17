@@ -297,8 +297,6 @@ export abstract class ContinuousTimeSeries<
               />
             ) : null}
             {showConfidence && isLowConfidenceDataPoint(param.data) ? (
-              // Trimming the text box, or laying the icon out in a flex row, moves
-              // the value's baseline and makes the row taller than its neighbours
               <Text variant="inherit" wrap="nowrap" trim={false}>
                 <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
                 {formattedValue}

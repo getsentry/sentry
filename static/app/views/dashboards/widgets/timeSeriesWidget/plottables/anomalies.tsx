@@ -73,8 +73,7 @@ type AnomaliesConfig = {
   interval: number;
   name: string;
   /**
-   * Name of the plottable the anomalies were detected on. Its tooltip rows
-   * show how far above the threshold they are
+   * Name of the plottable the anomalies were detected on
    */
   seriesName: string;
 };
@@ -143,8 +142,7 @@ export class Anomalies implements Plottable {
   }
 
   /**
-   * A row for the threshold. The other anomaly series only shade the chart, so
-   * they have no rows
+   * Only the threshold gets a row; the other anomaly series are shading
    */
   tooltipLine(
     param: CallbackDataParams,
@@ -204,8 +202,6 @@ export class Anomalies implements Plottable {
       bucket.yhatUpper ?? null,
     ]);
 
-    // The lines are decoration only, so they're silent: the tooltip reads
-    // them via `getBaggage` and `extraTooltipContent`
     const lineSeriesBase: LineSeriesOption = {
       type: 'line',
       symbol: 'none',
@@ -285,8 +281,7 @@ interface AnomalyTooltipDetailsProps {
 }
 
 /**
- * Formatted like the chart tooltip's header. The header already shows the
- * timezone, so it's left out here
+ * Matches the tooltip header's format, minus the timezone
  */
 function formatTime(timestamp: number, utc: boolean): string {
   return formatDateTime(timestamp, {
@@ -308,7 +303,7 @@ function PeriodRow({label, time}: {label: string; time: string}) {
 }
 
 /**
- * When the anomaly started and ended, for a tooltip over an anomaly
+ * The anomaly's start and end, for its tooltip
  */
 function AnomalyTooltipDetails({anomaly, utc}: AnomalyTooltipDetailsProps) {
   const {range, isOngoing} = anomaly;

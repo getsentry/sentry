@@ -164,10 +164,7 @@ describe('Anomalies', () => {
       };
     }
 
-    /**
-     * The tooltip text, as the user reads it. Intl may separate the time from
-     * AM/PM with a narrow no-break space
-     */
+    // Visible text, with Intl's narrow no-break spaces (before AM/PM) normalized
     function renderContent(content: React.ReactNode): string {
       const {container} = render(<div>{content}</div>);
       return (container.textContent ?? '').replace(/\s/g, ' ');

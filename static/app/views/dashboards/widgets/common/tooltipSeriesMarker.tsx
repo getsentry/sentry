@@ -1,8 +1,7 @@
 import styled from '@emotion/styled';
 
 /**
- * Mirrors the marker ECharts generates for tooltips, which we would otherwise
- * receive as an HTML string in `param.marker`.
+ * React version of the ECharts tooltip marker (`param.marker`).
  */
 export const TooltipSeriesMarker = styled('span')<{markerColor: string}>`
   display: inline-block;

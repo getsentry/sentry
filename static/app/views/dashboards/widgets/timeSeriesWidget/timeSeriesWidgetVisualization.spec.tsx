@@ -505,8 +505,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     it('matches rows to plottables by series name, since ECharts can reorder series', () => {
       render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
 
-      // ECharts keeps series with an `id` at their old index when the series
-      // change, so these indices don't match the order the chart passed in
+      // ECharts keeps `id`'d series at their old index, so indices are out of order
       const rows = renderTooltip([
         {
           seriesIndex: 3,
@@ -531,7 +530,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     it('shows nothing when only anomaly series are under the pointer', () => {
       render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
 
-      // Near an anomaly's edge, ECharts snaps to the anomaly area's own start
+      // Near an anomaly's edge, ECharts snaps to the area's start
       const tooltip = renderTooltip([
         {
           seriesIndex: 0,

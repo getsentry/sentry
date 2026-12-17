@@ -162,8 +162,7 @@ export type FormatterOptions = Pick<
      */
     renderSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
     /**
-     * HTML for a series' whole row, in place of the label, marker, and value
-     * formatters. Return `undefined` to render the default row.
+     * HTML for a series' whole row. Return `undefined` for the default row.
      */
     renderSeriesRow?: (
       serie: CallbackDataParams,

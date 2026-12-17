@@ -19,28 +19,26 @@ export type PlottableTimeSeriesValueType =
 export type PlottableConfidence = 'full' | 'high' | 'mixed' | 'low';
 
 /**
- * Information a plottable shares with the tooltip content of the other
- * plottables on the chart, for one timestamp. Like the baggage of table widget
- * field renderers, but plottables fill it in, see `Plottable.getBaggage`.
+ * Data a plottable shares with other plottables' tooltip content at one
+ * timestamp. See `Plottable.getBaggage`.
  */
 export interface TooltipBaggage {
   /**
-   * The top of a series' expected range, by plottable name. A row above it
-   * shows how far above it is.
+   * Top of each series' expected range, keyed by plottable name
    */
   thresholds?: Record<string, number>;
 }
 
 /**
- * What `TimeSeriesWidgetVisualization` passes to a plottable's tooltip content
+ * Context passed to a plottable's tooltip content
  */
 export interface PlottableTooltipContext {
   /**
-   * Every plottable's baggage at `timestamp`, merged
+   * All plottables' baggage at `timestamp`, merged
    */
   baggage: TooltipBaggage;
   /**
-   * Formats a value in the unit the chart scaled values of that type to
+   * Formats a value in the chart's unit for its type
    */
   formatValue: (
     value: number | typeof ECHARTS_MISSING_DATA_VALUE,
@@ -100,14 +98,12 @@ export interface Plottable {
    */
   toSeries(plottingOptions: unknown): SeriesOption[];
   /**
-   * Content shown under the tooltip's rows. `TimeSeriesWidgetVisualization`
-   * stacks and spaces out the content of every plottable, so this returns only
-   * the content. Return `null` to show nothing.
+   * Content shown under the tooltip's rows, or `null` for none. The chart
+   * handles spacing.
    */
   extraTooltipContent?: (context: PlottableTooltipContext) => React.ReactNode;
   /**
-   * Information to share with the other plottables' tooltip content at a
-   * timestamp. See `TooltipBaggage`.
+   * Data shared with other plottables' tooltip content. See `TooltipBaggage`.
    */
   getBaggage?: (timestamp: number) => TooltipBaggage;
   /**

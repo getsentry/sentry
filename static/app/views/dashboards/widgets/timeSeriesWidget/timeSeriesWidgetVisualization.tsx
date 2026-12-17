@@ -394,8 +394,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       return '';
     }
 
-    // Each section is laid out by the tooltip's `.tooltip-series > div` rule,
-    // the same as the series rows above it
+    // Laid out by `.tooltip-series > div`, like the series rows
     return renderToString(
       <Fragment>
         {sections.map(({name, content}) => (
@@ -419,11 +418,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       return '';
     }
 
-    // Each param's row, rendered by the plottable that owns its series.
-    // Params are matched to plottables by series name, not `seriesIndex`:
-    // when the series change, ECharts keeps series that have an `id` (like the
-    // anomaly series) at their old index, so the index can point at a
-    // different series than ours
+    // Match params to plottables by series name, not `seriesIndex`: ECharts
+    // keeps `id`'d series (like anomalies) at their old index across updates
     const rows = new Map<CallbackDataParams, string>();
     // We split each series into a complete and incomplete series, and they
     // have the same name. The two series overlap at one point on the chart, to
@@ -431,9 +427,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     const uniqueSeries = new Set<string>();
 
     for (const param of toArray(params)) {
-      // When a chart re-renders while its tooltip is open, ECharts replays the
-      // pre-render data indices against the new data. A shrunk series leaves
-      // the index past the end, so the param has no data tuple to read
+      // ECharts replays stale data indices after a re-render, so a shrunk
+      // series can leave the param without data
       if (!Array.isArray(param.value)) {
         continue;
       }
@@ -458,9 +453,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       rows.set(param, renderToString(row));
     }
 
-    // Rows of the passed plottables go through the shared formatter, which
-    // sorts and limits them. Rows the chart adds itself, like the anomaly
-    // threshold, go below them in a stable order
+    // The shared formatter sorts and limits plottable rows. Chart-added rows,
+    // like the anomaly threshold, go below in a stable order
     const isPassedPlottableRow = (param: CallbackDataParams) =>
       props.plottables.some(
         plottable => plottable === plottablesBySeriesName.get(param.seriesName ?? '')
@@ -471,8 +465,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       .map(([, row]) => row)
       .join('');
 
-    // `getFormatter` reads the tooltip timestamp off the first series, so hand
-    // it an empty list and it throws
+    // `getFormatter` throws on an empty list
     if (rowParams.length === 0) {
       return '';
     }
@@ -1080,8 +1073,7 @@ TimeSeriesWidgetVisualization.LoadingPlaceholder = WidgetLoadingPanel;
 TimeSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
 
 /**
- * Combines every plottable's baggage. Each kind of baggage is keyed by plottable
- * name, so plottables add to it without overwriting each other.
+ * Merges plottables' baggage. Keys are plottable names, so nothing collides.
  */
 function mergeTooltipBaggage(baggages: TooltipBaggage[]): TooltipBaggage {
   return baggages.reduce<TooltipBaggage>(

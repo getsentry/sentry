@@ -15,8 +15,7 @@ interface TooltipSeriesRowProps {
 }
 
 /**
- * A series row in the chart tooltip. The tooltip's `.tooltip-series > div` rule
- * lays it out, the same as the rows `getFormatter` renders.
+ * A tooltip series row, matching the rows `getFormatter` renders.
  */
 export function TooltipSeriesRow({
   color,
@@ -51,8 +50,7 @@ interface ThresholdDeltaProps {
 }
 
 /**
- * How far a value is above a threshold, in red, to show before the value.
- * Nothing at or below the threshold, or without one.
+ * How far a value exceeds its threshold, in red. Empty otherwise.
  */
 export function ThresholdDelta({formatValue, threshold, value}: ThresholdDeltaProps) {
   if (threshold === undefined || !Number.isFinite(value) || value <= threshold) {
