@@ -335,6 +335,64 @@ describe('ClassifierDetail', () => {
     );
   });
 
+  it('scopes the results to the selected agents', async () => {
+    mockClassifier();
+    MockApiClient.addMockResponse({
+      url: eventsUrl,
+      body: {
+        data: [
+          {'gen_ai.agent.name': 'autofix', 'gen_ai.function_id': '', 'count()': 2},
+          {'gen_ai.agent.name': 'investigation', 'gen_ai.function_id': '', 'count()': 1},
+        ],
+        meta: {fields: {}, units: {}},
+      },
+      match: [MockApiClient.matchQuery({dataset: 'spans'})],
+    });
+    const resultsRequest = mockResults([]);
+    const countRequest = mockCounts({'count_unique(gen_ai.conversation.id)': 2});
+    const timeSeriesRequest = MockApiClient.addMockResponse({
+      url: timeSeriesUrl,
+      body: {timeSeries: []},
+    });
+
+    const {router} = renderDetail(organization, {tableCursor: '0:20:0'});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'All Agents'}));
+    await userEvent.click(await screen.findByRole('row', {name: 'autofix'}));
+
+    await waitFor(() => expect(router.location.query.agent).toBe('autofix'));
+    expect(router.location.query.tableCursor).toBeUndefined();
+    const agentQuery = expect.objectContaining({
+      query: expect.objectContaining({
+        spanQuery: ['(gen_ai.agent.name:["autofix"] OR gen_ai.function_id:["autofix"])'],
+      }),
+    });
+    await waitFor(() =>
+      expect(resultsRequest).toHaveBeenLastCalledWith(eventsUrl, agentQuery)
+    );
+    expect(countRequest).toHaveBeenLastCalledWith(eventsUrl, agentQuery);
+    expect(timeSeriesRequest).toHaveBeenLastCalledWith(timeSeriesUrl, agentQuery);
+  });
+
+  it('hides the agent filter when the classifier runs on one agent', async () => {
+    mockClassifier({
+      filterQuery: '(gen_ai.agent.name:["autofix"] OR gen_ai.function_id:["autofix"])',
+    });
+    const countRequest = mockCounts({'count_unique(gen_ai.conversation.id)': 5});
+
+    renderDetail(organization, {agent: 'investigation'});
+
+    expect(await screen.findByRole('button', {name: 'Disable'})).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-selector')).not.toBeInTheDocument();
+    await waitFor(() => expect(countRequest).toHaveBeenCalled());
+    expect(countRequest).toHaveBeenLastCalledWith(
+      eventsUrl,
+      expect.objectContaining({
+        query: expect.not.objectContaining({spanQuery: expect.anything()}),
+      })
+    );
+  });
+
   it('lists the classified conversations with their result', async () => {
     mockClassifier();
     const resultsRequest = mockResults(

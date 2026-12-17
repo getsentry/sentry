@@ -25,6 +25,8 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {Referrer as ConversationsReferrer} from 'sentry/views/explore/conversations/utils/referrers';
+import {AgentSelector} from 'sentry/views/insights/common/components/agentSelector';
 import {TableUrlParams} from 'sentry/views/insights/pages/agents/utils/urlParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -48,6 +50,7 @@ import {
 } from './constants';
 import type {TelemetryClassifier} from './types';
 import {
+  classifierHasAgentFilter,
   getClassifiersPath,
   filterQueryHasEnvironment,
   getClassifierFilterParts,
@@ -209,6 +212,7 @@ function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
 
 function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
+  const showAgentFilter = classifierHasAgentFilter(classifier.filterQuery);
 
   return (
     <Layout.Body gap="2xl">
@@ -225,6 +229,9 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
                   resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
                 />
               </PageFilterBar>
+              {showAgentFilter && (
+                <AgentSelector referrer={ConversationsReferrer.AGENT_NAMES} />
+              )}
               <ClassifierResultFilterSelect classifier={classifier} />
             </Flex>
             <Flex align="center" gap="sm" marginLeft="auto">

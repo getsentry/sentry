@@ -21,6 +21,13 @@ export function filterQueryHasEnvironment(filterQuery: string) {
     .some(key => key?.replace(/^!/, '') === 'environment');
 }
 
+/**
+ * A classifier that runs on exactly one agent has nothing to split its results by.
+ */
+export function classifierHasAgentFilter(filterQuery: string) {
+  return getClassifierFilterParts(filterQuery).agents.length !== 1;
+}
+
 export type FilterTreeNode =
   | {key: number; query: string; type: 'filter'}
   | {key: number; options: FilterTreeNode[][]; type: 'any'};

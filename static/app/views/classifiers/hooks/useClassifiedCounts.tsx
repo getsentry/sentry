@@ -9,6 +9,7 @@ import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
 
 import {useClassifierOutput} from './useClassifierOutput';
 import {useClassifierPageFilters} from './useClassifierPageFilters';
+import {useClassifierSpanQuery} from './useClassifierSpanQuery';
 
 export const CONVERSATION_COUNT_FIELD = 'count_unique(gen_ai.conversation.id)';
 export const USER_COUNT_FIELD = 'count_unique(user)';
@@ -17,6 +18,7 @@ export function useClassifiedCounts(classifier: TelemetryClassifier) {
   const organization = useOrganization();
   const selection = useClassifierPageFilters(classifier);
   const {resultQuery} = useClassifierOutput(classifier);
+  const spanQuery = useClassifierSpanQuery(classifier);
 
   return useQuery({
     ...apiOptions.as<{data: Array<Record<string, number | null | undefined>>}>()(
@@ -27,6 +29,7 @@ export function useClassifiedCounts(classifier: TelemetryClassifier) {
           dataset: DiscoverDatasets.ENRICHMENT_ATTRIBUTES,
           field: [CONVERSATION_COUNT_FIELD, USER_COUNT_FIELD],
           query: resultQuery,
+          spanQuery,
           project: [Number(classifier.projectId)],
           environment: selection.environments,
           ...normalizeDateTimeParams(selection.datetime),

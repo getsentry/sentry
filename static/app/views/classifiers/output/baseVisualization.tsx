@@ -5,6 +5,7 @@ import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useFetchEventsTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {Referrer} from 'sentry/views/classifiers/constants';
+import {useClassifierSpanQuery} from 'sentry/views/classifiers/hooks/useClassifierSpanQuery';
 import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
 import {getResultField} from 'sentry/views/classifiers/utils';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
@@ -27,11 +28,13 @@ export function useClassifierTimeSeries(
   classifier: TelemetryClassifier,
   {interval, pageFilters, query, yAxis}: ClassifierTimeSeriesOptions
 ) {
+  const spanQuery = useClassifierSpanQuery(classifier);
   return useFetchEventsTimeSeries(
     DiscoverDatasets.ENRICHMENT_ATTRIBUTES,
     {
       yAxis: yAxis ?? `count(${getResultField(classifier.resultAttribute)})`,
       query,
+      spanQuery,
       interval,
       pageFilters,
     },

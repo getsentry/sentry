@@ -14,6 +14,7 @@ import {useTableCursor} from 'sentry/views/insights/pages/agents/hooks/useTableC
 
 import {useClassifierOutput} from './useClassifierOutput';
 import {useClassifierPageFilters} from './useClassifierPageFilters';
+import {useClassifierSpanQuery} from './useClassifierSpanQuery';
 
 const CLASSIFIED_CONVERSATIONS_PER_PAGE = 20;
 
@@ -37,6 +38,7 @@ export interface ClassifiedConversation {
 export function useClassifiedConversations(classifier: TelemetryClassifier) {
   const organization = useOrganization();
   const selection = useClassifierPageFilters(classifier);
+  const spanQuery = useClassifierSpanQuery(classifier);
   const datetimeParams = normalizeDateTimeParams(selection.datetime);
   const {cursor, setCursor, unsetCursor} = useTableCursor();
   const [sortState, setSortState] = useQueryState(
@@ -70,6 +72,7 @@ export function useClassifiedConversations(classifier: TelemetryClassifier) {
           dataset: DiscoverDatasets.ENRICHMENT_ATTRIBUTES,
           field: [CONVERSATION_ID_FIELD, resultField, TIMESTAMP_FIELD],
           query: resultQuery,
+          spanQuery,
           sort: `${sortDirection}${sortField}`,
           per_page: CLASSIFIED_CONVERSATIONS_PER_PAGE,
           cursor,
