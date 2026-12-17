@@ -93,6 +93,17 @@ def should_process(data: Mapping[str, Any]) -> bool:
     return False
 
 
+def report_missing_payload(
+    stage: str, event_id: str | None, task_kwargs: Mapping[str, Any]
+) -> None:
+    # Tasks queued before payloads moved inline carry only a processing store key.
+    metrics.incr("events.failed", tags={"reason": "cache", "stage": stage}, skip_internal=False)
+    error_logger.error(
+        "tasks.store.missing_payload",
+        extra={"stage": stage, "event_id": event_id, "cache_key": task_kwargs.get("cache_key")},
+    )
+
+
 def submit_process(
     from_reprocessing: bool,
     event_id: str | None,
@@ -475,7 +486,7 @@ def do_process_event(
     compression_type=CompressionType.ZSTD,
 )
 def process_event(
-    data: MutableMapping[str, Any],
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     data_has_changed: bool = False,
@@ -493,6 +504,9 @@ def process_event(
     :param string event_id: the event identifier
     :param boolean data_has_changed: set to True if the event data was changed in previous tasks
     """
+    if data is None:
+        report_missing_payload("process", event_id, kwargs)
+        return
     return do_process_event(
         start_time=start_time,
         event_id=event_id,
@@ -513,7 +527,7 @@ def process_event(
     compression_type=CompressionType.ZSTD,
 )
 def process_event_from_reprocessing(
-    data: MutableMapping[str, Any],
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     data_has_changed: bool = False,
@@ -522,6 +536,9 @@ def process_event_from_reprocessing(
     unprocessed: MutableMapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("process", event_id, kwargs)
+        return
     return do_process_event(
         start_time=start_time,
         event_id=event_id,
@@ -682,12 +699,15 @@ def _do_save_event(
     compression_type=CompressionType.ZSTD,
 )
 def save_event(
-    data: MutableMapping[str, Any],
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("post", event_id, kwargs)
+        return
     _do_save_event(
         data=data,
         start_time=start_time,
@@ -817,12 +837,15 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
     silo_mode=SiloMode.CELL,
 )
 def save_event_transaction(
-    data: MutableMapping[str, Any],
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("post", event_id, kwargs)
+        return
     if event_id:
         track_sampled_event(
             event_id, ConsumerType.Transactions, TransactionStageStatus.SAVE_TXN_STARTED
@@ -865,12 +888,15 @@ def save_event_feedback(
     compression_type=CompressionType.ZSTD,
 )
 def save_event_attachments(
-    data: MutableMapping[str, Any],
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("post", event_id, kwargs)
+        return
     _do_save_event(
         data=data,
         start_time=start_time,

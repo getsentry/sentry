@@ -279,7 +279,7 @@ def make_task_fn(name: str, queue: str, task_kind: SymbolicatorTaskKind) -> Symb
         compression_type=CompressionType.ZSTD,
     )
     def symbolication_fn(
-        data: MutableMapping[str, Any],
+        data: MutableMapping[str, Any] | None = None,
         start_time: float | None = None,
         event_id: str | None = None,
         has_attachments: bool = False,
@@ -294,6 +294,9 @@ def make_task_fn(name: str, queue: str, task_kind: SymbolicatorTaskKind) -> Symb
         :param int start_time: the timestamp when the event was ingested
         :param string event_id: the event identifier
         """
+        if data is None:
+            store.report_missing_payload("symbolicate", event_id, kwargs)
+            return
 
         symbolicate_function_values: list[SymbolicatorFunction] | None = None
         if symbolicate_functions is not None:

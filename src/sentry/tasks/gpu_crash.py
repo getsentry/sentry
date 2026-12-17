@@ -54,7 +54,7 @@ def _teapot_circuit_breaker() -> CircuitBreaker:
     compression_type=CompressionType.ZSTD,
 )
 def symbolicate_gpu_crash_event(
-    data: MutableMapping[str, Any],
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     has_attachments: bool = False,
@@ -62,6 +62,9 @@ def symbolicate_gpu_crash_event(
     **kwargs: Any,
 ) -> None:
     """Run teapot over the event's ``.nv-gpudmp`` and apply the decode, pre-save."""
+    if data is None:
+        store.report_missing_payload("gpu_crash", event_id, kwargs)
+        return
     event_id = str(data["event_id"])
     project_id = data["project"]
     set_current_event_project(project_id)

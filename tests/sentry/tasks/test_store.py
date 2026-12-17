@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from time import time
 from typing import Any
 from unittest import mock
@@ -16,6 +16,7 @@ from sentry.models.groupredirect import GroupRedirect
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.services.eventstore.models import Event
+from sentry.tasks.gpu_crash import symbolicate_gpu_crash_event
 from sentry.tasks.store import (
     ERROR_PERSIST_RETRY_DISABLED_OPTION,
     ERROR_PERSIST_RETRY_ROLLOUT_OPTION,
@@ -26,6 +27,7 @@ from sentry.tasks.store import (
     is_process_disabled,
     preprocess_event,
     process_event,
+    process_event_from_reprocessing,
     retry_persist_error_event,
     retry_persist_transaction_event,
     save_event,
@@ -33,6 +35,7 @@ from sentry.tasks.store import (
     save_event_transaction,
     should_process,
 )
+from sentry.tasks.symbolication import symbolicate_event
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.options import override_options
@@ -842,6 +845,41 @@ def test_killswitch() -> None:
     options.set("store.load-shed-process-event-projects-gradual", {1: 1.0})
     assert is_process_disabled(1, "asdasdasd", "null")
     options.set("store.load-shed-process-event-projects-gradual", {})
+
+
+@pytest.mark.parametrize(
+    ("task", "stage"),
+    [
+        (process_event, "process"),
+        (process_event_from_reprocessing, "process"),
+        (save_event, "post"),
+        (save_event_transaction, "post"),
+        (save_event_attachments, "post"),
+        (symbolicate_event, "symbolicate"),
+        (symbolicate_gpu_crash_event, "gpu_crash"),
+    ],
+)
+@pytest.mark.parametrize(
+    "task_kwargs",
+    [{"cache_key": "e:1", "data": None}, {"cache_key": "e:1"}],
+    ids=["data_none", "data_missing"],
+)
+def test_task_without_payload_is_dropped(
+    task: Callable[..., None], stage: str, task_kwargs: dict[str, Any]
+) -> None:
+    with (
+        mock.patch("sentry.tasks.store.metrics.incr") as incr,
+        mock.patch("sentry.tasks.store.error_logger") as error_logger,
+    ):
+        task(event_id=EVENT_ID, start_time=1, **task_kwargs)
+
+    incr.assert_called_once_with(
+        "events.failed", tags={"reason": "cache", "stage": stage}, skip_internal=False
+    )
+    error_logger.error.assert_called_once_with(
+        "tasks.store.missing_payload",
+        extra={"stage": stage, "event_id": EVENT_ID, "cache_key": "e:1"},
+    )
 
 
 @django_db_all
