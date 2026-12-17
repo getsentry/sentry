@@ -120,13 +120,13 @@ const MONITORS = [
   MetricDetectorFixture({
     name: 'Aggregate with no wording',
     dataSources: source({...SPANS, aggregate: 'sum(gen_ai.usage.total_tokens)'}),
-    conditionGroup: thresholds(DataConditionType.GREATER, [[HIGH, 2500000]]),
+    conditionGroup: thresholds(DataConditionType.GREATER, [[HIGH, 12500]]),
   }),
   MetricDetectorFixture({
     name: 'Percent change',
-    config: {detectionType: 'percent', comparisonDelta: 86400},
+    config: {detectionType: 'percent', comparisonDelta: 30 * 86400},
     dataSources: source({}),
-    conditionGroup: thresholds(DataConditionType.GREATER, [[HIGH, 120]]),
+    conditionGroup: thresholds(DataConditionType.GREATER, [[HIGH, 100.1]]),
   }),
   MetricDetectorFixture({
     name: 'Anomaly',

@@ -14,7 +14,6 @@ import type {
 } from 'sentry/types/workflowEngine/detectors';
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 import {aggregateOutputType, parseFunction} from 'sentry/utils/discover/fields';
-import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {unreachable} from 'sentry/utils/unreachable';
@@ -177,6 +176,23 @@ function describeSubject(snubaQuery: SnubaQuery): Subject {
   return subject ?? {kind: 'measure', title: aggregate, name: aggregate};
 }
 
+const PERIOD_UNITS: Array<[seconds: number, format: (count: number) => string]> = [
+  [604800, count => tn('%s week', '%s weeks', count)],
+  [86400, count => tn('%s day', '%s days', count)],
+  [3600, count => tn('%s hour', '%s hours', count)],
+  [60, count => tn('%s minute', '%s minutes', count)],
+];
+
+// Uses the largest unit that divides evenly. getDuration rounds, so 30 days reads "4 weeks"
+function formatPeriod(seconds: number) {
+  for (const [size, format] of PERIOD_UNITS) {
+    if (seconds % size === 0) {
+      return format(seconds / size);
+    }
+  }
+  return tn('%s second', '%s seconds', seconds);
+}
+
 // getDuration rounds to whole units by default, which turns 1500ms into "2s"
 function formatDuration(milliseconds: number) {
   const format = (precision: number) =>
@@ -201,12 +217,12 @@ function formatThreshold(aggregate: string, value: number) {
     case 'size':
       return formatBytesBase2(value);
     case 'rate':
-      return t('%s/s', formatAbbreviatedNumber(value));
+      return t('%s/s', value.toLocaleString());
     case 'integer':
     case 'number':
     case 'score':
     case 'string':
-      return formatAbbreviatedNumber(value);
+      return value.toLocaleString();
     default:
       unreachable(outputType);
       return String(value);
@@ -257,7 +273,7 @@ function describeStatic(
   if (!comparison || typeof condition.comparison !== 'number') {
     return null;
   }
-  const period = getDuration(snubaQuery.timeWindow);
+  const period = formatPeriod(snubaQuery.timeWindow);
   switch (subject.kind) {
     case 'count':
       return COUNT_SENTENCES[comparison](subject.quantity(condition.comparison), period);
@@ -281,8 +297,12 @@ function describePercentChange(
   if (typeof condition.comparison !== 'number') {
     return null;
   }
-  const percent = percentThresholdAbsoluteToDelta(condition.comparison);
-  const earlier = getDuration(comparisonDelta);
+  // The subtraction leaves float noise, such as 0.09999999999999432 for 100.1
+  const percent = percentThresholdAbsoluteToDelta(condition.comparison).toLocaleString(
+    undefined,
+    {maximumFractionDigits: 2}
+  );
+  const earlier = formatPeriod(comparisonDelta);
   return condition.comparison >= 100
     ? t('%s up %s%% from %s earlier', subject.title, percent, earlier)
     : t('%s down %s%% from %s earlier', subject.title, percent, earlier);
