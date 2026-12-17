@@ -85,8 +85,8 @@ OPEN_CHART_TTL = 60 * 5
 CLOSED_CHART_TTL = 60 * 60 * 24
 # The flexpane has room for the size other Slack unfurls render their charts at.
 DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
-# The higher resolution anomaly chart has one size, the one metric alerts use, on the card and
-# in the flexpane. It is drawn at twice the pixel density, so the image is 1200 by 400.
+# Higher resolution charts have one size, the one metric alerts use, on the card and in the
+# flexpane. They are drawn at twice the pixel density, so the image is 1200 by 400.
 HIGHER_RESOLUTION_CHART_SIZE: ChartSize = {"width": 600, "height": 200}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
@@ -285,6 +285,9 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
         )
         if open_period is None:
             return None
+        # build_metric_alert_chart draws the higher resolution chart behind the same flag.
+        if features.has("organizations:higher-resolution-metric-monitor-chart", organization):
+            size = HIGHER_RESOLUTION_CHART_SIZE
         # Renders run inside Slack's webhook timeout, so repeat shares and retries reuse the chart.
         # A closed period's chart won't change; an open one's is refreshed after a short TTL.
         ended = open_period.date_ended.timestamp() if open_period.date_ended else "open"
