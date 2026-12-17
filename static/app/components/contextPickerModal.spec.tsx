@@ -5,12 +5,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -53,7 +48,6 @@ describe('ContextPickerModal', () => {
       onFinish={onFinish}
       needProject={false}
       needTeam={false}
-      CloseButton={makeCloseButton(() => {})}
       Footer={ModalFooter}
       closeModal={jest.fn()}
       {...props}

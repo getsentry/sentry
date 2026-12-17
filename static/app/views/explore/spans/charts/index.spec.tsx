@@ -325,9 +325,6 @@ describe('ExploreCharts', () => {
       '[[[1729796400000,10]]]',
       '[[[1729796400000,20]]]',
     ]);
-    expect(
-      screen.queryByRole('button', {name: 'Add Transformation'})
-    ).not.toBeInTheDocument();
   });
 
   it('shows that anomalies are being detected once the Anomalies layer is on', async () => {
@@ -685,11 +682,7 @@ describe('ExploreCharts', () => {
           ]}
           onSetVisualizes={onSetVisualizes}
         />,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        {organization: OrganizationFixture({})}
       );
 
       const addButtons = await screen.findAllByRole('button', {
@@ -739,11 +732,7 @@ describe('ExploreCharts', () => {
           ]}
           onSetVisualizes={onSetVisualizes}
         />,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        {organization: OrganizationFixture({})}
       );
 
       const addButtons = await screen.findAllByRole('button', {

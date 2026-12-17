@@ -23,7 +23,6 @@ describe('SaveQueryModal', () => {
         Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}
@@ -45,7 +44,6 @@ describe('SaveQueryModal', () => {
         Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}
@@ -74,7 +72,6 @@ describe('SaveQueryModal', () => {
         Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}
@@ -95,7 +92,6 @@ describe('SaveQueryModal', () => {
         Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}

@@ -25,7 +25,6 @@ const stubProps = {
   Header: makeClosableHeader(jest.fn()),
   Footer: stubEl as ModalRenderProps['Footer'],
   Body: stubEl as ModalRenderProps['Body'],
-  CloseButton: stubEl,
   closeModal: mockCloseModal,
 };
 

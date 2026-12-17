@@ -6,12 +6,7 @@ import {RepositoryFixture} from 'sentry-fixture/repository';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 
@@ -44,7 +39,6 @@ describe('ConnectRepositoryModal', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           Header={makeClosableHeader(jest.fn())}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           project={project}
           mode="connect"
@@ -61,7 +55,6 @@ describe('ConnectRepositoryModal', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           Header={makeClosableHeader(jest.fn())}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           project={project}
           mode="edit"
@@ -1026,7 +1019,6 @@ describe('ConnectRepositoryModal', () => {
             Body={ModalBody}
             Footer={ModalFooter}
             Header={makeClosableHeader(jest.fn())}
-            CloseButton={makeCloseButton(closeModal)}
             closeModal={closeModal}
             lockedSide="repo"
             mode="connect"
@@ -1044,7 +1036,6 @@ describe('ConnectRepositoryModal', () => {
             Body={ModalBody}
             Footer={ModalFooter}
             Header={makeClosableHeader(jest.fn())}
-            CloseButton={makeCloseButton(closeModal)}
             closeModal={closeModal}
             lockedSide="repo"
             mode="edit"

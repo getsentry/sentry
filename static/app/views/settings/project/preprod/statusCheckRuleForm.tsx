@@ -8,8 +8,8 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {NumberInput} from '@sentry/scraps/numberInput';
 import {Text} from '@sentry/scraps/text';
 
-import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
 import {t} from 'sentry/locale';
+import {PreprodSearchBar} from 'sentry/views/preprod/components/preprodSearchBar';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
 
 import {SectionLabel} from './statusCheckSharedComponents';

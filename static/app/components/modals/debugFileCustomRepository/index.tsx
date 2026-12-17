@@ -28,7 +28,7 @@ type Props = {
    * The sourceConfig. May be empty to create a new one.
    */
   sourceConfig?: CustomRepo;
-} & Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer' | 'closeModal' | 'CloseButton'>;
+} & Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer' | 'closeModal'>;
 
 const HookedCustomSymbolSources = OverrideOrDefault({
   overrideName: 'component:disabled-custom-symbol-sources',
@@ -39,7 +39,6 @@ export function DebugFileCustomRepository({
   Header,
   Body,
   Footer,
-  CloseButton,
   onSave,
   sourceConfig,
   sourceType,
@@ -104,8 +103,7 @@ export function DebugFileCustomRepository({
 
         return (
           <Fragment>
-            <Header aria-label={t('Custom Symbol Sources')} />
-            <CloseButton />
+            <Header title={t('Custom Symbol Sources')} />
             <HookedCustomSymbolSources organization={organization}>
               <FeatureDisabled
                 features={features}
