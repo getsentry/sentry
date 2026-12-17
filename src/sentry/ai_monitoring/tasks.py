@@ -171,17 +171,10 @@ def create_default_agent_monitors(project_id: int) -> None:
     try:
         project = Project.objects.get_from_cache(id=project_id)
     except Project.DoesNotExist:
-        metrics.incr(
-            "ai_monitoring.default_agent_monitors.skip", tags={"reason": "project_not_found"}
-        )
         return
-    if project.status != ObjectStatus.ACTIVE:
-        metrics.incr(
-            "ai_monitoring.default_agent_monitors.skip", tags={"reason": "project_inactive"}
-        )
-        return
-    if not features.has("organizations:default-agent-monitors", project.organization):
-        metrics.incr("ai_monitoring.default_agent_monitors.skip", tags={"reason": "flag_disabled"})
+    if project.status != ObjectStatus.ACTIVE or not features.has(
+        "organizations:default-agent-monitors", project.organization
+    ):
         return
 
     ensure_default_agent_detectors(project)
