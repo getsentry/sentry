@@ -1,4 +1,12 @@
-import {useCallback, useEffect, useEffectEvent, useMemo, useRef, useState} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {Span} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -368,50 +376,54 @@ export function ExternalIssueForm({
       : t('An error occurred loading the issue form');
 
   return (
-    <Stack gap="xl">
+    <Fragment>
       <Header title={title} />
-      <Flex justify="between" align="center" gap="md">
-        <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
-          {({TabList}) => (
-            <TabList>
-              <TabList.Item key="create">{t('Create')}</TabList.Item>
-              <TabList.Item key="link">{t('Link')}</TabList.Item>
-            </TabList>
-          )}
-        </Tabs>
-        <Container display="flex" minHeight="20px">
-          {isDynamicallyRefetching && <LoadingIndicator size={20} style={{margin: 0}} />}
-        </Container>
-      </Flex>
-      <Body>
-        {isPending ? (
-          <LoadingIndicator />
-        ) : isError ? (
-          <LoadingError message={errorMessage} />
-        ) : (
-          <BackendJsonSubmitForm
-            key={action}
-            fields={formFields}
-            onSubmit={handleSubmit}
-            submitLabel={SUBMIT_LABEL_BY_ACTION[action]}
-            disabled={isDynamicallyRefetching}
-            dynamicFieldValues={dynamicFieldValues}
-            onAsyncOptionsFetched={handleAsyncOptionsFetched}
-            onFieldChange={onFieldChange}
-            submitDisabled={hasFormErrors}
-            footer={({SubmitButton, disabled}) => (
-              <Footer>
-                {isDynamicallyRefetching && (
-                  <LoadingIndicator size={20} style={{margin: 0}} />
-                )}
-                <SubmitButton disabled={disabled}>
-                  {SUBMIT_LABEL_BY_ACTION[action]}
-                </SubmitButton>
-              </Footer>
+      <Stack gap="xl">
+        <Flex justify="between" align="center" gap="md">
+          <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
+            {({TabList}) => (
+              <TabList>
+                <TabList.Item key="create">{t('Create')}</TabList.Item>
+                <TabList.Item key="link">{t('Link')}</TabList.Item>
+              </TabList>
             )}
-          />
-        )}
-      </Body>
-    </Stack>
+          </Tabs>
+          <Container display="flex" minHeight="20px">
+            {isDynamicallyRefetching && (
+              <LoadingIndicator size={20} style={{margin: 0}} />
+            )}
+          </Container>
+        </Flex>
+        <Body>
+          {isPending ? (
+            <LoadingIndicator />
+          ) : isError ? (
+            <LoadingError message={errorMessage} />
+          ) : (
+            <BackendJsonSubmitForm
+              key={action}
+              fields={formFields}
+              onSubmit={handleSubmit}
+              submitLabel={SUBMIT_LABEL_BY_ACTION[action]}
+              disabled={isDynamicallyRefetching}
+              dynamicFieldValues={dynamicFieldValues}
+              onAsyncOptionsFetched={handleAsyncOptionsFetched}
+              onFieldChange={onFieldChange}
+              submitDisabled={hasFormErrors}
+              footer={({SubmitButton, disabled}) => (
+                <Footer>
+                  {isDynamicallyRefetching && (
+                    <LoadingIndicator size={20} style={{margin: 0}} />
+                  )}
+                  <SubmitButton disabled={disabled}>
+                    {SUBMIT_LABEL_BY_ACTION[action]}
+                  </SubmitButton>
+                </Footer>
+              )}
+            />
+          )}
+        </Body>
+      </Stack>
+    </Fragment>
   );
 }
