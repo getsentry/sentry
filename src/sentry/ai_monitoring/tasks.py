@@ -163,7 +163,7 @@ def spawn_conversation_title_generation(
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
     # Three monitors, each up to SENTRY_SNUBA_TIMEOUT (30s) of Snuba and
-    # 4 x SEER_ANOMALY_DETECTION_TIMEOUT (5s) of Seer: about 150s.
+    # 4 x SEER_ANOMALY_DETECTION_TIMEOUT (5s) of Seer: about 150s, plus margin.
     processing_deadline_duration=180,
     retry=Retry(times=3, delay=5, on=(Exception,)),
 )
