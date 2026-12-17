@@ -28,10 +28,10 @@ import {DetectorDataset} from './datasetConfig/types';
 import DetectorNewSettings from './detectorNewSettings';
 
 // The global synchronous debounce mock writes the URL draft on every field
-// change, and each write re-renders the whole page. Tests that wait for a draft
-// write use fake timers to step past the debounce. They switch to them once the
-// page has loaded, since loading under fake timers leaves state updates outside
-// act().
+// change, and each write re-renders the whole page. Tests that wait out the
+// debounce use fake timers to step past it. Waiting for the page to load with
+// findBy* under fake timers leaves state updates outside act(), so they either
+// switch to fake timers after that or load the page by advancing the clock.
 jest.unmock('@tanstack/react-pacer');
 
 describe('DetectorEdit', () => {
@@ -1384,19 +1384,24 @@ describe('DetectorEdit', () => {
           expect(getDraft(router)).toEqual(expect.objectContaining({name: 'Typed name'}));
         });
       });
-    });
 
-    // Real timers, so a draft write scheduled while the page loads still fires.
-    it('does not write a draft when nothing has changed', async () => {
-      const {router} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: getRouterConfig(newMetricQuery),
+      it('does not write a draft when nothing has changed', async () => {
+        // Fake from the start, to also catch a write scheduled while the page loads.
+        jest.useFakeTimers();
+        const {router} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: getRouterConfig(newMetricQuery),
+        });
+
+        await act(() => jest.advanceTimersByTimeAsync(0));
+        expect(
+          screen.getByRole('spinbutton', {name: 'High threshold'})
+        ).toBeInTheDocument();
+        // Past the debounce and the URL update, which runs a few milliseconds later.
+        await act(() => jest.advanceTimersByTimeAsync(500));
+
+        expect(router.location.query.draft).toBeUndefined();
       });
-
-      await screen.findByRole('spinbutton', {name: 'High threshold'});
-      await act(() => new Promise(resolve => setTimeout(resolve, 500)));
-
-      expect(router.location.query.draft).toBeUndefined();
     });
 
     it('does not load the duplicated monitor when the URL has a draft', async () => {
@@ -2235,33 +2240,46 @@ describe('DetectorEdit', () => {
       );
     });
 
-    it('restores an edited cron draft when the URL is reopened', async () => {
-      const {router, unmount} = render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: cronRouterConfig,
-      });
-      await screen.findByText('Set margins');
-      expect(screen.getByText('Select Instrumentation Method')).toBeInTheDocument();
-      const gracePeriod = getSpinbuttonByName('checkinMargin');
-      await userEvent.clear(gracePeriod);
-      await userEvent.type(gracePeriod, '7');
-      await waitFor(() => {
-        expect(router.location.query.draft).toContain('"checkinMargin":7');
-      });
-      const sharedQuery = {...router.location.query} as Record<string, string>;
-      unmount();
-
-      render(<DetectorNewSettings />, {
-        organization,
-        initialRouterConfig: {
-          ...cronRouterConfig,
-          location: {...cronRouterConfig.location, query: sharedQuery},
-        },
+    describe('with fake timers', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => jest.runOnlyPendingTimers());
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
-      await screen.findByText('Set margins');
-      expect(getSpinbuttonByName('checkinMargin')).toHaveValue(7);
-      expect(screen.getByTestId('form-sections')).toBeVisible();
+      it('restores an edited cron draft when the URL is reopened', async () => {
+        const {router, unmount} = render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: cronRouterConfig,
+        });
+        await screen.findByText('Set margins');
+        expect(screen.getByText('Select Instrumentation Method')).toBeInTheDocument();
+        const gracePeriod = getSpinbuttonByName('checkinMargin');
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        await user.clear(gracePeriod);
+        await user.type(gracePeriod, '7');
+        await waitFor(() => {
+          expect(router.location.query.draft).toContain('"checkinMargin":7');
+        });
+        const sharedQuery = {...router.location.query} as Record<string, string>;
+        unmount();
+
+        render(<DetectorNewSettings />, {
+          organization,
+          initialRouterConfig: {
+            ...cronRouterConfig,
+            location: {...cronRouterConfig.location, query: sharedQuery},
+          },
+        });
+
+        await act(() => jest.advanceTimersByTimeAsync(0));
+        expect(getSpinbuttonByName('checkinMargin')).toHaveValue(7);
+        expect(screen.getByTestId('form-sections')).toBeVisible();
+      });
     });
 
     it('shows the guide when a draft link also has auto-instrumentation guide params', async () => {
