@@ -26,14 +26,20 @@ it('composes package components through the remaining core barrels', () => {
 });
 
 it('forwards attributes and refs to the selected Prose element', () => {
-  const ref = createRef<HTMLElement>();
+  const ref = createRef<HTMLOListElement>();
   render(
-    <Prose as="aside" ref={ref} aria-label="Details">
-      Details
+    <Prose as="ol" ref={ref} aria-label="Details">
+      <li>First item</li>
     </Prose>
   );
 
-  expect(screen.getByRole('complementary', {name: 'Details'})).toBe(ref.current);
+  expect(screen.getByRole('list', {name: 'Details'})).toBe(ref.current);
+});
+
+it('rejects a ref for a different Prose element', () => {
+  // @ts-expect-error An ordered list cannot receive an input ref.
+  const invalid = <Prose as="ol" ref={createRef<HTMLInputElement>()} />;
+  expect(invalid).toBeDefined();
 });
 
 it('composes moved controls with the remaining app button barrel', () => {
