@@ -90,17 +90,6 @@ class OpenWorkflowNotebook(WorkflowDestination):
     )
 
 
-class ProjectAccessDenied(PermissionDenied):
-    def __init__(self, projects: list[dict[str, Any]]) -> None:
-        super().__init__()
-        # Set after init so DRF doesn't coerce the project IDs to strings.
-        self.detail = {
-            "detail": str(self.default_detail),
-            "code": "project_access_denied",
-            "projects": projects,
-        }
-
-
 def _require_project_access(
     request: Request, organization: Organization, project_ids: list[int]
 ) -> None:
@@ -113,7 +102,16 @@ def _require_project_access(
     )
     if project_ids:
         denied = denied.filter(id__in=project_ids)
-    raise ProjectAccessDenied(list(denied.order_by("id").values("id", "slug")))
+    raise PermissionDenied(
+        detail={
+            "detail": "You do not have permission to perform this action.",
+            "code": "project_access_denied",
+            "projects": [
+                {"id": str(project_id), "slug": slug}
+                for project_id, slug in denied.order_by("id").values_list("id", "slug")
+            ],
+        }
+    )
 
 
 def _authorized_destination(
