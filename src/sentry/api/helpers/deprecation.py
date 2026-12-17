@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, time, timedelta
 from enum import StrEnum
-from typing import Any, Concatenate, ParamSpec, TypeVar, cast
+from typing import Any, Concatenate, Literal, ParamSpec, TypeVar, cast
 
 import sentry_sdk
 from cronsim import CronSim, CronSimError
@@ -346,8 +346,7 @@ def deprecated(
     applies_to: Callable[..., bool] | None = None,
     gone_message: str | None = None,
     metric_attributes: Callable[..., MetricAttributes] | None = None,
-    skip_session_brownouts: bool = False,
-    skip_brownouts: bool = False,
+    brownout_exempt: Literal["session", "all"] | None = None,
 ) -> Callable[[EndpointT[SelfT, P]], EndpointT[SelfT, P]]:
     """
     Deprecation decorator that handles all the overhead related to deprecated endpoints
@@ -383,15 +382,15 @@ def deprecated(
     :param metric_attributes: Returns extra attributes for the Sentry metric that records each
                               caller, such as the deprecated parameter value. It is called with
                               the same arguments as the endpoint method.
-    :param skip_session_brownouts: Skips the brownout 410 for session-authenticated requests,
-                                   i.e. the Sentry UI. They still get the deprecation headers
-                                   and count in the metric; other callers still get brownouts.
-                                   Use it while the UI still calls the endpoint, so the UI keeps
-                                   working and can read the deprecation date.
-    :param skip_brownouts: Skips the brownout 410 for every request. Requests still get the
-                           deprecation headers and count in the metric. Use it for an endpoint
-                           that stays deprecated but must keep answering, e.g. because old
-                           clients fail without it.
+    :param brownout_exempt: Requests that never get the brownout 410. They still get the
+                            deprecation headers and count in the metric.
+                            - "session": session-authenticated requests, i.e. the Sentry UI.
+                              Other callers still get brownouts. Use it while the UI still
+                              calls the endpoint, so the UI keeps working and can read the
+                              deprecation date.
+                            - "all": every request. Use it for an endpoint that stays
+                              deprecated but must keep answering, e.g. because old clients
+                              fail without it.
     """
 
     def decorator(func: EndpointT[SelfT, P]) -> EndpointT[SelfT, P]:
@@ -413,8 +412,10 @@ def deprecated(
 
             blocked = (
                 now > deprecation_date
-                and not skip_brownouts
-                and not (skip_session_brownouts and get_request_auth_kind(request) == "session")
+                and brownout_exempt != "all"
+                and not (
+                    brownout_exempt == "session" and get_request_auth_kind(request) == "session"
+                )
                 and _should_be_blocked(deprecation_date, now, key)
             )
             metric_action = DeprecationAction.GONE if blocked else DeprecationAction.HEADER

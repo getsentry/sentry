@@ -345,7 +345,7 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
     #   such as scripts, and track usage. Only the 410 is skipped.
     # - Drop this once `releases/{version}/assemble/` is retired, or once sentry-cli 2.4-2.12
     #   without `--no-dedupe` is no longer supported.
-    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, skip_brownouts=True)
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="all")
     def get(
         self, request: Request, project: Project, version: str
     ) -> Response[list[ReleaseFileSerializerResponse]]:

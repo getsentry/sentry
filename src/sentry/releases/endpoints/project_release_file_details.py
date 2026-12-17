@@ -274,9 +274,9 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
             404: RESPONSE_NOT_FOUND,
         },
     )
-    # TODO(FS-678): the Settings > Source Maps UI still calls this. Skip brownouts for it, so the
-    # page keeps working and shows the removal date; API callers still get brownouts.
-    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, skip_session_brownouts=True)
+    # TODO(FS-678): the Settings > Source Maps UI still calls this. Exempt its requests from
+    # brownouts, so the page keeps working and shows the removal date; API callers still get them.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="session")
     def get(
         self, request: Request, project: Project, version: str, file_id: str
     ) -> Response[ReleaseFileSerializerResponse] | FileResponse | Response[None]:
