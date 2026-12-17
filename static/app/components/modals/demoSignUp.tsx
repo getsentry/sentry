@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {css} from '@emotion/react';
 
 import habitsSuccessfulCustomer from 'sentry-images/spot/habitsSuccessfulCustomer.jpg';
 
@@ -29,12 +30,13 @@ export function DemoSignUpModal({Header, Body}: Props) {
       <Header title={t('Sign Up')} />
       <Body>
         <EmptyState
+          direction={{zero: 'column', md: 'row-reverse'}}
           title={t('Hey, like what you see?')}
           description={t(
             "Start your free trial, and create your first project to see what's broken in your code and how to fix it."
           )}
           illustration={
-            <Container maxWidth="360px">
+            <Container maxWidth="280px">
               <Image src={habitsSuccessfulCustomer} alt="" radius="lg" />
             </Container>
           }
@@ -65,3 +67,8 @@ export function DemoSignUpModal({Header, Body}: Props) {
     </Fragment>
   );
 }
+
+export const modalCss = css`
+  width: 100%;
+  max-width: 720px;
+`;
