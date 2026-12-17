@@ -1,5 +1,5 @@
-import {PreprodOnboardingPanel} from 'sentry/components/preprod/preprodOnboardingPanel';
 import type {PlatformKey} from 'sentry/types/platform';
+import {PreprodOnboardingPanel} from 'sentry/views/preprod/components/preprodOnboardingPanel';
 
 interface PreprodOnboardingProps {
   projectPlatform: PlatformKey | null;
