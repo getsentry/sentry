@@ -106,7 +106,7 @@ class NotebookWriterTest(APITestCase):
         assert denied.data == {
             "detail": "You do not have permission to perform this action.",
             "code": "project_access_denied",
-            "projectIds": [str(other.id)],
+            "projects": [{"id": str(other.id), "slug": other.slug}],
         }
         opened = self.agent_client().post(url, data)
         details = self.url(
