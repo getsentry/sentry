@@ -1,16 +1,27 @@
-"""Tell a detector which minutes it can't trust the data of yet."""
+"""Tell a detector which minutes it can't trust the data of yet, and what to do about them."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Collection
 from datetime import datetime, timedelta
+from enum import StrEnum
+
+from django.utils import timezone
 
 from sentry.ingest_health.counts import Source
 from sentry.ingest_health.scoring import Verdict, get_verdicts, minutes_between, score_minutes
 from sentry.ingest_health.span_storage import get_stored_through
 
 logger = logging.getLogger(__name__)
+
+
+class Readiness(StrEnum):
+    READY = "ready"
+    # Data may still arrive. Look again next minute.
+    WAIT = "wait"
+    # Data didn't arrive in time. Treat the minute as having no data, never as zero.
+    SKIP = "skip"
 
 
 def get_incomplete_minutes(
@@ -26,6 +37,35 @@ def get_incomplete_minutes(
         for minute, verdict in _current_verdicts(source, start, end).items()
         if verdict == Verdict.INCOMPLETE
     }
+
+
+def get_readiness(
+    sources: Collection[Source], start: datetime, end: datetime, max_wait: timedelta
+) -> dict[datetime, Readiness]:
+    """Whether each minute in [start, end) is ready in every source.
+
+    An incomplete minute is held right away. `max_wait` is how long after it began to give up on
+    it. Like `get_incomplete_minutes`, a minute without a verdict is ready.
+    """
+    now = timezone.now()
+    closed_end = now.replace(second=0, microsecond=0)
+    readiness = dict.fromkeys(minutes_between(start, end), Readiness.READY)
+    for source in sources:
+        verdicts = _current_verdicts(source, start, closed_end)
+        newest_complete = max(
+            (minute for minute, verdict in verdicts.items() if verdict == Verdict.COMPLETE),
+            default=None,
+        )
+        for minute in readiness:
+            if verdicts.get(minute) != Verdict.INCOMPLETE:
+                continue
+            # Once later minutes are complete, this one's data was lost rather than late.
+            was_passed = newest_complete is not None and minute < newest_complete
+            if was_passed or now - minute >= max_wait:
+                readiness[minute] = Readiness.SKIP
+            elif readiness[minute] == Readiness.READY:
+                readiness[minute] = Readiness.WAIT
+    return readiness
 
 
 def _current_verdicts(source: Source, start: datetime, end: datetime) -> dict[datetime, Verdict]:

@@ -32,7 +32,7 @@ from sentry.anomaly_detection.inputs.shapes import store as store_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.state import AnomalyDetectionState, get_state, set_state
 from sentry.constants import ObjectStatus
-from sentry.ingest_health.counts import SPANS_HANDED_OFF
+from sentry.ingest_health.counts import ERRORS_STORED, SPANS_HANDED_OFF
 from sentry.ingest_health.scoring import Score, Verdict, store_verdicts
 from sentry.locks import locks
 from sentry.models.organization import OrganizationStatus
@@ -96,6 +96,13 @@ def organization_lease(organization_id: int) -> Lock:
         duration=300,
         name="anomaly_detection_org",
     )
+
+
+PAUSE_OPTIONS = {
+    "anomaly_detection.ingest_health.pause_enabled": True,
+    "ingest_health.errors_stored.enabled": True,
+    "ingest_health.spans_handed_off.enabled": True,
+}
 
 
 @cell_silo_test
@@ -303,6 +310,60 @@ class TestAnomalySchedule(TestCase):
                 "resolved_anomalies": 0,
             },
         )
+
+    @freeze_time(NOW)
+    def test_waits_for_a_minute_still_being_ingested(self) -> None:
+        self.make_detector(self.project)
+        start = END - timedelta(minutes=3)
+        late = END - timedelta(minutes=1)
+        self.save_state(start)
+        store_verdicts(SPANS_HANDED_OFF, [Score(late, 10, 100, Verdict.INCOMPLETE)])
+        with (
+            self.feature(FEATURES),
+            self.options(PAUSE_OPTIONS),
+            patch.object(runs, "collect", return_value=[]) as collect,
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
+            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)),
+        ):
+            # Neither run asks for a continuation, which would retry right away.
+            assert not schedule._run_organization(self.organization.id, END)
+            assert self.stored_state().next_minute == late
+            assert not schedule._run_organization(self.organization.id, END)
+            collect.assert_called_once_with(self.organization, [self.project], start, late, "1m")
+
+            store_verdicts(SPANS_HANDED_OFF, [Score(late, 95, 100, Verdict.COMPLETE)])
+            assert not schedule._run_organization(self.organization.id, END)
+
+        assert self.stored_state().next_minute == END
+
+    @freeze_time(NOW)
+    def test_lost_minute_is_evaluated_as_missing(self) -> None:
+        self.make_detector(self.project)
+        start = END - timedelta(minutes=3)
+        self.save_state(start)
+        lost = start + timedelta(minutes=1)
+        key = SeriesKey(self.project.id, "", Signal.ERRORS, Metric.COUNT)
+        rows = [SeriesRow(start + timedelta(minutes=offset), key, 0) for offset in range(3)]
+        store_verdicts(
+            ERRORS_STORED,
+            [
+                Score(lost, 0, 100, Verdict.INCOMPLETE),
+                Score(lost + timedelta(minutes=1), 100, 100, Verdict.COMPLETE),
+            ],
+        )
+        with (
+            self.feature(FEATURES),
+            self.options(PAUSE_OPTIONS),
+            patch.object(runs, "collect", return_value=rows),
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
+            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+        ):
+            schedule._run_organization(self.organization.id, END)
+
+        assert advance.call_args.kwargs["rows"] == [rows[0], rows[2]]
+        assert self.stored_state().next_minute == END
 
     def test_evaluator_stages_follow_options(self) -> None:
         self.make_detector(self.project)
