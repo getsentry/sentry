@@ -387,7 +387,7 @@ export function useHoverOverlay({
 
   // TODO: Use ref callbacks instead of holding the trigger element in state
   const [triggerElement, setTriggerElement] = useState<HTMLElement | null>(null);
-  const focusedTrigger = useRef<HTMLElement | null>(null);
+  const lastFocusedTriggerControl = useRef<HTMLElement | null>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const isOverflowingRef = useRef(false);
 
@@ -561,7 +561,7 @@ export function useHoverOverlay({
         // Keyboard focus skips the delay so the description exists when a
         // screen reader reads it, as in React Aria's useTooltipTrigger
         onFocus(event: React.FocusEvent<HTMLElement>) {
-          focusedTrigger.current = event.target;
+          lastFocusedTriggerControl.current = event.target;
           handleMouseEnter(isFocusVisible());
         },
         onKeyDown(event: React.KeyboardEvent) {
@@ -661,7 +661,8 @@ export function useHoverOverlay({
   }, [reset]);
 
   const getTrigger = useCallback(
-    () => triggerElement && getFocusTarget(triggerElement, focusedTrigger.current),
+    () =>
+      triggerElement && getFocusTarget(triggerElement, lastFocusedTriggerControl.current),
     [triggerElement]
   );
 
