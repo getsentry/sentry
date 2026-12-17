@@ -23,6 +23,7 @@ from sentry.incidents.metric_detector_quota import get_metric_detector_quota
 from sentry.incidents.metric_issue_detector import (
     MetricIssueComparisonConditionValidator,
     MetricIssueDetectorValidator,
+    fetch_snuba_query,
 )
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
@@ -2281,3 +2282,246 @@ class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
 
         detector = validator.save()
         assert detector.config["classifier_id"] == self.classifier.id
+
+
+class TestMetricAlertsDetectorFloor(TestMetricAlertsDetectorValidator):
+    unsupported_detector_error = (
+        "A `floor` of type 'error_count' can only be set when `detectionType` is 'percent', on"
+        + " detectors with the `events` dataset."
+    )
+    wrong_aggregate_error = (
+        "A `floor` of type 'error_count' can only be set on detectors with the `count()`"
+        + " aggregate."
+    )
+    malformed_floors = [
+        {"type": "error_count", "value": 0},
+        {"type": "error_count", "value": 1.5},
+        {"type": "user_count", "value": 10},
+        {"type": "error_count"},
+        {"value": 10},
+        {"type": "error_count", "value": 10, "extra": True},
+        10,
+    ]
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.floor = {"type": "error_count", "value": 10}
+        self.valid_floored_data: dict[str, Any] = {
+            **self.valid_percent_detector_data,
+            "config": {
+                "detectionType": AlertRuleDetectionType.PERCENT.value,
+                "comparisonDelta": 3600,
+                "floor": self.floor,
+            },
+        }
+
+    def create_floored_detector(self) -> Detector:
+        validator = MetricIssueDetectorValidator(data=self.valid_floored_data, context=self.context)
+        assert validator.is_valid(), validator.errors
+        with self.tasks():
+            return validator.save()
+
+    def assert_config_error(self, validator: MetricIssueDetectorValidator, message: str) -> None:
+        assert not validator.is_valid()
+        assert validator.errors == {"config": [ErrorDetail(string=message, code="invalid")]}
+
+    def assert_config_schema_error(self, validator: MetricIssueDetectorValidator) -> None:
+        assert not validator.is_valid()
+        assert list(validator.errors) == ["config"]
+        assert validator.errors["config"][0].startswith("Invalid config:")
+
+    def test_floored_detector_creation(self) -> None:
+        detector = self.create_floored_detector()
+
+        detector.refresh_from_db()
+        assert detector.config == {
+            "detection_type": AlertRuleDetectionType.PERCENT.value,
+            "comparison_delta": 3600,
+            "floor": self.floor,
+        }
+
+    def test_detector_creation_fails_if_other_data_incompatible_with_floor(self) -> None:
+        data_source = self.valid_floored_data["dataSources"][0]
+
+        static_detector_data = {
+            **self.valid_data,
+            "config": {"detectionType": AlertRuleDetectionType.STATIC.value, "floor": self.floor},
+        }
+        dynamic_detector_data = {
+            **self.valid_anomaly_detection_data,
+            "config": {"detectionType": AlertRuleDetectionType.DYNAMIC.value, "floor": self.floor},
+        }
+        transactions_detector_data = {
+            **self.valid_floored_data,
+            "dataSources": [
+                {
+                    **data_source,
+                    "queryType": SnubaQuery.Type.PERFORMANCE.value,
+                    "dataset": Dataset.Transactions.value,
+                    "eventTypes": [SnubaQueryEventType.EventType.TRANSACTION.name.lower()],
+                }
+            ],
+        }
+        unique_users_floor_data = {
+            **self.valid_floored_data,
+            "dataSources": [{**data_source, "aggregate": "count_unique(user)"}],
+        }
+
+        static_validator = MetricIssueDetectorValidator(
+            data=static_detector_data, context=self.context
+        )
+        dynamic_validator = MetricIssueDetectorValidator(
+            data=dynamic_detector_data, context=self.context
+        )
+        transactions_detector_validator = MetricIssueDetectorValidator(
+            data=transactions_detector_data, context=self.context
+        )
+        unique_users_floor_validator = MetricIssueDetectorValidator(
+            data=unique_users_floor_data, context=self.context
+        )
+
+        self.assert_config_error(static_validator, self.unsupported_detector_error)
+        self.assert_config_error(dynamic_validator, self.unsupported_detector_error)
+        self.assert_config_error(transactions_detector_validator, self.unsupported_detector_error)
+        self.assert_config_error(unique_users_floor_validator, self.wrong_aggregate_error)
+
+    def test_detector_creation_fails_in_schema_validation_if_floor_malformed(self) -> None:
+        for floor in self.malformed_floors:
+            data = {
+                **self.valid_floored_data,
+                "config": {**self.valid_floored_data["config"], "floor": floor},
+            }
+            validator = MetricIssueDetectorValidator(data=data, context=self.context)
+            self.assert_config_schema_error(validator)
+
+    def test_add_floor_to_detector(self) -> None:
+        detector = self.create_percent_detector()
+        update_data = {"config": self.valid_floored_data["config"]}
+
+        validator = MetricIssueDetectorValidator(
+            instance=detector, data=update_data, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        validator.save()
+
+        detector.refresh_from_db()
+        assert detector.config["floor"] == self.floor
+
+    def test_remove_floor_from_detector(self) -> None:
+        detector = self.create_floored_detector()
+        update_data = {"config": self.valid_percent_detector_data["config"]}
+
+        validator = MetricIssueDetectorValidator(
+            instance=detector, data=update_data, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        validator.save()
+
+        detector.refresh_from_db()
+        assert "floor" not in detector.config
+
+    def test_update_floor_config(self) -> None:
+        detector = self.create_floored_detector()
+        new_floor = {"type": "error_count", "value": 20}
+        update_data = {"config": {**self.valid_floored_data["config"], "floor": new_floor}}
+
+        validator = MetricIssueDetectorValidator(
+            instance=detector, data=update_data, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        validator.save()
+
+        detector.refresh_from_db()
+        assert detector.config["floor"] == new_floor
+
+    def test_update_detection_type(self) -> None:
+        detector = self.create_floored_detector()
+        # This is a valid update because in addition to switching from `percent` to `static`
+        # detection type, it also removes the floor (by omitting it from the request)
+        update_data = {"config": {"detectionType": AlertRuleDetectionType.STATIC.value}}
+
+        validator = MetricIssueDetectorValidator(
+            instance=detector, data=update_data, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        validator.save()
+
+        detector.refresh_from_db()
+        assert detector.config == {"detection_type": AlertRuleDetectionType.STATIC.value}
+
+    def test_non_config_detector_update(self) -> None:
+        detector = self.create_floored_detector()
+        data_source = self.valid_floored_data["dataSources"][0]
+        update_data = {
+            "name": "Renamed",
+            "dataSources": [{**data_source, "query": "is:unresolved"}],
+        }
+
+        validator = MetricIssueDetectorValidator(
+            instance=detector, data=update_data, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        with self.tasks():  # We need this to get the snuba-side update to run
+            validator.save()
+
+        detector.refresh_from_db()
+        assert detector.name == "Renamed"
+
+        snuba_query = fetch_snuba_query(detector)
+        assert snuba_query is not None
+        assert snuba_query.query == "is:unresolved"
+
+        assert detector.config["floor"] == self.floor  # Floor is unaffected
+
+    def test_floor_update_fails_if_other_data_incompatible_with_floor(self) -> None:
+        # Update requests can leave out the config or the data source, in which case the stored one
+        # is checked instead. Each case below takes the floor and the query from a different place.
+        floored_detector_data_source = self.valid_floored_data["dataSources"][0]
+
+        floored_detector = self.create_floored_detector()
+        # A percent detector with no floor, whose stored query is switched to `count_unique(user)`
+        unique_users_no_floor_detector = self.create_percent_detector()
+        unique_users_snuba_query = fetch_snuba_query(unique_users_no_floor_detector)
+        assert unique_users_snuba_query is not None
+        unique_users_snuba_query.update(aggregate="count_unique(user)")
+
+        # Floor and detection type from the request, dataset from the stored query
+        static_detector_data = {
+            "config": {"detectionType": AlertRuleDetectionType.STATIC.value, "floor": self.floor}
+        }
+        # Floor from the stored config, aggregate from the request
+        bad_aggregate_data = {
+            "dataSources": [{**floored_detector_data_source, "aggregate": "count_unique(user)"}]
+        }
+        # Floor from the request, aggregate from the stored query
+        add_floor_data = {"config": self.valid_floored_data["config"]}
+
+        static_detector_validator = MetricIssueDetectorValidator(
+            instance=floored_detector, data=static_detector_data, context=self.context, partial=True
+        )
+        bad_aggregate_validator = MetricIssueDetectorValidator(
+            instance=floored_detector, data=bad_aggregate_data, context=self.context, partial=True
+        )
+        add_floor_validator = MetricIssueDetectorValidator(
+            instance=unique_users_no_floor_detector,
+            data=add_floor_data,
+            context=self.context,
+            partial=True,
+        )
+
+        self.assert_config_error(static_detector_validator, self.unsupported_detector_error)
+        self.assert_config_error(bad_aggregate_validator, self.wrong_aggregate_error)
+        self.assert_config_error(add_floor_validator, self.wrong_aggregate_error)
+
+    def test_floor_update_fails_in_schema_validation_if_floor_malformed(self) -> None:
+        detector = self.create_floored_detector()
+
+        for floor in self.malformed_floors:
+            update_data = {"config": {**self.valid_floored_data["config"], "floor": floor}}
+            validator = MetricIssueDetectorValidator(
+                instance=detector, data=update_data, context=self.context, partial=True
+            )
+            self.assert_config_schema_error(validator)
+
+        detector.refresh_from_db()
+        assert detector.config["floor"] == self.floor

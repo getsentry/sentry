@@ -150,6 +150,11 @@ _DETECTOR_CONFIG_DESCRIPTIONS: dict[str, dict[str, str]] = {
         "comparison_delta": "For percent detection, how far back the compared window is, in seconds",
         "detection_type": "How the monitor detects issues: static thresholds, percent change or dynamic anomalies",
         "classifier_id": "ID of the classifier whose results the monitor counts",
+        # TODO: Remove the "not yet in use" note once floors are applied for everyone (when the
+        # `organizations:metric-detector-volume-floor` flag is removed)
+        "floor": "(Not yet in use) A minimum volume below which the monitor can't start firing and which will resolve an increase monitor",
+        "floor.type": "What the floor is measuring",
+        "floor.value": "The minimum volume",
     },
     "uptime_domain_failure": {
         "mode": "How the monitor was created: 1 manually, 2 auto-detected and onboarding, 3 auto-detected and active",
