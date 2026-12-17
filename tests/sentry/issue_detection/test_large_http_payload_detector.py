@@ -370,6 +370,7 @@ class LargeHTTPPayloadDetectorTest(TestCase):
         )
         for description in (
             "GET https://example.com/api/reports/download",
+            "GET /api/reports/download/",
             "GET https://example.com/api/reports/download?format=json",
             "GET https://example.com/api/reports/download#summary",
             "https://example.com/api/reports/download",

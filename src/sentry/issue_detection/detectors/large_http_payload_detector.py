@@ -135,13 +135,12 @@ class LargeHTTPPayloadDetector(PerformanceDetector):
         if self.filtered_paths:
             url = get_url_from_span(span) or description
             try:
-                url_path = safer_urlparse(url).path
+                # Give the final segment the same trailing slash as the configured paths.
+                url_path = safer_urlparse(url).path.rstrip("/") + "/"
             except ValueError:
                 # We can't fingerprint a malformed URL either.
                 return False
 
-            # Give the final segment the same trailing slash as the configured paths.
-            url_path += "/"
             if any(path in url_path for path in self.filtered_paths):
                 return False
 
