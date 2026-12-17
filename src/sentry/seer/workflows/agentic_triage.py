@@ -25,8 +25,6 @@ class IssueCandidate(TypedDict):
     times_seen: int
     first_seen: str  # ISO 8601
     priority: str | None
-    # "owner/name" of each repo connected to the issue's project. Never empty.
-    connected_repos: list[str]
 
 
 def select_issue_candidates(
@@ -41,9 +39,13 @@ def select_issue_candidates(
     Uses agentic triage's issue filters and ranking. Projects without a connected repo are
     left out. `max_candidates` is shared by all the projects, so one busy project can use it up.
     """
-    repos_by_project_id = _connected_repos(organization, projects)
+    preferences = bulk_read_preferences_from_sentry_db(
+        organization.id, [project.id for project in projects], limit_repos=True
+    )
     eligible_projects = {
-        project.id: project for project in projects if repos_by_project_id.get(project.id)
+        project.id: project
+        for project in projects
+        if project.id in preferences and preferences[project.id].repositories
     }
     if not eligible_projects:
         return []
@@ -66,19 +68,6 @@ def select_issue_candidates(
                 times_seen=group.times_seen,
                 first_seen=group.first_seen.isoformat(),
                 priority=priority_label(group.priority),
-                connected_repos=repos_by_project_id[group.project_id],
             )
         )
     return candidates
-
-
-def _connected_repos(
-    organization: Organization, projects: Sequence[Project]
-) -> dict[int, list[str]]:
-    preferences = bulk_read_preferences_from_sentry_db(
-        organization.id, [project.id for project in projects], limit_repos=True
-    )
-    return {
-        project_id: [f"{repo.owner}/{repo.name}" for repo in preference.repositories]
-        for project_id, preference in preferences.items()
-    }
