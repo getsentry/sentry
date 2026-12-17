@@ -86,16 +86,22 @@ def require_project_access(request: Request, project_ids: Collection[int]) -> No
     if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
         return
     denied = sorted(set(project_ids) - access.accessible_project_ids)
+    slugs = dict(
+        Project.objects.filter(organization_id=access.organization_id, id__in=denied).values_list(
+            "id", "slug"
+        )
+    )
     raise PermissionDenied(
         detail={
             "detail": "You do not have permission to perform this action.",
             "code": "project_access_denied",
-            "projectIds": [str(project_id) for project_id in denied],
-            "projectSlugs": list(
-                Project.objects.filter(organization_id=access.organization_id, id__in=denied)
-                .order_by("slug")
-                .values_list("slug", flat=True)
-            ),
+            # An ID outside the org has no slug key: DRF would render None as "None".
+            "projects": [
+                {"id": str(project_id), "slug": slugs[project_id]}
+                if project_id in slugs
+                else {"id": str(project_id)}
+                for project_id in denied
+            ],
         }
     )
 
