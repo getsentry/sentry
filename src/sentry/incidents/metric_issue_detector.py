@@ -20,6 +20,11 @@ from sentry.incidents.metric_detector_quota import (
 )
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+from sentry.incidents.utils.floors import (
+    METRIC_DETECTOR_FLOOR_REGISTRY,
+    MetricDetectorFloorType,
+    floor_type_is_valid_for_detector,
+)
 from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
 from sentry.search.eap.trace_metrics.validator import validate_trace_metrics_aggregate
 from sentry.seer.anomaly_detection.delete_rule import delete_data_in_seer_for_detector
@@ -237,6 +242,10 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         if "data_sources" in attrs:
             self._validate_data_sources(attrs)
 
+        # Changing either the config or the query can make a floor invalid
+        if "config" in attrs or "data_sources" in attrs:
+            self._validate_floor(attrs)
+
         return attrs
 
     def _validate_metric_subscription_allowed(self, attrs: dict[str, Any]) -> None:
@@ -319,6 +328,79 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             # Store the validated integer, so that an id sent as a string (e.g. "5") doesn't fail
             # the config schema, which requires an integer
             config["classifier_id"] = classifier_id
+
+    def _validate_floor(self, attrs: dict[str, Any]) -> None:
+        """
+        Check that the floor (if any) is supported for the detector's detection type and query. The
+        floor's contents are checked separately, by the config schema check in `_validate_config`.
+
+        A floor can be set on any detector for which it's valid, but floor logic will only be
+        applied when the `organizations:metric-detector-volume-floor` feature flag is set.
+        """
+        existing_detector = self.instance
+        existing_detector_config = existing_detector.config if existing_detector else {}
+        # A config in the request replaces the stored one entirely
+        detector_config = attrs.get("config") or existing_detector_config
+        floor = detector_config.get("floor")
+
+        # A floor in the request has already passed the config schema check in `_validate_config`,
+        # and a stored one passed it when it was saved, so this only filters out detectors without
+        # a floor (and narrows the type)
+        if not isinstance(floor, dict) or floor.get("type") not in MetricDetectorFloorType:
+            return
+
+        floor_type = MetricDetectorFloorType(floor["type"])
+        floor_type_config = METRIC_DETECTOR_FLOOR_REGISTRY[floor_type]
+        detection_type = detector_config["detection_type"]
+
+        data_source = attrs["data_sources"][0] if attrs.get("data_sources") else {}
+        detector_dataset = data_source.get("dataset")
+        detector_aggregate = data_source.get("aggregate")
+
+        # Fall back to the stored query for anything not in the request
+        if not detector_dataset or not detector_aggregate:
+            existing_snuba_query = (
+                fetch_snuba_query(existing_detector) if existing_detector else None
+            )
+            if existing_snuba_query:
+                if not detector_dataset:
+                    detector_dataset = Dataset(existing_snuba_query.dataset)
+                if not detector_aggregate:
+                    detector_aggregate = existing_snuba_query.aggregate
+
+        if not detector_dataset or not floor_type_is_valid_for_detector(
+            floor_type, detection_type, detector_dataset
+        ):
+            compatible_detection_types = " or ".join(
+                sorted(
+                    f"'{detection_type.value}'"
+                    for detection_type in floor_type_config.compatible_detection_types
+                )
+            )
+            compatible_datasets = " or ".join(
+                sorted(f"`{dataset.value}`" for dataset in floor_type_config.compatible_datasets)
+            )
+            raise serializers.ValidationError(
+                {
+                    "config": [
+                        f"A `floor` of type '{floor_type}' can only be set when `detectionType` is"
+                        + f" {compatible_detection_types}, on detectors with the"
+                        + f" {compatible_datasets} dataset."
+                    ]
+                }
+            )
+
+        # TODO: For now, only allow floors whose aggregate matches the detector's aggregate, to
+        # prevent an extra snuba query from being run.
+        if detector_aggregate != floor_type_config.aggregate:
+            raise serializers.ValidationError(
+                {
+                    "config": [
+                        f"A `floor` of type '{floor_type}' can only be set on detectors with the"
+                        + f" `{floor_type_config.aggregate}` aggregate."
+                    ]
+                }
+            )
 
     def _clean_config(self, config: dict[str, Any]) -> None:
         """
