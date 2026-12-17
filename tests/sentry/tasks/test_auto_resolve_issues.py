@@ -180,6 +180,48 @@ class ScheduleAutoResolutionTest(TestCase):
         assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
 
 
+class AutoResolutionBatchTest(TestCase):
+    @freeze_time("2026-12-15T12:00:00Z")
+    def test_deadline_continues_a_short_page_with_the_original_cutoff(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        cutoff = timezone.now() - timedelta(hours=1)
+        for _ in range(2):
+            self.create_group(last_seen=cutoff - timedelta(minutes=1))
+        recent = self.create_group(last_seen=cutoff + timedelta(minutes=1))
+        resolved = Group.objects.filter(project=self.project, status=GroupStatus.RESOLVED)
+
+        with (
+            patch("sentry.tasks.auto_resolve_issues.monotonic", side_effect=[0, 1, 60]),
+            patch.object(auto_resolve_project_issues, "apply_async") as enqueue,
+        ):
+            auto_resolve_project_issues(self.project.id)
+
+        assert resolved.count() == 1
+        enqueue.assert_called_once()
+        child = enqueue.call_args.kwargs
+        assert child["kwargs"] == {"cutoff": int(cutoff.timestamp()), "chunk_size": 1000}
+
+        with freeze_time(timezone.now() + timedelta(minutes=5)):
+            auto_resolve_project_issues(*child["args"], **child["kwargs"])
+
+        assert resolved.count() == 2
+        recent.refresh_from_db()
+        assert recent.status == GroupStatus.UNRESOLVED
+
+    def test_no_progress_waits_for_periodic_sweep(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        group = self.create_group(last_seen=timezone.now() - timedelta(days=1))
+        with (
+            patch("sentry.tasks.auto_resolve_issues.monotonic", side_effect=[0, 60]),
+            patch.object(auto_resolve_project_issues, "apply_async") as enqueue,
+        ):
+            auto_resolve_project_issues(self.project.id)
+
+        enqueue.assert_not_called()
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+
+
 class AutoResolutionReopeningTest(APITestCase):
     @freeze_time()
     def test_api_reopening_resets_the_clock(self) -> None:

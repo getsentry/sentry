@@ -75,6 +75,9 @@ jobs:
         id: typecheck
         run: pnpm run typecheck
 
+      - id: typecheck-mdx
+        run: pnpm run typecheck:mdx
+
   oxlint:
     if: needs.files-changed.outputs.frontend_lint == 'true'
     needs: files-changed

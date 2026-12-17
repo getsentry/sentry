@@ -20,7 +20,6 @@ function renderModal({
       Header={stubEl}
       Footer={stubEl}
       Body={stubEl}
-      CloseButton={stubEl}
       closeModal={() => {}}
       organization={initialData.organization}
       widget={widget}

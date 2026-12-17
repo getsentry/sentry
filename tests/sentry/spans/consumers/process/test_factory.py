@@ -240,6 +240,34 @@ def test_status_code_as_int(value: object, expected: int | None) -> None:
     assert attributes.http_status_code.as_int == expected
 
 
+@pytest.mark.parametrize("name", ["http.url", "url", "sentry.description"])
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("https://api.example.com/", "https://api.example.com/"),
+        ("", None),
+        (None, None),
+        (1, None),
+        (1.5, None),
+        (True, None),
+        (["https://api.example.com/"], None),
+        ({"value": "https://api.example.com/"}, None),
+    ],
+)
+def test_decode_accepts_any_url_attribute_type(
+    name: str, value: object, expected: str | None
+) -> None:
+    payload = _valid_span(attributes={name: {"value": value}})
+    attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
+    assert attributes is not None
+    attribute = {
+        "http.url": attributes.http_url,
+        "url": attributes.url,
+        "sentry.description": attributes.description,
+    }[name]
+    assert attribute is not None and attribute.as_str == expected
+
+
 @pytest.mark.parametrize(
     "name,value",
     [

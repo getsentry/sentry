@@ -4,7 +4,6 @@ import {useQuery} from '@tanstack/react-query';
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -66,9 +65,7 @@ export function RecoveryOptionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Two-Factor Authentication Enabled')}</Heading>
-      </Header>
+      <Header title={t('Two-Factor Authentication Enabled')} />
 
       <Body>
         <TextBlock>

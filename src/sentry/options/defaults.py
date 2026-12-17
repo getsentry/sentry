@@ -1989,7 +1989,7 @@ register(
 register(
     "store.enable-inline-payloads",
     type=Float,
-    default=0.0,
+    default=1.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Suppresses working-cache keys only for events entering in the inline cohort.
@@ -1998,7 +1998,7 @@ register(
 register(
     "store.disable-processing-store",
     type=Bool,
-    default=False,
+    default=True,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
@@ -4012,10 +4012,11 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Notification sources that record engagement tracking (sent and engagement events).
-# Sources become metric tags, so this list is also what keeps those tags bounded.
+# Notification sources that don't record engagement tracking (sent and engagement events) or
+# decorate their links. Every other source is tracked. Values are the string values of
+# `sentry.notifications.platform.types.NotificationSource`.
 register(
-    "notifications.tracking.sources",
+    "notifications.tracking.killswitch.sources",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -4346,6 +4347,32 @@ register(
     "secret-scanning.partners.deadline-report-days",
     type=Int,
     default=7,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Public self-service token revocation endpoint. While off, the endpoint accepts
+# nothing.
+register(
+    "secret-scanning.public.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, self-reported tokens are checked but none is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off. Independent of
+# the partner dry-run, so the public endpoint can roll out on its own.
+register(
+    "secret-scanning.public.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Requests accepted per minute across all callers of the public endpoint, on top
+# of the per-IP limit enforced by the endpoint's rate_limits.
+register(
+    "secret-scanning.public.requests-per-minute",
+    type=Int,
+    default=60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

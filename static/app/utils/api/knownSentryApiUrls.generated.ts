@@ -614,6 +614,7 @@ export type KnownSentryApiUrls =
   | '/relocations/$relocationUuid/unpause/'
   | '/secret-scanning/$partner/'
   | '/secret-scanning/github/'
+  | '/secret-scanning/revoke/'
   | '/seer/models/'
   | '/sentry-app-installations/$uuid/'
   | '/sentry-app-installations/$uuid/authorizations/'

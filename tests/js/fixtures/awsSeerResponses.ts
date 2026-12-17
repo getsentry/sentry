@@ -36,14 +36,17 @@ const settingsConfigOrganization = [
 ] satisfies JsonFormAdapterFieldConfig[];
 
 /**
- * Responses recorded from the AWS for Seer backend (getsentry/sentry#134146, merged as
- * 98903a07b43c) by driving its real pipeline, verify-connection and integration-details
- * endpoints with only AWS itself stubbed. Each entry holds the request that produced the
- * response, so tests also fail if the UI stops sending what the backend accepted.
+ * Responses recorded from the AWS for Seer backend by driving its real pipeline,
+ * verify-connection and integration-details endpoints with only AWS itself stubbed. The
+ * setup-step responses (init, init_without_quick_create, step1_ok, bad_account_id) were
+ * recorded from the Quick Create backend (getsentry/sentry#134991 and #135115), with and
+ * without a published template. Each entry holds the request that produced the response,
+ * so tests also fail if the UI stops sending what the backend accepted.
  *
- * Organization IDs are normalized to 1 and the signed verification receipt is replaced
- * with a placeholder; nothing else is edited. Update these when the backend contract
- * changes: tests/sentry/integrations/aws/test_integration.py asserts the same messages.
+ * Organization IDs are normalized to 1, the published template URL is replaced with an
+ * example.com placeholder, and the signed verification receipt is replaced with a
+ * placeholder; nothing else is edited. Update these when the backend contract changes:
+ * tests/sentry/integrations/aws/test_integration.py asserts the same messages.
  */
 export const AwsSeerResponses = {
   init_unconfigured: {
@@ -61,7 +64,7 @@ export const AwsSeerResponses = {
       provider: 'aws',
       data: {
         externalId: 'sentry-org-1',
-        principalArn: 'arn:aws:iam::987654321098:role/SeerWorkload',
+        principalArn: 'arn:aws:iam::943013980633:role/seer-aws-mcp-us',
         regions: [
           'us-east-1',
           'us-west-2',
@@ -72,13 +75,44 @@ export const AwsSeerResponses = {
           'eu-west-1',
           'eu-west-2',
         ],
+        roleName: 'sentry-org-1',
+        rolePath: '/sentry-seer/',
         cloudFormationTemplate: {
           AWSTemplateFormatVersion: '2010-09-09',
-          Description: 'Read infrastructure telemetry for Sentry Seer investigations',
+          Description:
+            'Read infrastructure telemetry for Sentry Seer investigations (template v1). Do not change the parameters.',
+          Metadata: {
+            'AWS::CloudFormation::Interface': {
+              ParameterLabels: {
+                SentryPrincipalArn: {default: 'Sentry workload role (set by Sentry)'},
+                ExternalId: {default: 'External ID (set by Sentry)'},
+              },
+            },
+          },
+          Parameters: {
+            SentryPrincipalArn: {
+              Type: 'String',
+              Description:
+                'The Sentry role that may assume this role. Copy it from Sentry.',
+              AllowedPattern:
+                'arn:aws:iam::943013980633:role/seer-aws-mcp-[a-z0-9-]{1,32}',
+              ConstraintDescription:
+                "Must be a Sentry workload role shown in Sentry's setup.",
+              Default: 'arn:aws:iam::943013980633:role/seer-aws-mcp-us',
+            },
+            ExternalId: {
+              Type: 'String',
+              Description: "Your Sentry organization's external ID. Copy it from Sentry.",
+              AllowedPattern: 'sentry-org-[0-9]{1,20}',
+              ConstraintDescription: 'Must look like sentry-org-123.',
+              Default: 'sentry-org-1',
+            },
+          },
           Resources: {
             SeerRole: {
               Type: 'AWS::IAM::Role',
               Properties: {
+                RoleName: {Ref: 'ExternalId'},
                 Path: '/sentry-seer/',
                 MaxSessionDuration: 3600,
                 AssumeRolePolicyDocument: {
@@ -86,9 +120,9 @@ export const AwsSeerResponses = {
                   Statement: [
                     {
                       Effect: 'Allow',
-                      Principal: {AWS: 'arn:aws:iam::987654321098:role/SeerWorkload'},
+                      Principal: {AWS: {Ref: 'SentryPrincipalArn'}},
                       Action: 'sts:AssumeRole',
-                      Condition: {StringEquals: {'sts:ExternalId': 'sentry-org-1'}},
+                      Condition: {StringEquals: {'sts:ExternalId': {Ref: 'ExternalId'}}},
                     },
                   ],
                 },
@@ -139,16 +173,162 @@ export const AwsSeerResponses = {
               },
             },
           },
-          Outputs: {RoleArn: {Value: {'Fn::GetAtt': ['SeerRole', 'Arn']}}},
+          Outputs: {
+            RoleArn: {Value: {'Fn::GetAtt': ['SeerRole', 'Arn']}},
+            TemplateVersion: {Value: '1'},
+          },
+        },
+        quickCreateUrls: {
+          'us-east-1':
+            'https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'us-west-2':
+            'https://us-west-2.console.aws.amazon.com/cloudformation/home?region=us-west-2#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'ap-southeast-1':
+            'https://ap-southeast-1.console.aws.amazon.com/cloudformation/home?region=ap-southeast-1#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'ap-southeast-2':
+            'https://ap-southeast-2.console.aws.amazon.com/cloudformation/home?region=ap-southeast-2#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'ap-northeast-1':
+            'https://ap-northeast-1.console.aws.amazon.com/cloudformation/home?region=ap-northeast-1#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'eu-central-1':
+            'https://eu-central-1.console.aws.amazon.com/cloudformation/home?region=eu-central-1#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'eu-west-1':
+            'https://eu-west-1.console.aws.amazon.com/cloudformation/home?region=eu-west-1#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
+          'eu-west-2':
+            'https://eu-west-2.console.aws.amazon.com/cloudformation/home?region=eu-west-2#/stacks/create/review?templateURL=https%3A%2F%2Ftemplates.example.com%2Fseer-role-v1.json&stackName=Sentry-Seer-sentry-org-1&param_SentryPrincipalArn=arn%3Aaws%3Aiam%3A%3A943013980633%3Arole%2Fseer-aws-mcp-us&param_ExternalId=sentry-org-1',
         },
       },
     },
   },
-  step1_ok: {
-    request: {
-      roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
-      region: 'us-east-1',
+  init_without_quick_create: {
+    request: {action: 'initialize', provider: 'aws'},
+    status: 200,
+    body: {
+      step: 'aws_role',
+      stepIndex: 0,
+      totalSteps: 2,
+      provider: 'aws',
+      data: {
+        externalId: 'sentry-org-1',
+        principalArn: 'arn:aws:iam::943013980633:role/seer-aws-mcp-us',
+        regions: [
+          'us-east-1',
+          'us-west-2',
+          'ap-southeast-1',
+          'ap-southeast-2',
+          'ap-northeast-1',
+          'eu-central-1',
+          'eu-west-1',
+          'eu-west-2',
+        ],
+        roleName: 'sentry-org-1',
+        rolePath: '/sentry-seer/',
+        cloudFormationTemplate: {
+          AWSTemplateFormatVersion: '2010-09-09',
+          Description:
+            'Read infrastructure telemetry for Sentry Seer investigations (template v1). Do not change the parameters.',
+          Metadata: {
+            'AWS::CloudFormation::Interface': {
+              ParameterLabels: {
+                SentryPrincipalArn: {default: 'Sentry workload role (set by Sentry)'},
+                ExternalId: {default: 'External ID (set by Sentry)'},
+              },
+            },
+          },
+          Parameters: {
+            SentryPrincipalArn: {
+              Type: 'String',
+              Description:
+                'The Sentry role that may assume this role. Copy it from Sentry.',
+              AllowedPattern:
+                'arn:aws:iam::943013980633:role/seer-aws-mcp-[a-z0-9-]{1,32}',
+              ConstraintDescription:
+                "Must be a Sentry workload role shown in Sentry's setup.",
+              Default: 'arn:aws:iam::943013980633:role/seer-aws-mcp-us',
+            },
+            ExternalId: {
+              Type: 'String',
+              Description: "Your Sentry organization's external ID. Copy it from Sentry.",
+              AllowedPattern: 'sentry-org-[0-9]{1,20}',
+              ConstraintDescription: 'Must look like sentry-org-123.',
+              Default: 'sentry-org-1',
+            },
+          },
+          Resources: {
+            SeerRole: {
+              Type: 'AWS::IAM::Role',
+              Properties: {
+                RoleName: {Ref: 'ExternalId'},
+                Path: '/sentry-seer/',
+                MaxSessionDuration: 3600,
+                AssumeRolePolicyDocument: {
+                  Version: '2012-10-17',
+                  Statement: [
+                    {
+                      Effect: 'Allow',
+                      Principal: {AWS: {Ref: 'SentryPrincipalArn'}},
+                      Action: 'sts:AssumeRole',
+                      Condition: {StringEquals: {'sts:ExternalId': {Ref: 'ExternalId'}}},
+                    },
+                  ],
+                },
+                Policies: [
+                  {
+                    PolicyName: 'SeerTelemetry',
+                    PolicyDocument: {
+                      Version: '2012-10-17',
+                      Statement: [
+                        {
+                          Effect: 'Allow',
+                          Action: [
+                            'cloudwatch:DescribeAlarms',
+                            'cloudwatch:GetMetricData',
+                            'cloudwatch:GetMetricStatistics',
+                            'cloudwatch:ListMetrics',
+                            'logs:DescribeLogGroups',
+                            'logs:DescribeLogStreams',
+                            'logs:FilterLogEvents',
+                            'logs:GetLogEvents',
+                            'logs:GetQueryResults',
+                            'logs:StartQuery',
+                            'logs:StopQuery',
+                            'xray:BatchGetTraces',
+                            'xray:GetServiceGraph',
+                            'xray:GetTraceSummaries',
+                            'ec2:DescribeInstances',
+                            'ec2:DescribeInstanceStatus',
+                            'ecs:DescribeClusters',
+                            'ecs:DescribeServices',
+                            'ecs:DescribeTasks',
+                            'ecs:ListClusters',
+                            'ecs:ListServices',
+                            'ecs:ListTasks',
+                          ],
+                          Resource: '*',
+                        },
+                        {
+                          Effect: 'Allow',
+                          Action: 'signin:CreateOAuth2Token',
+                          Resource:
+                            'arn:aws:signin:*:*:service-principal/aws-mcp.amazonaws.com',
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          Outputs: {
+            RoleArn: {Value: {'Fn::GetAtt': ['SeerRole', 'Arn']}},
+            TemplateVersion: {Value: '1'},
+          },
+        },
+        quickCreateUrls: {},
+      },
     },
+  },
+  step1_ok: {
+    request: {accountId: '123456789012', region: 'us-east-1'},
     status: 200,
     body: {
       status: 'advance',
@@ -157,21 +337,16 @@ export const AwsSeerResponses = {
       totalSteps: 2,
       provider: 'aws',
       data: {
-        roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
+        roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/sentry-org-1',
         region: 'us-east-1',
         externalId: 'sentry-org-1',
       },
     },
   },
-  bad_arn: {
-    request: {
-      roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
-      region: 'us-east-1',
-    },
+  bad_account_id: {
+    request: {accountId: '12345', region: 'us-east-1'},
     status: 400,
-    body: {
-      roleArn: ['Enter the ARN of an AWS IAM role created under the /sentry-seer/ path.'],
-    },
+    body: {accountId: ['Enter your 12-digit AWS account ID.']},
   },
   wrong_role_receipt: {
     request: {verificationReceipt: 'recorded-receipt'},
@@ -248,7 +423,7 @@ export const AwsSeerResponses = {
           },
         ],
         configData: {
-          role_arn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
+          role_arn: 'arn:aws:iam::123456789012:role/sentry-seer/sentry-org-1',
           region: 'us-east-1',
           external_id: 'sentry-org-1',
           connection_status: 'connected',
@@ -264,12 +439,12 @@ export const AwsSeerResponses = {
   },
   verify_ok: {
     request: {
-      roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
+      roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/sentry-org-1',
       region: 'us-east-1',
     },
     status: 200,
     body: {
-      roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
+      roleArn: 'arn:aws:iam::123456789012:role/sentry-seer/sentry-org-1',
       region: 'us-east-1',
       connectionStatus: 'connected',
       errorDetail: null,
@@ -299,7 +474,7 @@ export const AwsSeerResponses = {
       },
       configOrganization: settingsConfigOrganization,
       configData: {
-        role_arn: 'arn:aws:iam::123456789012:role/sentry-seer/SentrySeer',
+        role_arn: 'arn:aws:iam::123456789012:role/sentry-seer/sentry-org-1',
         region: 'us-east-1',
         external_id: 'sentry-org-1',
         connection_status: 'connected',

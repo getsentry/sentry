@@ -1,6 +1,12 @@
 import styled from '@emotion/styled';
 
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
+import {Container, Stack} from '@sentry/scraps/layout';
+import {RevealOnHover} from '@sentry/scraps/revealOnHover';
+import {Text} from '@sentry/scraps/text';
+
 import {hasEveryAccess} from 'sentry/components/acl/access';
+import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -14,43 +20,49 @@ interface Props {
 
 export function MessageSection({eventData, feedbackItem}: Props) {
   const organization = useOrganization();
-  const hasRole = hasEveryAccess(['attachment:read'], {organization});
+  const canReadAttachments = hasEveryAccess(['attachment:read'], {organization});
   const project = feedbackItem.project;
+  const {message} = feedbackItem.metadata;
 
   return (
-    <Blockquote>
-      <pre>{feedbackItem.metadata.message}</pre>
-
-      {eventData && project && hasRole ? (
+    <Stack gap="lg" paddingTop="md">
+      {message.trim() && (
+        <RevealOnHover align="start" gap="sm" maxWidth="100%" width="fit-content">
+          <FeedbackQuote
+            as="blockquote"
+            aria-label={t('Submitted feedback')}
+            margin="0"
+            maxWidth="74ch"
+            minWidth={0}
+          >
+            <Text as="p" size="md" density="comfortable" wrap="pre-wrap">
+              {message}
+            </Text>
+          </FeedbackQuote>
+          <RevealOnHover.Action>
+            <CopyToClipboardButton
+              aria-label={t('Copy feedback message')}
+              size="zero"
+              text={message}
+              tooltipProps={{title: t('Copy feedback message')}}
+              variant="transparent"
+            />
+          </RevealOnHover.Action>
+        </RevealOnHover>
+      )}
+      {eventData && project && canReadAttachments ? (
         <ScreenshotSection
           event={eventData}
           organization={organization}
           projectSlug={project.slug}
         />
       ) : null}
-    </Blockquote>
+    </Stack>
   );
 }
 
-const Blockquote = styled('blockquote')`
-  margin: 0;
-  background: ${p => p.theme.tokens.background.transparent.accent.muted};
-
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xl};
-
-  border-left: 2px solid ${p => p.theme.tokens.graphics.accent.vibrant};
-  padding: ${p => p.theme.space.xl};
-
-  & > pre {
-    margin-bottom: 0;
-    background: none;
-    font-family: inherit;
-    font-size: ${p => p.theme.font.size.md};
-    line-height: 1.6;
-    padding: 0;
-    word-break: break-word;
-    color: ${p => p.theme.tokens.content.primary};
-  }
+const FeedbackQuote = styled(Container)`
+  border-inline-start: 2px solid ${p => p.theme.tokens.border.primary};
+  padding-inline-start: ${p => p.theme.space.lg};
+  overflow-wrap: anywhere;
 `;
