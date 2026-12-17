@@ -3,7 +3,6 @@ import {Fragment, useState} from 'react';
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
@@ -50,9 +49,7 @@ export function CustomIgnoreCountModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">{label}</Heading>
-      </Header>
+      <Header title={label} />
       <Body>
         <NumberField
           inline={false}

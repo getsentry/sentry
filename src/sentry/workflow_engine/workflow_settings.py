@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 from sentry import features, options
 from sentry.workflow_engine.registry import workflow_settings_registry
@@ -35,6 +35,16 @@ class AlertWorkflowSettings(WorkflowSettings):
 @workflow_settings_registry.register(WorkflowType.INBOX)
 class InboxWorkflowSettings(WorkflowSettings):
     api_availability = NO_API_OPERATIONS_AVAILABLE
+    DEFAULT_KEY = "inbox_default"
+
+    # Only internal Inbox saves accept the managed default marker.
+    config_schema: ClassVar[dict[str, Any]] = {
+        **WorkflowSettings.config_schema,
+        "properties": {
+            **WorkflowSettings.config_schema["properties"],
+            "default_key": {"const": DEFAULT_KEY},
+        },
+    }
 
 
 @workflow_settings_registry.register(WorkflowType.SEER_INVESTIGATION)

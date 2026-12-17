@@ -115,6 +115,66 @@ describe('Tooltip', () => {
     expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
   });
 
+  it('tabs through all trigger controls before entering the tooltip', async () => {
+    render(
+      <Fragment>
+        <Tooltip title={<a href="/learn/">Learn more</a>}>
+          <div>
+            <button>First</button>
+            <button>Second</button>
+          </div>
+        </Tooltip>
+        <button>Next</button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'First'})).toHaveFocus();
+    await userEvent.tab();
+    const second = screen.getByRole('button', {name: 'Second'});
+    expect(second).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Learn more'})).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(second).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
+  });
+
+  it.each([
+    ['{Tab}', 'Next'],
+    ['{Shift>}{Tab}{/Shift}', 'First'],
+    ['{Escape}', 'First'],
+  ])('moves focus on %s to %s after opening on hover', async (key, destination) => {
+    function Trigger() {
+      return (
+        <Fragment>
+          <button>First</button>
+          <button>Second</button>
+        </Fragment>
+      );
+    }
+
+    render(
+      <Fragment>
+        <Tooltip title={<button>Copy</button>}>
+          <Trigger />
+        </Tooltip>
+        <button>Next</button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'First'}));
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    await userEvent.click(copy);
+    expect(copy).toHaveFocus();
+    await userEvent.keyboard(key);
+    expect(screen.getByRole('button', {name: destination})).toHaveFocus();
+  });
+
   it('updates title', async () => {
     const {rerender} = render(
       <Tooltip title="test">

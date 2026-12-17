@@ -17,6 +17,7 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {
   ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
@@ -60,6 +61,7 @@ const INITIAL_PERMISSIONS: Permissions = {
   Attachment: 'no-access',
   Distribution: 'no-access',
   Inbox: 'no-access',
+  SavedQuery: 'no-access',
   ServiceAccount: 'no-access',
   UserPreference: 'no-access',
 };
@@ -70,6 +72,7 @@ const INITIAL_PERMISSIONS: Permissions = {
 const DISPLAYED_PERMISSIONS: PermissionObj[] = [
   ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
   ATTACHMENT_SENTRY_APP_PERMISSION,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   {

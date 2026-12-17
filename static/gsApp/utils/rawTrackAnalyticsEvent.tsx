@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {createLoader} from 'nuqs';
 
 import {CUSTOM_REFERRER_KEY} from 'sentry/constants';
@@ -11,6 +12,7 @@ import {
   type SendResult,
 } from 'sentry/utils/analytics/analyticsDebug';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
+import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 import {uniqueId} from 'sentry/utils/guid';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
@@ -92,15 +94,13 @@ const getOrganizationId = (
 ): number | undefined | null => {
   // this should never happen, but untyped callers may still pass an undefined org
   if (organization === undefined) {
-    // eslint-disable-next-line no-console
-    console.warn('Unexpected undefined organization');
+    Sentry.logger.warn('Unexpected undefined organization');
     return undefined;
   }
   if (typeof organization === 'string') {
     const orgId = Number(organization);
     if (isNaN(orgId)) {
-      // eslint-disable-next-line no-console
-      console.warn(`Invalid organization ID: ${organization}`);
+      Sentry.logger.warn('Invalid organization ID');
       return undefined;
     }
     return orgId;
@@ -261,7 +261,6 @@ export function rawTrackAnalyticsEvent(
       results,
     });
   } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('Error tracking analytics event', err);
+    Sentry.logger.error('Error tracking analytics event', getErrorLogAttributes(err));
   }
 }

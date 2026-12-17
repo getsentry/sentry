@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {useState} from 'react';
 
 import {scoreOption} from './filter';
-import type {SelectValue} from './types';
+import type {SelectOptions, SelectValue} from './types';
 
 export const CREATE_KEY = 'create';
 
@@ -11,8 +11,6 @@ type OptionSection<T> = {key: string; rows: Array<OptionRow<T>>; label?: ReactNo
 type OptionEntry<T> = OptionRow<T> | OptionSection<T>;
 type OptionGroup<T> = OptionSection<T> | {rows: Array<OptionRow<T>>};
 type FilterOption<T> = ((option: T, input: string) => boolean) | null;
-
-type Options<T> = ReadonlyArray<T | {options: readonly T[]; label?: ReactNode}>;
 
 function matchesValue<TValue>(
   optionValue: TValue,
@@ -25,7 +23,7 @@ function matchesValue<TValue>(
 }
 
 function indexOptions<TValue, TOption extends SelectValue<TValue>>(
-  options: Options<TOption>,
+  options: SelectOptions<TOption>,
   previousRows: ReadonlyArray<OptionRow<TOption>>,
   nextId: number,
   isValueEqual?: (a: TValue, b: TValue) => boolean
@@ -116,7 +114,7 @@ function filterEntries<TValue, TOption extends SelectValue<TValue>>(
 }
 
 export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
-  options: Options<TOption>,
+  options: SelectOptions<TOption>,
   {
     creatable,
     filterOption,
