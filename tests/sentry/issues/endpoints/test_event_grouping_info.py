@@ -248,7 +248,7 @@ class EventGroupingInfoEndpointTestCase(APITestCase, PerformanceIssueTestCase):
             get_grouping_info(default_grouping_config, self.project, javascript_event)
 
         mock_metrics.incr.assert_called_with("event_grouping_info.hash_mismatch")
-        mock_logger.error.assert_called_with(
+        mock_logger.info.assert_called_with(
             "event_grouping_info.hash_mismatch",
             extra={"project_id": self.project.id, "event_id": javascript_event.event_id},
         )

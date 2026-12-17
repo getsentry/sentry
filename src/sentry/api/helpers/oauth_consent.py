@@ -172,6 +172,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "project_meta",
+        "Project details",
+        ("project_meta:read",),
+        access_descriptions={
+            "read": "View projects, their details and settings, and their teams. Doesn't include client keys or events.",
+        },
+    ),
+    OAuthPermissionResource(
         "releases",
         "Project releases",
         ("project:releases",),
