@@ -5,14 +5,9 @@ from datetime import timedelta
 from django.db import router, transaction
 
 from sentry import features
-from sentry.incidents.metric_detector_quota import (
-    can_enable_metric_detectors,
-    get_metric_detector_quota,
-)
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.subscription_limits import (
-    get_max_metric_alert_subscriptions,
     is_metric_subscription_allowed,
 )
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
@@ -26,7 +21,6 @@ from sentry.seer.anomaly_detection.types import (
 )
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import (
-    QuerySubscriptionDataSourceHandler,
     SnubaQuery,
     SnubaQueryEventType,
 )
