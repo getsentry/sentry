@@ -1,10 +1,20 @@
+from typing import Any
+
 from django.http import HttpRequest, HttpResponse
 from django.views.generic import View
 
 from sentry.charts import backend as charts
 from sentry.charts.types import ChartType
+from sentry.integrations.slack.work_objects.investigations import (
+    CHART_SIZE as INVESTIGATION_CARD_CHART_SIZE,
+)
 from sentry.web.frontend.base import internal_cell_silo_view
+from sentry.web.frontend.debug.charts.anomaly_investigation_example import (
+    ANOMALY_INVESTIGATION_EXAMPLE,
+)
 from sentry.web.frontend.debug.mail import MailPreview
+
+HIGHER_RESOLUTION_SLACK_CHART_WIDTH = 600
 
 discover_total_period = {
     "seriesName": "Discover total period",
@@ -280,10 +290,69 @@ discover_empty = {
 }
 
 
+HIGHER_RESOLUTION_DISCOVER_EXAMPLES: list[tuple[str, ChartType, dict[str, Any]]] = [
+    (
+        "Slack Discover total period, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+        discover_total_period,
+    ),
+    (
+        "Slack Discover total period multi y axis, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+        discover_multi_y_axis,
+    ),
+    (
+        "Discover total daily, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY,
+        discover_total_daily,
+    ),
+    (
+        "Discover total daily multi, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY,
+        discover_total_daily_multi,
+    ),
+    (
+        "Slack Discover top5 period, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD,
+        discover_top5,
+    ),
+    (
+        "Slack Discover top5 period line, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD_LINE,
+        discover_top5,
+    ),
+    (
+        "Slack Discover top5 daily, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_DAILY,
+        discover_top5,
+    ),
+    (
+        "Slack Discover previous period, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD,
+        discover_total_period,
+    ),
+    (
+        "Slack Discover previous period multi y axis, higher resolution",
+        ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD,
+        discover_multi_y_axis,
+    ),
+]
+
+
+def render_higher_resolution_chart(
+    title: str, style: ChartType, chart_data: dict[str, Any]
+) -> dict[str, str | int]:
+    return {
+        "chart": charts.generate_chart(style, chart_data),
+        "title": title,
+        "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
+    }
+
+
 @internal_cell_silo_view
 class DebugChartRendererView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
-        ret = []
+        ret: list[dict[str, str | int]] = []
 
         ret.append(
             {
@@ -390,6 +459,28 @@ class DebugChartRendererView(View):
                 ),
                 "title": "Slack Discover previous period multi y axis",
             }
+        )
+
+        ret.append(
+            {
+                "chart": charts.generate_chart(
+                    ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
+                    ANOMALY_INVESTIGATION_EXAMPLE,
+                    size=INVESTIGATION_CARD_CHART_SIZE,
+                ),
+                "title": "Slack anomaly investigation card",
+            }
+        )
+        ret.append(
+            render_higher_resolution_chart(
+                "Slack anomaly investigation card, higher resolution",
+                ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+                ANOMALY_INVESTIGATION_EXAMPLE,
+            )
+        )
+        ret.extend(
+            render_higher_resolution_chart(title, style, chart_data)
+            for title, style, chart_data in HIGHER_RESOLUTION_DISCOVER_EXAMPLES
         )
 
         return MailPreview(
