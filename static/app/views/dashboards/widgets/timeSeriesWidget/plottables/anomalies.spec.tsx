@@ -1,4 +1,5 @@
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import {AnomalyDetectionBucketFixture} from 'sentry-fixture/anomalyDetectionBucket';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
@@ -178,6 +179,23 @@ describe('Anomalies', () => {
 
     it('shares nothing where there is no threshold', () => {
       expect(anomalies.getBaggage(HOUR_MS / 2)).toEqual({});
+    });
+
+    it('has a row only for the threshold series', () => {
+      const param = (seriesName: string) =>
+        ({seriesName, color: 'red', value: [HOUR_MS, 11.1234]}) as CallbackDataParams;
+
+      expect(
+        renderContent(
+          anomalies.tooltipLine(param('anomalies-upper'), getContext(HOUR_MS))
+        ).trim()
+      ).toBe('anomalies-upper 11.1M');
+      expect(
+        anomalies.tooltipLine(param('anomalies-above'), getContext(HOUR_MS))
+      ).toBeNull();
+      expect(
+        anomalies.tooltipLine(param('anomalies-areas'), getContext(HOUR_MS))
+      ).toBeNull();
     });
 
     it('shows when the anomaly started and ended', () => {

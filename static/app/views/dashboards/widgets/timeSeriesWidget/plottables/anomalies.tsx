@@ -1,6 +1,7 @@
 import type {Theme} from '@emotion/react';
 import {IconClock} from '@sentry/icons/clock';
 import type {CustomSeriesRenderItem, LineSeriesOption, SeriesOption} from 'echarts';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -16,6 +17,8 @@ import {
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {TooltipSeriesRow} from 'sentry/views/dashboards/widgets/timeSeriesWidget/tooltipSeriesRow';
+import {smartRound} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 
 import type {
   Plottable,
@@ -139,6 +142,28 @@ export class Anomalies implements Plottable {
     return threshold === null ? {} : {thresholds: {[this.config.seriesName]: threshold}};
   }
 
+  /**
+   * A row for the threshold. The other anomaly series only shade the chart, so
+   * they have no rows
+   */
+  tooltipLine(
+    param: CallbackDataParams,
+    {formatValue}: PlottableTooltipContext
+  ): React.ReactNode {
+    const value = Array.isArray(param.value) ? param.value[1] : undefined;
+    if (param.seriesName !== this.upperSeriesName || typeof value !== 'number') {
+      return null;
+    }
+
+    return (
+      <TooltipSeriesRow
+        color={param.color}
+        label={this.upperSeriesName}
+        value={formatValue(smartRound(value), this.dataType)}
+      />
+    );
+  }
+
   extraTooltipContent({timestamp, utc}: PlottableTooltipContext): React.ReactNode {
     const anomaly = this.getAnomalyAt(timestamp);
     return anomaly ? <AnomalyTooltipDetails anomaly={anomaly} utc={utc} /> : null;
@@ -146,6 +171,10 @@ export class Anomalies implements Plottable {
 
   get name(): string {
     return this.config.name;
+  }
+
+  private get upperSeriesName(): string {
+    return `${this.name}-upper`;
   }
 
   get dataType(): PlottableTimeSeriesValueType {
@@ -228,7 +257,7 @@ export class Anomalies implements Plottable {
       {
         ...lineSeriesBase,
         id: `${this.name}-upper`,
-        name: `${this.name}-upper`,
+        name: this.upperSeriesName,
         data: upperData,
         color,
         lineStyle: {color, type: 'dashed', width: 1},

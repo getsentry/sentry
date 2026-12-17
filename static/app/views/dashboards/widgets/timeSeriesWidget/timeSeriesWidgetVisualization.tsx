@@ -3,6 +3,7 @@ import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import type {SeriesOption, XAXisComponentOption, YAXisComponentOption} from 'echarts';
 import type {
+  CallbackDataParams,
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
@@ -48,6 +49,7 @@ import type {
   ECharts,
   ReactEchartsRef,
 } from 'sentry/types/echarts';
+import {toArray} from 'sentry/utils/array/toArray';
 import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
@@ -417,69 +419,68 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       return '';
     }
 
-    // Tooltip params are matched to plottables by series name, which is the
-    // plottable's name. Their `seriesIndex` can't be trusted: when the series
-    // change, ECharts keeps series that have an `id` (like the anomaly series)
-    // at their old index, so the index can point at a different series than ours
-    const tooltipPlottablesByName = new Map(
-      plottables
-        .filter(plottable => plottable.tooltipLine)
-        .map(plottable => [plottable.name, plottable])
-    );
+    // Each param's row, rendered by the plottable that owns its series.
+    // Params are matched to plottables by series name, not `seriesIndex`:
+    // when the series change, ECharts keeps series that have an `id` (like the
+    // anomaly series) at their old index, so the index can point at a
+    // different series than ours
+    const rows = new Map<CallbackDataParams, string>();
+    // We split each series into a complete and incomplete series, and they
+    // have the same name. The two series overlap at one point on the chart, to
+    // create a continuous line. This prevents both from showing up
+    const uniqueSeries = new Set<string>();
 
-    let deDupedParams = params;
-
-    if (Array.isArray(params)) {
-      // We split each series into a complete and incomplete series, and they
-      // have the same name. The two series overlap at one point on the chart,
-      // to create a continuous line. This code prevents both series from
-      // showing up on the tooltip
-      const uniqueSeries = new Set<string | undefined>();
-
-      deDupedParams = params.filter(param => {
-        // When a chart re-renders while its tooltip is open, ECharts replays the
-        // pre-render data indices against the new data. A shrunk series leaves
-        // the index past the end, so the param has no data tuple to read
-        if (!Array.isArray(param.value)) {
-          return false;
-        }
-
-        // Filter null values from tooltip
-        if (param.value[1] === null) {
-          return false;
-        }
-
-        // Only plottables with a tooltip line have rows, so series like
-        // anomalies don't
-        if (!tooltipPlottablesByName.has(param.seriesName ?? '')) {
-          return false;
-        }
-
-        if (uniqueSeries.has(param.seriesName)) {
-          return false;
-        }
-
-        uniqueSeries.add(param.seriesName);
-        return true;
-      });
-
-      // A shrunk series makes every replayed index stale, so nothing survives
-      // the filter. `getFormatter` reads the tooltip timestamp off the first
-      // series, so hand it an empty list and it throws
-      if (deDupedParams.length === 0) {
-        return '';
+    for (const param of toArray(params)) {
+      // When a chart re-renders while its tooltip is open, ECharts replays the
+      // pre-render data indices against the new data. A shrunk series leaves
+      // the index past the end, so the param has no data tuple to read
+      if (!Array.isArray(param.value)) {
+        continue;
       }
+
+      const [timestamp, value] = param.value;
+      const seriesName = param.seriesName ?? '';
+      if (
+        value === null ||
+        typeof timestamp !== 'number' ||
+        uniqueSeries.has(seriesName)
+      ) {
+        continue;
+      }
+
+      const plottable = plottablesBySeriesName.get(seriesName);
+      const row = plottable?.tooltipLine?.(param, getTooltipContext(timestamp));
+      if (row === null || row === undefined) {
+        continue;
+      }
+
+      uniqueSeries.add(seriesName);
+      rows.set(param, renderToString(row));
+    }
+
+    // Rows of the passed plottables go through the shared formatter, which
+    // sorts and limits them. Rows the chart adds itself, like the anomaly
+    // threshold, go below them in a stable order
+    const isPassedPlottableRow = (param: CallbackDataParams) =>
+      props.plottables.some(
+        plottable => plottable === plottablesBySeriesName.get(param.seriesName ?? '')
+      );
+    const rowParams = [...rows.keys()].filter(isPassedPlottableRow);
+    const addedRows = [...rows]
+      .filter(([param]) => !isPassedPlottableRow(param))
+      .map(([, row]) => row)
+      .join('');
+
+    // `getFormatter` reads the tooltip timestamp off the first series, so hand
+    // it an empty list and it throws
+    if (rowParams.length === 0) {
+      return '';
     }
 
     return getFormatter({
       isGroupedByDate: true,
       showTimeInTooltip: true,
-      renderSeriesRow: (serie, timestamp) => {
-        const plottable = tooltipPlottablesByName.get(serie.seriesName ?? '');
-        return plottable?.tooltipLine
-          ? renderToString(plottable.tooltipLine(serie, getTooltipContext(timestamp)))
-          : undefined;
-      },
+      renderSeriesRow: serie => rows.get(serie),
       renderHeader: seriesParams =>
         props.showConfidence &&
         seriesParams.some(param => isLowConfidenceDataPoint(param.data))
@@ -501,12 +502,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           : '',
       // Plottables' extra content, like anomalies, goes last
       renderSeriesDetails: (seriesNames, timestamp) =>
+        addedRows +
         (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '') +
         renderExtraTooltipContent(timestamp),
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,
-    })(deDupedParams, asyncTicket);
+    })(rowParams, asyncTicket);
   };
 
   const yAxes: YAXisComponentOption[] = [leftYAxis, rightYAxis].filter(axis => !!axis);
@@ -763,6 +765,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   // can be mapped to 1 or more `Series`, so we need to maintain a reverse
   // lookup
   let seriesIndex = 0;
+  const plottablesBySeriesName = new Map<string, Plottable>();
   const seriesIndexToPlottableMapRanges: Array<Range<Plottable>> = [];
 
   const dataBounds =
@@ -827,6 +830,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     seriesIndex += seriesOfPlottable.length;
 
     seriesFromPlottables.push(...seriesOfPlottable);
+    for (const serie of seriesOfPlottable) {
+      if (typeof serie.name === 'string' && !plottablesBySeriesName.has(serie.name)) {
+        plottablesBySeriesName.set(serie.name, plottable);
+      }
+    }
   }
 
   const seriesIndexToPlottableRangeMap = new RangeMap<Plottable>(

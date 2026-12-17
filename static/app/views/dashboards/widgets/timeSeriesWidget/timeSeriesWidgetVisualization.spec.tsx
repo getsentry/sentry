@@ -475,11 +475,12 @@ describe('TimeSeriesWidgetVisualization', () => {
       const tooltip = renderTooltipAt(1729800000000);
       const rows = tooltip.querySelectorAll('.tooltip-series > div');
 
-      // One series row, then the anomaly's details
-      expect(rows).toHaveLength(2);
+      // The series row, the threshold row, then the anomaly's details
+      expect(rows).toHaveLength(3);
       expect(rows[0]).toHaveTextContent(line.label);
       expect(rows[0]).toHaveTextContent('+10');
-      expect(rows[1]).toHaveTextContent('Started');
+      expect(rows[1]).toHaveTextContent('anomalies-upper 20');
+      expect(rows[2]).toHaveTextContent('Started');
     });
 
     it('shows the anomaly after other series details', () => {
@@ -495,9 +496,10 @@ describe('TimeSeriesWidgetVisualization', () => {
         '.tooltip-series > div'
       );
 
-      expect(rows).toHaveLength(3);
-      expect(rows[1]).toHaveTextContent('Event ingestion is incomplete.');
-      expect(rows[2]).toHaveTextContent('Started');
+      expect(rows).toHaveLength(4);
+      expect(rows[1]).toHaveTextContent('anomalies-upper');
+      expect(rows[2]).toHaveTextContent('Event ingestion is incomplete.');
+      expect(rows[3]).toHaveTextContent('Started');
     });
 
     it('matches rows to plottables by series name, since ECharts can reorder series', () => {
@@ -542,14 +544,24 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(tooltip).toBeEmptyDOMElement();
     });
 
-    it('shows only the series row outside anomalies', () => {
-      render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
+    it('keeps the threshold row last, even when rows are sorted by value', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[line]}
+          anomalies={anomalies}
+          tooltipLimit={5}
+        />
+      );
 
-      const tooltip = renderTooltipAt(1729796400000);
-      const rows = tooltip.querySelectorAll('.tooltip-series > div');
+      // Outside the anomaly, the threshold (20) is above the series (10)
+      const rows = renderTooltipAt(1729796400000).querySelectorAll(
+        '.tooltip-series > div'
+      );
 
-      expect(rows).toHaveLength(1);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent(line.label);
       expect(rows[0]).not.toHaveTextContent('+');
+      expect(rows[1]).toHaveTextContent('anomalies-upper 20');
     });
   });
 });
