@@ -970,6 +970,7 @@ from .endpoints.relay import (
     RelayRegisterChallengeEndpoint,
     RelayRegisterResponseEndpoint,
 )
+from .endpoints.scope_bundles import ScopeBundlesEndpoint
 from .endpoints.seer_models import SeerModelsEndpoint
 from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
@@ -4048,6 +4049,11 @@ urlpatterns = [
         r"^api-tokens/(?P<token_id>[^/]+)/$",
         ApiTokenDetailsEndpoint.as_view(),
         name="sentry-api-0-api-token-details",
+    ),
+    re_path(
+        r"^scope-bundles/$",
+        ScopeBundlesEndpoint.as_view(),
+        name="sentry-api-0-scope-bundles",
     ),
     re_path(
         r"^seer/models/$",
