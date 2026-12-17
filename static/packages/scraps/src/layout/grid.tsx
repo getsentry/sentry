@@ -93,8 +93,8 @@ interface GridLayoutProps {
 export type GridProps<T extends ContainerElement = 'div'> = ContainerProps<T> &
   GridLayoutProps;
 
-export type GridPropsWithRenderFunction<T extends ContainerElement = 'div'> =
-  ContainerPropsWithRenderFunction<T> & GridLayoutProps;
+export type GridPropsWithRenderFunction = ContainerPropsWithRenderFunction &
+  GridLayoutProps;
 
 export const Grid = styled(Container, {
   shouldForwardProp: prop => {

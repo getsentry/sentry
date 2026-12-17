@@ -193,9 +193,10 @@ export type ContainerProps<T extends ContainerElement = 'div'> = ContainerLayout
     'style'
   >;
 
-export type ContainerPropsWithRenderFunction<T extends ContainerElement = 'div'> =
+// Keep the optional tag argument for existing users of this exported type.
+export type ContainerPropsWithRenderFunction<_T extends ContainerElement = 'div'> =
   ContainerLayoutProps &
-    RenderProps<HTMLElementTagNameMap[T]> & {
+    RenderProps & {
       /**
        * Declaring a query container is not supported with the render-prop form: the
        * styled component must own the DOM node to observe it for JS resolution,

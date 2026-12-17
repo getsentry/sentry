@@ -67,8 +67,8 @@ export interface FlexProps<T extends ContainerElement = 'div'>
   display?: FlexLayoutProps['display'];
 }
 
-export interface FlexPropsWithRenderFunction<T extends ContainerElement = 'div'>
-  extends ContainerPropsWithRenderFunction<T>, FlexLayoutProps {
+export interface FlexPropsWithRenderFunction
+  extends ContainerPropsWithRenderFunction, FlexLayoutProps {
   display?: FlexLayoutProps['display'];
 }
 

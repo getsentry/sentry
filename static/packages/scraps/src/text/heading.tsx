@@ -43,7 +43,7 @@ export type HeadingProps = BaseHeadingProps & {
 
 export type HeadingPropsWithRenderFunction = BaseHeadingProps &
   ExclusiveHeadingEllipsisProps &
-  RenderProps<HTMLHeadingElement> & {size?: Responsive<HeadingSize>};
+  RenderProps & {size?: Responsive<HeadingSize>};
 
 export const Heading = styled(
   (props: (HeadingProps | HeadingPropsWithRenderFunction) & {className?: string}) => {

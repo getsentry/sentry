@@ -274,10 +274,11 @@ export const getTextStyles = (p: TextStyleProps) => css`
 export type TextProps<T extends TextPrimitive> = TextAttributes<T> &
   ExclusiveTextEllipsisProps;
 
-export type TextPropsWithRenderFunction<T extends TextPrimitive = 'span'> =
+// Keep the optional tag argument for existing users of this exported type.
+export type TextPropsWithRenderFunction<_T extends TextPrimitive = 'span'> =
   BaseTextProps &
     ExclusiveTextEllipsisProps &
-    RenderProps<HTMLElementTagNameMap[T]> & {
+    RenderProps & {
       color?: never;
       dateTime?: never;
       htmlFor?: never;

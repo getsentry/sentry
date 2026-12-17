@@ -150,7 +150,7 @@ describe('Container', () => {
     });
 
     it('render prop signature limits children to (props: {className: string}) => React.ReactNode | undefined', () => {
-      const props: ContainerPropsWithRenderFunction<any> = {children: () => {}};
+      const props: ContainerPropsWithRenderFunction = {children: () => {}};
       expectTypeOf(props.children).toEqualTypeOf<
         (props: {className: string}) => React.ReactNode | undefined
       >();
@@ -166,7 +166,7 @@ describe('Container', () => {
     });
 
     it('forbids declaring a query container with a render prop', () => {
-      const withContainerType: ContainerPropsWithRenderFunction<any> = {
+      const withContainerType: ContainerPropsWithRenderFunction = {
         children: () => null,
         // @ts-expect-error - containerType is not allowed with a render prop
         containerType: 'inline-size',
