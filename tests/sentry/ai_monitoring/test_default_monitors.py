@@ -92,7 +92,7 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
     def test_creates_other_monitors_then_raises_on_failure(self, mock_send: mock.MagicMock) -> None:
         mock_send.side_effect = [None, Exception("Seer unavailable"), None]
 
-        with pytest.raises(Exception, match="Seer unavailable"):
+        with pytest.raises(Exception, match="Failed to create some default agent monitors"):
             ensure_default_agent_detectors(self.project)
 
         assert self.monitor_names() == sorted([NAMES[0], NAMES[2]])

@@ -9,7 +9,6 @@ from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.locks import locks
 from sentry.models.project import Project
 from sentry.seer.anomaly_detection.store_data_workflow_engine import send_new_detector_data
 from sentry.seer.anomaly_detection.types import (
@@ -121,13 +120,20 @@ def _create_span_anomaly_monitor(project: Project, monitor: AgentMonitor) -> Non
         DataSourceDetector.objects.create(data_source=data_source, detector=detector)
 
         # Seer needs the history before the detector can evaluate. If it fails, nothing is kept.
-        send_new_detector_data(detector)
+        with viewer_context_scope(
+            ViewerContext(
+                actor=Actor(type=ActorType.SYSTEM),
+                organization_id=project.organization_id,
+                project_id=project.id,
+            )
+        ):
+            send_new_detector_data(detector)
 
 
 def ensure_default_agent_detectors(project: Project) -> None:
     """
     Create the project's missing agent monitors. If one fails, the others are still
-    created and the error is raised, so a retry creates only what's missing.
+    created and an error is raised, so a retry creates only what's missing.
     """
     organization = project.organization
     if not is_metric_subscription_allowed(
@@ -135,26 +141,19 @@ def ensure_default_agent_detectors(project: Project) -> None:
     ) or not features.has("organizations:anomaly-detection-alerts", organization):
         return
 
-    # The limits are per org, so projects of one org are handled one at a time.
-    lock = locks.get(f"ai-monitoring-default-agent-monitors:{organization.id}", duration=300)
-    # Seer requests need a viewer context. Tasks started from ingestion have none.
-    viewer = ViewerContext(
-        actor=Actor(type=ActorType.SYSTEM), organization_id=organization.id, project_id=project.id
-    )
-    error: Exception | None = None
-    with lock.blocking_acquire(initial_delay=0.1, timeout=10), viewer_context_scope(viewer):
-        existing = _span_monitor_queries(project)
-        missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor.key not in existing]
+    existing = _span_monitor_queries(project)
+    missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor.key not in existing]
 
-        for monitor in missing:
-            try:
-                _create_span_anomaly_monitor(project, monitor)
-            except Exception as e:
-                logger.exception(
-                    "ai_monitoring.default_agent_monitors.failed",
-                    extra={"project_id": project.id, "monitor": monitor.name},
-                )
-                error = error or e
+    failed = False
+    for monitor in missing:
+        try:
+            _create_span_anomaly_monitor(project, monitor)
+        except Exception:
+            logger.exception(
+                "ai_monitoring.default_agent_monitors.failed",
+                extra={"project_id": project.id, "monitor": monitor.name},
+            )
+            failed = True
 
-    if error:
-        raise error
+    if failed:
+        raise Exception("Failed to create some default agent monitors")
