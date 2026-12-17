@@ -7,9 +7,11 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, DisplayField, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
@@ -96,6 +98,7 @@ export default function ApiNewToken() {
   const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
   const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
   const [bundles, setBundles] = useState<string[]>([]);
+  const [permissionType, setPermissionType] = useState<'custom' | 'bundles'>('custom');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -112,13 +115,17 @@ export default function ApiNewToken() {
     [navigate]
   );
 
+  // Bundles replace custom permissions rather than adding to them.
+  const usesBundles = hasPermissionBundles && permissionType === 'bundles';
+
   const scopes = Array.from(
-    new Set<string>([
-      ...(hasGranularPermissions
-        ? granularPermissionsToScopes(granularPermissions)
-        : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)),
-      ...(hasPermissionBundles ? bundles : []),
-    ])
+    new Set<string>(
+      usesBundles
+        ? bundles
+        : hasGranularPermissions
+          ? granularPermissionsToScopes(granularPermissions)
+          : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
+    )
   ).sort();
 
   const allPermissionsNoAccess = scopes.length === 0;
@@ -188,13 +195,33 @@ export default function ApiNewToken() {
               )}
             </form.AppField>
           </form.FieldGroup>
-          {hasPermissionBundles && (
-            <PermissionBundleSelection selected={bundles} onChange={setBundles} />
-          )}
           <Panel>
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
-              {hasGranularPermissions ? (
+              {hasPermissionBundles && (
+                <FieldGroup
+                  label={t('Permission Type')}
+                  help={t(
+                    'Choose Sentry-managed permission bundles, or set each permission yourself.'
+                  )}
+                >
+                  <SegmentedControl
+                    aria-label={t('Permission Type')}
+                    value={permissionType}
+                    onChange={setPermissionType}
+                  >
+                    <SegmentedControl.Item key="custom">
+                      {t('Custom Permissions')}
+                    </SegmentedControl.Item>
+                    <SegmentedControl.Item key="bundles">
+                      {t('Permission Bundles')}
+                    </SegmentedControl.Item>
+                  </SegmentedControl>
+                </FieldGroup>
+              )}
+              {usesBundles ? (
+                <PermissionBundleSelection selected={bundles} onChange={setBundles} />
+              ) : hasGranularPermissions ? (
                 <GranularPermissionSelection
                   permissions={granularPermissions}
                   onChange={setGranularPermissions}
