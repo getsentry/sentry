@@ -83,6 +83,26 @@ ruleTester.run('no-duplicate-modal-sections', noDuplicateModalSections, {
       />;`,
     },
     {
+      code: `import styled from '@emotion/styled';
+      import {Header} from './eventListTable';
+      const StyledHeader = styled(Header)\`\`;
+      function List() {
+        return (
+          <Fragment>
+            <StyledHeader />
+            <StyledHeader />
+          </Fragment>
+        );
+      }`,
+    },
+    {
+      code: `import styled from '@emotion/styled';
+      function Modal({Header, isLoading}) {
+        const StyledHeader = styled(Header)\`\`;
+        return isLoading ? <Header title="Loading" /> : <StyledHeader title="Ready" />;
+      }`,
+    },
+    {
       code: `function Modal({Body, items}) {
         return items.map(item => <Body key={item}>{item}</Body>);
       }`,
@@ -134,6 +154,35 @@ ruleTester.run('no-duplicate-modal-sections', noDuplicateModalSections, {
         );
       }`,
       errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
+    {
+      code: `import styled from '@emotion/styled';
+      function Modal({Header}) {
+        const StyledHeader = styled(Header)\`
+          padding: 0;
+        \`;
+        return (
+          <Fragment>
+            <Header title="First" />
+            <StyledHeader title="Second" />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
+    {
+      code: `import styled from '@emotion/styled';
+      function Modal(props) {
+        const StyledFooter = styled(props.Footer)({padding: 0});
+        const PaddedFooter = styled(StyledFooter)\`\`;
+        return (
+          <Fragment>
+            <StyledFooter />
+            <PaddedFooter />
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Footer'}}],
     },
   ],
 });

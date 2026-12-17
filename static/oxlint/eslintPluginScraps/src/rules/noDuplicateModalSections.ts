@@ -1,8 +1,12 @@
 import {defineRule, type ESTree} from '@oxlint/plugins';
 
 import {createImportTracker} from '../ast/tracker/imports.ts';
+import {getStyledCallInfo} from '../ast/utils/styled.ts';
 
 const SECTIONS = new Set(['Header', 'Body', 'Footer']);
+
+/** How many `styled(...)` wrappers to follow back to a section. */
+const MAX_STYLED_DEPTH = 5;
 
 /** Nodes that keep a JSX element in the same rendered tree as its parent. */
 const JSX_TREE_NODES = new Set([
@@ -33,38 +37,79 @@ export const noDuplicateModalSections = defineRule({
     /**
      * Modal sections come from the modal's render props, so they are bound by
      * destructuring (`({Header, Body}) =>`) or read off a props object
-     * (`props.Header`). Imported or locally defined components are not.
-     * Render props passed to another component as a JSX attribute, like
-     * `<PageOverlay text={({Header, Body}) => ...} />`, are not modals.
+     * (`props.Header`). Imported or locally defined components are not, unless
+     * they wrap a section with `styled(Header)`. Render props passed to another
+     * component as a JSX attribute, like `<PageOverlay text={({Header, Body}) =>
+     * ...} />`, are not modals.
      */
     function getSectionName(name: ESTree.JSXElementName): string | null {
       if (name.type === 'JSXIdentifier') {
-        if (!SECTIONS.has(name.name)) {
-          return null;
-        }
-        const definition = importTracker.resolveVariable(name)?.defs[0];
-        if (
-          definition?.name.parent?.type !== 'Property' ||
-          definition.name.parent.parent?.type !== 'ObjectPattern' ||
-          isJsxAttributeRenderProp(definition.name)
-        ) {
-          return null;
-        }
-        return name.name;
+        return getSectionFromIdentifier(name, 0);
+      }
+      if (name.type === 'JSXMemberExpression' && name.object.type === 'JSXIdentifier') {
+        return getSectionFromMember(name.object, name.property.name);
+      }
+      return null;
+    }
+
+    function getSectionFromIdentifier(
+      node: ESTree.IdentifierReference | ESTree.JSXIdentifier,
+      depth: number
+    ): string | null {
+      const definition = importTracker.resolveVariable(node)?.defs[0];
+      if (!definition) {
+        return null;
       }
       if (
-        name.type === 'JSXMemberExpression' &&
-        name.object.type === 'JSXIdentifier' &&
-        SECTIONS.has(name.property.name)
+        SECTIONS.has(node.name) &&
+        definition.name.parent?.type === 'Property' &&
+        definition.name.parent.parent?.type === 'ObjectPattern'
       ) {
-        const definition = importTracker.resolveVariable(name.object)?.defs[0];
-        if (
-          definition?.type !== 'Parameter' ||
-          isJsxAttributeRenderProp(definition.name)
-        ) {
-          return null;
-        }
-        return name.property.name;
+        return isJsxAttributeRenderProp(definition.name) ? null : node.name;
+      }
+      return getSectionFromStyled(definition.node, depth);
+    }
+
+    function getSectionFromMember(
+      object: ESTree.IdentifierReference | ESTree.JSXIdentifier,
+      property: string
+    ): string | null {
+      if (!SECTIONS.has(property)) {
+        return null;
+      }
+      const definition = importTracker.resolveVariable(object)?.defs[0];
+      if (definition?.type !== 'Parameter' || isJsxAttributeRenderProp(definition.name)) {
+        return null;
+      }
+      return property;
+    }
+
+    /** Follows `const StyledHeader = styled(Header)` back to the section it wraps. */
+    function getSectionFromStyled(definition: ESTree.Node, depth: number): string | null {
+      if (depth >= MAX_STYLED_DEPTH || definition.type !== 'VariableDeclarator') {
+        return null;
+      }
+      const init = definition.init;
+      if (init?.type !== 'TaggedTemplateExpression' && init?.type !== 'CallExpression') {
+        return null;
+      }
+      if (getStyledCallInfo(init, importTracker)?.kind !== 'component') {
+        return null;
+      }
+      const styledCall =
+        init.type === 'TaggedTemplateExpression' ? init.tag : init.callee;
+      const wrapped =
+        styledCall.type === 'CallExpression' ? styledCall.arguments[0] : null;
+      if (wrapped?.type === 'Identifier') {
+        return getSectionFromIdentifier(wrapped, depth + 1);
+      }
+      if (
+        wrapped?.type === 'MemberExpression' &&
+        !wrapped.computed &&
+        wrapped.object.type === 'Identifier' &&
+        wrapped.property.type === 'Identifier'
+      ) {
+        return getSectionFromMember(wrapped.object, wrapped.property.name);
       }
       return null;
     }
