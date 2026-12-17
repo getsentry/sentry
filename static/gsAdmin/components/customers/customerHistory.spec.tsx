@@ -42,20 +42,40 @@ describe('CustomerHistory', () => {
     MockApiClient.clearMockResponses();
   });
 
-  it('lists the legacy periods of an org on legacy billing', async () => {
-    MockApiClient.addMockResponse({
+  it('lists the periods of an org on legacy billing from its receipts', async () => {
+    const history = MockApiClient.addMockResponse({
       url: `/customers/${slug}/history/`,
       body: [BillingHistoryFixture({periodStart: '2026-04-19', periodEnd: '2026-05-18'})],
     });
-    const receipts = MockApiClient.addMockResponse({
+    MockApiClient.addMockResponse({
+      url: `/customers/${slug}/history/current/`,
+      body: BillingHistoryFixture({
+        periodStart: '2026-05-19',
+        periodEnd: '2026-06-18',
+        isCurrent: true,
+      }),
+    });
+    MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/`,
-      body: [],
+      match: [MockApiClient.matchQuery({usage: '1'})],
+      body: [
+        billed('legacy-renewal', '2026-05-19T00:00:00Z', {
+          periodStart: '2026-04-19',
+          periodEnd: '2026-05-18',
+          categories: [errors({usage: 3_000})],
+        }),
+      ],
     });
 
     render(<CustomerHistory orgId={slug} />);
 
-    expect(await screen.findByText(/Apr 19, 2026 › May 18, 2026/)).toBeInTheDocument();
-    expect(receipts).not.toHaveBeenCalled();
+    expect(await screen.findByText('Apr 19, 2026 › May 18, 2026')).toBeInTheDocument();
+    const rows = screen.getAllByRole('row');
+    // The header, the open period and the billed period.
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(/May 19, 2026 › Jun 18, 2026.*Current/);
+    expect(rows[2]).toHaveTextContent(/Apr 19, 2026 › May 18, 2026.*3,000\s*errors/);
+    expect(history).not.toHaveBeenCalled();
   });
 
   it('lists the open period, then each receipt that bills usage, with every column', async () => {
@@ -94,7 +114,7 @@ describe('CustomerHistory', () => {
       body: {},
     });
 
-    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+    render(<CustomerHistory orgId={slug} />);
 
     expect(await screen.findByText('Jun 19, 2026 › Jul 18, 2026')).toBeInTheDocument();
     const rows = screen.getAllByRole('row');
@@ -129,7 +149,7 @@ describe('CustomerHistory', () => {
       ],
     });
 
-    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+    render(<CustomerHistory orgId={slug} />);
 
     expect(await screen.findByText('May 19, 2026 › Jun 18, 2026')).toBeInTheDocument();
     expect(screen.queryByText('Current')).not.toBeInTheDocument();
@@ -154,7 +174,7 @@ describe('CustomerHistory', () => {
       ],
     });
 
-    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+    render(<CustomerHistory orgId={slug} />);
 
     const row = (await screen.findByText('May 19, 2026 › Jun 18, 2026')).closest(
       '[role="row"]'
@@ -201,7 +221,7 @@ describe('CustomerHistory', () => {
       ],
     });
 
-    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+    render(<CustomerHistory orgId={slug} />);
 
     expect(await screen.findByText('Jun 19, 2026 › Jul 18, 2026')).toBeInTheDocument();
     const rows = screen.getAllByRole('row');
@@ -240,7 +260,7 @@ describe('CustomerHistory', () => {
       ],
     });
 
-    render(<CustomerHistory orgId={slug} hasMigratedToBillingPlatform />);
+    render(<CustomerHistory orgId={slug} />);
     expect(await screen.findByText(/Jul 19, 2026 › Aug 18, 2026/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Next'}));
