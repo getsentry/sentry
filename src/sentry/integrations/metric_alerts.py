@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from datetime import datetime
 from typing import NotRequired, TypedDict, get_args
 from urllib import parse
@@ -42,11 +41,11 @@ _CRASH_FREE_RATE_AGGREGATES = {
 }
 _PERCENT_AGGREGATES = {"failure_rate()", *_CRASH_FREE_RATE_AGGREGATES.values()}
 
-# The share of classified conversations or users that match a classifier, from 0 to 100.
-_CLASSIFIER_PERCENTAGE_RE = re.compile(
-    r"equation\|count_unique_if\(`[^`]+`,(?P<column>gen_ai\.conversation\.id|user)\)"
-    r" / count_unique\((?P=column)\) \* 100"
-)
+# How to describe a classifier percentage, by what its equation ends with.
+_CLASSIFIER_PERCENTAGES = {
+    "/ count_unique(gen_ai.conversation.id) * 100": "percentage of conversations matching the classifier",
+    "/ count_unique(user) * 100": "percentage of users matching the classifier",
+}
 
 
 def _format_trace_metric_function(function_call: str) -> str:
@@ -101,6 +100,7 @@ _DATASET_TELEMETRY = {
 
 
 _TRACE_METRIC_TELEMETRY = "application metrics"
+_CLASSIFIER_TELEMETRY = "classifier results"
 
 
 def get_query_telemetry(snuba_query: SnubaQuery) -> str:
@@ -118,18 +118,19 @@ def get_query_telemetry(snuba_query: SnubaQuery) -> str:
         if SnubaQueryEventType.EventType.TRACE_ITEM_METRIC in event_types:
             return _TRACE_METRIC_TELEMETRY
         if SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in event_types:
-            return "classifier results"
+            return _CLASSIFIER_TELEMETRY
         return "spans"
     return _DATASET_TELEMETRY.get(dataset, "events")
 
 
 def describe_query_metric(snuba_query: SnubaQuery) -> str:
     """What a query measures, e.g. `count(message) of logs`."""
-    if match := _CLASSIFIER_PERCENTAGE_RE.fullmatch(snuba_query.aggregate):
-        noun = "users" if match["column"] == "user" else "conversations"
-        return f"percentage of {noun} matching the classifier"
-
     telemetry = get_query_telemetry(snuba_query)
+    if telemetry == _CLASSIFIER_TELEMETRY:
+        for ending, description in _CLASSIFIER_PERCENTAGES.items():
+            if snuba_query.aggregate.endswith(ending):
+                return description
+
     aggregate = format_aggregate(
         snuba_query.aggregate, trace_metric=telemetry == _TRACE_METRIC_TELEMETRY
     )
@@ -201,8 +202,8 @@ def get_incident_status_text(
         metric_value = format_mri_field_value(snuba_query.aggregate, metric_value)
     elif aggregate == "failure_rate()":
         metric_value = f"{float(metric_value) * 100:.2f}"
-    elif _CLASSIFIER_PERCENTAGE_RE.fullmatch(snuba_query.aggregate):
-        metric_value = f"{round(float(metric_value), 2):g}%"
+    elif metric in _CLASSIFIER_PERCENTAGES.values():
+        metric_value = f"{float(metric_value):.2f}%"
     if aggregate in _PERCENT_AGGREGATES:
         metric_value = f"{metric_value}%"
 
