@@ -9,7 +9,7 @@ from sentry.exceptions import InvalidSearchQuery
 from sentry.telemetry_classifiers.definitions import resolve_prebuilt_definition
 from sentry.telemetry_classifiers.inference import ClassifierExecutionError
 from sentry.telemetry_classifiers.models import TelemetryClassifier
-from sentry.telemetry_classifiers.previews import create_preview, get_preview_scores
+from sentry.telemetry_classifiers.previews import get_preview_labels
 from sentry.telemetry_classifiers.tasks import (
     classify_entity,
     preview_entity,
@@ -306,22 +306,20 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
 
         self.write_result.assert_not_called()
 
-    def test_preview_saves_scores_and_failures(self) -> None:
-        create_preview(
-            "preview",
-            {
-                "project_id": self.project.id,
-                "dataset": Dataset.CONVERSATION,
-                "prebuilt_classifier_key": "conversation_user_frustration",
-            },
-        )
+    def test_preview_saves_labels_and_failures(self) -> None:
         self.classify.side_effect = [
             self.classify.return_value,
             ClassifierExecutionError("seer_unavailable", retryable=True),
         ]
 
-        preview_entity(preview_id="preview", entity_id="classified")
-        preview_entity(preview_id="preview", entity_id="failed")
+        for entity_id in ("labeled", "failed"):
+            preview_entity(
+                preview_id="preview",
+                project_id=self.project.id,
+                dataset=Dataset.CONVERSATION,
+                prebuilt_classifier_key="conversation_user_frustration",
+                entity_id=entity_id,
+            )
 
-        assert get_preview_scores("preview") == {"classified": 0.8, "failed": None}
+        assert get_preview_labels("preview") == {"labeled": 0.8, "failed": None}
         self.write_result.assert_not_called()
