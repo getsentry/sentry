@@ -9,7 +9,7 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from sentry.apidocs.formats import NumericIdStr, numeric_id
 from sentry.db.models import BoundedBigIntegerField
-from sentry.service_accounts.models import ServiceAccount
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountReplica
 from sentry.users.api.serializers.user import (
     DetailedSelfUserSerializerResponse,
     UserSerializerResponse,
@@ -43,6 +43,15 @@ def service_account_id_from_user_id(user_id: int | str | None) -> int | None:
     if account is None:
         return None
     return account.id
+
+
+def is_service_account_user_id(user_id: int, organization_id: int) -> bool:
+    """Whether this user id is the public id of one of the org's accounts. Reads the cell."""
+    if not 0 < user_id <= BoundedBigIntegerField.MAX_VALUE:
+        return False
+    return ServiceAccountReplica.objects.filter(
+        organization_id=organization_id, public_user_id=user_id
+    ).exists()
 
 
 def service_account_email(account: ServiceAccount) -> str:
