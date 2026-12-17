@@ -1,6 +1,9 @@
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
+import {
+  sendMarketingEvent,
+  trackMarketingEvent,
+} from 'getsentry/utils/trackMarketingEvent';
 
 jest.unmock('getsentry/utils/trackMarketingEvent');
 
@@ -35,7 +38,10 @@ describe('trackMarketingEvent', () => {
   });
   it('enableAnalytics is false', () => {
     ConfigStore.set('enableAnalytics', false);
-    trackMarketingEvent(eventName);
+    expect(sendMarketingEvent(eventName)).toEqual({
+      status: 'skipped',
+      reason: 'analytics disabled',
+    });
     expect(window.ga).not.toHaveBeenCalled();
   });
 });

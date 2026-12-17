@@ -3,6 +3,7 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from django.db import IntegrityError, router, transaction
+from django.utils import timezone
 
 from sentry.auth.services.auth import RpcApiKey, RpcApiToken, RpcAuthIdentity, RpcAuthProvider
 from sentry.auth.services.orgauthtoken.model import RpcOrgAuthToken
@@ -247,6 +248,9 @@ class DatabaseBackedCellReplicaService(CellReplicaService):
             scope_list=service_account.scope_list,
             is_active=service_account.is_active,
             all_projects=service_account.all_projects,
+            # A control silo that predates the field sends None.
+            account_date_added=service_account.date_added or timezone.now(),
+            public_user_id=service_account.public_user_id,
         )
         with enforce_constraints(transaction.atomic(router.db_for_write(ServiceAccountReplica))):
             handle_replication(ServiceAccount, destination)

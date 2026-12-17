@@ -351,14 +351,26 @@ export const QUOTA_FIELDS = [
   },
 ];
 
+// The Assignments row picks who it covers from a dropdown instead of a toggle. Each
+// recipient is its own setting, and team assignments start off.
+export const INBOX_ASSIGNMENT_RECIPIENTS = [
+  {value: 'inboxAssignments', label: t('You')},
+  {value: 'inboxTeamAssignments', label: t('Your Team')},
+];
+
 // One on/off setting per Inbox category. Each controls email and Slack only; the item
 // still shows up in the Inbox.
 export const INBOX_FIELDS = [
   {
     name: 'inboxAssignments',
-    label: t('Assignments'),
+    label: t('Issue Assignment'),
+    help: t('You or one of your teams are assigned an issue.'),
+  },
+  {
+    name: 'inboxInvestigations',
+    label: t('Investigation'),
     help: t(
-      'You or one of your teams are assigned an issue, or added to an investigation.'
+      'You were added as a participant to an investigation, or your investigation is completed, blocked or failed and is awaiting your review.'
     ),
   },
   {
@@ -370,12 +382,5 @@ export const INBOX_FIELDS = [
     name: 'inboxPullRequestsReady',
     label: t('Pull Requests Ready'),
     help: t('Seer opened a pull request and is awaiting your review.'),
-  },
-  {
-    name: 'inboxCompletionStatus',
-    label: t('Completion Status'),
-    help: t(
-      'Your investigation is completed, blocked or failed and is awaiting your review.'
-    ),
   },
 ];

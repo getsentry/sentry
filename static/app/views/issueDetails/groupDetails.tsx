@@ -15,7 +15,6 @@ import {
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Container} from '@sentry/scraps/layout';
 
-import {FloatingFeedbackButton} from 'sentry/components/feedbackButton/floatingFeedbackButton';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -39,7 +38,6 @@ import {
   getMessage,
   getTitle,
 } from 'sentry/utils/events';
-import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {getAnalyicsDataForProject} from 'sentry/utils/projects';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -47,7 +45,7 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
@@ -496,7 +494,7 @@ function useTrackView({
 }) {
   const location = useLocation();
   const {alert_date, alert_rule_id, alert_type, ref_fallback, query, notification_uuid} =
-    loadQueryParamsFromLocation(trackViewQueryParsers, location);
+    loadQueryParams(trackViewQueryParsers, location.query);
   const groupEventType = useLoadedEventType();
   const user = useUser();
 
@@ -648,10 +646,7 @@ function GroupDetailsContentInner({
   // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
   // are redirected there instead of opening the drawer. This reads the router
   // location, which updates with the redirect, so it renders only once.
-  const seerRedirectQuery = loadQueryParamsFromLocation(
-    seerRedirectQueryParsers,
-    location
-  );
+  const seerRedirectQuery = loadQueryParams(seerRedirectQueryParsers, location.query);
   const redirectToAutofixTab = autofixPage && seerRedirectQuery.seerDrawer === 'true';
 
   const {hasAutofixQuota} = useAiConfig(group, project);
@@ -861,8 +856,6 @@ function GroupDetails() {
     return `${title || message || defaultTitle} — ${eventDetails}`;
   };
 
-  const config = group && getConfigForIssueType(group, group.project);
-
   return (
     <SentryDocumentTitle noSuffix title={getGroupDetailsTitle()}>
       <PageFiltersContainer
@@ -870,7 +863,6 @@ function GroupDetails() {
         forceProject={group?.project}
         shouldForceProject
       >
-        {config?.showFeedbackWidget && <FloatingFeedbackButton />}
         <GroupDetailsPageContent {...fetchGroupDetailsProps} group={group}>
           <Outlet />
         </GroupDetailsPageContent>

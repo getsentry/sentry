@@ -1,11 +1,13 @@
 import type {Path} from 'react-router';
-import type {Location} from 'history';
 
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
+import {IssueCategory} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 
@@ -106,12 +108,17 @@ export function createIssueLink({
   data,
   eventId,
   referrer,
-  location,
+  pageQuery,
   query,
 }: {
   data: Event | Group;
-  location: Location;
   organization: Organization;
+  pageQuery: Partial<
+    Record<
+      'environment' | 'project' | 'sort' | 'statsPeriod' | 'start' | 'end' | 'utc',
+      QueryValue
+    >
+  >;
   eventId?: string;
   query?: string;
   referrer?: string;
@@ -121,6 +128,14 @@ export function createIssueLink({
 
   // If we have passed in a custom event ID, use it; otherwise use default
   const finalEventId = eventId ?? latestEventId;
+  // Limited to errors: other categories, such as metric issues, pick a window of
+  // their own that a feed range would override.
+  const carryTimeRange =
+    organization.features.includes('issue-details-feed-time-range') &&
+    data.issueCategory === IssueCategory.ERROR;
+  const {statsPeriod, start, end, utc} = carryTimeRange
+    ? normalizeDateTimeParams(pageQuery, {allowEmptyPeriod: true})
+    : {};
 
   return {
     pathname: normalizeUrl(
@@ -132,19 +147,25 @@ export function createIssueLink({
       referrer: referrer || 'event-or-group-header',
       query,
       // Add environment to the query if it was selected
-      ...(location.query.environment === undefined
+      ...(pageQuery.environment === undefined
         ? {}
-        : {environment: location.query.environment}),
+        : {environment: pageQuery.environment}),
       // This adds sort to the query if one was selected from the
       // issues list page
-      ...(location.query.sort === undefined ? {} : {sort: location.query.sort}),
+      ...(pageQuery.sort === undefined ? {} : {sort: pageQuery.sort}),
+      // Page filters only write the time range to the URL when the user picked or
+      // pinned one, so issue details keeps its "since first seen" default otherwise.
+      statsPeriod,
+      start,
+      end,
+      utc,
       // This appends _allp to the URL parameters if they have no
       // project selected ("all" projects included in results). This is
       // so that when we enter the issue details page and lock them to
       // a project, we can properly take them back to the issue list
       // page with no project selected (and not the locked project
       // selected)
-      ...(location.query.project === undefined ? {_allp: 1} : {}),
+      ...(pageQuery.project === undefined ? {_allp: 1} : {}),
       ...(project ? {project: project.id} : {}),
     })}`,
   };

@@ -9,6 +9,7 @@ import type {Group} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {FeedbackEvent} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {getGroupAssignmentDetails} from 'sentry/views/issueDetails/header/assigneeSelector';
 import type {EventOwners} from 'sentry/views/issueDetails/header/getOwnerList';
 import {getOwnerList} from 'sentry/views/issueDetails/header/getOwnerList';
 
@@ -49,6 +50,8 @@ export function FeedbackAssignedTo({feedbackIssue, feedbackEvent}: Props) {
   return (
     <AssigneeSelector
       showLabel
+      assignmentDetails={getGroupAssignmentDetails(feedbackIssue)}
+      useOwnerAssignmentDetails={false}
       group={feedbackIssue}
       owners={owners}
       assigneeLoading={assigneeLoading}

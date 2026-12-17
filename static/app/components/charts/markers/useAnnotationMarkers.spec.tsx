@@ -108,6 +108,32 @@ describe('useAnnotationMarkers', () => {
     });
   });
 
+  it('passes the bucket, types, and count of a clicked marker to onClick', () => {
+    const onClick = jest.fn();
+    const {result} = renderHookWithProviders(() =>
+      useAnnotationMarkers({
+        buckets,
+        chartRef,
+        items: [
+          change('deploy', 2 * MINUTE + 10_000, true),
+          {
+            ...change('outage', 2 * MINUTE + 20_000, true),
+            category: 'infrastructure_change',
+          },
+          change('not-pinned', 2 * MINUTE + 30_000, false),
+        ],
+        onClick,
+      })
+    );
+
+    result.current!.onClick(0);
+
+    expect(onClick).toHaveBeenCalledWith(
+      expect.objectContaining({start: 2 * MINUTE, end: 3 * MINUTE}),
+      {element: 'marker', categories: ['infrastructure_change', 'custom'], count: 2}
+    );
+  });
+
   it('draws a line along the top to the center of the bucket a range ends in', () => {
     const [range] = renderMarkers([
       change('range', 2 * MINUTE, true, 5 * MINUTE + 30_000),
