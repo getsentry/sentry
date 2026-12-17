@@ -539,7 +539,7 @@ function setUpMocks(
   // The Usage panel reads the receipts that bill usage.
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/invoices/`,
-    match: [MockApiClient.matchQuery({usage: '1'})],
+    match: [MockApiClient.matchData({usage: '1'})],
     body: [],
   });
   MockApiClient.addMockResponse({
