@@ -11,6 +11,14 @@ import {useDrawer} from '@sentry/scraps/drawer';
 import {Grid} from '@sentry/scraps/layout';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {BreadcrumbsTimeline} from 'sentry/components/events/breadcrumbs/breadcrumbsTimeline';
+import {
+  BREADCRUMB_TIME_DISPLAY_LOCALSTORAGE_KEY,
+  BREADCRUMB_TIME_DISPLAY_OPTIONS,
+  BreadcrumbTimeDisplay,
+  getEnhancedBreadcrumbs,
+  getSummaryBreadcrumbs,
+} from 'sentry/components/events/breadcrumbs/utils';
 import {
   BREADCRUMB_SORT_LOCALSTORAGE_KEY,
   BreadcrumbSort,
@@ -24,15 +32,7 @@ import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {BreadcrumbControlOptions, BreadcrumbsDrawer} from './breadcrumbsDrawer';
-import {BreadcrumbsTimeline} from './breadcrumbsTimeline';
 import {CopyBreadcrumbsDropdown} from './copyBreadcrumbs';
-import {
-  BREADCRUMB_TIME_DISPLAY_LOCALSTORAGE_KEY,
-  BREADCRUMB_TIME_DISPLAY_OPTIONS,
-  BreadcrumbTimeDisplay,
-  getEnhancedBreadcrumbs,
-  getSummaryBreadcrumbs,
-} from './utils';
 
 interface BreadcrumbsDataSectionProps {
   event: Event;
@@ -172,7 +172,7 @@ export function BreadcrumbsDataSection({event}: BreadcrumbsDataSectionProps) {
         <ViewAllContainer>
           <VerticalEllipsis />
           <div>
-            <ViewAllButton
+            <Button
               size="sm"
               // Since we've disabled the button as an 'outside click' for the drawer we can change
               // the operation based on the drawer state.
@@ -180,7 +180,7 @@ export function BreadcrumbsDataSection({event}: BreadcrumbsDataSectionProps) {
               ref={viewAllButtonRef}
             >
               {numHiddenCrumbs > 0 ? t('View %s more', numHiddenCrumbs) : t('Expand')}
-            </ViewAllButton>
+            </Button>
           </div>
         </ViewAllContainer>
       </ErrorBoundary>
@@ -210,8 +210,4 @@ const VerticalEllipsis = styled(IconEllipsis)`
   color: ${p => p.theme.tokens.content.secondary};
   margin: ${p => p.theme.space.xs};
   transform: rotate(90deg);
-`;
-
-const ViewAllButton = styled(Button)`
-  padding: ${p => p.theme.space.sm} ${p => p.theme.space.md};
 `;

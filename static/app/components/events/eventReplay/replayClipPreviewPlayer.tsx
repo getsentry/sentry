@@ -7,6 +7,7 @@ import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceC
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ArchivedReplayAlert} from 'sentry/components/replays/alerts/archivedReplayAlert';
 import {MissingReplayAlert} from 'sentry/components/replays/alerts/missingReplayAlert';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
 import {ReplayLoadingState} from 'sentry/components/replays/player/replayLoadingState';
 import {t} from 'sentry/locale';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
@@ -16,7 +17,6 @@ import {ReplayPlayerStateContextProvider} from 'sentry/utils/replays/playback/pr
 import {ReplayReaderProvider} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 
 import {REPLAY_LOADING_HEIGHT} from './constants';
 import {ReplayPreviewPlayer} from './replayPreviewPlayer';

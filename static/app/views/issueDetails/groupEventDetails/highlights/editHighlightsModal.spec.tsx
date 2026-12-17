@@ -12,11 +12,14 @@ import {
 
 import {openModal} from '@sentry/scraps/modal';
 
+import {
+  TEST_EVENT_CONTEXTS,
+  TEST_EVENT_TAGS,
+} from 'sentry/components/events/highlights/testUtils';
 import type {DetailedProject} from 'sentry/types/project';
 import * as analytics from 'sentry/utils/analytics';
 
 import {EditHighlightsModal, type EditHighlightsModalProps} from './editHighlightsModal';
-import {TEST_EVENT_CONTEXTS, TEST_EVENT_TAGS} from './testUtils';
 
 describe('EditHighlightsModal', () => {
   const organization = OrganizationFixture();

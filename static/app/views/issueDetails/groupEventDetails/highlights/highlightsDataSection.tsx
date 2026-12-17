@@ -12,6 +12,11 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {ContextCardContent} from 'sentry/components/events/contexts/contextCard';
 import {getContextMeta} from 'sentry/components/events/contexts/dataUtils';
 import {EventTagsTreeRow} from 'sentry/components/events/eventTags/eventTagsTreeRow';
+import {
+  EMPTY_HIGHLIGHT_DEFAULT,
+  getHighlightContextData,
+  getHighlightTagData,
+} from 'sentry/components/events/highlights/util';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {KeyValueColumns, KeyValueRow} from 'sentry/components/tables/keyValueTable';
@@ -28,11 +33,6 @@ import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {EditHighlightsModal} from './editHighlightsModal';
-import {
-  EMPTY_HIGHLIGHT_DEFAULT,
-  getHighlightContextData,
-  getHighlightTagData,
-} from './util';
 
 interface HighlightsDataSectionProps {
   event: Event;
@@ -325,9 +325,4 @@ const highlightModalCss = (theme: Theme) => css`
   width: 850px;
   padding: 0 ${theme.space.xl};
   margin: ${theme.space.xl} 0;
-  /* Disable overriding margins with breakpoint on default modal */
-  @media (min-width: ${theme.breakpoints.md}) {
-    margin: ${theme.space.xl} 0;
-    padding: 0 ${theme.space.xl};
-  }
 `;

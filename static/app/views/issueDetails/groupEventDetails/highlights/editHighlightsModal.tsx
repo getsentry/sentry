@@ -10,14 +10,23 @@ import type {DistributedOmit} from 'type-fest';
 import {Button, type ButtonProps} from '@sentry/scraps/button';
 import type {InputProps} from '@sentry/scraps/input';
 import {InputGroup} from '@sentry/scraps/input';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ContextCardContent} from 'sentry/components/events/contexts/contextCard';
 import {getOrderedContextItems} from 'sentry/components/events/contexts/contextItems';
 import {getContextMeta} from 'sentry/components/events/contexts/dataUtils';
 import {EventTagsTreeRow} from 'sentry/components/events/eventTags/eventTagsTreeRow';
+import type {
+  HighlightContext,
+  HighlightTags,
+} from 'sentry/components/events/highlights/util';
+import {
+  getHighlightContextData,
+  getHighlightTagData,
+} from 'sentry/components/events/highlights/util';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {DetailedProject} from 'sentry/types/project';
@@ -26,9 +35,6 @@ import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';
 import {useUpdateProject} from 'sentry/utils/project/useUpdateProject';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-
-import type {HighlightContext, HighlightTags} from './util';
-import {getHighlightContextData, getHighlightTagData} from './util';
 
 export interface EditHighlightsModalProps extends ModalRenderProps {
   event: Event;
@@ -72,12 +78,14 @@ function EditPreviewHighlightSection({
       const meta = getContextMeta(event, alias);
       const newRows = data.map(item => (
         <Fragment key={`edit-highlight-ctx-${alias}-${item.key}`}>
-          <EditButton
-            aria-label="Remove from highlights"
-            icon={<IconSubtract />}
-            onClick={() => onRemoveContextKey(alias, item.key)}
-            data-test-id="highlights-remove-ctx"
-          />
+          <Container paddingRight="2xs">
+            <EditButton
+              aria-label="Remove from highlights"
+              icon={<IconSubtract />}
+              onClick={() => onRemoveContextKey(alias, item.key)}
+              data-test-id="highlights-remove-ctx"
+            />
+          </Container>
           <EditPreviewContextItem
             meta={meta}
             item={item}
@@ -95,12 +103,14 @@ function EditPreviewHighlightSection({
   const highlightTagItems = getHighlightTagData({event, highlightTags});
   const highlightTagRows = highlightTagItems.map(content => (
     <Fragment key={`edit-highlight-tag-${content.original.key}`}>
-      <EditButton
-        aria-label="Remove from highlights"
-        icon={<IconSubtract />}
-        onClick={() => onRemoveTag(content.original.key)}
-        data-test-id="highlights-remove-tag"
-      />
+      <Container paddingRight="2xs">
+        <EditButton
+          aria-label="Remove from highlights"
+          icon={<IconSubtract />}
+          onClick={() => onRemoveTag(content.original.key)}
+          data-test-id="highlights-remove-tag"
+        />
+      </Container>
       <EditPreviewTagItem
         content={content}
         event={event}
@@ -150,16 +160,14 @@ function EditTagHighlightSection({
   const highlightTagsSet = new Set(highlightTags);
 
   return (
-    <EditHighlightSection {...props}>
-      <Subtitle>
-        <SubtitleText>{t('Tags')}</SubtitleText>
-        <SectionFilterInput
-          placeholder={t('Search Tags')}
-          value={tagFilter}
-          onChange={e => setTagFilter(e.target.value)}
-          data-test-id="highlights-tag-search"
-        />
-      </Subtitle>
+    <Stack gap="lg" paddingTop="3xl" {...props}>
+      <SectionHeader
+        heading={t('Tags')}
+        placeholder={t('Search Tags')}
+        value={tagFilter}
+        onChange={e => setTagFilter(e.target.value)}
+        data-test-id="highlights-tag-search"
+      />
       <Grid columns={`repeat(${columnCount}, minmax(0, 1fr))`}>
         {splitIntoColumns(tagData, columnCount).map((columnTagKeys, index) => (
           <EditHighlightColumn key={index}>
@@ -167,7 +175,7 @@ function EditTagHighlightSection({
               {columnTagKeys.map((tagKey, j) => {
                 const isDisabled = highlightTagsSet.has(tagKey);
                 return (
-                  <EditTagContainer key={j}>
+                  <Grid key={j} columns="min-content 1fr" align="center" gap="sm">
                     <EditButton
                       aria-label={`Add ${tagKey} tag to highlights`}
                       icon={<IconAdd />}
@@ -179,25 +187,29 @@ function EditTagHighlightSection({
                       }}
                     />
                     <HighlightKey
-                      disabled={isDisabled}
+                      as="p"
+                      size="sm"
+                      monospace
+                      variant="muted"
+                      wordBreak="break-all"
                       aria-disabled={isDisabled}
                       data-test-id="highlight-tag-option"
                     >
                       {tagKey}
                     </HighlightKey>
-                  </EditTagContainer>
+                  </Grid>
                 );
               })}
             </Stack>
           </EditHighlightColumn>
         ))}
         {tagData.length === 0 && (
-          <EmptyHighlightMessage extraMargin data-test-id="highlights-empty-tags">
+          <EmptyHighlightMessage padded data-test-id="highlights-empty-tags">
             {t('No matching event tags found.')}
           </EmptyHighlightMessage>
         )}
       </Grid>
-    </EditHighlightSection>
+    </Stack>
   );
 }
 
@@ -242,21 +254,25 @@ function EditContextHighlightSection({
     })
     .filter(([_contextType, contextKeys]) => contextKeys.length !== 0);
   return (
-    <EditHighlightSection {...props}>
-      <Subtitle>
-        <SubtitleText>{t('Context')}</SubtitleText>
-        <SectionFilterInput
-          placeholder={t('Search Context')}
-          value={ctxFilter}
-          onChange={e => setCtxFilter(e.target.value)}
-          data-test-id="highlights-context-search"
-        />
-      </Subtitle>
+    <Stack gap="lg" paddingTop="3xl" {...props}>
+      <SectionHeader
+        heading={t('Context')}
+        placeholder={t('Search Context')}
+        value={ctxFilter}
+        onChange={e => setCtxFilter(e.target.value)}
+        data-test-id="highlights-context-search"
+      />
       <Grid columns={`repeat(${columnCount}, minmax(0, 1fr))`}>
         {splitIntoColumns(filteredCtxItems, columnCount).map((columnCtxItems, index) => (
           <EditHighlightColumn key={index}>
             {columnCtxItems.map(([contextType, contextKeys]) => (
-              <EditContextContainer key={contextType}>
+              <Grid
+                key={contextType}
+                columns="min-content 1fr"
+                align="center"
+                gap="2xs sm"
+                paddingBottom="md"
+              >
                 <ContextType>{contextType}</ContextType>
                 {contextKeys.map(contextKey => {
                   const isDisabled = ctxDisableMap[contextType]?.has(contextKey) ?? false;
@@ -273,7 +289,11 @@ function EditContextHighlightSection({
                         }}
                       />
                       <HighlightKey
-                        disabled={isDisabled}
+                        as="p"
+                        size="sm"
+                        monospace
+                        variant="muted"
+                        wordBreak="break-all"
                         aria-disabled={isDisabled}
                         data-test-id="highlight-context-option"
                       >
@@ -282,17 +302,17 @@ function EditContextHighlightSection({
                     </Fragment>
                   );
                 })}
-              </EditContextContainer>
+              </Grid>
             ))}
           </EditHighlightColumn>
         ))}
         {filteredCtxItems.length === 0 && (
-          <EmptyHighlightMessage extraMargin data-test-id="highlights-empty-context">
+          <EmptyHighlightMessage padded data-test-id="highlights-empty-context">
             {t('No matching event context found.')}
           </EmptyHighlightMessage>
         )}
       </Grid>
-    </EditHighlightSection>
+    </Stack>
   );
 }
 
@@ -369,10 +389,12 @@ export function EditHighlightsModal({
         />
       </Body>
       <Footer>
-        <FooterInfo data-test-id="highlights-save-info">
-          <IconInfo />
-          <div>{t('Changes are applied to all issues for this project')}</div>
-        </FooterInfo>
+        <Flex flex="1" align="center" gap="md" data-test-id="highlights-save-info">
+          <IconInfo variant="muted" />
+          <Text variant="muted">
+            {t('Changes are applied to all issues for this project')}
+          </Text>
+        </Flex>
         <Grid flow="column" align="center" gap="md">
           <Button
             onClick={() => {
@@ -433,14 +455,36 @@ export function EditHighlightsModal({
   );
 }
 
-function SectionFilterInput(props: InputProps) {
+function EmptyHighlightMessage({
+  children,
+  padded,
+  ...props
+}: {
+  children: string;
+  padded?: boolean;
+}) {
   return (
-    <InputGroup>
-      <InputGroup.LeadingItems disablePointerEvents>
-        <IconSearch variant="muted" size="xs" />
-      </InputGroup.LeadingItems>
-      <InputGroup.Input size="xs" autoComplete="off" {...props} />
-    </InputGroup>
+    <Container column="1 / -1" padding={padded ? '2xl 0' : undefined} {...props}>
+      <Text as="div" size="md" variant="muted" align="center">
+        {children}
+      </Text>
+    </Container>
+  );
+}
+
+function SectionHeader({heading, ...props}: InputProps & {heading: string}) {
+  return (
+    <Flex align="center" justify="between" borderBottomColor="primary" paddingBottom="xs">
+      <Heading as="h4" size="md">
+        {heading}
+      </Heading>
+      <InputGroup>
+        <InputGroup.LeadingItems disablePointerEvents>
+          <IconSearch variant="muted" size="xs" />
+        </InputGroup.LeadingItems>
+        <InputGroup.Input size="xs" autoComplete="off" {...props} />
+      </InputGroup>
+    </Flex>
   );
 }
 
@@ -452,46 +496,12 @@ const modalBodyCss = (theme: Theme) => css`
   overflow-y: auto;
 `;
 
-const Subtitle = styled('div')`
-  border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  margin-bottom: ${p => p.theme.space.lg};
-  padding-bottom: ${p => p.theme.space.xs};
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-`;
-
-const SubtitleText = styled('h4')`
-  font-size: ${p => p.theme.font.size.md};
-  margin-bottom: 0;
-`;
-
-const FooterInfo = styled('div')`
-  flex: 1;
-  display: flex;
-  align-items: center;
-  color: ${p => p.theme.tokens.content.secondary};
-  gap: ${p => p.theme.space.md};
-`;
-
 const EditHighlightPreview = styled('div')`
   border: 1px dashed ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.xs};
   padding: ${p => p.theme.space.md};
   margin: 0 -${p => p.theme.space.md};
   font-size: ${p => p.theme.font.size.sm};
-`;
-
-const EmptyHighlightMessage = styled('div')<{extraMargin?: boolean}>`
-  font-size: ${p => p.theme.font.size.md};
-  color: ${p => p.theme.tokens.content.secondary};
-  grid-column: 1 / -1;
-  text-align: center;
-  margin: ${p => (p.extraMargin ? p.theme.space['2xl'] : 0)} 0;
-`;
-
-const EditHighlightSection = styled('div')`
-  margin-top: 25px;
 `;
 
 const EditHighlightColumn = styled('div')`
@@ -512,9 +522,6 @@ const EditPreviewColumn = styled(EditHighlightColumn)`
   grid-template-columns: min-content minmax(auto, 175px) 1fr;
   column-gap: 0;
   row-gap: ${p => p.theme.space['2xs']};
-  button {
-    margin-right: ${p => p.theme.space['2xs']};
-  }
 `;
 
 const EditPreviewContextItem = styled(ContextCardContent)`
@@ -531,37 +538,19 @@ const EditPreviewTagItem = styled(EventTagsTreeRow)`
   }
 `;
 
-const EditTagContainer = styled('div')`
-  display: grid;
-  grid-template-columns: min-content 1fr;
-  font-size: ${p => p.theme.font.size.sm};
-  align-items: center;
-  gap: ${p => p.theme.space.sm};
-`;
-
-const EditContextContainer = styled(EditTagContainer)`
-  margin-bottom: ${p => p.theme.space.md};
-  row-gap: ${p => p.theme.space['2xs']};
-  column-gap: ${p => p.theme.space.sm};
-`;
-
 function EditButton(props: DistributedOmit<ButtonProps, 'size'>) {
   return <Button size="xs" {...props} />;
 }
 
-const HighlightKey = styled('p')<{disabled?: boolean}>`
-  grid-column: span 1;
-  color: ${p =>
-    p.disabled ? p.theme.tokens.content.disabled : p.theme.tokens.content.secondary};
-  font-family: ${p => p.theme.font.family.mono};
-  margin-bottom: 0;
-  word-wrap: break-word;
-  word-break: break-all;
-  display: inline-block;
+const HighlightKey = styled(Text)`
+  &[aria-disabled='true'] {
+    color: ${p => p.theme.tokens.content.disabled};
+  }
 `;
 
 const ContextType = styled('p')`
   grid-column: span 2;
+  font-size: ${p => p.theme.font.size.sm};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   text-transform: capitalize;
   margin-bottom: ${p => p.theme.space['2xs']};
