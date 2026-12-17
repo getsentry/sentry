@@ -267,7 +267,6 @@ export function MonitorTable({
                 <Fragment key={group.id}>
                   <Table.Row>
                     <Table.RowCell
-                      column="1 / -2"
                       gap="sm"
                       padding="sm xl"
                       background="secondary"
@@ -286,6 +285,8 @@ export function MonitorTable({
                         {tn('%s monitor', '%s monitors', group.monitors.length)}
                       </Text>
                     </Table.RowCell>
+                    <Table.RowCell background="secondary" alignSelf="stretch" />
+                    <Table.RowCell background="secondary" alignSelf="stretch" />
                     <Table.RowCell
                       justify="end"
                       padding="sm xl"
