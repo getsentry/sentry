@@ -166,11 +166,8 @@ def spawn_conversation_title_generation(
     name="sentry.ai_monitoring.tasks.create_default_agent_monitors",
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
-    # Fits three monitors whose Snuba history query and Seer call are both slow.
     processing_deadline_duration=240,
-    # The signal fires once per project, so retry long enough to ride out a Seer outage.
     retry=Retry(times=5, delay=LOCK_DURATION_SECONDS, on=(Exception,)),
-    # Each failed monitor is already logged with its cause, which reports it to Sentry.
     silenced_exceptions=(AgentMonitorCreationError,),
 )
 def create_default_agent_monitors(project_id: int) -> None:
