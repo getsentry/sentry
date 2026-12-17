@@ -1,4 +1,4 @@
-from sentry.integrations.services.cell import cell_integration_service
+from sentry.integrations.services.cell import integration_cell_service
 from sentry.integrations.slack.default_channel import SLACK_DEFAULT_CHANNEL_OPTION
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.options.project_option import ProjectOption
@@ -8,7 +8,7 @@ from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 
 
 @all_silo_test
-class ClearIntegrationReferencesTest(TestCase):
+class IntegrationCellServiceTest(TestCase):
     def test_clears_the_integration_default_channels(self) -> None:
         organization = self.create_organization()
         project = self.create_project(organization=organization)
@@ -23,7 +23,7 @@ class ClearIntegrationReferencesTest(TestCase):
             )
 
         for _ in range(2):
-            cell_integration_service.clear_integration_references(
+            integration_cell_service.clear_integration_references(
                 organization_id=organization.id, integration_id=1
             )
 
@@ -38,4 +38,4 @@ class ClearIntegrationReferencesTest(TestCase):
             ) == [other_project.id]
 
     def test_missing_organization_is_a_no_op(self) -> None:
-        cell_integration_service.clear_integration_references(organization_id=0, integration_id=1)
+        integration_cell_service.clear_integration_references(organization_id=0, integration_id=1)
