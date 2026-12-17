@@ -54,9 +54,7 @@ export function OpenReplayComparisonButton({
               fallback={
                 <Fragment>
                   <deps.Header closeButton>
-                    <deps.Header>
-                      <h4>{t('Hydration Error')}</h4>
-                    </deps.Header>
+                    <h4>{t('Hydration Error')}</h4>
                   </deps.Header>
                   <deps.Body>
                     <LoadingIndicator />
