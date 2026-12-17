@@ -1,3 +1,5 @@
+from typing import Any
+
 from sentry.notifications.platform.templates.notebook import (
     NotebookMentioned,
     NotebookMentionedTemplate,
@@ -15,13 +17,16 @@ URL = "https://example.sentry.io/inbox/notebook/1/"
 SETTINGS_URL = "https://example.sentry.io/settings/account/notifications/inbox/"
 
 
-def _mentioned(**kwargs: object) -> NotebookMentioned:
+def _mentioned(**kwargs: Any) -> NotebookMentioned:
     return NotebookMentioned(
-        organization_id=1,
-        notebook_title="Checkout latency spike",
-        url=URL,
-        settings_url=SETTINGS_URL,
-        **kwargs,
+        **{
+            "organization_id": 1,
+            "notebook_title": "Checkout latency spike",
+            "url": URL,
+            "settings_url": SETTINGS_URL,
+            "comment_text": "take a look",
+            **kwargs,
+        }
     )
 
 
@@ -38,11 +43,10 @@ class NotebookMentionedTemplateTest(TestCase):
         )
         assert rendered.actions == [NotificationRenderedAction(label="Reply in Sentry", link=URL)]
 
-    def test_team_mention_without_author_or_comment(self) -> None:
+    def test_team_mention_without_author(self) -> None:
         rendered = NotebookMentionedTemplate().render(_mentioned(team_mention=True))
 
         assert rendered.subject_text == "Someone mentioned your team in Checkout latency spike"
-        assert len(rendered.body) == 1
 
     def test_long_comment_is_truncated(self) -> None:
         rendered = NotebookMentionedTemplate().render(_mentioned(comment_text="x" * 1000))

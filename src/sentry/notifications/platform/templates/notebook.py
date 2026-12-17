@@ -53,7 +53,7 @@ class NotebookMentioned(NotebookNotificationData):
     actor_name: str | None = None
     """The comment author, or None if they're gone."""
     team_mention: bool = False
-    comment_text: str | None = None
+    comment_text: str
 
 
 class NotebookParticipantAdded(NotebookNotificationData):
@@ -70,9 +70,7 @@ def get_mention_lead(data: NotebookMentioned) -> str:
     return f"{actor} mentioned {recipient}"
 
 
-def get_comment_excerpt(data: NotebookMentioned) -> str | None:
-    if not data.comment_text:
-        return None
+def get_comment_excerpt(data: NotebookMentioned) -> str:
     return Truncator(data.comment_text.strip()).chars(COMMENT_EXCERPT_LENGTH)
 
 
@@ -107,7 +105,6 @@ class NotebookMentionedTemplate(NotificationTemplate[NotebookMentioned]):
     )
 
     def render(self, data: NotebookMentioned) -> NotificationRenderedTemplate:
-        excerpt = get_comment_excerpt(data)
         return NotificationRenderedTemplate(
             subject=f"{get_mention_lead(data)} in {data.notebook_title}",
             body=[
@@ -117,7 +114,7 @@ class NotebookMentionedTemplate(NotificationTemplate[NotebookMentioned]):
                         BoldTextBlock(text=data.notebook_title),
                     ]
                 ),
-                *([_quote(excerpt)] if excerpt else []),
+                _quote(get_comment_excerpt(data)),
             ],
             actions=[NotificationRenderedAction(label=REPLY_LABEL, link=data.url)],
             footer=_build_footer(data),
