@@ -240,7 +240,7 @@ export function TeamMiseryWrapper({
 
   const commonEventView = {
     id: undefined,
-    query: 'span.duration:<15m team_key_transaction:true is_transaction:true',
+    query: 'span.duration:<15m is_starred_transaction:true is_transaction:true',
     dataset: DiscoverDatasets.SPANS,
     projects: [],
     version: 2 as SavedQueryVersions,
