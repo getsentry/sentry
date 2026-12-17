@@ -62,7 +62,7 @@ const annotationCounts: AnnotationCount[] = [
  * Renders the tooltip ECharts would show when hovering `timestamp`
  */
 function renderTooltipAt(timestamp: number) {
-  const {series, tooltip} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+  const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
   const params = (series ?? []).flatMap((item, seriesIndex) => {
     // Points are `[timestamp, value]` tuples, or objects that hold one
     const valueOf = (datum: any) => (Array.isArray(datum) ? datum : datum?.value);
@@ -82,6 +82,14 @@ function renderTooltipAt(timestamp: number) {
         ]
       : [];
   });
+  return renderTooltip(params);
+}
+
+/**
+ * Renders the tooltip ECharts would show for `params`
+ */
+function renderTooltip(params: CallbackDataParams[]) {
+  const {tooltip} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
   const formatter = tooltip?.formatter as (
     params: CallbackDataParams[],
     asyncTicket: string
@@ -490,6 +498,48 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(rows).toHaveLength(3);
       expect(rows[1]).toHaveTextContent('Event ingestion is incomplete.');
       expect(rows[2]).toHaveTextContent('Started');
+    });
+
+    it('matches rows to plottables by series name, since ECharts can reorder series', () => {
+      render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
+
+      // ECharts keeps series with an `id` at their old index when the series
+      // change, so these indices don't match the order the chart passed in
+      const rows = renderTooltip([
+        {
+          seriesIndex: 3,
+          seriesName: line.name,
+          value: [1729800000000, 30],
+          data: {value: [1729800000000, 30]},
+        },
+        {
+          seriesIndex: 0,
+          seriesName: 'anomalies-areas',
+          value: [1729798200000, 1729801800000],
+          data: [1729798200000, 1729801800000],
+        },
+      ] as CallbackDataParams[]).querySelectorAll('.tooltip-series > div');
+
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent(line.label);
+      expect(rows[0]).toHaveTextContent('+10');
+      expect(rows[1]).toHaveTextContent('Started');
+    });
+
+    it('shows nothing when only anomaly series are under the pointer', () => {
+      render(<TimeSeriesWidgetVisualization plottables={[line]} anomalies={anomalies} />);
+
+      // Near an anomaly's edge, ECharts snaps to the anomaly area's own start
+      const tooltip = renderTooltip([
+        {
+          seriesIndex: 0,
+          seriesName: 'anomalies-areas',
+          value: [1729798200000, 1729801800000],
+          data: [1729798200000, 1729801800000],
+        },
+      ] as CallbackDataParams[]);
+
+      expect(tooltip).toBeEmptyDOMElement();
     });
 
     it('shows only the series row outside anomalies', () => {

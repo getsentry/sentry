@@ -417,6 +417,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       return '';
     }
 
+    // Tooltip params are matched to plottables by series name, which is the
+    // plottable's name. Their `seriesIndex` can't be trusted: when the series
+    // change, ECharts keeps series that have an `id` (like the anomaly series)
+    // at their old index, so the index can point at a different series than ours
+    const tooltipPlottablesByName = new Map(
+      plottables
+        .filter(plottable => plottable.tooltipLine)
+        .map(plottable => [plottable.name, plottable])
+    );
+
     let deDupedParams = params;
 
     if (Array.isArray(params)) {
@@ -439,11 +449,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // Plottables without a tooltip line, like anomalies, have no rows
-        const correspondingPlottable = defined(param.seriesIndex)
-          ? seriesIndexToPlottableRangeMap.get(param.seriesIndex)
-          : undefined;
-        if (correspondingPlottable && !correspondingPlottable.tooltipLine) {
+        // Only plottables with a tooltip line have rows, so series like
+        // anomalies don't
+        if (!tooltipPlottablesByName.has(param.seriesName ?? '')) {
           return false;
         }
 
@@ -466,12 +474,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     return getFormatter({
       isGroupedByDate: true,
       showTimeInTooltip: true,
-      // Only series that don't come from a plottable get the default row
-      valueFormatter: value => formatValueOfType(value, FALLBACK_TYPE),
       renderSeriesRow: (serie, timestamp) => {
-        const plottable = defined(serie.seriesIndex)
-          ? seriesIndexToPlottableRangeMap.get(serie.seriesIndex)
-          : undefined;
+        const plottable = tooltipPlottablesByName.get(serie.seriesName ?? '');
         return plottable?.tooltipLine
           ? renderToString(plottable.tooltipLine(serie, getTooltipContext(timestamp)))
           : undefined;
