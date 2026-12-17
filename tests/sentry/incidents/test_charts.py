@@ -20,7 +20,6 @@ from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType, AlertRuleThresholdType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
-from sentry.incidents.utils.process_update_helpers import calculate_event_date_from_update_date
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity, OpenPeriodActivityType
 from sentry.seer.anomaly_detection.types import AnomalyDetectionThresholdType
@@ -36,6 +35,9 @@ from sentry.viewer_context import (
     ViewerContext,
     get_viewer_context,
     viewer_context_scope,
+)
+from sentry.workflow_engine.endpoints.serializers.group_open_period_serializer import (
+    calculate_event_date_from_update_date,
 )
 from sentry.workflow_engine.models import Detector, DetectorGroup
 from tests.sentry.incidents.utils.test_metric_issue_base import BaseMetricIssueTest
