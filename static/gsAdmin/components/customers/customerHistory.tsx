@@ -1,20 +1,15 @@
-import {Fragment, useState} from 'react';
-import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
 import {Stack, Container} from '@sentry/scraps/layout';
-import {Pagination} from '@sentry/scraps/pagination';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Panel} from 'sentry/components/panels/panel';
+import {ResultGrid} from 'sentry/components/resultGrid';
 import {DataCategory} from 'sentry/types/core';
-import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
-import {getPaginationProps} from 'sentry/utils/pagination';
+import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import type {BillingHistory, ReservedBudgetMetricHistory} from 'getsentry/types';
@@ -27,58 +22,31 @@ import {getPlanCategoryName, sortCategories} from 'getsentry/utils/dataCategory'
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {receiptAsHistory, type ReceiptWithUsage} from 'getsentry/utils/receiptUsage';
 
-type Props = {
-  orgId: string;
-  inPanel?: boolean | React.ComponentType<{children?: React.ReactNode}>;
-};
+type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {orgId: string};
 
 /**
  * The periods of an org, legacy or migrated, from what billed each period: the
  * open period from `/history/current/`, then each receipt that bills usage,
  * newest first, with its usage table. Legacy invoicing stops at the period an
- * org migrates in, and the receipts list both systems' invoices. Each page of
- * receipts is one request; the open period sits above the first.
+ * org migrates in, and the receipts list both systems' invoices.
  */
-export function CustomerHistory({orgId, inPanel}: Props) {
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
+export function CustomerHistory({orgId, ...props}: Props) {
   const current = useQuery(
     apiOptions.as<BillingHistory>()('/customers/$organizationIdOrSlug/history/current/', {
       path: {organizationIdOrSlug: orgId},
       staleTime: 0,
     })
   );
-  const receipts = useQuery({
-    ...apiOptions.as<ReceiptWithUsage[]>()('/customers/$organizationIdOrSlug/invoices/', {
-      path: {organizationIdOrSlug: orgId},
-      query: {per_page: 10, cursor, usage: '1'},
-      staleTime: 0,
-    }),
-    select: selectJsonWithHeaders,
-  });
-  const pageLinks = receipts.data?.headers.Link;
-  // The open period sits above the first page only. Previous goes back to it
-  // with a cursor, so the list's links tell: the first page has no previous
-  // page. Staff can mark an org migrated before it has a contract, and then
-  // there is no open period.
-  const isFirstPage =
-    cursor === undefined || getPaginationProps(pageLinks).previous?.disabled === true;
-  const openPeriod = isFirstPage ? current.data : undefined;
-
   return (
-    <HistoryTable
-      inPanel={inPanel}
-      isPending={receipts.isPending}
-      isError={receipts.isError}
-      onRetry={receipts.refetch}
-      pageLinks={pageLinks}
-      onCursor={setCursor}
-      // A contract's plan id is its package's, which means nothing here.
-      openPeriod={openPeriod && {...openPeriod, plan: ''}}
-      rows={receipts.data?.json.map(receipt => ({
-        ...receiptAsHistory(receipt),
-        // Name the categories as the open period's plan does.
-        planDetails: current.data?.planDetails,
-      }))}
+    <ResultGrid
+      path={`/_admin/customers/${orgId}/`}
+      endpoint={`/customers/${orgId}/invoices/`}
+      method="GET"
+      defaultParams={{per_page: 10, usage: '1'}}
+      useQueryString={false}
+      // null holds the open period's place above each page of receipts.
+      rowsFromData={(receipts: ReceiptWithUsage[]) => [null, ...receipts]}
+      keyForRow={(receipt: ReceiptWithUsage | null) => receipt?.id ?? 'open-period'}
       columns={[
         {key: 'period', label: 'Period'},
         {key: 'onDemand', label: 'Pay-as-you-go', width: 200, align: 'right'},
@@ -86,7 +54,20 @@ export function CustomerHistory({orgId, inPanel}: Props) {
         {key: 'gifted', label: 'Gifted', width: 200, align: 'right'},
         {key: 'usage', label: 'Usage', width: 200, align: 'right'},
       ]}
-      columnsForRow={(row: BillingHistory) => {
+      columnsForRow={(receipt: ReceiptWithUsage | null, _rows, {cursor, pageLinks}) => {
+        // The open period sits above the first page only. Previous goes back to
+        // it with a cursor, so the links tell: the first page has no previous
+        // page. An org migrated before it has a contract has no open period.
+        const firstPage =
+          !cursor || parseLinkHeader(pageLinks).previous?.results === false;
+        const row = receipt
+          ? // Name the categories as the open period's plan does.
+            {...receiptAsHistory(receipt), planDetails: current.data?.planDetails}
+          : // A contract's plan id is its package's, which means nothing here.
+            firstPage && current.data && {...current.data, plan: ''};
+        if (!row) {
+          return [];
+        }
         const sortedCategories = sortCategories(row.categories);
         const reservedBudgets = row.reservedBudgets ?? [];
         const reservedBudgetMetricHistories: Record<string, ReservedBudgetMetricHistory> =
@@ -223,125 +204,7 @@ export function CustomerHistory({orgId, inPanel}: Props) {
           </Table.RowCell>,
         ];
       }}
+      {...props}
     />
   );
 }
-
-type Column = {
-  key: string;
-  label: string;
-  align?: React.ComponentProps<typeof Table.HeaderCell>['align'];
-  width?: number;
-};
-
-type HistoryTableProps = {
-  columns: Column[];
-  columnsForRow: (row: BillingHistory) => React.ReactNode[];
-  isError: boolean;
-  isPending: boolean;
-  onCursor: (cursor: string | undefined) => void;
-  onRetry: () => void;
-  inPanel?: Props['inPanel'];
-  openPeriod?: BillingHistory;
-  pageLinks?: string;
-  rows?: BillingHistory[];
-};
-
-/**
- * The panel's table: the open period above a page of billed periods, then the
- * page links.
- */
-function HistoryTable({
-  columns,
-  columnsForRow,
-  inPanel,
-  isError,
-  isPending,
-  onCursor,
-  onRetry,
-  openPeriod,
-  pageLinks,
-  rows,
-}: HistoryTableProps) {
-  let body: React.ReactNode;
-  if (isPending) {
-    body = (
-      <Table.Empty>
-        <LoadingIndicator />
-      </Table.Empty>
-    );
-  } else if (isError) {
-    body = (
-      <Table.Empty>
-        <LoadingError onRetry={onRetry} />
-      </Table.Empty>
-    );
-  } else if (!openPeriod && !rows?.length) {
-    body = <Table.Empty>No results</Table.Empty>;
-  } else {
-    body = (
-      <Fragment>
-        {openPeriod && <TopAlignedRow>{columnsForRow(openPeriod)}</TopAlignedRow>}
-        {rows?.map(row => (
-          <TopAlignedRow key={row.id}>{columnsForRow(row)}</TopAlignedRow>
-        ))}
-      </Fragment>
-    );
-  }
-
-  const table = (
-    <PanelBodyTable
-      aria-label="Usage"
-      columns={columns.map(column => ({
-        key: column.key,
-        width: column.width
-          ? 'minmax(min-content, max-content)'
-          : 'minmax(min-content, auto)',
-      }))}
-      scrollable
-      header={
-        <Table.HeaderRow>
-          {columns.map(column => (
-            <Table.HeaderCell
-              key={column.key}
-              align={column.align}
-              style={column.width ? {minWidth: column.width} : undefined}
-            >
-              {column.label}
-            </Table.HeaderCell>
-          ))}
-        </Table.HeaderRow>
-      }
-    >
-      {body}
-    </PanelBodyTable>
-  );
-  const CustomPanel = inPanel;
-
-  return (
-    <Fragment>
-      {CustomPanel && CustomPanel !== true ? (
-        <CustomPanel>{table}</CustomPanel>
-      ) : (
-        <Panel>{table}</Panel>
-      )}
-      {pageLinks && (
-        <Container marginBottom="2xl">
-          <Pagination {...getPaginationProps(pageLinks)} onCursor={onCursor} />
-        </Container>
-      )}
-    </Fragment>
-  );
-}
-
-// Like the rows of the legacy list, whose cells line up at the top.
-function TopAlignedRow({children}: {children: React.ReactNode}) {
-  return <Table.Row style={{alignItems: 'start'}}>{children}</Table.Row>;
-}
-
-// The panel draws the border, and its header sits above the table.
-const PanelBodyTable = styled(Table)`
-  border: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-`;

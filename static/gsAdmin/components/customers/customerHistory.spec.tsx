@@ -71,7 +71,7 @@ describe('CustomerHistory', () => {
     mockOpenPeriod();
     const receipts = MockApiClient.addMockResponse({
       url: `/customers/${slug}/invoices/`,
-      match: [MockApiClient.matchQuery({usage: '1', per_page: 10})],
+      match: [MockApiClient.matchData({usage: '1', per_page: 10})],
       body: [
         receipt('platform', '2026-07-19', '2026-06-19', '2026-07-18', {
           onDemandSpend: 1_500,
@@ -142,15 +142,15 @@ describe('CustomerHistory', () => {
     const link = (firstPage: boolean, previous: string, next: string) =>
       `<https://sentry.io/?cursor=${previous}>; rel="previous"; results="${!firstPage}"; cursor="${previous}", ` +
       `<https://sentry.io/?cursor=${next}>; rel="next"; results="${firstPage}"; cursor="${next}"`;
-    const page = (cursor: string | undefined, body: unknown[], Link: string) =>
+    const page = (cursor: string, body: unknown[], Link: string) =>
       MockApiClient.addMockResponse({
         url: `/customers/${slug}/invoices/`,
-        match: [MockApiClient.matchQuery({usage: '1', cursor})],
+        match: [MockApiClient.matchData({usage: '1', cursor})],
         body,
         headers: {Link},
       });
     mockOpenPeriod();
-    page(undefined, [newer], link(true, '10:-1:1', '10:1:0'));
+    page('', [newer], link(true, '10:-1:1', '10:1:0'));
     page('10:1:0', [older], link(false, '10:0:1', '10:2:0'));
     page('10:0:1', [newer], link(true, '10:-1:1', '10:1:0'));
 
