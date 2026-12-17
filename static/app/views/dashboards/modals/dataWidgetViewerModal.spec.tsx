@@ -433,27 +433,32 @@ describe('Modals -> DataWidgetViewerModal', () => {
         );
       });
 
-      it('applies the dashboard filters to the widget query when provided', async () => {
+      it('uses URL filters in the open viewer and restores saved filters on Back', async () => {
         const eventsMock = mockEvents();
-        await renderModal({
+        const {router} = await renderModal({
           initialData,
           widget: mockWidget,
-          dashboardFilters: {release: ['project-release@1.2.0']},
+          dashboardFilters: {release: ['saved']},
         });
-        expect(await screen.findByText('title')).toBeInTheDocument();
-        expect(
-          await screen.findByText('/organizations/:orgId/dashboards/')
-        ).toBeInTheDocument();
-        expect(eventsMock).toHaveBeenCalledWith(
-          '/organizations/org-slug/events/',
-          expect.objectContaining({
-            query: expect.objectContaining({
-              query:
-                // The release was injected into the discover query
-                '(title:/organizations/:orgId/insights/summary/) release:"project-release@1.2.0" ',
-            }),
-          })
+        const explore = await screen.findByRole<HTMLAnchorElement>('button', {
+          name: 'Open in Explore',
+        });
+        const query = () => new URL(explore.href).searchParams.get('query');
+        expect(query()).toContain('release:"saved"');
+        router.navigate('?release=unsaved');
+        expect(query()).toContain('release:"unsaved"');
+        await waitFor(() =>
+          expect(eventsMock).toHaveBeenCalledWith(
+            '/organizations/org-slug/events/',
+            expect.objectContaining({
+              query: expect.objectContaining({
+                query: expect.stringContaining('release:"unsaved"'),
+              }),
+            })
+          )
         );
+        router.navigate(-1);
+        expect(query()).toContain('release:"saved"');
       });
 
       it('renders area chart', async () => {

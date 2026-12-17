@@ -44,6 +44,7 @@ import {
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {decodeSorts} from 'sentry/utils/queryString';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation as useDiscoverLocation} from 'sentry/utils/useLocation';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
@@ -68,6 +69,7 @@ import {
   dashboardFiltersToString,
   eventViewFromWidget,
   getFieldsFromEquations,
+  getMergedDashboardFilters,
   getWidgetDiscoverUrl,
   getWidgetIssueUrl,
   getWidgetReleasesUrl,
@@ -244,7 +246,7 @@ export function DataWidgetViewerModal(props: Props) {
     Header,
     closeModal,
     onEdit,
-    dashboardFilters,
+    dashboardFilters: savedFilters,
     dashboardPermissions,
     dashboardCreator,
     isPrebuiltDashboard,
@@ -255,6 +257,10 @@ export function DataWidgetViewerModal(props: Props) {
   const theme = useTheme();
   const location = useLocation();
   const navigationType = useNavigationType();
+  const dashboardFilters = useMemo(
+    () => getMergedDashboardFilters(savedFilters, qs.parse(location.search)),
+    [savedFilters, location.search]
+  );
   const {
     viewerStart: start,
     viewerEnd: end,

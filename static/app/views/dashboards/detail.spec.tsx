@@ -1215,6 +1215,30 @@ describe('Dashboards > Detail', () => {
       });
     });
 
+    it('keeps the same viewer open across search updates and opens a different widget', async () => {
+      const openViewer = jest.spyOn(modals, 'openWidgetViewerModal').mockClear();
+      const {router} = render(<ViewEditDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboard/1/widget/0/',
+          route: DASHBOARD_WIDGET_ROUTE,
+        }),
+        organization: initialData.organization,
+      });
+
+      await waitFor(() => expect(openViewer).toHaveBeenCalledTimes(1));
+      router.navigate('?viewerStart=2022-03-01T02:00:00&viewerEnd=2022-03-01T07:33:20');
+      router.navigate('?sort=-count()&page=2&cursor=next', {replace: true});
+      router.navigate(-1);
+      router.navigate(1);
+      expect(openViewer).toHaveBeenCalledTimes(1);
+
+      router.navigate('/organizations/org-slug/dashboard/1/widget/1/');
+      await waitFor(() => expect(openViewer).toHaveBeenCalledTimes(2));
+      expect(openViewer).toHaveBeenLastCalledWith(
+        expect.objectContaining({widget: widgets[1]})
+      );
+    });
+
     it.each([
       {action: 'Escape', close: () => userEvent.keyboard('{Escape}')},
       {
@@ -1514,33 +1538,6 @@ describe('Dashboards > Detail', () => {
         expect(openWidgetViewerModal).toHaveBeenCalledWith(
           expect.objectContaining({
             dashboardFilters: {release: ['sentry-android-shop@1.2.0']},
-          })
-        );
-      });
-    });
-
-    it('opens the widget viewer with unsaved dashboard filters', async () => {
-      const openWidgetViewerModal = jest.spyOn(modals, 'openWidgetViewerModal');
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/dashboards/1/',
-        body: DashboardFixture(widgets, {
-          id: '1',
-          filters: {release: ['sentry-android-shop@1.2.0']},
-        }),
-      });
-      render(<ViewEditDashboard />, {
-        ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/widget/1/',
-          route: DASHBOARD_WIDGET_ROUTE,
-          query: {release: ['unsaved-release-filter@1.2.0']},
-        }),
-        organization: initialData.organization,
-      });
-
-      await waitFor(() => {
-        expect(openWidgetViewerModal).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dashboardFilters: {release: ['unsaved-release-filter@1.2.0']},
           })
         );
       });

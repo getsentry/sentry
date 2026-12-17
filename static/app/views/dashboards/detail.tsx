@@ -1,4 +1,4 @@
-import {Component, Fragment, useEffect, useMemo} from 'react';
+import {Component, Fragment, useEffect, useMemo, useRef} from 'react';
 import {
   useBlocker,
   useLocation,
@@ -213,14 +213,18 @@ function WidgetViewerRoute({
   const {pathname, search} = useLocation();
   const navigate = useNavigate();
 
+  const openedPath = useRef<string | null>(null);
+
   useEffect(() => {
     if (isDrawerOpen) {
       onClose();
-    } else if (widget) {
-      onOpen(widget);
-    } else {
+    } else if (!widget) {
       navigate({pathname: getDashboardPathFromWidget(pathname), search}, {replace: true});
       toast.error(t('Widget not found'));
+    } else if (openedPath.current !== pathname) {
+      // The open viewer handles search changes without resetting its local state.
+      openedPath.current = pathname;
+      onOpen(widget);
     }
   }, [isDrawerOpen, navigate, onClose, onOpen, pathname, search, widget]);
 
@@ -333,12 +337,12 @@ class DashboardDetail extends Component<Props, State> {
   };
 
   openFullScreenView = (widget: Widget) => {
-    const {organization, dashboard, query} = this.props;
+    const {organization, dashboard} = this.props;
     const {modifiedDashboard} = this.state;
     openWidgetViewerModal({
       organization,
       widget,
-      dashboardFilters: getMergedDashboardFilters(dashboard.filters, query),
+      dashboardFilters: dashboard.filters,
       dashboardPermissions: dashboard.permissions,
       dashboardCreator: dashboard.createdBy,
       isPrebuiltDashboard: defined(dashboard.prebuiltId),
