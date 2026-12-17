@@ -4,6 +4,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
+import {t} from 'sentry/locale';
 import type {AvatarUser} from 'sentry/types/user';
 
 import {BadgeDisplayName} from './badgeDisplayName';
@@ -52,6 +53,7 @@ export function UserBadge({
                 <InfoText
                   {...containerProps}
                   as="div"
+                  aria-label={t('Email address')}
                   title={email}
                   mode="overflowOnly"
                   size="sm"

@@ -622,7 +622,11 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
   }
 
   return (
-    <Tooltip title={<UserNotInstrumentedTooltip />} skipWrapper>
+    <Tooltip
+      aria-label={t('User instrumentation')}
+      title={<UserNotInstrumentedTooltip />}
+      skipWrapper
+    >
       <Flex align="center" gap="xs">
         <UserIcon size="xs" />
         <Text size="sm" variant="muted">

@@ -41,6 +41,7 @@ export function BreadcrumbItemCurrent({
       <Container minWidth={0}>
         {containerProps => (
           <InfoText
+            aria-label={label}
             title={labelTooltip}
             ellipsis
             bold

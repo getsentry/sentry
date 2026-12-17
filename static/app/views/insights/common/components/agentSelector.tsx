@@ -203,6 +203,7 @@ export function AgentSelector({referrer}: AgentSelectorProps) {
           <Text>{t('Agent')}</Text>
           <InfoTip
             size="xs"
+            aria-label={t('Agent selection')}
             title={tct(
               '[rangeModifier] + click to select a range of agents or [multiModifier] + click to select multiple agents at once.',
               {

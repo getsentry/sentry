@@ -243,7 +243,12 @@ function InnerSpendLimitSettings({
                     <Text bold>{upperFirst(addOnInfo.productName)}</Text>
                     {tooltipText && (
                       <Container flexShrink={0}>
-                        <InfoTip title={tooltipText} position="top" size="xs" />
+                        <InfoTip
+                          aria-label={t('Product details')}
+                          title={tooltipText}
+                          position="top"
+                          size="xs"
+                        />
                       </Container>
                     )}
                   </Flex>

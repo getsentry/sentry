@@ -50,6 +50,7 @@ export function Option({thread, crashedInfo, details, hasThreadStates}: Props) {
           (crashedInfo ? (
             <Tooltip
               skipWrapper
+              aria-label={t('Thread error')}
               title={tct('Errored with [crashedInfo]', {
                 crashedInfo: crashedInfo.values[0].type,
               })}

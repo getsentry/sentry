@@ -152,7 +152,11 @@ export function SelectField<
               : [props.value]
           : (props.value ?? null);
         return (
-          <Tooltip title={disabledReason} disabled={!disabled}>
+          <Tooltip
+            aria-label={t('Field availability')}
+            title={disabledReason}
+            disabled={!disabled}
+          >
             <Select
               {...props}
               options={options ?? []}

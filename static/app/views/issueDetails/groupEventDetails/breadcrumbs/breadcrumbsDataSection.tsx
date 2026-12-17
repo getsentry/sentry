@@ -126,6 +126,7 @@ export function BreadcrumbsDataSection({event}: BreadcrumbsDataSectionProps) {
       <Button
         aria-label={t('Change Time Format for Breadcrumbs')}
         tooltipProps={{
+          'aria-label': t('Timestamp format'),
           title: tct('Use [format] Timestamps', {
             format: BREADCRUMB_TIME_DISPLAY_OPTIONS[nextTimeDisplay].label,
           }),

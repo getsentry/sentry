@@ -3,6 +3,7 @@ import styled from '@emotion/styled';
 import {IconBroadcast} from '@sentry/icons/broadcast';
 import {IconBug} from '@sentry/icons/bug';
 import {IconLab} from '@sentry/icons/lab';
+import type {DistributedOmit} from 'type-fest';
 
 import type {TagVariant} from '@sentry/scraps/theme';
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
@@ -47,19 +48,20 @@ const iconMap: Record<FeatureBadgeProps['type'], React.ReactNode> = {
 
 export interface FeatureBadgeProps {
   type: 'alpha' | 'beta' | 'new' | 'experimental' | 'debug';
-  tooltipProps?: Omit<Partial<TooltipProps>, 'skipWrapper'>;
+  tooltipProps?:
+    | DistributedOmit<TooltipProps, 'skipWrapper'>
+    | (Omit<TooltipProps, 'skipWrapper' | 'title'> & {title?: undefined});
 }
 
 export function FeatureBadge({type, tooltipProps}: FeatureBadgeProps) {
   const defaultTitle = useDefaultTitle(type);
-  const title = tooltipProps?.title ?? defaultTitle;
 
   const {ref, isInsideInteractiveElement, isInteractiveElementFocusVisible} =
     useIsInsideInteractiveElement<HTMLDivElement>(undefined);
 
   return (
     <Tooltip
-      title={title}
+      title={defaultTitle}
       position="right"
       {...tooltipProps}
       skipWrapper

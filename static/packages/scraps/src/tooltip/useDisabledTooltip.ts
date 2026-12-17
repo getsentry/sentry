@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {useCallback} from 'react';
 
 import type {TooltipProps} from './tooltip';
+import {hasTooltipTitle} from './tooltipTitle';
 
 interface DisabledTooltipOptions<Element extends HTMLElement> extends Pick<
   React.HTMLAttributes<Element>,
@@ -25,7 +26,7 @@ export function useDisabledTooltip<Element extends HTMLElement>({
   'aria-disabled': ariaDisabled,
 }: DisabledTooltipOptions<Element>) {
   const isFocusableDisabled = Boolean(
-    disabled && tooltipProps?.title && !tooltipProps.disabled
+    disabled && hasTooltipTitle(tooltipProps?.title) && !tooltipProps?.disabled
   );
 
   const handleKeyDown = useCallback(

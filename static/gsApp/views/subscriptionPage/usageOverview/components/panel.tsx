@@ -118,6 +118,7 @@ function PanelHeader({
           icon={<IconSettings />}
           aria-label={t('Configure %s', displayName)}
           tooltipProps={{
+            'aria-label': t('Product settings'),
             title: tct('Configure [productName]', {productName: displayName}),
           }}
           analyticsEventName="Subscription Settings: Product Link Clicked"

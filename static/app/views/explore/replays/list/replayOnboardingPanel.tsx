@@ -191,6 +191,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
   const cta =
     primaryAction === 'setup' ? (
       <Tooltip
+        aria-label={t('Replay setup')}
         title={
           <span data-test-id="setup-replays-tooltip">
             {t('Select a supported project from the projects dropdown.')}
@@ -209,6 +210,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
       </Tooltip>
     ) : (
       <Tooltip
+        aria-label={t('Replay setup')}
         title={
           <span data-test-id="create-project-tooltip">
             {t('You do not have permission to create a project.')}
@@ -253,6 +255,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
           {t('FAQ')}
           <InfoTip
             size="xs"
+            aria-label={t('Replay FAQ')}
             title={tct('See a [link:full list of FAQs].', {
               link: (
                 <ExternalLink href="https://www.sentry.help/en/articles/13964404-session-replay-faq" />

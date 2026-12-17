@@ -181,7 +181,12 @@ function BaseExploreFieldRenderer({
 
   if (defined(tooltipTitle)) {
     rendered = (
-      <Tooltip title={tooltipTitle} showOnlyOnOverflow containerDisplayMode="block">
+      <Tooltip
+        aria-label={t('Field value')}
+        title={tooltipTitle}
+        showOnlyOnOverflow
+        containerDisplayMode="block"
+      >
         {rendered}
       </Tooltip>
     );
@@ -274,6 +279,7 @@ function ExploreFieldValue({
       rendered = (
         <ScrapsContainer maxWidth="fit-content">
           <InfoText
+            aria-label={t('Similar traces')}
             title={
               <Text>
                 {tct(
@@ -341,6 +347,7 @@ function ExploreFieldValue({
       rendered = (
         <ScrapsContainer maxWidth="fit-content">
           <InfoText
+            aria-label={t('Similar spans')}
             title={
               <Text>
                 {tct('Span is older than 30 days. [similarSpans] in the past 24 hours.', {

@@ -441,6 +441,7 @@ export function StreamGroup({
   const groupCount = (
     <Tooltip
       disabled={!useFilteredStats}
+      aria-label={t('Event count')}
       title={
         <CountTooltipContent>
           <h4>{issueTypeConfig.customCopy.eventUnits}</h4>
@@ -478,6 +479,7 @@ export function StreamGroup({
 
   const groupUsersCount = (
     <Tooltip
+      aria-label={t('Affected users')}
       title={
         <CountTooltipContent>
           <h4>{t('Affected Users')}</h4>

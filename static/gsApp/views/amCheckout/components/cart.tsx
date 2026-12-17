@@ -247,6 +247,7 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
                     <Tag variant="muted">{t('Available')}</Tag>
                   ) : (
                     <Tooltip
+                      aria-label={t('Product availability')}
                       title={tct('This product is only available with [budgetTerm].', {
                         budgetTerm:
                           (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
@@ -614,7 +615,10 @@ function TotalSummary({
               variant="danger"
               onClick={() => onSubmit(true)}
               disabled={buttonDisabled || previewDataLoading || isSubmitting}
-              tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
+              tooltipProps={{
+                'aria-label': t('Checkout availability'),
+                title: buttonDisabled ? buttonDisabledText : undefined,
+              }}
               icon={<IconLightning />}
             >
               {isSubmitting ? t('Checking out...') : t('Migrate Now')}
@@ -625,7 +629,10 @@ function TotalSummary({
             variant="primary"
             onClick={() => onSubmit()}
             disabled={buttonDisabled || previewDataLoading || isSubmitting}
-            tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
+            tooltipProps={{
+              'aria-label': t('Checkout availability'),
+              title: buttonDisabled ? buttonDisabledText : undefined,
+            }}
             icon={<IconLock locked />}
           >
             {isSubmitting ? t('Checking out...') : buttonText}

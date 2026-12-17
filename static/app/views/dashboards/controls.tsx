@@ -118,7 +118,7 @@ export function DashboardActionBar({
               variant="primary"
               data-test-id="dashboard-commit"
               disabled={hasReachedDashboardLimit || isLoading}
-              tooltipProps={{title: limitMessage}}
+              tooltipProps={{'aria-label': t('Dashboard limit'), title: limitMessage}}
             >
               {t('Save and Finish')}
             </Button>
@@ -203,7 +203,7 @@ function AddWidgetDropdown({
           {...triggerProps}
           size="sm"
           icon={<IconAdd />}
-          tooltipProps={{title: tooltip}}
+          tooltipProps={{'aria-label': t('Widget limit'), title: tooltip}}
           variant="primary"
         >
           {t('Add Widget')}

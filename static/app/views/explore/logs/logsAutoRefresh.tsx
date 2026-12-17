@@ -112,6 +112,7 @@ export function AutorefreshToggle({averageLogsPerSecond = 0}: AutorefreshToggleP
     <Fragment>
       <AutoRefreshLabel>
         <Tooltip
+          aria-label={t('Auto-refresh status')}
           title={getTooltipMessage(tooltipReason)}
           disabled={!tooltipReason}
           skipWrapper

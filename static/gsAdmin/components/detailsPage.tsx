@@ -140,7 +140,12 @@ export function DetailsPage({
             {badges
               .filter(badge => badge.visible !== false)
               .map(badge => (
-                <Tooltip key={badge.name} disabled={!badge.help} title={badge.help}>
+                <Tooltip
+                  key={badge.name}
+                  disabled={!badge.help}
+                  aria-label="Account details"
+                  title={badge.help}
+                >
                   <Tag variant={badge.level ?? 'muted'}>{badge.name}</Tag>
                 </Tooltip>
               ))}

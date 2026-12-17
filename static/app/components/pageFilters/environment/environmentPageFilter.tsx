@@ -254,6 +254,7 @@ export function EnvironmentPageFilter({
           <Text>{t('Filter Environments')}</Text>
           <InfoTip
             size="xs"
+            aria-label={t('Environment selection')}
             title={tct(
               '[rangeModifier] + click to select a range of environments or [multiModifier] + click to select multiple environments at once.',
               {

@@ -93,7 +93,14 @@ function OutcomeRow({
             <TextWrapper>
               <Text bold={bold}>{name}</Text>
             </TextWrapper>
-            {tooltipTitle && <InfoTip size="xs" position="top" title={tooltipTitle} />}
+            {tooltipTitle && (
+              <InfoTip
+                size="xs"
+                position="top"
+                aria-label={t('Usage totals')}
+                title={tooltipTitle}
+              />
+            )}
           </OutcomeType>
         </Flex>
       </td>

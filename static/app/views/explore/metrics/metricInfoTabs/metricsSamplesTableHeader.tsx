@@ -96,7 +96,7 @@ function FieldHeaderCellWrapper({
         }}
         source={source}
       >
-        <Tooltip showOnlyOnOverflow title={label}>
+        <Tooltip showOnlyOnOverflow aria-label={t('Column name')} title={label}>
           {children}
         </Tooltip>
       </StyledSimpleTableHeaderCell>
@@ -111,7 +111,7 @@ function FieldHeaderCellWrapper({
       noPadding={!hasPadding}
       source={source}
     >
-      <Tooltip showOnlyOnOverflow title={label}>
+      <Tooltip showOnlyOnOverflow aria-label={t('Column name')} title={label}>
         {children}
       </Tooltip>
     </StyledSimpleTableHeaderCell>

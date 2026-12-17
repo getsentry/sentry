@@ -5,6 +5,7 @@ import {Switch, type SwitchProps} from '@sentry/scraps/switch';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {FormField} from 'sentry/components/forms/formField';
+import {t} from 'sentry/locale';
 
 // XXX(epurkhiser): This is wrong, it should not be inheriting these props
 import type {InputFieldProps, OnEvent} from './inputField';
@@ -57,7 +58,12 @@ export function BooleanField({confirm, ...fieldProps}: BooleanFieldProps) {
               isDangerous={confirm.isDangerous}
             >
               {({open}) => (
-                <Tooltip title={disabledReason} skipWrapper disabled={!disabled}>
+                <Tooltip
+                  aria-label={t('Field availability')}
+                  title={disabledReason}
+                  skipWrapper
+                  disabled={!disabled}
+                >
                   <Switch
                     {...switchProps}
                     onChange={confirmMessage ? open : handleChange}
@@ -69,7 +75,12 @@ export function BooleanField({confirm, ...fieldProps}: BooleanFieldProps) {
         }
 
         return (
-          <Tooltip title={disabledReason} skipWrapper disabled={!disabled}>
+          <Tooltip
+            aria-label={t('Field availability')}
+            title={disabledReason}
+            skipWrapper
+            disabled={!disabled}
+          >
             <Switch {...switchProps} onChange={handleChange} />
           </Tooltip>
         );

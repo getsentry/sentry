@@ -351,7 +351,9 @@ describe('BottomSheet', () => {
   it('lets the keyboard reach a tooltip link and dismiss it without closing the sheet', async () => {
     render(
       <Example>
-        <InfoText title={<a href="/plans/">Compare plans</a>}>90 days</InfoText>
+        <InfoText aria-label="Plans" title={<a href="/plans/">Compare plans</a>}>
+          90 days
+        </InfoText>
       </Example>,
       {wrapper: Wrapper}
     );
@@ -386,7 +388,10 @@ describe('BottomSheet', () => {
     const onClick = jest.fn();
     render(
       <Example>
-        <InfoText title={<button onClick={onClick}>Tooltip action</button>}>
+        <InfoText
+          aria-label="Retention"
+          title={<button onClick={onClick}>Tooltip action</button>}
+        >
           Retention
         </InfoText>
       </Example>,

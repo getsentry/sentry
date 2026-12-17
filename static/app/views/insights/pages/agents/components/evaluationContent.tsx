@@ -194,7 +194,7 @@ export function ConfidenceBadge({
 }) {
   return (
     <Container flexShrink={0}>
-      <Tooltip title={title} skipWrapper>
+      <Tooltip aria-label={t('Confidence')} title={title} skipWrapper>
         <Badge variant="muted">{formatPercentage(value, 0)}</Badge>
       </Tooltip>
     </Container>
@@ -424,6 +424,7 @@ function OptionTags({options, selected}: {options: AnswerOption[]; selected?: st
       {options.map(option => (
         <Tooltip
           key={option.value}
+          aria-label={t('Answer details')}
           title={getOptionTitle(option)}
           showOnlyOnOverflow={!option.description}
           skipWrapper
@@ -471,6 +472,7 @@ function ProbabilityList({
           return [
             <InfoText
               key={`${value}:label`}
+              aria-label={t('Answer details')}
               title={getOptionTitle(entry)}
               mode={description ? undefined : 'overflowOnly'}
               size="sm"

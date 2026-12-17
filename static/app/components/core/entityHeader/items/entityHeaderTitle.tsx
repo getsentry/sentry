@@ -145,7 +145,11 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
   );
 
   return graphic.label ? (
-    <Tooltip title={graphic.tooltip ?? graphic.label} skipWrapper>
+    <Tooltip
+      aria-label={graphic.label}
+      title={graphic.tooltip ?? graphic.label}
+      skipWrapper
+    >
       {slot}
     </Tooltip>
   ) : (

@@ -622,6 +622,7 @@ export function ConversationAggregatesBar({
                 size="sm"
                 variant="muted"
                 wrap="nowrap"
+                aria-label={t('Tools used')}
                 title={
                   <Flex wrap="wrap" gap="xs" paddingTop="xs" paddingBottom="xs">
                     {aggregates.toolNames
@@ -699,6 +700,7 @@ function ModelMetricBreakdown({
 
   return (
     <Tooltip
+      aria-label={t('Model metrics')}
       title={<ModelMetricBreakdownTooltip breakdowns={breakdowns} metric={metric} />}
     >
       <BreakdownValue>{formatModelMetric(metric, total)}</BreakdownValue>
@@ -719,7 +721,10 @@ function TokenCount({
   }
 
   return (
-    <Tooltip title={<TokenBreakdownTooltip breakdowns={breakdowns} />}>
+    <Tooltip
+      aria-label={t('Token breakdown')}
+      title={<TokenBreakdownTooltip breakdowns={breakdowns} />}
+    >
       <BreakdownValue>{value}</BreakdownValue>
     </Tooltip>
   );

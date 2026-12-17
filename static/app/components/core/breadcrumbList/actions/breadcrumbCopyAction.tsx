@@ -34,7 +34,7 @@ export function BreadcrumbCopyAction({
       text={text}
       icon={icon}
       onCopy={onCopy}
-      tooltipProps={{title: tooltip}}
+      tooltipProps={{'aria-label': label, title: tooltip}}
     />
   );
 }

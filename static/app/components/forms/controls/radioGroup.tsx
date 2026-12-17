@@ -6,6 +6,8 @@ import type {OverlayPlacement} from '@sentry/scraps/overlayPositioning';
 import {Radio} from '@sentry/scraps/radio';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
+
 interface ContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   orientInline?: boolean;
 }
@@ -80,6 +82,7 @@ export function RadioGroup<C extends string>({
           <Tooltip
             key={index}
             disabled={!disabledChoiceReason}
+            aria-label={t('Option availability')}
             title={disabledChoiceReason}
             position={tooltipPosition}
           >

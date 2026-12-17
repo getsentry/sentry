@@ -72,7 +72,7 @@ function UsageBreakdownField({
         <Text variant="muted" bold uppercase size="sm">
           {field}
         </Text>
-        {help && <InfoTip title={help} size="xs" />}
+        {help && <InfoTip aria-label={t('Usage breakdown')} title={help} size="xs" />}
       </Flex>
       <Text size="lg">{value}</Text>
     </Stack>

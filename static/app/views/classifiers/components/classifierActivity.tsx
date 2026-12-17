@@ -98,6 +98,7 @@ export function ClassifierActivity({labelSizer, result}: ClassifierActivityProps
       </Container>
       <Stack align="start">
         <InfoText
+          aria-label={t('Classification activity')}
           title={getSummary(stats)}
           size="sm"
           variant={stats.hasMatches ? undefined : 'muted'}

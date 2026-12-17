@@ -130,6 +130,7 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={cohort1Color}>
             <Tooltip
               showUnderline
+              aria-label={t('Attribute coverage')}
               title={tct('[percent] of selected cohort has this attribute populated', {
                 percent: percentageFormatter(populationPercentages.selected),
               })}
@@ -140,6 +141,7 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={cohort2Color}>
             <Tooltip
               showUnderline
+              aria-label={t('Attribute coverage')}
               title={tct('[percent] of baseline cohort has this attribute populated', {
                 percent: percentageFormatter(populationPercentages.baseline),
               })}

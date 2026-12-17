@@ -7,6 +7,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {RadioGroupProps} from 'sentry/components/forms/controls/radioGroup';
 import {FormField} from 'sentry/components/forms/formField';
+import {t} from 'sentry/locale';
 
 import type {InputFieldProps, OnEvent} from './inputField';
 
@@ -81,6 +82,7 @@ function RadioControlGroup<C extends string>({
           <Tooltip
             key={id}
             disabled={!disabledChoiceReason}
+            aria-label={t('Option availability')}
             title={disabledChoiceReason}
             position={tooltipPosition}
           >

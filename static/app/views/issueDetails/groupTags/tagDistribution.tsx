@@ -103,10 +103,19 @@ export function TagDistributionPanel({
 
           return (
             <TagValueRow key={tagValueIdx}>
-              <Tooltip delay={300} title={valueComponent} skipWrapper>
+              <Tooltip
+                delay={300}
+                aria-label={t('Tag value')}
+                title={valueComponent}
+                skipWrapper
+              >
                 <TagValue>{valueComponent}</TagValue>
               </Tooltip>
-              <Tooltip title={formatCount(tagValue.count, totalValues)} skipWrapper>
+              <Tooltip
+                aria-label={t('Tag count')}
+                title={formatCount(tagValue.count, totalValues)}
+                skipWrapper
+              >
                 <Grid align="center" column="2 / -1" columns="subgrid">
                   <TagBarValue>{displayPercentage}</TagBarValue>
                   <TagBar percentage={percentage} />
@@ -119,6 +128,7 @@ export function TagDistributionPanel({
           <TagValueRow>
             <TagValue>{t('Other')}</TagValue>
             <Tooltip
+              aria-label={t('Tag count')}
               title={formatCount(totalValues - totalVisible, totalValues)}
               skipWrapper
             >

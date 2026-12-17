@@ -1,6 +1,6 @@
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {HTTP_RESPONSE_STATUS_CODES} from 'sentry/views/insights/http/data/definitions';
 
 interface Props {
@@ -13,6 +13,7 @@ export function ResponseStatusCodeCell({code}: Props) {
   return (
     <Tooltip
       disabled={!code}
+      aria-label={t('HTTP status code')}
       title={tct('Status Code [code] “[explanation]”', {code, explanation})}
     >
       {code}

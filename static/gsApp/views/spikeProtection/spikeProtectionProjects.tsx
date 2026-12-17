@@ -77,6 +77,7 @@ function AllProjectsAction({
         variant={isEnabling ? 'primary' : 'secondary'}
         data-test-id={`sp-${action.toLowerCase()}-all`}
         tooltipProps={{
+          'aria-label': t('Spike protection permissions'),
           title: hasOrgWrite
             ? undefined
             : tct(

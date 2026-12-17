@@ -497,6 +497,7 @@ export function PlanFeatures({
         return (
           <Container padding="xl" key={planId}>
             <Tooltip
+              aria-label={t('Plan pricing')}
               title={tct('Starting at [priceDiffs] more on [planName]', {
                 priceDiffs: oxfordizeArray(
                   Object.entries(priceDiffs).map(([category, diff]) => {

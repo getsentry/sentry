@@ -120,6 +120,7 @@ Tooltips can display rich content including formatted text, multiple lines, and 
 <Storybook.Demo>
   <Flex gap="md">
     <Tooltip
+      aria-label="Formatting example"
       title={
         <div>
           <strong>Bold text</strong>
@@ -133,6 +134,7 @@ Tooltips can display rich content including formatted text, multiple lines, and 
       <Button>Rich content</Button>
     </Tooltip>
     <Tooltip
+      aria-label="Lines of text"
       title={
         <div>
           Line 1
@@ -149,6 +151,7 @@ Tooltips can display rich content including formatted text, multiple lines, and 
 </Storybook.Demo>
 ```jsx
 <Tooltip
+  aria-label="Formatting example"
   title={
     <div>
       <strong>Bold text</strong>
@@ -162,6 +165,7 @@ Tooltips can display rich content including formatted text, multiple lines, and 
   <Button>Rich content</Button>
 </Tooltip>
 <Tooltip
+  aria-label="Lines of text"
   title={
     <div>
       Line 1
@@ -194,6 +198,7 @@ covered too, because its sections are still the overlay's own children in the DO
 
 <Storybook.Demo>
   <Tooltip
+    aria-label="Last seen"
     maxWidth={280}
     forceVisible
     title={
@@ -221,6 +226,7 @@ covered too, because its sections are still the overlay's own children in the DO
 </Storybook.Demo>
 ```jsx
 <Tooltip
+  aria-label="Last seen"
   maxWidth={280}
   title={
     <Fragment>
@@ -311,6 +317,10 @@ For text that may or may not overflow, use the `showOnlyOnOverflow` prop to cond
 
 ## Accessibility
 
-Tooltips automatically include proper ARIA attributes for screen readers. The component meets WCAG 2.2 AA compliance requirements for contrast and focus visibility.
+String and number titles use the tooltip role. JSX titles open a non-modal dialog,
+even when the JSX only formats text. Supply an `aria-label` that names the dialog.
+This also applies to `InfoText`, `InfoTip`, and `tooltipProps`.
 
-When using tooltips with interactive elements, ensure that the tooltip content is also accessible through keyboard navigation if needed.
+The trigger keeps its own name. Its description comes from the title content.
+Press Tab to reach links or buttons in the dialog. Press Escape to close it and
+return focus to the trigger.

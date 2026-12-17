@@ -67,7 +67,11 @@ export function RecurringCredits({displayType, planDetails}: Props) {
       return (
         <Fragment>
           {tct('[amount]/mo', {amount: displayPrice({cents: credit.amount})})}
-          <StyledInfoTip title={getTooltipTitle(credit)} size="xs" />
+          <StyledInfoTip
+            aria-label={t('Recurring credits')}
+            title={getTooltipTitle(credit)}
+            size="xs"
+          />
         </Fragment>
       );
     }

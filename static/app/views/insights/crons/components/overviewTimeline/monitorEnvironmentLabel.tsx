@@ -69,7 +69,12 @@ export function MonitorEnvironmentLabel({monitorEnv}: Props) {
           <Text variant={variant}>{name}</Text>
         </MonitorEnvLabel>
       </Tooltip>
-      <Tooltip disabled={!label} title={label} skipWrapper>
+      <Tooltip
+        disabled={!label}
+        aria-label={t('Environment status')}
+        title={label}
+        skipWrapper
+      >
         {icon}
       </Tooltip>
     </EnvWithStatus>

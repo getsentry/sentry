@@ -177,7 +177,11 @@ export function IntegrationRow(props: Props) {
           <Flex gap="xs" align="center">
             <IntegrationName to={baseUrl}>{displayName}</IntegrationName>
             {outdatedConfigurations > 0 && (
-              <Tooltip containerDisplayMode="flex" title={getUpgradeTooltipTitle()}>
+              <Tooltip
+                containerDisplayMode="flex"
+                aria-label={t('Integration update')}
+                title={getUpgradeTooltipTitle()}
+              >
                 <IconWarning variant="warning" aria-label={t('Integration alert')} />
               </Tooltip>
             )}

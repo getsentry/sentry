@@ -33,7 +33,7 @@ export function TeamProjectsCell({
       : projectNames;
 
   return (
-    <Tooltip title={tooltipContent}>
+    <Tooltip aria-label={t('Team projects')} title={tooltipContent}>
       <ProjectsLink to={teamProjectsUrl}>
         {tn('%s project', '%s projects', projects.length)}
       </ProjectsLink>

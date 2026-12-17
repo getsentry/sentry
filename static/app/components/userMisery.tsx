@@ -2,7 +2,7 @@ import {useTheme} from '@emotion/react';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
 import {ScoreBar} from './scoreBar';
@@ -52,7 +52,7 @@ export function UserMisery(props: Props) {
   }
 
   return (
-    <Tooltip title={title} containerDisplayMode="block">
+    <Tooltip aria-label={t('User Misery')} title={title} containerDisplayMode="block">
       <ScoreBar
         size={barHeight}
         score={score}

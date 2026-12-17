@@ -17,5 +17,9 @@ export function DisabledMemberTooltip({children}: Props) {
       })
     : t('Only 1 member allowed with your current plan');
 
-  return <Tooltip title={title}>{children}</Tooltip>;
+  return (
+    <Tooltip aria-label={t('Member limit')} title={title}>
+      {children}
+    </Tooltip>
+  );
 }

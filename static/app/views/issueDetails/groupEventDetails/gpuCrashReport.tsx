@@ -290,6 +290,7 @@ function StageTag({crash, stage}: {crash: GPUCrashContext; stage: Stage}) {
     >
       <InfoText
         variant="inherit"
+        aria-label={t('GPU crash details')}
         title={
           <Stack gap="xs">
             <Text bold>{t('%s (%s)', stage.name, stage.code)}</Text>
@@ -375,7 +376,11 @@ function Flow({steps}: {steps: FlowStep[]}) {
           <Fragment key={step.label}>
             {i > 0 ? <IconChevron direction="right" size="xs" /> : null}
             <Tag variant={step.variant} icon={step.icon}>
-              <InfoText variant="inherit" title={step.detail}>
+              <InfoText
+                variant="inherit"
+                aria-label={t('GPU crash details')}
+                title={step.detail}
+              >
                 {step.label}
               </InfoText>
             </Tag>

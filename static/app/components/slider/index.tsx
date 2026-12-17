@@ -10,6 +10,8 @@ import {useSliderState} from '@react-stately/slider';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
+
 import {SliderThumb} from './thumb';
 
 export interface SliderProps
@@ -201,6 +203,7 @@ export function Slider({
 
   return (
     <Tooltip
+      aria-label={t('Field availability')}
       title={disabledReason}
       disabled={!disabled}
       skipWrapper

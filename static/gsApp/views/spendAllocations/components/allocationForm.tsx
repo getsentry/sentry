@@ -232,6 +232,7 @@ export function AllocationForm({
         })}
       >
         <Tooltip
+          aria-label={t('Spend allocation')}
           title={
             <div>
               {t('Allocate via Spend')}

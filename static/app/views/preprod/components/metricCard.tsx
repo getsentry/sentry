@@ -5,6 +5,8 @@ import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {t} from 'sentry/locale';
+
 interface MetricCardAction {
   ariaLabel: string;
   icon: ReactNode;
@@ -39,7 +41,14 @@ export function MetricCard(props: MetricCardProps) {
         <Flex gap="sm" align="center">
           {icon}
           {labelTooltip ? (
-            <InfoText title={labelTooltip} variant="muted" size="sm" bold uppercase>
+            <InfoText
+              aria-label={t('Metric details')}
+              title={labelTooltip}
+              variant="muted"
+              size="sm"
+              bold
+              uppercase
+            >
               {label}
             </InfoText>
           ) : (
@@ -54,7 +63,7 @@ export function MetricCard(props: MetricCardProps) {
             variant="link"
             icon={action.icon}
             aria-label={action.ariaLabel}
-            tooltipProps={{title: action.tooltip}}
+            tooltipProps={{'aria-label': t('Metric action'), title: action.tooltip}}
             onClick={action.onClick}
           />
         )}

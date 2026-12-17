@@ -159,7 +159,13 @@ SavedEntityTable.CellName = function CellName({
   title?: ReactNode;
 }) {
   return (
-    <Tooltip title={title} disabled={!title} showOnlyOnOverflow skipWrapper>
+    <Tooltip
+      aria-label={t('Saved item name')}
+      title={title}
+      disabled={!title}
+      showOnlyOnOverflow
+      skipWrapper
+    >
       <StyledLink to={to}>{children}</StyledLink>
     </Tooltip>
   );
@@ -196,6 +202,7 @@ SavedEntityTable.CellProjects = function CellProjects({
 SavedEntityTable.CellQuery = function CellQuery({query}: {query: string}) {
   return (
     <Tooltip
+      aria-label={t('Query details')}
       title={<ProvidedFormattedQuery query={query} />}
       showOnlyOnOverflow
       maxWidth={500}
@@ -268,7 +275,7 @@ SavedEntityTable.CellTimeFilters = function CellTimeFilters({
   );
 
   return (
-    <Tooltip title={dateRangeText}>
+    <Tooltip aria-label={t('Date range')} title={dateRangeText}>
       <SavedEntityTable.CellTextContent>{dateRangeText}</SavedEntityTable.CellTextContent>
     </Tooltip>
   );

@@ -108,6 +108,7 @@ export function SetupMessagingIntegrationButton({analyticsView, variant}: Props)
             }
             disabled={disabled}
             tooltipProps={{
+              'aria-label': t('Notification integration'),
               title: disabled
                 ? disabledReason
                 : t(

@@ -212,6 +212,7 @@ function TableHeader() {
               to={makeAutomationCreatePathname(organization.slug)}
               disabled={!canCreateAlert}
               tooltipProps={{
+                'aria-label': t('Alert permissions'),
                 title: canCreateAlert ? undefined : getNoAlertWritePermissionTooltip(),
               }}
               variant="primary"

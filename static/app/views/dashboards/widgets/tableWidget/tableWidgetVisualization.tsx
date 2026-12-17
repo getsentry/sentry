@@ -15,6 +15,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DataGrid} from 'sentry/components/tables/dataGrid';
 import {getNextSort} from 'sentry/components/tables/getNextSort';
+import {t} from 'sentry/locale';
 import {getSortField} from 'sentry/utils/dashboards/issueFieldRenderers';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
@@ -307,7 +308,11 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
             name = stripEquationPrefix(name as string);
           }
 
-          return <StyledTooltip title={name}>{name}</StyledTooltip>;
+          return (
+            <StyledTooltip aria-label={t('Column name')} title={name}>
+              {name}
+            </StyledTooltip>
+          );
         },
         renderBodyCell: (tableColumn, dataRow, rowIndex, columnIndex) => {
           const field = tableColumn.key;

@@ -27,6 +27,7 @@ export function IntegrationItem({integration, requiresUpgrade}: Props) {
           {requiresUpgrade && (
             <Tooltip
               containerDisplayMode="flex"
+              aria-label={t('Integration update')}
               title={tct(
                 "There's a new update for your [displayName] integration, please update your [noun]",
                 {

@@ -74,7 +74,12 @@ export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Prop
               features={ALERT_RULE_INTEGRATION_FEATURES}
             >
               {({disabled, disabledReason}) => (
-                <Tooltip title={disabledReason} disabled={!disabled} skipWrapper>
+                <Tooltip
+                  aria-label={t('Issue alert notifications')}
+                  title={disabledReason}
+                  disabled={!disabled}
+                  skipWrapper
+                >
                   <Flex
                     as="label"
                     align="start"
