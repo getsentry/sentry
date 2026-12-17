@@ -14,6 +14,7 @@ from django.utils import timezone as django_timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import BasePermission
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
@@ -1133,7 +1134,7 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
     }
     project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
-    permission_classes = (OrganizationMetaPermission,)
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationMetaPermission,)
 
     @extend_schema(
         operation_id="getOrganization",
