@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import uuid
+from enum import Enum
 from typing import Any, TypedDict
 
 import sentry_sdk
@@ -33,6 +34,7 @@ from sentry.api.authentication import AuthenticationSiloLimit, StandardAuthentic
 from sentry.api.base import Endpoint, internal_cell_silo_endpoint
 from sentry.api.client_kind import ClientKind, client_kind_scope
 from sentry.api.endpoints.project_trace_item_details import convert_rpc_attribute_to_json
+from sentry.auth.access import Access, from_service_account_auth
 from sentry.constants import ObjectStatus
 from sentry.features.base import OrganizationFeature
 from sentry.hybridcloud.rpc.service import RpcAuthenticationSetupException, RpcResolutionException
@@ -106,7 +108,13 @@ from sentry.seer.fetch_issues import by_error_type, by_function_name, by_text_qu
 from sentry.seer.fetch_issues.utils import NoProjectsForRepoError, get_repo_and_projects
 from sentry.seer.issue_detection import create_issue_occurrence
 from sentry.seer.models.seer_api_models import SeerProjectPreference
-from sentry.seer.public_caller import restrict_projects
+from sentry.seer.public_caller import (
+    ISSUE_SCOPED_METHODS,
+    accessible_project,
+    bind_public_seer_caller,
+    issue_result_accessible,
+    restrict_projects,
+)
 from sentry.seer.pull_requests import notify_seer_pr_created
 from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.seer.sentry_data_models import (
@@ -125,6 +133,7 @@ from sentry.seer.sentry_data_models import (
     SpanAttribute,
     SpanAttributesResponse,
 )
+from sentry.service_accounts.auth import authenticate_service_account
 from sentry.silo.base import SiloMode
 from sentry.snuba.referrer import Referrer
 from sentry.users.services.user.service import user_service
@@ -133,9 +142,11 @@ from sentry.utils.env import in_test_environment
 from sentry.utils.groupreference import find_fix_statements
 from sentry.utils.snuba_rpc import SnubaRPCRateLimitExceeded
 from sentry.viewer_context import (
+    ActorType,
     get_acting_user_id,
     get_viewer_context,
     observe_viewer_context_propagation,
+    viewer_context_from_header,
 )
 
 logger = logging.getLogger(__name__)
@@ -198,6 +209,31 @@ def compare_signature(url: str, body: bytes, signature: str) -> bool:
     logger.error("Seer RPC signature validation failed")
 
     return False
+
+
+def _enforce_org_binding(arguments: dict[str, Any], organization_id: int | None) -> None:
+    """Refuse a call whose ``org_id`` argument names another org than the viewer's."""
+    arg_org_id = arguments.get("org_id", arguments.get("organization_id"))
+    if arg_org_id is None:
+        return
+
+    # ``arg_org_id`` is caller-supplied and only validated to live under a
+    # dict; coerce defensively so malformed input is a 400, not a 500.
+    try:
+        arg_org_id = int(arg_org_id)
+    except (TypeError, ValueError):
+        raise ParseError("Invalid organization id")
+
+    if organization_id is None or arg_org_id != int(organization_id):
+        metrics.incr(
+            "seer.rpc.viewer_context_org_binding",
+            tags={"outcome": "mismatch"},
+        )
+        raise PermissionDenied("Viewer context organization does not match request")
+
+
+def _deny_service_account(reason: str) -> None:
+    metrics.incr("seer.rpc.service_account_scope", tags={"outcome": reason})
 
 
 @AuthenticationSiloLimit(SiloMode.CONTROL, SiloMode.CELL)
@@ -272,38 +308,96 @@ class SeerRpcServiceEndpoint(Endpoint):
         This endpoint has no per-org access control — ``org_id`` is a trusted
         argument. That is safe for HMAC callers (only Seer holds the secret), but
         as viewer-context auth generalizes to any caller, an unforgeable VC for
-        org A must not be usable to read org B. HMAC calls keep god-mode.
+        org A must not be usable to read org B. HMAC calls keep god-mode, except
+        for service accounts (see ``_service_account_access``).
         """
         if not isinstance(request.successful_authenticator, SeerRpcViewerContextAuthentication):
             return
 
-        arg_org_id = arguments.get("org_id", arguments.get("organization_id"))
-        if arg_org_id is None:
-            return
-
-        # ``arg_org_id`` is caller-supplied and only validated to live under a
-        # dict; coerce defensively so malformed input is a 400, not a 500.
-        try:
-            arg_org_id = int(arg_org_id)
-        except (TypeError, ValueError):
-            raise ParseError("Invalid organization id")
-
         vc = getattr(request, "_seer_rpc_viewer_context", None)
-        vc_org_id = vc.organization_id if vc is not None else None
-        if vc_org_id is None or arg_org_id != int(vc_org_id):
-            metrics.incr(
-                "seer.rpc.viewer_context_org_binding",
-                tags={"outcome": "mismatch"},
-            )
-            raise PermissionDenied("Viewer context organization does not match request")
+        _enforce_org_binding(arguments, vc.organization_id if vc is not None else None)
+
+    def _service_account_access(
+        self, request: Request, method_name: str
+    ) -> tuple[Access, int] | None:
+        """The access of the service account Seer is calling for, if any.
+
+        Seer signs the viewer context of the run it is serving. When that viewer is a
+        service account, the call must stay inside the account's organization and
+        linked projects, even though the HMAC signature alone would grant org-wide
+        reads. Calls with no verifiable viewer context, or one for a user or Seer
+        itself, return ``None`` and keep the existing behavior.
+        """
+        header = request.META.get("HTTP_X_VIEWER_CONTEXT")
+        if not header:
+            return None
+        vc = viewer_context_from_header(header)
+        if vc is None or vc.actor.type != ActorType.SERVICE_ACCOUNT:
+            return None
+
+        scope = service_account_method_scopes.get(method_name)
+        if scope is None or scope == ServiceAccountScope.DENIED:
+            _deny_service_account("method_not_allowed")
+            raise PermissionDenied("This method is not available to service accounts")
+
+        resolved = authenticate_service_account(vc)
+        if resolved is None:
+            _deny_service_account("inactive_account")
+            raise PermissionDenied("Service account is not active")
+        _, token = resolved
+        organization_id = token.organization_id
+        assert organization_id is not None  # the token is bound to the account's org
+        return from_service_account_auth(token, organization_id), organization_id
+
+    def _dispatch_for_service_account(
+        self,
+        method_name: str,
+        arguments: dict[str, Any],
+        access: Access,
+        organization_id: int,
+    ) -> Any:
+        _enforce_org_binding(arguments, organization_id)
+
+        scope = service_account_method_scopes[method_name]
+        if scope == ServiceAccountScope.PROJECT:
+            project_id = arguments.get("project_id")
+            try:
+                project_id = int(project_id) if project_id is not None else None
+            except (TypeError, ValueError):
+                raise ParseError("Invalid project id")
+            if (
+                project_id is None
+                or accessible_project(access, organization_id, project_id) is None
+            ):
+                _deny_service_account("project_not_accessible")
+                raise PermissionDenied("Service account cannot access this project")
+
+        with bind_public_seer_caller(access):
+            result = seer_method_registry[method_name](**arguments)
+
+        if scope == ServiceAccountScope.ISSUE and result is not None:
+            if not issue_result_accessible(access, result):
+                _deny_service_account("issue_not_accessible")
+                result = None
+        return result
 
     @traces.trace
-    def _dispatch_to_local_method(self, method_name: str, arguments: dict[str, Any]) -> Any:
+    def _dispatch_to_local_method(
+        self,
+        method_name: str,
+        arguments: dict[str, Any],
+        service_account: tuple[Access, int] | None = None,
+    ) -> Any:
         if method_name not in seer_method_registry:
             raise RpcResolutionException(f"Unknown method {method_name}")
-        # As seer is a single service, we just directly expose the methods instead of services.
-        method = seer_method_registry[method_name]
-        result = method(**arguments)
+        if service_account is not None:
+            access, organization_id = service_account
+            result = self._dispatch_for_service_account(
+                method_name, arguments, access, organization_id
+            )
+        else:
+            # As seer is a single service, we just directly expose the methods instead of services.
+            result = seer_method_registry[method_name](**arguments)
         # Convert Pydantic returns to dict so DRF's JSONRenderer can serialize.
         if isinstance(result, BaseModel):
             return result.dict()
@@ -342,9 +436,15 @@ class SeerRpcServiceEndpoint(Endpoint):
 
         self._enforce_viewer_context_org_binding(request, arguments)
 
+        service_account = (
+            self._service_account_access(request, method_name)
+            if method_name in seer_method_registry
+            else None
+        )
+
         try:
             with client_kind_scope(ClientKind.SEER):
-                result = self._dispatch_to_local_method(method_name, arguments)
+                result = self._dispatch_to_local_method(method_name, arguments, service_account)
         except RpcResolutionException as e:
             sentry_sdk.capture_exception()
             raise NotFound from e
@@ -789,6 +889,96 @@ seer_method_registry: dict[str, SeerRpcMethod] = {  # return type must be serial
     "get_monitoring_provider_connections": seer_rpc(get_monitoring_provider_connections),
     "refresh_monitoring_provider_token": seer_rpc(refresh_monitoring_provider_token),
     "refresh_org_monitoring_provider_token": seer_rpc(refresh_org_monitoring_provider_token),
+}
+
+
+class ServiceAccountScope(Enum):
+    """How a method stays inside a service account's projects.
+
+    Every call made for a service account runs with the account's access bound (see
+    ``sentry.seer.public_caller``), and its ``org_id`` must be the account's org.
+    """
+
+    # The method narrows its reads through the ``public_caller`` helpers, or reads and
+    # writes nothing project-scoped (org metadata, repositories, Seer run callbacks).
+    BOUND = "bound"
+    # Keyed by issue or event: a result outside the account's projects becomes ``None``.
+    ISSUE = "issue"
+    # Keyed by ``project_id``: the project must be one the account can access.
+    PROJECT = "project"
+    # Reads across projects without scoping, or acts for a user: refused.
+    DENIED = "denied"
+
+
+# Every method in ``seer_method_registry`` MUST be listed here; a test enforces it, so a
+# new method has to decide how it scopes before a service account can reach it.
+service_account_method_scopes: dict[str, ServiceAccountScope] = {
+    **dict.fromkeys(
+        (
+            "get_organization_projects",
+            "get_organization_features",
+            "get_organization_slug",
+            "get_repo_installation_id",
+            "has_repo_code_mappings",
+            "get_repository_definition",
+            "get_commit_author",
+            "get_issues_by_function_name",
+            "get_issues_related_to_exception_type",
+            "get_issues_by_raw_query",
+            "get_latest_issue_event",
+            "get_attribute_names",
+            "get_attribute_values_with_substring",
+            "get_metric_metadata",
+            "get_issue_filter_keys",
+            "get_filter_key_values",
+            "get_issues_stats",
+            "get_event_filter_keys",
+            "get_event_filter_key_values",
+            "get_trace_waterfall",
+            "get_team_members",
+            "get_profile_flamegraph",
+            "execute_table_query",
+            "execute_timeseries_query",
+            "execute_trace_table_query",
+            "execute_issues_query",
+            "get_log_attributes_for_trace",
+            "get_metric_attributes_for_trace",
+            "get_baseline_tag_distribution",
+            "get_replay_metadata",
+            "call_on_completion_hook",
+            "deliver_feature_result",
+            "notify_seer_pr_created",
+            "update_pr_metrics",
+        ),
+        ServiceAccountScope.BOUND,
+    ),
+    **dict.fromkeys(ISSUE_SCOPED_METHODS, ServiceAccountScope.ISSUE),
+    **dict.fromkeys(
+        (
+            "get_error_event_details",
+            "get_profile_details",
+            "get_attributes_for_span",
+            "get_project_preferences",
+            "get_transactions_for_project",
+            "get_trace_for_transaction",
+            "get_profiles_for_trace",
+            "get_issues_for_transaction",
+            "get_project_members",
+            "get_replay_summary_logs",
+            "create_issue_occurrence",
+        ),
+        ServiceAccountScope.PROJECT,
+    ),
+    **dict.fromkeys(
+        (
+            "find_referenced_fix_statements",
+            "get_group_assignees",
+            "get_monitoring_provider_connections",
+            "refresh_monitoring_provider_token",
+            "refresh_org_monitoring_provider_token",
+        ),
+        ServiceAccountScope.DENIED,
+    ),
 }
 
 
