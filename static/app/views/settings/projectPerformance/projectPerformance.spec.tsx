@@ -745,7 +745,7 @@ describe('projectPerformance', () => {
     await userEvent.click(button);
 
     // Ensure that confirm modal renders
-    const confirmButton = screen.getByText('Confirm');
+    const confirmButton = screen.getByRole('button', {name: 'Confirm'});
     expect(confirmButton).toBeInTheDocument();
 
     await userEvent.click(confirmButton);
