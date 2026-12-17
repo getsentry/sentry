@@ -227,6 +227,15 @@ class OrganizationMetaPermission(OrganizationPermission):
     }
 
 
+class OrganizationProjectMetaPermission(OrganizationPermission):
+    """For endpoints that list the organization's projects or read facts about them, such as
+    how many there are or whether they have received events."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "project_meta:read"],
+    }
+
+
 class OrganizationTelemetryPermission(OrganizationPermission):
     """For endpoints that only read telemetry: errors, transactions, spans, logs, trace
     metrics, profiles, release health sessions, and issue occurrences, such as performance
