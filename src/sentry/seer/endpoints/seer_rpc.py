@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import uuid
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, TypedDict
 
@@ -34,7 +35,7 @@ from sentry.api.authentication import AuthenticationSiloLimit, StandardAuthentic
 from sentry.api.base import Endpoint, internal_cell_silo_endpoint
 from sentry.api.client_kind import ClientKind, client_kind_scope
 from sentry.api.endpoints.project_trace_item_details import convert_rpc_attribute_to_json
-from sentry.auth.access import Access, from_service_account_auth
+from sentry.auth.access import ServiceAccountAccess, from_service_account_auth
 from sentry.constants import ObjectStatus
 from sentry.features.base import OrganizationFeature
 from sentry.hybridcloud.rpc.service import RpcAuthenticationSetupException, RpcResolutionException
@@ -98,7 +99,7 @@ from sentry.seer.assisted_query.traces_tools import (
     get_attribute_names,
     get_attribute_values_with_substring,
 )
-from sentry.seer.auth import SeerRpcViewerContextAuthentication
+from sentry.seer.auth import SeerRpcViewerContextAuthentication, verified_viewer_context
 from sentry.seer.autofix.autofix_tools import get_error_event_details, get_profile_details
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.utils import read_preference_from_sentry_db
@@ -211,20 +212,34 @@ def compare_signature(url: str, body: bytes, signature: str) -> bool:
     return False
 
 
+def _int_arg(arguments: dict[str, Any], name: str) -> int | None:
+    """The integer argument ``name``, or ``None`` when the call doesn't pass it.
+
+    Arguments are caller-supplied JSON, so a value that isn't an integer is a 400, not a 500.
+    """
+    value = arguments.get(name)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ParseError(f"Invalid {name}")
+
+
+def _org_id_arg(arguments: dict[str, Any]) -> int | None:
+    """The org a call targets. Methods name it ``org_id`` or ``organization_id``."""
+    if "org_id" in arguments:
+        return _int_arg(arguments, "org_id")
+    return _int_arg(arguments, "organization_id")
+
+
 def _enforce_org_binding(arguments: dict[str, Any], organization_id: int | None) -> None:
     """Refuse a call whose ``org_id`` argument names another org than the viewer's."""
-    arg_org_id = arguments.get("org_id", arguments.get("organization_id"))
+    arg_org_id = _org_id_arg(arguments)
     if arg_org_id is None:
         return
 
-    # ``arg_org_id`` is caller-supplied and only validated to live under a
-    # dict; coerce defensively so malformed input is a 400, not a 500.
-    try:
-        arg_org_id = int(arg_org_id)
-    except (TypeError, ValueError):
-        raise ParseError("Invalid organization id")
-
-    if organization_id is None or arg_org_id != int(organization_id):
+    if organization_id is None or arg_org_id != organization_id:
         metrics.incr(
             "seer.rpc.viewer_context_org_binding",
             tags={"outcome": "mismatch"},
@@ -232,8 +247,17 @@ def _enforce_org_binding(arguments: dict[str, Any], organization_id: int | None)
         raise PermissionDenied("Viewer context organization does not match request")
 
 
-def _deny_service_account(reason: str) -> None:
+def _deny_service_account(reason: str, detail: str) -> PermissionDenied:
     metrics.incr("seer.rpc.service_account_scope", tags={"outcome": reason})
+    return PermissionDenied(detail)
+
+
+@dataclass(frozen=True)
+class ServiceAccountCaller:
+    """The service account Seer is calling for, resolved from its signed viewer context."""
+
+    access: ServiceAccountAccess
+    organization_id: int
 
 
 @AuthenticationSiloLimit(SiloMode.CONTROL, SiloMode.CELL)
@@ -309,17 +333,17 @@ class SeerRpcServiceEndpoint(Endpoint):
         argument. That is safe for HMAC callers (only Seer holds the secret), but
         as viewer-context auth generalizes to any caller, an unforgeable VC for
         org A must not be usable to read org B. HMAC calls keep god-mode, except
-        for service accounts (see ``_service_account_access``).
+        for service accounts (see ``_service_account_caller``).
         """
         if not isinstance(request.successful_authenticator, SeerRpcViewerContextAuthentication):
             return
 
-        vc = getattr(request, "_seer_rpc_viewer_context", None)
+        vc = verified_viewer_context(request)
         _enforce_org_binding(arguments, vc.organization_id if vc is not None else None)
 
-    def _service_account_access(
+    def _service_account_caller(
         self, request: Request, method_name: str
-    ) -> tuple[Access, int] | None:
+    ) -> ServiceAccountCaller | None:
         """The access of the service account Seer is calling for, if any.
 
         Seer signs the viewer context of the run it is serving. When that viewer is a
@@ -337,47 +361,53 @@ class SeerRpcServiceEndpoint(Endpoint):
 
         scope = service_account_method_scopes.get(method_name)
         if scope is None or scope == ServiceAccountScope.DENIED:
-            _deny_service_account("method_not_allowed")
-            raise PermissionDenied("This method is not available to service accounts")
+            raise _deny_service_account(
+                "method_not_allowed", "This method is not available to service accounts"
+            )
 
         resolved = authenticate_service_account(vc)
         if resolved is None:
-            _deny_service_account("inactive_account")
-            raise PermissionDenied("Service account is not active")
+            raise _deny_service_account("inactive_account", "Service account is not active")
         _, token = resolved
-        organization_id = token.organization_id
-        assert organization_id is not None  # the token is bound to the account's org
-        return from_service_account_auth(token, organization_id), organization_id
+        if token.organization_id is None:
+            raise _deny_service_account("inactive_account", "Service account is not active")
+        # An account deactivated since it resolved gets no access rather than an account's.
+        access = from_service_account_auth(token, token.organization_id)
+        if not isinstance(access, ServiceAccountAccess):
+            raise _deny_service_account("inactive_account", "Service account is not active")
+        return ServiceAccountCaller(access=access, organization_id=token.organization_id)
 
     def _dispatch_for_service_account(
-        self,
-        method_name: str,
-        arguments: dict[str, Any],
-        access: Access,
-        organization_id: int,
+        self, method_name: str, arguments: dict[str, Any], caller: ServiceAccountCaller
     ) -> Any:
-        _enforce_org_binding(arguments, organization_id)
-
         scope = service_account_method_scopes[method_name]
+        org_id = _org_id_arg(arguments)
         if scope == ServiceAccountScope.PROJECT:
-            project_id = arguments.get("project_id")
-            try:
-                project_id = int(project_id) if project_id is not None else None
-            except (TypeError, ValueError):
-                raise ParseError("Invalid project id")
+            # Some project methods take no org argument; the project check binds them
+            # to the account's org instead.
+            if org_id is not None and org_id != caller.organization_id:
+                raise _deny_service_account("org_mismatch", "Service account is in another org")
+            project_id = _int_arg(arguments, "project_id")
             if (
                 project_id is None
-                or accessible_project(access, organization_id, project_id) is None
+                or accessible_project(caller.access, caller.organization_id, project_id) is None
             ):
-                _deny_service_account("project_not_accessible")
-                raise PermissionDenied("Service account cannot access this project")
+                raise _deny_service_account(
+                    "project_not_accessible", "Service account cannot access this project"
+                )
+        elif org_id != caller.organization_id:
+            # Every other method takes the org as an argument (a test enforces it), so a
+            # missing one is refused instead of skipping the check.
+            raise _deny_service_account("org_mismatch", "Service account is in another org")
 
-        with bind_public_seer_caller(access):
+        with bind_public_seer_caller(caller.access):
             result = seer_method_registry[method_name](**arguments)
 
         if scope == ServiceAccountScope.ISSUE and result is not None:
-            if not issue_result_accessible(access, result):
-                _deny_service_account("issue_not_accessible")
+            if not issue_result_accessible(caller.access, result):
+                metrics.incr(
+                    "seer.rpc.service_account_scope", tags={"outcome": "issue_not_accessible"}
+                )
                 result = None
         return result
 
@@ -386,15 +416,12 @@ class SeerRpcServiceEndpoint(Endpoint):
         self,
         method_name: str,
         arguments: dict[str, Any],
-        service_account: tuple[Access, int] | None = None,
+        service_account: ServiceAccountCaller | None = None,
     ) -> Any:
         if method_name not in seer_method_registry:
             raise RpcResolutionException(f"Unknown method {method_name}")
         if service_account is not None:
-            access, organization_id = service_account
-            result = self._dispatch_for_service_account(
-                method_name, arguments, access, organization_id
-            )
+            result = self._dispatch_for_service_account(method_name, arguments, service_account)
         else:
             # As seer is a single service, we just directly expose the methods instead of services.
             result = seer_method_registry[method_name](**arguments)
@@ -437,7 +464,7 @@ class SeerRpcServiceEndpoint(Endpoint):
         self._enforce_viewer_context_org_binding(request, arguments)
 
         service_account = (
-            self._service_account_access(request, method_name)
+            self._service_account_caller(request, method_name)
             if method_name in seer_method_registry
             else None
         )
@@ -965,12 +992,13 @@ service_account_method_scopes: dict[str, ServiceAccountScope] = {
             "get_issues_for_transaction",
             "get_project_members",
             "get_replay_summary_logs",
-            "create_issue_occurrence",
         ),
         ServiceAccountScope.PROJECT,
     ),
     **dict.fromkeys(
         (
+            # Writes to ``detected_issue.project_id`` when set, not the checked ``project_id``.
+            "create_issue_occurrence",
             "find_referenced_fix_statements",
             "get_group_assignees",
             "get_monitoring_provider_connections",

@@ -1,3 +1,4 @@
+import inspect
 from datetime import datetime, timezone
 from time import time
 from typing import Any
@@ -27,6 +28,7 @@ from sentry.models.projectrepository import ProjectRepository, ProjectRepository
 from sentry.models.repository import Repository
 from sentry.seer.autofix.utils import MAX_SEER_REPOS_PER_PROJECT
 from sentry.seer.endpoints.seer_rpc import (
+    ServiceAccountScope,
     generate_request_signature,
     get_attributes_for_span,
     get_monitoring_provider_connections,
@@ -1208,6 +1210,16 @@ def test_every_method_declares_its_service_account_scope() -> None:
     assert service_account_method_scopes.keys() == seer_method_registry.keys()
 
 
+def test_org_scoped_service_account_methods_take_an_org_argument() -> None:
+    # A service-account call must name the account's org unless the method is bound
+    # through its project, so every other allowed method needs an org parameter.
+    for name, scope in service_account_method_scopes.items():
+        if scope in (ServiceAccountScope.PROJECT, ServiceAccountScope.DENIED):
+            continue
+        params = inspect.signature(inspect.unwrap(seer_method_registry[name])).parameters
+        assert "org_id" in params or "organization_id" in params, name
+
+
 @override_settings(SEER_RPC_SHARED_SECRET=["a-long-value-that-is-hard-to-guess"])
 @override_settings(SEER_API_SHARED_SECRET="viewer-context-test-secret")
 class TestSeerRpcServiceAccountScope(APITestCase):
@@ -1295,6 +1307,30 @@ class TestSeerRpcServiceAccountScope(APITestCase):
             assert self.service_account.deactivate()
         response = self._call("get_organization_projects", {"org_id": self.org.id})
         assert response.status_code == 403
+
+    def test_missing_org_argument_is_refused(self) -> None:
+        response = self._call("get_organization_projects", {})
+        assert response.status_code == 403
+
+    def test_project_method_in_another_org_is_refused(self) -> None:
+        response = self._call(
+            "get_project_preferences",
+            {"organization_id": self.create_organization().id, "project_id": self.linked.id},
+        )
+        assert response.status_code == 403
+
+    def test_issue_occurrence_is_refused(self) -> None:
+        with patch("sentry.seer.issue_detection.create_issue_occurrence_from_detection") as create:
+            response = self._call(
+                "create_issue_occurrence",
+                {
+                    "organization_id": self.org.id,
+                    "project_id": self.linked.id,
+                    "detected_issue": {"project_id": self.unlinked.id},
+                },
+            )
+        assert response.status_code == 403
+        create.assert_not_called()
 
     def test_unscoped_method_is_refused(self) -> None:
         response = self._call(
