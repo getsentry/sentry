@@ -120,8 +120,8 @@ class ApiDeviceCode(Model):
     )
 
     # Set when the approver chose to authorize a service account instead of themselves.
-    service_account_id = HybridCloudForeignKey(
-        "service_accounts.ServiceAccount", null=True, on_delete="CASCADE"
+    service_account = FlexibleForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete=models.CASCADE
     )
 
     # Email of the account the client expects to approve the request. When set,

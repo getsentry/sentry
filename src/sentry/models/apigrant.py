@@ -61,8 +61,8 @@ class ApiGrant(Model):
     code_challenge = models.CharField(max_length=128, null=True)
     code_challenge_method = models.CharField(max_length=10, null=True)
     # Set when the approver chose to authorize a service account instead of themselves.
-    service_account_id = HybridCloudForeignKey(
-        "service_accounts.ServiceAccount", null=True, on_delete="CASCADE"
+    service_account = FlexibleForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete=models.CASCADE
     )
 
     class Meta:
