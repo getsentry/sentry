@@ -128,6 +128,25 @@ def test_collect_config() -> None:
             {BACKEND_VOLUME},
             {},
         ),
+        *(
+            (_span({**attributes, "sentry.status": "cancelled"}), set(), set(), {"cancelled": 1})
+            for attributes in (
+                {"http.response.status_code": None},
+                {"http.response.status_code": 0},
+            )
+        ),
+        (
+            _span({"http.response.status_code": 503, "sentry.status": "cancelled"}),
+            {(STRIPE_KEY, "1:12:5xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": None, "sentry.status": "internal_error"}),
+            {(STRIPE_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
         (
             _span({"http.response.status_code": True, "sentry.status_code": "502"}),
             {(STRIPE_KEY, "1:12:5xx:1")},
@@ -469,6 +488,14 @@ def test_count_span_logs_a_sample_of_unlisted_sdks(
             {"http.response.status_code": None, "sentry.status_code": "timeout" * 20},
             {"http_response_status_code": None, "sentry_status_code": ("'" + "timeout" * 20)[:64]},
         ),
+        (
+            {"http.response.status_code": None, "sentry.status": "internal_error"},
+            {
+                "http_response_status_code": None,
+                "sentry_status_code": None,
+                "sentry_status": "internal_error",
+            },
+        ),
     ],
 )
 def test_count_span_logs_a_sample_of_no_resp_calls(
@@ -515,6 +542,7 @@ def test_count_span_logs_a_sample_of_no_url_calls(caplog: pytest.LogCaptureFixtu
                 "sentry.platform": "csharp",
                 "sentry.origin": "auto.http.client",
                 "sentry.description": "GET /v1/charges",
+                "sentry.status": "deadline_exceeded",
             }
         ),
     )
@@ -523,6 +551,7 @@ def test_count_span_logs_a_sample_of_no_url_calls(caplog: pytest.LogCaptureFixtu
         "sdk_name": "sentry.python.django",
         "platform": "csharp",
         "origin": "auto.http.client",
+        "sentry_status": "deadline_exceeded",
         "organization_id": 1,
         "project_id": 12,
     }

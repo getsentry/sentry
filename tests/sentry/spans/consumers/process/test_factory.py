@@ -168,6 +168,7 @@ def test_decode_extracts_outage_detector_attributes() -> None:
             "sentry.description": {"type": "string", "value": "GET https://api.example.com/v1"},
             "http.response.status_code": {"type": "integer", "value": 503},
             "sentry.status_code": {"type": "string", "value": "502"},
+            "sentry.status": {"type": "string", "value": "cancelled"},
             "sentry.client_sample_rate": {"type": "double", "value": 0.25},
             "sentry.server_sample_rate": {"type": "integer", "value": 1},
             "sentry.platform": {"type": "string", "value": "python"},
@@ -188,6 +189,8 @@ def test_decode_extracts_outage_detector_attributes() -> None:
     assert attributes.http_status_code is not None and attributes.http_status_code.as_int == 503
     assert attributes.sentry_status_code is not None
     assert attributes.sentry_status_code.as_int == 502
+    assert attributes.sentry_status is not None
+    assert attributes.sentry_status.as_str == "cancelled"
     assert attributes.client_sample_rate is not None
     assert attributes.client_sample_rate.value == 0.25
     assert attributes.server_sample_rate is not None
@@ -211,6 +214,7 @@ def test_decode_without_outage_detector_attributes() -> None:
     assert attributes.description is None
     assert attributes.http_status_code is None
     assert attributes.sentry_status_code is None
+    assert attributes.sentry_status is None
     assert attributes.client_sample_rate is None
     assert attributes.server_sample_rate is None
     assert attributes.platform is None

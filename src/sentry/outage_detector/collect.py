@@ -140,6 +140,14 @@ def is_boto3_parent(attributes: OutageDetectorSpanAttributes) -> bool:
     )
 
 
+def no_response_skip_reason(attributes: OutageDetectorSpanAttributes) -> SkipReason | None:
+    """Why a call without a response isn't a failed call, or None if it is one."""
+    # The caller gave up on the call, so it says nothing about the dependency.
+    if attributes.sentry_status is not None and attributes.sentry_status.as_str == "cancelled":
+        return SkipReason.CANCELLED
+    return None
+
+
 @dataclass
 class BatchCounts:
     fields: Counter[tuple[str, str]] = field(default_factory=Counter)
@@ -361,6 +369,7 @@ def count_span(
     sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
     platform = attributes.platform.value if attributes.platform else None
     origin = attributes.origin.value if attributes.origin else None
+    sentry_status = attributes.sentry_status.as_str if attributes.sentry_status else None
     call = classify_span(
         SpanCall(
             url=span_url(attributes),
@@ -396,11 +405,18 @@ def count_span(
                     "sdk_name": _short(sdk_name),
                     "platform": _short(platform),
                     "origin": _short(origin),
+                    "sentry_status": _short(sentry_status),
                     "organization_id": span.organization_id,
                     "project_id": span.project_id,
                 },
             )
         return
+
+    if call.outcome is Outcome.NO_RESPONSE:
+        no_response_skip = no_response_skip_reason(attributes)
+        if no_response_skip is not None:
+            counts.skipped[no_response_skip] += 1
+            return
 
     class_name = call.client_class.name
     bucket = add_call(
@@ -429,6 +445,7 @@ def count_span(
                 "http_response_status_code": _raw_status(attributes.http_status_code),
                 "sentry_status_code": _raw_status(attributes.sentry_status_code),
                 "span_status": _short(span.status),
+                "sentry_status": _short(sentry_status),
                 "duration_ms": round((span.end_timestamp - span.start_timestamp) * 1000),
                 "organization_id": span.organization_id,
                 "project_id": span.project_id,

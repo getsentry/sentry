@@ -372,6 +372,8 @@ class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
     sentry_status_code: StatusCodeAttributeValue | None = msgspec.field(
         name="sentry.status_code", default=None
     )
+    # Relay folds detailed statuses like `cancelled` into the span's `error` status.
+    sentry_status: AnyTypeAttributeValue | None = msgspec.field(name="sentry.status", default=None)
     client_sample_rate: FloatAttributeValue | None = msgspec.field(
         name="sentry.client_sample_rate", default=None
     )

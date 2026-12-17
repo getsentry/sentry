@@ -39,6 +39,7 @@ class SkipReason(StrEnum):
     NO_SDK_OR_PLATFORM = "no_sdk_or_platform"
     NOT_LISTED = "not_listed"
     BOTO3_PARENT = "boto3_parent"
+    CANCELLED = "cancelled"
 
 
 def host_from_url(url: str) -> str | None:
