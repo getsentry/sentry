@@ -89,7 +89,7 @@ Every rebase applied without conflicts and preserved all commits, including the 
 
 ## Rebase of combined draft (2026-12-18)
 
-`ref/typing-campaign-integration` (draft #130956) was rebased onto `origin/master` at `0ede0e4bd4c`; all commits applied without conflicts and the branch was force-pushed with lease. It now sits 48 commits ahead and 0 behind `master` and includes R1a #135468. The rebase changes only the base revision; validation results above still describe the campaign's code and tests.
+`ref/typing-campaign-integration` (draft #130956) was rebased onto `origin/master` at `0ede0e4bd4c`; all commits applied without conflicts and the branch was force-pushed with lease. It is rebased directly onto that master commit and includes R1a #135468. The rebase changes only the base revision; validation results above still describe the campaign's code and tests.
 
 All still-open source drafts were also rebased onto `0ede0e4bd4c` and force-pushed with lease: #130963–#130968, the seven singles #127794/#127795/#127800/#127844/#127886/#127906/#127922, and R1a #135468. #127844 intentionally keeps nullable health stats and group counts that the combined draft makes non-null via the release-default fixes, as its PR body records. The `typing-tighten` branch was removed: its only content, `tighten-typing.md`, is identical to this branch's copy.
 
