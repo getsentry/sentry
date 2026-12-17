@@ -6,7 +6,7 @@ import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {TextOverflow} from 'sentry/components/textOverflow';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Thread} from 'sentry/types/event';
 import type {EntryData} from 'sentry/types/group';
 
@@ -50,10 +50,8 @@ export function Option({thread, crashedInfo, details, hasThreadStates}: Props) {
           (crashedInfo ? (
             <Tooltip
               skipWrapper
-              aria-label={t('Thread error')}
-              title={tct('Errored with [crashedInfo]', {
-                crashedInfo: crashedInfo.values[0].type,
-              })}
+
+              title={t('Errored with %s', crashedInfo.values[0].type ?? '')}
               disabled={!crashedInfo}
               position="top"
             >

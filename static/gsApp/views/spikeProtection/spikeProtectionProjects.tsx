@@ -77,12 +77,11 @@ function AllProjectsAction({
         variant={isEnabling ? 'primary' : 'secondary'}
         data-test-id={`sp-${action.toLowerCase()}-all`}
         tooltipProps={{
-          'aria-label': t('Spike protection permissions'),
           title: hasOrgWrite
             ? undefined
-            : tct(
-                'You do not have permission to [action] spike protection for all projects.',
-                {action: action.toLowerCase()}
+            : t(
+                'You do not have permission to %s spike protection for all projects.',
+                action.toLowerCase()
               ),
         }}
       >

@@ -10,7 +10,7 @@ export interface BreadcrumbCopyActionProps {
   /** Fires with the copied text after a successful copy — use for analytics. */
   onCopy?: (copiedText: string) => void;
   /** Optional tooltip shown on hover. */
-  tooltip?: React.ReactNode;
+  tooltip?: string;
 }
 
 /**
@@ -34,7 +34,7 @@ export function BreadcrumbCopyAction({
       text={text}
       icon={icon}
       onCopy={onCopy}
-      tooltipProps={{'aria-label': label, title: tooltip}}
+      tooltipProps={{title: tooltip}}
     />
   );
 }

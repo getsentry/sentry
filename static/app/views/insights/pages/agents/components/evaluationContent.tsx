@@ -190,11 +190,11 @@ export function ConfidenceBadge({
   title = t('Confidence'),
 }: {
   value: number;
-  title?: React.ReactNode;
+  title?: string;
 }) {
   return (
     <Container flexShrink={0}>
-      <Tooltip aria-label={t('Confidence')} title={title} skipWrapper>
+      <Tooltip title={title} skipWrapper>
         <Badge variant="muted">{formatPercentage(value, 0)}</Badge>
       </Tooltip>
     </Container>

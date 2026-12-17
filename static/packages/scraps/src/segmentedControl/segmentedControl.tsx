@@ -15,7 +15,6 @@ import {getButtonStyles} from '@sentry/scraps/button/styles';
 import type {FormSize, Theme} from '@sentry/scraps/theme';
 import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
-import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import type {AccessibleName} from '../accessibleName';
 
@@ -74,7 +73,7 @@ interface SegmentedControlItemProps<Value extends string> {
    * Optional tooltip that appears when the use hovers over the segment. Avoid using
    * tooltips if there are other, more visible ways to display the same information.
    */
-  tooltip?: React.ReactNode;
+  tooltip?: string;
   /**
    * Additional props to be passed into <Tooltip />.
    */
@@ -172,7 +171,6 @@ function Segment<Value extends string>({
   icon,
   ...props
 }: SegmentProps<Value>) {
-  const {t} = useTranslation();
   const ref = useRef<HTMLInputElement>(null);
 
   const {inputProps} = useRadio(props, state, ref);
@@ -213,7 +211,7 @@ function Segment<Value extends string>({
       <Tooltip
         skipWrapper
         title={tooltip}
-        aria-label={t('Option details')}
+
         {...{delay: 500, position: 'bottom', ...tooltipOptions}}
       >
         {content}

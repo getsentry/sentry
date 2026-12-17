@@ -8,6 +8,7 @@ import type {AvatarProps} from './avatar';
 interface ProjectAvatarProps extends AvatarProps {
   project: AvatarProject;
   ref?: React.Ref<HTMLDivElement>;
+  tooltip?: string;
 }
 
 export function ProjectAvatar({
@@ -18,7 +19,7 @@ export function ProjectAvatar({
   ...props
 }: ProjectAvatarProps) {
   return (
-    <Tooltip disabled={!hasTooltip} aria-label={project.slug} title={tooltip}>
+    <Tooltip disabled={!hasTooltip} title={tooltip}>
       <PlatformList
         // `platform` is a user selectable option that is performed during the onboarding process. The reason why this
         // is not the default is because there currently is no way to update it. Fallback to this if project does not

@@ -122,7 +122,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
     <Flex align="center">
       <StatusIndicator
         status={checkStatusToIndicatorStatus[status]}
-        tooltipTitle={tct('Check-in Status: [statusText]', {statusText})}
+        tooltipTitle={t('Check-in Status: %s', statusText)}
       />
       {statusText}
     </Flex>

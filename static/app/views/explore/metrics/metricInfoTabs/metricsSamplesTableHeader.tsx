@@ -96,7 +96,7 @@ function FieldHeaderCellWrapper({
         }}
         source={source}
       >
-        <Tooltip showOnlyOnOverflow aria-label={t('Column name')} title={label}>
+        <Tooltip showOnlyOnOverflow title={label}>
           {children}
         </Tooltip>
       </StyledSimpleTableHeaderCell>
@@ -111,15 +111,15 @@ function FieldHeaderCellWrapper({
       noPadding={!hasPadding}
       source={source}
     >
-      <Tooltip showOnlyOnOverflow aria-label={t('Column name')} title={label}>
+      <Tooltip showOnlyOnOverflow title={label}>
         {children}
       </Tooltip>
     </StyledSimpleTableHeaderCell>
   );
 }
 
-function getFieldLabel(field: SampleTableColumnKey): ReactNode {
-  const fieldLabels: Record<SampleTableColumnKey, () => ReactNode> = {
+function getFieldLabel(field: SampleTableColumnKey) {
+  const fieldLabels: Record<SampleTableColumnKey, () => string | null> = {
     [VirtualTableSampleColumnKey.EXPAND_ROW]: () => null,
     [TraceMetricKnownFieldKey.TRACE]: () => t('Trace ID'),
     [TraceMetricKnownFieldKey.METRIC_VALUE]: () => t('Value'),

@@ -71,7 +71,7 @@ export function MonitorEnvironmentLabel({monitorEnv}: Props) {
       </Tooltip>
       <Tooltip
         disabled={!label}
-        aria-label={t('Environment status')}
+
         title={label}
         skipWrapper
       >

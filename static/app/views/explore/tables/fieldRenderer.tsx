@@ -68,7 +68,7 @@ interface FieldProps {
    * Explore state that "View similar spans/traces" links on old rows keep.
    */
   similarEventsQueryParams?: SimilarEventsQueryParams;
-  tooltipTitle?: React.ReactNode;
+  tooltipTitle?: string;
   unit?: string;
   usePortalOnDropdown?: boolean;
 }
@@ -181,12 +181,7 @@ function BaseExploreFieldRenderer({
 
   if (defined(tooltipTitle)) {
     rendered = (
-      <Tooltip
-        aria-label={t('Field value')}
-        title={tooltipTitle}
-        showOnlyOnOverflow
-        containerDisplayMode="block"
-      >
+      <Tooltip title={tooltipTitle} showOnlyOnOverflow containerDisplayMode="block">
         {rendered}
       </Tooltip>
     );

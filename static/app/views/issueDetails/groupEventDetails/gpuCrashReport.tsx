@@ -53,7 +53,7 @@ type Lane = {label: string; stages: Stage[]};
 type MarkerData = {Pipe?: string; Status?: string; Type?: string; frames?: string[]};
 
 type FlowStep = {
-  detail: ReactNode;
+  detail: string;
   icon: ReactNode;
   label: string;
   variant: 'danger' | 'warning' | 'success';
@@ -376,11 +376,7 @@ function Flow({steps}: {steps: FlowStep[]}) {
           <Fragment key={step.label}>
             {i > 0 ? <IconChevron direction="right" size="xs" /> : null}
             <Tag variant={step.variant} icon={step.icon}>
-              <InfoText
-                variant="inherit"
-                aria-label={t('GPU crash details')}
-                title={step.detail}
-              >
+              <InfoText variant="inherit" title={step.detail}>
                 {step.label}
               </InfoText>
             </Tag>

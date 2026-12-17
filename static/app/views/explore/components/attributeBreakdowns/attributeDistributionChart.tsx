@@ -8,7 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openAttributeBreakdownViewerModal} from 'sentry/actionCreators/modal';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {TooltipActions} from 'sentry/views/explore/hooks/useAttributeBreakdownsTooltip';
 import {useAttributeBreakdownsTooltip} from 'sentry/views/explore/hooks/useAttributeBreakdownsTooltip';
@@ -100,10 +100,10 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={color}>
             <Tooltip
               showUnderline
-              aria-label={t('Attribute coverage')}
-              title={tct(
-                '[percent] of spans in your query have this attribute populated',
-                {percent: percentageFormatter(populationPercentage)}
+
+              title={t(
+                '%s of spans in your query have this attribute populated',
+                percentageFormatter(populationPercentage)
               )}
             >
               {percentageFormatter(populationPercentage)}

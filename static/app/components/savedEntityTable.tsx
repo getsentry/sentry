@@ -156,16 +156,10 @@ SavedEntityTable.CellName = function CellName({
 }: {
   children: ReactNode;
   to: string;
-  title?: ReactNode;
+  title?: string;
 }) {
   return (
-    <Tooltip
-      aria-label={t('Saved item name')}
-      title={title}
-      disabled={!title}
-      showOnlyOnOverflow
-      skipWrapper
-    >
+    <Tooltip title={title} disabled={!title} showOnlyOnOverflow skipWrapper>
       <StyledLink to={to}>{children}</StyledLink>
     </Tooltip>
   );

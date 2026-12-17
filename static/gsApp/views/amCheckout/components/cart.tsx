@@ -247,16 +247,15 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
                     <Tag variant="muted">{t('Available')}</Tag>
                   ) : (
                     <Tooltip
-                      aria-label={t('Product availability')}
-                      title={tct('This product is only available with [budgetTerm].', {
-                        budgetTerm:
-                          (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
+                      title={t(
+                        'This product is only available with %s.',
+                        (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
                           ' ' +
                           displayBudgetName(activePlan, {
                             abbreviated: activePlan.budgetTerm === 'pay-as-you-go',
                             withBudget: true,
-                          }),
-                      })}
+                          })
+                      )}
                     >
                       <Tag variant="muted" icon={<IconLock locked size="xs" />}>
                         <Text size={{zero: 'xs', sm: 'sm'}}>

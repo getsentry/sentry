@@ -10,8 +10,6 @@ import {useSliderState} from '@react-stately/slider';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {t} from 'sentry/locale';
-
 import {SliderThumb} from './thumb';
 
 export interface SliderProps
@@ -29,7 +27,7 @@ export interface SliderProps
   allowedValues?: number[];
   className?: string;
   disabled?: boolean;
-  disabledReason?: React.ReactNode;
+  disabledReason?: string;
   error?: boolean;
   /**
    * Apply custom formatting to output/tick labels. If only units are needed, use the
@@ -203,7 +201,6 @@ export function Slider({
 
   return (
     <Tooltip
-      aria-label={t('Field availability')}
       title={disabledReason}
       disabled={!disabled}
       skipWrapper

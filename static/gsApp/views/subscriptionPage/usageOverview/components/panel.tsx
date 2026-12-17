@@ -94,6 +94,8 @@ function PanelHeader({
     return null;
   }
 
+  const configureLabel = t('Configure %s', displayName);
+
   return (
     <Flex
       gap="md"
@@ -116,11 +118,8 @@ function PanelHeader({
         <LinkButton
           to={`${productLink}?referrer=${USAGE_OVERVIEW_PANEL_REFERRER}`}
           icon={<IconSettings />}
-          aria-label={t('Configure %s', displayName)}
-          tooltipProps={{
-            'aria-label': t('Product settings'),
-            title: tct('Configure [productName]', {productName: displayName}),
-          }}
+          aria-label={configureLabel}
+          tooltipProps={{title: configureLabel}}
           analyticsEventName="Subscription Settings: Product Link Clicked"
           analyticsEventKey="subscription_settings.product_link_clicked"
           analyticsParams={{product: selectedProduct}}

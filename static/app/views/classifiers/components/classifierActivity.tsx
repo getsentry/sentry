@@ -9,7 +9,7 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
 import {Placeholder} from 'sentry/components/placeholder';
 import {getRelativeSummary} from 'sentry/components/timeRangeSelector/utils';
-import {t, tct, tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -31,19 +31,22 @@ function getSummary(stats: ClassifierListStats) {
   const period = getRelativeSummary(CLASSIFIER_LIST_STATS_PERIOD);
   const classifications = tn('classification', 'classifications', stats.classified);
   if (!stats.hasMatches) {
-    return tct('[period]: [classified] [classifications]', {
+    return t('%(period)s: %(classified)s %(classifications)s', {
       period,
       classified: stats.classified.toLocaleString(),
       classifications,
     });
   }
-  return tct('[period]: [matches] of [classified] [classifications] matched ([rate])', {
-    period,
-    matches: stats.matches.toLocaleString(),
-    classified: stats.classified.toLocaleString(),
-    classifications,
-    rate: formatPercentage(stats.classified ? stats.matches / stats.classified : 0, 1),
-  });
+  return t(
+    '%(period)s: %(matches)s of %(classified)s %(classifications)s matched (%(rate)s)',
+    {
+      period,
+      matches: stats.matches.toLocaleString(),
+      classified: stats.classified.toLocaleString(),
+      classifications,
+      rate: formatPercentage(stats.classified ? stats.matches / stats.classified : 0, 1),
+    }
+  );
 }
 
 function getActivityLabel(stats: ClassifierListStats) {
@@ -98,7 +101,6 @@ export function ClassifierActivity({labelSizer, result}: ClassifierActivityProps
       </Container>
       <Stack align="start">
         <InfoText
-          aria-label={t('Classification activity')}
           title={getSummary(stats)}
           size="sm"
           variant={stats.hasMatches ? undefined : 'muted'}

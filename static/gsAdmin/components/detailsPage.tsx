@@ -57,7 +57,7 @@ export type BadgeItem = {
   /**
    * A tooltip rendered on the badge
    */
-  help?: React.ReactNode;
+  help?: string | null;
   /**
    * Tag type
    */
@@ -143,7 +143,7 @@ export function DetailsPage({
                 <Tooltip
                   key={badge.name}
                   disabled={!badge.help}
-                  aria-label="Account details"
+
                   title={badge.help}
                 >
                   <Tag variant={badge.level ?? 'muted'}>{badge.name}</Tag>

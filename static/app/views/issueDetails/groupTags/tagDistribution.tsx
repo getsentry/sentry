@@ -8,7 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DeviceName} from 'sentry/components/deviceName';
 import {Version} from 'sentry/components/version';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {percent} from 'sentry/utils';
 
 import type {GroupTag} from './useGroupTags';
@@ -32,7 +32,7 @@ interface TagDistributionPanelProps {
    * The row tooltip, e.g. "12 of 40 tagged events". Built by the caller so each
    * surface keeps its own copy as one whole sentence for translators.
    */
-  formatCount: (count: number, total: number) => React.ReactNode;
+  formatCount: (count: number, total: number) => string;
   title: string;
   /**
    * Everything the values were counted out of, including the ones the panel does
@@ -111,11 +111,7 @@ export function TagDistributionPanel({
               >
                 <TagValue>{valueComponent}</TagValue>
               </Tooltip>
-              <Tooltip
-                aria-label={t('Tag count')}
-                title={formatCount(tagValue.count, totalValues)}
-                skipWrapper
-              >
+              <Tooltip title={formatCount(tagValue.count, totalValues)} skipWrapper>
                 <Grid align="center" column="2 / -1" columns="subgrid">
                   <TagBarValue>{displayPercentage}</TagBarValue>
                   <TagBar percentage={percentage} />
@@ -128,7 +124,6 @@ export function TagDistributionPanel({
           <TagValueRow>
             <TagValue>{t('Other')}</TagValue>
             <Tooltip
-              aria-label={t('Tag count')}
               title={formatCount(totalValues - totalVisible, totalValues)}
               skipWrapper
             >
@@ -166,7 +161,7 @@ export function TagDistribution({tag}: {tag: GroupTag}) {
   return (
     <TagDistributionPanel
       formatCount={(count, total) =>
-        tct('[count] of [total] tagged events', {
+        t('%(count)s of %(total)s tagged events', {
           count: count.toLocaleString(),
           total: total.toLocaleString(),
         })

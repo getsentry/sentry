@@ -6,7 +6,7 @@ import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -188,9 +188,7 @@ function AddWidgetDropdown({
   ];
   const tooltip = hasEditAccess
     ? widgetLimitReached
-      ? tct('Max widgets ([maxWidgets]) per dashboard reached.', {
-          maxWidgets: MAX_WIDGETS,
-        })
+      ? t('Max widgets (%s) per dashboard reached.', MAX_WIDGETS)
       : null
     : t('You do not have permission to edit this dashboard');
 
@@ -203,7 +201,7 @@ function AddWidgetDropdown({
           {...triggerProps}
           size="sm"
           icon={<IconAdd />}
-          tooltipProps={{'aria-label': t('Widget limit'), title: tooltip}}
+          tooltipProps={{title: tooltip}}
           variant="primary"
         >
           {t('Add Widget')}

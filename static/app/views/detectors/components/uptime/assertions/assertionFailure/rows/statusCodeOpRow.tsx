@@ -25,7 +25,7 @@ export function StatusCodeOpRow({node}: {node: StatusCodeOpTreeNode}) {
       Status Code | Rule:{' '}
       <Text variant="primary">
         status_code{' '}
-        <Tooltip skipWrapper aria-label={t('Comparison operator')} title={label}>
+        <Tooltip skipWrapper title={label}>
           {symbol}
         </Tooltip>{' '}
         {node.value.value}

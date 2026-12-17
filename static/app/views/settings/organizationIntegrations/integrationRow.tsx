@@ -143,8 +143,8 @@ export function IntegrationRow(props: Props) {
 
   const getUpgradeTooltipTitle = () => {
     if (!hasIntegrationAccess) {
-      return tct(
-        "There's a new update for your [displayName] integration, please update your [noun]",
+      return t(
+        "There's a new update for your %(displayName)s integration, please update your %(noun)s",
         {displayName, noun: getIntegrationNoun(slug)}
       );
     }

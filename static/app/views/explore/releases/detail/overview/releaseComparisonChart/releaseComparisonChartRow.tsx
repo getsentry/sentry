@@ -60,7 +60,7 @@ export function ReleaseComparisonChartRow({
       <DescriptionCell>
         <Tooltip
           disabled={!tooltip}
-          aria-label={t('Release comparison')}
+
           title={tooltip}
           showUnderline
         >

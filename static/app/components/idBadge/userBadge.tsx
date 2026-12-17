@@ -4,14 +4,13 @@ import {InfoText} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
-import {t} from 'sentry/locale';
 import type {AvatarUser} from 'sentry/types/user';
 
 import {BadgeDisplayName} from './badgeDisplayName';
 import {BaseBadge, type BaseBadgeProps} from './baseBadge';
 
 export interface UserBadgeProps extends BaseBadgeProps {
-  displayEmail?: React.ReactNode | string;
+  displayEmail?: string;
   displayName?: React.ReactNode;
   hideEmail?: boolean;
   to?: string;
@@ -53,7 +52,7 @@ export function UserBadge({
                 <InfoText
                   {...containerProps}
                   as="div"
-                  aria-label={t('Email address')}
+
                   title={email}
                   mode="overflowOnly"
                   size="sm"

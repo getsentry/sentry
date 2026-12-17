@@ -4,7 +4,7 @@ import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {t, tct, tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 
 const MAX_TOOLTIP_PROJECTS = 2;
@@ -26,14 +26,14 @@ export function TeamProjectsCell({
   const projectNames = tooltipProjects.map(p => p.slug).join(', ');
   const tooltipContent =
     remainingCount > 0
-      ? tct('[projects] and [count] more', {
+      ? t('%(projects)s and %(count)s more', {
           projects: projectNames,
           count: remainingCount,
         })
       : projectNames;
 
   return (
-    <Tooltip aria-label={t('Team projects')} title={tooltipContent}>
+    <Tooltip title={tooltipContent}>
       <ProjectsLink to={teamProjectsUrl}>
         {tn('%s project', '%s projects', projects.length)}
       </ProjectsLink>

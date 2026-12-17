@@ -5,7 +5,7 @@ import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {User} from 'sentry/types/user';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -80,13 +80,10 @@ export function TextWidgetViewerModal(props: Props) {
               }}
               disabled={!hasEditAccess}
               tooltipProps={{
-                'aria-label': t('Widget permissions'),
                 title: hasEditAccess
                   ? undefined
                   : isPrebuiltDashboard
-                    ? tct('[label] dashboards cannot be edited', {
-                        label: PREBUILT_DASHBOARD_LABEL,
-                      })
+                    ? t('%s dashboards cannot be edited', PREBUILT_DASHBOARD_LABEL)
                     : t('You do not have permission to edit this widget'),
               }}
             >

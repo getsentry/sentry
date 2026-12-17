@@ -172,14 +172,7 @@ export function SharedSpendLimitPriceTable({
                   })}
                 </Text>
               )}
-              {tooltipText && (
-                <InfoTip
-                  aria-label={t('Product details')}
-                  title={tooltipText}
-                  position="top"
-                  size="xs"
-                />
-              )}
+              {tooltipText && <InfoTip title={tooltipText} position="top" size="xs" />}
             </Table.RowCell>
             <Table.RowCell
               column={STACKED_CELL_COLUMN}

@@ -32,10 +32,10 @@ type EntityHeaderLeadingGraphicBase =
        */
       label: string;
       /**
-       * Richer hover content than `label`. Mouse-only — the graphic is not
-       * focusable — so keep anything a user needs in `label` itself.
+       * Extra text on hover. Keep essential information in `label` because
+       * the graphic cannot receive keyboard focus.
        */
-      tooltip?: React.ReactNode;
+      tooltip?: string;
     }
   | {
       /**
@@ -145,11 +145,7 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
   );
 
   return graphic.label ? (
-    <Tooltip
-      aria-label={graphic.label}
-      title={graphic.tooltip ?? graphic.label}
-      skipWrapper
-    >
+    <Tooltip title={graphic.tooltip ?? graphic.label} skipWrapper>
       {slot}
     </Tooltip>
   ) : (

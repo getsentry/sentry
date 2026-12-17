@@ -13,7 +13,7 @@ import {
   GridLineLabels,
   GridLineOverlay,
 } from 'sentry/components/checkInTimeline/gridLines';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -163,8 +163,7 @@ export function IssueCronCheckTimeline({group}: {group: Group}) {
               <Fragment key={env}>
                 {statEnvironments.length > 1 && (
                   <EnvironmentLabel
-                    aria-label={t('Monitor environment')}
-                    title={tct('Environment: [env]', {env})}
+                    title={t('Environment: %s', env)}
                     style={{top: envIndex * totalHeight + timelineHeight}}
                   >
                     {env}

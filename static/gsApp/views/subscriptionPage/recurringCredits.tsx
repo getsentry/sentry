@@ -53,7 +53,7 @@ export function RecurringCredits({displayType, planDetails}: Props) {
 
   const getTooltipTitle = (credit: RecurringCredit) => {
     return credit.type === 'discount' || credit.type === 'percent'
-      ? tct('[amount] per month or [annualAmount] remaining towards an annual plan.', {
+      ? t('%(amount)s per month or %(annualAmount)s remaining towards an annual plan.', {
           amount: displayPrice({cents: credit.amount}),
           annualAmount: displayPrice({
             cents: Math.min(credit.amount * 12, credit.totalAmountRemaining),
@@ -67,11 +67,7 @@ export function RecurringCredits({displayType, planDetails}: Props) {
       return (
         <Fragment>
           {tct('[amount]/mo', {amount: displayPrice({cents: credit.amount})})}
-          <StyledInfoTip
-            aria-label={t('Recurring credits')}
-            title={getTooltipTitle(credit)}
-            size="xs"
-          />
+          <StyledInfoTip title={getTooltipTitle(credit)} size="xs" />
         </Fragment>
       );
     }

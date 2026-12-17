@@ -64,7 +64,7 @@ function UsageBreakdownField({
 }: {
   field: React.ReactNode;
   value: React.ReactNode;
-  help?: React.ReactNode;
+  help?: string;
 }) {
   return (
     <Stack gap="sm">
@@ -72,7 +72,7 @@ function UsageBreakdownField({
         <Text variant="muted" bold uppercase size="sm">
           {field}
         </Text>
-        {help && <InfoTip aria-label={t('Usage breakdown')} title={help} size="xs" />}
+        {help && <InfoTip title={help} size="xs" />}
       </Flex>
       <Text size="lg">{value}</Text>
     </Stack>
@@ -166,9 +166,9 @@ function UsageBreakdownInfo({
                   )}
                 </Fragment>
               }
-              help={tct(
-                "The amount of [budgetTerm] you've used so far on this product in the current month.",
-                {budgetTerm: displayBudgetName(plan)}
+              help={t(
+                "The amount of %s you've used so far on this product in the current month.",
+                displayBudgetName(plan)
               )}
             />
           )}

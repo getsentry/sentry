@@ -719,13 +719,10 @@ export function DataWidgetViewerModal(props: Props) {
                 }}
                 disabled={!hasEditAccess}
                 tooltipProps={{
-                  'aria-label': t('Widget permissions'),
                   title: hasEditAccess
                     ? undefined
                     : isPrebuiltDashboard
-                      ? tct('[label] dashboards cannot be edited', {
-                          label: PREBUILT_DASHBOARD_LABEL,
-                        })
+                      ? t('%s dashboards cannot be edited', PREBUILT_DASHBOARD_LABEL)
                       : t('You do not have permission to edit this widget'),
                 }}
               >

@@ -2,7 +2,7 @@ import {useTheme} from '@emotion/react';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
 import {ScoreBar} from './scoreBar';
@@ -29,30 +29,28 @@ export function UserMisery(props: Props) {
   const palette = Array.from<string>({length: bars}).fill(colors[0]);
   const score = Math.round(adjustedMisery * palette.length);
 
-  let title: React.ReactNode;
+  let title: string;
   if (defined(miserableUsers) && defined(totalUsers) && defined(miseryLimit)) {
-    title = tct(
-      '[miserableUsers] out of [totalUsers] unique users waited more than [duration]ms (4x the response time threshold)',
+    title = t(
+      '%(miserableUsers)s out of %(totalUsers)s unique users waited more than %(duration)sms (4x the response time threshold)',
       {miserableUsers, totalUsers, duration: 4 * miseryLimit}
     );
   } else if (defined(miseryLimit)) {
-    title = tct(
-      'User Misery score is [userMisery], representing users who waited more than [duration]ms (4x the response time threshold)',
+    title = t(
+      'User Misery score is %(userMisery)s, representing users who waited more than %(duration)sms (4x the response time threshold)',
       {duration: 4 * miseryLimit, userMisery: userMisery.toFixed(3)}
     );
   } else if (defined(miserableUsers) && defined(totalUsers)) {
-    title = tct(
-      'User Misery score is [userMisery], meaning [miserableUsers] out of [totalUsers] unique users had a miserable experience.',
+    title = t(
+      'User Misery score is %(userMisery)s, meaning %(miserableUsers)s out of %(totalUsers)s unique users had a miserable experience.',
       {miserableUsers, totalUsers, userMisery: userMisery.toFixed(3)}
     );
   } else {
-    title = tct('User Misery score is [userMisery].', {
-      userMisery: userMisery.toFixed(3),
-    });
+    title = t('User Misery score is %s.', userMisery.toFixed(3));
   }
 
   return (
-    <Tooltip aria-label={t('User Misery')} title={title} containerDisplayMode="block">
+    <Tooltip title={title} containerDisplayMode="block">
       <ScoreBar
         size={barHeight}
         score={score}

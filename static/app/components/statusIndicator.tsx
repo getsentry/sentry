@@ -3,12 +3,10 @@ import styled from '@emotion/styled';
 import type {AlertVariant} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {t} from 'sentry/locale';
-
 type StatusVariant = AlertVariant | 'resolved';
 export interface StatusIndicatorProps {
   status: StatusVariant;
-  tooltipTitle: React.ReactNode;
+  tooltipTitle: string;
 }
 
 /**
@@ -20,7 +18,7 @@ export function StatusIndicator({status, tooltipTitle}: StatusIndicatorProps) {
   const color = status === 'resolved' ? 'success' : status;
 
   return (
-    <Tooltip aria-label={t('Status details')} title={tooltipTitle} skipWrapper>
+    <Tooltip title={tooltipTitle} skipWrapper>
       <StatusLevel color={color} />
     </Tooltip>
   );
