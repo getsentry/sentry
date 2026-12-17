@@ -129,7 +129,7 @@ function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function describeMonitorTrigger(monitor: MetricDetector): string | null {
+function describeMonitorTrigger(monitor: MetricDetector): string | null {
   const snubaQuery = monitor.dataSources[0]?.queryObj?.snubaQuery;
   if (!snubaQuery) {
     return null;
