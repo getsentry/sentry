@@ -35,7 +35,6 @@ type SearchQueryBuilderBooleanProps = {
 
 function FilterDelete({token, state, item}: SearchQueryBuilderBooleanProps) {
   const {dispatch} = useSearchQueryBuilderState();
-  const {disabled} = useSearchQueryBuilderConfig();
   const filterButtonProps = useFilterButtonProps({state, item});
 
   return (
@@ -44,7 +43,6 @@ function FilterDelete({token, state, item}: SearchQueryBuilderBooleanProps) {
       onClick={() => {
         dispatch({type: 'DELETE_TOKEN', token});
       }}
-      disabled={disabled}
       {...filterButtonProps}
     >
       <IconClose size="xs" />
@@ -108,6 +106,7 @@ export function SearchQueryBuilderBoolean({
         ref={ref}
         size="sm"
         focus="manual"
+        readonly={disabled}
         state={tokenHasWarning ? 'warning' : tokenHasError ? 'invalid' : undefined}
         aria-label={token.text}
         aria-invalid={tokenHasError}
@@ -117,7 +116,6 @@ export function SearchQueryBuilderBoolean({
           render={renderGridCell(
             gridCellProps,
             <CompactSelect
-              disabled={disabled}
               size="sm"
               value={tokenText}
               options={LOGIC_OPERATOR_OPTIONS}
@@ -125,7 +123,6 @@ export function SearchQueryBuilderBoolean({
                 return (
                   // @ts-expect-error we don't allow arbitrary buttons as triggers
                   <OpButton
-                    disabled={disabled}
                     aria-label={t('Edit logic operator: %s', tokenText)}
                     {...mergeProps(triggerProps, filterButtonProps, focusWithinProps)}
                   >
@@ -139,7 +136,9 @@ export function SearchQueryBuilderBoolean({
               }}
             />
           )}
-        />
+        >
+          {tokenText}
+        </Chip.Operator>
         <Chip.Dismiss
           render={renderGridCell(
             gridCellProps,
