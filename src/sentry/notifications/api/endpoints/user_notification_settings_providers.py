@@ -10,6 +10,7 @@ from sentry.api.exceptions import ParameterValidationError
 from sentry.api.serializers import serialize
 from sentry.integrations.types import PERSONAL_NOTIFICATION_PROVIDERS
 from sentry.notifications.api.parsers.notifications import validate_type
+from sentry.notifications.inbox_settings import copy_workflow_settings_to_inbox
 from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
 from sentry.notifications.serializers import NotificationSettingsProviderSerializer
 from sentry.notifications.types import NotificationSettingsOptionEnum
@@ -81,6 +82,7 @@ class UserNotificationSettingsProvidersEndpoint(UserEndpoint):
                     defaults={"value": value},
                 )
                 new_rows.append(notification_setting_provider)
+            copy_workflow_settings_to_inbox(user, type=data["type"], scope_type=data["scope_type"])
         return Response(
             serialize(new_rows, request.user, NotificationSettingsProviderSerializer()),
             status=status.HTTP_201_CREATED,
