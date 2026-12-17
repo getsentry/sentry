@@ -19,11 +19,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     Checkpoint,
     EvaluatorConfig,
 )
-from sentry.anomaly_detection.inputs.measurements import collect
-from sentry.anomaly_detection.inputs.new_failures import (
-    collect_new_failure_modes,
-    new_failure_thresholds,
-)
+from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
@@ -246,10 +242,7 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
         return False
 
-    rows = collect(organization, projects, fetch_start, end, "1m")
-    new_issues = collect_new_failure_modes(
-        organization, projects, new_failure_thresholds(shapes), fetch_start, end
-    )
+    rows, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
     decisions, next_checkpoint = advance_org(
         rows=rows,
         shapes=shapes.series,

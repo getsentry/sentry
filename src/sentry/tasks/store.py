@@ -22,11 +22,6 @@ from sentry.event_preprocessors import get_event_preprocessors
 from sentry.feedback.usecases.ingest.save_event_feedback import (
     save_event_feedback as save_event_feedback_impl,
 )
-from sentry.ingest.event_payload import (
-    get_event_payload_transport,
-    load_event_payload,
-    prepare_submit,
-)
 from sentry.ingest.types import ConsumerType
 from sentry.killswitches import killswitch_matches_context
 from sentry.lang.native.symbolicator import SymbolicatorTaskKind
@@ -35,7 +30,6 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.relay.datascrubbing import scrub_data
-from sentry.services.eventstore import processing
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.tasks.symbolication import get_symbolication_functions
@@ -46,7 +40,6 @@ from sentry.taskworker.namespaces import (
     issues_tasks,
 )
 from sentry.utils import metrics
-from sentry.utils.cache import cache_key_for_event
 from sentry.utils.event import track_event_since_received
 from sentry.utils.event_tracker import TransactionStageStatus, track_sampled_event
 from sentry.utils.kvstore.bigtable import BigtableTransientError, cap_bigtable_operation_timeout
@@ -100,24 +93,32 @@ def should_process(data: Mapping[str, Any]) -> bool:
     return False
 
 
+def report_missing_payload(
+    stage: str, event_id: str | None, task_kwargs: Mapping[str, Any]
+) -> None:
+    # Tasks queued before payloads moved inline carry only a processing store key.
+    metrics.incr("events.failed", tags={"reason": "cache", "stage": stage}, skip_internal=False)
+    error_logger.error(
+        "tasks.store.missing_payload",
+        extra={"stage": stage, "event_id": event_id, "cache_key": task_kwargs.get("cache_key")},
+    )
+
+
 def submit_process(
     from_reprocessing: bool,
-    cache_key: str | None,
     event_id: str | None,
     start_time: float | None,
+    data: MutableMapping[str, Any],
     data_has_changed: bool = False,
     from_symbolicate: bool = False,
     has_attachments: bool = False,
-    data: MutableMapping[str, Any] | None = None,
     unprocessed: MutableMapping[str, Any] | None = None,
 ) -> None:
-    data, cache_key = prepare_submit(data, cache_key, event_id)
     if from_reprocessing:
         task = process_event_from_reprocessing
     else:
         task = process_event
     task.delay(
-        cache_key=cache_key,
         start_time=start_time,
         event_id=event_id,
         data_has_changed=data_has_changed,
@@ -137,15 +138,12 @@ class SaveEventTaskKind:
 def submit_save_event(
     task_kind: SaveEventTaskKind,
     project_id: int,
-    cache_key: str | None,
     event_id: str | None,
     start_time: float | None,
-    data: MutableMapping[str, Any] | None,
+    data: MutableMapping[str, Any],
     inline: bool = False,
     unprocessed: MutableMapping[str, Any] | None = None,
 ) -> None:
-    data, cache_key = prepare_submit(data, cache_key, event_id)
-
     # XXX: honor from_reprocessing
     if task_kind.has_attachments:
         task = save_event_attachments
@@ -153,7 +151,6 @@ def submit_save_event(
         task = save_event
 
     task_kwargs = {
-        "cache_key": cache_key,
         "data": data,
         "start_time": start_time,
         "event_id": event_id,
@@ -168,12 +165,11 @@ def submit_save_event(
 
 
 def _do_preprocess_event(
-    cache_key: str | None,
-    data: MutableMapping[str, Any] | None,
     start_time: float | None,
     event_id: str | None,
     from_reprocessing: bool,
     project: Project | None,
+    data: MutableMapping[str, Any],
     has_attachments: bool = False,
     inline_save_event: bool = False,
 ) -> None:
@@ -185,13 +181,6 @@ def _do_preprocess_event(
     from sentry.tasks.symbolication import (
         submit_symbolicate,
     )
-
-    data = load_event_payload(data, cache_key, processing.event_processing_store)
-
-    if data is None:
-        metrics.incr("events.failed", tags={"reason": "cache", "stage": "pre"}, skip_internal=False)
-        error_logger.error("preprocess.failed.empty", extra={"cache_key": cache_key})
-        return
 
     track_event_since_received(
         step="start_preprocess_event",
@@ -240,14 +229,12 @@ def _do_preprocess_event(
         )
         and is_gpu_crash_event(data)
     ):
-        task_data, cache_key = prepare_submit(data, cache_key, event_id=event_id)
         symbolicate_gpu_crash_event.delay(
-            cache_key=cache_key,
             event_id=event_id,
             start_time=start_time,
             has_attachments=has_attachments,
             from_reprocessing=from_reprocessing,
-            data=task_data,
+            data=data,
         )
         return
 
@@ -277,24 +264,17 @@ def _do_preprocess_event(
                 "symbolication_function": symbolication_function_name,
             },
         ):
-            # Base the backup on the cache key fixed at ingest, not on current options, so
-            # `save_event` can rely on events without a cache key having no Redis backup.
-            transport = get_event_payload_transport(event_id)
-            if cache_key and transport.cache:
-                reprocessing2.backup_unprocessed_event(data=original_data)
-
             submit_symbolicate(
                 SymbolicatorTaskKind(
                     function=symbolication_function,
                     is_reprocessing=from_reprocessing,
                 ),
-                cache_key=cache_key,
                 event_id=event_id,
                 start_time=start_time,
                 has_attachments=has_attachments,
                 symbolicate_functions=symbolicate_functions,
                 data=data,
-                unprocessed_pending=transport.inline or not cache_key,
+                unprocessed_pending=True,
             )
             return
         # else: go directly to process, do not go through the symbolicate queue, do not collect 200
@@ -303,7 +283,6 @@ def _do_preprocess_event(
     if should_symbolicate or should_process(data):
         submit_process(
             from_reprocessing=from_reprocessing,
-            cache_key=cache_key,
             event_id=event_id,
             start_time=start_time,
             data_has_changed=False,
@@ -318,7 +297,6 @@ def _do_preprocess_event(
             from_reprocessing=from_reprocessing,
         ),
         project_id=project_id,
-        cache_key=cache_key,
         event_id=event_id,
         start_time=start_time,
         data=original_data,
@@ -327,8 +305,7 @@ def _do_preprocess_event(
 
 
 def preprocess_event(
-    cache_key: str | None = None,
-    data: MutableMapping[str, Any] | None = None,
+    data: MutableMapping[str, Any],
     start_time: float | None = None,
     event_id: str | None = None,
     project: Project | None = None,
@@ -337,7 +314,6 @@ def preprocess_event(
     **kwargs: Any,
 ) -> None:
     return _do_preprocess_event(
-        cache_key=cache_key,
         data=data,
         start_time=start_time,
         event_id=event_id,
@@ -349,15 +325,13 @@ def preprocess_event(
 
 
 def preprocess_event_from_reprocessing(
-    cache_key: str | None = None,
-    data: MutableMapping[str, Any] | None = None,
+    data: MutableMapping[str, Any],
     start_time: float | None = None,
     event_id: str | None = None,
     project: Project | None = None,
     **kwargs: Any,
 ) -> None:
     return _do_preprocess_event(
-        cache_key=cache_key,
         data=data,
         start_time=start_time,
         event_id=event_id,
@@ -397,25 +371,15 @@ def normalize_event(data: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
 
 
 def do_process_event(
-    cache_key: str | None,
     start_time: float | None,
     event_id: str | None,
     from_reprocessing: bool,
-    data: MutableMapping[str, Any] | None = None,
+    data: MutableMapping[str, Any],
     data_has_changed: bool = False,
     from_symbolicate: bool = False,
     has_attachments: bool = False,
     unprocessed: MutableMapping[str, Any] | None = None,
 ) -> None:
-    data = load_event_payload(data, cache_key, processing.event_processing_store)
-
-    if data is None:
-        metrics.incr(
-            "events.failed", tags={"reason": "cache", "stage": "process"}, skip_internal=False
-        )
-        error_logger.error("process.failed.empty", extra={"cache_key": cache_key})
-        return
-
     track_event_since_received(
         step="start_process_event",
         event_data=data,
@@ -434,7 +398,6 @@ def do_process_event(
         submit_save_event(
             task_kind,
             project_id=project_id,
-            cache_key=cache_key,
             event_id=data_event_id,
             start_time=start_time,
             data=data,
@@ -523,13 +486,12 @@ def do_process_event(
     compression_type=CompressionType.ZSTD,
 )
 def process_event(
-    cache_key: str | None = None,
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     data_has_changed: bool = False,
     from_symbolicate: bool = False,
     has_attachments: bool = False,
-    data: MutableMapping[str, Any] | None = None,
     unprocessed: MutableMapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> None:
@@ -538,13 +500,14 @@ def process_event(
 
     This excludes symbolication via symbolicator service (see symbolicate_event).
 
-    :param string cache_key: the cache key for the event data
     :param int start_time: the timestamp when the event was ingested
     :param string event_id: the event identifier
     :param boolean data_has_changed: set to True if the event data was changed in previous tasks
     """
+    if data is None:
+        report_missing_payload("process", event_id, kwargs)
+        return
     return do_process_event(
-        cache_key=cache_key,
         start_time=start_time,
         event_id=event_id,
         from_reprocessing=False,
@@ -564,18 +527,19 @@ def process_event(
     compression_type=CompressionType.ZSTD,
 )
 def process_event_from_reprocessing(
-    cache_key: str | None = None,
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     data_has_changed: bool = False,
     from_symbolicate: bool = False,
     has_attachments: bool = False,
-    data: MutableMapping[str, Any] | None = None,
     unprocessed: MutableMapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("process", event_id, kwargs)
+        return
     return do_process_event(
-        cache_key=cache_key,
         start_time=start_time,
         event_id=event_id,
         from_reprocessing=True,
@@ -600,19 +564,11 @@ def _save_event_nodestore_timeout(
     return cap_bigtable_operation_timeout(timeout_seconds)
 
 
-def _processing_store_key(cache_key: str | None, project_id: int, event_id: str) -> str:
-    # Events sent inline have no cache key, but may still have an unprocessed
-    # backup stored under their event's key.
-    return cache_key or cache_key_for_event({"project": project_id, "event_id": event_id})
-
-
 def _do_save_event(
-    cache_key: str | None = None,
-    data: MutableMapping[str, Any] | None = None,
+    data: MutableMapping[str, Any],
     start_time: float | None = None,
     project_id: int | None = None,
     has_attachments: bool = False,
-    consumer_type: str | None = None,
     unprocessed: MutableMapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> None:
@@ -625,16 +581,8 @@ def _do_save_event(
     from sentry.event_manager import EventManager, PersistFailure, resolve_project
     from sentry.exceptions import HashDiscarded
 
-    if consumer_type and consumer_type == ConsumerType.Transactions:
-        processing_store = processing.transaction_processing_store
-    else:
-        processing_store = processing.event_processing_store
-
-    data = load_event_payload(data, cache_key, processing_store)
-    event_type = data and data.get("type") or "none"
-
-    if data:
-        data["save_event_start"] = time()
+    event_type = data.get("type") or "none"
+    data["save_event_start"] = time()
 
     track_event_since_received(
         step="start_save_event",
@@ -645,27 +593,8 @@ def _do_save_event(
         # only when we come from reprocessing we get a project_id sent into
         # the task.
         if project_id is None:
-            assert data is not None
             project_id = data.pop("project")
             set_current_event_project(project_id)
-
-        # This covers two cases: where data is None because we did not manage
-        # to fetch it from the default cache or the empty dictionary was
-        # stored in the default cache.  The former happens if the event
-        # expired while being on the queue, the second happens on reprocessing
-        # if the raw event was deleted concurrently while we held on to
-        # it.  This causes the node store to delete the data and we end up
-        # fetching an empty dict.  We could in theory not invoke `save_event`
-        # in those cases but it's important that we always clean up the
-        # reprocessing reports correctly or they will screw up the UI.  So
-        # to future proof this correctly we just handle this case here.
-        if not data:
-            metrics.incr(
-                "events.failed", tags={"reason": "cache", "stage": "post"}, skip_internal=False
-            )
-            return
-
-        cleanup_event_id = data["event_id"]
 
         all_attachments = []
         attachments = []
@@ -674,8 +603,7 @@ def _do_save_event(
         persist_retry_scheduled = False
         try:
             if has_attachments:
-                # Attachment cache keys are carried in _attachments, independently
-                # of whether the event payload itself is in the processing store.
+                # Attachment cache keys are carried in _attachments.
                 all_attachments = list(get_attachments_for_event(data))
                 # we won’t be needing the transient attachments after this anymore
                 data.pop("_attachments", None)
@@ -706,7 +634,6 @@ def _do_save_event(
                             project=project,
                             assume_normalized=True,
                             start_time=start_time,
-                            cache_key=cache_key,
                             attachments=attachments,
                             unprocessed=unprocessed,
                             persist_failure=persist_failure,
@@ -722,7 +649,7 @@ def _do_save_event(
                         # The retry doesn't carry attachments. Events outside the rollout
                         # would be retried once it reaches 100%.
                         if all_attachments or not in_rollout_group(
-                            rollout_option, cleanup_event_id
+                            rollout_option, data["event_id"]
                         ):
                             metrics.incr(
                                 "events.save_event.persist_retry.skipped",
@@ -750,22 +677,8 @@ def _do_save_event(
             raise
 
         finally:
-            # The retry still needs the unprocessed backup, and cleans up once it's done.
+            # The retry marks the event as reprocessed once its last attempt is done.
             if not persist_retry_scheduled:
-                # Keep the combined deletion until unprocessed payloads migrate.
-                # Inline-only events incur an unnecessary working-payload delete,
-                # but still need their :u backup cleaned up, including on save failure.
-                processing_store.delete_by_key(
-                    _processing_store_key(cache_key, project_id, cleanup_event_id)
-                )
-
-                if consumer_type == ConsumerType.Transactions and cache_key:
-                    track_sampled_event(
-                        cleanup_event_id,
-                        ConsumerType.Transactions,
-                        TransactionStageStatus.REDIS_DELETED,
-                    )
-
                 reprocessing2.mark_event_reprocessed(data)
             if all_attachments and project:
                 delete_cached_and_ratelimited_attachments(project, all_attachments)
@@ -784,19 +697,19 @@ def _do_save_event(
     compression_type=CompressionType.ZSTD,
 )
 def save_event(
-    cache_key: str | None = None,
     data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("post", event_id, kwargs)
+        return
     _do_save_event(
-        cache_key,
-        data,
-        start_time,
-        project_id,
-        consumer_type=ConsumerType.Events,
+        data=data,
+        start_time=start_time,
+        project_id=project_id,
         **kwargs,
     )
 
@@ -825,7 +738,6 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
         state,
         resume_persist_error_event,
         killswitch_option=ERROR_PERSIST_RETRY_DISABLED_OPTION,
-        consumer_type=ConsumerType.Events,
     )
 
 
@@ -853,7 +765,6 @@ def retry_persist_transaction_event(state: TransactionPersistRetryState, **kwarg
         state,
         resume_persist_transaction_event,
         killswitch_option=TRANSACTION_PERSIST_RETRY_DISABLED_OPTION,
-        consumer_type=ConsumerType.Transactions,
     )
 
 
@@ -861,17 +772,15 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
     state: S,
     resume: Callable[[Project, S], object],
     killswitch_option: str,
-    consumer_type: str,
 ) -> None:
     """
     One attempt of a persist retry task: finishes saving the event with `resume`. A
     transient Bigtable error is re-raised so taskworker retries the task. After the last
-    attempt, records the result and cleans up the way `_do_save_event` does.
+    attempt, records the result and marks the event as reprocessed, as `_do_save_event` does.
     """
     from sentry.event_manager import resolve_project
 
     project_id = state["project_id"]
-    event_id = state["data"]["event_id"]
     set_current_event_project(project_id)
 
     task = current_task()
@@ -905,8 +814,8 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
         # Had the write succeeded, the event would have been deleted with it, so drop it.
         result = "deleted"
     finally:
-        # Clean up once, after the last attempt: a retry still needs the processing store
-        # entry, and reprocessing shouldn't count the event as done before then.
+        # Finish once, after the last attempt: reprocessing shouldn't count the event as
+        # done before then.
         if not retrying:
             metrics.incr(
                 "events.save_event.persist_retry.result",
@@ -916,17 +825,6 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
                     "event_type": state["data"].get("type") or "none",
                 },
             )
-            if consumer_type == ConsumerType.Transactions:
-                processing_store = processing.transaction_processing_store
-            else:
-                processing_store = processing.event_processing_store
-            processing_store.delete_by_key(
-                _processing_store_key(state["cache_key"], project_id, event_id)
-            )
-            if consumer_type == ConsumerType.Transactions and state["cache_key"]:
-                track_sampled_event(
-                    event_id, ConsumerType.Transactions, TransactionStageStatus.REDIS_DELETED
-                )
             reprocessing2.mark_event_reprocessed(state["data"])
 
 
@@ -938,23 +836,23 @@ def _run_persist_retry[S: (PersistRetryState, TransactionPersistRetryState)](
     silo_mode=SiloMode.CELL,
 )
 def save_event_transaction(
-    cache_key: str | None = None,
     data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("post", event_id, kwargs)
+        return
     if event_id:
         track_sampled_event(
             event_id, ConsumerType.Transactions, TransactionStageStatus.SAVE_TXN_STARTED
         )
     _do_save_event(
-        cache_key,
-        data,
-        start_time,
-        project_id,
-        consumer_type=ConsumerType.Transactions,
+        data=data,
+        start_time=start_time,
+        project_id=project_id,
         **kwargs,
     )
     if event_id:
@@ -971,7 +869,6 @@ def save_event_transaction(
 )
 @metrics.wraps("feedback_consumer.save_event_feedback_task")
 def save_event_feedback(
-    cache_key: str | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     *,
@@ -990,19 +887,19 @@ def save_event_feedback(
     compression_type=CompressionType.ZSTD,
 )
 def save_event_attachments(
-    cache_key: str | None = None,
     data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
     project_id: int | None = None,
     **kwargs: Any,
 ) -> None:
+    if data is None:
+        report_missing_payload("post", event_id, kwargs)
+        return
     _do_save_event(
-        cache_key,
-        data,
-        start_time,
-        project_id,
-        consumer_type=ConsumerType.Attachments,
+        data=data,
+        start_time=start_time,
+        project_id=project_id,
         has_attachments=True,
         **kwargs,
     )
