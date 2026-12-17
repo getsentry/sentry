@@ -712,7 +712,8 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
   user: {
     renderFunc: data => {
       if (data.user?.split) {
-        const [key, value] = data.user.split(':');
+        const [key, ...parts] = data.user.split(':');
+        const value = parts.length ? parts.join(':') : undefined;
         const userObj = {
           id: '',
           name: '',
