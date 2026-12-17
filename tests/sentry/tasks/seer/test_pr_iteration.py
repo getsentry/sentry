@@ -1250,10 +1250,15 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
             status="error", failure_reason="out_of_credits", blocks=[self._unpushed_block()]
         )
         mock_pop.return_value = [self._ui_queued()]
+        marker_when_asked: list[OutOfCreditsMarker | None] = []
+        mock_trigger.side_effect = lambda **kwargs: marker_when_asked.append(
+            get_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        )
 
         self._call()
 
         mock_trigger.assert_called_once()
+        assert marker_when_asked == [OutOfCreditsMarker(stranded_action=None)]
         assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
 
     @patch("sentry.seer.autofix.pr_iteration.completion.redo_stranded_action")
@@ -1269,10 +1274,15 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
     ) -> None:
         self._strand(StrandedAction.PUSH)
         mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        marker_when_redone: list[OutOfCreditsMarker | None] = []
+        mock_redo.side_effect = lambda *args: marker_when_redone.append(
+            get_out_of_credits(run_id=67890, organization_id=self.organization.id)
+        )
 
         self._call()
 
         mock_redo.assert_called_once_with(ANY, ANY, 67890, ANY, StrandedAction.PUSH)
+        assert marker_when_redone == [OutOfCreditsMarker(stranded_action=None)]
         # The redo's completion hook drains the queue.
         mock_pop.assert_not_called()
         mock_trigger.assert_not_called()
@@ -1906,13 +1916,16 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._enqueue_ui_feedback("fix it")
         self._call()
 
-        assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
+        assert get_out_of_credits(
+            run_id=67890, organization_id=self.organization.id
+        ) == OutOfCreditsMarker(stranded_action=None)
         assert get_pause_reason(run_id=67890, organization_id=self.organization.id) is None
 
         self._enqueue_ui_feedback("fix it again")
         self._call()
 
         assert mock_trigger.call_count == 2
+        assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")

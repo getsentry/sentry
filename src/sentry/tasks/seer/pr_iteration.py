@@ -109,6 +109,7 @@ from sentry.seer.autofix.pr_iteration.nudge import (
     queue_not_requested_nudge,
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
+    clear_stranded_action,
     feedback_prompt,
     get_out_of_credits,
     mark_out_of_credits,
@@ -757,20 +758,22 @@ def _drain_queued_autofix_feedback(
     # Redo it here if necessary.
     out_of_credits = get_out_of_credits(run_id=run_id, organization_id=organization_id)
     stranded_action = out_of_credits.stranded_action if out_of_credits else None
-    if stranded_action is not None:
+    if stranded_action is not None and all_changes_pushed:
+        # Something else already did it, e.g. Retry PR in the UI. Work resumed, so the
+        # next credit stop gets its own comment.
         take_out_of_credits(run_id=run_id, organization_id=organization_id)
-        if all_changes_pushed:
-            # Something else already did it, e.g. Retry PR in the UI. Work resumed, so the
-            # next credit stop gets its own comment.
-            clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
-            sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
+        clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+        sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     if stranded_action is not None and not all_changes_pushed:
         from sentry.seer.autofix.pr_iteration.completion import redo_stranded_action
 
+        clear_stranded_action(run_id=run_id, organization_id=organization_id)
         redo_stranded_action(log_ctx, group, run_id, state, stranded_action)
         # A redo refused for credits marks the run again. Otherwise work resumed, so the next
         # credit stop gets its own comment.
-        if get_out_of_credits(run_id=run_id, organization_id=organization_id) is None:
+        refused = get_out_of_credits(run_id=run_id, organization_id=organization_id)
+        if refused is None or refused.stranded_action is None:
+            take_out_of_credits(run_id=run_id, organization_id=organization_id)
             clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
             sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
         log_ctx.info(
@@ -964,9 +967,6 @@ def _drain_queued_autofix_feedback(
             feedback_bot_logins=bot_logins_for_feedback([item.source for item in feedback_items]),
         )
 
-    if out_of_credits is not None:
-        take_out_of_credits(run_id=run_id, organization_id=organization_id)
-
     # A turn that credits stopped partway took its feedback off the queue, so the prompt asks
     # the agent to finish it first.
     prompt = feedback_prompt(state, feedback_text(feedback_items))
@@ -1065,6 +1065,8 @@ def _drain_queued_autofix_feedback(
         _record_drain_outcome("failed", trigger_source)
         raise
 
+    if out_of_credits is not None:
+        take_out_of_credits(run_id=run_id, organization_id=organization_id)
     # Work resumed, so the next credit stop gets its own comment.
     clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
     track_started_turn(run_id, organization_id, state, feedback_items)

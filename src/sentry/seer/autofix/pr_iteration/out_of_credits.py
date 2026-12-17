@@ -161,8 +161,21 @@ def pr_iteration_out_of_credits(
     )
 
 
+def clear_stranded_action(*, run_id: int, organization_id: int) -> None:
+    seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
+    if seer_run is None:
+        return
+
+    try:
+        with record_run_extras(seer_run) as extras:
+            marker = extras.get(OUT_OF_CREDITS_EXTRA)
+            if isinstance(marker, dict):
+                extras[OUT_OF_CREDITS_EXTRA] = {**marker, "stranded_action": None}
+    except SeerRun.DoesNotExist:
+        return
+
+
 def take_out_of_credits(*, run_id: int, organization_id: int) -> OutOfCreditsMarker | None:
-    """Clear the marker as the next step starts, so only one drain redoes a stranded action."""
     seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
     if seer_run is None or get_run_extra(seer_run, OUT_OF_CREDITS_EXTRA) is None:
         return None
