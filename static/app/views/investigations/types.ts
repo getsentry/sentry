@@ -325,7 +325,7 @@ export type InvestigationUpdateDetectorAction = {
 
 export type InvestigationConnectTelemetryAction = {
   kind: 'connect_telemetry';
-  provider: 'datadog' | 'gcp' | 'grafana';
+  provider: 'datadog' | 'gcp' | 'grafana' | 'custom-mcp';
 };
 
 export type InvestigationAction =
