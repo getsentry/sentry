@@ -1,9 +1,12 @@
 import uuid
 from collections import defaultdict
+from typing import TypedDict
 
 import sentry_sdk
 from django.db import router
 from django.db.models import Q
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -15,7 +18,20 @@ from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
 from sentry.api.exceptions import ResourceDoesNotExist, SentryAPIException
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
-from sentry.api.serializers.models.artifactbundle import ArtifactBundlesSerializer
+from sentry.api.serializers.models.artifactbundle import (
+    ArtifactBundlesSerializer,
+    ArtifactBundlesSerializerResponse,
+)
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NO_CONTENT,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.apidocs.examples.artifact_bundle_examples import ArtifactBundleExamples
+from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.artifactbundle import ArtifactBundle, ProjectArtifactBundle
 from sentry.models.project import Project
 from sentry.utils.db import atomic_transaction
@@ -52,26 +68,71 @@ class ArtifactBundlesMixin:
             return False
 
 
+class ArtifactBundleErrorResponse(TypedDict):
+    error: str
+
+
+@extend_schema(tags=["Releases"])
 @cell_silo_endpoint
 class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
     publish_status = {
-        "DELETE": ApiPublishStatus.PRIVATE,
-        "GET": ApiPublishStatus.PRIVATE,
+        "DELETE": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
+    # Resending a DELETE for a bundle that other projects still use returns 404, because
+    # the first request already removed it from this project.
+    idempotent_methods = frozenset()
     owner = ApiOwner.COMMUNITY
     permission_classes = (ProjectReleasePermission,)
 
-    def get(self, request: Request, project: Project) -> Response:
+    @extend_schema(
+        operation_id="listProjectArtifactBundles",
+        summary="List a Project's Artifact Bundles",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.PROJECT_ID_OR_SLUG,
+            OpenApiParameter(
+                name="query",
+                location="query",
+                required=False,
+                type=str,
+                description="If set, only return bundles associated with this exact release version or distribution name. A UUID also matches a bundle ID or the debug ID of a file in the bundle.",
+            ),
+            OpenApiParameter(
+                name="sortBy",
+                location="query",
+                required=False,
+                type=str,
+                enum=["date_added", "-date_added", "date_modified", "-date_modified"],
+                default="-date_added",
+                description="The order to return bundles in: by upload date (`date_added`) or last modification date (`date_modified`). Prefix with `-` for descending order. By default, this is `-date_added`.",
+            ),
+            OpenApiParameter(
+                name="per_page",
+                location="query",
+                required=False,
+                type=int,
+                description="The number of bundles to return per page, up to 100. By default, this is 10.",
+            ),
+            CursorQueryParam,
+        ],
+        responses={
+            200: inline_sentry_response_serializer(
+                "ListArtifactBundles", list[ArtifactBundlesSerializerResponse]
+            ),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+        examples=ArtifactBundleExamples.LIST_ARTIFACT_BUNDLES,
+    )
+    def get(
+        self, request: Request, project: Project
+    ) -> Response[list[ArtifactBundlesSerializerResponse]]:
         """
-        List a Project's Artifact Bundles
-        ````````````````````````````````````
-
-        Retrieve a list of artifact bundles for a given project.
-
-        :pparam string organization_id_or_slug: the id or slug of the organization the
-                                          artifact bundle belongs to.
-        :pparam string project_id_or_slug: the id or slug of the project to list the
-                                     artifact bundles of.
+        Return the artifact bundles of a project, such as uploaded source maps, with the
+        releases and distributions each bundle is associated with.
         """
         query = request.GET.get("query")
 
@@ -127,19 +188,33 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
             on_results=lambda r: serialize(r, request.user, ArtifactBundlesSerializer()),
         )
 
-    def delete(self, request: Request, project: Project) -> Response:
+    @extend_schema(
+        operation_id="deleteProjectArtifactBundle",
+        summary="Delete a Project's Artifact Bundle",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.PROJECT_ID_OR_SLUG,
+            OpenApiParameter(
+                name="bundleId",
+                location="query",
+                required=True,
+                type=OpenApiTypes.UUID,
+                description="The ID of the artifact bundle to delete, as returned in `bundleId`.",
+            ),
+        ],
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def delete(
+        self, request: Request, project: Project
+    ) -> Response[None] | Response[ArtifactBundleErrorResponse]:
         """
-        Delete an Archive
-        ```````````````````````````````````````````````````
-
-        Delete all artifacts inside given archive.
-
-        :pparam string organization_id_or_slug: the id or slug of the organization the
-                                            archive belongs to.
-        :pparam string project_id_or_slug: the id or slug of the project to delete the
-                                        archive of.
-        :qparam string name: The name of the archive to delete.
-        :auth: required
+        Remove an artifact bundle from a project. If no other project uses the bundle, the
+        bundle and its files are deleted. Otherwise it stays available to the other projects.
         """
 
         project_id = project.id

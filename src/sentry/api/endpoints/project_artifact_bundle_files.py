@@ -5,6 +5,7 @@ from typing import Any, cast
 
 from django.core.exceptions import ValidationError
 from django.utils.functional import cached_property
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -12,9 +13,22 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.endpoints.artifact_bundles import ArtifactBundleErrorResponse
 from sentry.api.paginator import ChainPaginator
 from sentry.api.serializers import serialize
-from sentry.api.serializers.models.artifactbundle import ArtifactBundleFilesSerializer
+from sentry.api.serializers.models.artifactbundle import (
+    ArtifactBundleFilesResponse,
+    ArtifactBundleFilesSerializer,
+)
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.apidocs.examples.artifact_bundle_examples import ArtifactBundleExamples
+from sentry.apidocs.parameters import ArtifactBundleParams, CursorQueryParam, GlobalParams
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import MAX_ARTIFACT_BUNDLE_FILES_OFFSET
 from sentry.models.artifactbundle import ArtifactBundle, ArtifactBundleArchive
 from sentry.models.project import Project
@@ -56,29 +70,59 @@ class ArtifactBundleSource:
         return self.sorted_and_filtered_files[range]
 
 
+@extend_schema(tags=["Releases"])
 @cell_silo_endpoint
 class ProjectArtifactBundleFilesEndpoint(ProjectEndpoint):
     owner = ApiOwner.OWNERS_INGEST
     publish_status = {
-        "GET": ApiPublishStatus.PRIVATE,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
     permission_classes = (ProjectReleasePermission,)
     rate_limits = RateLimitConfig(
         group="CLI", limit_overrides={"GET": SENTRY_RATELIMITER_GROUP_DEFAULTS["default"]}
     )
 
-    def get(self, request: Request, project: Project, bundle_id: str) -> Response:
+    @extend_schema(
+        operation_id="listProjectArtifactBundleFiles",
+        summary="List an Artifact Bundle's Files",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.PROJECT_ID_OR_SLUG,
+            ArtifactBundleParams.BUNDLE_ID,
+            OpenApiParameter(
+                name="query",
+                location="query",
+                required=False,
+                type=str,
+                description="If set, only return files whose URL or debug ID contains this text, ignoring case.",
+            ),
+            OpenApiParameter(
+                name="per_page",
+                location="query",
+                required=False,
+                type=int,
+                description="The number of files to return per page, up to 100. By default, this is 100.",
+            ),
+            CursorQueryParam,
+        ],
+        responses={
+            200: inline_sentry_response_serializer(
+                "ArtifactBundleFilesResponse", ArtifactBundleFilesResponse
+            ),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+        examples=ArtifactBundleExamples.LIST_ARTIFACT_BUNDLE_FILES,
+    )
+    def get(
+        self, request: Request, project: Project, bundle_id: str
+    ) -> Response[ArtifactBundleFilesResponse] | Response[ArtifactBundleErrorResponse]:
         """
-        List files for a given project artifact bundle.
-        ``````````````````````````````
-
-        Retrieve a list of files for a given artifact bundle.
-
-        :pparam string organization_id_or_slug: the id or slug of the organization the
-                                          artifact bundle belongs to.
-        :pparam string project_id_or_slug: the id or slug of the project the
-                                     artifact bundle belongs to.
-        :pparam string bundle_id: bundle_id of the artifact bundle to list files from.
+        Return an artifact bundle of a project, with its release associations and a page of
+        the files in it. Returns 400 if the bundle doesn't exist or doesn't belong to the
+        project.
         """
         query = request.GET.get("query")
 

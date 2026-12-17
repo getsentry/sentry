@@ -3,11 +3,12 @@ import uuid
 import zipfile
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Protocol, TypedDict, cast
+from typing import Annotated, Protocol, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.artifactbundle import (
     ArtifactBundleArchive,
     ReleaseArtifactBundle,
@@ -22,25 +23,51 @@ type ArtifactBundleRow = tuple[int, uuid.UUID, int, datetime | None, datetime]
 
 
 class ArtifactBundleAssociationResponse(TypedDict):
-    release: str | None
-    dist: str | None
+    release: Annotated[str | None, ApiDescription("Version of the release the bundle belongs to")]
+    dist: Annotated[
+        str | None, ApiDescription("Name of the distribution the bundle belongs to, if any")
+    ]
 
 
 class ArtifactBundlesSerializerResponse(TypedDict):
-    bundleId: str
-    associations: list[ArtifactBundleAssociationResponse]
-    fileCount: int
-    dateModified: str | None
-    date: str | None
+    bundleId: Annotated[str, ApiDescription("ID of the artifact bundle (a UUID)")]
+    associations: Annotated[
+        list[ArtifactBundleAssociationResponse],
+        ApiDescription("Releases and distributions the bundle is associated with, newest first"),
+    ]
+    fileCount: Annotated[int, ApiDescription("Number of files in the bundle")]
+    dateModified: Annotated[
+        str | None, ApiDescription("When the bundle was last modified (ISO 8601)")
+    ]
+    date: Annotated[str | None, ApiDescription("When the bundle was uploaded (ISO 8601)")]
 
 
 class ArtifactBundleFilesSerializerResponse(TypedDict):
-    id: str
-    fileType: int
-    filePath: str | None
-    fileSize: int | None
-    debugId: str | None
-    sourcemap: str | None
+    id: Annotated[
+        str,
+        ApiDescription(
+            "ID of the file: its path inside the bundle, base64url-encoded. Use it to download the file"
+        ),
+    ]
+    fileType: Annotated[
+        int,
+        ApiDescription(
+            "Type of the file: 1 source, 2 minified source, 3 source map, 4 indexed RAM bundle, 0 unknown"
+        ),
+    ]
+    filePath: Annotated[str | None, ApiDescription("URL of the file, such as `~/static/app.js`")]
+    fileSize: Annotated[int | None, ApiDescription("Size of the file in bytes")]
+    debugId: Annotated[str | None, ApiDescription("Debug ID of the file, if it has one")]
+    sourcemap: Annotated[
+        str | None, ApiDescription("Value of the file's `Sourcemap` header, if it has one")
+    ]
+
+
+class ArtifactBundleFilesResponse(ArtifactBundlesSerializerResponse):
+    files: Annotated[
+        list[ArtifactBundleFilesSerializerResponse],
+        ApiDescription("Files in the bundle that match the query, sorted by path"),
+    ]
 
 
 class ArtifactBundleFile(Protocol):
