@@ -14,9 +14,9 @@ export type SeerExplorerContextValue = {
   hideSidebar: () => void;
   isOpen: boolean;
   /**
-   * Records that the user sent a message from the sidebar, even before Seer
-   * answers, or started a new chat there, so an auto-opened panel stays open
-   * when they leave the route that opened it.
+   * Records that the user used the sidebar: typed in the composer, sent a
+   * message, started a new chat, or followed a link to a session. An
+   * auto-opened panel then stays open when they leave the route that opened it.
    */
   markSidebarUsed: () => void;
   /**
@@ -26,11 +26,6 @@ export type SeerExplorerContextValue = {
   openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
   sessionState: SeerExplorerSessionState;
-  /**
-   * Reports whether the sidebar's composer holds unsent text. An auto-opened
-   * panel with a draft stays open when the user leaves the route that opened it.
-   */
-  setSidebarHasDraft: (hasDraft: boolean) => void;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.
    */
@@ -75,7 +70,6 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   sidebarInitialQuery: undefined,
   sidebarKey: 0,
   sidebarPosition: 'auto',
-  setSidebarHasDraft: () => {},
   toggleSeerExplorer: () => {},
   unreadCount: 0,
 });

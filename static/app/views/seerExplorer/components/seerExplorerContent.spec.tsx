@@ -704,28 +704,27 @@ describe('SeerExplorerContent', () => {
       expect(textarea).toHaveTextContent('Test message');
     });
 
-    it('reports whether the composer holds a draft', async () => {
-      const onDraftChange = jest.fn();
+    it('reports typing in the composer', async () => {
+      const onUse = jest.fn();
       render(
         <PictureInPictureProvider>
           <SeerExplorerSessionsProvider>
             <SeerExplorerContent
               getPageReferrer={mockGetPageReferrer}
               onClose={() => {}}
-              onDraftChange={onDraftChange}
+              onUse={onUse}
             />
           </SeerExplorerSessionsProvider>
         </PictureInPictureProvider>,
         {organization}
       );
-      expect(onDraftChange).toHaveBeenLastCalledWith(false);
 
       const textarea = await getSeerExplorerInput();
-      await userEvent.type(textarea, 'Test message');
-      expect(onDraftChange).toHaveBeenLastCalledWith(true);
+      await userEvent.click(textarea);
+      expect(onUse).not.toHaveBeenCalled();
 
-      await userEvent.clear(textarea);
-      expect(onDraftChange).toHaveBeenLastCalledWith(false);
+      await userEvent.type(textarea, 'Test message');
+      expect(onUse).toHaveBeenCalled();
     });
 
     it('reports a sent message before Seer responds', async () => {
@@ -748,7 +747,7 @@ describe('SeerExplorerContent', () => {
       );
 
       await userEvent.type(await getSeerExplorerInput(), 'Test message');
-      expect(onUse).not.toHaveBeenCalled();
+      onUse.mockClear();
       await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
 
       expect(onUse).toHaveBeenCalledTimes(1);

@@ -14,7 +14,6 @@ export function SeerExplorerPanel() {
     closeSeerExplorer,
     hideSidebar,
     markSidebarUsed,
-    setSidebarHasDraft,
     sidebarAutoFocus,
     sidebarPosition,
     setSidebarPosition,
@@ -37,7 +36,6 @@ export function SeerExplorerPanel() {
         autoFocusComposer={sidebarAutoFocus}
         onClose={closeSeerExplorer}
         onPopOut={hideSidebar}
-        onDraftChange={setSidebarHasDraft}
         onUse={markSidebarUsed}
         sidebarPosition={sidebarPosition}
         onSidebarPositionChange={setSidebarPosition}

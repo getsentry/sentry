@@ -138,7 +138,6 @@ export function SeerExplorerContent({
   appendInitialQuery,
   autoFocusComposer = true,
   onClose,
-  onDraftChange,
   onPopOut,
   onUse,
   renderHeader,
@@ -153,8 +152,6 @@ export function SeerExplorerContent({
   /** Focus the composer on mount. Off when Seer opened without a user action. */
   autoFocusComposer?: boolean;
   initialQuery?: string;
-  /** Called with whether the composer holds unsent text. */
-  onDraftChange?: (hasDraft: boolean) => void;
   /**
    * Hides the current surface once its content moves to the popped-out window.
    * Defaults to `onClose`.
@@ -162,8 +159,8 @@ export function SeerExplorerContent({
   onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
   /**
-   * Called when the user sends a message, before Seer responds, or starts a
-   * new chat.
+   * Called when the user types in the composer, sends a message (before Seer
+   * responds), starts a new chat, or follows a link to a session.
    */
   onUse?: () => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
@@ -286,12 +283,6 @@ export function SeerExplorerContent({
     }),
     [storedInputValue]
   );
-
-  const hasDraft = inputValue.text.trim().length > 0;
-  useEffect(() => {
-    onDraftChange?.(hasDraft);
-    return () => onDraftChange?.(false);
-  }, [hasDraft, onDraftChange]);
 
   // Put a message that failed to send back in the composer, unless the user has
   // already started typing something else.
@@ -738,6 +729,9 @@ export function SeerExplorerContent({
   };
 
   const handleInputChange = (value: ComposerValue) => {
+    if (value.text.trim()) {
+      onUse?.();
+    }
     setInputValue(value);
     composerRef.current?.focus();
   };
@@ -859,7 +853,14 @@ export function SeerExplorerContent({
   }, []);
 
   // Deep link effect
-  useSeerExplorerDeepLink({callback: switchToRun});
+  const openDeepLinkedRun = useCallback(
+    (deepLinkRunId: SeerExplorerRunId) => {
+      onUse?.();
+      switchToRun(deepLinkRunId);
+    },
+    [onUse, switchToRun]
+  );
+  useSeerExplorerDeepLink({callback: openDeepLinkedRun});
 
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({

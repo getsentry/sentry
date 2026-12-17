@@ -143,7 +143,6 @@ describe('SeerDrawerNextStep', () => {
         sidebarInitialQuery: undefined,
         sidebarKey: 0,
         sidebarPosition: 'auto',
-        setSidebarHasDraft: jest.fn(),
         toggleSeerExplorer: jest.fn(),
         unreadCount: 0,
       });
