@@ -225,8 +225,10 @@ class IssueActivityNotifier[DataT: InboxEventData](InboxNotifier[Group, DataT]):
         data: DataT,
         url: str,
         target: NotificationTarget,
-    ) -> NotificationData:
-        activity = Activity.objects.get(id=self.get_activity_id(data), group=subject)
+    ) -> NotificationData | None:
+        activity = Activity.objects.get_or_none(id=self.get_activity_id(data), group=subject)
+        if activity is None:
+            return None
         return build_activity_notification_data(activity, target=target, inbox_url=url)
 
 

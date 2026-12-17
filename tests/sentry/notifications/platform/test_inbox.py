@@ -366,6 +366,21 @@ class InboxNotificationsTest(TestCase):
 
         assert _sent(notify_async) == []
 
+    @with_feature(INBOX_FEATURES)
+    def test_deleted_comment_notifies_no_one(self, notify_async: MagicMock) -> None:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
+            note = self._mention()
+        event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
+        note.delete()
+
+        send_inbox_notifications(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[event.id],
+        )
+
+        assert _sent(notify_async) == []
+
     @with_feature("organizations:universal-inbox-recording")
     def test_records_without_notifying_when_notifications_disabled(
         self, notify_async: MagicMock
