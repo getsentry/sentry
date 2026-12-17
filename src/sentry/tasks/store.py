@@ -582,9 +582,7 @@ def _do_save_event(
     from sentry.exceptions import HashDiscarded
 
     event_type = data.get("type") or "none"
-
-    if data:
-        data["save_event_start"] = time()
+    data["save_event_start"] = time()
 
     track_event_since_received(
         step="start_save_event",

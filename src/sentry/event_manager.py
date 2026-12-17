@@ -1261,11 +1261,7 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
         job["event"].data.save(subkeys=subkeys)
 
         if "unprocessed" in subkeys:
-            metrics.incr(
-                "events.unprocessed_copy.promoted",
-                tags={"source": "inline"},
-                sample_rate=1.0,
-            )
+            metrics.incr("events.unprocessed_copy.promoted", sample_rate=1.0)
 
         if app_feature:
             event_size = 0
