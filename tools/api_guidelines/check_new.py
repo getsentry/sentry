@@ -15,7 +15,7 @@ from tools.api_guidelines.findings import (
     ApiEnforcementToolName,
     write_findings,
 )
-from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
+from tools.api_guidelines.rules import FLAKE8_BASELINED_RULES, RULES, ApiRule
 from tools.api_guidelines.scan import collect_findings
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import INPUT_CHECKED_STATUSES, ApiInputViolation, PublishStatus
@@ -124,7 +124,7 @@ def scan(root: Path, paths: list[str]) -> tuple[dict[Key, list[Finding]], list[s
             continue
 
         for found_path, violation in findings:
-            if violation.rule not in BASELINED_RULES:
+            if violation.rule not in FLAKE8_BASELINED_RULES:
                 continue
             signature = BaselineSignature(
                 rule=violation.rule, path=found_path, scope=violation.scope, key=violation.key
@@ -216,7 +216,7 @@ class Flake8ApiEnforcementTool(ApiEnforcementTool):
 
     name: ClassVar[ApiEnforcementToolName] = ApiEnforcementToolName.FLAKE8
     # scan() only keeps these. Every flake8 rule once ENG-9063 makes the rest structured
-    rules: ClassVar[frozenset[ApiRule]] = BASELINED_RULES
+    rules: ClassVar[frozenset[ApiRule]] = FLAKE8_BASELINED_RULES
 
     root: Path
     merge_base: str
