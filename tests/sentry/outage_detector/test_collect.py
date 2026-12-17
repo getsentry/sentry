@@ -53,7 +53,7 @@ S3_KEY = "outage-detector:30:backend:aws/s3/us-east-1:1699999980"
 
 
 def _span(
-    attributes: dict[str, object] | None = None, org_id: int = 1, end: float = END
+    attributes: Mapping[str, object] | None = None, org_id: int = 1, end: float = END
 ) -> dict[str, object]:
     attrs = {
         "sentry.op": "http.client",
@@ -124,6 +124,51 @@ def test_collect_config() -> None:
         ),
         (
             _span({"http.response.status_code": None}),
+            {(STRIPE_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        # Timeouts are often marked cancelled too, so these still count.
+        *(
+            (
+                _span({**attributes, "sentry.status": "cancelled"}),
+                {(STRIPE_KEY, "1:12:no_resp:1")},
+                {BACKEND_VOLUME},
+                {},
+            )
+            for attributes in (
+                {"http.response.status_code": None},
+                {"http.response.status_code": 0},
+            )
+        ),
+        *(
+            (_span(attributes), set(), set(), {"scrubbed_status": 1})
+            for attributes in (
+                {"http.response.status_code": "[Filtered]"},
+                {"http.response.status_code": "[REDACTED]", "sentry.status": "cancelled"},
+                {"http.response.status_code": None, "sentry.status_code": "[redacted]"},
+            )
+        ),
+        (
+            _span({"http.response.status_code": "[Filtered]", "sentry.status_code": "503"}),
+            {(STRIPE_KEY, "1:12:5xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": "timeout"}),
+            {(STRIPE_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": 503, "sentry.status": "cancelled"}),
+            {(STRIPE_KEY, "1:12:5xx:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span({"http.response.status_code": None, "sentry.status": "internal_error"}),
             {(STRIPE_KEY, "1:12:no_resp:1")},
             {BACKEND_VOLUME},
             {},
@@ -256,6 +301,62 @@ def test_collect_config() -> None:
             set(),
             set(),
             {"boto3_parent": 1},
+        ),
+        *(
+            (
+                _span(
+                    {
+                        "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                        "http.response.status_code": None,
+                        "sentry.sdk.name": sdk_name,
+                        "sentry.description": "aws.s3.GetObject",
+                    }
+                ),
+                set(),
+                set(),
+                {"boto3_parent": 1},
+            )
+            for sdk_name in ("sentry.python", "sentry.python.aws_lambda")
+        ),
+        (
+            _span(
+                {
+                    "url.full": None,
+                    "http.response.status_code": 200,
+                    "sentry.sdk.name": "sentry.python.aws_lambda",
+                    "sentry.description": "GET https://s3.us-east-1.amazonaws.com/bucket/key",
+                }
+            ),
+            {(S3_KEY, "1:12:ok:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": None,
+                    "sentry.sdk.name": "sentry.python",
+                    "sentry.origin": "manual",
+                    "sentry.description": "aws.s3.GetObject",
+                }
+            ),
+            {(S3_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
+        ),
+        (
+            _span(
+                {
+                    "url.full": "https://s3.us-east-1.amazonaws.com/bucket/key",
+                    "http.response.status_code": None,
+                    "sentry.sdk.name": "sentry.javascript.node",
+                    "sentry.description": "aws.s3.GetObject",
+                }
+            ),
+            {(S3_KEY, "1:12:no_resp:1")},
+            {BACKEND_VOLUME},
+            {},
         ),
         (
             _span(
@@ -413,6 +514,14 @@ def test_count_span_logs_a_sample_of_unlisted_sdks(
             {"http.response.status_code": None, "sentry.status_code": "timeout" * 20},
             {"http_response_status_code": None, "sentry_status_code": ("'" + "timeout" * 20)[:64]},
         ),
+        (
+            {"http.response.status_code": None, "sentry.status": "internal_error"},
+            {
+                "http_response_status_code": None,
+                "sentry_status_code": None,
+                "sentry_status": "internal_error",
+            },
+        ),
     ],
 )
 def test_count_span_logs_a_sample_of_no_resp_calls(
@@ -459,6 +568,7 @@ def test_count_span_logs_a_sample_of_no_url_calls(caplog: pytest.LogCaptureFixtu
                 "sentry.platform": "csharp",
                 "sentry.origin": "auto.http.client",
                 "sentry.description": "GET /v1/charges",
+                "sentry.status": "deadline_exceeded",
             }
         ),
     )
@@ -467,6 +577,7 @@ def test_count_span_logs_a_sample_of_no_url_calls(caplog: pytest.LogCaptureFixtu
         "sdk_name": "sentry.python.django",
         "platform": "csharp",
         "origin": "auto.http.client",
+        "sentry_status": "deadline_exceeded",
         "organization_id": 1,
         "project_id": 12,
     }
