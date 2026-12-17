@@ -444,6 +444,9 @@ describe('ApiNewToken', () => {
       expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
       expect(screen.getByLabelText('beta')).toBeInTheDocument();
       expect(screen.getByText(/Sentry manages bundles/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Your role still limits every permission/)
+      ).toBeInTheDocument();
     });
 
     it('lists the permissions a bundle includes', async () => {

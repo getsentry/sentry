@@ -1,5 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 
+import {Alert} from '@sentry/scraps/alert';
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -83,13 +84,18 @@ export function PermissionBundleSelection({selected, onChange}: Props) {
 
   return (
     <Stack>
-      <Flex padding="md xl" borderBottomColor="secondary">
+      <Stack gap="md" padding="xl" borderBottomColor="secondary">
+        <Alert variant="info" showIcon>
+          {t(
+            'Your role still limits every permission. In each organization, the token only gets the permissions your role there already has, even if the bundle includes more.'
+          )}
+        </Alert>
         <Text variant="muted" size="sm">
           {t(
-            'Sentry manages bundles and may add permissions to them over time, which tokens that hold a bundle get automatically. Your role in each organization still limits what the token can do.'
+            'Sentry manages bundles and may add permissions to them over time. Tokens that hold a bundle get those permissions automatically.'
           )}
         </Text>
-      </Flex>
+      </Stack>
       {isPending ? (
         <LoadingIndicator />
       ) : isError ? (
