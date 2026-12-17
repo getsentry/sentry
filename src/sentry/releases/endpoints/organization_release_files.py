@@ -7,7 +7,10 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    OrganizationArtifactPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers.models.release_file import ReleaseFileSerializerResponse
 from sentry.apidocs.constants import (
@@ -50,6 +53,7 @@ _FILE_CHECKSUM_PARAM = OpenApiParameter(
 @cell_silo_endpoint
 class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseFilesMixin):
     owner = ApiOwner.COMMUNITY
+    permission_classes = (OrganizationArtifactPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from unittest import mock
 
-from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.projectoptions import default_manager, defaults, get_well_known_default
@@ -27,7 +26,6 @@ def test_defaults(default_project: Project) -> None:
 
     with latest_epoch(42):
         default_manager.freeze_option_epoch(default_project, force=True)
-        ProjectOption.objects.reload_cache(default_project.id, "")
 
     assert default_project.get_option("__sentry_test:test-option") == "latest-value"
 

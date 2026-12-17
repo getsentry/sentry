@@ -277,7 +277,11 @@ export function useTraceItemAttributes(
   hiddenKeys?: string[]
 ): TraceItemAttributeResult {
   const typedAttributesResult = useTraceItemAttributeConfig(config);
-  return processTraceItemAttributes(typedAttributesResult, type, hiddenKeys);
+  // Keep filtered collections stable so field pickers can reuse their options.
+  return useMemo(
+    () => processTraceItemAttributes(typedAttributesResult, type, hiddenKeys),
+    [typedAttributesResult, type, hiddenKeys]
+  );
 }
 
 export function useTraceItemDatasetAttributes(

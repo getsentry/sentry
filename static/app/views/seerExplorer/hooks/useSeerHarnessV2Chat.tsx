@@ -68,6 +68,8 @@ interface MessagesPage {
 interface PendingMessage {
   conversationId: string | null;
   id: string;
+  /** The chat it was sent in, which stays the same when its conversation is created. */
+  newChatId: string;
   query: string;
   sentAt: string;
 }
@@ -197,11 +199,12 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
   const orgSlug = organization?.slug ?? '';
 
   // Share Explorer's run id, so deep links and session switching reach the conversation.
-  const {runId} = useSeerExplorerChatState();
+  const {runId, newChatId} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const conversationId = runId === null ? null : String(runId);
   const setConversationId = useCallback(
-    (id: string | null) => dispatch({type: 'set run id', payload: id}),
+    (id: string | null, chatId?: string) =>
+      dispatch({type: 'set run id', payload: id, ...(chatId && {newChatId: chatId})}),
     [dispatch]
   );
   const [pending, setPending] = useState<PendingMessage[]>([]);
@@ -287,13 +290,13 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       });
     },
     // The pending message shows until this settles, so load the message it was sent in first.
-    onSuccess: async (response, {conversationId: targetId}) => {
+    onSuccess: async (response, {conversationId: targetId, newChatId: sentChatId}) => {
       setRequestError(null);
       if (response.conversation) {
         await queryClient.prefetchQuery(
           messagesApiOptions(orgSlug, response.conversation.id)
         );
-        setConversationId(response.conversation.id);
+        setConversationId(response.conversation.id, sentChatId);
       } else if (targetId) {
         await queryClient.invalidateQueries({
           queryKey: messagesApiOptions(orgSlug, targetId).queryKey,
@@ -381,6 +384,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       }
       // An explicit null run id asks for a new chat, so don't post into the open one.
       const targetId = explicitRunId === null ? null : conversationId;
+      let sentChatId = newChatId;
       if (targetId === null) {
         // Until the new conversation's id is known, another send would create a second one.
         if (isCreating.current) {
@@ -388,12 +392,14 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
         }
         isCreating.current = true;
         if (conversationId !== null) {
-          setConversationId(null);
+          sentChatId = uniqueId();
+          setConversationId(null, sentChatId);
         }
       }
       const message: PendingMessage = {
         id: uniqueId(),
         conversationId: targetId,
+        newChatId: sentChatId,
         query,
         sentAt: new Date().toISOString(),
       };
@@ -401,7 +407,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       setHasSentInterrupt(false);
       mutate(message);
     },
-    [mutate, orgSlug, conversationId, setConversationId]
+    [mutate, orgSlug, conversationId, newChatId, setConversationId]
   );
 
   const switchToRun = useCallback(
@@ -444,7 +450,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
     // Harness v2 conversations are shared and handle multiplayer
     // natively.
     ownerOnly: false,
-    isPolling: isProcessing,
+    isBusy: isProcessing,
     isError,
     // useSeerExplorer sets this for a run that loaded but failed before
     // rendering anything. We can't reach this failure state in harness v2:

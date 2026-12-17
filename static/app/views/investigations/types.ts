@@ -25,14 +25,20 @@ type InvestigationOrchestrationSummary = {
 };
 
 /**
- * What started an investigation: the automation run that created it, else the
- * user who did.
+ * What started an investigation: the user who created it, else the automation
+ * run or detector that started it. The API can add types, so render unknown
+ * ones as nothing.
  */
 export type InvestigationTrigger =
   | {
       automation: {id: string; name: string | null; strategy: string};
       runId: string;
       type: 'automation';
+    }
+  | {
+      // name and type are null once the detector is deleted.
+      detector: {id: string; name: string | null; type: string | null};
+      type: 'detector';
     }
   | {type: 'user'; user: AvatarUser};
 
@@ -198,6 +204,8 @@ export type WorkflowReport = {
     | 'failed'
     | 'cancelled';
   titlePreview?: string | null;
+  /** The trace the Seer workflow run started in, which every step's agent continues. */
+  traceId?: string | null;
 };
 
 export type InvestigationHighlightQuery = {

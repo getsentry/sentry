@@ -18,7 +18,7 @@ from enum import StrEnum
 
 import sentry_sdk
 from rest_framework.request import Request
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_sdk import traces
 
 from sentry.api.caller_scopes import has_deprecated_scopes, has_granular_scopes
@@ -223,7 +223,7 @@ def set_client_kind_attributes(request: Request) -> None:
         sentry_sdk.set_attribute("client_host", client_host)
 
     if user_agent is not None:
-        sentry_sdk.set_attribute(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, user_agent)
+        sentry_sdk.set_attribute(ATTRIBUTE.USER_AGENT_ORIGINAL, user_agent)
 
 
 def _record_attribution_span(
@@ -254,7 +254,7 @@ def _record_attribution_span(
         attributes=(
             {
                 "sentry.op": ATTRIBUTION_SPAN_OP,
-                ATTRIBUTE_NAMES.HTTP_ROUTE: route,
+                ATTRIBUTE.HTTP_ROUTE: route,
                 "client_kind": client_kind.value,
                 "actor_type": actor_type.value,
             }
@@ -263,7 +263,7 @@ def _record_attribution_span(
         if client_host is not None:
             span.set_attribute("client_host", client_host)
         if user_agent is not None:
-            span.set_attribute(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, user_agent)
+            span.set_attribute(ATTRIBUTE.USER_AGENT_ORIGINAL, user_agent)
         # Shows which scopes callers hold on each route, to plan moving endpoints off
         # deprecated scopes. Session requests have no token, so they omit it. Keep "token"
         # and "auth" out of the name: data scrubbing drops attributes whose key has them.
@@ -272,7 +272,7 @@ def _record_attribution_span(
 
     # Without a token, fall back to the access resolved for the request.
     scopes = token_scopes if token_scopes is not None else request.access.scopes
-    tags = {ATTRIBUTE_NAMES.HTTP_ROUTE: route, "client_kind": client_kind.value}
+    tags = {ATTRIBUTE.HTTP_ROUTE: route, "client_kind": client_kind.value}
     if has_deprecated_scopes(scopes):
         metrics.incr("api.has_deprecated_scopes", tags=tags)
     if has_granular_scopes(scopes):

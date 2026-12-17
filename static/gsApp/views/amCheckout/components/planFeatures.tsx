@@ -40,7 +40,6 @@ type FeatureKey =
   | 'alerts'
   | 'dashboards'
   | 'inbound-filters'
-  | 'gh-multi-org'
   | 'relay'
   | DataCategory;
 
@@ -78,7 +77,6 @@ const EXPANSION_PACK_FEATURES: FeatureInfo[] = [
   },
   {key: 'codeowners', displayStringMap: {business: t('Code Owners and ownership rules')}},
   {key: 'inbound-filters', displayStringMap: {business: t('Advanced inbound filtering')}},
-  {key: 'gh-multi-org', displayStringMap: {business: t('Multi-org support for GitHub')}},
   {key: 'baa', displayStringMap: {business: t('Business Associate Agreement')}},
   {key: 'relay', displayStringMap: {business: t('Relay')}},
 ];

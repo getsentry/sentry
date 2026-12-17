@@ -25,8 +25,7 @@ export function analyzeNativeFrames({event, frames}: {event: Event; frames: Fram
   let maxLengthOfRelativeAddress = 0;
   let hasAnyStatusIcons = false;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const image = findImageForAddress({
       event,
       addrMode: frame.addrMode,

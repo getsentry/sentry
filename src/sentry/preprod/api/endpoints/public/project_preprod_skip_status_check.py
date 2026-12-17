@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
@@ -71,8 +71,8 @@ class BaseProjectPreprodSkipStatusCheckEndpoint(ProjectEndpoint):
     """
 
     owner = ApiOwner.EMERGE_TOOLS
-    # Release scope: the same token that uploads builds can post skips.
-    permission_classes = (ProjectReleasePermission,)
+    # The same token that uploads builds can post skips.
+    permission_classes = (ProjectArtifactPermission,)
     rate_limits = RateLimitConfig(
         limit_overrides={
             "POST": {

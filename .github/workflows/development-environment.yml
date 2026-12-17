@@ -63,6 +63,10 @@ jobs:
   devenv:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
+    env:
+      # tools/chrome_for_testing.py installs under it, and the cache step
+      # below saves that directory.
+      XDG_CACHE_HOME: /home/runner/.cache
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -79,6 +83,12 @@ jobs:
           cache-dependency-path: uv.lock
           # technically we can just use --only-dev but more cache is nice
           install-cmd: uv sync --frozen --active
+
+      - name: Chrome for Testing cache
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: ${{ env.XDG_CACHE_HOME }}/sentry/chrome-for-testing
+          key: ${{ runner.os }}-${{ runner.arch }}-chrome-for-testing-${{ hashFiles('tools/chrome_for_testing.json') }}
 
       - name: devenv sync
         run: |

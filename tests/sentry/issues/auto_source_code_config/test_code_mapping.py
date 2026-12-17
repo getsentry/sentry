@@ -245,6 +245,17 @@ class TestDerivedCodeMappings(TestCase):
         ]
         assert matches == expected_matches
 
+    def test_generate_code_mappings_skips_java_frame_without_module(self) -> None:
+        repo_tree = RepoTree(self.foo_repo, files=["src/com/example/foo/Bar.java"])
+        helper = CodeMappingTreesHelper({self.foo_repo.name: repo_tree})
+
+        assert (
+            helper.generate_code_mappings(
+                [{"filename": "Bar.java", "abs_path": "Bar.java"}], platform="java"
+            )
+            == []
+        )
+
     def test_generate_code_mappings_same_repo_multiple_java_source_roots(self) -> None:
         repo_tree = RepoTree(
             self.foo_repo,

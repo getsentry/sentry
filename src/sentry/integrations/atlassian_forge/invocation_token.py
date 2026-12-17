@@ -67,6 +67,9 @@ class ForgeInvocation:
     # The issue a Jira issue module was rendered on, from the signed module context, so a
     # caller can only ask about the issue they're viewing.
     issue_key: str | None = None
+    # The UUID of the Bitbucket workspace the call was made for, or else the one the app is
+    # installed in. Not set for other Atlassian apps.
+    workspace_id: str | None = None
 
 
 class ForgeSigningKeysClient(ApiClient):
@@ -160,6 +163,10 @@ def verify_forge_invocation_token(token: str, *, app_ids: Sequence[str]) -> Forg
         module_key=(app.get("module") or {}).get("key"),
         principal=claims.get("principal"),
         issue_key=_issue_key(claims.get("context")),
+        workspace_id=(
+            _workspace_id(claims.get("context"))
+            or _installation_workspace_id(app.get("installation"))
+        ),
     )
 
 
@@ -168,6 +175,36 @@ def _issue_key(context: object) -> str | None:
     issue = extension.get("issue") if isinstance(extension, Mapping) else None
     key = issue.get("key") if isinstance(issue, Mapping) else None
     return key if isinstance(key, str) and key else None
+
+
+BITBUCKET_WORKSPACE_ARI_PREFIX = "ari:cloud:bitbucket::workspace/"
+
+
+def _workspace_id(context: object) -> str | None:
+    """The Bitbucket workspace UUID from a FIT's context or one of its installation's
+    contexts, as `workspaceId` or the ARI `ari:cloud:bitbucket::workspace/<uuid>`.
+    """
+    if not isinstance(context, Mapping):
+        return None
+    workspace_id = context.get("workspaceId")
+    if isinstance(workspace_id, str) and workspace_id:
+        return workspace_id
+    ari = context.get("id")
+    if isinstance(ari, str) and ari.startswith(BITBUCKET_WORKSPACE_ARI_PREFIX):
+        return ari.removeprefix(BITBUCKET_WORKSPACE_ARI_PREFIX) or None
+    return None
+
+
+def _installation_workspace_id(installation: object) -> str | None:
+    """The workspace an app is installed in, from a FIT's `app.installation.contexts`.
+    Unlike the top-level `context`, Forge also fills these in on backend calls such as
+    triggers. None if they name several workspaces, as the call could be for any of them.
+    """
+    contexts = installation.get("contexts") if isinstance(installation, Mapping) else None
+    if not isinstance(contexts, list):
+        return None
+    workspace_ids = {workspace_id for c in contexts if (workspace_id := _workspace_id(c))}
+    return workspace_ids.pop() if len(workspace_ids) == 1 else None
 
 
 def verify_forge_request(request: HttpRequest, *, app_ids: Sequence[str]) -> ForgeInvocation:
