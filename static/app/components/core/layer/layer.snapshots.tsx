@@ -3,12 +3,7 @@ import styled from '@emotion/styled';
 
 import {openStackingPage} from 'sentry-test/snapshots/stacking';
 
-import {
-  Layer,
-  type Interactive,
-  type LayerElevation,
-  type LayerPlacement,
-} from '@sentry/scraps/layer';
+import {Layer, type Interactive, type LayerOrder} from '@sentry/scraps/layer';
 import {Stack, Surface as ScrapsSurface} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -23,17 +18,15 @@ const fill: React.CSSProperties = {position: 'absolute', inset: 0};
 
 function Surface({
   name,
-  elevation,
-  placement,
+  order,
   children,
 }: {
   name: string;
   children?: React.ReactNode;
-  elevation?: LayerElevation;
-  placement?: Interactive<LayerPlacement>;
+  order?: Interactive<LayerOrder>;
 }) {
   return (
-    <Layer elevation={elevation} placement={placement}>
+    <Layer order={order}>
       {props => (
         <div {...props} data-stack={name} style={fill}>
           {children}
@@ -198,7 +191,7 @@ describe('Layer stacking', () => {
     const order = await stackingOrder(
       <Root>
         <Surface name="page">
-          <Surface name="header" placement="raised" />
+          <Surface name="header" order="above" />
           <Surface name="row" />
         </Surface>
         <Surface name="drawer" />
@@ -208,12 +201,12 @@ describe('Layer stacking', () => {
     expect(order).toEqual(['drawer', 'header', 'row', 'page']);
   });
 
-  it('orders raised siblings by elevation, whatever their DOM order', async () => {
+  it('paints above siblings in DOM order among themselves', async () => {
     const order = await stackingOrder(
       <Root>
         <Surface name="page">
-          <Surface name="popover" placement="raised" elevation="high" />
-          <Surface name="card" placement="raised" elevation="low" />
+          <Surface name="card" order="above" />
+          <Surface name="popover" order="above" />
           <Surface name="row" />
         </Surface>
       </Root>
@@ -222,12 +215,31 @@ describe('Layer stacking', () => {
     expect(order).toEqual(['popover', 'card', 'row', 'page']);
   });
 
-  it('paints a behind Layer under its parent’s content but above its parent', async () => {
+  it('keeps DOM order in a state set to default', async () => {
+    await withStackingPage(
+      <Root>
+        <Layer order={{rest: 'above', hover: 'default'}}>
+          {props => <div {...props} data-stack="first" style={overlapping(0)} />}
+        </Layer>
+        <Layer>
+          {props => <div {...props} data-stack="second" style={overlapping(80)} />}
+        </Layer>
+      </Root>,
+      async ({page, stackAt}) => {
+        await page.mouse.move(300, 250);
+        expect(await stackAt(100, 20)).toEqual(['first', 'second']);
+        await page.mouse.move(40, 20);
+        expect(await stackAt(100, 20)).toEqual(['second', 'first']);
+      }
+    );
+  });
+
+  it('paints a below Layer under its parent’s content but above its parent', async () => {
     const order = await stackingOrder(
       <Root>
         <Surface name="previous" />
         <Surface name="card">
-          <Surface name="decoration" placement="behind" />
+          <Surface name="decoration" order="below" />
           <div data-stack="content" style={fill} />
         </Surface>
       </Root>
@@ -239,7 +251,7 @@ describe('Layer stacking', () => {
   it('raises a Layer while it is hovered', async () => {
     await withStackingPage(
       <Root>
-        <Layer placement={{hover: 'raised'}}>
+        <Layer order={{hover: 'above'}}>
           {props => <div {...props} data-stack="first" style={overlapping(0)} />}
         </Layer>
         <Layer>
@@ -258,7 +270,7 @@ describe('Layer stacking', () => {
   it('raises a Layer while it has keyboard focus', async () => {
     await withStackingPage(
       <Root>
-        <Layer placement={{focusVisible: 'raised'}}>
+        <Layer order={{focusVisible: 'above'}}>
           {props => <button {...props} data-stack="first" style={overlapping(0)} />}
         </Layer>
         <Layer>
@@ -273,15 +285,15 @@ describe('Layer stacking', () => {
     );
   });
 
-  it('positions a raised Layer that has no position of its own', async () => {
+  it('positions an above Layer that has no position of its own', async () => {
     const order = await stackingOrder(
       <Root>
         <Layer>
           {props => (
             <div {...props} data-stack="page" style={fill}>
-              <Layer placement="raised">
-                {elevatedProps => (
-                  <div {...elevatedProps} data-stack="header" style={{height: 100}} />
+              <Layer order="above">
+                {headerProps => (
+                  <div {...headerProps} data-stack="header" style={{height: 100}} />
                 )}
               </Layer>
               <div data-stack="row" style={{...fill, top: 0, height: 100}} />
@@ -294,10 +306,10 @@ describe('Layer stacking', () => {
     expect(order).toEqual(['header', 'row', 'page']);
   });
 
-  it('keeps the position a raised element sets itself', async () => {
+  it('keeps the position an above element sets itself', async () => {
     const {page, close} = await openStackingPage(
       <Root>
-        <Layer placement="raised">
+        <Layer order="above">
           {props => <StickyHeader {...props} data-stack="header" />}
         </Layer>
       </Root>
@@ -307,37 +319,6 @@ describe('Layer stacking', () => {
         .locator('[data-stack="header"]')
         .evaluate(el => getComputedStyle(el).position);
       expect(position).toBe('sticky');
-    } finally {
-      await close();
-    }
-  });
-
-  it('sets the shadow of overlay Surfaces from the Layer’s elevation', async () => {
-    const {page, close} = await openStackingPage(
-      <Layer elevation="high">
-        <Layer>
-          <ScrapsSurface variant="overlay" data-stack="inherited">
-            Inherited
-          </ScrapsSurface>
-        </Layer>
-        <ScrapsSurface variant="overlay" elevation="high" data-stack="high">
-          High
-        </ScrapsSurface>
-        <ScrapsSurface variant="overlay" elevation="low" data-stack="low">
-          Low
-        </ScrapsSurface>
-      </Layer>
-    );
-    try {
-      const shadowOf = (name: string) =>
-        page
-          .locator(`[data-stack="${name}"]`)
-          .evaluate(el => getComputedStyle(el).boxShadow);
-      const [inherited, high, low] = await Promise.all(
-        ['inherited', 'high', 'low'].map(shadowOf)
-      );
-      expect(inherited).toBe(high);
-      expect(low).not.toBe(high);
     } finally {
       await close();
     }
@@ -519,8 +500,8 @@ describe('Past z-index bugs', () => {
           <Item id="trigger" />
           <Popover name="menu" at={20} />
         </div>
-        <LegacyBox name="card" zIndex={2} />
-        <Surface name="sticky-header" placement="raised" elevation="high" />
+        <Surface name="card" />
+        <Surface name="sticky-header" order="above" />
       </Root>,
       page => showPopover(page, 'menu', 'trigger')
     );
@@ -559,10 +540,10 @@ describe('Past z-index bugs', () => {
   });
 
   // #121370, #120414, #132341, #118460
-  it('keeps positioned row content under a raised sticky header', async () => {
+  it('keeps positioned row content under an above sticky header', async () => {
     await withStackingPage(
       <div id="scroller" style={{overflow: 'auto', width: 200, height: 200}}>
-        <Layer placement="raised">
+        <Layer order="above">
           {props => <StickyHeader {...props} data-stack="header" style={{height: 40}} />}
         </Layer>
         <Layer>
@@ -603,7 +584,7 @@ describe('Past z-index bugs', () => {
           />
           <Popover name="panel" mode="manual" />
         </Surface>
-        <Surface name="header" placement="raised" />
+        <Surface name="header" order="above" />
       </Root>,
       page => showPopover(page, 'panel')
     );

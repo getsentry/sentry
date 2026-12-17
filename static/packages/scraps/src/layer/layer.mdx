@@ -112,67 +112,70 @@ export function ContainmentDemo() {
   <ContainmentDemo />
 </Storybook.Demo>
 
-## Placement and elevation
+## Order
 
-Use `placement="raised"` to paint a child above its siblings within the same Layer. Raised siblings stack by their `elevation`: `low`, `medium`, then `high`, whatever the DOM order. Placement never moves a child past a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
+Use `order="above"` to paint a child over its siblings within the same Layer, and `order="below"` to paint it under them. Siblings with the same order paint in DOM order. Order never moves a child past a sibling of its parent Layer. It sets `position: relative` in a cascade layer, so any `position` the element sets itself, such as `sticky`, wins.
 
-`elevation` also sets the shadow of overlay Surfaces inside the Layer, whether or not it's raised, so none of these cards pass `elevation` to their Surface. They're in the DOM from high to low, so when they aren't raised the last one paints on top.
+Layer only sets stacking order. Shadows come from the Surface: each card below sets its own `elevation`, which never changes the stacking order. The cards are in DOM order from first to last, so the last one paints on top until you raise the first.
 
-export function ElevationDemo() {
-  const [raised, setRaised] = useState(true);
+export function OrderDemo() {
+  const [above, setAbove] = useState(true);
   const cards = /** @type {const} */ (['high', 'medium', 'low']);
   return (
     <Stack gap="lg">
-      <Toggle label="Raise the cards" checked={raised} onChange={setRaised} />
+      <Toggle label="Raise the first card" checked={above} onChange={setAbove} />
       <Container position="relative" width="500px" height="220px">
-        {cards.map((elevation, index) => (
-          <Layer
-            key={elevation}
-            placement={raised ? 'raised' : undefined}
-            elevation={elevation}
-          >
-            <Surface
-              variant="overlay"
-              position="absolute"
-              top={`${index * 48}px`}
-              left={`${index * 140}px`}
-              width="220px"
-              height="120px"
-              padding="lg"
-            >
-              <Stack justify="between" height="100%">
-                <Text bold align="right">
-                  {raised ? `raised, ${elevation}` : elevation}
-                </Text>
-                <Text size="sm" variant="muted">
-                  {`#${index + 1} in the DOM`}
-                </Text>
-              </Stack>
-            </Surface>
-          </Layer>
-        ))}
+        {cards.map((elevation, index) => {
+          const order = index === 0 && above ? 'above' : 'default';
+          return (
+            <Layer key={elevation} order={order}>
+              <Surface
+                variant="overlay"
+                elevation={elevation}
+                position="absolute"
+                top={`${index * 48}px`}
+                left={`${index * 140}px`}
+                width="220px"
+                height="120px"
+                padding="lg"
+              >
+                <Stack justify="between" height="100%">
+                  <Text bold align="right">
+                    {order}
+                  </Text>
+                  <Text size="sm" variant="muted">
+                    {`#${index + 1} in the DOM, ${elevation} shadow`}
+                  </Text>
+                </Stack>
+              </Surface>
+            </Layer>
+          );
+        })}
       </Container>
     </Stack>
   );
 }
 
 <Storybook.Demo>
-  <ElevationDemo />
+  <OrderDemo />
 </Storybook.Demo>
 
 ```jsx
-<Layer placement="raised" elevation="high">
-  {/* Gets the high shadow from the Layer */}
-  <Surface variant="overlay">Popover</Surface>
+<Layer order="above">
+  <Surface variant="overlay" elevation="high">
+    Popover
+  </Surface>
 </Layer>
-<Layer placement="raised" elevation="low">
-  <Surface variant="overlay">Card</Surface>
+<Layer>
+  <Surface variant="overlay" elevation="low">
+    Card
+  </Surface>
 </Layer>
 ```
 
 ## Sticky headers
 
-The render prop applies the Layer to an element you render, without a wrapper element. A sticky header with `placement="raised"` stays above rows that scroll under it, as long as the rows are in a Layer that contains their own `z-index`. Scroll the list, then stop raising the header: the badges paint over it.
+The render prop applies the Layer to an element you render, without a wrapper element. A sticky header with `order="above"` stays above rows that scroll under it, as long as the rows are in a Layer that contains their own `z-index`. Scroll the list, then stop raising the header: the badges paint over it.
 
 export function StickyHeaderDemo() {
   const [raised, setRaised] = useState(true);
@@ -186,7 +189,7 @@ export function StickyHeaderDemo() {
         borderColor="primary"
         radius="md"
       >
-        <Layer placement={raised ? 'raised' : undefined}>
+        <Layer order={raised ? 'above' : 'default'}>
           {props => (
             <Container
               {...props}
@@ -220,15 +223,15 @@ export function StickyHeaderDemo() {
 </Storybook.Demo>
 
 ```jsx
-<Layer placement="raised">{props => <StickyHeader {...props} />}</Layer>
+<Layer order="above">{props => <StickyHeader {...props} />}</Layer>
 <Layer>
   <Rows />
 </Layer>
 ```
 
-## Behind and interaction states
+## Below and interaction states
 
-`placement="behind"` paints a child under the rest of its parent's content, such as a decorative background, but never under the parent itself. Pass a placement for each interaction state, the way responsive props take a value for each breakpoint, to raise a child on hover or keyboard focus without React state. Hover the tags, or tab to them: each one overlaps its neighbors while it's hovered or focused.
+`order="below"` paints a child under the rest of its parent's content, such as a decorative background, but never under the parent itself. Pass an order for each interaction state, the way responsive props take a value for each breakpoint, to raise a child on hover or keyboard focus without React state. Hover the tags, or tab to them: each one overlaps its neighbors while it's hovered or focused.
 
 export function InteractionDemo() {
   const names = ['Issues', 'Traces', 'Replays', 'Logs'];
@@ -236,10 +239,10 @@ export function InteractionDemo() {
     <Layer>
       {props => (
         <Container {...props} position="relative" width="440px" padding="xl" radius="md">
-          <Layer placement="behind">
-            {behindProps => (
+          <Layer order="below">
+            {belowProps => (
               <Container
-                {...behindProps}
+                {...belowProps}
                 position="absolute"
                 top="0"
                 right="0"
@@ -252,7 +255,7 @@ export function InteractionDemo() {
           </Layer>
           <Container position="relative" height="40px">
             {names.map((name, index) => (
-              <Layer key={name} placement={{hover: 'raised', focusVisible: 'raised'}}>
+              <Layer key={name} order={{hover: 'above', focusVisible: 'above'}}>
                 {itemProps => (
                   <Container
                     {...itemProps}
@@ -283,8 +286,8 @@ export function InteractionDemo() {
 </Storybook.Demo>
 
 ```jsx
-<Layer placement="behind">{props => <Backdrop {...props} />}</Layer>
-<Layer placement={{hover: 'raised', focusVisible: 'raised'}}>
+<Layer order="below">{props => <Backdrop {...props} />}</Layer>
+<Layer order={{hover: 'above', focusVisible: 'above'}}>
   {props => <Tag {...props} />}
 </Layer>
 ```
@@ -355,16 +358,14 @@ export function TopLayerDemo() {
               visibility: middlewareData.hide?.referenceHidden ? 'hidden' : 'visible',
             }}
           >
-            <Layer elevation="medium">
-              <Surface variant="overlay" padding="lg">
-                <Stack gap="xs">
-                  <Text bold>In the top layer</Text>
-                  <Text size="sm" variant="muted">
-                    Click outside to close
-                  </Text>
-                </Stack>
-              </Surface>
-            </Layer>
+            <Surface variant="overlay" elevation="medium" padding="lg">
+              <Stack gap="xs">
+                <Text bold>In the top layer</Text>
+                <Text size="sm" variant="muted">
+                  Click outside to close
+                </Text>
+              </Stack>
+            </Surface>
           </div>
         </Layer>
         <Layer>

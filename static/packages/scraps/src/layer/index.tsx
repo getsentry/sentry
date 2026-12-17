@@ -1,8 +1,1 @@
-export {
-  Layer,
-  useLayerElevation,
-  type Interactive,
-  type LayerElevation,
-  type LayerPlacement,
-  type LayerProps,
-} from './layer';
+export {Layer, type Interactive, type LayerOrder, type LayerProps} from './layer';
