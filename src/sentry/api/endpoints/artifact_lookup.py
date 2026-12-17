@@ -60,16 +60,14 @@ def _strip_hostname(path: str) -> str:
     return path
 
 
+# XXX: Also change `extract_file_stem` in getsentry/symbolicator
+# (`crates/symbolicli/src/js_local_source.rs`).
 def extract_file_stem(path: str) -> str:
     """
     Extracts the file stem, such as `/path/to/file` from `https://example.com/path/to/file.min.js?a=b`.
 
     The URL lookup is a substring match, so the stem matches every stored variant of the file,
     such as `~/path/to/file.js`, `https://example.com/path/to/file.min.js`, or source maps.
-
-    Keep this in sync with `extract_file_stem` in Symbolicator, whose `symbolicli` emulates this
-    endpoint locally:
-    https://github.com/getsentry/symbolicator/blob/master/crates/symbolicli/src/js_local_source.rs
 
     Older Symbolicator versions send stems that they computed themselves, so applying this to a
     stem must not lose matches.
