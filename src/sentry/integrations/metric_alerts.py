@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import NotRequired, TypedDict, get_args
 from urllib import parse
@@ -40,6 +41,12 @@ _CRASH_FREE_RATE_AGGREGATES = {
     "percentage(users_crashed, users)": "crash_free_rate(user)",
 }
 _PERCENT_AGGREGATES = {"failure_rate()", *_CRASH_FREE_RATE_AGGREGATES.values()}
+
+# The share of classified conversations or users that match a classifier, from 0 to 100.
+_CLASSIFIER_PERCENTAGE_RE = re.compile(
+    r"equation\|count_unique_if\(`[^`]+`,(?P<column>gen_ai\.conversation\.id|user)\)"
+    r" / count_unique\((?P=column)\) \* 100"
+)
 
 
 def _format_trace_metric_function(function_call: str) -> str:
@@ -118,6 +125,10 @@ def get_query_telemetry(snuba_query: SnubaQuery) -> str:
 
 def describe_query_metric(snuba_query: SnubaQuery) -> str:
     """What a query measures, e.g. `count(message) of logs`."""
+    if match := _CLASSIFIER_PERCENTAGE_RE.fullmatch(snuba_query.aggregate):
+        noun = "users" if match["column"] == "user" else "conversations"
+        return f"percentage of {noun} matching the classifier"
+
     telemetry = get_query_telemetry(snuba_query)
     aggregate = format_aggregate(
         snuba_query.aggregate, trace_metric=telemetry == _TRACE_METRIC_TELEMETRY
@@ -190,6 +201,8 @@ def get_incident_status_text(
         metric_value = format_mri_field_value(snuba_query.aggregate, metric_value)
     elif aggregate == "failure_rate()":
         metric_value = f"{float(metric_value) * 100:.2f}"
+    elif _CLASSIFIER_PERCENTAGE_RE.fullmatch(snuba_query.aggregate):
+        metric_value = f"{round(float(metric_value), 2):g}%"
     if aggregate in _PERCENT_AGGREGATES:
         metric_value = f"{metric_value}%"
 
