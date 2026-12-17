@@ -39,6 +39,8 @@ class Source:
     # Fraction of items to count. Each stands in for the ones skipped, so changing this keeps
     # new counts comparable with past weeks.
     sample_rate: float
+    # Counted before Snuba stores the items, so a minute also waits until Snuba has stored past it.
+    wait_for_snuba: bool = False
 
     @property
     def enabled(self) -> bool:
@@ -76,11 +78,13 @@ ERRORS_STORED = Source(
     enabled_option="ingest_health.errors_stored.enabled",
     sample_rate=0.01,
 )
-# Spans handed over to Snuba, the last step our own code sees. Delays inside Snuba aren't noticed.
+# Spans handed over to Snuba, the last step our own code sees. Snuba's own progress covers the
+# step after it (see `span_storage`).
 SPANS_HANDED_OFF = Source(
     name="spans_handed_off",
     enabled_option="ingest_health.spans_handed_off.enabled",
     sample_rate=0.0001,
+    wait_for_snuba=True,
 )
 
 SOURCES = (ERRORS_STORED, SPANS_HANDED_OFF)
