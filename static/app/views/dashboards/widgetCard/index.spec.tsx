@@ -975,10 +975,13 @@ describe('Dashboards > WidgetCard', () => {
       ],
     };
 
-    function renderWithDashboardFilters(dashboardFilters: DashboardFilters) {
+    function renderWithDashboardFilters(
+      dashboardFilters: DashboardFilters,
+      widget: Widget = spanWidget
+    ) {
       renderWithProviders(
         <WidgetCard
-          widget={spanWidget}
+          widget={widget}
           selection={selection}
           onDelete={() => {}}
           onEdit={() => {}}
@@ -1006,7 +1009,23 @@ describe('Dashboards > WidgetCard', () => {
       expect(screen.queryByLabelText('Widget warnings')).not.toBeInTheDocument();
     });
 
-    it('shows conflict warning when global filter has non-empty value overlapping widget condition', async () => {
+    it('shows conflict warning when the global filter value cannot match the widget condition', async () => {
+      renderWithDashboardFilters({
+        [DashboardFilterKeys.GLOBAL_FILTER]: [
+          {
+            dataset: WidgetType.SPANS,
+            tag: {key: 'span.op', name: 'span.op', kind: FieldKind.TAG},
+            value: 'span.op:grpc.client',
+          },
+        ],
+      });
+
+      expect(await screen.findByLabelText('Widget warnings')).toBeInTheDocument();
+    });
+
+    it('does not show conflict warning when the global filter narrows the widget condition', async () => {
+      // The widget allows http.client and db; the global filter picks one of
+      // them, so the AND of both filters can still match.
       renderWithDashboardFilters({
         [DashboardFilterKeys.GLOBAL_FILTER]: [
           {
@@ -1016,6 +1035,62 @@ describe('Dashboards > WidgetCard', () => {
           },
         ],
       });
+
+      await screen.findByLabelText('Widget actions');
+      expect(screen.queryByLabelText('Widget warnings')).not.toBeInTheDocument();
+    });
+
+    it('does not show conflict warning for compatible ends-with filters', async () => {
+      const endsWith = '\uF00DEndsWith\uF00D';
+      const domainWidget: Widget = {
+        ...spanWidget,
+        queries: [
+          {
+            ...spanWidget.queries[0]!,
+            conditions: `app_domain:${endsWith}example.nl`,
+          },
+        ],
+      };
+      renderWithDashboardFilters(
+        {
+          [DashboardFilterKeys.GLOBAL_FILTER]: [
+            {
+              dataset: WidgetType.SPANS,
+              tag: {key: 'app_domain', name: 'app_domain', kind: FieldKind.TAG},
+              value: `app_domain:${endsWith}.nl`,
+            },
+          ],
+        },
+        domainWidget
+      );
+
+      await screen.findByLabelText('Widget actions');
+      expect(screen.queryByLabelText('Widget warnings')).not.toBeInTheDocument();
+    });
+
+    it('shows conflict warning when an exact widget value fails the global ends-with filter', async () => {
+      const endsWith = '\uF00DEndsWith\uF00D';
+      const domainWidget: Widget = {
+        ...spanWidget,
+        queries: [
+          {
+            ...spanWidget.queries[0]!,
+            conditions: 'app_domain:example.com',
+          },
+        ],
+      };
+      renderWithDashboardFilters(
+        {
+          [DashboardFilterKeys.GLOBAL_FILTER]: [
+            {
+              dataset: WidgetType.SPANS,
+              tag: {key: 'app_domain', name: 'app_domain', kind: FieldKind.TAG},
+              value: `app_domain:${endsWith}.nl`,
+            },
+          ],
+        },
+        domainWidget
+      );
 
       expect(await screen.findByLabelText('Widget warnings')).toBeInTheDocument();
     });
