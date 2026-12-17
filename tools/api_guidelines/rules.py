@@ -132,3 +132,7 @@ RULES: dict[ApiRule, RuleConfig] = {
 }
 
 BASELINED_RULES = frozenset(rule for rule, config in RULES.items() if config.baselined)
+# baselined rules the flake8 scan finds. generate_baseline leaves the rest alone
+FLAKE8_BASELINED_RULES = frozenset(
+    rule for rule in BASELINED_RULES if RULES[rule].source == RuleSource.FLAKE8
+)
