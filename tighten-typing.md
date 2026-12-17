@@ -5,10 +5,10 @@
 - **Goal:** every cast, `Any`, `type: ignore`, and fixed-name `getattr`/`setattr` that [#129614](https://github.com/getsentry/sentry/pull/129614) (merged as `ae29b66fe41a`) added has been replaced by a contract that matches runtime behavior, or is kept under a named exemption from **Decisions → Escape-hatch policy**. A parallel strategic workstream eliminates DRF input serializers in favor of pure msgspec parsing and batched resolution; see **Strategic workstream: eliminate DRF input serializers**. Each change ships as a small draft PR.
 - **Integration baseline:** `0ede0e4bd4c` (`origin/master`, 2026-12-17). The combined draft [#130956](https://github.com/getsentry/sentry/pull/130956) integrates all 37 related open PRs plus R1a [#135468](https://github.com/getsentry/sentry/pull/135468); see **Rebase of combined draft (2026-12-18)**. All still-open source drafts are rebased onto this baseline and stay draft.
 - **Last recorded sweep:** cast 1203, Any 3364, type-ignore 13, fixed-name-reflection 79, measured on `master` at `de37779b53f` on 2026-11-03. These historical counts do not describe the integration branch.
-- **DRF input serializers:** R0 complete: 394 DRF serializer classes, 297 input serializers (206 simple, 60 medium, 31 complex), 23 with parse-method I/O; see **R0 inventory**. R1a is draft #135468; R1b/R1c are next.
+- **DRF input serializers:** R0 complete: 394 DRF serializer classes, 297 input serializers (206 simple, 60 medium, 31 complex), 23 with parse-method I/O; see **R0 inventory**. R1a #135468 is a draft with open S028 API-lint and CodeQL exception-exposure findings; R1a includes resolving both, and R1d gates R2 on API-team-aligned OpenAPI and lint support.
 - **Items:** C1 #129702 is merged. B1 #129704 is included in the integration draft (consolidated into #130968). Other seed items, all 159 sweep packages, and the R workstream retain their ledger status; collecting open PRs does not complete the campaign.
 - **Verification:** refreshing the pinned dependencies cleared the eight baseline errors in the Seer credit-check files. Full-tree mypy passes on the baseline. Integration validation is recorded below.
-- **Next:** review R1a #135468, reconcile the older campaign drafts, then run R1b and R1c and resume B2.
+- **Next:** resolve R1a's API-lint and error-handling findings on #135468, then run R1b (query-count proof), R1c (nested/partial-update compatibility), and R1d (first-class OpenAPI/API-lint support with API team buy-in) before R2; resume B2.
 
 The executor rewrites this block in place after every accepted slice. The **Ledger** is the single tracker for all work: every item, every audit finding (through its item), and every sweep package has a row there.
 
@@ -121,6 +121,9 @@ All still-open source drafts were also rebased onto `0ede0e4bd4c` and force-push
 - **msgspec is the parser.** It is already pinned (`msgspec>=0.19.0` in `pyproject.toml`). Pydantic stays out of this workstream (the repository pins `pydantic>=1.10.26,<2`).
 - **Keep DRF where it is not the problem.** Retain `Endpoint`/`APIView`, authentication, routing, permissions, response handling, and the output serializer batching in `src/sentry/api/serializers/base.py`. Do not rewrite DRF primitives, `Endpoint`, or vendored stubs as part of this workstream. Eliminate DRF input serializers before considering eliminating DRF itself.
 - **Behavior changes ship separately with tests.** A migration that intentionally accepts input DRF rejects (or rejects input DRF accepts) records that under **Behavior change** and tests it rather than claiming compatibility.
+- **API team guardrails are first-class.** Do not bypass S025–S028 or add API-lint exemptions for msgspec input. Establish declaration, schema, and lint recognition with the API team, and gate large-scale migration (R2) on R1d.
+- **Validation errors are safe and structured.** Return stable, structured field errors through a small error adapter; never return raw exception text, which CodeQL flags as exception information exposure.
+- **No second framework around msgspec.** Shared infrastructure stays limited to a small error adapter, OpenAPI schema integration, and API-lint recognition.
 
 ### Escape-hatch policy (owner, 2026-11-03)
 
@@ -201,25 +204,38 @@ The existing campaign repairs contracts inside DRF's input serializer machinery.
 
 A simple endpoint does not need four functions or three types; `InputWire` can serve as the internal type when no resolution is needed. The structural rule is that parsing is pure and effectful resolution is explicit and batched.
 
-**Use msgspec**, already pinned at `msgspec>=0.19.0` in `pyproject.toml` and already used for replay ingestion, SCM webhooks, span processing, anomaly detection, and configuration parsing. Pydantic is constrained to 1.x (`pydantic>=1.10.26,<2`). Do not recreate DRF through Pydantic validators, lifecycle hooks, or hidden database lookups.
+**Use msgspec**, already pinned at `msgspec>=0.19.0` in `pyproject.toml` and already used for replay ingestion, SCM webhooks, span processing, anomaly detection, and configuration parsing, including externally supplied payloads. Pydantic is constrained to 1.x (`pydantic>=1.10.26,<2`). Do not recreate DRF through Pydantic validators, lifecycle hooks, or hidden database lookups, and do not build a second framework around msgspec.
 
 **Keep DRF where it is not the problem.** Retain `Endpoint`/`APIView`, authentication, routing, permissions, and response handling. Retain and progressively tighten the output serializer protocol in `src/sentry/api/serializers/base.py:132-153`, whose two-phase `get_attrs` then per-item serialization already batches shared work. Eliminate DRF input serializers before considering eliminating DRF itself, and do not perform a comprehensive rewrite of DRF primitives or vendored stubs.
+
+### API guardrails and error contracts
+
+The first migration surfaced two integration requirements that must not be worked around with exemptions:
+
+- **Declared inputs for API tooling.** API lint S028 reports `msgspec.convert(request.data, ServiceHookProjectsInput)` in #135468 as an undeclared whole-body hand-off because it only recognizes DRF serializers declared in `@extend_schema`. Fix this with real msgspec schema and lint recognition built with the API team, not an `api-exception`. Until R1d lands, do not migrate more endpoints.
+- **Safe structured validation errors.** CodeQL flags returning `str(error)` from `msgspec.ValidationError` as exception information exposure. Map validation failures through a small error adapter to a safe, structured contract with stable messages and field locations; never return raw exception text.
+
+Existing msgspec adoption in spans, replays, SCM webhooks, anomaly detection, and configuration parsing establishes the runtime precedent; the shared infrastructure for this workstream stays limited to a small error adapter, OpenAPI schema integration, and lint recognition.
 
 ### Migration phases
 
 - **R0 — Inventory and audit.** AST-extract every first-party DRF serializer declaration, field, custom field, `to_internal_value`, `to_representation`, `validate_*`, `run_validation`, `create`, `update`, context dependency, persistence hook, and query operation. Classify by migration complexity, verify suspected bugs with executable regression tests, and record the input-serializer baseline in this document. Extend the extractor beyond `validate_*`/`run_validation`; include nested serializers, `ListField`/`many=True`, custom fields, and persistence hooks.
-- **R1 — Prove the architecture.** Migrate three representative cases in separate draft PRs: service-hook projects (pure parsing; mixed identifiers and boolean rejection are deliberate behavior changes), release deploys (batched project resolution with a tested query budget), and a nested serializer with partial-update semantics (distinguish missing vs null and omitted vs empty).
-- **R2 — Parallel migration.** Migrate independent endpoint families in small reviewable draft PRs. Shared parsing and error-compatibility infrastructure has one owner; endpoint families must not fork it.
+- **R1a — Prove and harden the first migration.** Migrate `ServiceHookProjectsInputSerializer` (#135468) to a msgspec input schema; resolve the S028 API-lint finding through real declaration/schema recognition and replace raw exception text with a safe structured validation-error contract. Mixed identifiers are accepted and boolean identifiers rejected, pinned by tests.
+- **R1b — Demonstrate measurable query-count improvements.** Migrate release deploys project input to batched resolution and record before/after query counts, proving that query growth is bounded by batches rather than identifier count.
+- **R1c — Establish nested and partial-update compatibility.** Migrate a nested serializer with partial-update semantics (missing vs null, omitted vs empty, nested error responses) and specify the minimal shared compatibility infrastructure.
+- **R1d — First-class OpenAPI and API-lint support.** With API team buy-in, make the API schema generator and lint rules recognize msgspec input schemas and declared inputs, without exemptions. R1d gates R2.
+- **R2 — Begin large-scale migration.** Migrate independent endpoint families in small reviewable draft PRs once R1d guardrails are in place. Shared parsing and error infrastructure has one owner; endpoint families must not fork it.
 - **R3 — Ratchet and delete.** Prevent new DRF input serializers, remove custom fields once their callers migrate, simplify vendored stubs to what remaining output/transport use requires, and delete obsolete typing exemptions and validators.
 
 ### Acceptance for every migrated serializer
 
 - No `Any`, casts, or suppressions along the first-party input data path.
-- Malformed input produces the intended client error, not an incidental runtime exception.
+- Malformed input produces the intended client error through the safe structured contract (stable message and field location), not an incidental runtime exception or raw exception text.
 - Existing accepted inputs and error contracts are preserved unless the PR explicitly records the behavior change and tests it.
 - Missing versus null semantics are preserved.
 - Organization isolation, authorization, and transactional behavior are preserved.
-- OpenAPI schema parity is verified (generated schema and example validation pass; changes are called out as API contract changes).
+- OpenAPI schema parity is verified (generated schema and example validation pass; changes are called out as API contract changes), and API lint recognizes the declared input schema without an exemption.
+- No API-lint exemption (`api-exception`) is added for msgspec inputs.
 - Pure parsing executes zero database queries.
 - Batched resolution has a tested query budget.
 - Net handwritten code decreases wherever practical.
@@ -235,13 +251,14 @@ Record these alongside the escape-hatch sweep. They measure the architecture, no
 | First-party `Any` | Decrease |
 | Casts and suppressions | Decrease |
 | DRF input serializers | Eventually zero |
+| API lint undeclared-input findings (S025–S028) | Decrease without new exemptions |
 | Handwritten field validators | Decrease substantially |
 | I/O inside parsing | Zero |
 | Duplicate runtime and static schemas | Decrease |
 | Handwritten validation LOC | Decrease |
 | Query growth with input cardinality | Bounded where batching is possible |
 
-The R0 inventory establishes the initial counts; until then these are directional targets, not measurements. Related existing items: C16 (`convert_dict_key_case`) and C17a/C17b (dashboard serializers) should prefer migration under R2 over further DRF annotation repair; `ProjectField` and `ServiceHookProjectsInputSerializer` are the R1a/R1b candidates.
+The R0 inventory establishes the initial counts; until then these are directional targets, not measurements. Related existing items: C16 (`convert_dict_key_case`) and C17a/C17b (dashboard serializers) should prefer migration under R2 over further DRF annotation repair; `ServiceHookProjectsInputSerializer` is the R1a target and `ProjectField` is the R1b target.
 
 ### R0 inventory (2026-12-18)
 
@@ -355,15 +372,16 @@ See **Strategic workstream: eliminate DRF input serializers** for the architectu
 | ID  | Work                                                                                                                                                                                                 | Acceptance                                                                                                                                         |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R0  | AST inventory and audit of first-party DRF input serializers, fields, custom fields, validation/parsing/persistence hooks, context dependencies, and queries; cover `to_internal_value`, `to_representation`, `create`, `update`, `validate_*`, and `run_validation`. | Inventory and structural baseline counts recorded in this document; suspected bugs verified by executable regression tests before migration.        |
-| R1a | Migrate `ServiceHookProjectsInputSerializer` to a msgspec input schema; pass `list[int \| str]` through and separate structural parsing from service resolution.                                      | R workstream acceptance criteria; mixed identifiers and boolean rejection are tested behavior changes.                                            |
-| R1b | Migrate `release_deploys` project input to a batched resolution step with a tested query budget.                                                                                                     | R workstream acceptance criteria; query budget test proves query count is bounded by batches, not identifier count.                               |
-| R1c | Prove nested serializer migration with partial-update semantics: missing vs null, omitted vs empty, and nested error responses.                                                                      | R workstream acceptance criteria; compatibility infrastructure for nested/partial/errors is specified before R2.                                  |
-| R2  | Migrate independent endpoint families in small draft PRs; one owner for shared parsing and error-compatibility infrastructure.                                                                        | Each migrated serializer meets the R workstream acceptance criteria; shared infrastructure has one owner.                                          |
+| R1a | Migrate `ServiceHookProjectsInputSerializer` to a msgspec input schema; pass `list[int \| str]` through and separate structural parsing from service resolution; resolve the open S028 API-lint and CodeQL error-exposure findings. | R workstream acceptance criteria; mixed identifiers and boolean rejection are tested behavior changes; declared input recognized by API tooling without an exemption; safe structured validation-error contract with no raw exception text. |
+| R1b | Migrate `release_deploys` project input to batched resolution; measure before/after query counts and add a query-budget test.                                                                          | R workstream acceptance criteria; measurable query-count improvement recorded; query budget test proves query count is bounded by batches, not identifier count. |
+| R1c | Prove nested serializer migration with partial-update semantics: missing vs null, omitted vs empty, and nested error responses; specify the minimal shared compatibility infrastructure.                  | R workstream acceptance criteria; compatibility infrastructure for nested/partial/errors is specified before R2.                                  |
+| R1d | With API team buy-in, establish first-class OpenAPI and API-lint support for msgspec input schemas and declared inputs; no exemptions.                                                               | A migrated msgspec input appears in the generated OpenAPI schema and API lint recognizes it without `api-exception`; API team aligned; gates R2.  |
+| R2  | Begin large-scale migration: migrate independent endpoint families in small draft PRs once R1d guardrails are in place; one owner for shared parsing and error-compatibility infrastructure.          | Each migrated serializer meets the R workstream acceptance criteria; shared infrastructure has one owner; no mass migration before R1d.            |
 | R3  | Ratchet and delete: block new DRF input serializers, remove migrated custom fields, simplify vendored stubs, and delete obsolete typing exemptions and validators.                                    | No first-party DRF input serializers remain, or each remaining one is a recorded exemption.                                                       |
 
 ### Parallelism
 
-One writer through C1, the pilot, so the PR template and loop are proven once. After that, up to 3 lanes in `.work/wt/<id>`, but only between items whose owned files are disjoint. C14→C15 and C17a→C17b are serial. C3 and C11 share Jira files and are serial. Phase 3 lanes take disjoint package prefixes. R0 runs before R1; R1a–R1c prove the shared parsing and error interface before R2 lanes split, and R2 lanes take disjoint endpoint families with one owner for parsing and error-compatibility infrastructure. Lanes share one postgres, and `--reuse-db` test databases collide, so only one lane runs pytest at a time: hold `mkdir /Users/josh/dev/sentry/.work/pytest.lock` (retry until it succeeds) for the length of the run, then `rmdir` it. Lane and worktree mechanics follow `orchestrate`'s worktree lifecycle. Run the parent steering checkpoint after each accepted slice: update **Status** and the Ledger, and re-plan if an assumption changed.
+One writer through C1, the pilot, so the PR template and loop are proven once. After that, up to 3 lanes in `.work/wt/<id>`, but only between items whose owned files are disjoint. C14→C15 and C17a→C17b are serial. C3 and C11 share Jira files and are serial. Phase 3 lanes take disjoint package prefixes. R0 runs before R1; R1a–R1d prove the shared parsing, error, and API-tooling interface before R2 lanes split, and R2 lanes take disjoint endpoint families with one owner for parsing and error-compatibility infrastructure. R1d requires API team coordination and gates R2. Lanes share one postgres, and `--reuse-db` test databases collide, so only one lane runs pytest at a time: hold `mkdir /Users/josh/dev/sentry/.work/pytest.lock` (retry until it succeeds) for the length of the run, then `rmdir` it. Lane and worktree mechanics follow `orchestrate`'s worktree lifecycle. Run the parent steering checkpoint after each accepted slice: update **Status** and the Ledger, and re-plan if an assumption changed.
 
 ## Acceptance
 
@@ -378,7 +396,7 @@ python3 -I .work/bin/escape_hatches.py diff origin/master          # every FAIL 
 
 - The target hatches for the item are gone: `escape_hatches.py sweep <file>` shows no remaining count for the repaired symbols.
 - Tests follow **Decisions → Test policy**: every added test fails when the code it guards is broken.
-- Migrations under Workstream R additionally meet **Strategic workstream: eliminate DRF input serializers → Acceptance for every migrated serializer**, including zero queries in parsing, a tested resolution query budget, and OpenAPI parity.
+- Migrations under Workstream R additionally meet **Strategic workstream: eliminate DRF input serializers → Acceptance for every migrated serializer**, including zero queries in parsing, a tested resolution query budget, OpenAPI parity, API-lint recognition without exemptions, and a safe structured validation-error contract.
 - Items that change a serializer response type (C6–C10, and any sweep PR that does): `make validate-api-docs` and `.venv/bin/pytest --reuse-db tests/apidocs` are green. This loop has not been timed yet; record its time in **Baseline** the first time it runs.
 - The PR body follows the template below.
 - After pushing, `gh pr checks <n>` ends green, or the failure is shown to reproduce on `origin/master` and is noted in the PR body.
@@ -400,6 +418,7 @@ Write it with the repo's `pr-writer` skill: a short reviewer cover note with no 
 - Full mypy is green on a scratch merge of all campaign branches.
 - Every **Ledger** row is `merged`, `parked`, `exempt`, or `n/a`.
 - Workstream R is complete: every R Ledger row is `merged`, `parked`, `exempt`, or `n/a`, and no first-party DRF input serializer remains or each remaining one has a recorded exemption.
+- No Workstream R migration relies on new API-lint exemptions; generated OpenAPI and API lint recognize every migrated input schema.
 - Structural metrics are recorded and point in the desired direction; the Phase 4 `review` covers the R migration diff as well.
 - A Phase 4 `review` has no open P1/P2 findings.
 
@@ -415,7 +434,7 @@ The campaign is not "fully repaired" while any Ledger row is `todo` or `draft`, 
 - **Integration exception (owner, 2026-11-12):** create and push the combined draft, rebase all 37 related source PR branches (including fork branches) with lease protection, keep every PR draft, and update this document. This grant overrides the branch restrictions below for this task. The two ready originals return to draft. No PR is merged or closed.
 - **Authorized:** local edits and commits; pushing `josh/typing-contracts/*` branches; opening and updating campaign draft PRs; reading any PR or issue with `gh`.
 - **Forbidden:** pushing to `master` or to any other branch, especially the #129615–#129624 branches; marking a PR ready; requesting review; commenting on, labeling, or closing any PR; editing CI workflows; migrations; frontend changes; changing mypy settings in `pyproject.toml` (including `warn_return_any`).
-- **Non-goals:** escape hatches that existed before #129614, unless a repair has to go through them; rewriting the followups; runtime refactors that don't improve a contract; and, in Workstream R, rewriting DRF itself (`Endpoint`/`APIView`, authentication, routing, responses) or replacing the output serializer protocol. Eliminate DRF input serializers before considering eliminating DRF itself.
+- **Non-goals:** escape hatches that existed before #129614, unless a repair has to go through them; rewriting the followups; runtime refactors that don't improve a contract; and, in Workstream R, rewriting DRF itself (`Endpoint`/`APIView`, authentication, routing, responses), replacing the output serializer protocol, adding API-lint exemptions for msgspec inputs, or building a second framework around msgspec beyond a small error adapter, OpenAPI schema integration, and lint recognition. Eliminate DRF input serializers before considering eliminating DRF itself.
 - **Contract changes to surface to the owner:** each PR that changes a public signature, a serializer response type, or a stub says so under **Contract**. A response-type change that alters the generated OpenAPI spec is a public API contract change, so its PR body says so in **Behavior change**.
 
 ## Audit
@@ -516,10 +535,11 @@ Statuses: `todo`, `draft #N`, `merged #N`, `parked: <cause>; retry when <conditi
 | C21   | todo          |                                                                                                                                         |
 | C22   | todo          |                                                                                                                                         |
 | R0    | n/a: done     | AST inventory in **R0 inventory**; baseline 394 DRF serializer classes, 297 input serializers (206 simple, 60 medium, 31 complex), 23 parse-I/O. |
-| R1a   | draft #135468 | msgspec input schema; mixed identifiers accepted, boolean identifiers rejected; endpoint tests pin both. |
-| R1b   | todo          | Migrate release deploys project input; batched resolution with query-budget test. |
-| R1c   | todo          | Nested serializer partial-update proof; define shared parsing/error compatibility infrastructure. |
-| R2    | todo          | Parallel endpoint-family migrations; one owner for shared parsing/error infrastructure. |
+| R1a   | draft #135468 | msgspec input schema; mixed identifiers accepted, boolean identifiers rejected; endpoint tests pin both. Resolve open S028 API-lint and CodeQL exception-exposure findings without exemptions; safe structured error contract pending. |
+| R1b   | todo          | Migrate release deploys project input; measure before/after query counts; batched resolution with query-budget test. |
+| R1c   | todo          | Nested serializer partial-update proof (missing vs null, omitted vs empty, nested errors); define minimal shared parsing/error compatibility infrastructure. |
+| R1d   | todo          | First-class OpenAPI schema and API-lint support for msgspec inputs with API team buy-in; no exemptions; gates R2. |
+| R2    | todo          | Begin large-scale endpoint-family migrations after R1d; one owner for shared parsing/error infrastructure. |
 | R3    | todo          | Ratchet and delete: block new DRF input serializers; remove custom fields, stubs, and exemptions. |
 | Close | todo          | Phase 4 review |
 
