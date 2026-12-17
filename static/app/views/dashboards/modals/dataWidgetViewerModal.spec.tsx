@@ -147,6 +147,48 @@ describe('Modals -> DataWidgetViewerModal', () => {
     MockApiClient.clearMockResponses();
   });
 
+  it('applies the dashboard agent filter to the fullscreen traces request', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: []},
+    });
+    const {organization} = initialData;
+    const widget = WidgetFixture({
+      displayType: DisplayType.AGENTS_TRACES_TABLE,
+      widgetType: WidgetType.SPANS,
+    });
+
+    render(
+      <DataWidgetViewerModal
+        {...modalProps}
+        organization={organization}
+        widget={widget}
+        dashboardFilters={{
+          globalFilter: [
+            {
+              dataset: WidgetType.SPANS,
+              tag: {key: 'gen_ai.agent.name', name: 'gen_ai.agent.name'},
+              value: 'gen_ai.agent.name:support-bot',
+            },
+          ],
+        }}
+      />,
+      {organization}
+    );
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({
+            field: expect.arrayContaining(['trace']),
+            query: expect.stringContaining('gen_ai.agent.name:support-bot'),
+          }),
+        })
+      );
+    });
+  });
+
   it('uses a saved faster priority when the url does not set one', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
