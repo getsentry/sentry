@@ -55,7 +55,7 @@ class RunQueryForWindowTest(TestCase, SnubaTestCase):
                 project_id=self.project.id,
             )
 
-    def run_query(self) -> float | None:
+    def run_query(self, aggregate: str | None = None) -> float | None:
         return run_query_for_window(
             snuba_query=self.snuba_query,
             subscription_id="test-sub-id",
@@ -64,6 +64,7 @@ class RunQueryForWindowTest(TestCase, SnubaTestCase):
             window_start=self.window_start,
             window_end=self.window_end,
             referrer="test.referrer",
+            aggregate=aggregate,
         )
 
     def test_returns_query_value(self) -> None:
@@ -104,6 +105,16 @@ class RunQueryForWindowTest(TestCase, SnubaTestCase):
 
         assert result is None
         mock_logger.exception.assert_called_once()
+
+    def test_uses_passed_aggregate(self) -> None:
+        assert self.run_query(aggregate="count_unique(user)") == 2
+
+    def test_passed_aggregate_doesnt_change_stored_query(self) -> None:
+        self.run_query(aggregate="count_unique(user)")
+
+        assert self.snuba_query.aggregate == "count()"
+        self.snuba_query.refresh_from_db()
+        assert self.snuba_query.aggregate == "count()"
 
 
 class GetWindowForQueryTest(TestCase):
