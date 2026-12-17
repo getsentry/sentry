@@ -1364,36 +1364,47 @@ describe('useExplorerAutofix - startStep pr_iteration', () => {
     });
   });
 
-  it('prevents every continuation action for a run without billing attribution', async () => {
-    MockApiClient.clearMockResponses();
-    MockApiClient.addMockResponse({
-      url: AUTOFIX_URL,
-      method: 'GET',
-      body: {autofix: {...baseState, billing_feature: null}},
-    });
-    const mockPost = MockApiClient.addMockResponse({
-      url: AUTOFIX_URL,
-      method: 'POST',
-      body: {},
-    });
-
-    const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
-    await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
-
-    await act(async () => {
-      await result.current.startStep('solution', {runId: 42});
-      await result.current.createPR(42);
-      await result.current.triggerCodingAgentHandoff(42, {
-        id: '7',
-        name: 'Coding agent',
-        provider: 'claude_code',
+  it.each([42, 'f00dcafe-0000-0000-0000-000000000000'])(
+    'prevents every continuation action for an unattributed run addressed as %s',
+    async runId => {
+      MockApiClient.clearMockResponses();
+      MockApiClient.addMockResponse({
+        url: AUTOFIX_URL,
+        method: 'GET',
+        body: {
+          autofix: {
+            ...baseState,
+            billing_feature: null,
+            sentry_run_id: 'f00dcafe-0000-0000-0000-000000000000',
+          },
+        },
       });
-    });
+      const mockPost = MockApiClient.addMockResponse({
+        url: AUTOFIX_URL,
+        method: 'POST',
+        body: {},
+      });
 
-    expect(mockPost).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledTimes(3);
-    expect(toast.error).toHaveBeenLastCalledWith('Start a new Autofix run to continue.');
-  });
+      const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
+      await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
+
+      await act(async () => {
+        await result.current.startStep('solution', {runId});
+        await result.current.createPR(runId);
+        await result.current.triggerCodingAgentHandoff(runId, {
+          id: '7',
+          name: 'Coding agent',
+          provider: 'claude_code',
+        });
+      });
+
+      expect(mockPost).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledTimes(3);
+      expect(toast.error).toHaveBeenLastCalledWith(
+        'Start a new Autofix run to continue.'
+      );
+    }
+  );
 
   it('sends the POST with user_context', async () => {
     const mockPost = MockApiClient.addMockResponse({

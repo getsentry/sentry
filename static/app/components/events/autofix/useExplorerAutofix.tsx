@@ -45,7 +45,7 @@ import {collectArtifacts} from 'sentry/views/seerExplorer/utils';
 import {AutofixCursorGithubAccessModal} from './autofixCursorGithubAccessModal';
 import {CodingAgentHandoffPermissionsModal} from './autofixGithubAppPermissionsModal';
 import {AutofixGithubCopilotPurchaseModal} from './autofixGithubCopilotPurchaseModal';
-import {continueRunData, getAutofixRunId} from './autofixRunId';
+import {continueRunData, getAutofixRunId, matchesAutofixRunId} from './autofixRunId';
 import {CodingAgentStatus} from './types';
 import {needsGitHubAuth, type CodingAgentIntegration} from './useAutofix';
 
@@ -995,7 +995,7 @@ export function useExplorerAutofix(
   const isReadOnly = isLegacyAutofixRun(runState);
   const refuseLegacyContinuation = useCallback(
     (runId: SeerExplorerRunId) => {
-      if (!isReadOnly || getAutofixRunId(runState) !== runId) {
+      if (!isReadOnly || !matchesAutofixRunId(runState, runId)) {
         return false;
       }
       toast.error(t('Start a new Autofix run to continue.'));

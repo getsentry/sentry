@@ -78,7 +78,9 @@ export function SeerDrawerContent({
     defined(singleRunRootCause) &&
     defined(getAutofixArtifactFromSection(singleRunRootCause));
   const handoffRunId = singleRunHasRootCause && !isReadOnly ? singleRunId : undefined;
-  const restartStep = getLegacyRestartStep(sections);
+  const restartStep = isSingleRunAutofix(autofix.runState)
+    ? 'root_cause'
+    : getLegacyRestartStep(sections);
 
   const handleRestartLegacyRun = async () => {
     const run = await autofix.startStep(restartStep).catch(() => null);

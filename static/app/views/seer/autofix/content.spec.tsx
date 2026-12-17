@@ -9,6 +9,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {DiffFileType} from 'sentry/components/events/autofix/types';
 import {
   useExplorerAutofix,
   type ExplorerAutofixState,
@@ -159,6 +160,54 @@ describe('SeerDrawerContent', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
     expect(startStep).toHaveBeenCalledWith('solution');
+  });
+
+  it('restarts a legacy single run with patches as a new single run', async () => {
+    const newRunId = 'f00dcafe-0000-0000-0000-000000000001';
+    const startStep = jest.fn().mockResolvedValue({runId: newRunId, isSingleRun: true});
+    const singleRunBlock = ExplorerAutofixBlockFixture({
+      artifacts: [],
+      message: {content: 'Fixed', metadata: {step: 'single_run'}, role: 'assistant'},
+      merged_file_patches: [
+        {
+          repo_name: 'org/repo',
+          diff: 'diff',
+          patch: {
+            added: 1,
+            removed: 0,
+            path: 'src/fix.py',
+            source_file: 'src/fix.py',
+            target_file: 'src/fix.py',
+            type: DiffFileType.MODIFIED,
+            hunks: [],
+          },
+        },
+      ],
+    });
+
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({
+            billing_feature: null,
+            blocks: [singleRunBlock],
+            feature_id: 'autofix_single_run',
+          }),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
+
+    expect(startStep).toHaveBeenCalledWith('root_cause');
+    expect(mockChatDispatch).toHaveBeenCalledWith({
+      type: 'set run id',
+      payload: newRunId,
+    });
+    expect(mockOpenSeerExplorer).toHaveBeenCalledWith({runId: newRunId});
   });
 
   describe('single runs', () => {
