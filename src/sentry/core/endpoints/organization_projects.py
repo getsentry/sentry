@@ -56,6 +56,7 @@ from sentry.core.endpoints.team_projects import (
     AuditData,
     ProjectPostSerializer,
     apply_default_project_settings,
+    can_create_project,
 )
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -330,7 +331,8 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
             "Create a new project for an organization. A personal team (`team-{username}`) "
             "is automatically created for the caller with Team Admin role, and the project is "
             "bound to it. If the org has member project creation disabled "
-            "(`disable_member_project_creation`), `org:write` scope is required."
+            "(`disable_member_project_creation`), the `project:create` scope (kept only by the "
+            "Admin, Manager, and Owner roles) or the `org:write` scope is required."
         ),
     )
     def post(
@@ -356,9 +358,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
 
         result = serializer.validated_data
 
-        if organization.flags.disable_member_project_creation and not request.access.has_scope(
-            "org:write"
-        ):
+        if not can_create_project(request, organization):
             raise PermissionDenied(detail=DISABLED_FEATURE_ERROR_STRING)
 
         # parse the email to retrieve the username before the "@"

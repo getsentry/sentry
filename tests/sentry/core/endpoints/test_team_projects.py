@@ -306,6 +306,59 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
 
         assert response.data["detail"] == DISABLED_FEATURE_ERROR_STRING
 
+    def _token_create_response(self, role: str, team_role: str | None, status_code: int) -> None:
+        organization = self.create_organization(flags=256)
+        team = self.create_team(organization=organization)
+        user = self.create_user(is_superuser=False)
+        if team_role is None:
+            self.create_member(user=user, organization=organization, role=role, teams=[team])
+        else:
+            self.create_member(
+                user=user, organization=organization, role=role, team_roles=[(team, team_role)]
+            )
+        token = self.create_user_auth_token(user=user, scope_list=["project:read", "project:write"])
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}")
+        response = self.get_response(organization.slug, team.slug, **self.data)
+        assert response.status_code == status_code, response.data
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_write_token_creates_project_for_roles_above_member(self) -> None:
+        # Without org:write or team:admin on the token, project:create from the role decides.
+        for role in ("admin", "manager", "owner"):
+            self._token_create_response(role, None, 201)
+        self._token_create_response("member", None, 403)
+
+    @with_feature("organizations:team-roles")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_write_token_creates_project_for_team_admin(self) -> None:
+        self._token_create_response("member", "admin", 201)
+        self._token_create_response("member", "contributor", 403)
+
+    @override_options({"auth.deprecated-scope-translation.enabled": False})
+    def test_project_write_token_needs_org_write_without_translation(self) -> None:
+        self._token_create_response("owner", None, 403)
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_integration_token_needs_org_write_or_team_admin_when_member_creation_disabled(
+        self,
+    ) -> None:
+        organization = self.create_organization(flags=256)
+        team = self.create_team(organization=organization)
+        for name, scopes, status_code in (
+            ("project-write", ("project:read", "project:write"), 403),
+            ("team-admin", ("project:read", "project:write", "team:admin"), 201),
+        ):
+            internal_integration = self.create_internal_integration(
+                name=name, organization=organization, scopes=scopes
+            )
+            token = self.create_internal_integration_token(
+                user=self.user, internal_integration=internal_integration
+            )
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+            response = self.get_response(organization.slug, team.slug, **self.data)
+            assert response.status_code == status_code, (name, response.data)
+
     @with_feature("organizations:team-roles")
     def test_disable_member_project_creation(self) -> None:
         test_org = self.create_organization(flags=256)

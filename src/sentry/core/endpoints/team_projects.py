@@ -177,6 +177,30 @@ def _has_team_admin_membership(request: Request, team: Team) -> bool:
     ).exists()
 
 
+def can_create_project(
+    request: Request, organization: Organization, team: Team | None = None
+) -> bool:
+    """Whether `disable_member_project_creation` lets the caller create a project.
+
+    Callers holding project:create pass: the setting removes it from roles below Manager,
+    from team roles below Team Admin, and from Sentry Apps without org:write or team:admin.
+    The org:write and Team Admin checks remain for tokens without project:create: existing
+    tokens only get it from the deprecated scope translation, which can be turned off.
+    """
+    if not organization.flags.disable_member_project_creation:
+        return True
+    access = request.access
+    if access.has_scope("project:create") or access.has_scope("org:write"):
+        return True
+    if team is None:
+        return False
+    return (
+        access.has_team_scope(team, "project:create")
+        or access.has_team_scope(team, "team:admin")
+        or _has_team_admin_membership(request, team)
+    )
+
+
 class AuditData(TypedDict):
     request: Request
     organization: Organization
@@ -274,7 +298,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         examples=ProjectExamples.CREATE_PROJECT,
         description="""Create a new project bound to a team.
 
-        Note: If your organization has disabled member project creation, the `org:write` scope or the Team Admin role on the team is required.
+        Note: If your organization has disabled member project creation, the `project:create` scope (kept only by the Admin, Manager, Owner, and Team Admin roles), the `org:write` scope, or the Team Admin role on the team is required.
         """,
     )
     def post(
@@ -295,11 +319,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         if not serializer.is_valid():
             return Response(as_validation_errors(serializer), status=status.HTTP_400_BAD_REQUEST)
 
-        if team.organization.flags.disable_member_project_creation and not (
-            request.access.has_scope("org:write")
-            or request.access.has_team_scope(team, "team:admin")
-            or _has_team_admin_membership(request, team)
-        ):
+        if not can_create_project(request, team.organization, team):
             return Response({"detail": DISABLED_FEATURE_ERROR_STRING}, status=403)
 
         result = serializer.validated_data
