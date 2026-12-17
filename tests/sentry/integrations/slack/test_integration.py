@@ -584,6 +584,42 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
         )
         assert self.installation.has_history_scope("G1234567890") is False
 
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.conversations_create")
+    def test_create_channel(self, mock_conversations_create: MagicMock) -> None:
+        self.integration.metadata["scopes"] = [SlackScope.CHANNELS_MANAGE]
+        mock_conversations_create.return_value = {"ok": True, "channel": {"id": "C0NEW"}}
+
+        assert self.installation.create_channel(name="sentry-alerts") == "C0NEW"
+        mock_conversations_create.assert_called_once_with(name="sentry-alerts")
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.conversations_create")
+    def test_create_channel_without_channels_manage(
+        self, mock_conversations_create: MagicMock
+    ) -> None:
+        self.integration.metadata["scopes"] = [SlackScope.CHANNELS_HISTORY]
+
+        assert self.installation.create_channel(name="sentry-alerts") is None
+        mock_conversations_create.assert_not_called()
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.conversations_create")
+    def test_create_channel_error(self, mock_conversations_create: MagicMock) -> None:
+        self.integration.metadata["scopes"] = [SlackScope.CHANNELS_MANAGE]
+        mock_conversations_create.side_effect = TypedSlackApiError(
+            "name_taken",
+            SlackResponse(
+                client=None,
+                http_verb="POST",
+                api_url="https://slack.com/api/conversations.create",
+                req_args={},
+                data={"ok": False, "error": "name_taken"},
+                headers={},
+                status_code=200,
+            ),
+        )
+
+        with pytest.raises(IntegrationError):
+            self.installation.create_channel(name="sentry-alerts")
+
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.conversations_replies")
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.conversations_info")
     def test_get_thread_history_error_returns_empty_list(
