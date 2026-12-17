@@ -266,10 +266,8 @@ export async function demoEndModal(options: DemoEndModalOptions) {
 
   openModal(deps => <Modal {...deps} {...options} />, {
     modalCss,
-    onClose: reason => {
-      if (reason === 'close-button') {
-        trackAnalytics('growth.end_modal_close', {organization: null});
-      }
+    onClose: () => {
+      trackAnalytics('growth.end_modal_close', {organization: null});
     },
   });
 }
