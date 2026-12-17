@@ -277,8 +277,9 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         detection_type = config.get("detection_type")
         if not detection_type:
             raise serializers.ValidationError({"config": ["`detectionType` is required."]})
-
         self._validate_comparison_delta(detection_type, config)
+
+        self._validate_classifier_id(config)
 
     def _validate_comparison_delta(
         self, detection_type: AlertRuleDetectionType, config: dict[str, Any]
@@ -302,6 +303,7 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
                 }
             )
 
+    def _validate_classifier_id(self, config: dict[str, Any]) -> None:
         if "classifier_id" in config:
             # `config` is raw JSON, so the value can be of any type.
             classifier_id = to_valid_int_id("config", str(config["classifier_id"]))
