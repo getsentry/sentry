@@ -17,10 +17,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
-import {
-  getSourceMapsDocLinks,
-  projectPlatformToDocsMap,
-} from 'sentry/components/events/interfaces/sourceMapsDebuggerModal';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {SearchBar} from 'sentry/components/searchBar';
@@ -32,13 +28,13 @@ import type {Project} from 'sentry/types/project';
 import type {Release, SourceMapsArchive} from 'sentry/types/release';
 import type {DebugIdBundle, DebugIdBundleAssociation} from 'sentry/types/sourceMaps';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
-import {defined} from 'sentry/utils/defined';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {isReactNativePlatform} from 'sentry/utils/platform';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {AssociatedReleases} from './associatedReleases';
+import {getSourceMapsDocsLink, LegacyReleaseFilesAlert} from './legacyReleaseFilesAlert';
 import {useDeleteDebugIdBundle} from './useDeleteDebugIdBundle';
 import {useWasmSourceMaps, WasmSourceMaps} from './wasmSourceMaps';
 
@@ -191,11 +187,8 @@ export function SourceMapsList({project}: Props) {
     [setQueryParams]
   );
 
-  const platformByProject = defined(project.platform)
-    ? projectPlatformToDocsMap[project.platform]
-    : undefined;
-  const platform = platformByProject ?? 'javascript';
-  const sourceMapsLinks = getSourceMapsDocLinks(platform);
+  const docsLink = getSourceMapsDocsLink(project);
+  const hasReleaseFiles = sourceMapUploads.some(upload => upload.type === 'release');
 
   return (
     <Fragment>
@@ -203,9 +196,10 @@ export function SourceMapsList({project}: Props) {
         title={t('Source Map Uploads')}
         subtitle={tct(
           'These source map archives help Sentry identify where to look when code is minified. By providing this information, you can get better context for your stack traces when debugging. To learn more about source maps, [link: read the docs].',
-          {link: <ExternalLink href={sourceMapsLinks.sourcemaps} />}
+          {link: <ExternalLink href={docsLink} />}
         )}
       />
+      {hasReleaseFiles && <LegacyReleaseFilesAlert project={project} />}
       <SearchBarWithMarginBottom
         placeholder={t('Filter by Debug ID or Upload ID')}
         onSearch={handleSearch}
@@ -222,7 +216,7 @@ export function SourceMapsList({project}: Props) {
         onDelete={id => {
           deleteSourceMaps({bundleId: id, projectSlug: project.slug});
         }}
-        docsLink={sourceMapsLinks.sourcemaps}
+        docsLink={docsLink}
         pageLinks={pageLinks}
       />
       <WasmSourceMaps project={project} sourceMaps={wasm.data ?? []} />

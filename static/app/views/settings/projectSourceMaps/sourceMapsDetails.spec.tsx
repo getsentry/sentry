@@ -106,6 +106,10 @@ describe('SourceMapsDetails', () => {
       // Subtitle
       expect(screen.getByText('bea7335dfaebc0ca6e65a057')).toBeInTheDocument();
 
+      expect(
+        screen.getByText(/uploaded as release files are deprecated/)
+      ).toBeInTheDocument();
+
       // Search bar
       expect(screen.getByPlaceholderText('Filter by Path')).toBeInTheDocument();
 
@@ -274,6 +278,9 @@ describe('SourceMapsDetails', () => {
       expect(
         screen.getByText('No releases associated with this upload.')
       ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/uploaded as release files are deprecated/)
+      ).not.toBeInTheDocument();
     });
   });
 });

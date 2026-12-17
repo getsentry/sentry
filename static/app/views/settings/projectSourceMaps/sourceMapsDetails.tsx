@@ -31,6 +31,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {DebugIdBundleDeleteButton} from './debugIdBundleDeleteButton';
 import {DebugIdBundleDetails} from './debugIdBundleDetails';
+import {LegacyReleaseFilesAlert} from './legacyReleaseFilesAlert';
 import {useDeleteDebugIdBundle} from './useDeleteDebugIdBundle';
 
 enum DebugIdBundleArtifactType {
@@ -229,6 +230,7 @@ export function SourceMapsDetails({bundleId, project}: Props) {
           )
         }
       />
+      {!isDebugIdBundle && <LegacyReleaseFilesAlert project={project} />}
       {isDebugIdBundle && debugIdBundlesArtifactsData && (
         <DebugIdBundleDetails
           debugIdBundle={debugIdBundlesArtifactsData}

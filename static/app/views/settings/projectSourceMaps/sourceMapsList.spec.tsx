@@ -126,6 +126,9 @@ describe('ProjectSourceMaps', () => {
 
       // Artifacts
       expect(await screen.findByText('Upload ID')).toBeInTheDocument();
+      expect(
+        screen.queryByText(/uploaded as release files are deprecated/)
+      ).not.toBeInTheDocument();
       // Release information
       expect(await screen.findByText('Found in Releases')).toBeInTheDocument();
       expect(await screen.findByText(textWithMarkupMatcher('v2.0'))).toBeInTheDocument();
@@ -161,6 +164,27 @@ describe('ProjectSourceMaps', () => {
           })
         );
       });
+    });
+
+    it('warns that source maps uploaded as release files are deprecated', async () => {
+      const {organization, project, routerProps} = initializeOrg();
+
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+      });
+      renderDebugIdBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+
+      render(<SourceMapsList project={project} {...routerProps} />, {organization});
+
+      expect(
+        await screen.findByText(/uploaded as release files are deprecated/)
+      ).toBeInTheDocument();
+      expect(screen.getByText('sentry-cli sourcemaps upload')).toBeInTheDocument();
     });
 
     it('links unsupported project platforms to the JavaScript source maps docs', async () => {
