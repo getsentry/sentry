@@ -27,6 +27,7 @@ from sentry.preprod.api.models.public.snapshots import (
     VcsInfoResponseDict,
 )
 from sentry.preprod.models import PreprodArtifact
+from sentry.preprod.retention import unexpired_artifacts
 
 
 class SnapshotListQuerySerializer(serializers.Serializer[dict[str, str]]):
@@ -124,6 +125,7 @@ class OrganizationPreprodSnapshotListEndpoint(OrganizationEndpoint):
         )
 
         queryset = PreprodArtifact.objects.filter(
+            unexpired_artifacts(),
             project__organization_id=organization.id,
             project__status=ObjectStatus.ACTIVE,
             preprodsnapshotmetrics__isnull=False,
