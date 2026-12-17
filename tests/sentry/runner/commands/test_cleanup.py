@@ -34,6 +34,7 @@ from sentry.runner.commands.cleanup import (
     remove_cross_project_bulk_query_models,
     remove_cross_project_models,
     remove_expired_timeseries_annotations,
+    remove_expired_values_for_lost_passwords,
     remove_inactive_notification_threads,
     remove_old_notification_messages,
     remove_old_replay_recordings,
@@ -53,9 +54,10 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.silo import assume_test_silo_mode
+from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.timeseries_annotations.models import AnnotationType, TimeseriesAnnotation
 from sentry.uptime.models import UptimeResponseCapture, UptimeSubscription
+from sentry.users.models.lostpasswordhash import LostPasswordHash
 from sentry.viewer_context import ActorType, get_viewer_context
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
 
@@ -390,6 +392,27 @@ class TimeseriesAnnotationCleanupTest(TestCase):
         remove_expired_timeseries_annotations(lambda model: True, 30, set())
 
         assert TimeseriesAnnotation.objects.filter(id=annotation.id).exists()
+
+
+@control_silo_test
+class LostPasswordHashCleanupTest(TestCase):
+    def _create_hash(self, date_added: datetime, expires_at: datetime | None) -> LostPasswordHash:
+        return LostPasswordHash.objects.create(
+            user=self.create_user(), date_added=date_added, expires_at=expires_at
+        )
+
+    def test_keeps_links_until_their_own_expiry(self) -> None:
+        recent = self._create_hash(before_now(hours=1), None)
+        stale = self._create_hash(before_now(hours=49), None)
+        long_lived = self._create_hash(before_now(hours=49), before_now(days=-1))
+        expired = self._create_hash(before_now(hours=2), before_now(hours=1))
+
+        remove_expired_values_for_lost_passwords(lambda model: False, set())
+
+        survivors = set(LostPasswordHash.objects.values_list("id", flat=True))
+        assert survivors == {recent.id, long_lived.id}
+        assert stale.id not in survivors
+        assert expired.id not in survivors
 
 
 class UptimeResponseCaptureCleanupTest(TestCase):

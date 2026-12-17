@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
@@ -27,6 +27,8 @@ class LostPasswordHash(Model):
     user = FlexibleForeignKey(settings.AUTH_USER_MODEL, unique=True)
     hash = models.CharField(max_length=32)
     date_added = models.DateTimeField(default=timezone.now)
+    # Set when the link was issued with its own lifetime; otherwise it lasts an hour.
+    expires_at = models.DateTimeField(null=True)
 
     class Meta:
         app_label = "sentry"
@@ -42,8 +44,33 @@ class LostPasswordHash(Model):
     def set_hash(self) -> None:
         self.hash = get_secure_token()
 
+    def renew(self) -> None:
+        """Replace the hash with a new one that lasts the default hour."""
+        self.date_added = timezone.now()
+        self.expires_at = None
+        self.set_hash()
+        self.save()
+
     def is_valid(self) -> bool:
+        if self.expires_at is not None:
+            return self.expires_at > timezone.now()
         return self.date_added > timezone.now() - timedelta(hours=1)
+
+    @classmethod
+    def issue_set_password(cls, user_id: int, expires_at: datetime) -> LostPasswordHash:
+        """
+        Replace any link the user has with a set-password link that lasts until
+        `expires_at`, for accounts created without a password.
+        """
+        password_hash, _ = cls.objects.update_or_create(
+            user_id=user_id,
+            defaults={
+                "hash": get_secure_token(),
+                "date_added": timezone.now(),
+                "expires_at": expires_at,
+            },
+        )
+        return password_hash
 
     @classmethod
     def send_recover_password_email(cls, user: User, hash: str, ip_address: str) -> None:
