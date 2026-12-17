@@ -588,14 +588,13 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "components/modals/demoEndModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 5},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
+    "@sentry/scraps/no-dom-coupling": {"count": 1},
+    "@sentry/scraps/no-raw-values": {"count": 3},
+    "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "components/modals/demoSignUp.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/no-dom-coupling": {"count": 1},
+    "@sentry/scraps/no-raw-values": {"count": 1}
   },
   "components/modals/diffModal.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "components/modals/explore/saveQueryModal.tsx": {

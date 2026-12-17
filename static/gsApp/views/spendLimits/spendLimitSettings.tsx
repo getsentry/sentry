@@ -48,13 +48,13 @@ const LARGE_INPUT_WIDTH = '300px';
 export interface SpendLimitSettingsProps {
   activePlan: Plan;
   currentReserved: Partial<Record<DataCategory, number>>;
-  header: React.ReactNode;
   onDemandBudgets: OnDemandBudgets;
   onUpdate: ({onDemandBudgets}: {onDemandBudgets: OnDemandBudgets}) => void;
   organization: Organization;
   subscription: Subscription;
   addOns?: Partial<Record<AddOnCategory, {enabled: boolean}>>;
   footer?: React.ReactNode;
+  header?: React.ReactNode;
 }
 
 interface InnerSpendLimitSettingsProps extends Omit<

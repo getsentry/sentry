@@ -3,11 +3,10 @@ import type {Span} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Container, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Tabs} from '@sentry/scraps/tabs';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {BackendJsonSubmitForm} from 'sentry/components/backendJsonFormAdapter/backendJsonSubmitForm';
@@ -135,7 +134,6 @@ export function ExternalIssueForm({
   integration,
   onChange,
   closeModal,
-  CloseButton,
   Header,
   Body,
   Footer,
@@ -371,34 +369,20 @@ export function ExternalIssueForm({
 
   return (
     <Stack gap="xl">
-      <Grid
-        as="header"
-        columns="minmax(0, 1fr) max-content"
-        /* oxlint-disable-next-line react/jsx-curly-brace-presence -- Keep the template literal expression unchanged. */
-        areas={`"content close" "content loading"`}
-        align="start"
-        gap="0 md"
-        borderBottomColor="primary"
-      >
-        <Stack area="content" align="stretch" gap="lg" minWidth={0}>
-          <Header aria-label={title} />
-          <Heading as="h2">{title}</Heading>
-          <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
-            {({TabList}) => (
-              <TabList>
-                <TabList.Item key="create">{t('Create')}</TabList.Item>
-                <TabList.Item key="link">{t('Link')}</TabList.Item>
-              </TabList>
-            )}
-          </Tabs>
-        </Stack>
-        <Container area="close" justifySelf="center">
-          <CloseButton />
-        </Container>
-        <Container area="loading" display="flex" justifySelf="center" minHeight="20px">
+      <Header title={title} />
+      <Flex justify="between" align="center" gap="md">
+        <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
+          {({TabList}) => (
+            <TabList>
+              <TabList.Item key="create">{t('Create')}</TabList.Item>
+              <TabList.Item key="link">{t('Link')}</TabList.Item>
+            </TabList>
+          )}
+        </Tabs>
+        <Container display="flex" minHeight="20px">
           {isDynamicallyRefetching && <LoadingIndicator size={20} style={{margin: 0}} />}
         </Container>
-      </Grid>
+      </Flex>
       <Body>
         {isPending ? (
           <LoadingIndicator />

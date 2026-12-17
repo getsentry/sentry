@@ -249,7 +249,14 @@ export async function demoSignupModal() {
   const {DemoSignUpModal: Modal, modalCss} =
     await import('sentry/components/modals/demoSignUp');
 
-  openModal(deps => <Modal {...deps} />, {modalCss});
+  openModal(deps => <Modal {...deps} />, {
+    modalCss,
+    onClose: reason => {
+      if (reason === 'close-button') {
+        trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
+      }
+    },
+  });
 }
 
 type DemoEndModalOptions = {tour: string};
@@ -258,7 +265,14 @@ export async function demoEndModal(options: DemoEndModalOptions) {
   const {default: Modal, modalCss} =
     await import('sentry/components/modals/demoEndModal');
 
-  openModal(deps => <Modal {...deps} {...options} />, {modalCss});
+  openModal(deps => <Modal {...deps} {...options} />, {
+    modalCss,
+    onClose: reason => {
+      if (reason === 'close-button') {
+        trackAnalytics('growth.end_modal_close', {organization: null});
+      }
+    },
+  });
 }
 
 export async function openWidgetViewerModal({

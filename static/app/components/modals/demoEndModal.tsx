@@ -1,7 +1,6 @@
-import {useCallback, useMemo} from 'react';
+import {Fragment, useCallback, useMemo} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconClose} from '@sentry/icons/close';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -21,7 +20,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 type Props = ModalRenderProps & {tour: string};
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function DemoEndingModal({tour, closeModal, CloseButton, Header}: Props) {
+export default function DemoEndingModal({tour, closeModal, Header}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
 
@@ -93,50 +92,35 @@ export default function DemoEndingModal({tour, closeModal, CloseButton, Header}:
   };
 
   return (
-    <EndModal>
-      <Header aria-label={t('Tour Complete')} />
-      <CloseButton
-        size="zero"
-        onClick={() => {
-          trackAnalytics('growth.end_modal_close', {organization: null});
-          if (closeModal) {
-            closeModal();
-          }
-        }}
-        icon={<IconClose size="xs" />}
-      />
-      <ModalHeader>
-        <h2> {t('Tour Complete')} </h2>
-      </ModalHeader>
-      <ModalTask title={cardTitle} />
-      <ModalHeader>{body}</ModalHeader>
-      <ButtonContainer>
-        <LinkButton
-          variant="primary"
-          external
-          href="https://sentry.io/signup/"
-          onClick={() => {
-            trackAnalytics('growth.end_modal_signup', {organization: null});
-          }}
-        >
-          {t('Sign up for Sentry')}
-        </LinkButton>
-        <ButtonBar>
-          <Button onClick={handleMoreTours}>{t('More Tours')} </Button>
-          <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
-        </ButtonBar>
-      </ButtonContainer>
-    </EndModal>
+    <Fragment>
+      <Header title={t('Tour Complete')} />
+      <EndModal>
+        <ModalTask title={cardTitle} />
+        <ModalHeader>{body}</ModalHeader>
+        <ButtonContainer>
+          <LinkButton
+            variant="primary"
+            external
+            href="https://sentry.io/signup/"
+            onClick={() => {
+              trackAnalytics('growth.end_modal_signup', {organization: null});
+            }}
+          >
+            {t('Sign up for Sentry')}
+          </LinkButton>
+          <ButtonBar>
+            <Button onClick={handleMoreTours}>{t('More Tours')} </Button>
+            <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
+          </ButtonBar>
+        </ButtonContainer>
+      </EndModal>
+    </Fragment>
   );
 }
 
 export const modalCss = css`
   width: 100%;
   max-width: 500px;
-  [role='document'] {
-    position: relative;
-    padding: 50px 60px;
-  }
 `;
 
 const EndModal = styled('div')`
@@ -150,10 +134,6 @@ const ModalHeader = styled('div')`
   p {
     font-size: ${p => p.theme.font.size.lg};
     text-align: center;
-    margin: 0;
-  }
-  h2 {
-    font-size: 2em;
     margin: 0;
   }
 `;
