@@ -140,10 +140,21 @@ describe('AWS role setup', () => {
     );
   });
 
-  it('waits for the server-generated configuration', () => {
+  it('shows no way to create the stack until the configuration arrives', () => {
     render(<AwsRoleStep {...makeStepProps({stepData: null, isInitializing: true})} />);
     expect(screen.getByRole('button', {name: 'Continue'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Download template'})).toBeDisabled();
+    expect(
+      screen.getByText('Preparing your CloudFormation template…')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Launch stack in AWS'})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Download template'})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Open CloudFormation'})
+    ).not.toBeInTheDocument();
   });
 
   it('selects the first region once the configuration arrives', async () => {

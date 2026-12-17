@@ -12,6 +12,7 @@ import type {
   PipelineStepProps,
 } from 'sentry/components/pipeline/types';
 import {pipelineComplete} from 'sentry/components/pipeline/types';
+import {Placeholder} from 'sentry/components/placeholder';
 import {TextCopyInput} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
@@ -120,7 +121,20 @@ function AwsRoleStep({
           <li>
             <form.Subscribe selector={state => state.values.region}>
               {region => {
-                const quickCreateUrl = stepData?.quickCreateUrls[region];
+                // Whether to launch the stack or download its template depends on the
+                // configuration, so neither is shown until it arrives. The text keeps the
+                // step's number level with the top of the step.
+                if (!stepData) {
+                  return (
+                    <Stack gap="sm">
+                      <Text variant="muted">
+                        {t('Preparing your CloudFormation template…')}
+                      </Text>
+                      <Placeholder height="100px" />
+                    </Stack>
+                  );
+                }
+                const quickCreateUrl = stepData.quickCreateUrls[region];
                 return quickCreateUrl ? (
                   <Stack gap="sm">
                     <Text>
@@ -145,12 +159,7 @@ function AwsRoleStep({
                       )}
                     </Text>
                     <Flex gap="md">
-                      <Button
-                        disabled={isInitializing || !stepData}
-                        onClick={downloadTemplate}
-                      >
-                        {t('Download template')}
-                      </Button>
+                      <Button onClick={downloadTemplate}>{t('Download template')}</Button>
                       <LinkButton external href={createStackUrl(region || 'us-east-1')}>
                         {t('Open CloudFormation')}
                       </LinkButton>
