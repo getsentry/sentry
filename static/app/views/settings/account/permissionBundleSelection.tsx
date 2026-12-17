@@ -6,7 +6,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 
-import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
@@ -64,39 +63,39 @@ export function PermissionBundleSelection({selected, onChange}: Props) {
           <LoadingError onRetry={refetch} />
         ) : (
           Object.entries(bundles).map(([scope, bundle]) => (
-            <FieldGroup
-              key={scope}
-              label={bundle.label}
-              help={
-                <Stack gap="sm">
-                  {bundle.description}
-                  <Disclosure size="xs">
-                    <Disclosure.Title>{t('Included permissions')}</Disclosure.Title>
-                    <Disclosure.Content>
-                      <Stack gap="sm">
-                        {bundle.permissions.map(permission => (
-                          <Stack key={permission.label} gap="2xs">
-                            <Text size="sm" bold>
-                              {permission.label}
-                            </Text>
-                            <Text size="sm" variant="muted">
-                              {permission.description}
-                            </Text>
-                          </Stack>
-                        ))}
-                      </Stack>
-                    </Disclosure.Content>
-                  </Disclosure>
+            <Stack key={scope} gap="md" padding="xl" borderTopColor="secondary">
+              <Flex align="center" justify="between" gap="xl">
+                <Stack gap="xs">
+                  <Text>{bundle.label}</Text>
+                  <Text size="sm" variant="muted">
+                    {bundle.description}
+                  </Text>
                 </Stack>
-              }
-            >
-              <Switch
-                aria-label={bundle.label}
-                checked={selected.includes(scope)}
-                onChange={() => toggle(scope)}
-                size="lg"
-              />
-            </FieldGroup>
+                <Switch
+                  aria-label={bundle.label}
+                  checked={selected.includes(scope)}
+                  onChange={() => toggle(scope)}
+                  size="lg"
+                />
+              </Flex>
+              <Disclosure size="xs">
+                <Disclosure.Title>{t('Included permissions')}</Disclosure.Title>
+                <Disclosure.Content>
+                  <Stack gap="sm">
+                    {bundle.permissions.map(permission => (
+                      <Stack key={permission.label} gap="2xs">
+                        <Text size="sm" bold>
+                          {permission.label}
+                        </Text>
+                        <Text size="sm" variant="muted">
+                          {permission.description}
+                        </Text>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Disclosure.Content>
+              </Disclosure>
+            </Stack>
           ))
         )}
       </PanelBody>
