@@ -65,25 +65,7 @@ export function useOnboardingProject() {
   return selectedProjects[0];
 }
 
-export const PulseSpacer = styled('div')`
-  height: ${p => p.theme.space['3xl']};
-`;
-
 export const PulsingIndicator = styled('div')`
   ${pulsingIndicatorStyles};
   flex-shrink: 0;
-`;
-
-export const SubTitle = styled('div')`
-  margin-bottom: ${p => p.theme.space.md};
-`;
-
-export const BulletList = styled('ul')`
-  list-style-type: disc;
-  padding-left: 20px;
-  margin-bottom: ${p => p.theme.space.xl};
-
-  li {
-    margin-bottom: ${p => p.theme.space.md};
-  }
 `;
