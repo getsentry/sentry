@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import {css} from '@emotion/react';
 
 import habitsSuccessfulCustomer from 'sentry-images/spot/habitsSuccessfulCustomer.jpg';
 
@@ -66,8 +65,3 @@ export function DemoSignUpModal({Header, Body}: Props) {
     </Fragment>
   );
 }
-
-export const modalCss = css`
-  width: 100%;
-  max-width: 1000px;
-`;

@@ -7,11 +7,12 @@ import {
   useRef,
   useState,
 } from 'react';
+import {css, type Theme} from '@emotion/react';
 import type {Span} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Tabs} from '@sentry/scraps/tabs';
@@ -379,21 +380,18 @@ export function ExternalIssueForm({
     <Fragment>
       <Header title={title} />
       <Stack gap="xl">
-        <Flex justify="between" align="center" gap="md">
-          <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
-            {({TabList}) => (
-              <TabList>
-                <TabList.Item key="create">{t('Create')}</TabList.Item>
-                <TabList.Item key="link">{t('Link')}</TabList.Item>
-              </TabList>
-            )}
-          </Tabs>
-          <Container display="flex" minHeight="20px">
-            {isDynamicallyRefetching && (
-              <LoadingIndicator size={20} style={{margin: 0}} />
-            )}
-          </Container>
-        </Flex>
+        <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
+          {({TabList}) => (
+            <TabList
+              css={(theme: Theme) => css`
+                margin-top: -${theme.space['2xl']};
+              `}
+            >
+              <TabList.Item key="create">{t('Create')}</TabList.Item>
+              <TabList.Item key="link">{t('Link')}</TabList.Item>
+            </TabList>
+          )}
+        </Tabs>
         <Body>
           {isPending ? (
             <LoadingIndicator />

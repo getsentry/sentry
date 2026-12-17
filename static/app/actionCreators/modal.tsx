@@ -246,11 +246,9 @@ export async function openReprocessEventModal(options: ReprocessEventModalOption
 }
 
 export async function demoSignupModal() {
-  const {DemoSignUpModal: Modal, modalCss} =
-    await import('sentry/components/modals/demoSignUp');
+  const {DemoSignUpModal: Modal} = await import('sentry/components/modals/demoSignUp');
 
   openModal(deps => <Modal {...deps} />, {
-    modalCss,
     onClose: reason => {
       if (reason === 'close-button') {
         trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
