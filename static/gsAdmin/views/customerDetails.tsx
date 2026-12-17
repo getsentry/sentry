@@ -472,13 +472,7 @@ export function CustomerDetails() {
     {
       key: 'usage',
       name: 'Usage',
-      content: ({Panel}: any) => (
-        <CustomerHistory
-          inPanel={Panel}
-          orgId={orgId}
-          hasMigratedToBillingPlatform={subscription.hasMigratedToBillingPlatform}
-        />
-      ),
+      content: ({Panel}: any) => <CustomerHistory inPanel={Panel} orgId={orgId} />,
     },
     {
       key: 'invoices',

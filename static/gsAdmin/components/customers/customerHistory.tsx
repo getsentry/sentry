@@ -11,7 +11,6 @@ import {Text} from '@sentry/scraps/text';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
-import {ResultGrid} from 'sentry/components/resultGrid';
 import {DataCategory} from 'sentry/types/core';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
@@ -28,9 +27,9 @@ import {getPlanCategoryName, sortCategories} from 'getsentry/utils/dataCategory'
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {receiptAsHistory, type ReceiptWithUsage} from 'getsentry/utils/receiptUsage';
 
-type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {
+type Props = {
   orgId: string;
-  hasMigratedToBillingPlatform?: boolean;
+  inPanel?: boolean | React.ComponentType<{children?: React.ReactNode}>;
 };
 
 const COLUMNS = [
@@ -43,27 +42,9 @@ const COLUMNS = [
 
 const PAGE_SIZE = 10;
 
-export function CustomerHistory({orgId, hasMigratedToBillingPlatform, ...props}: Props) {
-  if (hasMigratedToBillingPlatform) {
-    return <ReceiptHistory orgId={orgId} inPanel={props.inPanel} />;
-  }
-  return (
-    <ResultGrid
-      path={`/_admin/customers/${orgId}/`}
-      endpoint={`/customers/${orgId}/history/`}
-      method="GET"
-      defaultParams={{per_page: PAGE_SIZE}}
-      useQueryString={false}
-      columns={[...COLUMNS]}
-      columnsForRow={historyRowCells}
-      {...props}
-    />
-  );
-}
-
 /**
- * The cells of a period in the shape of `/history/`: a legacy period, the open
- * contract from `/history/current/`, or the period a receipt billed.
+ * The cells of a period in the shape of `/history/`: the open period from
+ * `/history/current/`, or the period a receipt billed.
  */
 function historyRowCells(row: BillingHistory) {
   const sortedCategories = sortCategories(row.categories);
@@ -203,13 +184,13 @@ const TABLE_COLUMNS: TableColumnConfig[] = COLUMNS.map(column => ({
 }));
 
 /**
- * The periods of an org on the billing platform. Legacy invoicing stops at the
- * period the org migrated in, so the list comes from what billed each period:
- * the open contract from `/history/current/`, then each receipt that bills
- * usage, newest first, with its usage table. Each page of receipts is one
- * request; the open period sits above the first.
+ * The periods of an org, legacy or migrated, from what billed each period: the
+ * open period from `/history/current/`, then each receipt that bills usage,
+ * newest first, with its usage table. Legacy invoicing stops at the period an
+ * org migrates in, and the receipts list both systems' invoices. Each page of
+ * receipts is one request; the open period sits above the first.
  */
-function ReceiptHistory({inPanel, orgId}: {inPanel: Props['inPanel']; orgId: string}) {
+export function CustomerHistory({inPanel, orgId}: Props) {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const current = useQuery(
     apiOptions.as<BillingHistory>()('/customers/$organizationIdOrSlug/history/current/', {

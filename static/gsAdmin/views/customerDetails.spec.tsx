@@ -523,7 +523,7 @@ function setUpMocks(
     url: `/customers/${organization.slug}/history/`,
     body: [BillingHistoryFixture()],
   });
-  // A migrated org's Usage panel starts with its open period.
+  // The Usage panel starts with the open period.
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/history/current/`,
     body: BillingHistoryFixture(),
@@ -540,7 +540,7 @@ function setUpMocks(
     url: `/customers/${organization.slug}/invoices/`,
     body: [InvoiceFixture()],
   });
-  // A migrated org's Usage panel reads its receipts that bill usage.
+  // The Usage panel reads the receipts that bill usage.
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/invoices/`,
     match: [MockApiClient.matchQuery({usage: '1'})],
