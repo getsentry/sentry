@@ -19,7 +19,7 @@ from sentry.constants import ObjectStatus
 from sentry.eventstream.base import GroupState
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
-from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.workflow_runtime import (
     claim_workflow_launch,

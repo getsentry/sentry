@@ -19,10 +19,8 @@ from django.db.models import Max, Min
 from sentry import features, options
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
-from sentry.incidents.utils.types import (
-    DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION,
-    ProcessedSubscriptionUpdate,
-)
+from sentry.incidents.utils.constants import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+from sentry.incidents.utils.types import ProcessedSubscriptionUpdate
 from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.models.team import Team
