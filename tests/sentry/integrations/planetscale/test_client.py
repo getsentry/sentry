@@ -5,8 +5,10 @@ import pytest
 import requests
 import responses
 from django.test import override_settings
+from responses import matchers
 
 from sentry.integrations.planetscale.client import PLANETSCALE
+from sentry.integrations.seer_context.oauth import MAX_ORGANIZATION_PAGES
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from tests.sentry.integrations.seer_context.test_base import PLANETSCALE_SPEC
 
@@ -134,6 +136,58 @@ def test_keeps_only_organizations_the_grant_can_read() -> None:
         {"external_id": "selected-id", "name": "selected"}
     ]
     assert responses.calls[1].request.params == {"per_page": "1"}
+
+
+def mock_organization_page(page: int, names: list[str], next_page: Any) -> None:
+    query = {"per_page": "100"} if page == 1 else {"page": str(page), "per_page": "100"}
+    responses.add(
+        responses.GET,
+        PLANETSCALE.organizations_url,
+        json={
+            "type": "list",
+            "current_page": page,
+            "next_page": next_page,
+            "data": [{"id": f"{name}-id", "name": name} for name in names],
+        },
+        match=[matchers.query_param_matcher(query)],
+    )
+
+
+@responses.activate
+def test_reads_every_page_of_organizations() -> None:
+    mock_organization_page(1, ["first", "unselected"], next_page=2)
+    # The listing can shift between pages and repeat an organization.
+    mock_organization_page(2, ["unselected", "second"], next_page=None)
+    for name in ("first", "second"):
+        responses.add(responses.GET, f"{PLANETSCALE.organizations_url}/{name}/databases", json={})
+    responses.add(
+        responses.GET, f"{PLANETSCALE.organizations_url}/unselected/databases", status=403
+    )
+    assert PLANETSCALE.fetch_organizations("token") == [
+        {"external_id": "first-id", "name": "first"},
+        {"external_id": "second-id", "name": "second"},
+    ]
+    assert len(responses.calls) == 5
+
+
+@responses.activate
+def test_refuses_more_organizations_than_it_can_check() -> None:
+    for page in range(1, MAX_ORGANIZATION_PAGES + 1):
+        mock_organization_page(page, [f"org-{page}"], next_page=page + 1)
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.fetch_organizations("token")
+    assert str(excinfo.value) == PLANETSCALE.too_many_organizations_error
+    # No organization is checked, and no page past the limit is read.
+    assert len(responses.calls) == MAX_ORGANIZATION_PAGES
+
+
+@responses.activate
+@pytest.mark.parametrize("next_page", ["2", 2.0, True])
+def test_rejects_malformed_next_page(next_page: Any) -> None:
+    mock_organization_page(1, ["first"], next_page=next_page)
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.fetch_organizations("token")
+    assert str(excinfo.value) == PLANETSCALE.response_error
 
 
 @responses.activate

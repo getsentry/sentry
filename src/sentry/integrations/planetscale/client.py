@@ -15,6 +15,8 @@ from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 
 PLANETSCALE_API_URL = "https://api.planetscale.com/v1"
 PLANETSCALE_SCOPES = ("read_organizations", "read_databases", "read_branches", "read_insights")
+# The API's maximum; its default is 25.
+ORGANIZATIONS_PER_PAGE = 100
 
 
 class PlanetScaleOAuthApp(SeerContextOAuthApp):
@@ -66,6 +68,17 @@ class PlanetScaleOAuthApp(SeerContextOAuthApp):
         # A grant belongs to a user and can span several organizations.
         organizations = body.get("data") if isinstance(body, dict) else None
         return organizations if isinstance(organizations, list) else None
+
+    def organizations_query(self, previous_body: Any | None) -> dict[str, Any] | None:
+        # https://planetscale.com/docs/api/reference/pagination
+        if previous_body is None:
+            return {"per_page": ORGANIZATIONS_PER_PAGE}
+        next_page = previous_body.get("next_page") if isinstance(previous_body, dict) else None
+        if next_page is None:
+            return None
+        if type(next_page) is not int:
+            raise IntegrationConfigurationError(self.response_error)
+        return {"page": next_page, "per_page": ORGANIZATIONS_PER_PAGE}
 
     def parse_organization(self, organization: dict[str, Any]) -> SeerContextOrganization | None:
         organization_id = organization.get("id")
