@@ -417,7 +417,11 @@ export function ScheduledInvestigationForm(
                   {field => (
                     <field.RadioGroup
                       value={field.state.value}
-                      onChange={field.handleChange}
+                      onChange={value => {
+                        // A hidden invalid schedule would block submitting
+                        form.resetField('crontabs');
+                        field.handleChange(value);
+                      }}
                     >
                       {({Item}) => (
                         <field.Layout.Row label={t('Starts')}>
