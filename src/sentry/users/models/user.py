@@ -80,6 +80,8 @@ class User(Model, AbstractBaseUser):
 
     # outbox settings
     replication_version: int = 2
+    # True until a rotated nonce is saved; that save doesn't wait for the scheduled drain
+    _session_nonce_rotated: bool = False
 
     username = models.CharField(_("username"), max_length=MAX_USERNAME_LENGTH, unique=True)
     # this column is called first_name for legacy reasons, but it is the entire
@@ -224,6 +226,7 @@ class User(Model, AbstractBaseUser):
         with outbox_context(
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
+            drain_soon=self._session_nonce_rotated,
         ):
             if _writes_staff_access(kwds.keys()):
                 was_staff = User.read_staff_access(self.pk)
@@ -232,13 +235,18 @@ class User(Model, AbstractBaseUser):
             result = super().update(*args, **kwds)
             for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
+            self._session_nonce_rotated = False
             return result
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         is_test_user = kwargs.pop("is_test_user", False)
         is_relocated_user = kwargs.pop("is_relocated_user", False)
         try:
-            with outbox_context(transaction.atomic(using=router.db_for_write(User)), flush=False):
+            with outbox_context(
+                transaction.atomic(using=router.db_for_write(User)),
+                flush=False,
+                drain_soon=self._session_nonce_rotated,
+            ):
                 if not self.username:
                     self.username = self.email
                 # for testing purposes, we want to be able to create new users with existing emails
@@ -266,6 +274,7 @@ class User(Model, AbstractBaseUser):
                 result = super().save(*args, **kwargs)
                 for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
+                self._session_nonce_rotated = False
                 return result
         except IntegrityError:
             logger.info(
@@ -512,6 +521,7 @@ class User(Model, AbstractBaseUser):
 
     def refresh_session_nonce(self, request: HttpRequest | None = None) -> None:
         self.session_nonce = get_random_string(12)
+        self._session_nonce_rotated = True
         if request is not None:
             request.session["_nonce"] = self.session_nonce
 

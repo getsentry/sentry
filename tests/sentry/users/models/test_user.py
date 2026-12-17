@@ -15,6 +15,7 @@ from sentry.backup.dependencies import (
 )
 from sentry.db.models.base import Model
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
+from sentry.hybridcloud.models.outbox import ControlOutbox
 from sentry.incidents.models.alert_rule import AlertRule
 from sentry.models.activity import Activity
 from sentry.models.authidentity import AuthIdentity
@@ -225,6 +226,30 @@ class UserUpdateCellsTest(TestCase):
             lambda: self.create_useremail(staff, "staff-alias@example.com")
         ) == {"na", "eu"}
         assert self.cells_cleared_by(lambda: self.create_user_avatar(user=staff)) == {"na", "eu"}
+
+    def test_only_nonce_rotations_drain_soon(self) -> None:
+        user = self.create_na_member()
+        # drain outboxes queued by setup, so only the changes below are pending
+        with outbox_runner():
+            pass
+        pending = ControlOutbox.objects.filter(shard_identifier=user.id)
+
+        with self.tasks():
+            user.refresh_session_nonce()
+            user.save()
+            assert not pending.exists()
+
+            user.refresh_session_nonce()
+            user.save(update_fields=["session_nonce"])
+            assert not pending.exists()
+
+            user.refresh_session_nonce()
+            user.update(session_nonce=user.session_nonce)
+            assert not pending.exists()
+
+            user.name = "bob"
+            user.save()
+            assert pending.exists()
 
     def test_granting_staff_access_reaches_every_cell(self) -> None:
         promoted = self.create_na_member()
