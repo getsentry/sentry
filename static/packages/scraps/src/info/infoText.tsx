@@ -9,7 +9,7 @@ import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
 type InfoTextBaseProps<T extends 'span' | 'p' | 'label' | 'div' | 'time'> =
   DistributedOmit<TextProps<T>, 'title' | 'variant' | 'underline'> & {
     title: React.ReactNode;
-    variant?: TooltipProps['underlineColor'] | 'inherit';
+    variant?: TooltipProps['underlineColor'];
   } & Pick<TooltipProps, 'position' | 'maxWidth' | 'delay'>;
 
 export type InfoTextProps<T extends 'span' | 'p' | 'label' | 'div' | 'time'> =
@@ -46,7 +46,7 @@ export function InfoText<T extends 'span' | 'p' | 'label' | 'div' | 'time' = 'sp
       onOverflowChange={isOverflowOnly ? setIsOverflowing : undefined}
       skipWrapper
       showUnderline={!isOverflowOnly}
-      underlineColor={textProps.variant === 'inherit' ? undefined : textProps.variant}
+      underlineColor={textProps.variant}
     >
       <StyledText
         {...textPropsWithMode}

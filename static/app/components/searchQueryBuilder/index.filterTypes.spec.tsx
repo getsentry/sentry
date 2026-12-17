@@ -3833,6 +3833,23 @@ describe('SearchQueryBuilder', () => {
         screen.getByText('fire.*fox', {selector: '[aria-hidden="true"] *'})
       ).toBeInTheDocument();
     });
+
+    it('renders the regex value list outside the scrolling value row', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowRegexOperators
+          initialQuery="browser.name:////"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+      );
+      const listbox = await screen.findByRole('listbox');
+
+      expect(screen.getByTestId('filter-value-editing')).not.toContainElement(listbox);
+    });
   });
 
   describe('regex pattern validation', () => {

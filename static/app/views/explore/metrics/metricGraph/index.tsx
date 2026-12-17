@@ -22,6 +22,10 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
 import {ConfidenceFooter} from 'sentry/views/explore/metrics/confidenceFooter';
@@ -282,6 +286,10 @@ function Graph({
     source: 'explore',
     enabled: showChart,
   });
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
+    plottables,
+    enabled: showChart,
+  });
   const height = visualize.visible ? STACKED_GRAPH_HEIGHT : MINIMIZED_GRAPH_HEIGHT;
 
   // ECharts keeps its toolbox zoom window across option merges, so a chart that
@@ -296,11 +304,16 @@ function Graph({
       <Widget
         Title={<Widget.WidgetTitle title={chartTitle} />}
         TitleBadges={
-          samplingWarning ? (
-            <SamplingWarning
-              yAxis={samplingWarning.yAxis}
-              reason={samplingWarning.reason}
-            />
+          samplingWarning || showLowConfidenceTimeSeriesBadge ? (
+            <Fragment>
+              {samplingWarning ? (
+                <SamplingWarning
+                  yAxis={samplingWarning.yAxis}
+                  reason={samplingWarning.reason}
+                />
+              ) : null}
+              {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
+            </Fragment>
           ) : null
         }
         Actions={

@@ -22,7 +22,6 @@ from sentry.notebooks.access import service_account_reaches
 from sentry.notebooks.endpoints.base import (
     OrganizationNotebookEndpoint,
     organization_project_ids,
-    request_creator_actor,
     require_notebook_writer,
     require_project_access,
     service_error,
@@ -36,7 +35,7 @@ from sentry.notebooks.endpoints.validators import (
     NotebookUpdateValidator,
 )
 from sentry.notebooks.models import Notebook, WorkflowEvidenceScope
-from sentry.notebooks.services.producer import archive_notebook
+from sentry.notebooks.services.notebooks import archive_notebook_row
 
 
 @extend_schema(tags=["Investigations"])
@@ -123,11 +122,7 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
         membership.
         """
         require_notebook_writer(request, notebook)
-        validator = NotebookUpdateValidator(
-            instance=notebook,
-            data=request.data,
-            context={"actor": request_creator_actor(request)},
-        )
+        validator = NotebookUpdateValidator(instance=notebook, data=request.data)
         if not validator.is_valid():
             return Response(validator.errors, status=status.HTTP_400_BAD_REQUEST)
         requested_project_ids = validator.validated_data.get("project_ids")
@@ -183,10 +178,9 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
         if not validator.is_valid():
             return Response(validator.errors, status=status.HTTP_400_BAD_REQUEST)
         try:
-            archive_notebook(
+            archive_notebook_row(
                 notebook=notebook,
                 expected_version=validator.validated_data["notebook_version"],
-                actor=request_creator_actor(request),
             )
         except Exception as error:
             response = service_error(error)

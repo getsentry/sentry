@@ -6,12 +6,6 @@ import type {SeerExplorerSidebarPosition} from './types';
 type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 
 export type SeerExplorerContextValue = {
-  /**
-   * Opens the sidebar without a user action, for pages that show Seer by default.
-   * Leaves focus on the page, and attributes the open to `referrer`, the route of
-   * the page that asked. Sidebar mode only.
-   */
-  autoOpenSeerExplorer: (options: {referrer: string}) => void;
   closeSeerExplorer: () => void;
   /**
    * Hides the sidebar while its content moves to the popped-out window. Unlike
@@ -19,6 +13,13 @@ export type SeerExplorerContextValue = {
    */
   hideSidebar: () => void;
   isOpen: boolean;
+  /**
+   * Records that the user used the sidebar: typed in the composer, sent a
+   * message, started a new chat, or opened a session from the chat history or a
+   * link. An auto-opened panel then stays open when they leave the route that
+   * opened it.
+   */
+  markSidebarUsed: () => void;
   /**
    * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
    * replies. `context` is any JSON-serializable value describing what the question is about.
@@ -56,10 +57,10 @@ export type SeerExplorerContextValue = {
 };
 
 export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
-  autoOpenSeerExplorer: () => {},
   closeSeerExplorer: () => {},
   hideSidebar: () => {},
   isOpen: false,
+  markSidebarUsed: () => {},
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
   sessionState: 'inactive',

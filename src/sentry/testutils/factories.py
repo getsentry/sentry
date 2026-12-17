@@ -91,7 +91,6 @@ from sentry.integrations.types import ExternalProviders
 from sentry.integrations.utils.hostname import instance_hostname
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
-    InvestigationOrchestrationEvent,
     InvestigationOrchestrationRun,
     WorkflowNodeRun,
     WorkflowRun,
@@ -568,46 +567,6 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
-    def create_legacy_investigation(
-        organization: Organization, created_by: User, prompt: str = "Investigate latency"
-    ) -> tuple[Notebook, InvestigationOrchestrationRun]:
-        source = {"type": "manual", "prompt": prompt}
-        notebook = Factories.create_notebook(
-            organization=organization, created_by=created_by, title=prompt, source=source
-        )
-        run = Factories.create_investigation_orchestration_run(
-            notebook,
-            phase="broad_scan",
-            source={**source, "projectScope": {"type": "investigation"}, "seed": {}},
-            projection={
-                "runId": None,
-                "investigationId": str(notebook.id),
-                "sourceType": "manual",
-                "workflowVersion": 1,
-                "generation": 1,
-                "phase": "broad_scan",
-                "status": "pending",
-                "broadScan": {"status": "queued", "summary": None, "error": None},
-                "hypotheses": [],
-                "report": {
-                    "revision": 0,
-                    "status": "not_started",
-                    "includedHypothesisIds": [],
-                    "primaryHypothesisId": None,
-                    "currentBlockKey": None,
-                    "notebookRevision": 0,
-                    "metadata": {"status": "not_started"},
-                    "error": None,
-                },
-                "pendingInput": None,
-                "errors": [],
-                "heartbeatAt": None,
-            },
-        )
-        return notebook, run
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
     def create_workflow_run(
         organization: Organization, user: User, status: str = "running", **kwargs: Any
     ) -> WorkflowRun:
@@ -662,15 +621,6 @@ class Factories:
     def create_notebook_workflow_run(notebook: Notebook, run: WorkflowRun) -> NotebookWorkflowRun:
         return NotebookWorkflowRun.objects.create(
             organization_id=notebook.organization_id, run_id=run.uuid, notebook=notebook
-        )
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
-    def create_investigation_orchestration_event(
-        orchestration_run: InvestigationOrchestrationRun, **kwargs: Any
-    ) -> InvestigationOrchestrationEvent:
-        return InvestigationOrchestrationEvent.objects.create(
-            orchestration_run=orchestration_run, **kwargs
         )
 
     @staticmethod
@@ -2589,6 +2539,10 @@ class Factories:
                 scope_list=list(scope_list),
                 **kwargs,
             )
+            # Tests tell an account's id from its public user id, so keep the two apart.
+            if service_account.public_user_id == service_account.id:
+                service_account.public_user_id = None
+                service_account.save(update_fields=["public_user_id"])
             ServiceAccountProject.objects.bulk_create(
                 ServiceAccountProject(service_account=service_account, project_id=project_id)
                 for project_id in project_ids

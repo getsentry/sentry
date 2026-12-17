@@ -2,36 +2,44 @@ import {css, ThemeProvider} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Flex, Container} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
 
 import {TextTourAction, TourAction} from './components';
 
-interface StartTourModalProps {
-  closeModal: () => void;
+interface StartTourModalProps extends Pick<ModalRenderProps, 'closeModal' | 'Header'> {
   description: React.ReactNode;
-  header: React.ReactNode;
   img: {alt: string; src: string};
   onDismissTour: () => void;
   onStartTour: () => void;
+  /** Names the dialog and renders as the visible heading. */
+  title: string;
+  /** Small text shown above the title. */
+  eyebrow?: string;
 }
 
 export function StartTourModal({
   closeModal,
+  Header,
   onDismissTour,
   onStartTour,
   img,
-  header,
+  title,
+  eyebrow,
   description,
 }: StartTourModalProps) {
   const invertedTheme = useInvertedTheme();
   return (
     <ThemeProvider theme={invertedTheme}>
+      <Header aria-label={title} />
       <Container
         radius="md"
         background="primary"
         overflow="hidden"
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['3xl']} -${theme.space['2xl']};
 
@@ -42,7 +50,14 @@ export function StartTourModal({
       >
         <ModalImage {...img} />
         <Container padding="lg xl">
-          <Header>{header}</Header>
+          <TourTitle>
+            {eyebrow && (
+              <Text as="div" size="sm" bold>
+                {eyebrow}
+              </Text>
+            )}
+            {title}
+          </TourTitle>
           <Description>{description}</Description>
           <Flex justify="end" marginTop="xl" gap="md">
             <TextTourAction
@@ -78,7 +93,7 @@ const ModalImage = styled('img')`
   overflow: hidden;
 `;
 
-const Header = styled('div')`
+const TourTitle = styled('div')`
   color: ${p => p.theme.tokens.content.primary};
   font-size: ${p => p.theme.font.size.xl};
   font-weight: ${p => p.theme.font.weight.sans.medium};

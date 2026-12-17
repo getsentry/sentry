@@ -38,6 +38,7 @@ export function BottomSheetPanel({children, ...props}: StackProps) {
       borderColor="primary"
       radius="xl xl 0 0"
       overflow="hidden"
+      // oxlint-disable-next-line react/todo
       css={css`
         box-sizing: border-box;
         box-shadow: ${theme.shadow.high};
@@ -240,6 +241,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
       data-test-id="bottom-sheet-underlay"
       position="fixed"
       inset="0"
+      // oxlint-disable-next-line react/todo
       css={css`
         z-index: ${theme.zIndex.modal};
         touch-action: none;
@@ -257,6 +259,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
         left="0"
         width="100%"
         maxHeight={`min(85dvh, ${height * 0.85}px)`}
+        // oxlint-disable-next-line react/todo
         css={css`
           z-index: ${theme.zIndex.modal};
           outline: none;

@@ -190,7 +190,8 @@ class Csp(SecurityReport):
 
     @cached_property
     def normalized_blocked_uri(self) -> str | None:
-        return csp.normalize_value(self.blocked_uri)
+        # A report without a blocked URI is a local violation, same as an empty one.
+        return csp.normalize_value(self.blocked_uri or "")
 
     @cached_property
     def local_script_violation_type(self) -> str | None:

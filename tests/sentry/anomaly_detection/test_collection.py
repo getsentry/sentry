@@ -2,6 +2,7 @@ from datetime import timedelta, timezone
 from typing import Any
 from unittest import mock
 
+import msgspec
 import pytest
 from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
@@ -16,6 +17,7 @@ from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Service,
@@ -37,6 +39,8 @@ from sentry.anomaly_detection.inputs.measurements import (
     MAX_SLICES,
     REQUEST_QUERY,
     IncompleteCollection,
+    RequestInventory,
+    bypass_environment_cache,
     collect,
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans
@@ -533,6 +537,60 @@ class TestCollection(TestCase):
             (START + 30 * MINUTE - timedelta(days=1), START + 31 * MINUTE),
         ]
 
+    def test_bypassed_environment_cache_is_neither_read_nor_written(self) -> None:
+        lookback = START - timedelta(days=1)
+        keys = {
+            dataset: (
+                f"anomaly-detection:{{{self.organization.id}}}:environments:v1:"
+                f"{self.project.id}:{dataset}:60"
+            )
+            for dataset in ("errors", "spans")
+        }
+        # Inventories a live run cached just before START, naming an environment that
+        # only they know about.
+        cached = {
+            "errors": msgspec.msgpack.encode(["stale"]),
+            "spans": msgspec.msgpack.encode(RequestInventory(START, {"stale": 1e6})),
+        }
+        for dataset, blob in cached.items():
+            client().set(keys[dataset], blob, ex=600)
+
+        def discover(
+            *, params: Any, query_string: str, selected_columns: list[str], **kwargs: object
+        ) -> dict[str, list[dict[str, Any]]]:
+            if query_string != REQUEST_QUERY or selected_columns != ["environment", "count()"]:
+                return {"data": []}
+            return {"data": [{"environment": "prod", "count()": 50}]}
+
+        with (
+            mock.patch(RAW_SNQL, return_value={"data": []}) as raw,
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
+            mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
+        ):
+            with bypass_environment_cache():
+                bypassed = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+            cached_run = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+        def error_envs(rows: list[SeriesRow[Minute]]) -> set[str]:
+            return {row.key.env for row in rows if row.key.signal == Signal.ERRORS}
+
+        assert error_envs(bypassed) == {"prod"}
+        # The same window with the cache picks up the cached environment.
+        assert "stale" in error_envs(cached_run)
+        # The bypassed run scanned both lookbacks itself and left the cache untouched.
+        request_starts = [
+            call.kwargs["params"].start
+            for call in table.call_args_list
+            if call.kwargs["query_string"] == REQUEST_QUERY
+            and len(call.kwargs["selected_columns"]) == 2
+        ]
+        assert request_starts[0] == lookback
+        error_starts = [call.args[0].query.where[1].rhs for call in raw.call_args_list]
+        assert lookback in error_starts
+        for dataset, blob in cached.items():
+            assert client().get(keys[dataset]) == blob
+
 
 class TestTraceLookup(TestCase):
     def test_trace_footprint_joins_parent_only_in_same_trace(self) -> None:
@@ -656,6 +714,48 @@ class TestTraceLookup(TestCase):
         assert Condition(Column("contexts[trace.trace_id]"), Op.IS_NOT_NULL) in snql.where
         assert referrer == Referrer.ANOMALY_DETECTION_ENRICH
         spans.assert_not_called()
+
+    def test_rescored_episode_reuses_its_lookup(self) -> None:
+        episode = Episode(
+            SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+        )
+        rescored = episode.replace(confidence=0.5, actual=20)
+        detected_later = episode.replace(detected_at=START + 6 * MINUTE)
+        observation_end = START + 10 * MINUTE
+
+        key = trace_lookup.footprint_key(episode, observation_end)
+        assert key is not None
+        assert trace_lookup.footprint_key(rescored, observation_end) == key
+        # A later detection samples a longer window, so it is another lookup.
+        assert trace_lookup.footprint_key(detected_later, observation_end) != key
+        assert trace_lookup.footprint_key(episode, START - MINUTE) is None
+        # Lookups TraceLookup never runs have no key.
+        dropped = episode.replace(change_type=ChangeType.DROP)
+        assert trace_lookup.footprint_key(dropped, observation_end) is None
+        issue = Episode(
+            SeriesKey(self.project.id, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+            detected_at=START + MINUTE,
+        )
+        assert trace_lookup.footprint_key(issue, observation_end) is None
+        assert trace_lookup.footprint_key(issue.replace(issue_ids=(1,)), observation_end)
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            assert lookup.footprint(episode, observation_end) is None
+            assert lookup.footprint(rescored, observation_end) is None
+        spans.assert_called_once()
 
     def test_exhausted_footprint_budget_does_not_cache_misses(self) -> None:
         episode = Episode(

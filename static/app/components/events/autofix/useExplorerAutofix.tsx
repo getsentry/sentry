@@ -632,8 +632,7 @@ function getStepSections(
   let currentStep = '';
   let lastStepIndex = -1;
 
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i]!;
+  for (const [i, block] of blocks.entries()) {
     const step = block.message.metadata?.step;
     if (defined(step)) {
       currentStep = sectionStepFor(step);
