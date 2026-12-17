@@ -57,6 +57,7 @@ NOTEBOOK: dict[str, object] = {
         "type": "user",
         "user": {
             "id": "1",
+            "kind": "user",
             "name": "Admin",
             "username": "admin",
             "email": "admin@example.com",

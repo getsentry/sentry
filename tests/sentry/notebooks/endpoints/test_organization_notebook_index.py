@@ -18,7 +18,7 @@ from sentry.investigations.models import InvestigationOrchestrationStatus
 from sentry.models.organization import Organization
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint
-from sentry.notebooks.models import Notebook, NotebookStatus
+from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookStatus
 from sentry.notebooks.services.notebooks import NotebookSourceNotFound, NotebookValidationError
 from sentry.notebooks.services.producer import PRODUCERS
 from sentry.notebooks.services.producer_sources import (
@@ -38,6 +38,7 @@ from sentry.testutils.helpers.notebook_producer_sources import (
 )
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
+from sentry.workflow_engine.types import DetectorType
 
 FEATURE = "organizations:investigations"
 
@@ -469,15 +470,26 @@ class OrganizationNotebookIndexTest(APITestCase):
             ),
             notebook=api_started,
         )
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        self.create_notebook(
+            organization=self.organization,
+            title="Anomaly",
+            created_by_service_account_id=account.id,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key="occurrence",
+            source_revision=1,
+            source={"type": NotebookSourceType.DETECTOR, "ref": {"detectorId": detector.id}},
+        )
 
         assert self.list_titles(trigger="me") == ["Mine", "Reused"]
         assert self.list_titles(trigger="user") == ["Mine", "Reused", "Theirs"]
         assert self.list_titles(trigger="automation") == ["Breached", "Triage"]
+        assert self.list_titles(trigger="detector") == ["Anomaly"]
         assert self.list_titles(strategy="breached_metric_investigation") == ["Breached"]
         assert self.list_titles(trigger="automation", strategy="scheduled_investigation") == [
             "Triage"
         ]
-        assert len(self.list_titles()) == 6
+        assert len(self.list_titles()) == 7
 
     def test_automation_trigger_uses_the_first_run_in_this_organization(self) -> None:
         notebook = self.create_automation_notebook("Breached")
@@ -590,6 +602,7 @@ class OrganizationNotebookIndexTest(APITestCase):
             {"trigger": "someone"},
             {"strategy": "unknown"},
             {"trigger": "me", "strategy": "breached_metric_investigation"},
+            {"trigger": "detector", "strategy": "breached_metric_investigation"},
             {"runStatus": "unknown"},
             {"sort": "title"},
         ):

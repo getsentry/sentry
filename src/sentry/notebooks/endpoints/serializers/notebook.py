@@ -3,10 +3,10 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime
-from typing import Annotated, Any, Literal, NotRequired, TypedDict, override
+from typing import Annotated, Any, NotRequired, TypedDict, override
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Count, F, Q
+from django.db.models import Count, Q
 
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
@@ -25,6 +25,10 @@ from sentry.notebooks.endpoints.serializers.block import (
 from sentry.notebooks.endpoints.serializers.parameter import (
     NotebookParameterSerializerResponse,
 )
+from sentry.notebooks.endpoints.serializers.trigger import (
+    NotebookTriggerResponse,
+    serialize_triggers,
+)
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
@@ -37,12 +41,8 @@ from sentry.notebooks.models import (
 from sentry.notebooks.services.action_requests import STALE
 from sentry.notebooks.services.producer import orchestration_summaries
 from sentry.notebooks.services.workflow import block_revision
-from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
-from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
-from sentry.users.services.user.serial import serialize_generic_user
-from sentry.users.services.user.service import user_service
 from sentry.viewer_context import ActorType
 
 
@@ -102,64 +102,6 @@ class NotebookOrchestrationSerializerResponse(TypedDict):
     ]
 
 
-class NotebookTriggerAutomationResponse(TypedDict):
-    id: Annotated[str, ApiDescription("The ID of the automation")]
-    name: Annotated[str | None, ApiDescription("The automation's name, if it has one")]
-    strategy: Annotated[str, ApiDescription("The automation's strategy")]
-
-
-class NotebookAutomationTriggerResponse(TypedDict):
-    type: Annotated[Literal["automation"], ApiDescription("An automation started the notebook")]
-    automation: Annotated[
-        NotebookTriggerAutomationResponse, ApiDescription("The automation that started it")
-    ]
-    runId: Annotated[str, ApiDescription("The ID of the automation run that started it")]
-
-
-class NotebookUserTriggerResponse(TypedDict):
-    type: Annotated[Literal["user"], ApiDescription("A user started the notebook")]
-    user: Annotated[UserSerializerResponse, ApiDescription("The user who started it")]
-
-
-NotebookTriggerResponse = NotebookAutomationTriggerResponse | NotebookUserTriggerResponse
-
-
-def automation_triggers(
-    notebooks: Sequence[Notebook],
-) -> dict[int, NotebookAutomationTriggerResponse]:
-    triggers: dict[int, NotebookAutomationTriggerResponse] = {}
-    # An automation creates its notebook as its config's service account and later runs only
-    # reuse it, so the earliest link from that account's config is the run that started it.
-    # A link from any other config is a reuse of a notebook something else started.
-    for notebook_id, run_id, config_id, strategy, name in (
-        SeerWorkflowOutputLink.objects.filter(
-            notebook_id__in=[notebook.id for notebook in notebooks],
-            execution__run__workflow_config__isnull=False,
-            execution__run__organization_id=F("notebook__organization_id"),
-            notebook__created_by_service_account_id=F(
-                "execution__run__workflow_config__service_account_id"
-            ),
-        )
-        .order_by("id")
-        .values_list(
-            "notebook_id",
-            "execution__run_id",
-            "execution__run__workflow_config_id",
-            "execution__run__workflow_config__strategy",
-            "execution__run__workflow_config__backing_workflow__name",
-        )
-    ):
-        triggers.setdefault(
-            notebook_id,
-            {
-                "type": "automation",
-                "automation": {"id": str(config_id), "name": name, "strategy": strategy},
-                "runId": str(run_id),
-            },
-        )
-    return triggers
-
-
 class NotebookSerializerResponse(TypedDict):
     """
     Investigation summary. version is the notebook concurrency token;
@@ -208,7 +150,7 @@ class NotebookSerializerResponse(TypedDict):
     trigger: Annotated[
         NotebookTriggerResponse | None,
         ApiDescription(
-            "What started the notebook: the user who created it, else the automation run that started it, else null"
+            "What started the notebook: the user who created it, else the automation run or detector that started it, else null"
         ),
     ]
 
@@ -289,45 +231,17 @@ class NotebookSerializer(Serializer):
             )
 
         orchestration_by_notebook = orchestration_summaries(item_list)
-        # Automations also link an open notebook they reuse, so a link only says who started
-        # a notebook that no user created. The list's trigger filter follows the same rule.
-        automation_triggers_by_notebook = automation_triggers(
-            [notebook for notebook in item_list if notebook.created_by_id is None]
-        )
-        creator_ids = {
-            notebook.created_by_id for notebook in item_list if notebook.created_by_id is not None
-        }
-        creators: dict[str, UserSerializerResponse] = (
-            {
-                creator["id"]: creator
-                for creator in user_service.serialize_many(
-                    filter={"user_ids": list(creator_ids)}, as_user=serialize_generic_user(user)
-                )
-            }
-            if creator_ids
-            else {}
-        )
+        triggers = serialize_triggers(item_list, user)
 
         return {
             notebook: {
                 "block_count": block_counts.get(notebook.id, 0),
                 "is_favorited": notebook.id in favorited_ids,
                 "orchestration": orchestration_by_notebook.get(notebook.id),
-                "trigger": self._trigger(notebook, automation_triggers_by_notebook, creators),
+                "trigger": triggers.get(notebook.id),
             }
             for notebook in item_list
         }
-
-    @staticmethod
-    def _trigger(
-        notebook: Notebook,
-        automation_triggers_by_notebook: Mapping[int, NotebookAutomationTriggerResponse],
-        creators: Mapping[str, UserSerializerResponse],
-    ) -> NotebookTriggerResponse | None:
-        creator = creators.get(str(notebook.created_by_id))
-        if creator is not None:
-            return {"type": "user", "user": creator}
-        return automation_triggers_by_notebook.get(notebook.id)
 
     @override
     def serialize(

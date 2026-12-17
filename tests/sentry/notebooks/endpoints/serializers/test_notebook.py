@@ -20,12 +20,13 @@ from sentry.notebooks.endpoints.serializers import (
     NotebookDetailsSerializerResponse,
     NotebookSerializer,
 )
-from sentry.notebooks.endpoints.serializers.notebook import NotebookUserTriggerResponse
+from sentry.notebooks.endpoints.serializers.trigger import NotebookUserTriggerResponse
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
     NotebookActionRequestState,
     NotebookBlockExecutionStatus,
+    NotebookSourceType,
     NotebookStatus,
 )
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
@@ -34,6 +35,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
 from sentry.users.models.user import User
+from sentry.workflow_engine.types import DetectorType
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
 
 
@@ -160,6 +162,57 @@ class NotebookSerializerTest(TestCase):
 
         assert result["trigger"] is None
 
+    def test_attributes_the_detector_that_started_it(self) -> None:
+        detector = self.create_detector(
+            project=self.project, name="Checkout latency", type=DetectorType.ANOMALY_DETECTION
+        )
+        notebook = self.create_detector_notebook(detector.id)
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "detector",
+            "detector": {
+                "id": str(detector.id),
+                "name": "Checkout latency",
+                "type": DetectorType.ANOMALY_DETECTION,
+            },
+        }
+
+    def test_keeps_the_detector_after_it_is_deleted(self) -> None:
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        detector_id = detector.id
+        notebook = self.create_detector_notebook(detector_id)
+        detector.delete()
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "detector",
+            "detector": {"id": str(detector_id), "name": None, "type": None},
+        }
+
+    def test_does_not_name_another_organizations_detector(self) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+        detector = self.create_detector(project=other_project, type=DetectorType.ANOMALY_DETECTION)
+        notebook = self.create_detector_notebook(detector.id)
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "detector",
+            "detector": {"id": str(detector.id), "name": None, "type": None},
+        }
+
+    def test_a_user_who_created_a_detector_notebook_started_it(self) -> None:
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        notebook = self.create_detector_notebook(detector.id, created_by=self.user)
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is not None
+        assert result["trigger"]["type"] == "user"
+
     def test_serializes_compact_orchestration_state_without_a_mode(self) -> None:
         heartbeat = timezone.now()
         self.create_investigation_orchestration_run(
@@ -217,6 +270,7 @@ class NotebookSerializerTest(TestCase):
         account = self.create_service_account(organization=self.organization)
         for index in range(3):
             self.create_listed_notebook(f"First {index}", created_by_service_account_id=account.id)
+        self.create_listed_detector_notebook()
 
         first_batch = list(Notebook.objects.filter(organization=self.organization))
         serialize(
@@ -239,6 +293,9 @@ class NotebookSerializerTest(TestCase):
         # Each creator is a different user, so the creator lookup is batched too.
         for index in range(9, 12):
             self.create_listed_notebook(f"Second {index}", created_by=self.create_user())
+        # And each detector notebook names a different detector.
+        for _ in range(3):
+            self.create_listed_detector_notebook()
 
         second_batch = list(Notebook.objects.filter(organization=self.organization))
         # Users are read from the control database, so count its queries too.
@@ -263,7 +320,7 @@ class NotebookSerializerTest(TestCase):
         )
         assert (
             sorted(result["trigger"]["type"] for result in results)
-            == ["automation"] * 9 + ["user"] * 4
+            == ["automation"] * 9 + ["detector"] * 4 + ["user"] * 4
         )
 
     def create_listed_notebook(self, title: str, **kwargs: Any) -> None:
@@ -272,6 +329,27 @@ class NotebookSerializerTest(TestCase):
         self.create_notebook_favorite(notebook=notebook, user=self.user)
         self.create_investigation_orchestration_run(investigation=notebook)
         self.link_to_automation_run(notebook)
+
+    def create_listed_detector_notebook(self) -> None:
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        notebook = self.create_detector_notebook(detector.id)
+        self.create_notebook_block(notebook=notebook, position=0)
+        self.create_notebook_favorite(notebook=notebook, user=self.user)
+        self.create_investigation_orchestration_run(investigation=notebook)
+
+    def create_detector_notebook(self, detector_id: int, **kwargs: Any) -> Notebook:
+        occurrence_id = uuid4().hex
+        return self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=occurrence_id,
+            source_revision=1,
+            source={
+                "type": NotebookSourceType.DETECTOR,
+                "ref": {"detectorId": detector_id, "occurrenceId": occurrence_id},
+            },
+            **kwargs,
+        )
 
     def link_to_automation_run(self, notebook: Notebook) -> None:
         # Automations create their notebooks as their config's service account.
