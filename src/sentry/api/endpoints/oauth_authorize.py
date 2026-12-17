@@ -53,6 +53,7 @@ from sentry.api.serializers.rest_framework.oauth_consent import (
     ConsentDecisionSerializer,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import require_user
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -164,7 +165,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
 
         # The implicit flow is refused for service accounts.
         service_account_organizations = (
-            get_service_account_organizations(request.user.id, authorization.scopes)
+            get_service_account_organizations(require_user(request).id, authorization.scopes)
             if authorization.response_type == "code"
             else []
         )
