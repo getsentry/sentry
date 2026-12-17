@@ -19,6 +19,7 @@ from sentry.incidents.utils.types import (
     AnomalyDetectionProcessedSubscriptionUpdate,
     MetricDetectorDataPacket,
     MetricDetectorProcessedSubscriptionUpdate,
+    PercentDetectorEvaluationValues,
     PercentDetectorProcessedSubscriptionUpdate,
     QuerySubscriptionUpdate,
     StaticDetectorProcessedSubscriptionUpdate,
@@ -189,11 +190,17 @@ class SubscriptionProcessor:
             )
 
         elif detection_type == AlertRuleDetectionType.PERCENT.value:
+            percent_values: PercentDetectorEvaluationValues
+
             # TODO: We have a handful of (broken) crash rate detectors which are wrongly stored with
-            # `detection_type: 'percent'`. Once we fix those bad detectors (and add validation to
-            # make sure no such detectors ever reappear), we can remove this branch in the logic.
+            # `detection_type: 'percent'`. Historically that's been fine (they don't work but they
+            # also don't crash), since they've just been evaluated against the crash-free rate like
+            # static detectors, but now percent detectors also get the raw `current` and `baseline`
+            # values, so we have to include some dummy values for those fields. Once we fix those
+            # bad detectors (and add validation to make sure no such detectors ever reappear), we
+            # can remove this branch in the logic.
             if self.dataset == Dataset.Metrics.value:
-                percent_value = extracted_value
+                percent_values = {"value": extracted_value, "current": -1, "baseline": -1}
             else:
                 # Only the current value is included in the subscription update, so we have to query
                 # snuba for the baseline value
@@ -210,14 +217,18 @@ class SubscriptionProcessor:
                     metrics.incr("incidents.alert_rules.skipping_update_comparison_value_invalid")
                     return None
 
-                # Expressed as a percentage, so a 200% increase gives a value of 300, while a 75%
-                # decrease gives a value of 25
-                percent_value = (extracted_value / baseline_value) * 100
+                # Expressed as a percentage, so a 200% increase gives a `value` of 300, while a 75%
+                # decrease gives a `value` of 25
+                percent_values = {
+                    "value": (extracted_value / baseline_value) * 100,
+                    "current": extracted_value,
+                    "baseline": baseline_value,
+                }
 
             processed_subscription_update = PercentDetectorProcessedSubscriptionUpdate(
                 entity=entity,
                 subscription_id=self.snuba_subscription_id,
-                values={"value": percent_value},
+                values=percent_values,
                 timestamp=timestamp,
             )
 
