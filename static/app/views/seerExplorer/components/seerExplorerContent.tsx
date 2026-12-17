@@ -485,6 +485,12 @@ export function SeerExplorerContent({
     if (!isEmptyState && !appendInitialQuery) {
       return;
     }
+    // Do not decide where to send an appended query until the existing run's
+    // billing attribution has loaded. A failed load is handled below by
+    // starting a fresh run.
+    if (isBillingStatePending && !showLoadError) {
+      return;
+    }
     // The panel opens with the check in flight; sending before it answers would skip it.
     if (!hasCheckedSinceMount) {
       return;
@@ -499,9 +505,9 @@ export function SeerExplorerContent({
       );
       return;
     }
-    if (showLoadError) {
-      // The open run failed to load, so appending to it would post into a dead run.
-      // A forwarded query still deserves an answer: start it in a fresh one.
+    if (readOnly || showLoadError) {
+      // A read-only or failed run cannot accept the forwarded query. Start a
+      // fresh run rather than bypassing the same gate used by the composer.
       sendMessage(query, undefined, null);
       return;
     }
@@ -510,8 +516,10 @@ export function SeerExplorerContent({
     initialQuery,
     appendInitialQuery,
     isEmptyState,
+    isBillingStatePending,
     hasCheckedSinceMount,
     hasEnoughCredits,
+    readOnly,
     showLoadError,
     sendMessage,
     setInputValue,
@@ -996,10 +1004,10 @@ export function SeerExplorerContent({
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
-            isBillingStatePending
-              ? t('Loading conversation…')
-              : showLoadError || isLegacyBillingRun
-                ? t('Start a new chat to keep talking to Seer')
+            showLoadError || isLegacyBillingRun
+              ? t('Start a new chat to keep talking to Seer')
+              : isBillingStatePending
+                ? t('Loading conversation…')
                 : undefined
           }
           inputValue={inputValue}

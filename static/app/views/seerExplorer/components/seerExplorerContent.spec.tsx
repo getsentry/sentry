@@ -364,6 +364,7 @@ describe('SeerExplorerContent', () => {
           runId: 123,
           isError: true,
           errorStatusCode: 444,
+          hasLoadedSession: false,
         });
 
       render(
@@ -382,6 +383,10 @@ describe('SeerExplorerContent', () => {
         await screen.findByText('There was a problem loading the conversation.')
       ).toBeInTheDocument();
       expect(screen.queryByText(/444/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('seer-explorer-input')).toHaveAttribute(
+        'placeholder',
+        'Start a new chat to keep talking to Seer'
+      );
     });
 
     it('shows a load failure when the session itself came back errored', async () => {
@@ -1694,6 +1699,42 @@ describe('SeerExplorerContent', () => {
         'Start a new chat to keep talking to Seer'
       );
       expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('starts a forwarded query in a new run when the open run is unattributed', async () => {
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          billingFeature: null,
+          sendMessage,
+          sessionData: {
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              appendInitialQuery
+              getPageReferrer={mockGetPageReferrer}
+              initialQuery="why is this slow?"
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await waitFor(() => {
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
+      });
+      expect(sendMessage).not.toHaveBeenCalledWith('why is this slow?');
     });
 
     it('prevents continuation until the run billing state has loaded', async () => {
