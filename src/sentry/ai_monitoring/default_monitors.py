@@ -18,6 +18,7 @@ from sentry.seer.anomaly_detection.types import (
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.utils import metrics
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (
     DataCondition,
@@ -138,6 +139,9 @@ def ensure_default_agent_detectors(project: Project) -> None:
     # Span monitors need `organizations:visibility-explore-view`, which only am1-am3 plans have.
     # Without it, their updates are dropped and the monitor page 404s.
     if not is_metric_subscription_allowed(Dataset.EventsAnalyticsPlatform.value, organization):
+        metrics.incr(
+            "ai_monitoring.default_agent_monitors.skip", tags={"reason": "spans_not_allowed"}
+        )
         return
 
     existing = _span_monitor_queries(project)
@@ -147,7 +151,9 @@ def ensure_default_agent_detectors(project: Project) -> None:
     for monitor in missing:
         try:
             _create_span_anomaly_monitor(project, monitor)
+            metrics.incr("ai_monitoring.default_agent_monitors.monitor", tags={"result": "created"})
         except Exception:
+            metrics.incr("ai_monitoring.default_agent_monitors.monitor", tags={"result": "failed"})
             logger.exception(
                 "ai_monitoring.default_agent_monitors.failed",
                 extra={"project_id": project.id, "monitor": monitor.name},
