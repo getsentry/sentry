@@ -1213,12 +1213,12 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('disabled', () => {
-    it('disables all interactable elements', async () => {
+    it('renders tokens as readonly text', async () => {
       const mockOnChange = jest.fn();
       render(
         <SearchQueryBuilder
           {...defaultProps}
-          initialQuery="browser.name:firefox"
+          initialQuery="browser.name:firefox OR is:unresolved"
           onChange={mockOnChange}
           disabled
         />
@@ -1230,15 +1230,12 @@ describe('SearchQueryBuilder', () => {
       expect(
         screen.queryByRole('button', {name: 'Clear search query'})
       ).not.toBeInTheDocument();
-      expect(
-        screen.getByRole('button', {name: 'Remove filter: browser.name'})
-      ).toBeDisabled();
-      expect(
-        screen.getByRole('button', {name: 'Edit operator for filter: browser.name'})
-      ).toBeDisabled();
-      expect(
-        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
-      ).toBeDisabled();
+      expect(screen.getByRole('row', {name: 'browser.name:firefox'})).toHaveTextContent(
+        'browser.nameisfirefox'
+      );
+      expect(screen.getByRole('row', {name: 'OR'})).toHaveTextContent('OR');
+      expect(screen.queryByRole('button', {name: /^Edit /})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: /^Remove /})).not.toBeInTheDocument();
     });
   });
 

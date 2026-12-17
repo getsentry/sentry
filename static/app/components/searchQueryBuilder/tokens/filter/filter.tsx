@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {useFocusWithin} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
@@ -7,6 +7,7 @@ import type {Node} from '@react-types/shared';
 import {IconClose} from '@sentry/icons/close';
 
 import {Chip} from '@sentry/scraps/chip';
+import {Container} from '@sentry/scraps/layout';
 
 import {
   useSearchQueryBuilderConfig,
@@ -24,15 +25,18 @@ import {
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {getKeyName} from 'sentry/components/searchSyntax/utils';
+import {getKeyLabel, getKeyName} from 'sentry/components/searchSyntax/utils';
 import {isQueryBuilderPanelChrome} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
+import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';
 
 import {AggregateKey} from './aggregateKey';
+import {AggregateKeyVisual} from './aggregateKeyVisual';
 import {FilterKey} from './filterKey';
 import {FilterOperator} from './filterOperator';
 import {FilterValueText} from './filterValueText';
+import {getOperatorInfo} from './getOperatorInfo';
 import {UnstyledButton} from './unstyledButton';
 import {useEditingMinWidth} from './useEditingMinWidth';
 import {useFilterButtonProps} from './useFilterButtonProps';
@@ -53,7 +57,6 @@ interface FilterValueProps extends SearchQueryTokenProps {
 function FilterValue({token, state, item, filterRef, onActiveChange}: FilterValueProps) {
   const ref = useRef<HTMLDivElement>(null);
   const {dispatch, focusOverride} = useSearchQueryBuilderState();
-  const {disabled} = useSearchQueryBuilderConfig();
   const {menuPresentation, panelRef, portalTarget} = useSearchQueryBuilderLayout();
 
   const [editSource, setEditSource] = useState<'click' | 'focusOverride' | false>(false);
@@ -134,7 +137,6 @@ function FilterValue({token, state, item, filterRef, onActiveChange}: FilterValu
         setEditSource('click');
         onActiveChange(true);
       }}
-      disabled={disabled}
       showAllValues={showAllFilterValues}
       {...filterButtonProps}
     >
@@ -145,7 +147,6 @@ function FilterValue({token, state, item, filterRef, onActiveChange}: FilterValu
 
 function FilterDelete({token, state, item}: SearchQueryTokenProps) {
   const {dispatch} = useSearchQueryBuilderState();
-  const {disabled} = useSearchQueryBuilderConfig();
   const filterButtonProps = useFilterButtonProps({state, item});
 
   return (
@@ -154,7 +155,6 @@ function FilterDelete({token, state, item}: SearchQueryTokenProps) {
       onClick={() => {
         dispatch({type: 'DELETE_TOKEN', token});
       }}
-      disabled={disabled}
       {...filterButtonProps}
     >
       <IconClose size="xs" />
@@ -169,8 +169,15 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
   const isFocused = item.key === state.selectionManager.focusedKey;
 
   const {dispatch} = useSearchQueryBuilderState();
-  const {invalidFilterKeys, invalidFilterKeyMessage, filterKeyAliases} =
-    useSearchQueryBuilderConfig();
+  const {
+    allowRegexOperators,
+    disabled,
+    disallowNegation,
+    filterKeyAliases,
+    getFieldDefinition,
+    invalidFilterKeyMessage,
+    invalidFilterKeys,
+  } = useSearchQueryBuilderConfig();
   const {showAllFilterValues} = useSearchQueryBuilderLayout();
   const {rowProps, gridCellProps} = useQueryBuilderGridItem(item, state, ref);
 
@@ -203,6 +210,19 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
   const keyIsInvalid = isInvalidFilterKey(token.key, invalidFilterKeys, filterKeyAliases);
   const tokenHasError = hasTokenInvalid || keyIsInvalid;
 
+  // A disabled builder renders a readonly chip, which shows the sections'
+  // children as plain text instead of their `render` controls.
+  const operatorLabel = useMemo(
+    () =>
+      getOperatorInfo({
+        filterToken: token,
+        fieldDefinition: getFieldDefinition(token.key.text),
+        disallowNegation,
+        allowRegexOperators,
+      }).label,
+    [token, getFieldDefinition, disallowNegation, allowRegexOperators]
+  );
+
   return (
     <InvalidTokenTooltip
       token={token}
@@ -220,6 +240,7 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
         ref={ref}
         size="sm"
         focus="manual"
+        readonly={disabled}
         multiline={showAllFilterValues}
         state={tokenHasError ? 'invalid' : tokenHasWarning ? 'warning' : undefined}
         aria-label={token.text}
@@ -247,7 +268,13 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
                 />
               )
             )}
-          />
+          >
+            {isAggregateFilterToken(token) ? (
+              <AggregateKeyVisual token={token} />
+            ) : (
+              middleEllipsis(getKeyLabel(token.key), 40, /[\s-_:]/)
+            )}
+          </Chip.Property>
         )}
         <Chip.Operator
           render={renderGridCell(
@@ -259,7 +286,9 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
               onOpenChange={setFilterMenuOpen}
             />
           )}
-        />
+        >
+          {operatorLabel}
+        </Chip.Operator>
         <Chip.Value
           ellipsis
           render={renderGridCell(
@@ -272,7 +301,11 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
               onActiveChange={setFilterMenuOpen}
             />
           )}
-        />
+        >
+          <Container maxWidth={showAllFilterValues ? undefined : '400px'}>
+            <FilterValueText token={token} />
+          </Container>
+        </Chip.Value>
         <Chip.Dismiss
           render={renderGridCell(
             gridCellProps,

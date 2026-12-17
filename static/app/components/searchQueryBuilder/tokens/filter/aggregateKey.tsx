@@ -5,10 +5,7 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import {
-  useSearchQueryBuilderConfig,
-  useSearchQueryBuilderState,
-} from 'sentry/components/searchQueryBuilder/context';
+import {useSearchQueryBuilderState} from 'sentry/components/searchQueryBuilder/context';
 import type {
   AggregateFilter,
   ParseResultToken,
@@ -39,7 +36,6 @@ export function AggregateKey({
 }: AggregateKeyProps) {
   const ref = useRef<HTMLDivElement>(null);
   const {dispatch, focusOverride} = useSearchQueryBuilderState();
-  const {disabled} = useSearchQueryBuilderConfig();
 
   const [isEditing, setIsEditing] = useState(false);
   const editingWidth = useEditingMinWidth<HTMLButtonElement>();
@@ -121,7 +117,6 @@ export function AggregateKey({
         setIsEditing(true);
         onActiveChange(true);
       }}
-      disabled={disabled}
       {...filterButtonProps}
     >
       <AggregateKeyVisual token={token} />

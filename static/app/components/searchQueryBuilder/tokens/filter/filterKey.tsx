@@ -5,7 +5,6 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/context';
 import {
   Token,
   type ParseResultToken,
@@ -30,7 +29,6 @@ type FilterKeyProps = {
 
 export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const {disabled} = useSearchQueryBuilderConfig();
 
   const [isEditing, setIsEditing] = useState(false);
   const editingWidth = useEditingMinWidth<HTMLButtonElement>();
@@ -79,7 +77,6 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
           setIsEditing(true);
           onActiveChange(true);
         }}
-        disabled={disabled}
         {...filterButtonProps}
       >
         {/* Filter keys have no expected format, so we attempt to split by whitespace, dash, colon, and underscores. */}

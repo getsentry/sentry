@@ -42,7 +42,6 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
     allowRegexOperators,
     searchSource,
     recentSearches,
-    disabled,
     disallowNegation,
     getFieldDefinition,
   } = useSearchQueryBuilderConfig();
@@ -78,11 +77,9 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
 
   return (
     <CompactSelect
-      disabled={disabled}
       trigger={triggerProps => {
         return (
           <OpButton
-            disabled={disabled}
             aria-label={t('Edit operator for filter: %s', token.key.text)}
             {...mergeProps(triggerProps, filterButtonProps, focusWithinProps)}
             ref={r => {
