@@ -5,10 +5,10 @@
 - **Goal:** every cast, `Any`, `type: ignore`, and fixed-name `getattr`/`setattr` that [#129614](https://github.com/getsentry/sentry/pull/129614) (merged as `ae29b66fe41a`) added has been replaced by a contract that matches runtime behavior, or is kept under a named exemption from **Decisions → Escape-hatch policy**. A parallel strategic workstream eliminates DRF input serializers in favor of pure msgspec parsing and batched resolution; see **Strategic workstream: eliminate DRF input serializers**. Each change ships as a small draft PR.
 - **Integration baseline:** `db160ca847e` (`origin/master`, 2026-12-18). The combined draft [#130956](https://github.com/getsentry/sentry/pull/130956) integrates all 37 related open PRs, including the earlier typing fixes; see **Rebase of combined draft (2026-12-18)**. Source drafts remain on the 2026-11-25 baseline until their next rebase and stay draft.
 - **Last recorded sweep:** cast 1203, Any 3364, type-ignore 13, fixed-name-reflection 79, measured on `master` at `de37779b53f` on 2026-11-03. These historical counts do not describe the integration branch.
-- **DRF input serializers:** workstream status `todo`. R0 has not run, so the input-serializer count is unmeasured; see **Structural metrics** for the directional targets.
+- **DRF input serializers:** R0 complete: 394 DRF serializer classes, 297 input serializers (206 simple, 60 medium, 31 complex), 23 with parse-method I/O; see **R0 inventory**. R1a is draft #135468; R1b/R1c are next.
 - **Items:** C1 #129702 is merged. B1 #129704 is included in the integration draft (consolidated into #130968). Other seed items, all 159 sweep packages, and the R workstream retain their ledger status; collecting open PRs does not complete the campaign.
 - **Verification:** refreshing the pinned dependencies cleared the eight baseline errors in the Seer credit-check files. Full-tree mypy passes on the baseline. Integration validation is recorded below.
-- **Next:** review the combined draft and its validation, run R0 and the R1a–R1c proofs, then resume B2.
+- **Next:** review R1a #135468, reconcile the older campaign drafts, then run R1b and R1c and resume B2.
 
 The executor rewrites this block in place after every accepted slice. The **Ledger** is the single tracker for all work: every item, every audit finding (through its item), and every sweep package has a row there.
 
@@ -240,6 +240,29 @@ Record these alongside the escape-hatch sweep. They measure the architecture, no
 | Query growth with input cardinality | Bounded where batching is possible |
 
 The R0 inventory establishes the initial counts; until then these are directional targets, not measurements. Related existing items: C16 (`convert_dict_key_case`) and C17a/C17b (dashboard serializers) should prefer migration under R2 over further DRF annotation repair; `ProjectField` and `ServiceHookProjectsInputSerializer` are the R1a/R1b candidates.
+
+### R0 inventory (2026-12-18)
+
+AST scan of `src/` (5,512 Python files; resolves `rest_framework.serializers` imports and transitive first-party subclasses; input serializer = used with `data=` or defines validation/persistence hooks; parse-method I/O = `.objects` or `.save`/`.delete` calls inside `validate*`, `to_internal_value`, or `run_validation`):
+
+| Measure | Baseline |
+| --- | --- |
+| DRF serializer classes | 394 |
+| Input serializers | 297 (206 simple, 60 medium, 31 complex) |
+| Input serializers used with `data=` | 250 |
+| Input serializers with validation or persistence hooks | 156 |
+| Serializers with validation methods | 155 (291 methods, 3,413 LOC) |
+| Serializers with `Serializer[Instance, ValidatedData]` two-argument annotation | 8 |
+| Serializers with any query or persistence I/O | 31 |
+| Serializers with database I/O inside parse methods | 23 |
+| Serializers with context dependencies | 41 |
+| Serializers with nested serializers | 23 |
+| Serializers using custom fields | 15 |
+| Serializers with persistence hooks (`create`/`update`) | 14 |
+| Custom DRF field classes | 19 (3 with I/O, 2 with parse I/O, 215 validation LOC) |
+| Query growth with input cardinality | unmeasured; `ProjectField` under `ListField` in `release_deploys` is the first candidate |
+
+The script in the Appendix prints every parse-I/O location and the simple/medium/complex samples. The R1a/R1b targets from the audit are present: `ServiceHookProjectsInputSerializer` (`src/sentry/sentry_apps/api/endpoints/installation_service_hook_projects.py:17`, one `ListField`, 27 validation LOC, declaring `list[int]` while accepting mixed or homogeneous values) and `ProjectField` (`src/sentry/api/serializers/rest_framework/project.py:37`, queries at lines 62 and 67; custom fields with parse I/O also include `EnvironmentField` at `src/sentry/api/serializers/rest_framework/environment.py:13`, query at line 23). Confirmed structural bugs verified by endpoint tests: mixed string/integer identifiers are rejected at HTTP even though the service accepts `list[int | str]`, and boolean identifiers pass `isinstance(..., int)` validation (`[True]` validates as project id `1`). R1a #135468 pins both behavior changes.
 
 ## Baseline (measured at `1cd41fc29e1`)
 
@@ -490,8 +513,8 @@ Statuses: `todo`, `draft #N`, `merged #N`, `parked: <cause>; retry when <conditi
 | C20c  | todo          |                                                                                                                                         |
 | C21   | todo          |                                                                                                                                         |
 | C22   | todo          |                                                                                                                                         |
-| R0    | todo          | Phase 0 inventory/audit; record input-serializer baseline and verified bugs. |
-| R1a   | todo          | Migrate `ServiceHookProjectsInputSerializer` to msgspec; mixed identifiers and boolean rejection tested. |
+| R0    | n/a: done     | AST inventory in **R0 inventory**; baseline 394 DRF serializer classes, 297 input serializers (206 simple, 60 medium, 31 complex), 23 parse-I/O. |
+| R1a   | draft #135468 | msgspec input schema; mixed identifiers accepted, boolean identifiers rejected; endpoint tests pin both. |
 | R1b   | todo          | Migrate release deploys project input; batched resolution with query-budget test. |
 | R1c   | todo          | Nested serializer partial-update proof; define shared parsing/error compatibility infrastructure. |
 | R2    | todo          | Parallel endpoint-family migrations; one owner for shared parsing/error infrastructure. |
@@ -819,4 +842,382 @@ if __name__ == "__main__":
     if command == "sweep":
         sys.exit(sweep(rest[0] if rest else ""))
     sys.exit(f"usage: {sys.argv[0]} diff [BASE] | sweep [PATH_PREFIX]")
+```
+
+## Appendix: R0 inventory script
+
+Run from the repository root with `.venv/bin/python`.
+
+```python
+from __future__ import annotations
+
+import ast
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path("src")
+TEST_ROOT = Path("tests")
+DRF_SERIALIZER_BASES = {
+    "rest_framework.serializers.Serializer",
+    "rest_framework.serializers.ModelSerializer",
+    "rest_framework.serializers.BaseSerializer",
+    "rest_framework.serializers.ListSerializer",
+    "rest_framework.serializers.HyperlinkedModelSerializer",
+}
+DRF_FIELD_BASES = {
+    "rest_framework.serializers.Field",
+    "rest_framework.fields.Field",
+    "rest_framework.relations.RelatedField",
+    "rest_framework.relations.RelatedField",
+    "rest_framework.fields.ModelField",
+}
+QUERY_METHODS = {
+    "get",
+    "filter",
+    "all",
+    "exists",
+    "select_related",
+    "prefetch_related",
+    "values",
+    "values_list",
+    "aggregate",
+    "count",
+    "first",
+    "last",
+    "update",
+    "delete",
+    "bulk_create",
+    "bulk_update",
+    "create",
+}
+PARSE_METHODS = ("validate", "to_internal_value", "run_validation")
+
+
+@dataclass
+class ClassRecord:
+    name: str
+    fqn: str
+    path: str
+    line: int
+    bases: list[str] = field(default_factory=list)
+    base_generic_args: list[int] = field(default_factory=list)
+    validation_methods: int = 0
+    methods: dict[str, int] = field(default_factory=dict)
+    fields: list[str] = field(default_factory=list)
+    field_refs: list[str] = field(default_factory=list)
+    child_refs: list[str] = field(default_factory=list)
+    arg_refs: list[str] = field(default_factory=list)
+    custom_fields: list[str] = field(default_factory=list)
+    nested_fields: list[str] = field(default_factory=list)
+    context_lines: list[int] = field(default_factory=list)
+    parse_query_lines: list[int] = field(default_factory=list)
+    other_query_lines: list[int] = field(default_factory=list)
+    persistence_hook: bool = False
+    persistence_lines: list[int] = field(default_factory=list)
+    validation_loc: int = 0
+    is_input: bool = False
+    complexity: str = ""
+
+
+def attr_name(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Subscript):
+        return attr_name(node.value)
+    return None
+
+
+def chain(node: ast.AST) -> list[str]:
+    parts: list[str] = []
+    current = node
+    while isinstance(current, ast.Attribute):
+        parts.append(current.attr)
+        current = current.value
+    if isinstance(current, ast.Name):
+        parts.append(current.id)
+    return list(reversed(parts))
+
+
+def module_name(path: Path) -> str:
+    parts = list(path.relative_to(ROOT).with_suffix("").parts)
+    if parts and parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def file_is_package(path: Path) -> bool:
+    return path.name == "__init__.py"
+
+
+def collect_imports(tree: ast.Module, path: Path) -> dict[str, str]:
+    module = module_name(path)
+    imported: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level == 0:
+                base = node.module or ""
+            else:
+                parts = module.split(".")
+                if not file_is_package(path):
+                    parts = parts[:-1]
+                if node.level > 1:
+                    parts = parts[: -(node.level - 1)]
+                base = ".".join(parts + ([node.module] if node.module else []))
+            for alias in node.names:
+                local = alias.asname or alias.name
+                imported[local] = f"{base}.{alias.name}" if base else alias.name
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name
+                imported[local] = alias.name
+    return imported
+
+
+def resolve_expr(node: ast.AST, imports: dict[str, str], module: str) -> str:
+    if isinstance(node, ast.Subscript):
+        node = node.value
+    if isinstance(node, ast.Name):
+        return imports.get(node.id, f"{module}.{node.id}")
+    if isinstance(node, ast.Attribute):
+        parts = chain(node)
+        if parts and parts[0] in imports:
+            return ".".join([imports[parts[0]], *parts[1:]])
+        return ".".join(parts)
+    return ""
+
+
+def is_query_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    parts = chain(node.func)
+    if not parts or parts[-1] not in QUERY_METHODS:
+        return False
+    if "objects" in parts or parts[-1] in {"save", "delete"}:
+        return True
+    return False
+
+
+def analyze_file(path: Path) -> list[ClassRecord]:
+    source = path.read_text()
+    tree = ast.parse(source)
+    imports = collect_imports(tree, path)
+    module = module_name(path)
+    records: list[ClassRecord] = []
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        bases = [resolve_expr(base, imports, module) for base in node.bases]
+        generic_args = []
+        for base in node.bases:
+            if isinstance(base, ast.Subscript):
+                slice_node = base.slice
+                generic_args.append(len(slice_node.elts) if isinstance(slice_node, ast.Tuple) else 1)
+        record = ClassRecord(
+            name=node.name,
+            fqn=f"{module}.{node.name}",
+            path=str(path),
+            line=node.lineno,
+            bases=bases,
+            base_generic_args=generic_args,
+        )
+        for stmt in node.body:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                record.methods[stmt.name] = stmt.lineno
+                if stmt.name in PARSE_METHODS or stmt.name.startswith("validate_"):
+                    record.validation_loc += (stmt.end_lineno or stmt.lineno) - stmt.lineno + 1
+                    record.validation_methods += 1
+                for child in ast.walk(stmt):
+                    if isinstance(child, ast.Attribute) and chain(child)[-2:] == ["self", "context"]:
+                        record.context_lines.append(getattr(child, "lineno", 0))
+                    if is_query_call(child):
+                        line = getattr(child, "lineno", 0)
+                        if stmt.name in PARSE_METHODS or stmt.name.startswith("validate_"):
+                            record.parse_query_lines.append(line)
+                        else:
+                            record.other_query_lines.append(line)
+                    if isinstance(child, ast.Call) and attr_name(child.func) in {"save", "delete"}:
+                        record.persistence_lines.append(getattr(child, "lineno", 0))
+                if stmt.name in {"create", "update"}:
+                    record.persistence_hook = True
+            elif isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                value = stmt.value
+                if not isinstance(value, ast.Call):
+                    continue
+                resolved = resolve_expr(value.func, imports, module)
+                simple = resolved.rsplit(".", 1)[-1]
+                if not simple.endswith("Field") and not simple.endswith("Serializer"):
+                    continue
+                record.fields.append(simple)
+                record.field_refs.append(resolved)
+                for kw in value.keywords:
+                    if kw.arg == "child":
+                        child_resolved = resolve_expr(kw.value, imports, module)
+                        if child_resolved.rsplit(".", 1)[-1].endswith(("Field", "Serializer")):
+                            record.child_refs.append(child_resolved)
+                for arg in value.args:
+                    arg_resolved = resolve_expr(arg, imports, module)
+                    if arg_resolved.rsplit(".", 1)[-1].endswith("Serializer"):
+                        record.arg_refs.append(arg_resolved)
+        records.append(record)
+    return records
+
+
+def main() -> int:
+    paths = sorted(ROOT.rglob("*.py"))
+    all_classes: list[ClassRecord] = []
+    for path in paths:
+        all_classes.extend(analyze_file(path))
+
+    by_fqn = {record.fqn: record for record in all_classes}
+    drf_serializers: set[str] = set()
+    drf_fields: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for record in all_classes:
+            if record.fqn in drf_serializers or record.fqn in drf_fields:
+                continue
+            if any(base in DRF_SERIALIZER_BASES or base in drf_serializers for base in record.bases):
+                drf_serializers.add(record.fqn)
+                changed = True
+            if any(base in DRF_FIELD_BASES or base in drf_fields for base in record.bases):
+                drf_fields.add(record.fqn)
+                changed = True
+
+    serializer_records = [by_fqn[fqn] for fqn in sorted(drf_serializers)]
+    field_records = [by_fqn[fqn] for fqn in sorted(drf_fields)]
+
+    for record in serializer_records:
+        for base in record.bases:
+            if base in drf_fields:
+                record.custom_fields.append(base)
+        for ref in record.field_refs + record.child_refs:
+            if ref in drf_fields:
+                record.custom_fields.append(ref)
+        for ref in record.field_refs + record.child_refs + record.arg_refs:
+            if ref in drf_serializers:
+                record.nested_fields.append(ref)
+        record.fields = list(dict.fromkeys(record.fields))
+        record.custom_fields = list(dict.fromkeys(record.custom_fields))
+        record.nested_fields = list(dict.fromkeys(record.nested_fields))
+
+    usage_with_data: set[str] = set()
+    serializer_simple_names = {record.name: record.fqn for record in serializer_records}
+    for path in list(paths) + sorted(TEST_ROOT.rglob("*.py")):
+        try:
+            tree = ast.parse(path.read_text())
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                name = attr_name(node.func)
+                if name in serializer_simple_names and any(kw.arg == "data" for kw in node.keywords):
+                    usage_with_data.add(name)
+
+    def has_input_hooks(record: ClassRecord) -> bool:
+        return any(
+            name in {"create", "update", "to_internal_value", "run_validation"} or name.startswith("validate")
+            for name in record.methods
+        )
+
+    def is_input(record: ClassRecord) -> bool:
+        return record.name in usage_with_data or has_input_hooks(record)
+
+    def complexity(record: ClassRecord) -> str:
+        if record.parse_query_lines or record.other_query_lines or record.persistence_hook or record.persistence_lines:
+            return "complex"
+        if (
+            record.context_lines
+            or record.nested_fields
+            or record.custom_fields
+            or len(record.fields) > 4
+            or record.validation_loc > 20
+        ):
+            return "medium"
+        return "simple"
+
+    for record in serializer_records:
+        record.is_input = is_input(record)
+        record.complexity = complexity(record)
+
+    input_serializers = [record for record in serializer_records if record.is_input]
+    production_input = [record for record in input_serializers if not record.path.startswith("src/sentry/testutils/")]
+    parse_io_serializers = [record for record in input_serializers if record.parse_query_lines]
+    io_serializers = [
+        record
+        for record in input_serializers
+        if record.parse_query_lines or record.other_query_lines or record.persistence_hook
+    ]
+    field_io = [record for record in field_records if record.parse_query_lines or record.other_query_lines or record.persistence_hook]
+    fields_parse_io = [record for record in field_records if record.parse_query_lines]
+    validation_serializers = [
+        record
+        for record in input_serializers
+        if any(name in record.methods for name in PARSE_METHODS) or any(name.startswith("validate_") for name in record.methods)
+    ]
+    persistence_serializers = [record for record in input_serializers if record.persistence_hook]
+    context_serializers = [record for record in input_serializers if record.context_lines]
+    nested_serializers = [record for record in input_serializers if record.nested_fields]
+    custom_field_serializers = [record for record in input_serializers if record.custom_fields]
+
+    summary = {
+        "scope": str(ROOT),
+        "python_files": len(paths),
+        "drf_serializer_classes": len(serializer_records),
+        "input_serializers": len(input_serializers),
+        "production_input_serializers": len(production_input),
+        "input_by_complexity": dict(Counter(record.complexity for record in input_serializers)),
+        "production_by_complexity": dict(Counter(record.complexity for record in production_input)),
+        "serializers_with_input_hooks": len(
+            {record.fqn for record in validation_serializers} | {record.fqn for record in persistence_serializers}
+        ),
+        "input_serializers_used_with_data": len(
+            {record.fqn for record in input_serializers if record.name in usage_with_data}
+        ),
+        "validation_serializers": len(validation_serializers),
+        "validation_methods": sum(record.validation_methods for record in input_serializers),
+        "serializers_with_validated_data_param": len(
+            [record for record in input_serializers if any(arg >= 2 for arg in record.base_generic_args)]
+        ),
+        "validation_loc": sum(record.validation_loc for record in input_serializers),
+        "serializers_with_parse_io": len(parse_io_serializers),
+        "serializers_with_any_io": len(io_serializers),
+        "serializers_with_context": len(context_serializers),
+        "serializers_with_nested": len(nested_serializers),
+        "serializers_with_custom_fields": len(custom_field_serializers),
+        "serializers_with_persistence_hooks": len(persistence_serializers),
+        "custom_field_classes": len(field_records),
+        "custom_fields_with_io": len(field_io),
+        "fields_with_parse_io": len(fields_parse_io),
+        "field_validation_loc": sum(record.validation_loc for record in field_records),
+    }
+
+    print("SUMMARY")
+    for key, value in summary.items():
+        print(f"{key}: {value}")
+    print()
+    print("PARSE I/O SERIALIZERS")
+    for record in parse_io_serializers:
+        print(f"{record.path}:{record.line} {record.name} parse_lines={record.parse_query_lines}")
+    print()
+    print("IO FIELDS")
+    for record in field_io:
+        print(f"{record.path}:{record.line} {record.name} parse={record.parse_query_lines} other={record.other_query_lines}")
+    print()
+    print("COMPLEX SAMPLE")
+    for record in [r for r in input_serializers if r.complexity == "complex"][:60]:
+        print(f"{record.path}:{record.line} {record.name} parse={record.parse_query_lines} other={record.other_query_lines} hook={record.persistence_hook}")
+    print()
+    print("SIMPLE SAMPLE")
+    for record in [r for r in input_serializers if r.complexity == "simple"][:40]:
+        print(f"{record.path}:{record.line} {record.name} fields={record.fields} val_loc={record.validation_loc}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 ```
