@@ -26,7 +26,7 @@ export const noDuplicateModalSections = defineRule({
     schema: [],
     messages: {
       duplicate:
-        'This modal already renders a {{name}} here. Render one {{name}} per modal.',
+        'This modal already renders a {{name}} here. Render one {{name}} per modal. If only one of them renders at a time, put them in the two arms of one ternary.',
     },
   },
 

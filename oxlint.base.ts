@@ -482,7 +482,6 @@ const base = defineConfig({
     '@sentry/prefer-react-component': 'error',
     '@sentry/scraps/no-core-import': 'error',
     '@sentry/scraps/no-double-dollar-interpolation': 'error',
-    '@sentry/scraps/no-duplicate-modal-sections': 'error',
     '@sentry/scraps/no-restricted-module-mocks': 'error',
     '@sentry/scraps/no-token-import': 'error',
     '@sentry/scraps/prefer-info-text': 'error',

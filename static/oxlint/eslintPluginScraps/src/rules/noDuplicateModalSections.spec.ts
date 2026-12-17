@@ -184,5 +184,18 @@ ruleTester.run('no-duplicate-modal-sections', noDuplicateModalSections, {
       }`,
       errors: [{messageId: 'duplicate', data: {name: 'Footer'}}],
     },
+    {
+      // Only one Header renders at a time, but the rule cannot tell that the
+      // two conditions are opposites. One ternary passes.
+      code: `function Modal({Header, isLoading}) {
+        return (
+          <Fragment>
+            {isLoading ? <Header title="Loading" /> : null}
+            {!isLoading && <Header title="Ready" />}
+          </Fragment>
+        );
+      }`,
+      errors: [{messageId: 'duplicate', data: {name: 'Header'}}],
+    },
   ],
 });
