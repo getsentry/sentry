@@ -120,12 +120,9 @@ export function getConfirm({
         break;
       case ConfirmAction.MERGE:
         message = (
-          <Fragment>
-            <p>{t('Note that unmerging is currently an experimental feature.')}</p>
-            <BulkActionAlert allInQuerySelected={allInQuerySelected}>
-              {t('Merging performance issues is not yet supported and will be skipped.')}
-            </BulkActionAlert>
-          </Fragment>
+          <BulkActionAlert allInQuerySelected={allInQuerySelected}>
+            {t('Merging performance issues is not yet supported and will be skipped.')}
+          </BulkActionAlert>
         );
         break;
       default:

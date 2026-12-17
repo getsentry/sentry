@@ -2,6 +2,7 @@ import {noCoreImport} from './noCoreImport.ts';
 import {noDirectTooltip} from './noDirectTooltip.ts';
 import {noDomCoupling} from './noDomCoupling.ts';
 import {noDoubleDollarInterpolation} from './noDoubleDollarInterpolation.ts';
+import {noDuplicateModalSections} from './noDuplicateModalSections.ts';
 import {noLegacyColors} from './noLegacyColors.ts';
 import {noManualTable} from './noManualTable.ts';
 import {noRawValues} from './noRawValues.ts';
@@ -22,6 +23,7 @@ export const rules = {
   'no-direct-tooltip': noDirectTooltip,
   'no-dom-coupling': noDomCoupling,
   'no-double-dollar-interpolation': noDoubleDollarInterpolation,
+  'no-duplicate-modal-sections': noDuplicateModalSections,
   'no-legacy-colors': noLegacyColors,
   'no-manual-table': noManualTable,
   'no-raw-values': noRawValues,

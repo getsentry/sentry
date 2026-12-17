@@ -154,6 +154,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "organization_meta",
+        "Organization details (read-only)",
+        ("organization_meta:read",),
+        access_descriptions={
+            "read": "View organization details and settings. Doesn't include members, projects' data, or API keys.",
+        },
+    ),
+    OAuthPermissionResource(
         "projects",
         "Projects",
         ("project:read", "project:write", "project:admin"),
@@ -164,6 +172,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "project_meta",
+        "Project details",
+        ("project_meta:read",),
+        access_descriptions={
+            "read": "View projects, their details and settings, and their teams. Doesn't include client keys or events.",
+        },
+    ),
+    OAuthPermissionResource(
         "releases",
         "Project releases",
         ("project:releases",),
@@ -171,6 +187,15 @@ _PERMISSION_RESOURCES = (
             "read": "View releases and their files.",
             "write": "Create and update releases and upload release files.",
             "admin": "Delete releases and release files.",
+        },
+    ),
+    OAuthPermissionResource(
+        "release_details",
+        "Release details",
+        ("release:read", "release:write"),
+        access_descriptions={
+            "read": "View releases, their commits and deploys, and release threshold statuses. Doesn't include release files, source maps, or debug files.",
+            "write": "Create, update, and delete releases, set their commits, and create deploys.",
         },
     ),
     OAuthPermissionResource(
@@ -267,7 +292,7 @@ _PERMISSION_RESOURCES = (
         "Telemetry",
         ("telemetry:read",),
         access_descriptions={
-            "read": "View errors, spans, logs, trace metrics, profiles, and issue occurrences, including user feedback.",
+            "read": "View errors, spans, logs, trace metrics, profiles, release health sessions, and issue occurrences, including user feedback.",
         },
     ),
     OAuthPermissionResource(
@@ -322,6 +347,7 @@ _PERMISSION_ACTIONS = {
     "attachment:write": ("write",),
     "dashboard:write": ("write",),
     "inbox:write": ("write",),
+    "release:write": ("write",),
     "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),

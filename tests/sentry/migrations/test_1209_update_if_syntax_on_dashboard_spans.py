@@ -1,12 +1,12 @@
-import pytest
+from datetime import date
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class UpdateIfSyntaxOnDashboardSpansTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 10, 24)
     migrate_from = "1208_sentryappinstallation_uuid_index"
     migrate_to = "1209_update_if_syntax_on_dashboard_spans"
 

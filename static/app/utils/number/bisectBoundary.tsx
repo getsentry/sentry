@@ -10,14 +10,16 @@ export function bisectBoundary(
   predicate: (value: number) => boolean,
   side: 'low' | 'high'
 ): number {
+  let [trueEnd, falseEnd] = side === 'low' ? [low, high] : [high, low];
+
   for (let step = 0; step < 30; step++) {
-    const middle = (low + high) / 2;
-    if (predicate(middle) === (side === 'low')) {
-      low = middle;
+    const middle = (trueEnd + falseEnd) / 2;
+    if (predicate(middle)) {
+      trueEnd = middle;
     } else {
-      high = middle;
+      falseEnd = middle;
     }
   }
 
-  return side === 'low' ? low : high;
+  return trueEnd;
 }

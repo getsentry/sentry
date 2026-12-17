@@ -71,6 +71,29 @@ class ControlOutboxTest(TestCase):
     region = Cell("eu", 1, "http://eu.testserver")
     region_config = (region,)
 
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards_control.delay")
+    def test_drain_soon_enqueues_the_control_drain(self, mock_delay: Mock) -> None:
+        outbox = ControlOutbox(
+            shard_scope=OutboxScope.USER_SCOPE,
+            shard_identifier=1,
+            category=OutboxCategory.USER_UPDATE,
+            object_identifier=1,
+            cell_name="eu",
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(
+                transaction.atomic(router.db_for_write(ControlOutbox)),
+                flush=False,
+                drain_soon=True,
+            ):
+                outbox.save()
+
+        mock_delay.assert_called_once_with(
+            outbox_identifier_low=outbox.id,
+            outbox_identifier_hi=outbox.id + 1,
+            outbox_name="sentry.ControlOutbox",
+        )
+
     def test_skip_shards(self) -> None:
         with self.options({"hybrid_cloud.authentication.disabled_user_shards": [100]}):
             assert ControlOutbox(
@@ -428,6 +451,58 @@ class OutboxDrainTest(TransactionTestCase):
 
             assert mock_send.call_count == 1
 
+    @staticmethod
+    def _org_auth_token_outbox(token_id: int, organization_id: int | None) -> CellOutbox:
+        return CellOutbox(
+            shard_scope=OutboxScope.ORG_AUTH_TOKEN_SCOPE,
+            shard_identifier=token_id,
+            category=OutboxCategory.ORGAUTHTOKEN_UPDATE_USED,
+            object_identifier=token_id,
+            payload=(
+                None
+                if organization_id is None
+                else {"organization_id": organization_id, "org_auth_token_id": token_id}
+            ),
+        )
+
+    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    def test_draining_org_auth_token_rows_with_disabled_org(self, mock_send: Mock) -> None:
+        outbox1 = self._org_auth_token_outbox(token_id=10, organization_id=1)
+        outbox2 = self._org_auth_token_outbox(token_id=10, organization_id=1)
+        outbox3 = self._org_auth_token_outbox(token_id=20, organization_id=2)
+
+        with outbox_context(flush=False):
+            outbox1.save()
+            outbox2.save()
+            outbox3.save()
+
+        with self.options({"hybrid_cloud.authentication.disabled_organization_shards": [1]}):
+            outbox1.drain_shard()
+            with pytest.raises(CellOutbox.DoesNotExist):
+                outbox1.refresh_from_db()
+            outbox2.refresh_from_db()  # still exists
+
+            assert mock_send.call_count == 0
+
+            outbox3.drain_shard()
+            with pytest.raises(CellOutbox.DoesNotExist):
+                outbox3.refresh_from_db()
+
+            assert mock_send.call_count == 1
+
+    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    def test_org_auth_token_row_without_payload_is_not_skipped(self, mock_send: Mock) -> None:
+        outbox = self._org_auth_token_outbox(token_id=10, organization_id=None)
+        with outbox_context(flush=False):
+            outbox.save()
+
+        with self.options({"hybrid_cloud.authentication.disabled_organization_shards": [1]}):
+            outbox.drain_shard()
+
+        with pytest.raises(CellOutbox.DoesNotExist):
+            outbox.refresh_from_db()
+        assert mock_send.call_count == 1
+
     @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
     def test_drain_shard_not_flush_all__upper_bound(self, mock_send: Mock) -> None:
         # outbox2 is in the same shard but not in outbox1's coalesce group. A coalesce
@@ -585,6 +660,14 @@ def _context_depth_tags(mock_incr: Mock) -> list[dict[str, str]]:
     ]
 
 
+def _enqueued_drain_tags(mock_incr: Mock) -> list[dict[str, str]]:
+    return [
+        c.kwargs["tags"]
+        for c in mock_incr.call_args_list
+        if c.args and c.args[0] == "outbox.shard_drain.enqueued"
+    ]
+
+
 class OutboxContextDepthTest(TestCase):
     @patch("sentry.hybridcloud.models.outbox.metrics.incr")
     def test_reports_contexts_at_or_beyond_min_depth(self, mock_incr: Mock) -> None:
@@ -652,6 +735,48 @@ class OutboxContextDepthTest(TestCase):
 
         assert get_outbox_flush_override() is None
         mock_drain_shard.assert_called_once_with()
+
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay")
+    def test_drain_soon_covers_nested_contexts_that_do_not_flush(
+        self, mock_delay: Mock, mock_incr: Mock
+    ) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), drain_soon=True):
+                with outbox_context(flush=False):
+                    Organization(id=10).outbox_for_update().save()
+                with outbox_context(transaction.atomic(using), flush=True):
+                    Organization(id=11).outbox_for_update().save()
+                mock_delay.assert_not_called()
+            with outbox_context(flush=False):
+                Organization(id=12).outbox_for_update().save()
+
+        outbox = CellOutbox.objects.get(shard_identifier=10)
+        mock_delay.assert_called_once_with(
+            outbox_identifier_low=outbox.id,
+            outbox_identifier_hi=outbox.id + 1,
+            outbox_name="sentry.CellOutbox",
+        )
+        enqueued = [tags["category"] for tags in _enqueued_drain_tags(mock_incr)]
+        assert enqueued == ["ORGANIZATION_UPDATE"]
+
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch(
+        "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay",
+        side_effect=RuntimeError,
+    )
+    def test_drain_soon_leaves_outbox_pending_when_enqueue_fails(
+        self, mock_delay: Mock, mock_incr: Mock
+    ) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
+                Organization(id=10).outbox_for_update().save()
+
+        mock_delay.assert_called_once()
+        assert _enqueued_drain_tags(mock_incr) == []
+        assert CellOutbox.objects.filter(shard_identifier=10).exists()
 
 
 class CellOutboxTest(TestCase):

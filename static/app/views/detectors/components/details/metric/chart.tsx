@@ -172,22 +172,31 @@ export function useMetricQueryChart({
     () => shiftSeriesToBucketEnd(series, snubaQuery.timeWindow),
     [series, snubaQuery.timeWindow]
   );
+
+  const chartComparisonSeries = useMemo(
+    () => shiftSeriesToBucketEnd(comparisonSeries, snubaQuery.timeWindow),
+    [comparisonSeries, snubaQuery.timeWindow]
+  );
+
   const metricTimestamps = useMetricTimestamps(series);
+
+  const chartMetricTimestamps = useMetricTimestamps(chartSeries);
 
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
     useMetricDetectorThresholdSeries({
       aggregate,
       conditions: detector?.conditionGroup?.conditions,
       detectionType,
-      comparisonSeries,
+      comparisonSeries: chartComparisonSeries,
     });
 
   const {anomalyThresholdSeries} = useMetricDetectorAnomalyThresholds({
     detectorId: detector?.id ?? '',
     detectionType,
     startTimestamp: metricTimestamps.start,
-    endTimestamp: metricTimestamps.end,
-    series,
+    endTimestamp: chartMetricTimestamps.end,
+    series: chartSeries,
+    bucketEndIntervalSeconds: snubaQuery.timeWindow,
   });
 
   const filteredAnomalyThresholdSeries = useFilteredAnomalyThresholdSeries({

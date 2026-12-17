@@ -7,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -182,11 +181,7 @@ export function AddPromoCodeModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">
-          {promoCode ? `Edit ${promoCode.code}` : 'Add New Promo Code'}
-        </Heading>
-      </Header>
+      <Header title={promoCode ? `Edit ${promoCode.code}` : 'Add New Promo Code'} />
       <Body>
         <Stack gap="lg">
           {!promoCode && (

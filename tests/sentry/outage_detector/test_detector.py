@@ -1006,6 +1006,31 @@ def test_logs_a_sample_of_the_other_windows(
     assert (logs[0]["state"], logs[0]["failing"], logs[0]["active"]) == ("healthy", 0, 200)
 
 
+@pytest.mark.parametrize("failing,logged", [(1, False), (SETTINGS.min_failing_orgs, True)])
+def test_logs_healthy_windows_with_enough_failing_orgs_to_suspect(
+    client: Client, caplog: pytest.LogCaptureFixture, failing: int, logged: bool
+) -> None:
+    # With no baseline the state stays healthy, and any failing org scores over log_score.
+    write_window(client, "stripe", W0, healthy=0, failing=failing)
+    start_at(client, W0)
+
+    with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
+        detector(client).score_ready_windows(W0 + WINDOW + 10)
+
+    logs = [r.__dict__ for r in caplog.records if r.message == "outage_detector.window"]
+    assert [(log["state"], log["failing"]) for log in logs] == (
+        [("healthy", failing)] if logged else []
+    )
+    assert bool(org_logs(caplog)) is logged
+
+
+@pytest.mark.parametrize("status", [s for s in Status if s is not Status.HEALTHY])
+def test_logs_windows_that_arent_healthy(client: Client, status: Status) -> None:
+    score = score_window(0, 200, 0.01, None, SETTINGS)
+    assert score.score < SETTINGS.log_score
+    assert detector(client).logs_window(OutageState(status=status), score)
+
+
 def org_logs(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
     return [r.__dict__ for r in caplog.records if r.message == "outage_detector.window_orgs"]
 

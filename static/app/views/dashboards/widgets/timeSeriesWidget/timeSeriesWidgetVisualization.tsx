@@ -75,13 +75,14 @@ import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
 import type {Anomalies} from './plottables/anomalies';
-import {Area, type YAxisOffsets} from './plottables/area';
+import {Area} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas, lowConfidenceAreaColors} from './plottables/hatchAreas';
 import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import {YAxisOffsets} from './plottables/yAxisOffsets';
 import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -211,12 +212,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Default: `auto`
    */
   showLegend?: 'auto' | 'never' | 'always';
-
-  /**
-   * Hides the tooltip. The axis pointer still follows the cursor and
-   * highlights the hovered values.
-   */
-  showTooltip?: boolean;
 
   /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
@@ -834,8 +829,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   // custom area series for hatching. Each custom series needs to be "offset" upward
   // to account for stacking, and this is how we keep track of that offset.
   const yAxisOffsets: Record<'left' | 'right', YAxisOffsets> = {
-    left: new Map(),
-    right: new Map(),
+    left: new YAxisOffsets(),
+    right: new YAxisOffsets(),
   };
 
   // Keep track of what color in the chosen palette we're assigning
@@ -1046,7 +1041,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
-            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}

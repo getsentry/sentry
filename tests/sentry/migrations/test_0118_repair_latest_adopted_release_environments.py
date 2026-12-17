@@ -1,13 +1,13 @@
-import pytest
+from datetime import date
 
 from django.db.migrations.state import StateApps
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestMigrations
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class RepairLatestAdoptedReleaseEnvironmentsTest(TestMigrations):
     app = "workflow_engine"
+    run_until = date(2026, 9, 1)
     migrate_from = "0117_backfill_all_project_detectors"
     migrate_to = "0118_repair_latest_adopted_release_environments"
 
