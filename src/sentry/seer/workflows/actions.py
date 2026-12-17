@@ -6,7 +6,6 @@ from typing import Literal, override
 from sentry.seer.models.workflow import SeerSkill, SeerWorkflowConfig
 from sentry.seer.workflows.base import AcceptedRun, ActionAdmission, IgnoredRun, RejectedRun
 from sentry.seer.workflows.definitions import find_definition
-from sentry.services.eventstore.models import GroupEvent
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers import action_validators
 from sentry.workflow_engine.models import Action
@@ -54,14 +53,11 @@ class SeerInvestigationActionHandler(ActionHandler):
     @staticmethod
     @override
     def execute(invocation: ActionInvocation) -> None:
-        event = invocation.event_data.event
-        if not isinstance(event, GroupEvent):
-            return
         group = invocation.event_data.require_group()
         extra: dict[str, object] = {
             "organization_id": group.project.organization_id,
             "group_id": group.id,
-            "event_id": event.event_id,
+            "event_id": invocation.event_data.event_id,
             "detector_id": invocation.detector.id,
             "workflow_id": invocation.workflow_id,
             "action_id": invocation.action.id,

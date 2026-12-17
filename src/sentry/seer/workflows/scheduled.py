@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Any, ClassVar, Literal, assert_never
+from typing import Any, ClassVar, Literal
 from uuid import UUID, uuid4
 
 import sentry_sdk
@@ -43,7 +43,6 @@ from sentry.cadence.api import (
     register_trigger_type,
     set_schedule,
 )
-from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -54,9 +53,7 @@ from sentry.seer.models.workflow import (
     SeerSkill,
     SeerWorkflowConfig,
     SeerWorkflowConfigExtras,
-    SeerWorkflowConfigProject,
     SeerWorkflowExecutionExtras,
-    SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunSource,
@@ -65,16 +62,15 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
-    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     LockedConfig,
     ScopeSelection,
     SelectedMonitors,
-    SelectedProjects,
     WorkflowUpdateError,
     lock_config,
-    validate_project_ids,
+    selected_projects,
+    set_project_selection,
 )
 from sentry.seer.workflows.prompt import (
     create_automation_investigation,
@@ -201,52 +197,12 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         DataConditionGroupAction.objects.create(condition_group=action_group, action=action)
 
     def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        projects = Project.objects.filter(
-            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
-        )
-        if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
-            projects = projects.filter(
-                id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
-            )
-        return projects
+        return selected_projects(config)
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
-        match selection:
-            case AllProjects():
-                all_projects = True
-                project_ids: set[int] = set()
-            case SelectedProjects(project_ids=selected):
-                all_projects = False
-                project_ids = set(selected)
-            case SelectedMonitors():
-                raise WorkflowUpdateError(
-                    "This automation type does not support monitor selection."
-                )
-            case _:
-                assert_never(selection)
-
-        config = update.config
-        validate_project_ids(config.organization_id, project_ids)
-
-        links = SeerWorkflowConfigProject.objects.filter(config=config)
-        existing = set(links.values_list("project_id", flat=True))
-        removed = existing - project_ids
-        added = project_ids - existing
-        if removed or added:
-            links.filter(project_id__in=removed).delete()
-            SeerWorkflowConfigProject.objects.bulk_create(
-                [
-                    SeerWorkflowConfigProject(config=config, project_id=project_id)
-                    for project_id in sorted(added)
-                ]
-            )
-            update.mark_related_changed()
-
-        filters = SeerWorkflowFilters.parse_obj(config.filters)
-        if filters.all_projects != all_projects:
-            filters.all_projects = all_projects
-            config.filters = config.filters | filters.dict()
-            update.mark("filters")
+        if isinstance(selection, SelectedMonitors):
+            raise WorkflowUpdateError("This automation type does not support monitor selection.")
+        set_project_selection(update, selection)
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         sync_schedule(config)

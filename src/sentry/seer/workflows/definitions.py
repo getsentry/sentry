@@ -6,11 +6,12 @@ from typing import Any
 from sentry.seer.models.workflow import SeerWorkflowStrategy
 from sentry.seer.workflows.base import AutomationDefinition
 from sentry.seer.workflows.breached_metrics import MetricAlertDefinition
+from sentry.seer.workflows.issue_events import IssueEventDefinition
 from sentry.seer.workflows.scheduled import ScheduleDefinition
 
 DEFINITIONS: Mapping[SeerWorkflowStrategy, AutomationDefinition[Any]] = {
     definition.strategy: definition
-    for definition in (ScheduleDefinition(), MetricAlertDefinition())
+    for definition in (ScheduleDefinition(), MetricAlertDefinition(), IssueEventDefinition())
 }
 
 

@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol, assert_never
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -18,6 +18,7 @@ from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowConfigExtras,
+    SeerWorkflowConfigProject,
     SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunExtras,
@@ -78,6 +79,54 @@ def validate_project_ids(organization_id: int, project_ids: set[int]) -> None:
     )
     if project_ids != valid_project_ids:
         raise WorkflowUpdateError("Selected projects must exist in the workflow's organization")
+
+
+def selected_projects(config: SeerWorkflowConfig) -> QuerySet[Project]:
+    """The active projects of a config that selects projects itself."""
+    projects = Project.objects.filter(
+        organization_id=config.organization_id, status=ObjectStatus.ACTIVE
+    )
+    if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
+        projects = projects.filter(
+            id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
+        )
+    return projects
+
+
+def set_project_selection(update: ConfigUpdate, selection: ProjectSelection) -> None:
+    """Replace the projects of a config that selects projects itself."""
+    match selection:
+        case AllProjects():
+            all_projects = True
+            project_ids: set[int] = set()
+        case SelectedProjects(project_ids=selected):
+            all_projects = False
+            project_ids = set(selected)
+        case _:
+            assert_never(selection)
+
+    config = update.config
+    validate_project_ids(config.organization_id, project_ids)
+
+    links = SeerWorkflowConfigProject.objects.filter(config=config)
+    existing = set(links.values_list("project_id", flat=True))
+    removed = existing - project_ids
+    added = project_ids - existing
+    if removed or added:
+        links.filter(project_id__in=removed).delete()
+        SeerWorkflowConfigProject.objects.bulk_create(
+            [
+                SeerWorkflowConfigProject(config=config, project_id=project_id)
+                for project_id in sorted(added)
+            ]
+        )
+        update.mark_related_changed()
+
+    filters = SeerWorkflowFilters.parse_obj(config.filters)
+    if filters.all_projects != all_projects:
+        filters.all_projects = all_projects
+        config.filters = config.filters | filters.dict()
+        update.mark("filters")
 
 
 # Every investigation an automation starts creates a notebook, which needs seer:write.

@@ -43,6 +43,7 @@ from sentry.seer.workflows.base import (
     WorkflowUpdateError,
     lock_config,
 )
+from sentry.seer.workflows.issue_events import IssueTrigger, set_trigger_conditions
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.executions import finish_execution_if_outputs_done
 from sentry.services.eventstore.models import GroupEvent
@@ -81,8 +82,9 @@ class MetricBreachInputs(BaseModel):
 class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
     """Runs when a connected metric monitor opens an issue.
 
-    The config's backing alert workflow holds the monitor connections, so the automation
-    covers whichever projects those monitors are in.
+    A preset over issue triggers: ``issue.created``, filtered to metric issues. The config's
+    backing alert workflow holds the monitor connections, so the automation covers whichever
+    projects those monitors are in.
     """
 
     strategy = SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
@@ -106,18 +108,7 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
         organization_id = update.config.organization_id
-        triggers = DataConditionGroup.objects.create(
-            organization_id=organization_id,
-            logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
-        )
-        DataCondition.objects.create(
-            condition_group=triggers,
-            type=Condition.FIRST_SEEN_EVENT,
-            comparison=True,
-            condition_result=True,
-        )
-        workflow.when_condition_group = triggers
-        workflow.save(update_fields=["when_condition_group", "date_updated"])
+        set_trigger_conditions(workflow, [IssueTrigger.ISSUE_CREATED])
         action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
         action_group = DataConditionGroup.objects.create(
             organization_id=organization_id, logic_type=DataConditionGroup.Type.ALL

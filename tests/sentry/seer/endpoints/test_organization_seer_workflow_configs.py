@@ -185,6 +185,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "seededDefault": "scheduled_investigation",
             "actionSettings": {},
             "cronSchedules": None,
+            "triggers": None,
             "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
