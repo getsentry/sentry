@@ -1,7 +1,7 @@
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {useQuery} from '@tanstack/react-query';
-import {parseAsString, useQueryStates} from 'nuqs';
+import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
@@ -15,7 +15,7 @@ import {
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -44,14 +44,52 @@ import {getClassifierDetailPath, getDatasetLabel, getNewClassifierPath} from './
 
 const CLASSIFIERS_PER_PAGE = 25;
 
-const searchParsers = {query: parseAsString.withDefault(''), cursor: parseAsString};
+// Design prototype: the list API has no sort param, so sorting happens on the
+// client and only reorders the current page.
+const SORT_KEYS = ['name', 'attribute', 'data-type'] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+
+const searchParsers = {
+  query: parseAsString.withDefault(''),
+  cursor: parseAsString,
+  sort: parseAsStringLiteral(SORT_KEYS),
+  sortDir: parseAsStringLiteral(['asc', 'desc'] as const),
+};
+
+function getSortValue(classifier: TelemetryClassifier, key: SortKey): string {
+  switch (key) {
+    case 'attribute':
+      return classifier.resultAttribute;
+    case 'data-type':
+      return getDatasetLabel(classifier.dataset);
+    case 'name':
+    default:
+      return classifier.name;
+  }
+}
+
+function sortClassifiers(
+  classifiers: TelemetryClassifier[],
+  key: SortKey | null,
+  direction: SortDirection
+): TelemetryClassifier[] {
+  if (!key) {
+    return classifiers;
+  }
+  const sorted = classifiers.toSorted((a, b) =>
+    getSortValue(a, key).localeCompare(getSortValue(b, key), undefined, {
+      sensitivity: 'base',
+    })
+  );
+  return direction === 'desc' ? sorted.reverse() : sorted;
+}
 
 const ACTIVITY_COLUMN_VISIBLE: Responsive<boolean> = {zero: false, '2xl': true};
 
 const CLASSIFIER_COLUMNS: TableColumnConfig[] = [
-  {key: 'name', resizable: true, width: 'minmax(0, 1fr)'},
-  {key: 'activity', resizable: true, visible: ACTIVITY_COLUMN_VISIBLE, width: 200},
-  {key: 'attribute', resizable: true, visible: {md: true}, width: 300},
+  {key: 'name', resizable: true, width: 'minmax(280px, 1fr)'},
+  {key: 'attribute', resizable: true, visible: {md: true}, width: 240},
+  {key: 'activity', resizable: true, visible: ACTIVITY_COLUMN_VISIBLE, width: 180},
   {key: 'data-type', visible: {sm: true}, width: 130},
 ];
 
@@ -74,7 +112,9 @@ function CreateClassifierMenu() {
           key: 'trace_spans',
           label: tct('Classifier on [dataset:spans]', {dataset: <strong />}),
           textValue: t('Classifier on spans'),
-          to: {pathname, query: {dataset: 'trace_spans'}},
+          disabled: true,
+          tooltip: t('Span classifiers are coming soon.'),
+          trailingItems: <Tag variant="muted">{t('Coming soon')}</Tag>,
         },
       ]}
       trigger={triggerProps => (
@@ -84,7 +124,7 @@ function CreateClassifierMenu() {
           variant="primary"
           icon={<IconAdd />}
         >
-          {t('Create New Classifier')}
+          {t('Create')}
         </OverlayTrigger.Button>
       )}
     />
@@ -107,8 +147,9 @@ function ClassifierRow({
   return (
     <Table.Row variant={isDisabled ? 'faded' : 'default'}>
       <Table.RowCell>
-        <Stack gap="2xs" minWidth="0">
+        <Stack gap="xs" minWidth="0">
           <Flex align="center" gap="sm" minWidth="0">
+            {isDisabled && <Tag variant="muted">{t('Disabled')}</Tag>}
             <ClassifierLink
               to={getClassifierDetailPath(organization.slug, classifier.id)}
             >
@@ -116,7 +157,6 @@ function ClassifierRow({
                 {classifier.name}
               </Text>
             </ClassifierLink>
-            {isDisabled && <Tag variant="muted">{t('Disabled')}</Tag>}
           </Flex>
           {project && (
             <Flex align="center" gap="xs" minWidth="0">
@@ -129,15 +169,15 @@ function ClassifierRow({
         </Stack>
       </Table.RowCell>
       <Table.RowCell>
-        <ClassifierActivity result={stats} labelSizer={activityLabelSizer} />
-      </Table.RowCell>
-      <Table.RowCell>
         <ResultAttributeName
           resultAttribute={classifier.resultAttribute}
           monospace
           size="sm"
           density="compressed"
         />
+      </Table.RowCell>
+      <Table.RowCell>
+        <ClassifierActivity result={stats} labelSizer={activityLabelSizer} />
       </Table.RowCell>
       <Table.RowCell>
         <Tag variant="muted">{getDatasetLabel(classifier.dataset)}</Tag>
@@ -149,7 +189,8 @@ function ClassifierRow({
 function ClassifiersTable() {
   const organization = useOrganization();
   const {selection, isReady} = usePageFilters();
-  const [{query, cursor}] = useQueryStates(searchParsers);
+  const [{query, cursor, sort, sortDir}, setSearchParams] = useQueryStates(searchParsers);
+  const direction: SortDirection = sortDir ?? 'asc';
 
   const {data, isPending, isError, refetch} = useQuery({
     ...classifierListApiOptions(organization.slug, {
@@ -162,7 +203,16 @@ function ClassifiersTable() {
     select: selectJsonWithHeaders,
   });
 
-  const classifiers = data?.json ?? [];
+  const classifiers = sortClassifiers(data?.json ?? [], sort, direction);
+
+  const getSortProps = (key: SortKey) => ({
+    sort: sort === key ? direction : undefined,
+    handleSortClick: () =>
+      setSearchParams(
+        {sort: key, sortDir: sort === key && direction === 'asc' ? 'desc' : 'asc'},
+        {history: 'replace'}
+      ),
+  });
   const isActivityVisible = useResponsivePropValue(ACTIVITY_COLUMN_VISIBLE);
   const getStats = useClassifierListStats(isActivityVisible ? classifiers : []);
   const activityLabelSizer = getActivityLabelSizer(
@@ -175,12 +225,18 @@ function ClassifiersTable() {
         columns={CLASSIFIER_COLUMNS}
         header={
           <Table.HeaderRow>
-            <Table.HeaderCell columnIndex={0}>{t('Classifier')}</Table.HeaderCell>
-            <Table.HeaderCell columnIndex={1}>
+            <Table.HeaderCell columnIndex={0} {...getSortProps('name')}>
+              {t('Classifier')}
+            </Table.HeaderCell>
+            <Table.HeaderCell columnIndex={1} {...getSortProps('attribute')}>
+              {t('Attribute')}
+            </Table.HeaderCell>
+            <Table.HeaderCell columnIndex={2}>
               {t('Activity (%s)', CLASSIFIER_LIST_STATS_PERIOD)}
             </Table.HeaderCell>
-            <Table.HeaderCell columnIndex={2}>{t('Attribute')}</Table.HeaderCell>
-            <Table.HeaderCell columnIndex={3}>{t('Data type')}</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={3} {...getSortProps('data-type')}>
+              {t('Data type')}
+            </Table.HeaderCell>
           </Table.HeaderRow>
         }
       >

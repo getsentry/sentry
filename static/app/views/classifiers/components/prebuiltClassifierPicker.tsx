@@ -1,3 +1,5 @@
+import {motion} from 'motion/react';
+
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
@@ -7,6 +9,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {usePrebuiltClassifiers} from 'sentry/views/classifiers/hooks/usePrebuiltClassifiers';
 import type {ClassifierDataset, PrebuiltClassifier} from 'sentry/views/classifiers/types';
+import {ONBOARDING_ENTER, ONBOARDING_STAGGER} from 'sentry/views/onboarding/animations';
 
 interface PrebuiltClassifierPickerProps {
   dataset: ClassifierDataset;
@@ -40,29 +43,38 @@ export function PrebuiltClassifierPicker({
   }
 
   return (
-    <Grid
+    // Design prototype: cards match onboarding's selectable cards, with the
+    // same grid, staggered entry and text styles, and no radio indicator.
+    <MotionGrid
+      {...ONBOARDING_STAGGER}
       role="radiogroup"
-      aria-label={t('Prebuilt classifiers')}
-      columns={{xs: '1fr', md: 'repeat(3, minmax(0, 1fr))'}}
+      aria-label={t('Classifier type')}
+      columns={{xs: '1fr', md: 'repeat(2, minmax(0, 1fr))'}}
       gap="lg"
     >
       {prebuiltClassifiers.map(prebuilt => (
-        <ToggleCard
+        <MotionToggleCard
+          {...ONBOARDING_ENTER}
           key={prebuilt.key}
           variant="radio"
           name="prebuilt-classifier"
-          padding="lg xl"
           checked={prebuilt.key === selectedKey}
           onChange={() => onSelect(prebuilt)}
         >
-          <Stack gap="sm">
+          <Stack height="100%" gap="md">
             <Text bold size="md">
               {prebuilt.name}
             </Text>
-            <Text variant="muted">{prebuilt.description}</Text>
+            <Text variant="muted" size="md" density="comfortable" textWrap="pretty">
+              {prebuilt.description}
+            </Text>
           </Stack>
-        </ToggleCard>
+        </MotionToggleCard>
       ))}
-    </Grid>
+    </MotionGrid>
   );
 }
+
+const MotionGrid = motion.create(Grid);
+
+const MotionToggleCard = motion.create(ToggleCard);

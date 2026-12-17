@@ -3,6 +3,7 @@ import {IconAdd} from '@sentry/icons/add';
 
 import {Button} from '@sentry/scraps/button';
 import {useStore, withForm} from '@sentry/scraps/form';
+import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
@@ -48,38 +49,45 @@ export const ClassifierDetailsStep = withForm({
           <WizardBody maxWidth="622px">
             <form.AppField name="name">
               {field => (
-                <field.Layout.Stack
-                  label={t('Classifier title')}
-                  hintText={t('This is what the classifier is called within Sentry.')}
-                  required
-                >
-                  <field.Input value={field.state.value} onChange={field.handleChange} />
+                // Design prototype: help text sits right under the label, as in
+                // the alert section below.
+                <field.Layout.Stack label={t('Classifier title')} required>
+                  <Stack gap="sm">
+                    <Text size="sm" variant="muted">
+                      {t('This is what the classifier is called within Sentry.')}
+                    </Text>
+                    <field.Input
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </Stack>
                 </field.Layout.Stack>
               )}
             </form.AppField>
             <form.AppField name="resultAttribute">
               {field => (
-                <field.Layout.Stack
-                  label={t('Attribute name')}
-                  hintText={t(
-                    'This is how the attribute is listed when it surfaces. This might be difficult to change later.'
-                  )}
-                  required
-                >
-                  <field.Input
-                    ref={attributeInputRef}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    leadingItems={
-                      <Text
-                        monospace
-                        variant="muted"
-                        onClick={() => attributeInputRef.current?.focus()}
-                      >
-                        {ENRICHMENT_ATTRIBUTE_PREFIX}
-                      </Text>
-                    }
-                  />
+                <field.Layout.Stack label={t('Attribute name')} required>
+                  <Stack gap="sm">
+                    <Text size="sm" variant="muted">
+                      {t(
+                        'This is how the attribute is listed when it surfaces. This might be difficult to change later.'
+                      )}
+                    </Text>
+                    <field.Input
+                      ref={attributeInputRef}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      leadingItems={
+                        <Text
+                          monospace
+                          variant="muted"
+                          onClick={() => attributeInputRef.current?.focus()}
+                        >
+                          {ENRICHMENT_ATTRIBUTE_PREFIX}
+                        </Text>
+                      }
+                    />
+                  </Stack>
                 </field.Layout.Stack>
               )}
             </form.AppField>

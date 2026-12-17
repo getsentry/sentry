@@ -35,11 +35,13 @@ export function ClassifierAlertSection({
         aria-label={t('Custom threshold')}
         checked={hasMonitor}
         onChange={() => onHasMonitorChange(true)}
+        // Design prototype: same structure and text styles as onboarding's
+        // alert frequency, with the threshold fields inside the selected card.
         details={children}
       >
         <Flex gap="md" align="center">
           <ToggleCard.Indicator />
-          <Text bold size="sm">
+          <Text bold size="sm" density="comfortable">
             {t('Custom threshold')}
           </Text>
         </Flex>
@@ -53,13 +55,13 @@ export function ClassifierAlertSection({
         checked={!hasMonitor}
         onChange={() => onHasMonitorChange(false)}
       >
-        <Flex gap="md">
+        <Flex align="start" gap="md">
           <ToggleCard.Indicator />
           <Stack gap="xs">
-            <Text bold size="sm">
+            <Text bold size="sm" density="comfortable">
               {t("I'll set up alerts later")}
             </Text>
-            <Text variant="secondary" size="sm">
+            <Text variant="secondary" size="sm" density="comfortable">
               {t('You can do this on the classifier page at any time')}
             </Text>
           </Stack>
