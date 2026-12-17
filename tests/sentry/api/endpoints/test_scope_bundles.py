@@ -21,7 +21,7 @@ class ScopeBundlesTest(APITestCase):
         assert list(response.data) == ["bundle:read_only"]
         bundle = response.data["bundle:read_only"]
         assert bundle["label"] == "Read-only bundle"
-        assert bundle["description"].startswith("Read access to")
+        assert bundle["description"].startswith("Read-only access to")
         assert bundle["permissions"] == [
             {"label": "Teams", "description": "View teams and their membership."},
             {"label": "Seer", "description": "Read access to Seer-generated work."},

@@ -2474,9 +2474,10 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, events and issues, releases, saved queries, "
-            "session replays, Seer automations, teams, and your own inbox, stars, recent searches, "
-            "and dismissed prompts. Sentry may add more read-only access to this bundle.",
+            "Read-only access to the data you need to investigate issues: errors, traces, logs, "
+            "replays, releases, alerts, dashboards, and project and organization details. It "
+            "can't create, edit, or delete anything. Sentry may add more read-only access to this "
+            "bundle over time.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
