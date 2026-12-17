@@ -16,6 +16,8 @@ from urllib3.response import HTTPResponse
 from sentry.constants import ObjectStatus
 from sentry.incidents.subscription_processor import SubscriptionProcessor
 from sentry.incidents.utils.types import QuerySubscriptionUpdate
+from sentry.ingest_health.counts import ERRORS_STORED
+from sentry.ingest_health.scoring import Score, Verdict, store_verdicts
 from sentry.seer.anomaly_detection.types import (
     AnomalyDetectionSeasonality,
     AnomalyDetectionSensitivity,
@@ -113,6 +115,54 @@ class ProcessUpdateTest(ProcessUpdateBaseClass):
 
         self.send_update(self.resolve_threshold - 1, timedelta(minutes=-1))
         assert self.get_detector_state(self.detector) == DetectorPriorityLevel.OK
+
+    def _store_recent_minutes(self, verdict: Verdict) -> None:
+        # Both minutes, since updates a few seconds apart can fall on either side of a boundary.
+        minute = timezone.now().replace(second=0, microsecond=0)
+        store_verdicts(
+            ERRORS_STORED,
+            [Score(minute - timedelta(minutes=age), 10, 100, verdict) for age in range(2)],
+        )
+
+    def _would_pause_calls(self) -> list[dict[str, str]]:
+        return [
+            entry.kwargs["tags"]
+            for entry in self.metrics.incr.call_args_list
+            if entry.args[0] == "incidents.alert_rules.would_pause"
+        ]
+
+    def test_reports_trigger_and_resolve_on_incomplete_window(self) -> None:
+        self._store_recent_minutes(Verdict.INCOMPLETE)
+        with self.options(
+            {
+                "ingest_health.metric_monitors.report_enabled": True,
+                "ingest_health.errors_stored.enabled": True,
+            }
+        ):
+            self.send_update(self.critical_threshold + 1)
+            assert self.get_detector_state(self.detector) == DetectorPriorityLevel.HIGH
+            # Still above the threshold, so nothing changes and nothing is reported.
+            self.send_update(self.critical_threshold + 2, timedelta(seconds=1))
+            self.send_update(self.resolve_threshold - 1, timedelta(seconds=2))
+            assert self.get_detector_state(self.detector) == DetectorPriorityLevel.OK
+
+        assert self._would_pause_calls() == [
+            {"source": "errors_stored", "transition": "triggered"},
+            {"source": "errors_stored", "transition": "resolved"},
+        ]
+
+    def test_does_not_report_complete_window(self) -> None:
+        self._store_recent_minutes(Verdict.COMPLETE)
+        with self.options(
+            {
+                "ingest_health.metric_monitors.report_enabled": True,
+                "ingest_health.errors_stored.enabled": True,
+            }
+        ):
+            self.send_update(self.critical_threshold + 1)
+
+        assert self.get_detector_state(self.detector) == DetectorPriorityLevel.HIGH
+        assert self._would_pause_calls() == []
 
     def test_resolve_percent_boundary(self) -> None:
         self.update_threshold(self.detector, DetectorPriorityLevel.HIGH, 0.5)

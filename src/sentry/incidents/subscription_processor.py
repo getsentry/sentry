@@ -8,6 +8,7 @@ from typing import TypeVar
 from django.conf import settings
 from sentry_redis_tools.retrying_cluster import RetryingRedisCluster
 
+from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.process_update_helpers import (
@@ -21,10 +22,13 @@ from sentry.incidents.utils.types import (
     ProcessedSubscriptionUpdate,
     QuerySubscriptionUpdate,
 )
+from sentry.ingest_health.counts import ERRORS_STORED, SPANS_HANDED_OFF, Source
+from sentry.ingest_health.readiness import get_incomplete_minutes
+from sentry.ingest_health.scoring import VERDICT_TTL
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.models import QuerySubscription
+from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
 from sentry.utils import metrics, redis
 from sentry.utils.dates import to_datetime
 from sentry.utils.memory import track_memory_usage
@@ -32,7 +36,7 @@ from sentry.workflow_engine.generated_schema_types import MetricIssueDetectorCon
 from sentry.workflow_engine.models import DataPacket, Detector
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.processors.data_packet import process_data_packet
-from sentry.workflow_engine.types import DetectorGroupKey
+from sentry.workflow_engine.types import DetectorGroupKey, DetectorPriorityLevel
 
 logger = logging.getLogger(__name__)
 REDIS_TTL = int(timedelta(days=7).total_seconds())
@@ -44,6 +48,11 @@ REDIS_TTL = int(timedelta(days=7).total_seconds())
 CRASH_RATE_ALERT_MINIMUM_THRESHOLD: int | None = None
 
 T = TypeVar("T")
+
+_SPAN_EVENT_TYPES = {
+    SnubaQueryEventType.EventType.TRACE_ITEM_SPAN,
+    SnubaQueryEventType.EventType.TRANSACTION,
+}
 
 
 class SubscriptionProcessor:
@@ -252,14 +261,70 @@ class SubscriptionProcessor:
                 )
                 return False
 
-            self.process_results_workflow_engine(
+            results = self.process_results_workflow_engine(
                 self.detector, subscription_update, aggregation_value
             )
             # Ensure that we have last_update stored for all Detector evaluations.
             store_detector_last_update(
                 self.detector, self.subscription.project.id, self.last_update
             )
+            if results and options.get("ingest_health.metric_monitors.report_enabled"):
+                self.report_incomplete_window(results)
             return True
+
+    def report_incomplete_window(
+        self, results: list[tuple[Detector, dict[DetectorGroupKey, DetectorEvaluation]]]
+    ) -> None:
+        """Log monitors that just triggered or resolved on a window Sentry is missing data for.
+
+        Nothing is held back. Results only hold changes of state, so this costs nothing for the
+        updates that leave a monitor as it was.
+        """
+        snuba_query = self.subscription.snuba_query
+        source = _get_ingest_source(snuba_query)
+        if source is None:
+            return
+        end = self.last_update.replace(second=0, microsecond=0)
+        # Verdicts older than this are gone, so a longer window is only checked this far back.
+        window = min(timedelta(seconds=snuba_query.time_window), VERDICT_TTL)
+        incomplete = get_incomplete_minutes([source], end - window, end)
+        if not incomplete:
+            return
+
+        for detector, evaluations in results:
+            for evaluation in evaluations.values():
+                resolved = evaluation.priority == DetectorPriorityLevel.OK
+                transition = "resolved" if resolved else "triggered"
+                metrics.incr(
+                    "incidents.alert_rules.would_pause",
+                    tags={"source": source.name, "transition": transition},
+                    sample_rate=1.0,
+                )
+                logger.info(
+                    "incidents.alert_rules.would_pause",
+                    extra={
+                        "detector_id": detector.id,
+                        "detection_type": detector.config.get("detection_type"),
+                        "source": source.name,
+                        "transition": transition,
+                        "window_end": end.isoformat(),
+                        "window_minutes": window // timedelta(minutes=1),
+                        "incomplete_minutes": len(incomplete),
+                        # A gap in only the newest minute may be a normal delay, not an incident.
+                        "oldest_incomplete_minute": min(incomplete).isoformat(),
+                    },
+                )
+
+
+def _get_ingest_source(snuba_query: SnubaQuery) -> Source | None:
+    """Where ingest health counts the data this query reads, if it does."""
+    if snuba_query.dataset == Dataset.Events.value:
+        return ERRORS_STORED
+    if snuba_query.dataset == Dataset.EventsAnalyticsPlatform.value and _SPAN_EVENT_TYPES & set(
+        snuba_query.event_types
+    ):
+        return SPANS_HANDED_OFF
+    return None
 
 
 def build_detector_last_update_key(detector: Detector, project_id: int) -> str:
