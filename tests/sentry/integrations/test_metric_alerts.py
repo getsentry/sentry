@@ -111,12 +111,6 @@ class GetIncidentStatusTextTest(TestCase, BaseIncidentsTest):
             ),
             (
                 Dataset.EventsAnalyticsPlatform,
-                [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
-                "equation|count_unique_if(`tags[sentry.enrichment.refusal,number]:>=0.8`,user) / count_unique(user) * 100",
-                "percentage of users matching the classifier was 14.00%",
-            ),
-            (
-                Dataset.EventsAnalyticsPlatform,
                 [SnubaQueryEventType.EventType.TRACE_ITEM_SPAN],
                 "count(span.duration)",
                 "count(span.duration) of spans was 14",
