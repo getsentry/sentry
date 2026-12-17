@@ -120,6 +120,7 @@ class OrganizationInvestigationAnomalyTest(APITestCase):
     def test_unknown_investigation_not_found(self) -> None:
         self.get_error_response(self.organization.slug, 0, status_code=404)
         self.get_error_response(self.organization.slug, "not-an-id", status_code=404)
+        self.get_error_response(self.organization.slug, "9" * 30, status_code=404)
 
     def test_manual_investigation_not_found(self) -> None:
         notebook = self.create_notebook(organization=self.organization, title="Manual")

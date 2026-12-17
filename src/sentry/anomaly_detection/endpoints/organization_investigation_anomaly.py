@@ -18,6 +18,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.utils import to_valid_int_id
 from sentry.investigations.models import WorkflowRun
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType
@@ -43,11 +44,12 @@ class OrganizationInvestigationAnomalyEndpoint(OrganizationEndpoint):
         if not features.has(FEATURE, organization, actor=request.user):
             raise ResourceDoesNotExist
 
-        try:
-            notebook = Notebook.objects.get(
-                id=notebook_id, organization=organization, source_type=NotebookSourceType.DETECTOR
-            )
-        except (Notebook.DoesNotExist, ValueError):
+        notebook = Notebook.objects.filter(
+            id=to_valid_int_id("notebook_id", notebook_id, raise_404=True),
+            organization=organization,
+            source_type=NotebookSourceType.DETECTOR,
+        ).get_or_none()
+        if notebook is None:
             raise ResourceDoesNotExist
         try:
             occurrence_id = UUID(notebook.source_key or "")
