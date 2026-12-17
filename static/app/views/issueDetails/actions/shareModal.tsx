@@ -184,7 +184,7 @@ export function ShareIssueModal({
               <SectionDivider orientation="horizontal" />
               <Grid align="center" gap="xl" columns="1fr max-content max-content">
                 <div>
-                  <PublicLinkTitle>{t('Create a public link')}</PublicLinkTitle>
+                  <Title>{t('Create a public link')}</Title>
                   <SubText>
                     {t('Share a link with anyone outside your organization')}
                   </SubText>
@@ -282,7 +282,7 @@ const StyledButtonBar = styled((props: GridProps) => (
   justify-content: flex-end;
 `;
 
-const PublicLinkTitle = styled('div')`
+const Title = styled('div')`
   padding-right: ${p => p.theme.space['3xl']};
   white-space: nowrap;
 `;
