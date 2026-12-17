@@ -1,5 +1,4 @@
 import {Fragment, useState} from 'react';
-import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconFire} from '@sentry/icons/fire';
 import {useQuery} from '@tanstack/react-query';
@@ -266,8 +265,14 @@ export function MonitorTable({
               const isCollapsed = collapsed.has(group.id);
               return (
                 <Fragment key={group.id}>
-                  <GroupHeaderRow onClick={() => toggleProject(group.id)}>
-                    <Table.RowCell column="1 / -2" gap="sm" padding="sm xl">
+                  <Table.Row>
+                    <Table.RowCell
+                      column="1 / -2"
+                      gap="sm"
+                      padding="sm xl"
+                      background="secondary"
+                      alignSelf="stretch"
+                    >
                       {group.project ? (
                         <ProjectBadge
                           project={group.project}
@@ -281,21 +286,22 @@ export function MonitorTable({
                         {tn('%s monitor', '%s monitors', group.monitors.length)}
                       </Text>
                     </Table.RowCell>
-                    {/* Same size as the row actions, so this column keeps its width with every group collapsed */}
-                    <Table.RowCell justify="end" padding="sm xl">
+                    <Table.RowCell
+                      justify="end"
+                      padding="sm xl"
+                      background="secondary"
+                      alignSelf="stretch"
+                    >
                       <Button
                         size="xs"
                         variant="transparent"
                         aria-label={group.project?.slug ?? t('Project %s', group.id)}
                         aria-expanded={!isCollapsed}
                         icon={<IconChevron direction={isCollapsed ? 'down' : 'up'} />}
-                        onClick={event => {
-                          event.stopPropagation();
-                          toggleProject(group.id);
-                        }}
+                        onClick={() => toggleProject(group.id)}
                       />
                     </Table.RowCell>
-                  </GroupHeaderRow>
+                  </Table.Row>
                   {!isCollapsed && group.monitors.map(renderRow)}
                 </Fragment>
               );
@@ -304,23 +310,3 @@ export function MonitorTable({
     </Table>
   );
 }
-
-// The whole row toggles its group; the button keeps it reachable by keyboard
-const GroupHeaderRow = styled(Table.Row)`
-  cursor: pointer;
-  background: ${p => p.theme.tokens.background.secondary};
-
-  &:hover {
-    background-image: linear-gradient(
-      ${p => p.theme.tokens.interactive.transparent.neutral.background.hover},
-      ${p => p.theme.tokens.interactive.transparent.neutral.background.hover}
-    );
-  }
-
-  &:active {
-    background-image: linear-gradient(
-      ${p => p.theme.tokens.interactive.transparent.neutral.background.active},
-      ${p => p.theme.tokens.interactive.transparent.neutral.background.active}
-    );
-  }
-`;

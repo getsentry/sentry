@@ -362,9 +362,7 @@ describe('MetricAutomationForm', () => {
     expect(screen.getByRole('button', {name: 'checkout-api'})).toBeInTheDocument();
     expect(await screen.findByText('Payment failures')).toBeInTheDocument();
 
-    // Anywhere on the project's row toggles it, not just the chevron
-    const paymentsRow = paymentsToggle.closest<HTMLElement>('[role="row"]')!;
-    await userEvent.click(within(paymentsRow).getByText('1 monitor'));
+    await userEvent.click(paymentsToggle);
 
     expect(paymentsToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Payment failures')).not.toBeInTheDocument();
