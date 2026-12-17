@@ -77,14 +77,13 @@ export function useConnectScmModalFromUrl() {
     parseAsString.withOptions({history: 'replace'})
   );
   const canInstall = canManageIntegrations(organization);
-  const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
 
   useEffect(() => {
     if (repoParam === null) {
       return;
     }
     setRepoParam(null);
-    if (!canInstall || !hasPrompt) {
+    if (!canInstall) {
       return;
     }
     const repoName = repoParam.trim() || null;
@@ -128,7 +127,7 @@ export function useConnectScmModalFromUrl() {
             ),
         });
       });
-  }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization]);
+  }, [repoParam, setRepoParam, canInstall, queryClient, organization]);
 }
 
 function ConnectScmModal({
