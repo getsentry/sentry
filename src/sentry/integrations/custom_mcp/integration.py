@@ -67,6 +67,8 @@ def prepare(data: dict[str, Any], org_id: int) -> dict[str, Any]:
         config = installed[0].metadata
         if config.get("url") == data["url"]:
             old = config
+        # Keep the Code Mode namespace stable even if the display name changes.
+        data["initial_name"] = config.get("initial_name", installed[0].name)
     headers: dict[str, str] = {}
     for entry in data.pop("headers"):
         key = entry["key"].lower()
@@ -217,6 +219,7 @@ class CustomMcpOrgMonitoringProvider(OrgMonitoringProvider):
                 custom_mcp={
                     "organization_id": organization.id,
                     "name": integration.name,
+                    "initial_name": config.get("initial_name", integration.name),
                     "description": config["description"],
                     "revision": config["revision"],
                 },
