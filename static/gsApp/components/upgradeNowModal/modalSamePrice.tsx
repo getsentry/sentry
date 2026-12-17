@@ -36,6 +36,7 @@ type Props = ModalRenderProps & {
 };
 
 export function UpgradeNowModal({
+  Header,
   onComplete,
   organization,
   plan,
@@ -100,8 +101,9 @@ export function UpgradeNowModal({
 
   return (
     <UpsellContent>
+      <Header aria-label={t('Get to the root cause of an error faster')} />
       <Subheader>{t('Enable Session Replays Now')}</Subheader>
-      <Header>{t('Get to the root cause of an error faster')}</Header>
+      <Headline>{t('Get to the root cause of an error faster')}</Headline>
       <p>
         {t(
           'Enable video-like reproduction of your user sessions so you can see what happened before, during and after an error or performance issue occurred.'
@@ -149,7 +151,7 @@ const Subheader = styled('h2')`
   text-transform: uppercase;
 `;
 
-const Header = styled('h1')`
+const Headline = styled('h1')`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: bold;
   margin: ${p => p.theme.space.lg} 0;

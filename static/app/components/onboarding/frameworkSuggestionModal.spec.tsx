@@ -10,7 +10,6 @@ import {
 
 import {
   makeClosableHeader,
-  makeCloseButton,
   ModalBody,
   ModalFooter,
   openModal,
@@ -47,7 +46,6 @@ describe('Framework suggestion modal', () => {
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
         closeModal={closeModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
         onConfigure={jest.fn()}
         onSkip={jest.fn()}
@@ -159,7 +157,6 @@ describe('Framework suggestion modal', () => {
         Body={ModalBody}
         Header={makeClosableHeader(closeModal)}
         closeModal={closeModal}
-        CloseButton={makeCloseButton(closeModal)}
         Footer={ModalFooter}
         onConfigure={onConfigure}
         onSkip={onSkip}
@@ -189,7 +186,6 @@ describe('Framework suggestion modal', () => {
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
         onConfigure={onConfigure}
         onSkip={onSkip}
@@ -222,7 +218,6 @@ describe('Framework suggestion modal', () => {
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
         onConfigure={jest.fn()}
         onSkip={handleSkip}
@@ -252,7 +247,6 @@ describe('Framework suggestion modal', () => {
         Body={ModalBody}
         Header={makeClosableHeader(jest.fn())}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Footer={ModalFooter}
         onConfigure={jest.fn()}
         onSkip={jest.fn()}

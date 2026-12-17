@@ -457,6 +457,131 @@ describe('IssueListActions', () => {
     );
   });
 
+  describe('merge by ID', () => {
+    const source = GroupFixture({id: '1', shortId: 'WEB-1'});
+    const other = GroupFixture({id: '42', shortId: 'WEB-2', title: 'Connection lost'});
+
+    beforeEach(() => {
+      GroupStore.loadInitialData([source, GroupFixture({id: '2'})]);
+    });
+
+    it('keeps merging disabled for an unsupported selection', async () => {
+      GroupStore.loadInitialData([
+        GroupFixture({issueCategory: IssueCategory.PERFORMANCE}),
+      ]);
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      expect(await screen.findByRole('button', {name: 'Merge with...'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it.each([
+      'WEB-2',
+      'https://org-slug.sentry.io/issues/WEB-2/?environment=production',
+      '/issues/WEB-2/',
+    ])('previews and merges an issue outside the results from %s', async input => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/shortids/WEB-2/',
+        body: {group: other},
+      });
+      const merge = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        method: 'PUT',
+        body: {merge: {parent: other.id, children: [source.id]}},
+      });
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
+      const dialog = within(screen.getByRole('dialog'));
+      const button = dialog.getByRole('button', {name: 'Merge'});
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(dialog.getByText('WEB-1')).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole('textbox', {name: 'Merge with'}));
+      await userEvent.paste(input);
+      expect(await dialog.findByText('Connection lost')).toBeInTheDocument();
+      expect(merge).not.toHaveBeenCalled();
+      await userEvent.click(button);
+
+      expect(merge).toHaveBeenCalledWith(
+        '/organizations/org-slug/issues/',
+        expect.objectContaining({
+          query: {id: ['1', '42'], project: [1]},
+          data: {merge: 1},
+        })
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(GroupStore.get('1')).toBeUndefined();
+    });
+
+    it.each([
+      'https://org-slug.sentry.io/issues/?project=1',
+      'https://org-slug.sentry.io/issues/search/',
+    ])('rejects a URL without a valid issue ID (%s)', async url => {
+      render(<WrappedComponent selectedIds={['1']} />);
+      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
+      const dialog = within(screen.getByRole('dialog'));
+      await userEvent.click(dialog.getByRole('textbox'));
+      await userEvent.paste(url);
+
+      expect(
+        await dialog.findByText('Enter a valid issue ID or URL.')
+      ).toBeInTheDocument();
+      expect(dialog.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it.each([
+      ['Choose a different issue.', source],
+      [
+        'Only issues in the same project can be merged.',
+        {...other, project: ProjectFixture({id: '99'})},
+      ],
+      [
+        'Only error issues can be merged.',
+        {...other, issueCategory: IssueCategory.PERFORMANCE},
+      ],
+    ] as const)('rejects an incompatible issue (%s)', async (message, group) => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/shortids/42/',
+        body: {group},
+      });
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
+      const dialog = within(screen.getByRole('dialog'));
+      await userEvent.click(dialog.getByRole('textbox'));
+      await userEvent.paste('42');
+      expect(await dialog.findByText(message)).toBeInTheDocument();
+      expect(dialog.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('keeps the confirmation and request for multiple selected issues', async () => {
+      const merge = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        method: 'PUT',
+        body: {merge: {parent: '1', children: ['2']}},
+      });
+      render(<WrappedComponent selectedIds={['1', '2']} />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Merge Selected'}));
+      expect(merge).not.toHaveBeenCalled();
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Merge 2 selected issues'})
+      );
+      expect(merge).toHaveBeenCalledWith(
+        '/organizations/org-slug/issues/',
+        expect.objectContaining({query: {id: ['1', '2'], project: [1]}, data: {merge: 1}})
+      );
+    });
+  });
+
   it('can resolve but not merge issues from different projects', async () => {
     jest.spyOn(GroupStore, 'get').mockImplementation(id => {
       switch (id) {
@@ -471,7 +596,7 @@ describe('IssueListActions', () => {
 
     // Can resolve but not merge issues from multiple projects
     expect(await screen.findByRole('button', {name: 'Resolve'})).toBeEnabled();
-    expect(screen.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Merge Selected'})).toHaveAttribute(
       'aria-disabled',
       'true'
     );
@@ -616,7 +741,7 @@ describe('IssueListActions', () => {
       expect(screen.getByRole('button', {name: 'Archive'})).toBeEnabled();
 
       // Merge is not supported and should be disabled
-      expect(screen.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+      expect(screen.getByRole('button', {name: 'Merge Selected'})).toHaveAttribute(
         'aria-disabled',
         'true'
       );
@@ -779,7 +904,7 @@ describe('IssueListActions', () => {
           screen.getByText(/Select all 100 issues that match this search query/)
         );
 
-        await userEvent.click(screen.getByRole('button', {name: 'Merge'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Merge Selected'}));
 
         const modal = screen.getByRole('dialog');
 
@@ -817,7 +942,7 @@ describe('IssueListActions', () => {
         );
 
         // Should show merge button directly when multiple issues are selected
-        expect(screen.getByRole('button', {name: 'Merge'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Merge Selected'})).toBeInTheDocument();
       });
     });
   });

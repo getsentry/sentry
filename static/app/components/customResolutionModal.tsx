@@ -10,7 +10,6 @@ import {Flex, Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading} from '@sentry/scraps/text';
 
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -147,9 +146,7 @@ export function CustomResolutionModal(props: CustomResolutionModalProps) {
 
   return (
     <form onSubmit={onSubmit}>
-      <Header>
-        <Heading as="h4">{t('Resolved In')}</Heading>
-      </Header>
+      <Header title={t('Resolved In')} />
       <Body>
         <StyledCompactSelect
           id="version"
