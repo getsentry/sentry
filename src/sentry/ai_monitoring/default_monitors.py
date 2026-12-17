@@ -76,9 +76,7 @@ def _span_monitor_queries(project: Project) -> set[tuple[str, str]]:
     )
 
 
-def _create_span_anomaly_monitor(
-    project: Project, monitor: AgentMonitor, owner_team_id: int | None
-) -> Detector:
+def _create_span_anomaly_monitor(project: Project, monitor: AgentMonitor) -> None:
     with transaction.atomic(router.db_for_write(Detector)):
         condition_group = DataConditionGroup.objects.create(organization_id=project.organization_id)
         DataCondition.objects.create(
@@ -98,7 +96,6 @@ def _create_span_anomaly_monitor(
             workflow_condition_group=condition_group,
             type=DetectorType.METRIC_ISSUE,
             config={"detection_type": AlertRuleDetectionType.DYNAMIC.value},
-            owner_team_id=owner_team_id,
         )
         snuba_query = create_snuba_query(
             query_type=SnubaQuery.Type.PERFORMANCE,
@@ -125,22 +122,18 @@ def _create_span_anomaly_monitor(
 
         # Seer needs the history before the detector can evaluate. If it fails, nothing is kept.
         send_new_detector_data(detector)
-    return detector
 
 
-def ensure_default_agent_detectors(project: Project) -> list[Detector]:
+def ensure_default_agent_detectors(project: Project) -> None:
     """
-    Create the project's missing agent monitors and return them. If one fails, the others
-    are still created and the error is raised, so a retry creates only what's missing.
+    Create the project's missing agent monitors. If one fails, the others are still
+    created and the error is raised, so a retry creates only what's missing.
     """
     organization = project.organization
     if not is_metric_subscription_allowed(
         Dataset.EventsAnalyticsPlatform.value, organization
     ) or not features.has("organizations:anomaly-detection-alerts", organization):
-        return []
-
-    owner_team = project.teams.first()
-    owner_team_id = owner_team.id if owner_team else None
+        return
 
     # The limits are per org, so projects of one org are handled one at a time.
     lock = locks.get(f"ai-monitoring-default-agent-monitors:{organization.id}", duration=300)
@@ -148,22 +141,20 @@ def ensure_default_agent_detectors(project: Project) -> list[Detector]:
     viewer = ViewerContext(
         actor=Actor(type=ActorType.SYSTEM), organization_id=organization.id, project_id=project.id
     )
-    created: list[Detector] = []
-    errors: list[Exception] = []
+    error: Exception | None = None
     with lock.blocking_acquire(initial_delay=0.1, timeout=10), viewer_context_scope(viewer):
         existing = _span_monitor_queries(project)
         missing = [monitor for monitor in DEFAULT_AGENT_MONITORS if monitor.key not in existing]
 
         for monitor in missing:
             try:
-                created.append(_create_span_anomaly_monitor(project, monitor, owner_team_id))
+                _create_span_anomaly_monitor(project, monitor)
             except Exception as e:
                 logger.exception(
                     "ai_monitoring.default_agent_monitors.failed",
                     extra={"project_id": project.id, "monitor": monitor.name},
                 )
-                errors.append(e)
+                error = error or e
 
-    if errors:
-        raise errors[0]
-    return created
+    if error:
+        raise error
