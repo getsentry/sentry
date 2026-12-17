@@ -575,29 +575,6 @@ const config = defineConfig({
       rules: {'import/no-nodejs-modules': 'off'},
       env: {node: true},
     },
-    // These widgets are the intended public entry points for the restricted
-    // insights widget implementations.
-    {
-      files: ['static/app/views/insights/common/components/widgets/*.tsx'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [restrictedConventionsImportPattern],
-            // Allow these implementations only through the public widgets in
-            // the directory selected by this override.
-            paths: restrictedImportPaths.filter(
-              ({name}) =>
-                ![
-                  'sentry/views/insights/common/components/insightsLineChartWidget',
-                  'sentry/views/insights/common/components/insightsAreaChartWidget',
-                  'sentry/views/insights/common/components/insightsTimeSeriesWidget',
-                ].includes(name)
-            ),
-          },
-        ],
-      },
-    },
     {
       files: coreComponentFiles,
       rules: {
