@@ -7,8 +7,11 @@ from sentry.notifications.platform.templates.notebook import (
     NotebookParticipantAddedTemplate,
 )
 from sentry.notifications.platform.types import (
+    BoldTextBlock,
     MarkdownSection,
     NotificationRenderedAction,
+    NotificationRenderedImage,
+    ParagraphSection,
     PlainTextBlock,
 )
 from sentry.testutils.cases import TestCase
@@ -38,7 +41,7 @@ class NotebookMentionedTemplateTest(TestCase):
 
         assert rendered.subject_text == "Jane Doe mentioned you in Checkout latency spike"
         assert rendered.email_subject == "Investigation: Checkout latency spike"
-        assert rendered.body[1] == MarkdownSection(
+        assert rendered.body[0] == MarkdownSection(
             blocks=[PlainTextBlock(text="> first line\n>\n> second line")]
         )
         assert rendered.actions == [NotificationRenderedAction(label="Reply in Sentry", link=URL)]
@@ -52,13 +55,58 @@ class NotebookMentionedTemplateTest(TestCase):
         # 166 copies of "lines " fill 996 characters, so 500 falls inside the 84th "lines".
         rendered = NotebookMentionedTemplate().render(_mentioned(comment_text="lines " * 166))
 
-        quoted = rendered.body[1].blocks[0].text
+        quoted = rendered.body[0].blocks[0].text
         assert quoted == "> " + "lines " * 82 + "lines…"
 
     def test_long_comment_without_spaces_is_cut_at_the_limit(self) -> None:
         rendered = NotebookMentionedTemplate().render(_mentioned(comment_text="x" * 1000))
 
-        assert rendered.body[1].blocks[0].text == "> " + "x" * 500 + "…"
+        assert rendered.body[0].blocks[0].text == "> " + "x" * 500 + "…"
+
+
+class NotebookInvestigationTest(TestCase):
+    def test_body_shows_the_investigation_after_the_comment(self) -> None:
+        rendered = NotebookMentionedTemplate().render(
+            _mentioned(
+                summary="A slow query blocked checkout.",
+                status="Complete",
+                participants=["Jane Doe", "Alex Kim"],
+                chart_url="https://example.com/chart.png",
+                chart_alt_text="Checkout p95 latency",
+            )
+        )
+
+        assert rendered.body[1:] == [
+            ParagraphSection(blocks=[BoldTextBlock(text="Checkout latency spike")]),
+            ParagraphSection(blocks=[PlainTextBlock(text="A slow query blocked checkout.")]),
+            ParagraphSection(
+                blocks=[BoldTextBlock(text="Status:"), PlainTextBlock(text="Complete")]
+            ),
+            ParagraphSection(
+                blocks=[
+                    BoldTextBlock(text="Participants:"),
+                    PlainTextBlock(text="Jane Doe, Alex Kim"),
+                ]
+            ),
+        ]
+        assert rendered.chart == NotificationRenderedImage(
+            url="https://example.com/chart.png", alt_text="Checkout p95 latency"
+        )
+
+    def test_missing_details_are_left_out(self) -> None:
+        rendered = NotebookParticipantAddedTemplate().render(
+            NotebookParticipantAdded(
+                organization_id=1,
+                notebook_title="Checkout latency spike",
+                url=URL,
+                settings_url=SETTINGS_URL,
+            )
+        )
+
+        assert rendered.body == [
+            ParagraphSection(blocks=[BoldTextBlock(text="Checkout latency spike")])
+        ]
+        assert rendered.chart is None
 
 
 class NotebookParticipantAddedTemplateTest(TestCase):

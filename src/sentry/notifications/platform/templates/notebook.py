@@ -1,11 +1,11 @@
 """
 Notifications about notebooks (investigations).
 
-Every notification goes through its template, which provides the copy, the link, the email
-subject and plain-text part, and the example data for previews. Slack and email renderers
-(`slack/renderers/notebook.py`, `email/renderers/notebook.py`) add the investigation itself
-on top of that, since the platform has no generic card yet.
+The templates show the investigation in the platform's default layout, which email uses as
+is. The notifier gathers everything they show, so rendering needs no lookups.
 """
+
+from typing import Any
 
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.types import (
@@ -15,6 +15,7 @@ from sentry.notifications.platform.types import (
     NotificationCategory,
     NotificationData,
     NotificationRenderedAction,
+    NotificationRenderedImage,
     NotificationRenderedTemplate,
     NotificationSection,
     NotificationSource,
@@ -39,6 +40,12 @@ class NotebookNotificationData(NotificationData):
     """Where the notification's action links to."""
     settings_url: str
     """The notification settings that control this notification."""
+    summary: str | None = None
+    status: str | None = None
+    participants: list[str] = []
+    chart_url: str | None = None
+    chart_alt_text: str | None = None
+    """What the investigation's card shows, gathered when the notification is built."""
     slack_integration_id: int | None = None
     slack_user_id: str | None = None
     """
@@ -99,14 +106,53 @@ def _build_footer(data: NotebookNotificationData) -> list[NotificationTextBlock]
     return [LinkTextBlock(text="Manage Preferences", url=data.settings_url)]
 
 
+def _build_investigation(data: NotebookNotificationData) -> list[NotificationSection]:
+    """The investigation, as its card shows it: title, summary, status and participants."""
+    sections: list[NotificationSection] = [
+        ParagraphSection(blocks=[BoldTextBlock(text=data.notebook_title)])
+    ]
+    if data.summary:
+        sections.append(ParagraphSection(blocks=[PlainTextBlock(text=data.summary)]))
+    if data.status:
+        sections.append(
+            ParagraphSection(
+                blocks=[BoldTextBlock(text="Status:"), PlainTextBlock(text=data.status)]
+            )
+        )
+    if data.participants:
+        sections.append(
+            ParagraphSection(
+                blocks=[
+                    BoldTextBlock(text="Participants:"),
+                    PlainTextBlock(text=", ".join(data.participants)),
+                ]
+            )
+        )
+    return sections
+
+
+def _build_chart(data: NotebookNotificationData) -> NotificationRenderedImage | None:
+    if not data.chart_url:
+        return None
+    return NotificationRenderedImage(url=data.chart_url, alt_text=data.chart_alt_text or "Chart")
+
+
+EXAMPLE_INVESTIGATION: dict[str, Any] = {
+    "organization_id": 1,
+    "notebook_title": "Checkout latency spike",
+    "url": EXAMPLE_URL,
+    "settings_url": EXAMPLE_SETTINGS_URL,
+    "summary": "Checkout p95 latency doubled after the 14:00 deploy.",
+    "status": "Complete",
+    "participants": ["Jane Doe", "Alex Kim"],
+}
+
+
 @template_registry.register(NotificationSource.NOTEBOOK_MENTIONED)
 class NotebookMentionedTemplate(NotificationTemplate[NotebookMentioned]):
     category = NotificationCategory.NOTEBOOK
     example_data = NotebookMentioned(
-        organization_id=1,
-        notebook_title="Checkout latency spike",
-        url=EXAMPLE_URL,
-        settings_url=EXAMPLE_SETTINGS_URL,
+        **EXAMPLE_INVESTIGATION,
         actor_name="Jane Doe",
         comment_text="Can you check whether the proxy timeout changed in yesterday's deploy?",
     )
@@ -114,16 +160,9 @@ class NotebookMentionedTemplate(NotificationTemplate[NotebookMentioned]):
     def render(self, data: NotebookMentioned) -> NotificationRenderedTemplate:
         return NotificationRenderedTemplate(
             subject=f"{get_mention_lead(data)} in {data.notebook_title}",
-            body=[
-                ParagraphSection(
-                    blocks=[
-                        PlainTextBlock(text=f"{get_mention_lead(data)} in"),
-                        BoldTextBlock(text=data.notebook_title),
-                    ]
-                ),
-                _quote(get_comment_excerpt(data)),
-            ],
+            body=[_quote(get_comment_excerpt(data)), *_build_investigation(data)],
             actions=[NotificationRenderedAction(label=REPLY_LABEL, link=data.url)],
+            chart=_build_chart(data),
             footer=_build_footer(data),
             email_subject=get_email_subject(data),
         )
@@ -132,25 +171,14 @@ class NotebookMentionedTemplate(NotificationTemplate[NotebookMentioned]):
 @template_registry.register(NotificationSource.NOTEBOOK_PARTICIPANT_ADDED)
 class NotebookParticipantAddedTemplate(NotificationTemplate[NotebookParticipantAdded]):
     category = NotificationCategory.NOTEBOOK
-    example_data = NotebookParticipantAdded(
-        organization_id=1,
-        notebook_title="Checkout latency spike",
-        url=EXAMPLE_URL,
-        settings_url=EXAMPLE_SETTINGS_URL,
-    )
+    example_data = NotebookParticipantAdded(**EXAMPLE_INVESTIGATION)
 
     def render(self, data: NotebookParticipantAdded) -> NotificationRenderedTemplate:
         return NotificationRenderedTemplate(
             subject=f"You've been added as a participant to {data.notebook_title}",
-            body=[
-                ParagraphSection(
-                    blocks=[
-                        PlainTextBlock(text="You've been added as a participant to"),
-                        BoldTextBlock(text=data.notebook_title),
-                    ]
-                )
-            ],
+            body=_build_investigation(data),
             actions=[NotificationRenderedAction(label=OPEN_LABEL, link=data.url)],
+            chart=_build_chart(data),
             footer=_build_footer(data),
             email_subject=get_email_subject(data),
         )
