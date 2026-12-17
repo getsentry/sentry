@@ -335,9 +335,7 @@ function Chart({
   const isCombinedChart = visualizes.length > 1;
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
-  const showTransformationControls =
-    visualize.visible &&
-    organization.features.includes('explore-interpolation-and-smoothing');
+  const showTransformationControls = visualize.visible;
   const heatMapOutlierBound = useSpansHeatMapOutlierBound({
     enabled: isHeatMap && visualize.visible,
     query,
@@ -419,11 +417,7 @@ function Chart({
       logQuery: queryExtras?.logQuery,
       metricQuery: queryExtras?.metricQuery,
       spanQuery: queryExtras?.spanQuery,
-      transformations: organization.features.includes(
-        'explore-interpolation-and-smoothing'
-      )
-        ? [visualize.transformations]
-        : undefined,
+      transformations: [visualize.transformations],
     },
     window: showAnomalies ? anomalyWindow.window : null,
   });
