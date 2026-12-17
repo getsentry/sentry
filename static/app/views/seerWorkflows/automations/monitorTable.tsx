@@ -267,40 +267,31 @@ export function MonitorTable({
                 <Fragment key={group.id}>
                   <Table.Row>
                     <Table.RowCell
+                      column="1 / -1"
                       gap="sm"
                       padding="sm xl"
                       background="secondary"
-                      alignSelf="stretch"
                     >
-                      {group.project ? (
-                        <ProjectBadge
-                          project={group.project}
-                          avatarSize={16}
-                          disableLink
-                        />
-                      ) : (
-                        <Text>{t('Project %s', group.id)}</Text>
-                      )}
+                      <Button
+                        size="zero"
+                        variant="transparent"
+                        aria-expanded={!isCollapsed}
+                        icon={<IconChevron direction={isCollapsed ? 'right' : 'down'} />}
+                        onClick={() => toggleProject(group.id)}
+                      >
+                        {group.project ? (
+                          <ProjectBadge
+                            project={group.project}
+                            avatarSize={16}
+                            disableLink
+                          />
+                        ) : (
+                          t('Project %s', group.id)
+                        )}
+                      </Button>
                       <Text size="sm" variant="muted">
                         {tn('%s monitor', '%s monitors', group.monitors.length)}
                       </Text>
-                    </Table.RowCell>
-                    <Table.RowCell background="secondary" alignSelf="stretch" />
-                    <Table.RowCell background="secondary" alignSelf="stretch" />
-                    <Table.RowCell
-                      justify="end"
-                      padding="sm xl"
-                      background="secondary"
-                      alignSelf="stretch"
-                    >
-                      <Button
-                        size="xs"
-                        variant="transparent"
-                        aria-label={group.project?.slug ?? t('Project %s', group.id)}
-                        aria-expanded={!isCollapsed}
-                        icon={<IconChevron direction={isCollapsed ? 'down' : 'up'} />}
-                        onClick={() => toggleProject(group.id)}
-                      />
                     </Table.RowCell>
                   </Table.Row>
                   {!isCollapsed && group.monitors.map(renderRow)}
