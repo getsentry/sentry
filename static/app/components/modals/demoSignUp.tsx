@@ -1,11 +1,12 @@
 import {css} from '@emotion/react';
-import styled from '@emotion/styled';
 
 import habitsSuccessfulCustomer from 'sentry-images/spot/habitsSuccessfulCustomer.jpg';
 
 import {LinkButton} from '@sentry/scraps/button';
-import {Flex, Grid, type GridProps} from '@sentry/scraps/layout';
+import {Image} from '@sentry/scraps/image';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {HighlightCornerContainer} from 'sentry/components/highlightCornerModal';
 import {t} from 'sentry/locale';
@@ -28,15 +29,13 @@ export function DemoSignUpModal({Header}: Props) {
     <HighlightCornerContainer>
       <Header title={t('Hey, like what you see?')} />
       <Flex gap="3xl" align="center">
-        <div>
-          <TrialCheckInfo>
-            <p>
-              {t(
-                "Start your free trial, and create your first project to see what's broken in your code and how to fix it."
-              )}
-            </p>
-          </TrialCheckInfo>
-          <StyledButtonBar>
+        <Stack gap="3xl" paddingTop="2xl">
+          <Text as="p" size="lg">
+            {t(
+              "Start your free trial, and create your first project to see what's broken in your code and how to fix it."
+            )}
+          </Text>
+          <Grid flow="column" align="center" gap="md" maxWidth="250px">
             <LinkButton
               variant="primary"
               href={signupUrl}
@@ -55,23 +54,15 @@ export function DemoSignUpModal({Header}: Props) {
             >
               {t('Request a demo')}
             </LinkButton>
-          </StyledButtonBar>
-        </div>
-        <ImagePosition>
-          <PositionRight src={habitsSuccessfulCustomer} />
-        </ImagePosition>
+          </Grid>
+        </Stack>
+        <Container maxWidth="360px" margin="auto">
+          <Image src={habitsSuccessfulCustomer} alt="" radius="lg" />
+        </Container>
       </Flex>
     </HighlightCornerContainer>
   );
 }
-
-const TrialCheckInfo = styled('div')`
-  padding: ${p => p.theme.space['2xl']} 0;
-  p {
-    font-size: ${p => p.theme.font.size.lg};
-    margin: 0;
-  }
-`;
 
 export const modalCss = css`
   width: 100%;
@@ -80,21 +71,4 @@ export const modalCss = css`
     position: relative;
     overflow: visible;
   }
-`;
-
-const StyledButtonBar = styled((props: GridProps) => (
-  <Grid flow="column" align="center" gap="md" {...props} />
-))`
-  margin-top: ${p => p.theme.space.xl};
-  max-width: 250px;
-`;
-
-const ImagePosition = styled('div')`
-  max-width: 360px;
-  margin: auto;
-`;
-
-const PositionRight = styled('img')`
-  border-radius: 0.5rem;
-  pointer-events: none;
 `;

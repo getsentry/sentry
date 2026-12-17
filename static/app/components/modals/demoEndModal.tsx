@@ -1,9 +1,10 @@
 import {Fragment, useCallback, useMemo} from 'react';
 import {css} from '@emotion/react';
-import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {fetchGuides} from 'sentry/actionCreators/guides';
 import {ModalTask} from 'sentry/components/onboardingWizard/modalTask';
@@ -94,10 +95,12 @@ export default function DemoEndingModal({tour, closeModal, Header}: Props) {
   return (
     <Fragment>
       <Header title={t('Tour Complete')} />
-      <EndModal>
+      <Stack gap="xl" align="center">
         <ModalTask title={cardTitle} />
-        <ModalHeader>{body}</ModalHeader>
-        <ButtonContainer>
+        <Text as="p" size="lg" align="center">
+          {body}
+        </Text>
+        <Stack gap="md">
           <LinkButton
             variant="primary"
             external
@@ -108,12 +111,12 @@ export default function DemoEndingModal({tour, closeModal, Header}: Props) {
           >
             {t('Sign up for Sentry')}
           </LinkButton>
-          <ButtonBar>
-            <Button onClick={handleMoreTours}>{t('More Tours')} </Button>
+          <Flex gap="sm" justify="center">
+            <Button onClick={handleMoreTours}>{t('More Tours')}</Button>
             <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
-          </ButtonBar>
-        </ButtonContainer>
-      </EndModal>
+          </Flex>
+        </Stack>
+      </Stack>
     </Fragment>
   );
 }
@@ -121,31 +124,4 @@ export default function DemoEndingModal({tour, closeModal, Header}: Props) {
 export const modalCss = css`
   width: 100%;
   max-width: 500px;
-`;
-
-const EndModal = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  align-items: center;
-`;
-
-const ModalHeader = styled('div')`
-  p {
-    font-size: ${p => p.theme.font.size.lg};
-    text-align: center;
-    margin: 0;
-  }
-`;
-
-const ButtonBar = styled('div')`
-  display: flex;
-  flex-direction: row;
-  gap: 5px;
-  justify-content: center;
-`;
-const ButtonContainer = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 `;
