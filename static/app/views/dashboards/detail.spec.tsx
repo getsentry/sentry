@@ -1916,6 +1916,63 @@ describe('Dashboards > Detail', () => {
       expect(screen.queryByText('not-selected-1')).not.toBeInTheDocument();
     });
 
+    it.each(['initial load', 'external push'])(
+      'normalizes partial filter links on %s without leaving an incomplete entry',
+      async action => {
+        const savedFilter: types.GlobalFilter = {
+          dataset: types.WidgetType.SPANS,
+          tag: {key: 'os.name', name: 'OS Name'},
+          value: 'os.name:[Windows]',
+        };
+        const linkedFilter: types.GlobalFilter = {
+          dataset: types.WidgetType.SPANS,
+          tag: {key: 'browser.name', name: 'Browser Name'},
+          value: 'browser.name:[Chrome]',
+        };
+        for (const key of ['os.name', 'browser.name']) {
+          MockApiClient.addMockResponse({
+            url: `/organizations/org-slug/trace-items/attributes/${key}/values/`,
+            body: [],
+          });
+        }
+        const dashboard = DashboardFixture([], {
+          id: '1',
+          filters: {globalFilter: [savedFilter]},
+        });
+        const partial = {globalFilter: JSON.stringify(linkedFilter), statsPeriod: '7d'};
+        const {router} = render(
+          <DashboardDetail initialState={DashboardState.VIEW} dashboard={dashboard} />,
+          {
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              route: DASHBOARD_ROUTE,
+              query: action === 'initial load' ? partial : {statsPeriod: '7d'},
+            }),
+            organization: initialData.organization,
+          }
+        );
+        if (action === 'external push') {
+          router.navigate({search: new URLSearchParams(partial).toString()});
+        }
+        const merged = [JSON.stringify(savedFilter), JSON.stringify(linkedFilter)];
+        await waitFor(() => expect(router.location.query.globalFilter).toEqual(merged));
+        expect(router.historyAction).toBe('REPLACE');
+        router.navigate(-1);
+        if (action === 'external push') {
+          expect(router.location.query.globalFilter).toBeUndefined();
+          router.navigate(1);
+        }
+        expect(router.location.query.globalFilter).toEqual(merged);
+        expect(router.location.query.statsPeriod).toBe('7d');
+        expect(
+          screen.getByRole('button', {name: /os\.name.*Windows/i})
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', {name: /browser\.name.*Chrome/i})
+        ).toBeInTheDocument();
+      }
+    );
+
     it('pushes release changes without copying the optimistic dashboard', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/releases/',

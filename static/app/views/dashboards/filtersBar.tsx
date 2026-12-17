@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigationType} from 'react-router';
 import {css} from '@emotion/react';
 import {IconClock} from '@sentry/icons/clock';
@@ -70,12 +70,17 @@ import type {
 import {DashboardFilterKeys} from './types';
 import {getDashboardFiltersFromURL} from './utils';
 
+const EMPTY_RELEASES: string[] = [];
+
 export type FiltersBarProps = {
   filters: DashboardFilters;
   hasUnsavedChanges: boolean;
   isEditingDashboard: boolean;
   isPreview: boolean;
-  onDashboardFilterChange: (activeFilters: DashboardFilters) => void;
+  onDashboardFilterChange: (
+    activeFilters: DashboardFilters,
+    options?: {replace: boolean}
+  ) => void;
   dashboard?: DashboardDetails;
   dashboardCreator?: User;
   dashboardPermissions?: DashboardPermissions;
@@ -140,12 +145,15 @@ export function FiltersBar({
   );
 
   const invalidateStarredDashboards = useInvalidateStarredDashboards();
-  const dashboardFiltersFromURL = getDashboardFiltersFromURL(qs.parse(search));
+  const dashboardFiltersFromURL = useMemo(
+    () => getDashboardFiltersFromURL(qs.parse(search)),
+    [search]
+  );
 
   const selectedReleases =
     dashboardFiltersFromURL?.[DashboardFilterKeys.RELEASE] ??
     filters?.[DashboardFilterKeys.RELEASE] ??
-    [];
+    EMPTY_RELEASES;
 
   const savedFilters = filters?.[DashboardFilterKeys.GLOBAL_FILTER];
   const defaultFilters = savedFilters?.length ? savedFilters : prebuiltDashboardFilters;
@@ -176,23 +184,29 @@ export function FiltersBar({
     }
   }
 
-  // Sync merged filters to the URL on mount so widgets see the same filters
-  // as the filter bar. Without this, the filter bar shows merged [saved + URL]
-  // filters but widgets only query with raw URL filters.
+  // A shared link or another component can supply only part of the selection.
+  // Complete that entry in place so widgets and Forward see the same filters.
+  const syncedLocationKey = useRef<string | null>(null);
   useEffect(() => {
-    // Only sync if URL has non-empty filters AND saved filters were merged in
+    if (syncedLocationKey.current === key) {
+      return;
+    }
+    syncedLocationKey.current = key;
+
     if (
       urlFilters &&
       urlFilters.length > 0 &&
       activeGlobalFilters.length > urlFilters.length
     ) {
-      onDashboardFilterChange({
-        [DashboardFilterKeys.RELEASE]: selectedReleases,
-        [DashboardFilterKeys.GLOBAL_FILTER]: activeGlobalFilters,
-      });
+      onDashboardFilterChange(
+        {
+          [DashboardFilterKeys.RELEASE]: selectedReleases,
+          [DashboardFilterKeys.GLOBAL_FILTER]: activeGlobalFilters,
+        },
+        {replace: true}
+      );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
-  }, []);
+  }, [activeGlobalFilters, key, onDashboardFilterChange, selectedReleases, urlFilters]);
 
   const updateGlobalFilters = (newGlobalFilters: GlobalFilter[]) => {
     setActiveGlobalFilters(newGlobalFilters);

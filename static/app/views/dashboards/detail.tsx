@@ -541,7 +541,7 @@ class DashboardDetail extends Component<Props, State> {
     });
   };
 
-  handleChangeFilter = (activeFilters: DashboardFilters) => {
+  handleChangeFilter = (activeFilters: DashboardFilters, {replace = false} = {}) => {
     const {dashboard, location, navigate, query} = this.props;
 
     const filterParams: Record<string, string[]> = {};
@@ -559,6 +559,7 @@ class DashboardDetail extends Component<Props, State> {
       : [''];
 
     if (
+      replace ||
       !isEqualWith(activeFilters, dashboard.filters, (a, b) => {
         // This is to handle the case where dashboard filters has release:[] and the new filter is release:""
         if (a.length === 0 && b.length === 0) {
@@ -568,11 +569,14 @@ class DashboardDetail extends Component<Props, State> {
       })
     ) {
       // Not nuqs: it would carry location.state (the optimistic dashboard snapshot) into the new entry.
-      navigate({
-        pathname: location.pathname,
-        hash: location.hash,
-        search: qs.stringifySearch({...query, ...filterParams}),
-      });
+      navigate(
+        {
+          pathname: location.pathname,
+          hash: location.hash,
+          search: qs.stringifySearch({...query, ...filterParams}),
+        },
+        {replace}
+      );
     }
   };
 

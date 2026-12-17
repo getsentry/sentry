@@ -286,10 +286,13 @@ describe('FiltersBar', () => {
 
     // Should call onDashboardFilterChange on mount with merged filters
     await waitFor(() => {
-      expect(onDashboardFilterChange).toHaveBeenCalledWith({
-        [DashboardFilterKeys.RELEASE]: [],
-        [DashboardFilterKeys.GLOBAL_FILTER]: [savedFilter, urlFilter],
-      });
+      expect(onDashboardFilterChange).toHaveBeenCalledWith(
+        {
+          [DashboardFilterKeys.RELEASE]: [],
+          [DashboardFilterKeys.GLOBAL_FILTER]: [savedFilter, urlFilter],
+        },
+        {replace: true}
+      );
     });
   });
 
