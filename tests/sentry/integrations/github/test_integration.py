@@ -1298,7 +1298,6 @@ class GitHubIntegrationTest(IntegrationTestCase):
         integration = Integration.objects.get(id=integration_id)
         assert integration.metadata["account_id"] == 60591805
 
-    @with_feature("organizations:integrations-scm-multi-org")
     @responses.activate
     def test_github_installation_gets_owner_orgs(self) -> None:
         self._setup_with_existing_installations()
@@ -1308,7 +1307,6 @@ class GitHubIntegrationTest(IntegrationTestCase):
 
         assert owner_orgs == ["santry"]
 
-    @with_feature("organizations:integrations-scm-multi-org")
     @responses.activate
     def test_github_installation_filters_valid_installations(self) -> None:
         self._setup_with_existing_installations()
@@ -2222,7 +2220,6 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         assert len(data["installationInfo"]) > 0
 
     @responses.activate
-    @with_feature("organizations:integrations-scm-multi-org")
     def test_org_selection_choose_existing_installation(self) -> None:
         self._advance_to_org_selection()
 
@@ -2241,7 +2238,26 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         )
 
     @responses.activate
-    @with_feature("organizations:integrations-scm-multi-org")
+    def test_org_selection_choose_installation_connected_to_other_org(self) -> None:
+        other_org = self.create_organization()
+        self.create_integration(
+            organization=other_org,
+            provider="github",
+            external_id=self.installation_id,
+            metadata={"sender": {"login": "octocat"}},
+        )
+        self._advance_to_org_selection()
+
+        resp = self._advance_step({"chosen_installation_id": self.installation_id})
+
+        assert resp.status_code == 200
+        assert resp.data["status"] == "complete"
+        assert OrganizationIntegration.objects.filter(
+            organization_id=self.organization.id,
+            integration__external_id=self.installation_id,
+        ).exists()
+
+    @responses.activate
     def test_org_selection_chosen_installation_blocked_by_pending_deletion(self) -> None:
         """Choosing an existing installation should fail if there's a pending deletion."""
         self._advance_to_org_selection()
@@ -2386,7 +2402,6 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         ).exists()
 
     @responses.activate
-    @with_feature("organizations:integrations-scm-multi-org")
     def test_full_api_pipeline_flow_existing_installation(self) -> None:
         """End-to-end: initialize -> OAuth -> choose existing installation -> complete."""
         resp = self._initialize_pipeline()
