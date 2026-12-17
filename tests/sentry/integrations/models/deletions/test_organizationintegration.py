@@ -189,7 +189,7 @@ class DeleteOrganizationIntegrationTest(TransactionTestCase, HybridCloudTestMixi
             )
             assert other_project.get_option("sentry:seer_automation_handoff_point") == "root_cause"
 
-    def test_slack_default_channel_options(self) -> None:
+    def test_default_channel_options(self) -> None:
         org = self.create_organization()
         project = self.create_project(organization=org)
         other_project = self.create_project(organization=org)

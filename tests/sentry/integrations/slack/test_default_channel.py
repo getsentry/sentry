@@ -1,7 +1,7 @@
 from sentry.integrations.slack.default_channel import (
     SLACK_DEFAULT_CHANNEL_OPTION,
     SlackDefaultChannel,
-    get_slack_default_channel,
+    get_default_channel,
 )
 from sentry.testutils.cases import TestCase
 
@@ -13,21 +13,18 @@ PROJECT_CHANNEL: SlackDefaultChannel = {
 }
 
 
-class GetSlackDefaultChannelTest(TestCase):
+class GetDefaultChannelTest(TestCase):
     def test_project_falls_back_to_the_organization(self) -> None:
-        assert (
-            get_slack_default_channel(organization=self.organization, project=self.project) is None
-        )
+        assert get_default_channel(organization=self.organization, project=self.project) is None
 
         self.organization.update_option(SLACK_DEFAULT_CHANNEL_OPTION, ORG_CHANNEL)
-        assert get_slack_default_channel(organization=self.organization) == ORG_CHANNEL
+        assert get_default_channel(organization=self.organization) == ORG_CHANNEL
         assert (
-            get_slack_default_channel(organization=self.organization, project=self.project)
-            == ORG_CHANNEL
+            get_default_channel(organization=self.organization, project=self.project) == ORG_CHANNEL
         )
 
         self.project.update_option(SLACK_DEFAULT_CHANNEL_OPTION, PROJECT_CHANNEL)
         assert (
-            get_slack_default_channel(organization=self.organization, project=self.project)
+            get_default_channel(organization=self.organization, project=self.project)
             == PROJECT_CHANNEL
         )
