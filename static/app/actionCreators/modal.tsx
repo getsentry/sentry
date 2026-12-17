@@ -252,10 +252,8 @@ export async function demoSignupModal() {
 
   openModal(deps => <Modal {...deps} />, {
     modalCss,
-    onClose: reason => {
-      if (reason === 'close-button') {
-        trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
-      }
+    onClose: () => {
+      trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
     },
   });
 }
