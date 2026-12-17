@@ -299,7 +299,6 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
             )
         require_project_access(
             request,
-            organization,
             source.resolved.project_ids if source is not None else values.get("project_ids", []),
         )
         try:

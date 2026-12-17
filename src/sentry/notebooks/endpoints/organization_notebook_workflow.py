@@ -98,7 +98,7 @@ def _authorized_destination(
         if destination is None:
             raise ResourceDoesNotExist
     require_notebook_writer(request, destination)
-    require_project_access(request, organization, values["project_ids"])
+    require_project_access(request, values["project_ids"])
     return destination
 
 
