@@ -159,14 +159,15 @@ function ProfilingContentInner() {
           </ExploreBodySearch>
           <ExploreBodyContent>
             <ExploreContentSection gap="md">
-              <ExploreQuotaExceededAlert
-                referrer="profiling-landing"
-                traceItemDataset="profiles"
-              />
               {showOnboardingPanel ? (
+                // Onboarding shows its own billing banner for orgs without a profiling budget.
                 <Onboarding />
               ) : (
                 <Fragment>
+                  <ExploreQuotaExceededAlert
+                    referrer="profiling-landing"
+                    traceItemDataset="profiles"
+                  />
                   {organization.features.includes(
                     'profiling-global-suspect-functions'
                   ) && (
