@@ -128,8 +128,14 @@ def test_collect_config() -> None:
             {BACKEND_VOLUME},
             {},
         ),
+        # Timeouts are often marked cancelled too, so these still count.
         *(
-            (_span({**attributes, "sentry.status": "cancelled"}), set(), set(), {"cancelled": 1})
+            (
+                _span({**attributes, "sentry.status": "cancelled"}),
+                {(STRIPE_KEY, "1:12:no_resp:1")},
+                {BACKEND_VOLUME},
+                {},
+            )
             for attributes in (
                 {"http.response.status_code": None},
                 {"http.response.status_code": 0},

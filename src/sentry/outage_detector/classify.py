@@ -39,7 +39,6 @@ class SkipReason(StrEnum):
     NO_SDK_OR_PLATFORM = "no_sdk_or_platform"
     NOT_LISTED = "not_listed"
     BOTO3_PARENT = "boto3_parent"
-    CANCELLED = "cancelled"
     SCRUBBED_STATUS = "scrubbed_status"
 
 

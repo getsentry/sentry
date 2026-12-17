@@ -145,9 +145,6 @@ def no_response_skip_reason(attributes: OutageDetectorSpanAttributes) -> SkipRea
     for status_code in (attributes.http_status_code, attributes.sentry_status_code):
         if status_code is not None and status_code.is_scrubbed:
             return SkipReason.SCRUBBED_STATUS
-    # The caller gave up on the call, so it says nothing about the dependency.
-    if attributes.sentry_status is not None and attributes.sentry_status.as_str == "cancelled":
-        return SkipReason.CANCELLED
     return None
 
 
