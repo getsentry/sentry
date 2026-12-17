@@ -7,9 +7,7 @@ from django.db import router, transaction
 from sentry import features
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
-from sentry.incidents.utils.subscription_limits import (
-    is_metric_subscription_allowed,
-)
+from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.locks import locks
 from sentry.models.project import Project
@@ -20,10 +18,7 @@ from sentry.seer.anomaly_detection.types import (
     AnomalyDetectionThresholdType,
 )
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.models import (
-    SnubaQuery,
-    SnubaQueryEventType,
-)
+from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (

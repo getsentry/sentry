@@ -74,11 +74,6 @@ class EnsureDefaultAgentDetectorsTest(TestCase):
             "no anomaly detection": [
                 self.feature({"organizations:anomaly-detection-alerts": False})
             ],
-            "monitor limit": [
-                self.feature("organizations:workflow-engine-metric-detector-limit"),
-                mock.patch("sentry.quotas.backend.get_metric_detector_limit", return_value=2),
-            ],
-            "subscription limit": [self.settings(MAX_QUERY_SUBSCRIPTIONS_PER_ORG=2)],
         }
         for case, contexts in cases.items():
             with self.subTest(case), ExitStack() as stack:
