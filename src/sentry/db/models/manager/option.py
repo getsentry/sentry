@@ -21,6 +21,17 @@ class OptionManager(BaseManager[M]):
     def clear_local_cache(self, **kwargs: Any) -> None:
         self._option_cache.clear()
 
+    def evict_shared_cache(self, instance_id: int) -> bool:
+        cache_key = self._make_key(instance_id)
+        if cache.delete(cache_key):
+            return True
+
+        # Memcached can report both a missing key and a suppressed network
+        # failure as False. Adding a short-lived miss confirms the key was
+        # absent without overwriting a concurrent refill. Reads treat None
+        # as a miss and can replace it immediately.
+        return cache.add(cache_key, None, timeout=1)
+
     def reload_task_local_cache(self, instance_id: int) -> None:
         """
         Bring this process's cached options for one instance in line with the

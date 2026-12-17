@@ -225,20 +225,22 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         cache_key = self._make_key(project_id)
         self._option_cache.pop(cache_key, None)
 
-        def invalidate_relay_config() -> None:
+        def invalidate_relay_config(*, evicted: bool) -> None:
             schedule_invalidate_project_config(
                 project_id=project_id,
                 trigger=update_reason,
                 trigger_details=option_key,
                 transaction_db=using,
+                retry_option_eviction=not evicted,
             )
 
         # Relay caches its own config and still needs to rebuild if eviction fails.
         if transaction.get_autocommit(using):
+            evicted = False
             try:
-                cache.delete(cache_key)
+                evicted = self.evict_shared_cache(project_id)
             finally:
-                invalidate_relay_config()
+                invalidate_relay_config(evicted=evicted)
             return
 
         def invalidate_after_commit() -> None:
@@ -251,13 +253,14 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
                 "option_key": option_key,
             }
             try:
-                cache.delete(cache_key)
+                evicted = self.evict_shared_cache(project_id)
             except Exception:
+                evicted = False
                 logger.exception("projectoption.cache_eviction_failed", extra=log_context)
 
             # Failures after commit must not interrupt unrelated commit hooks.
             try:
-                invalidate_relay_config()
+                invalidate_relay_config(evicted=evicted)
             except Exception:
                 logger.exception("projectoption.relay_invalidation_failed", extra=log_context)
 

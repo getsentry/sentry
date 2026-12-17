@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 import sentry_sdk
 from django.db import connections, router, transaction
 from sentry_sdk import traces
+from taskbroker_client.retry import Retry
 
 from sentry.constants import DataCategory
 from sentry.models.options.organization_option import OrganizationOption
@@ -304,6 +305,40 @@ def invalidate_project_config(
         projectconfig_cache.backend.set_many({updated_public_key: config})
 
 
+@instrumented_task(
+    name="sentry.tasks.relay.recover_option_cache",
+    namespace=relay_invalidation_tasks,
+    retry=Retry(times=4, delay=30, on=(Exception,)),
+    silo_mode=SiloMode.CELL,
+)
+def recover_option_cache(
+    *,
+    organization_id: int | None = None,
+    project_id: int | None = None,
+    invalidate_relay: bool = True,
+) -> None:
+    """Repair a failed eviction without replaying a possibly outdated option value."""
+    validate_args(organization_id=organization_id, project_id=project_id)
+    if organization_id is not None:
+        evicted = OrganizationOption.objects.evict_shared_cache(organization_id)
+    else:
+        assert project_id is not None
+        evicted = ProjectOption.objects.evict_shared_cache(project_id)
+    if not evicted:
+        raise RuntimeError("Could not evict cached options")
+
+    if not invalidate_relay:
+        return
+
+    # A queued invalidation will see the eviction. A running one has already
+    # cleared its debounce key, so we can schedule a fresh rebuild.
+    schedule_invalidate_project_config(
+        organization_id=organization_id,
+        project_id=project_id,
+        trigger="option.cache_eviction_recovered",
+    )
+
+
 @traces.trace
 def schedule_invalidate_project_config(
     *,
@@ -314,6 +349,7 @@ def schedule_invalidate_project_config(
     public_key: str | None = None,
     countdown: int = 5,
     transaction_db: str | None = None,
+    retry_option_eviction: bool = False,
 ) -> None:
     """Schedules the :func:`invalidate_project_config` task.
 
@@ -351,11 +387,13 @@ def schedule_invalidate_project_config(
         tweak this, like e.g. the :func:`invalidate_all` task does.
     :param transaction_db: The database currently being used by an active transaction.
         This directs the on_commit handler for the task to the correct transaction.
+    :param retry_option_eviction: Retry a failed project or organization option eviction
+        even when its Relay invalidation is already queued or unnecessary.
     """
 
     from sentry.models.project import Project
 
-    if (
+    skip_relay = (
         trigger
         in [
             "projectoption.post_delete",
@@ -364,13 +402,34 @@ def schedule_invalidate_project_config(
             "projectoption.unset_value",
         ]
         and trigger_details in NON_INVALIDATING_PROJECT_OPTIONS
-    ):
+    )
+    if skip_relay and not retry_option_eviction:
         return
 
     if transaction_db is None:
         transaction_db = router.db_for_write(Project)
 
     def _do_schedule() -> None:
+        if retry_option_eviction:
+            # A pending rebuild can still read stale options. Debounce Relay
+            # invalidations, but always queue the eviction independently.
+            try:
+                recover_option_cache.apply_async(
+                    countdown=countdown,
+                    kwargs={
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "invalidate_relay": not skip_relay,
+                    },
+                )
+            except Exception:
+                logger.exception(
+                    "relay.option_cache_recovery_schedule_failed",
+                    extra={"organization_id": organization_id, "project_id": project_id},
+                )
+
+        if skip_relay:
+            return
         _schedule_invalidate_project_config(
             trigger=trigger,
             trigger_details=trigger_details,

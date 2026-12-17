@@ -162,6 +162,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             trigger=trigger,
             trigger_details=key,
             transaction_db=self.using,
+            retry_option_eviction=False,
         )
 
     def test_epoch_default_uses_already_loaded_options(self) -> None:
@@ -202,6 +203,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             trigger="projectoption.set_value",
             trigger_details="foo",
             transaction_db=self.using,
+            retry_option_eviction=True,
         )
         logger.exception.assert_called_once_with(
             "projectoption.cache_eviction_failed",

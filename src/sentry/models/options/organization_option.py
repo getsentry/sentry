@@ -104,17 +104,21 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
         cache_key = self._make_key(organization_id)
         self._option_cache.pop(cache_key, None)
 
-        def invalidate_relay_config() -> None:
+        def invalidate_relay_config(*, evicted: bool) -> None:
             schedule_invalidate_project_config(
-                organization_id=organization_id, trigger=update_reason, transaction_db=using
+                organization_id=organization_id,
+                trigger=update_reason,
+                transaction_db=using,
+                retry_option_eviction=not evicted,
             )
 
         # Relay caches its own config and still needs to rebuild if eviction fails.
         if transaction.get_autocommit(using):
+            evicted = False
             try:
-                cache.delete(cache_key)
+                evicted = self.evict_shared_cache(organization_id)
             finally:
-                invalidate_relay_config()
+                invalidate_relay_config(evicted=evicted)
             return
 
         def invalidate_after_commit() -> None:
@@ -126,13 +130,14 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
                 "update_reason": update_reason,
             }
             try:
-                cache.delete(cache_key)
+                evicted = self.evict_shared_cache(organization_id)
             except Exception:
+                evicted = False
                 logger.exception("organizationoption.cache_eviction_failed", extra=log_context)
 
             # A failed invalidation must not interrupt unrelated commit hooks.
             try:
-                invalidate_relay_config()
+                invalidate_relay_config(evicted=evicted)
             except Exception:
                 logger.exception("organizationoption.relay_invalidation_failed", extra=log_context)
 
