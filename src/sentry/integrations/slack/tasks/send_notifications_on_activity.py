@@ -1,5 +1,4 @@
 import logging
-from functools import partial
 
 from django.db import router, transaction
 
@@ -9,7 +8,6 @@ from sentry.models.organization import Organization
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_tasks
-from sentry.types.activity import ActivityType
 from sentry.utils import metrics
 from sentry.utils.safe import safe_execute
 
@@ -59,27 +57,21 @@ def send_activity_notifications_to_slack_threads(activity_id: int) -> None:
 
 
 def activity_created_receiver(instance: Activity, created: bool, **kwargs: object) -> None:
-    """
-    If an activity is created for an issue, this will trigger, and we can kick off an async process
-    """
+    """Queue Slack thread notifications after the activity commits."""
     log_params = {"activity_id": instance.id, "activity_object_created": created}
 
     if not created:
         _default_logger.info("instance is not created, skipping post processing", extra=log_params)
         return
 
-    def enqueue() -> None:
-        send_activity_notifications_to_slack_threads.apply_async(
-            kwargs={"activity_id": instance.id}
+    def enqueue_slack_notification() -> None:
+        # An uncaught enqueue error would prevent later commit callbacks from running.
+        safe_execute(
+            send_activity_notifications_to_slack_threads.apply_async,
+            kwargs={"activity_id": instance.id},
         )
 
-    # A Slack dispatch failure must not cancel resolution callbacks for a committed issue.
-    transaction.on_commit(
-        partial(safe_execute, enqueue)
-        if instance.type == ActivityType.SET_RESOLVED_BY_AGE.value
-        else enqueue,
-        using=router.db_for_read(Activity),
-    )
+    transaction.on_commit(enqueue_slack_notification, using=router.db_for_read(Activity))
 
     metrics.incr(
         _TASK_QUEUED_METRIC,

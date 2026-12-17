@@ -346,6 +346,7 @@ class AutoResolutionTransactionTest(TestCase):
             patch(
                 "sentry.integrations.slack.tasks.send_notifications_on_activity."
                 "send_activity_notifications_to_slack_threads.apply_async",
+                autospec=True,
                 side_effect=RuntimeError("dispatch failed"),
             ) as slack,
             patch("sentry.tasks.auto_resolve_issues.kick_off_status_syncs") as sync,
