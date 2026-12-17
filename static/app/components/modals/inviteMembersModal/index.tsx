@@ -10,6 +10,7 @@ import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomi
 import {ORG_ROLES} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -26,7 +27,7 @@ interface InviteMembersModalProps extends ModalRenderProps {
    * Called after a send in which at least one invite or invite request went through.
    */
   onInvitesSent?: () => void;
-  source?: string;
+  source?: InviteModalSource;
 }
 
 export function InviteMembersModal({
