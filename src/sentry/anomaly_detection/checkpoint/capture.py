@@ -32,7 +32,11 @@ from sentry.anomaly_detection.correlation.footprint import (
     TraceFootprint,
 )
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
-from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
+from sentry.anomaly_detection.evaluation.organization import (
+    AnomalyDecision,
+    Checkpoint,
+    EvaluatorConfig,
+)
 from sentry.anomaly_detection.inputs.measurements import bypass_environment_cache
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, collect_shapes, day_of
@@ -136,6 +140,27 @@ class ReplayLookup:
         return FOOTPRINT_DEFERRED if answer.deferred else answer.footprint
 
 
+def replay(captured: Capture) -> list[AnomalyDecision]:
+    """Evaluate each captured run in order, as `capture` did, and return the decisions."""
+    shapes_by_day = {shapes.day: shapes for shapes in captured.shapes}
+    decisions: list[AnomalyDecision] = []
+    checkpoint: Checkpoint | None = None
+    for run in captured.runs:
+        run_decisions, checkpoint = advance_org(
+            rows=run.rows,
+            shapes=shapes_by_day[day_of(run.end)].series,
+            start=run.publish_from,
+            end=run.end,
+            footprints=ReplayLookup(run),
+            new_issues=run.new_issues,
+            checkpoint=checkpoint,
+            projects=captured.project_ids,
+            config=captured.config,
+        )
+        decisions.extend(run_decisions)
+    return decisions
+
+
 @bypass_environment_cache()
 def capture(
     organization: Organization, projects: Sequence[Project], start: Minute, end: Minute
@@ -163,8 +188,6 @@ def capture(
         if shapes is None:
             shapes = shapes_by_day[day] = collect_shapes(organization, projects, day)
         rows, new_issues = collect_run_inputs(organization, projects, fetch_start, run_end, shapes)
-        # The evaluator updates the episodes it is given, so keep them as collected.
-        collected_issues = [episode.replace() for episode in new_issues]
         answers: dict[LookupKey, CapturedFootprint] = {}
         _, checkpoint = advance_org(
             rows=rows,
@@ -184,7 +207,7 @@ def capture(
                 publish_from=publish_from,
                 end=run_end,
                 rows=rows,
-                new_issues=collected_issues,
+                new_issues=new_issues,
                 footprints=list(answers.values()),
             )
         )

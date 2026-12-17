@@ -1,12 +1,15 @@
 import zlib
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime, timedelta
+from itertools import chain, repeat
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import msgspec
 import pytest
 
-from sentry.anomaly_detection.checkpoint import capture
+from sentry.anomaly_detection.checkpoint import capture, replay
 from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
@@ -26,6 +29,7 @@ from sentry.anomaly_detection.correlation.footprint import (
     SliceStats,
     TraceFootprint,
 )
+from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs import measurements, runs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
@@ -54,8 +58,11 @@ def shaped(project: Project, day: datetime) -> DailyShapes:
     return compute(build(hourly), day, [project.id])
 
 
-def users_spike(project: Project, start: datetime, end: datetime) -> list[SeriesRow[Minute]]:
-    """Ten users a minute in each environment, then 200 a minute from START - 5 minutes.
+def users_spike(
+    project: Project, start: datetime, end: datetime, recovered: datetime | None = None
+) -> list[SeriesRow[Minute]]:
+    """Ten users a minute in each environment, then 200 a minute from START - 5 minutes
+    until `recovered`.
 
     Two series open together, so the evaluator asks for their footprints.
     """
@@ -64,7 +71,8 @@ def users_spike(project: Project, start: datetime, end: datetime) -> list[Series
     for env in ENVIRONMENTS:
         for index in range(minutes):
             ts = Minute(start + index * timedelta(minutes=1))
-            value = 200.0 if ts >= START - timedelta(minutes=5) else 10.0
+            spiking = ts >= START - timedelta(minutes=5) and (recovered is None or ts < recovered)
+            value = 200.0 if spiking else 10.0
             rows.append(SeriesRow(ts, users_key(project, env), value))
     return rows
 
@@ -72,16 +80,25 @@ def users_spike(project: Project, start: datetime, end: datetime) -> list[Series
 @cell_silo_test
 class TestCapture(TestCase):
     def run_capture(
-        self, start: Minute, end: Minute, footprint: FootprintResult = None
+        self,
+        start: Minute,
+        end: Minute,
+        footprint: FootprintResult = None,
+        first_issues: Sequence[Episode] = (),
+        recovered: datetime | None = None,
     ) -> tuple[capture.Capture, MagicMock, MagicMock]:
         def collect(
             org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
         ) -> list[SeriesRow[Minute]]:
-            return users_spike(self.project, fetch_start, run_end)
+            return users_spike(self.project, fetch_start, run_end, recovered)
 
         with (
             patch.object(runs, "collect", side_effect=collect) as collect_rows,
-            patch.object(runs, "collect_new_failure_modes", return_value=[]),
+            patch.object(
+                runs,
+                "collect_new_failure_modes",
+                side_effect=chain([list(first_issues)], repeat([])),
+            ),
             patch.object(
                 capture,
                 "collect_shapes",
@@ -240,10 +257,50 @@ class TestCapture(TestCase):
                 found.replace(detected_at=START + timedelta(minutes=6)), observation_end
             )
 
+    def test_replay_makes_the_decisions_made_during_capture(self) -> None:
+        footprint = TraceFootprint(
+            {ServiceSlice(Service(self.project.id, "production"), None, ""): SliceStats(1.0, None)},
+            Counter(),
+        )
+        issue = Episode(
+            SeriesKey(
+                self.project.id, "production", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "1"
+            ),
+            ChangeType.NEW_FAILURE_MODE,
+            START - timedelta(minutes=5),
+            10.0,
+            10.0,
+            0.9,
+            detected_at=START,
+            issue_ids=(1,),
+        )
+        made: list[AnomalyDecision] = []
+
+        def advance_org(**kwargs: Any) -> Any:
+            decisions, checkpoint = replay.advance_org(**kwargs)
+            made.extend(decisions)
+            return decisions, checkpoint
+
+        with patch.object(capture, "advance_org", side_effect=advance_org):
+            captured, _, _ = self.run_capture(
+                START,
+                START + timedelta(minutes=45),
+                footprint,
+                first_issues=[issue],
+                recovered=START + timedelta(minutes=3),
+            )
+
+        # Opens, then the new issue's anomaly resolving, which needs the carried checkpoint.
+        assert [decision.is_resolved for decision in made] == [False, False, True]
+        assert capture.replay(capture.decode(capture.encode(captured))) == made
+        # Evaluating a new issue doesn't change the episode the capture holds.
+        assert capture.replay(captured) == made
+        assert captured.runs[0].new_issues == [issue]
+
     def test_decode_rejects_another_version(self) -> None:
         envelope = capture._Envelope(
             capture.CAPTURE_VERSION + 1, msgspec.Raw(msgspec.msgpack.encode(None))
         )
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Capture version"):
             capture.decode(zlib.compress(msgspec.msgpack.encode(envelope)))
