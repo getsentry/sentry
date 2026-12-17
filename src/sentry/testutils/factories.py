@@ -3663,6 +3663,9 @@ class Factories:
         build_number = kwargs.pop("build_number", None)
         app_name = kwargs.pop("app_name", None)
         app_icon_id = kwargs.pop("app_icon_id", None)
+        # Every artifact has an expiry, which production stamps from the organization's
+        # retention. Tests about expiry pass their own.
+        kwargs.setdefault("date_expires", timezone.now() + timedelta(days=90))
 
         artifact = PreprodArtifact.objects.create(
             project=project,

@@ -9,6 +9,7 @@ from sentry.preprod.models import (
 )
 from sentry.preprod.vcs.pr_comments.templates import format_pr_comment
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -35,6 +36,7 @@ class FormatPrCommentTest(TestCase):
         installable_app_file_id: int = 1,
     ) -> PreprodArtifact:
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             artifact_type=artifact_type,

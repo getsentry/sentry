@@ -105,11 +105,8 @@ def get_snapshot_expiry(organization: Organization, date_added: datetime) -> dat
 def is_expired(artifact: PreprodArtifact) -> bool:
     """
     Whether the artifact is past its `date_expires` and must no longer be served.
-
-    An artifact without one predates the column on a self-hosted install, which has no
-    backfill. It is deleted by age instead, by the `--days` of the `cleanup` command.
     """
-    return artifact.date_expires is not None and artifact.date_expires <= timezone.now()
+    return artifact.date_expires <= timezone.now()
 
 
 def is_size_analysis_expired(artifact: PreprodArtifact, organization: Organization) -> bool:
@@ -117,11 +114,9 @@ def is_size_analysis_expired(artifact: PreprodArtifact, organization: Organizati
     Whether the artifact's size analysis is past its retention and must no longer be
     served.
 
-    This is decided by the date stamped on the artifact when it was created. An
-    artifact without one falls back to what applied before the column existed: the
-    organization's current retention, counted from `date_added`. That is a build that
-    predates the column on a self-hosted install, which has no backfill, or a snapshot,
-    which never has one.
+    This is decided by the date stamped on the artifact when it was created. A snapshot
+    never has one, so it falls back to the organization's current retention, counted from
+    `date_added`.
     """
     now = timezone.now()
     if artifact.date_size_analysis_expires is not None:
@@ -133,7 +128,7 @@ def is_size_analysis_expired(artifact: PreprodArtifact, organization: Organizati
 
 def unexpired_artifacts() -> Q:
     """A filter for the artifacts for which `is_expired` does not hold."""
-    return Q(date_expires__isnull=True) | Q(date_expires__gt=timezone.now())
+    return Q(date_expires__gt=timezone.now())
 
 
 def unexpired_size_analysis(organization: Organization) -> Q:

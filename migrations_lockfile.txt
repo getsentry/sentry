@@ -31,7 +31,7 @@ notebooks: 0009_add_workflow_run_writer_conversation
 
 notifications: 0023_backfill_inbox_assignments_from_workflow
 
-preprod: 0033_backfill_artifact_expiry
+preprod: 0034_make_artifact_date_expires_not_null
 
 releases: 0004_cleanup_failed_safe_deletes
 

@@ -10,6 +10,8 @@ from concurrent.futures import as_completed
 
 logger = logging.getLogger(__name__)
 
+from django.utils import timezone
+
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
 from sentry.preprod.models import (
@@ -17,6 +19,7 @@ from sentry.preprod.models import (
     PreprodArtifactMobileAppInfo,
     PreprodBuildConfiguration,
 )
+from sentry.preprod.retention import get_artifact_expiry
 from sentry.preprod.vcs.pr_comments.tasks import create_preprod_pr_comment_task
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor as ThreadPoolExecutor
 
@@ -128,6 +131,7 @@ def main() -> None:
             PreprodArtifact.objects.filter(id=artifact_id).delete()
 
             artifact = PreprodArtifact.objects.create(
+                date_expires=get_artifact_expiry(project.organization, timezone.now()).date_expires,
                 id=artifact_id,
                 project=project,
                 artifact_type=build_config["artifact_type"],

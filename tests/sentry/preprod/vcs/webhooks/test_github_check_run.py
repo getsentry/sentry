@@ -17,6 +17,7 @@ from sentry.preprod.vcs.status_checks.size.tasks import APPROVE_SIZE_ACTION_IDEN
 from sentry.preprod.vcs.webhooks.github_check_run import handle_preprod_check_run_event
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.analytics import assert_any_analytics_event
+from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -62,6 +63,7 @@ class HandlePreprodCheckRunEventTest(TestCase):
         )
 
         preprod_artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=state,
             app_id=app_id,
@@ -273,6 +275,7 @@ class HandlePreprodCheckRunEventTest(TestCase):
         commit_comparison = artifact1.commit_comparison
 
         artifact2 = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             app_id="com.example.app2",
@@ -383,6 +386,7 @@ class HandlePreprodCheckRunEventTest(TestCase):
         )
 
         artifact = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=other_project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             app_id="com.example.app",
@@ -536,6 +540,7 @@ class HandlePreprodCheckRunEventTest(TestCase):
         too_big = self._create_preprod_artifact(app_id="com.example.app1")
         self.create_preprod_artifact_size_metrics(too_big, max_install_size=4 * 1024 * 1024)
         passing = PreprodArtifact.objects.create(
+            date_expires=before_now(days=-90),
             project=self.project,
             state=PreprodArtifact.ArtifactState.PROCESSED,
             app_id="com.example.app2",
