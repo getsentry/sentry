@@ -2,7 +2,7 @@ import {Fragment, useCallback, useMemo} from 'react';
 import {css} from '@emotion/react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
@@ -21,7 +21,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 type Props = ModalRenderProps & {tour: string};
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function DemoEndingModal({tour, closeModal, Header}: Props) {
+export default function DemoEndingModal({tour, closeModal, Header, Footer}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
 
@@ -100,23 +100,21 @@ export default function DemoEndingModal({tour, closeModal, Header}: Props) {
         <Text as="p" size="lg" align="center">
           {body}
         </Text>
-        <Stack gap="md">
-          <LinkButton
-            variant="primary"
-            external
-            href="https://sentry.io/signup/"
-            onClick={() => {
-              trackAnalytics('growth.end_modal_signup', {organization: null});
-            }}
-          >
-            {t('Sign up for Sentry')}
-          </LinkButton>
-          <Flex gap="sm" justify="center">
-            <Button onClick={handleMoreTours}>{t('More Tours')}</Button>
-            <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
-          </Flex>
-        </Stack>
       </Stack>
+      <Footer>
+        <Button onClick={handleMoreTours}>{t('More Tours')}</Button>
+        <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
+        <LinkButton
+          variant="primary"
+          external
+          href="https://sentry.io/signup/"
+          onClick={() => {
+            trackAnalytics('growth.end_modal_signup', {organization: null});
+          }}
+        >
+          {t('Sign up for Sentry')}
+        </LinkButton>
+      </Footer>
     </Fragment>
   );
 }
