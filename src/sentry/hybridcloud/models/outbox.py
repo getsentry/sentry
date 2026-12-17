@@ -26,6 +26,7 @@ from django.utils import timezone
 from sentry_sdk import traces
 from sentry_sdk.traces import StreamedSpan
 from taskbroker_client.state import current_task
+from taskbroker_client.task import Task
 
 from sentry import options
 from sentry.app import env
@@ -258,16 +259,7 @@ class OutboxBase(Model):
         super().save(*args, **kwargs)
 
     def _enqueue_shard_drain(self) -> None:
-        # Circular import: the task module imports these models.
-        from sentry.hybridcloud.tasks.deliver_from_outbox import (
-            drain_outbox_shards,
-            drain_outbox_shards_control,
-        )
-
-        if isinstance(self, ControlOutboxBase):
-            drain_task = drain_outbox_shards_control
-        else:
-            drain_task = drain_outbox_shards
+        drain_task = self.get_shard_drain_task()
 
         # The row is committed, so the scheduled drain delivers it if this fails.
         try:
@@ -482,6 +474,10 @@ class OutboxBase(Model):
     def send_signal(self) -> None:
         pass
 
+    @abc.abstractmethod
+    def get_shard_drain_task(self) -> Task[Any, Any]:
+        pass
+
     def drain_shard(
         self, flush_all: bool = False, _test_processing_barrier: threading.Barrier | None = None
     ) -> None:
@@ -621,6 +617,12 @@ class OutboxBase(Model):
 
 # Outboxes bound from cell silo -> control silo
 class CellOutboxBase(OutboxBase):
+    def get_shard_drain_task(self) -> Task[Any, Any]:
+        # Circular import: the task module imports these models.
+        from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
+
+        return drain_outbox_shards
+
     def send_signal(self) -> None:
         process_cell_outbox.send(
             sender=OutboxCategory(self.category),
@@ -687,6 +689,12 @@ class ControlOutboxBase(OutboxBase):
         """
         rows = cls.objects.values("cell_name", "category").annotate(depth=Count("*"))
         return {(row["cell_name"], row["category"]): row["depth"] for row in rows}
+
+    def get_shard_drain_task(self) -> Task[Any, Any]:
+        # Circular import: the task module imports these models.
+        from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards_control
+
+        return drain_outbox_shards_control
 
     def send_signal(self) -> None:
         process_control_outbox.send(

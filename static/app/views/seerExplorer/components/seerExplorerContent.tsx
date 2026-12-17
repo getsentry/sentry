@@ -89,6 +89,9 @@ export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
 const EMPTY_INPUT: ComposerValue = {text: '', mentions: []};
 
+// Pressing only these, or Enter, doesn't show that the user is working in the composer.
+const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift']);
+
 /**
  * Wraps the shared header content with the surface's chrome. The drawer passes
  * a `<DrawerHeader>` wrapper; when omitted, the sidebar shell is used (a plain
@@ -299,8 +302,28 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, newChatId, pendingRestart} = useSeerExplorerChatState();
+  const {chatPrompt, draftQuery, linkPromptChatId, newChatId, pendingRestart} =
+    useSeerExplorerChatState();
+  // Whether the user has engaged with the link prompt now in the composer. Reset for each
+  // prompt a link fills in, since a new chat can take more than one.
+  const isLinkPromptTouchedRef = useRef(false);
   const chatDispatch = useSeerExplorerChatDispatch();
+
+  // Show forwarded text in the new chat's composer for the user to review and send. It goes
+  // above anything they already typed, so it stays in view while they review it.
+  useEffect(() => {
+    if (draftQuery === null || runId !== null) {
+      return;
+    }
+    setInputValue(current => {
+      // Backwards compatibility for drafts saved as a string in sessionStorage.
+      const typed = (typeof current === 'string' ? current : current.text).trim();
+      return {text: typed ? `${draftQuery}\n\n${typed}` : draftQuery, mentions: []};
+    });
+    isLinkPromptTouchedRef.current = false;
+    chatDispatch({type: 'set draft query', payload: null});
+    focusInput();
+  }, [draftQuery, runId, setInputValue, chatDispatch, focusInput]);
 
   // Put back the question a failed reply answered, on every failure. The error only exists
   // for the run on screen, and this panel only exists while Explorer is showing.
@@ -716,16 +739,29 @@ export function SeerExplorerContent({
     onUse,
   ]);
 
+  // Until the prompt is sent or cleared: the user needs to read all of it first. Hidden
+  // while a send is underway, since a follow-up typed then is the user's own.
+  const isLinkPrompt =
+    runId === null &&
+    !isBusy &&
+    linkPromptChatId === newChatId &&
+    !!inputValue.text.trim();
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) {
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      // Enter only sends a link prompt once the user has clicked in the composer or
+      // pressed another key, so it can't go out before they've engaged with it.
+      if (!isLinkPrompt || isLinkPromptTouchedRef.current) {
+        handleSend();
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
+    } else if (e.key !== 'Enter' && !MODIFIER_KEYS.has(e.key)) {
+      isLinkPromptTouchedRef.current = true;
     }
   };
 
@@ -734,10 +770,14 @@ export function SeerExplorerContent({
       onUse?.();
     }
     setInputValue(value);
+    if (linkPromptChatId !== null && !value.text.trim()) {
+      chatDispatch({type: 'clear link prompt'});
+    }
     composerRef.current?.focus();
   };
 
   const handleInputClick = () => {
+    isLinkPromptTouchedRef.current = true;
     focusInput();
     closeMenu();
   };
@@ -902,6 +942,7 @@ export function SeerExplorerContent({
           readOnly,
         }),
     isComposerShown,
+    isLinkPrompt,
     isOutOfCredits: showOutOfCreditsNotice,
     isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,

@@ -86,18 +86,16 @@ const TableWrapper = styled('div')`
   }
 `;
 
-function getStatusLabel({orchestration, workflowStatus}: InvestigationListItem) {
+function getStatusLabel({workflowStatus}: InvestigationListItem) {
   // Manual investigations have no run, and Seer can add statuses we don't know yet.
-  switch (workflowStatus ?? orchestration?.status) {
+  switch (workflowStatus) {
     case 'pending':
       return t('Queued');
     case 'running':
-    case 'processing':
       return t('Running');
     case 'awaiting_input':
       return t('Needs input');
     case 'succeeded':
-    case 'completed':
       return t('Completed');
     case 'failed':
       return t('Failed');
@@ -109,8 +107,9 @@ function getStatusLabel({orchestration, workflowStatus}: InvestigationListItem) 
 }
 
 function isRunActive(investigation: InvestigationListItem) {
-  return ['pending', 'running', 'processing'].includes(
-    investigation.workflowStatus ?? investigation.orchestration?.status ?? ''
+  return (
+    investigation.workflowStatus === 'pending' ||
+    investigation.workflowStatus === 'running'
   );
 }
 

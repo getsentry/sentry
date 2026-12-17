@@ -10,21 +10,6 @@ import type {
 } from './api';
 
 /**
- * The scalar head of an agentic run, served inline with an investigation so a
- * caller can tell one apart without a second request.
- *
- * This is the only marker an investigation carries for being agentic: it is
- * `null` on manual and template investigations, whose orchestration endpoint
- * 404s. Anything that needs the full run state fetches the projection.
- */
-type InvestigationOrchestrationSummary = {
-  heartbeatAt: string | null;
-  notebookRevision: number;
-  phase: InvestigationOrchestrationPhase;
-  status: InvestigationOrchestrationStatus;
-};
-
-/**
  * What started an investigation: the user who created it, else the automation
  * run or detector that started it. The API can add types, so render unknown
  * ones as nothing.
@@ -55,7 +40,6 @@ export type InvestigationListItem = {
   summaryDescription: string | null;
   title: string;
   version: number;
-  orchestration?: InvestigationOrchestrationSummary | null;
   trigger?: InvestigationTrigger | null;
   workflowStatus?: WorkflowReport['status'];
 };
@@ -250,31 +234,16 @@ export type ManualInvestigationSource = {
   timeRange?: {end: string; start: string};
 };
 
-export type InvestigationCandidate = (
-  | {status: 'investigate'}
-  | {status: 'unavailable'}
-  | {investigationId: string; status: 'view'}
-) & {workflowInvestigationId?: string};
-
-// The orchestration projection: the whole live state of an agentic run, which
-// Seer pushes as one JSON blob on every orchestration event and Sentry serves
-// from `/investigations/$notebookId/orchestration/`. The server contract
-// lives in `src/sentry/investigations/contracts.py` — keep these types in step
-// with it.
-//
-// Those serializers are deliberately relaxed: fields Sentry does not know about
-// pass straight through instead of failing validation, so Seer can ship a new
-// field ahead of a Sentry deploy. `InvestigationOrchestrationOpenString` encodes
-// the same tolerance for enum values — a status Sentry has never heard of still
-// typechecks, so a `switch` over one has to keep its default branch.
+export type InvestigationCandidate = {
+  status: 'investigate' | 'unavailable';
+  workflowInvestigationId?: string;
+};
 
 /** A known set of string values that still accepts one Seer added later. */
 type InvestigationOrchestrationOpenString<T extends string> = T | (string & {});
 
-export type InvestigationOrchestrationPhase = InvestigationOrchestrationOpenString<
-  | 'intake'
+type InvestigationOrchestrationPhase = InvestigationOrchestrationOpenString<
   | 'broad_scan'
-  | 'planning'
   | 'investigating'
   | 'judging'
   | 'reporting'
@@ -282,10 +251,6 @@ export type InvestigationOrchestrationPhase = InvestigationOrchestrationOpenStri
   | 'completed'
   | 'failed'
   | 'cancelled'
->;
-
-export type InvestigationOrchestrationStatus = InvestigationOrchestrationOpenString<
-  'pending' | 'processing' | 'awaiting_input' | 'completed' | 'failed' | 'cancelled'
 >;
 
 /** Lifecycle of agent work, including skipped verification checks. */
@@ -390,14 +355,6 @@ export type InvestigationToolActivity = {
   title: string;
 };
 
-/** The agent's reasoning before the calls that follow it in the same phase. */
-export type InvestigationThought = {
-  id: string;
-  text: string;
-  /** The tool activity entry this came before; null until a call follows it. */
-  beforeActivityId?: string | null;
-};
-
 type InvestigationOrchestrationEvidence = {
   data: Record<string, unknown>;
   id: string;
@@ -454,106 +411,6 @@ export type InvestigationHypothesis = {
   statement: string;
   status: InvestigationOrchestrationWorkStatus;
   agentVerdict?: InvestigationAgentVerdict | null;
-  attempt?: number;
-  automaticRetryCount?: number;
-  heartbeatAt?: string | null;
-  investigatorRunId?: number | null;
   notebookBlockKey?: string;
-  thoughts?: InvestigationThought[];
-  toolActivity?: InvestigationToolActivity[];
-  /**
-   * Absent, not empty, until the agent has planned any checks: the contract
-   * declares this `required=False` with no default, so DRF omits the key
-   * entirely rather than sending `[]`.
-   */
   verificationSteps?: InvestigationVerificationStep[];
-};
-
-type InvestigationOrchestrationReport = {
-  currentBlockKey: string | null;
-  error: InvestigationOrchestrationError | null;
-  includedHypothesisIds: string[];
-  metadata: {
-    error: InvestigationOrchestrationError | null;
-    status: InvestigationOrchestrationOpenString<
-      'not_started' | 'generating' | 'completed' | 'failed'
-    >;
-    summary: string | null;
-    summaryDescription: string | null;
-    title: string | null;
-  };
-  notebookRevision: number;
-  primaryHypothesisId: string | null;
-  revision: number;
-  status: InvestigationOrchestrationOpenString<
-    | 'not_started'
-    | 'waiting'
-    | 'composing'
-    | 'completed'
-    | 'partial_failed'
-    | 'failed'
-    | 'cancelled'
-  >;
-  automaticRetryCount?: number;
-  currentBlockStatus?: InvestigationOrchestrationWorkStatus | null;
-  currentBlockThoughts?: InvestigationThought[];
-  currentBlockToolActivity?: InvestigationToolActivity[];
-  heartbeatAt?: string | null;
-  nextStep?: {
-    error: InvestigationOrchestrationError | null;
-    status: InvestigationOrchestrationOpenString<
-      'not_started' | 'generating' | 'completed' | 'failed'
-    >;
-    automaticRetryCount?: number;
-  } | null;
-  suggestedHypotheses?: Array<{statement: string; rationale?: string | null}>;
-};
-
-export type InvestigationOrchestration = {
-  broadScan: {
-    error: InvestigationOrchestrationError | null;
-    status: InvestigationOrchestrationWorkStatus;
-    summary: string | null;
-    attempt?: number;
-    automaticRetryCount?: number;
-    heartbeatAt?: string | null;
-    runId?: number | string | null;
-    thoughts?: InvestigationThought[];
-    toolActivity?: InvestigationToolActivity[];
-  };
-  errors: InvestigationOrchestrationError[];
-  generation: number;
-  heartbeatAt: string | null;
-  hypotheses: InvestigationHypothesis[];
-  investigationId: string;
-  notebookRevision: number;
-  phase: InvestigationOrchestrationPhase;
-  report: InvestigationOrchestrationReport;
-  runId: string | null;
-  sourceType: InvestigationOrchestrationOpenString<'manual' | 'breached_metric'>;
-  status: InvestigationOrchestrationStatus;
-  updatedAt: string;
-  workflowVersion: number;
-  activeSince?: string | null;
-  /** Active work only; absent on runs created before timing was tracked. */
-  activeTimeElapsedSeconds?: number | null;
-  finishedAt?: string | null;
-  pendingInput?: {
-    prompt: string;
-    /** What the run is waiting for. Optional on the wire. */
-    missingFields?: Array<'prompt' | 'time_range'>;
-  } | null;
-  /** Fresh API server time, independent of the projection's last update. */
-  serverTime?: string;
-  startedAt?: string | null;
-  steeringIntents?: Array<{
-    createdAt: string;
-    id: string;
-    instruction: string;
-    requestId: string;
-    target: InvestigationOrchestrationOpenString<
-      'workflow' | 'hypothesis' | 'report' | 'block'
-    >;
-    targetId: string | null;
-  }>;
 };

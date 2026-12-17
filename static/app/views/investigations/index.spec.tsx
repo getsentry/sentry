@@ -218,11 +218,13 @@ describe('Explore Investigations', () => {
   });
 
   it('shows the state of each investigation run', async () => {
-    const statuses: Array<[string, string]> = [
+    const statuses: Array<
+      [NonNullable<InvestigationListItem['workflowStatus']>, string]
+    > = [
       ['pending', 'Queued'],
-      ['processing', 'Running'],
+      ['running', 'Running'],
       ['awaiting_input', 'Needs input'],
-      ['completed', 'Completed'],
+      ['succeeded', 'Completed'],
       ['failed', 'Failed'],
       ['cancelled', 'Cancelled'],
     ];
@@ -230,22 +232,8 @@ describe('Explore Investigations', () => {
       url: listUrl,
       body: [
         InvestigationFixture({id: 'manual', title: 'manual'}),
-        InvestigationFixture({
-          id: 'workflow',
-          title: 'Workflow checkout',
-          workflowStatus: 'running',
-        }),
         ...statuses.map(([status]) =>
-          InvestigationFixture({
-            id: status,
-            title: status,
-            orchestration: {
-              heartbeatAt: null,
-              notebookRevision: 1,
-              phase: 'investigating',
-              status,
-            },
-          })
+          InvestigationFixture({id: status, title: status, workflowStatus: status})
         ),
       ],
     });
@@ -256,8 +244,8 @@ describe('Explore Investigations', () => {
     const rows = screen.getAllByRole('row').map(row => row.textContent);
     expect(rows).toEqual(
       expect.arrayContaining(
-        [['manual', 'Active'], ['Workflow checkout', 'Running'], ...statuses].map(
-          ([title, label]) => expect.stringMatching(new RegExp(`${title}.*${label}`))
+        [['manual', 'Active'], ...statuses].map(([title, label]) =>
+          expect.stringMatching(new RegExp(`${title}.*${label}`))
         )
       )
     );
@@ -617,7 +605,7 @@ describe('Explore Investigations', () => {
       sources: [{type: 'metric_open_period', ref: {groupId: '123', openPeriodId: '456'}}],
     });
     queryClient.setQueryData(candidateOptions.queryKey, {
-      json: {items: [{status: 'view', investigationId: '1'}]},
+      json: {items: [{status: 'investigate', workflowInvestigationId: '1'}]},
       headers: {},
     });
     await userEvent.click(
