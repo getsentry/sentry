@@ -24,12 +24,9 @@ import {
   useVirtualCollection,
 } from '@sentry/scraps/useVirtualCollection';
 
-import {createFilter} from './filter';
-import {CREATE_KEY, useOptionIndex, type OptionRow} from './options';
+import {CREATE_KEY, useOptionIndex} from './options';
 import type {SelectProps} from './props';
 import type {SelectValue} from './types';
-
-const defaultFilter = createFilter();
 
 export function optionText(option: SelectValue<unknown>) {
   return (
@@ -96,8 +93,9 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
   const listRef = useRef<HTMLUListElement>(null);
   const [focusedChip, setFocusedChip] = useState<number | null>(null);
 
-  const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
+  const {visibleEntries, rows, selectedRows, canCreate} = useOptionIndex(options, {
     creatable,
+    filterOption: props.filterOption,
     loading,
     isValueEqual,
     query,
@@ -155,31 +153,21 @@ export function useSelectState<TValue, TOption extends SelectValue<TValue>>(
     inputRef.current?.focus();
   }
 
-  const matches = (row: OptionRow<TOption>) =>
-    props.filterOption === null ||
-    (props.filterOption ?? defaultFilter)(row.option, query);
-
-  const collection = entries
-    .map((entry, index) => {
-      if (!('rows' in entry)) {
-        return matches(entry) ? (
-          <Item key={entry.key} textValue={optionText(entry.option)}>
-            {entry.option.label}
+  const collection = visibleEntries.map(entry =>
+    'rows' in entry ? (
+      <Section key={entry.key} title={entry.label}>
+        {entry.rows.map(({key, option}) => (
+          <Item key={key} textValue={optionText(option)}>
+            {option.label}
           </Item>
-        ) : null;
-      }
-      const children = entry.rows.filter(matches).map(({key, option}) => (
-        <Item key={key} textValue={optionText(option)}>
-          {option.label}
-        </Item>
-      ));
-      return children.length > 0 ? (
-        <Section key={`section:${index}`} title={entry.label}>
-          {children}
-        </Section>
-      ) : null;
-    })
-    .filter(child => child !== null);
+        ))}
+      </Section>
+    ) : (
+      <Item key={entry.key} textValue={optionText(entry.option)}>
+        {entry.option.label}
+      </Item>
+    )
+  );
   if (canCreate) {
     collection.push(
       <Item key={CREATE_KEY} textValue={query}>

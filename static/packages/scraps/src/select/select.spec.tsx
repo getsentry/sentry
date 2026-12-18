@@ -574,6 +574,147 @@ it('filters numeric labels as text', async () => {
   expect(screen.getByRole('option', {name: '123'})).toBeInTheDocument();
 });
 
+it('ignores object values when searching options', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: {kind: 'field'}, label: 'timestamp.to_hour'},
+        {value: {kind: 'field'}, label: 'project'},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+  ]);
+});
+
+it('ranks closer matches first when searching options', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: 'prefix.object', label: 'prefix.object'},
+        {value: 'project', label: 'project'},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+    'prefix.object',
+  ]);
+});
+
+it('ranks exact matches first when labels and values repeat the query', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: 'my-project', label: 'my-project'},
+        {value: 'project', label: 'project'},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+    'my-project',
+  ]);
+});
+
+it('ranks closer matches first among ungrouped options beside sections', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: 'prefix.object', label: 'prefix.object'},
+        {value: 'project', label: 'project'},
+        {label: 'Tags', options: [{value: 'project.id', label: 'project.id'}]},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+    'prefix.object',
+    'project.id',
+  ]);
+});
+
+it('ranks closer matches first within each section when searching options', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {
+          label: 'Fields',
+          options: [
+            {value: 'prefix.object', label: 'prefix.object'},
+            {value: 'project', label: 'project'},
+          ],
+        },
+        {label: 'Tags', options: [{value: 'project.id', label: 'project.id'}]},
+      ]}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'project',
+    'prefix.object',
+    'project.id',
+  ]);
+});
+
+it('keeps the original order when searching with a custom filter', async () => {
+  render(
+    <Select
+      value={null}
+      onChange={jest.fn()}
+      aria-label="Field"
+      options={[
+        {value: 'prefix.object', label: 'prefix.object'},
+        {value: 'project', label: 'project'},
+      ]}
+      filterOption={() => true}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.type(screen.getByRole('combobox', {name: 'Field'}), 'project');
+
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+    'prefix.object',
+    'project',
+  ]);
+});
+
 it('passes option data directly to custom filters', async () => {
   render(
     <Select

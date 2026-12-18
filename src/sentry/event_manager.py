@@ -127,7 +127,6 @@ from sentry.receivers.features import record_event_processed
 from sentry.receivers.onboarding import record_release_received
 from sentry.releases.auto_creation import should_auto_create_releases
 from sentry.reprocessing2 import is_reprocessed_event
-from sentry.services.eventstore.processing import event_processing_store
 from sentry.signals import (
     first_event_received,
     first_event_with_minified_stack_trace_received,
@@ -491,7 +490,6 @@ class EventManager:
             "raw": raw,
             "start_time": start_time,
             "unprocessed": unprocessed,
-            "cache_key": cache_key,
         }
 
         # After calling _pull_out_data we get some keys in the job like the platform
@@ -631,7 +629,6 @@ class PersistRetryState(TypedDict):
     start_time: float | None
     received_timestamp: float
     recorded_timestamp: float | None
-    cache_key: str | None
     unprocessed: MutableMapping[str, Any] | None
 
 
@@ -648,7 +645,6 @@ class TransactionPersistRetryState(TypedDict):
     category: int
     start_time: float | None
     received_timestamp: float
-    cache_key: str | None
     skip_send_first_transaction: bool
 
 
@@ -676,7 +672,6 @@ def _persist_retry_state(job: Job, group_info: GroupInfo) -> PersistRetryState:
         "start_time": job["start_time"],
         "received_timestamp": job["received_timestamp"],
         "recorded_timestamp": job["recorded_timestamp"],
-        "cache_key": job["cache_key"],
         "unprocessed": job["unprocessed"],
     }
 
@@ -713,7 +708,6 @@ def resume_persist_error_event(project: Project, state: PersistRetryState) -> Ev
         "recorded_timestamp": state["recorded_timestamp"],
         "event_metrics": event.data["_metrics"],
         "groups": [group_info],
-        "cache_key": state["cache_key"],
         "unprocessed": state["unprocessed"],
     }
 
@@ -723,7 +717,6 @@ def resume_persist_error_event(project: Project, state: PersistRetryState) -> Ev
         group_info=group_info,
         attachments=[],
         is_reprocessed=is_reprocessed_event(job["data"]),
-        cache_key=state["cache_key"],
     )
 
 
@@ -1256,18 +1249,11 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
     for job in jobs:
         # Write the event to Nodestore
         subkeys = {}
-        unprocessed_source = "inline"
 
         event = job["event"]
         # We only care about `unprocessed` for error events
         if event.get_event_type() not in ("transaction", "generic") and job["groups"]:
             unprocessed = job.get("unprocessed")
-            # Clean up after `store.enable-inline-payloads` is 1.0 and
-            # `store.disable-processing-store` is `True`
-            cache_key = job.get("cache_key")
-            if unprocessed is None and cache_key:
-                unprocessed_source = "processing_store"
-                unprocessed = event_processing_store.get(cache_key, unprocessed=True)
             if unprocessed is not None:
                 subkeys["unprocessed"] = unprocessed
 
@@ -1275,11 +1261,7 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
         job["event"].data.save(subkeys=subkeys)
 
         if "unprocessed" in subkeys:
-            metrics.incr(
-                "events.unprocessed_copy.promoted",
-                tags={"source": unprocessed_source},
-                sample_rate=1.0,
-            )
+            metrics.incr("events.unprocessed_copy.promoted", sample_rate=1.0)
 
         if app_feature:
             event_size = 0
@@ -2893,7 +2875,6 @@ def _transaction_persist_retry_state(
         "category": int(job["category"]),
         "start_time": job["start_time"],
         "received_timestamp": job["received_timestamp"],
-        "cache_key": job["cache_key"],
         "skip_send_first_transaction": skip_send_first_transaction,
     }
 
@@ -2924,7 +2905,6 @@ def resume_persist_transaction_event(
         "release": Release.get(project, release_version) if release_version else None,
         "event_metrics": data["_metrics"],
         "groups": [],
-        "cache_key": state["cache_key"],
     }
 
     _persist_transaction_events([job], {project.id: project}, state["skip_send_first_transaction"])

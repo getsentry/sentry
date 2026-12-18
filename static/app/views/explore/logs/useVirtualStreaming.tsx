@@ -107,6 +107,7 @@ export function useVirtualStreaming({
     let selectedRow = pageData[0];
     for (const row of pageData) {
       const rowTimestamp = Number(
+        // oxlint-disable-next-line react/todo
         BigInt(row[OurLogKnownFieldKey.TIMESTAMP_PRECISE]) / 1_000_000n
       );
       if (rowTimestamp <= targetTimestamp) {
@@ -116,8 +117,10 @@ export function useVirtualStreaming({
     }
 
     const initialTimestamp = selectedRow
-      ? Number(BigInt(selectedRow[OurLogKnownFieldKey.TIMESTAMP_PRECISE]) / 1_000_000n)
+      ? // oxlint-disable-next-line react/todo
+        Number(BigInt(selectedRow[OurLogKnownFieldKey.TIMESTAMP_PRECISE]) / 1_000_000n)
       : Number(
+          // oxlint-disable-next-line react/todo
           BigInt(pageData[0]?.[OurLogKnownFieldKey.TIMESTAMP_PRECISE] ?? 0n) / 1_000_000n
         );
 
@@ -209,6 +212,7 @@ export function useVirtualStreaming({
     }
 
     // Since data is always sorted by timestamp descending, the first row (index 0) is the latest timestamp.
+    // oxlint-disable-next-line react/todo
     return Number(BigInt(rawTimestamp) / 1_000_000n);
   }, [data]);
 

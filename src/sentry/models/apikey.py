@@ -33,6 +33,7 @@ class ApiKeyStatus:
 class ApiKey(ReplicatedControlModel, HasApiScopes):
     __relocation_scope__ = RelocationScope.Global
     category = OutboxCategory.API_KEY_UPDATE
+    default_flush = True
     replication_version = 3
 
     organization_id = HybridCloudForeignKey("sentry.Organization", on_delete="CASCADE")
