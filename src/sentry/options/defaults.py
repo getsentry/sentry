@@ -3877,6 +3877,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Score each recent minute against the same minute of past weeks.
+register(
+    "ingest_health.scoring.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # OUTAGE DETECTOR
 # Count outbound calls to third-party dependencies in process-spans and post_process.
