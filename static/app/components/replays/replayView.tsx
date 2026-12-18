@@ -71,6 +71,7 @@ export function ReplayView({isLoading, layout, toggleFullscreen, toggleLayout}: 
               <Flex align="center" flex="1" gap="md" width="100%">
                 {replay?.getReplay()?.sdk.name?.includes('flutter') ? (
                   <InfoTip
+                    aria-label={t('Screen names')}
                     title={tct(
                       'In order to see the correct screen name, you need to configure the [link:Sentry Routing Instrumentation].',
                       {

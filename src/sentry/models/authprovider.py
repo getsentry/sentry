@@ -37,6 +37,7 @@ SCIM_INTERNAL_INTEGRATION_OVERVIEW = (
 class AuthProvider(ReplicatedControlModel):
     __relocation_scope__ = RelocationScope.Global
     category = OutboxCategory.AUTH_PROVIDER_UPDATE
+    default_flush = True
 
     organization_id = HybridCloudForeignKey("sentry.Organization", on_delete="cascade", unique=True)
     provider = models.CharField(max_length=128)

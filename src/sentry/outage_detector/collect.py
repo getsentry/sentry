@@ -51,6 +51,9 @@ HTTP_CLIENT_OP = "http.client"
 # The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
 # has the status code. Count the call from that one.
 BOTO3_ORIGIN = "auto.http.boto3"
+# Python SDKs before 2.7.0 set no origin on that span, but always name it `aws.{service}.{operation}`.
+PYTHON_SDK_PREFIX = "sentry.python"
+OLD_BOTO3_DESCRIPTION_PREFIX = "aws."
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
@@ -121,6 +124,28 @@ def is_http_client(span: OutageDetectorSpanEvent) -> bool:
         and attributes.op is not None
         and attributes.op.value == HTTP_CLIENT_OP
     )
+
+
+def is_boto3_parent(attributes: OutageDetectorSpanAttributes) -> bool:
+    origin = attributes.origin.value if attributes.origin else None
+    if origin:
+        return origin == BOTO3_ORIGIN
+    sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
+    description = attributes.description.as_str if attributes.description else None
+    return (
+        sdk_name is not None
+        and sdk_name.startswith(PYTHON_SDK_PREFIX)
+        and description is not None
+        and description.startswith(OLD_BOTO3_DESCRIPTION_PREFIX)
+    )
+
+
+def no_response_skip_reason(attributes: OutageDetectorSpanAttributes) -> SkipReason | None:
+    """Why a call with no status code we can read shouldn't count as no_resp, if it shouldn't."""
+    for status_code in (attributes.http_status_code, attributes.sentry_status_code):
+        if status_code is not None and status_code.is_scrubbed:
+            return SkipReason.SCRUBBED_STATUS
+    return None
 
 
 @dataclass
@@ -331,7 +356,7 @@ def count_span(
     if age_skip is not None:
         counts.skipped[age_skip] += 1
         return
-    if attributes.origin is not None and attributes.origin.value == BOTO3_ORIGIN:
+    if is_boto3_parent(attributes):
         counts.skipped[SkipReason.BOTO3_PARENT] += 1
         return
 
@@ -344,6 +369,7 @@ def count_span(
     sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
     platform = attributes.platform.value if attributes.platform else None
     origin = attributes.origin.value if attributes.origin else None
+    sentry_status = attributes.sentry_status.as_str if attributes.sentry_status else None
     call = classify_span(
         SpanCall(
             url=span_url(attributes),
@@ -379,11 +405,18 @@ def count_span(
                     "sdk_name": _short(sdk_name),
                     "platform": _short(platform),
                     "origin": _short(origin),
+                    "sentry_status": _short(sentry_status),
                     "organization_id": span.organization_id,
                     "project_id": span.project_id,
                 },
             )
         return
+
+    if call.outcome is Outcome.NO_RESPONSE:
+        no_response_skip = no_response_skip_reason(attributes)
+        if no_response_skip is not None:
+            counts.skipped[no_response_skip] += 1
+            return
 
     class_name = call.client_class.name
     bucket = add_call(
@@ -412,6 +445,7 @@ def count_span(
                 "http_response_status_code": _raw_status(attributes.http_status_code),
                 "sentry_status_code": _raw_status(attributes.sentry_status_code),
                 "span_status": _short(span.status),
+                "sentry_status": _short(sentry_status),
                 "duration_ms": round((span.end_timestamp - span.start_timestamp) * 1000),
                 "organization_id": span.organization_id,
                 "project_id": span.project_id,

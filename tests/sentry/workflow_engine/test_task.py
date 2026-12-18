@@ -1,9 +1,14 @@
 from typing import Any
 from unittest import mock
 
+import pytest
 from google.api_core.exceptions import RetryError
+from rediscluster.exceptions import RedisClusterException
+from sentry_protos.taskbroker.v1.taskbroker_pb2 import RetryState, TaskActivation
 from sentry_sdk import traces
+from taskbroker_client.state import clear_current_task, set_current_task
 
+from sentry.eventstream.base import GroupState
 from sentry.incidents.grouptype import MetricIssue
 from sentry.issues.status_change_consumer import process_status_change_message, update_status
 from sentry.issues.status_change_message import StatusChangeMessageData
@@ -20,8 +25,12 @@ from sentry.workflow_engine.processors.evaluations import (
     WorkflowEvaluationOutcome,
 )
 from sentry.workflow_engine.processors.workflow import EvaluationStats
+from sentry.workflow_engine.tasks.delayed_workflows import process_delayed_workflows
 from sentry.workflow_engine.tasks.utils import fetch_event
-from sentry.workflow_engine.tasks.workflows import process_workflow_activity
+from sentry.workflow_engine.tasks.workflows import (
+    process_workflow_activity,
+    process_workflows_event,
+)
 from sentry.workflow_engine.types import WorkflowEventData
 
 
@@ -45,6 +54,77 @@ class FetchEventTests(TestCase):
             assert result is not None
 
 
+@pytest.mark.parametrize(
+    ("retry_state", "error_type", "should_retry"),
+    [
+        pytest.param(
+            RetryState(attempts=0, max_attempts=3), RedisClusterException, True, id="first"
+        ),
+        pytest.param(
+            RetryState(attempts=2, max_attempts=3), RedisClusterException, False, id="final"
+        ),
+        pytest.param(
+            RetryState(attempts=2, max_attempts=4), RedisClusterException, False, id="stale-budget"
+        ),
+        pytest.param(RetryState(attempts=0, max_attempts=3), RuntimeError, True, id="non-redis"),
+    ],
+)
+def test_process_workflows_event_defers_to_worker(
+    request: pytest.FixtureRequest,
+    retry_state: RetryState,
+    error_type: type[Exception],
+    should_retry: bool,
+) -> None:
+    set_current_task(TaskActivation(retry_state=retry_state))
+    request.addfinalizer(clear_current_task)
+
+    error = error_type("workflow failed")
+    with (
+        mock.patch("sentry.workflow_engine.tasks.workflows.build_workflow_event_data_from_event"),
+        mock.patch(
+            "sentry.workflow_engine.processors.workflow.process_workflows", side_effect=error
+        ),
+        mock.patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture_exception,
+        pytest.raises(error_type) as exc_info,
+    ):
+        process_workflows_event(
+            event_id="event-id",
+            group_id=1,
+            occurrence_id=None,
+            group_state=GroupState(
+                id=1, is_new=True, is_regression=False, is_new_group_environment=False
+            ),
+            has_escalated=False,
+        )
+
+    assert exc_info.value is error
+    capture_exception.assert_not_called()
+    retry = process_workflows_event.retry
+    assert retry is not None
+    assert retry.should_retry(retry_state, exc_info.value) is should_retry
+
+
+@pytest.mark.parametrize(
+    ("task", "expected_captures"),
+    [pytest.param(None, 1, id="direct"), pytest.param(mock.sentinel.task, 0, id="worker")],
+)
+def test_delayed_workflow_redis_failure_capture(task: object, expected_captures: int) -> None:
+    with (
+        mock.patch(
+            "sentry.workflow_engine.tasks.delayed_workflows.current_task", return_value=task
+        ),
+        mock.patch(
+            "sentry.workflow_engine.processors.delayed_workflow.process_delayed_workflows",
+            side_effect=RedisClusterException,
+        ),
+        mock.patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture,
+        pytest.raises(RedisClusterException),
+    ):
+        process_delayed_workflows(project_id=1)
+
+    assert capture.call_count == expected_captures
+
+
 class TestProcessWorkflowActivity(TestCase):
     def setUp(self) -> None:
         self.group = self.create_group(project=self.project, type=MetricIssue.type_id)
@@ -56,6 +136,22 @@ class TestProcessWorkflowActivity(TestCase):
         )
         self.activity.save()
         self.detector = self.create_detector(type=MetricIssue.slug)
+
+    def test_activity_redis_failure_reaches_worker_without_capture(self) -> None:
+        with (
+            mock.patch("sentry.workflow_engine.tasks.workflows.current_task"),
+            mock.patch(
+                "sentry.workflow_engine.processors.workflow.process_workflows",
+                side_effect=RedisClusterException,
+            ),
+            mock.patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture,
+            pytest.raises(RedisClusterException),
+        ):
+            process_workflow_activity(
+                activity_id=self.activity.id, group_id=self.group.id, detector_id=self.detector.id
+            )
+
+        capture.assert_not_called()
 
     @override_options({"workflow_engine.evaluation_log_sample_rate": 1.0})
     @mock.patch("sentry.workflow_engine.processors.evaluations.logging.logger")

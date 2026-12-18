@@ -158,7 +158,11 @@ function openKeyboardShortcutsModal() {
 export function KeyboardShortcutsButton() {
   const organization = useOrganization();
   return (
-    <Tooltip title={<KeyboardShortcutsList columns="1fr" />} maxWidth={360}>
+    <Tooltip
+      aria-label={t('Keyboard shortcuts')}
+      title={<KeyboardShortcutsList columns="1fr" />}
+      maxWidth={360}
+    >
       <Button
         size="xs"
         icon={<IconCommand />}

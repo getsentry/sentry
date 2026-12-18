@@ -152,18 +152,33 @@ environments = [
 ]
 
 [[tool.uv.index]]
-# We don't allow using public pypi - submit a PR to
-# https://github.com/getsentry/pypi to add a dependency.
-name = "sentry-pypi"
-url = "https://pypi.devinfra.sentry.io/simple"
+# Sentry's mirror of public PyPI, which screens packages with Socket.
+name = "sfw"
+url = "https://sfw.security.sentry.io/pypi/simple"
 default = true
 
 [[tool.uv.index]]
-# Org-level Dependabot registry. Declaring it here stops Dependabot from
-# passing it as `--default-index`; `explicit` keeps uv from ever using it.
-name = "sfw"
-url = "https://sfw.security.sentry.io/pypi/simple"
+# Internal PyPI, only for the packages in [tool.uv.sources]: public PyPI lacks
+# their wheels, or their compiled wheels, for macOS arm64, Linux x86_64, or
+# Linux aarch64. Build them in https://github.com/getsentry/pypi.
+name = "sentry-pypi"
+url = "https://pypi.devinfra.sentry.io/simple"
 explicit = true
+
+[tool.uv.sources]
+avalara = { index = "sentry-pypi" }
+fido2 = { index = "sentry-pypi" }
+google-crc32c = { index = "sentry-pypi" }
+hiredis = { index = "sentry-pypi" }
+maxminddb = { index = "sentry-pypi" }
+mmh3 = { index = "sentry-pypi" }
+petname = { index = "sentry-pypi" }
+psutil = { index = "sentry-pypi" }
+pycountry = { index = "sentry-pypi" }
+pydantic = { index = "sentry-pypi" }
+python-u2flib-server = { index = "sentry-pypi" }
+simplejson = { index = "sentry-pypi" }
+zstandard = { index = "sentry-pypi" }
 
 [project.scripts]
 sentry = "sentry.__main__:main"
