@@ -33,6 +33,7 @@ export function OAuthConsentFixture(
     stage: 'consent',
     transactionId: 'prepared-transaction',
     organizationOptions: [],
+    serviceAccountOrganizationOptions: [],
     hasExistingConsent: false,
     ...overrides,
   };
