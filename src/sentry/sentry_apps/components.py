@@ -3,12 +3,9 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Mapping, MutableMapping
 from typing import Any
-from urllib.parse import urlparse, urlunparse
-
-from django.utils.encoding import force_str
-from django.utils.http import urlencode
 
 from sentry.sentry_apps.external_requests.select_requester import SelectRequester
+from sentry.sentry_apps.external_requests.utils import build_sentry_app_url
 from sentry.sentry_apps.models.sentry_app_component import SentryAppComponent
 from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
 from sentry.sentry_apps.services.app.model import RpcSentryAppComponent, RpcSentryAppInstallation
@@ -47,16 +44,14 @@ class SentryAppComponentPreparer:
                 status_code=500,
             )
 
-        urlparts = list(urlparse(force_str(self.install.sentry_app.webhook_url)))
-        urlparts[2] = str(uri)
-
         query = {"installationId": self.install.uuid}
 
         if self.project_slug:
             query["projectSlug"] = self.project_slug
 
-        urlparts[4] = urlencode(query)
-        schema.update({"url": urlunparse(urlparts)})
+        schema.update(
+            {"url": build_sentry_app_url(str(self.install.sentry_app.webhook_url), str(uri), query)}
+        )
 
     def _prepare_issue_link(self) -> None:
         schema = dict(**self.component.app_schema)
