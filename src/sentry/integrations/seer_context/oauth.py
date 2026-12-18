@@ -71,7 +71,7 @@ class OAuthToken(BaseModel):
 
 
 class SeerContextOAuthApp(ABC):
-    """A provider's OAuth app that grants Seer read-only access to provider organizations.
+    """A provider's OAuth app that gives Seer access to provider organizations.
 
     A grant covers one organization unless the app sets `allows_multiple_organizations`.
 
@@ -90,6 +90,8 @@ class SeerContextOAuthApp(ABC):
     client_id_setting: str
     client_secret_setting: str
     permissions_error: str
+    # What the provider calls the organization a grant covers, in user-facing messages.
+    organization_noun = "organization"
     max_token_lifetime = timedelta(days=30)
     token_success_statuses: frozenset[int] = frozenset({200})
     revoke_success_statuses: frozenset[int] = frozenset({200})
@@ -136,7 +138,8 @@ class SeerContextOAuthApp(ABC):
                 f"{self.name} integration, then install it again."
             )
         return (
-            f"Remove the current {self.name} connection before connecting a different organization."
+            f"Remove the current {self.name} connection before connecting a different "
+            f"{self.organization_noun}."
         )
 
     @property
@@ -149,6 +152,23 @@ class SeerContextOAuthApp(ABC):
         if not client_id or not client_secret:
             raise IntegrationConfigurationError(f"{self.name} OAuth is not configured in Sentry.")
         return client_id, client_secret
+
+    def authorize_params(self) -> dict[str, str]:
+        """Query parameters the provider needs in the authorization URL, such as scopes."""
+        return {}
+
+    def organizations_request(self) -> dict[str, Any]:
+        """The `method`, and any `json` body, of the request to `organizations_url`.
+
+        The base sets `headers` and `timeout`, so these keys must not be returned.
+        """
+        return {"method": "GET"}
+
+    def organizations_error_status(self, body: Any) -> int | None:
+        """The HTTP status that an error in a response's body stands for, for APIs such as
+        GraphQL that report authentication and permission errors there, whatever the HTTP
+        status of the response."""
+        return None
 
     @abstractmethod
     def token_request(
@@ -285,19 +305,22 @@ class SeerContextOAuthApp(ABC):
                 params=query,
                 headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
                 timeout=10,
+                **self.organizations_request(),
             )
         except (RestrictedIPAddress, RequestException):
             raise IntegrationConfigurationError(self.unreachable_error) from None
-        if response.status_code == 401:
-            raise IntegrationConfigurationError(self.authorization_error)
-        if response.status_code == 403:
-            raise IntegrationConfigurationError(self.permissions_error)
-        if response.status_code != 200:
-            raise IntegrationConfigurationError(self.response_error)
         try:
-            return orjson.loads(safe_urlread(response))
+            body = orjson.loads(safe_urlread(response))
         except orjson.JSONDecodeError:
-            raise IntegrationConfigurationError(self.response_error) from None
+            body = None
+        status = self.organizations_error_status(body) or response.status_code
+        if status == 401:
+            raise IntegrationConfigurationError(self.authorization_error)
+        if status == 403:
+            raise IntegrationConfigurationError(self.permissions_error)
+        if status != 200 or body is None:
+            raise IntegrationConfigurationError(self.response_error)
+        return body
 
     def fetch_organizations(self, access_token: str) -> list[SeerContextOrganization]:
         """Identify the organizations selected in the provider's consent screen."""
