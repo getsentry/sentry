@@ -18,7 +18,7 @@ export default Storybook.story('Investigations — Hypothesis status', story => 
       <p>
         The status sits beside the hypothesis number. Its label comes from{' '}
         <code>effectiveStatus</code>, <code>decisionSource</code> and the shape of{' '}
-        <code>verificationSteps</code> together. Every row below is the projection shape
+        <code>verificationSteps</code> together. Every row below is the hypothesis shape
         that produces that status.
       </p>
       <p>Confidence percentages are omitted from every state.</p>
@@ -76,13 +76,13 @@ export default Storybook.story('Investigations — Hypothesis status', story => 
 });
 
 type StatusBoxRow = {
-  /** What in the projection puts the hypothesis into this state. */
+  /** What in the data puts the hypothesis into this state. */
   caption: string;
   hypothesis: InvestigationHypothesis;
   key: string;
 };
 
-/** Each box beside the projection shape that produces it. */
+/** Each box beside the hypothesis shape that produces it. */
 function StatusBoxes({rows}: {rows: StatusBoxRow[]}) {
   return (
     <Storybook.Demo direction="column" align="stretch" maxHeight="none">

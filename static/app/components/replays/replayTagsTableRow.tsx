@@ -12,6 +12,7 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
 import {CollapsibleValue} from 'sentry/components/structuredEventData/collapsibleValue';
 import {Version} from 'sentry/components/version';
+import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext/quickContextWrapper';
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';
@@ -121,6 +122,7 @@ export function ReplayTagsTableRow({name, values, generateUrl}: Props) {
           <ValueContainer>
             <StyledTooltip
               disabled={releaseKeys.includes(name)}
+              aria-label={t('Tag values')}
               title={
                 expandedViewKeys.includes(name) ? (
                   <Text as="div" align="left">

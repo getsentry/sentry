@@ -382,22 +382,6 @@
   "components/featureFlags/hooks/useFlagSeries.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
-  "components/feedback/feedbackItem/feedbackItemSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/feedback/feedbackItem/feedbackScreenshot.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/feedback/feedbackItem/feedbackShortId.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2}
-  },
-  "components/feedback/feedbackItem/feedbackUrl.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "components/feedback/feedbackItem/screenshotSection.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
   "components/feedback/list/feedbackList.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
@@ -2439,6 +2423,22 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
+  "views/feedback/feedbackItem/feedbackItemSection.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/feedback/feedbackItem/feedbackScreenshot.tsx": {
+    "@sentry/scraps/no-direct-tooltip": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
+  "views/feedback/feedbackItem/feedbackShortId.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 2}
+  },
+  "views/feedback/feedbackItem/feedbackUrl.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 1}
+  },
+  "views/feedback/feedbackItem/screenshotSection.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 1}
+  },
   "views/inbox/inboxIssuePreview.tsx": {"@sentry/scraps/no-direct-tooltip": {"count": 1}},
   "views/inbox/inboxIssueStackTrace.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
@@ -2783,9 +2783,6 @@
   "views/issueList/issueViews/createIssueViewModal.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/issueList/issueViews/issueViewSaveButton.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
-  },
   "views/issueList/issueViews/issueViewsList/issueViewsList.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -2925,7 +2922,7 @@
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
   "views/performance/traceDetails/clockDriftIndicators.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 3}
+    "@sentry/scraps/no-direct-tooltip": {"count": 2}
   },
   "views/performance/traceDetails/collapsedGapMarkers.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
@@ -2945,10 +2942,6 @@
   "views/performance/traceDetails/traceContextVitals.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 5}
-  },
-  "views/performance/traceDetails/traceDrawer/details/durationComparison.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1},
-    "@sentry/scraps/no-legacy-colors": {"count": 4}
   },
   "views/performance/traceDetails/traceDrawer/details/highlightedAttributes.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},

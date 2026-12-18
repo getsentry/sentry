@@ -302,6 +302,15 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# When disabled, any subdomain of SENTRY_BASE_HOSTNAME still gets credentialed
+# CORS and origins outside is_credentialed_origin are only logged.
+register(
+    "api.cors.enforce-credentialed-origins",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # POST rate limit for ProjectTransferEndpoint, overridable via automator.
 register(
     "api.project-transfer.rate-limit-overrides",
@@ -978,6 +987,15 @@ register(
 # inbound sync at all.
 register(
     "jira.forge.issue-events-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Jira integrations kept on Connect in both directions, whatever the lists and rates above
+# say, such as sites that asked to be switched last. Removing one lets the lists and rates
+# apply to it again. Forge-only integrations have no Connect secret and aren't affected.
+register(
+    "jira.forge.excluded-integration-ids",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -1987,21 +2005,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "store.enable-inline-payloads",
-    type=Float,
-    default=1.0,
-    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Suppresses working-cache keys only for events entering in the inline cohort.
-# Keyless events remain inline after rollout changes; keyed events keep writing.
-# Unprocessed backups are also passed inline instead of being written to Redis.
-register(
-    "store.disable-processing-store",
-    type=Bool,
-    default=True,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "post_process.get-autoassign-owners",
     type=Sequence,
     default=[],
@@ -2687,12 +2690,6 @@ register(
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "insights.span-samples-query.sample-rate",
-    type=Float,
-    default=0.0,  # 0 acts as 'no sampling'
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 register(
     "performance.spans-tags-key.max",
@@ -3110,22 +3107,12 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "backpressure.high_watermarks.processing-store",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "backpressure.high_watermarks.processing-locks",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
     "backpressure.high_watermarks.post-process-locks",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "backpressure.high_watermarks.processing-store-transactions",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -3914,6 +3901,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Leave chronic orgs out of the score and the baseline. ClassSettings says which orgs are chronic.
+register(
+    "outage_detector.exclude_chronic_orgs",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Overrides for each client class's detector thresholds, by name. See ClassSettings.
 register(
     "outage_detector.thresholds.backend",
@@ -4317,6 +4311,17 @@ register(
     "secret-scanning.github.enable-signature-verification",
     type=Bool,
     default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Measurement-only probe (SEC-2369): when on, the auth path runs the debounced
+# cache check a `date_last_used` on ApiToken would use and emits a metric where
+# the DB write would go, without adding a column or writing anything. Lets us
+# size the write volume on one region before committing to the schema change.
+register(
+    "apitoken.measure-last-used",
+    type=Bool,
+    default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

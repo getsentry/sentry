@@ -53,7 +53,6 @@ function useRollbackProject() {
         });
       } catch (err) {
         Sentry.withScope(scope => {
-          // oxlint-disable-next-line react/invariant
           scope.setExtra('error', err);
           Sentry.captureMessage('Failed to rollback project');
         });
