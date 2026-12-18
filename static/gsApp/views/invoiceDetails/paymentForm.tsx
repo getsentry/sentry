@@ -3,7 +3,7 @@ import {useQueryState} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -31,9 +31,7 @@ export default function InvoiceDetailsPaymentForm({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">{t('Pay Bill')}</Heading>
-      </Header>
+      <Header title={t('Pay Bill')} />
       <Body>
         <Stack gap="sm">
           <Text as="p">

@@ -98,8 +98,12 @@ def test_translate_keeps_untranslated_scopes() -> None:
     }
 
 
-def test_translate_project_read_adds_attachment_read() -> None:
-    assert translate_deprecated_scopes(["project:read"]) == {"project:read", "attachment:read"}
+def test_translate_project_read_adds_granular_scopes() -> None:
+    assert translate_deprecated_scopes(["project:read"]) == {
+        "project:read",
+        "attachment:read",
+        "release:read",
+    }
 
 
 def test_translate_empty() -> None:

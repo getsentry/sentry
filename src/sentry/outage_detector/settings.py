@@ -39,6 +39,8 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     # Suspect needs this many active orgs, in this window or usually, and this many failing.
     min_active_orgs: Annotated[int, msgspec.Meta(ge=0)] = 30
     min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 10
+    # Abnormal needs this many failing orgs. Most one-org failures are that org's own problem.
+    abnormal_min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 3
 
     # Scores are -log10 of the chance that at least that many orgs fail at the baseline share.
     abnormal_score: Annotated[float, msgspec.Meta(gt=0)] = 3.0
@@ -70,11 +72,23 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     # with at least fast_confirm_min_share of orgs failing get max_full_outage_seconds instead.
     max_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 24 * 60 * 60
     max_full_outage_seconds: Annotated[int, msgspec.Meta(ge=1)] = 72 * 60 * 60
-    # Log windows that aren't healthy, or that score this much with at least min_failing_orgs
-    # failing, so we can replay other thresholds from the logs.
+    # Log windows that aren't healthy, or that score this much with at least
+    # abnormal_min_failing_orgs failing, so we can replay other thresholds from the logs.
     log_score: Annotated[float, msgspec.Meta(ge=0)] = 2.0
     # Also log this share of the other windows, marked as sampled.
     log_sample_rate: Annotated[float, msgspec.Meta(ge=0, le=1)] = 0.01
+
+    # An org is chronic once its failure rate reaches chronic_min_rate, we first saw it vote at
+    # least chronic_min_history_hours ago, and it voted in chronic_min_windows windows, so a few
+    # failures from an org that rarely votes don't make it chronic. The rate and the window count
+    # weigh each window by its age, with this half-life. With the
+    # outage_detector.exclude_chronic_orgs option, chronic orgs are left out of the score and the
+    # baseline, but still count toward min_active_orgs. A window with only chronic orgs can't
+    # resolve an outage.
+    chronic_min_rate: Annotated[float, msgspec.Meta(gt=0, le=1)] = 0.8
+    chronic_half_life_hours: Annotated[int, msgspec.Meta(ge=1)] = 12
+    chronic_min_history_hours: Annotated[int, msgspec.Meta(ge=0)] = 24
+    chronic_min_windows: Annotated[int, msgspec.Meta(ge=0)] = 20
 
     # A leaf needs this many failing orgs to count toward the 2 abnormal leaves that open a parent.
     rollup_leaf_min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 3

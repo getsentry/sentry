@@ -338,9 +338,7 @@ export function EditHighlightsModal({
   const columnCount = 3;
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Edit Event Highlights')}</Heading>
-      </Header>
+      <Header title={t('Edit Event Highlights')} />
       <Body css={modalBodyCss(theme)}>
         <EditPreviewHighlightSection
           event={event}

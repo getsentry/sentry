@@ -23,7 +23,6 @@ from packaging.version import parse as parse_version
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
 from sentry_sdk import traces
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 
 from sentry import features, options, quotas
@@ -162,7 +161,6 @@ def _process_profile_from_kafka(message_bytes: bytes, headers: dict[str, str]) -
     namespace=ingest_profiling_passthrough_tasks,
     processing_deadline_duration=80,
     retry=Retry(times=2, delay=5),
-    compression_type=CompressionType.ZSTD,
     silo_mode=SiloMode.CELL,
     pass_headers=True,
 )
