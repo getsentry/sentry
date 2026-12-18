@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import {Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {
   act,
@@ -208,6 +209,33 @@ it('names the dialog with aria-label and draws no header', () => {
   expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
   expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', {name: 'Close Modal'})).not.toBeInTheDocument();
+});
+
+it('focuses the dialog when it opens', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() =>
+    openModal(({Header, Body}) => (
+      <Fragment>
+        <Header title="Create filter" />
+        <Body>
+          <input aria-label="Name" />
+        </Body>
+      </Fragment>
+    ))
+  );
+  expect(screen.getByRole('dialog', {name: 'Create filter'})).toHaveFocus();
+});
+
+it('keeps focus on a field that focuses itself', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() =>
+    openModal(({Body}) => (
+      <Body>
+        <input aria-label="Name" autoFocus />
+      </Body>
+    ))
+  );
+  expect(screen.getByRole('textbox', {name: 'Name'})).toHaveFocus();
 });
 
 it('leaves the dialog unnamed when it has no header', () => {
