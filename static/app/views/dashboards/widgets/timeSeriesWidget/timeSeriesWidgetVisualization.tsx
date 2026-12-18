@@ -860,6 +860,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       lowConfidenceStripes: props.showConfidence,
+      lowConfidenceStretches: props.showConfidence,
       yAxisOffsets: areaYAxisOffsets,
     });
 

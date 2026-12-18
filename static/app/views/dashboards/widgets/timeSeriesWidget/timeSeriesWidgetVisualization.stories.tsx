@@ -925,6 +925,8 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
           samples to be reliable. With <code>showConfidence</code>,{' '}
           <code>TimeSeriesWidgetVisualization</code> hatches over any stretch of time
           where a visible series has low confidence data, and the tooltip labels them.
+          Lines are also drawn thicker, in a contrasting shade of their color, where they
+          have low confidence data, so it's clear which line is low.
         </p>
 
         <Heading as="h3" size="md">
