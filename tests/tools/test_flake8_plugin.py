@@ -2406,6 +2406,31 @@ class E(Endpoint):
     assert _run_input(src, SHAPED | frozenset({"declared"})) == []
 
 
+def test_S028_declared_parse_input_is_not_a_hand_off() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PRIVATE}
+
+    @extend_schema(request=ServiceHookProjectsInput)
+    def post(self, request) -> Response[X]:
+        return parse_input(request.data, ServiceHookProjectsInput)
+"""
+    assert _run_input(src, SHAPED | frozenset({"declared"})) == []
+
+
+def test_S025_undeclared_parse_input_is_reported() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PRIVATE}
+
+    def post(self, request) -> Response[X]:
+        return parse_input(request.data, ServiceHookProjectsInput)
+"""
+    errors = _run_input(src, SHAPED | frozenset({"declared"}))
+    assert len(errors) == 1
+    assert "S025 ServiceHookProjectsInput validates the request body" in errors[0]
+
+
 def test_S028_runtime_chosen_serializer_class_is_not_a_hand_off() -> None:
     src = """\
 class E(Endpoint):

@@ -732,6 +732,17 @@ def _msgspec_validator(node: ast.Call) -> tuple[ast.expr, str] | None:
             if len(node.args) > 1
             else next((kw.value for kw in node.keywords if kw.arg == "type"), None)
         )
+    elif qualified in ("parse_input", "sentry.api.inputs.parse_input"):
+        data_arg = (
+            node.args[0]
+            if node.args
+            else next((kw.value for kw in node.keywords if kw.arg == "data"), None)
+        )
+        schema = (
+            node.args[1]
+            if len(node.args) > 1
+            else next((kw.value for kw in node.keywords if kw.arg == "schema"), None)
+        )
     else:
         return None
     if data_arg is None or schema is None:
