@@ -6,6 +6,7 @@ import {Link} from '@sentry/scraps/link';
 
 import {Duration} from 'sentry/components/duration';
 import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
+import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t, tct, tn} from 'sentry/locale';
 import type {
   GroupActivity,
@@ -482,7 +483,15 @@ function getActivityItemContent({
         details: tct('into [events]', {
           events: (
             <Link
-              to={`/organizations/${organization.slug}/issues/?query=reprocessing.original_issue_id:${activity.data.oldGroupId}&referrer=group-activity-reprocesses`}
+              to={{
+                pathname: issuesLink,
+                query: {
+                  project: project.id,
+                  query: `reprocessing.original_issue_id:${activity.data.oldGroupId}`,
+                  statsPeriod: `${MAX_PICKABLE_DAYS}d`,
+                  referrer: 'group-activity-reprocesses',
+                },
+              }}
             >
               {tn('%s new event', '%s new events', activity.data.eventCount)}
             </Link>
