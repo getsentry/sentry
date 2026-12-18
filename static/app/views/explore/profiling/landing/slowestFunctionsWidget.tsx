@@ -6,7 +6,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
-import omit from 'lodash/omit';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -19,8 +19,8 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {IdBadge} from 'sentry/components/idBadge';
@@ -34,6 +34,7 @@ import {t, tct} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {axisLabelFormatter, tooltipFormatter} from 'sentry/utils/discover/charts';
 import {getShortEventId} from 'sentry/utils/events';
@@ -46,9 +47,6 @@ import {
 } from 'sentry/utils/profiling/hooks/useProfileFunctions';
 import {useProfileTopEventsStats} from 'sentry/utils/profiling/hooks/useProfileTopEventsStats';
 import {generateProfileRouteFromProfileReference} from 'sentry/utils/profiling/routes';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {DataState} from 'sentry/views/explore/profiling/useLandingAnalytics';
@@ -90,8 +88,6 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
   widgetHeight,
   onDataState,
 }: SlowestFunctionsWidgetProps<F>) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const organization = useOrganization();
 
   const [sortFunction, setSortFunction] = useState<SortOption>(DEFAULT_SORTING_OPTION);
@@ -114,17 +110,13 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
     breakdownFunction,
   ]);
 
-  const slowFnCursor = useMemo(
-    () => decodeScalar(location.query[cursorName]),
-    [cursorName, location.query]
-  );
+  const [slowFnCursor, setSlowFnCursor] = useQueryState(cursorName, parseAsString);
 
   const handleCursor = useCallback(
     (cursor: string | undefined) => {
-      const {pathname, query} = location;
-      navigate({pathname, query: {...query, [cursorName]: cursor}});
+      setSlowFnCursor(cursor ?? null, {history: 'push'});
     },
-    [cursorName, location, navigate]
+    [setSlowFnCursor]
   );
 
   const paginationAnalyticsEvent = (direction: string) => {
@@ -143,7 +135,7 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
     sort: {key: sortFunction, order: 'desc'},
     query: userQuery,
     limit: MAX_FUNCTIONS,
-    cursor: slowFnCursor,
+    cursor: slowFnCursor || undefined,
   });
   const functionsQuery = useQuery({
     ...functionsQueryOptions,
@@ -220,11 +212,7 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
                   onChange={option => {
                     setSortFunction(option.value as SortOption);
                     setExpandedIndex(0);
-                    const newQuery = omit(location.query, [cursorName]);
-                    navigate(
-                      {pathname: location.pathname, query: newQuery},
-                      {replace: true}
-                    );
+                    setSlowFnCursor(null);
                   }}
                   trigger={triggerProps => (
                     <OverlayTrigger.Button
@@ -329,7 +317,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
 
   const score = Math.ceil((((func['sum()'] as number) ?? 0) / totalDuration) * BARS);
   const colors = theme.chart.getColorPalette(0);
-  const palette = Array.from<[string]>({length: BARS}).fill([colors[0]]);
+  const palette = Array.from<string>({length: BARS}).fill(colors[0]);
 
   const frame = useMemo(() => {
     return new Frame(
@@ -410,13 +398,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
             ),
           })}
         >
-          <ScoreBar
-            score={score}
-            // @ts-expect-error -- TODO: resolve this types mismatch
-            palette={palette}
-            size={20}
-            radius={0}
-          />
+          <ScoreBar score={score} palette={palette} size={20} radius={0} />
         </Tooltip>
         <DropdownMenu
           position="bottom-end"
@@ -439,7 +421,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
           }}
           items={examples}
           menuTitle={t('Example Profiles')}
-          maxHeight={300}
+          maxMenuHeight={300}
         />
       </AccordionItem>
       {isExpanded && (
@@ -466,8 +448,9 @@ function FunctionChart<F extends BreakdownFunction>({
   func,
   stats,
 }: FunctionChartProps<F>) {
-  const {selection} = usePageFilters();
+  const {start, end, period, utc} = usePageFilters().selection.datetime;
   const theme = useResolvedTheme();
+  const zoomRenderProps = useChartZoom({});
 
   const series: Series[] = useMemo(() => {
     const timestamps = stats?.data?.timestamps ?? [];
@@ -521,16 +504,17 @@ function FunctionChart<F extends BreakdownFunction>({
   }
 
   return (
-    <ChartZoom {...selection.datetime}>
-      {zoomRenderProps => (
-        <LineChart
-          data-test-id="function-chart"
-          {...zoomRenderProps}
-          {...chartOptions}
-          series={series}
-        />
-      )}
-    </ChartZoom>
+    <LineChart
+      data-test-id="function-chart"
+      {...zoomRenderProps}
+      period={period}
+      start={start ? getUtcToLocalDateObject(start) : undefined}
+      end={end ? getUtcToLocalDateObject(end) : undefined}
+      utc={utc ?? undefined}
+      showTimeInTooltip
+      {...chartOptions}
+      series={series}
+    />
   );
 }
 

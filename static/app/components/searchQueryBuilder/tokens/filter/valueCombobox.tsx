@@ -45,6 +45,7 @@ import {
   Token,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -387,6 +388,7 @@ function useFilterSuggestions({
   const shouldFetchValues =
     !shouldFetchTagKeys &&
     !isRegexValue &&
+    keyName !== CROSS_ATTRIBUTE_KEY &&
     predefinedValues === null &&
     (key ? !key.predefined : true);
   const shouldUseDefaultSuggestionOrder = shouldUseDefaultNumericSuggestions(
@@ -616,6 +618,7 @@ function ValueComboboxCustomMenu(
     showDatePicker,
     token,
     valueHint,
+    valueRowCanScroll,
     wrapperRef,
   } = useValueComboboxMenuContext();
 
@@ -635,7 +638,7 @@ function ValueComboboxCustomMenu(
     <ValueListBox
       {...props}
       portalTarget={
-        canSelectMultipleValues
+        valueRowCanScroll
           ? // oxlint-disable-next-line react/refs
             (props.portalTarget ?? wrapperRef.current)
           : props.portalTarget
@@ -707,6 +710,7 @@ export function SearchQueryBuilderValueCombobox({
   );
   const valueType = getFilterValueType(token, fieldDefinition);
   const isRegexValue = isRegexOperator(token.operator);
+  const valueRowCanScroll = canSelectMultipleValues || isRegexValue;
   const canUseWildcard =
     disallowWildcard || isRegexValue
       ? false
@@ -964,6 +968,7 @@ export function SearchQueryBuilderValueCombobox({
       showDatePicker,
       token,
       valueHint,
+      valueRowCanScroll,
       wrapperRef: topLevelWrapperRef,
     }),
     [
@@ -979,6 +984,7 @@ export function SearchQueryBuilderValueCombobox({
       showDatePicker,
       token,
       topLevelWrapperRef,
+      valueRowCanScroll,
     ]
   );
 
@@ -1481,7 +1487,7 @@ export function SearchQueryBuilderValueCombobox({
   // A multi-value row scrolls sideways, unless every value is to stay in view,
   // in which case the chips wrap onto new lines instead.
   const rowWraps = canSelectMultipleValues && showAllFilterValues;
-  const rowScrolls = (canSelectMultipleValues || isRegexValue) && !rowWraps;
+  const rowScrolls = valueRowCanScroll && !rowWraps;
 
   return (
     <ValueComboboxContext.Provider value={valueComboboxContextValue}>

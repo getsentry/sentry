@@ -2036,6 +2036,36 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
         }
         assert group.title == "Blocked 'script' from 'example.com'"
 
+    def test_csp_event_without_blocked_uri(self) -> None:
+        manager = EventManager(
+            make_event(
+                **{
+                    "csp": {
+                        "effective_directive": "script-src",
+                        "violated_directive": "script-src 'unsafe-inline'",
+                    },
+                    # this normally is normalized in relay as part of ingest
+                    "logentry": {"message": "Blocked unsafe inline 'script'"},
+                }
+            )
+        )
+        manager.normalize()
+        data = manager.get_data()
+        assert data["type"] == "csp"
+        assert "blocked_uri" not in data["csp"]
+
+        event = manager.save(self.project.id)
+
+        group = event.group
+        assert group is not None
+        assert group.data.get("type") == "csp"
+        assert group.data.get("metadata") == {
+            "directive": "script-src",
+            "initial_priority": PriorityLevel.HIGH,
+            "uri": "'self'",
+            "message": "Blocked unsafe inline 'script'",
+        }
+
     def test_transaction_event_type(self) -> None:
         manager = EventManager(
             make_event(
@@ -4594,6 +4624,24 @@ def test_cogs_event_manager(
     # We cannot assert for exact length because manager save method adds some extra fields. So we
     # assert that the length is at least greater than the expected length.
     assert formatted["amount"] >= expected_len
+
+
+@django_db_all
+def test_cogs_not_recorded_when_nodestore_save_fails(default_project: Project) -> None:
+    manager = EventManager(make_event())
+    manager.normalize()
+
+    with (
+        patch("sentry.event_manager.record") as mock_record,
+        patch(
+            "sentry.db.models.fields.node.NodeData.save",
+            side_effect=Exception("nodestore unavailable"),
+        ),
+        pytest.raises(Exception, match="nodestore unavailable"),
+    ):
+        manager.save(default_project.id)
+
+    mock_record.assert_not_called()
 
 
 class EventProcessingErrorAnalyticsTest(TestCase, SnubaTestCase):

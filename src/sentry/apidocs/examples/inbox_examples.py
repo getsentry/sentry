@@ -17,15 +17,22 @@ INBOX_EVENT = {
 
 INBOX_ITEM = {
     "id": "1",
-    "subjectType": "issue",
-    "subjectId": "789",
-    "title": "TypeError: Cannot read properties of undefined",
+    "subject": {
+        "id": "789",
+        "type": "issue",
+        "title": "TypeError: Cannot read properties of undefined",
+        "metadata": {
+            "shortId": "WEB-1A",
+            "project": {"id": "12", "slug": "web"},
+        },
+    },
     "url": "https://org-slug.sentry.io/inbox/issue/789/",
     "subtitle": INBOX_EVENT["summary"],
     "eventTypes": ["issue.user_mentioned"],
     "eventCount": 1,
     "unreadEventCount": 1,
     "latestEvent": INBOX_EVENT,
+    "isArchived": False,
     "isUnread": True,
     "lastActivityAt": "2024-01-15T12:00:00Z",
     "lastReadAt": None,

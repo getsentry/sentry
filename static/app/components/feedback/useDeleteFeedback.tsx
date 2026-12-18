@@ -5,12 +5,12 @@ import {toast} from '@sentry/scraps/toast';
 
 import {bulkDelete} from 'sentry/actionCreators/group';
 import {t} from 'sentry/locale';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 
 import {useRefetchFeedbackList} from './list/useRefetchFeedbackList';
 

@@ -64,8 +64,10 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
     <ClassNames>
       {({css}) => (
         <ListItem
-          data-test-id={option?.value == null ? undefined : String(option.value)}
-          {...option}
+          data-test-id={
+            option?.['data-test-id'] ??
+            (option?.value == null ? undefined : String(option.value))
+          }
           {...mergeProps(optionProps, {
             onClick: (event: React.MouseEvent) => event.preventDefault(),
           })}
@@ -79,7 +81,13 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
           }}
           label={label}
           labelProps={labelProps}
+          details={option?.details}
           detailsProps={descriptionProps}
+          priority={option?.priority}
+          showDetailsInOverlay={option?.showDetailsInOverlay}
+          tooltip={option?.tooltip}
+          tooltipOptions={option?.tooltipOptions}
+          trailingItems={option?.trailingItems}
           disabled={isDisabled}
           isFocused={isFocused}
           isSelected={isSelected}
@@ -111,10 +119,12 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
 export function SelectSection({
   row,
   headingStyle,
+  onHeadingMouseDown,
   children,
 }: {
   children: React.ReactNode;
   headingStyle: CSSObject;
+  onHeadingMouseDown: React.MouseEventHandler<HTMLDivElement>;
   row: VirtualRow<unknown>;
 }) {
   const heading = row.node.rendered;
@@ -123,7 +133,7 @@ export function SelectSection({
     <SectionGroup {...itemProps}>
       <div {...row.props}>
         {heading && (
-          <div {...headingProps} css={headingStyle}>
+          <div {...headingProps} css={headingStyle} onMouseDown={onHeadingMouseDown}>
             {heading}
           </div>
         )}

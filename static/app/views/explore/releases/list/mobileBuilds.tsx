@@ -8,20 +8,20 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
-import {
-  parseAsPreprodBuildsDisplay,
-  PreprodBuildsDisplay,
-} from 'sentry/components/preprod/preprodBuildsDisplay';
-import {PreprodBuildsSearchControls} from 'sentry/components/preprod/preprodBuildsSearchControls';
-import {PreprodBuildsTable} from 'sentry/components/preprod/preprodBuildsTable';
-import {PreprodOnboardingPanel} from 'sentry/components/preprod/preprodOnboardingPanel';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
+import {
+  parseAsPreprodBuildsDisplay,
+  PreprodBuildsDisplay,
+} from 'sentry/utils/preprod/preprodBuildsDisplay';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
+import {PreprodBuildsSearchControls} from 'sentry/views/preprod/components/builds/preprodBuildsSearchControls';
+import {PreprodBuildsTable} from 'sentry/views/preprod/components/builds/preprodBuildsTable';
+import {PreprodOnboardingPanel} from 'sentry/views/preprod/components/preprodOnboardingPanel';
 import {usePreprodBuildsAnalytics} from 'sentry/views/preprod/hooks/usePreprodBuildsAnalytics';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 import {buildDetailsApiOptions} from 'sentry/views/preprod/utils/buildDetailsApiOptions';
@@ -56,7 +56,7 @@ export function MobileBuilds({
     cursor,
     display: urlDisplay,
     query: searchQuery,
-  } = loadQueryParamsFromLocation(mobileBuildsQueryParsers, location);
+  } = loadQueryParams(mobileBuildsQueryParsers, location.query);
   const activeDisplay = defaultDisplay ?? urlDisplay;
 
   const buildsQueryParams = useMemo(() => {

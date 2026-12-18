@@ -89,6 +89,7 @@ export function IssueDetailsEventNavigation({
 
   const baseEventsPath = `/organizations/${organization.slug}/issues/${group.id}/events/`;
 
+  // oxlint-disable-next-line react/todo
   const grayText = css`
     color: ${theme.tokens.content.secondary};
     font-weight: ${theme.font.weight.sans.regular};
@@ -143,7 +144,12 @@ export function IssueDetailsEventNavigation({
           }}
         />
       </Navigation>
-      <LinkTabs value={currentEventKey} onChange={onTabChange} size="xs">
+      <LinkTabs
+        aria-label={t('Event selection')}
+        value={currentEventKey}
+        onChange={onTabChange}
+        size="xs"
+      >
         {({TabList}) => (
           <TabList variant="floating">
             {eventNavPresets.map(({key, label, tooltip}) => {

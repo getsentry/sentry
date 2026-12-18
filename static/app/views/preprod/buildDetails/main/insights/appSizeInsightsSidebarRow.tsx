@@ -169,7 +169,7 @@ export function AppSizeInsightsSidebarRow({
           <Button
             size="sm"
             onClick={handleToggleExpanded}
-            style={{marginBottom: isExpanded ? '16px' : '0'}}
+            style={{marginBottom: isExpanded ? theme.space.xl : '0'}}
             icon={
               <IconChevron
                 style={{

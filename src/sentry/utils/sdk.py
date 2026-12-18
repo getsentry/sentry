@@ -37,6 +37,7 @@ from sentry_sdk.utils import logger as sdk_error_logger
 
 from sentry import options
 from sentry.conf.types.sdk_config import SdkConfig
+from sentry.db.postgres.savepoint_overflow import setup_overflow_client
 from sentry.options.rollout import in_random_rollout
 from sentry.utils import json, warnings
 from sentry.utils.attributes import get_attribute_value
@@ -281,6 +282,130 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
     return None
 
 
+# The low default is for statsd metrics forwarded by SentrySDKMetricsBackend, which fan out
+# across every process. Metrics emitted with sentry_sdk.metrics directly keep the old 5/s.
+_METRICS_DEFAULT_TARGET_PER_SECOND = 0.1
+_METRICS_TARGET_PER_SECOND = {
+    "viewer_context.observation": 0.02,
+    "sentry.billing.service.method.called": 0.1,
+    "processing_errors.sourcemap_configuration.event_with_errors": 0.02,
+    "processing_errors.low_value_span_configuration.event_with_errors": 5.0,
+    "auth.deprecated_scope_translation.applied": 0.02,
+    "events.table.result_bytes": 5.0,
+    "api.deprecated.request": 5.0,
+    "slack.alert_nudge": 5.0,
+    "performance.trace.min_ts_offset": 5.0,
+    "performance.trace.max_ts_offset": 5.0,
+    "events.timeseries.cache.write_bytes": 5.0,
+    "events.timeseries.dashboard_widget.result_bytes": 5.0,
+    "llm_issue_detection.seer_request": 5.0,
+    "performance.trace.errors.count": 5.0,
+    "performance.trace.logs.count": 5.0,
+    "performance.trace.span.count": 5.0,
+    "performance.trace.iteration.count": 5.0,
+    "events.timeseries.cache.ttl": 5.0,
+    "events.timeseries.cache.read_bytes": 5.0,
+    "night_shift.eligible_projects": 5.0,
+    "night_shift.skip_reason": 5.0,
+    "night_shift.candidates_selected": 5.0,
+    "night_shift.org_run_duration": 5.0,
+    "night_shift.duplicate_run_skipped": 5.0,
+    "night_shift.fixability_score": 5.0,
+    "night_shift.autofix_triggered": 5.0,
+    "night_shift.orgs_dispatched": 5.0,
+    "night_shift.triage_error": 5.0,
+    "night_shift.incomplete_run_resumed": 5.0,
+    "night_shift.autofix_rate_limited": 5.0,
+    "night_shift.cohort_gating.shadow": 5.0,
+    "night_shift.shard_dispatch_failure": 5.0,
+    "dataexport.rows": 5.0,
+    "dataexport.completed": 5.0,
+    "replays.consumer.recording.invalid": 5.0,
+    "seer.run.manual_continuation": 5.0,
+    "seer.entrypoint.slack.start_investigation.unavailable": 5.0,
+    "autofix_feature.delivery_completed": 5.0,
+    "autofix_feature.delivery_error": 5.0,
+    "dashboards.on_completion_hook.generation_attempts": 5.0,
+    "investigations.started": 5.0,
+    "investigations.action_request.suggested": 5.0,
+    "investigations.action_request.applied": 5.0,
+    "onboarding_scm.platform_detection.multi.needed_path_depth": 5.0,
+    "onboarding_scm.platform_detection.multi.languages_count": 5.0,
+    "onboarding_scm.platform_detection.multi.tree.entry_count": 5.0,
+    "onboarding_scm.platform_detection.multi.tree.duration": 5.0,
+    "onboarding_scm.platform_detection.multi.duration": 5.0,
+    "onboarding_scm.platform_detection.multi.content_reads.duration": 5.0,
+    "onboarding_scm.platform_detection.multi.k_reads_needed": 5.0,
+    "onboarding_scm.platform_detection.multi.k_reads_realized": 5.0,
+    "onboarding_scm.platform_detection.multi.full_repo_size_bytes": 5.0,
+    "onboarding_scm.platform_detection.multi.detected_platforms_count": 5.0,
+    "onboarding_scm.platform_detection.multi.completed": 5.0,
+    # High-volume statsd metrics where a fraction of the samples is enough.
+    "sentry.getsentry.function_cache.get": 0.02,
+    "sentry.flagpole.option_retrieval_and_parsing": 0.02,
+    "sentry.models.environment.get_or_create": 0.02,
+    "sentry.models.release.get_or_create": 0.02,
+    "sentry.models.releaseenvironment.get_or_create": 0.02,
+    "sentry.models.releaseprojectenvironment.get_or_create": 0.02,
+    "sentry.storage.put.throughput": 0.02,
+    "sentry.storage.put.inverse_throughput": 0.02,
+    "sentry.feature.has.result": 0.02,
+    "sentry.save_event.resolve_model": 0.02,
+    "sentry.spans.consumers.process_segments.span_v2": 0.02,
+    "sentry.spans.consumers.process_segments.process_segment": 0.02,
+    "sentry.spans.consumers.process_segments.get_project": 0.02,
+    "sentry.spans.consumers.process_segments.detect_performance_problems": 0.02,
+    "sentry.spans.consumers.process_segments.enrich_spans": 0.02,
+    "sentry.spans.consumers.process_segments.compute_breakdowns": 0.02,
+    "sentry.spans.consumers.process_segments.record_signals": 0.02,
+    "sentry.spans.consumers.process_segments.add_segment_name": 0.02,
+    "sentry.spans.consumers.process_segments.cache": 0.02,
+    "sentry.spans.consumers.process_segments.create_models": 0.02,
+    "sentry.spans.consumers.process_segments.create_models.record_release": 0.02,
+    "sentry.spans.consumers.process_segments.bump_release_last_seen": 0.02,
+    "sentry.nodestore": 0.02,
+    "sentry.nodestore.get": 0.02,
+    "sentry.nodestore.get.duration": 0.02,
+    "sentry.nodestore.set_bytes": 0.02,
+    "sentry.locks.acquire": 0.02,
+    "sentry.locks.held": 0.02,
+    "sentry.locks.release": 0.02,
+    "sentry.lockmanager.get": 0.02,
+    "sentry.storage.put.size": 0.02,
+    "sentry.storage.put.latency": 0.02,
+    "sentry.event_processing_store": 0.02,
+    "sentry.transaction_processing_store": 0.02,
+    "sentry.eventstore": 0.02,
+    "sentry.features.has": 0.02,
+    "sentry.features.sentry_options_evaluation": 0.02,
+    "sentry.performance.performance_issue.detected": 0.02,
+    "sentry.tasks.post_process.run_post_process_job.pipeline.duration": 0.02,
+    "sentry.sentry.tasks.post_process.post_process_group.completed": 0.02,
+    "sentry.options.store.get": 0.05,
+    "sentry.killswitches.run": 0.05,
+    # Targets below 0.4/s keep only that fraction of 5s windows, which drops most events of
+    # rare metrics. Dashboards and alerts count these events, so they keep every window and
+    # up to 10 metrics per thread in each.
+    "sentry.billing.llm_proxy_cost_query.duration": 2.0,
+    "sentry.billing.llm_proxy_cost_query.rows": 2.0,
+    "sentry.billing.llm_proxy_cost_query.truncated": 2.0,
+    "sentry.billing.rpc.request": 2.0,
+    "sentry.billing.rpc.lease_llm_quota.response": 2.0,
+    "sentry.billing.seer_wallet.auto_top_up.charge": 2.0,
+    "sentry.billing.seer_wallet.auto_top_up.dispatched": 2.0,
+    "sentry.billing.seer_wallet.auto_top_up.outcome": 2.0,
+    "sentry.billing.seer_wallet.auto_top_up.turned_on": 2.0,
+    "sentry.billing.seer_wallet.balance_lookup": 2.0,
+    "sentry.billing.seer_wallet.balance_lookup.outcome": 2.0,
+    "sentry.billing.service.method.error": 2.0,
+    "sentry.email.queued": 2.0,
+    "sentry.notifications.slo.success": 2.0,
+    "sentry.notifications.tracking.engagement": 2.0,
+    "sentry.notifications.tracking.link_sent": 2.0,
+    "sentry.notifications.tracking.sent": 2.0,
+}
+
+
 class Dsns(NamedTuple):
     backend: str | None
 
@@ -299,7 +424,8 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
-        metrics_target_per_second=True,
+        metrics_default_target_per_second=_METRICS_DEFAULT_TARGET_PER_SECOND,
+        metrics_target_per_second=_METRICS_TARGET_PER_SECOND,
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
@@ -344,6 +470,9 @@ def configure_sdk() -> None:
     """
     Setup and initialize the Sentry SDK.
     """
+    # Building any client resets the process-wide profiler and SDK name, so the main client must be built last.
+    setup_overflow_client()
+
     sdk_options, dsns = _get_sdk_options()
     if settings.SPOTLIGHT:
         sdk_options["spotlight"] = (

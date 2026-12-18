@@ -156,6 +156,8 @@ class UserOption(Model):
      (please add to this list if adding new keys)
      - clock_24_hours
         - 12hr vs. 24hr
+     - default_homepage
+        - account-wide homepage preference ("default", "inbox", or "issues")
      - issue:defaults
         - only used in Jira, set default reporter field
      - issues:defaults:jira
@@ -172,6 +174,8 @@ class UserOption(Model):
         - which orgs to not send weekly reports to
      - seen_release_broadcast
         - unused
+     - seer_chat_model_selection
+        - per organization: the model and reasoning effort the user last picked for Seer chat
      - self_assign_issue
         - "Claim Unassigned Issues I've Resolved"
      - self_notifications

@@ -1,6 +1,5 @@
-import styled from '@emotion/styled';
-
 import {getEscapedKey, HighlightText} from '@sentry/scraps/compactSelect';
+import {Text} from '@sentry/scraps/text';
 
 import {FormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import type {
@@ -97,7 +96,14 @@ export function createItem(
 
   return {
     key: getEscapedKey(key),
-    label: highlightQuery ? <HighlightText text={label} query={highlightQuery} /> : label,
+    // Only the visible options need highlighted React elements.
+    get label() {
+      return highlightQuery ? (
+        <HighlightText text={label} query={highlightQuery} />
+      ) : (
+        label
+      );
+    },
     description: description ?? '',
     value: tag.key,
     textValue: tag.key,
@@ -127,7 +133,11 @@ export function createRawSearchItem(value: string): RawSearchItem {
     showDetailsInOverlay: true,
     details: null,
     type: 'raw-search',
-    trailingItems: () => <SearchItemLabel>{t('Raw Search')}</SearchItemLabel>,
+    trailingItems: () => (
+      <Text as="div" variant="muted" wrap="nowrap">
+        {t('Raw Search')}
+      </Text>
+    ),
   };
 }
 
@@ -141,7 +151,11 @@ export function createConvertHumanizedItem(esq: string): ConvertHumanizedItem {
     showDetailsInOverlay: true,
     details: null,
     type: 'convert-humanized',
-    trailingItems: () => <SearchItemLabel>{t('Convert')}</SearchItemLabel>,
+    trailingItems: () => (
+      <Text as="div" variant="muted" wrap="nowrap">
+        {t('Convert')}
+      </Text>
+    ),
   };
 }
 
@@ -271,8 +285,3 @@ export function createLogicFilterItem({
     trailingItems: () => <TypeBadge isLogicFilter />,
   };
 }
-
-const SearchItemLabel = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  white-space: nowrap;
-`;

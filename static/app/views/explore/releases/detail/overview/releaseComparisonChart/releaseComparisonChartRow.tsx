@@ -5,11 +5,11 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {NotAvailable} from 'sentry/components/notAvailable';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {ReleaseComparisonChartType} from 'sentry/types/release';
 import {defined} from 'sentry/utils/defined';
@@ -119,7 +119,7 @@ export function ReleaseComparisonChartRow({
   );
 }
 
-const Cell = styled(SimpleTable.RowCell)`
+const Cell = styled(Table.RowCell)`
   text-align: right;
   color: ${p => p.theme.tokens.content.secondary};
   display: block;
@@ -171,7 +171,7 @@ const TitleWrapper = styled('label')`
   }
 `;
 
-const ChartTableRow = styled(SimpleTable.Row, {
+const ChartTableRow = styled(Table.Row, {
   shouldForwardProp: prop =>
     prop !== 'expanded' &&
     prop !== 'isActive' &&

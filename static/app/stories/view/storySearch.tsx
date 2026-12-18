@@ -277,6 +277,7 @@ export function StorySearch() {
         noOptionsMessage={({inputValue: query}) =>
           query ? t('No stories match "%s"', query) : t('Type to search stories...')
         }
+        searchable
         openMenuOnFocus
         dropdownIndicator={null}
         leadingItems={<IconSearch size="sm" aria-hidden />}
@@ -291,7 +292,6 @@ export function StorySearch() {
 const StorySearchContainer = styled('div')`
   position: relative;
   width: 320px;
-  flex-grow: 1;
+  max-width: 100%;
   z-index: ${p => p.theme.zIndex.header};
-  margin-left: -${p => p.theme.space.xl};
 `;

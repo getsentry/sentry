@@ -47,7 +47,7 @@ function sentryAppStatsApiOptions({
   });
 }
 
-function SentryApplicationDashboard() {
+export default function SentryApplicationDashboard() {
   const organization = useOrganization();
   const {appSlug} = useParams<{appSlug: string}>();
 
@@ -99,8 +99,6 @@ function SentryApplicationDashboard() {
     </div>
   );
 }
-
-export default SentryApplicationDashboard;
 
 type InstallDataSectionProps = {app: SentryApp; appSlug: string; timeRange: TimeRange};
 

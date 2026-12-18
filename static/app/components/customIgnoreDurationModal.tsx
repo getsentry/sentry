@@ -5,7 +5,7 @@ import {sprintf} from 'sprintf-js';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
@@ -39,7 +39,7 @@ export function CustomIgnoreDurationModal(props: Props) {
     const minutes = selectedIgnoreMinutes();
 
     if (minutes <= 0) {
-      setDateWarning(minutes <= 0);
+      setDateWarning(true);
       return;
     }
 
@@ -68,9 +68,7 @@ export function CustomIgnoreDurationModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <h4>{t('Archive this issue until\u2026')}</h4>
-      </Header>
+      <Header title={t('Archive this issue until\u2026')} />
       <Body>
         <form>
           <Stack gap="xl">
@@ -123,14 +121,12 @@ export function CustomIgnoreDurationModal(props: Props) {
         </Alert.Container>
       )}
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button variant="secondary" onClick={closeModal}>
-            {t('Cancel')}
-          </Button>
-          <Button variant="primary" onClick={snoozeClicked}>
-            {t('Archive')}
-          </Button>
-        </Grid>
+        <Button variant="secondary" onClick={closeModal}>
+          {t('Cancel')}
+        </Button>
+        <Button variant="primary" onClick={snoozeClicked}>
+          {t('Archive')}
+        </Button>
       </Footer>
     </Fragment>
   );

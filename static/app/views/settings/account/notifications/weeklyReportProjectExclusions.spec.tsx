@@ -32,6 +32,45 @@ describe('WeeklyReportProjectExclusions', () => {
     jest.clearAllMocks();
   });
 
+  it('replaces only the organization ID and keeps the current hash', async () => {
+    const other = OrganizationFixture({id: '4', slug: 'other-org', name: 'Other Org'});
+    for (const org of [organization, other]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/projects/`,
+        body: [],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/weekly-report-project-exclusions/`,
+        body: [],
+      });
+    }
+    const pathname = '/settings/account/notifications/reports/';
+    const {router} = render(
+      <WeeklyReportProjectExclusions
+        organizations={[organization, other]}
+        {...defaultNotificationProps}
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: `${pathname}?organizationId=${organization.id}&referrer=email#projects`,
+          },
+        },
+      }
+    );
+
+    await selectEvent.select(await screen.findByText(organization.name), other.name);
+
+    await waitFor(() => {
+      expect(router.location).toMatchObject({
+        pathname,
+        query: {organizationId: other.id, referrer: 'email'},
+        hash: '#projects',
+      });
+    });
+    expect(router.historyAction).toBe('REPLACE');
+  });
+
   it('renders all projects with switches ON when no exclusions', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/projects/`,

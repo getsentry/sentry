@@ -14,7 +14,7 @@ interface Props extends ModalRenderProps, React.ComponentProps<typeof IssueDiff>
   project: Project;
 }
 
-function DiffModal({
+export function DiffModal({
   Body,
   Header: Header,
   Footer: _Footer,
@@ -35,9 +35,7 @@ function DiffModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Issue Diff')}</h4>
-      </Header>
+      <Header title={t('Issue Diff')} />
       <Body>
         <IssueDiff
           hasSimilarityEmbeddingsProjectFeature={similarityEmbeddingsProjectFeature}
@@ -48,7 +46,7 @@ function DiffModal({
   );
 }
 
-const modalCss = (theme: Theme) => css`
+export const modalCss = (theme: Theme) => css`
   position: absolute;
   padding: 0;
   inset: ${theme.space['2xl']};
@@ -67,7 +65,3 @@ const modalCss = (theme: Theme) => css`
     }
   }
 `;
-
-export {modalCss};
-
-export default DiffModal;

@@ -1,0 +1,42 @@
+from unittest.mock import patch
+
+from sentry.telemetry_classifiers.processors import messages, user_and_assistant_messages
+from sentry.telemetry_classifiers.types import Event
+from sentry.utils import json
+
+SYSTEM = {"role": "system", "content": "You are a support agent."}
+USER = {"role": "user", "content": "Refund order 123"}
+TOOL = {"role": "tool", "content": "ERROR 500: payment gateway timeout"}
+ASSISTANT = {"role": "assistant", "content": "Your refund is done."}
+
+
+def message_span(input_messages: list[Event], output_messages: list[Event]) -> Event:
+    return {
+        "gen_ai.input.messages": json.dumps(input_messages),
+        "gen_ai.output.messages": json.dumps(output_messages),
+    }
+
+
+# Each LLM span repeats the history before it.
+SPANS = [
+    message_span([SYSTEM, USER], [TOOL]),
+    message_span([SYSTEM, USER, TOOL], [ASSISTANT]),
+    {"gen_ai.input.messages": None, "gen_ai.output.messages": None},
+]
+
+
+def test_messages_keeps_each_distinct_message_once() -> None:
+    assert messages(SPANS) == [SYSTEM, USER, TOOL, ASSISTANT]
+
+
+def test_messages_skips_blank_messages_and_cuts_long_ones() -> None:
+    spans = [
+        message_span([{"role": "user", "content": " "}, {"role": "user", "content": "x" * 20}], [])
+    ]
+
+    with patch("sentry.telemetry_classifiers.processors.MAX_MESSAGE_CHARS", 10):
+        assert messages(spans) == [{"role": "user", "content": "x" * 10}]
+
+
+def test_user_and_assistant_messages_drops_other_roles() -> None:
+    assert user_and_assistant_messages(SPANS) == [USER, ASSISTANT]

@@ -12,6 +12,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
     OrganizationTraceItemAttributesEndpoint,
@@ -161,25 +162,32 @@ def _is_initial_changelog(changelog: Sequence[ChangelogEntry]) -> bool:
     )
 
 
+def is_editable_in_dataset(
+    name: str, item_type: SupportedTraceItemType, snuba_params: SnubaParams
+) -> bool:
+    """Whether Sentry neither defines nor renames the attribute ``name`` in the dataset."""
+    definitions = get_column_definitions(item_type)
+    resolver = SearchResolver(
+        params=snuba_params, config=SearchResolverConfig(), definitions=definitions
+    )
+    try:
+        resolved_attribute, _ = resolver.resolve_attribute(name)
+    except InvalidSearchQuery:
+        return False
+    return resolved_attribute.internal_name == name and not is_sentry_defined_attribute(
+        resolved_attribute, definitions
+    )
+
+
 def is_editable(attribute: MergedTraceItemAttribute, snuba_params: SnubaParams) -> bool:
     if attribute["attributeSource"]["source_type"] != AttributeSourceType.USER.value:
         return False
     if attribute["attributeType"] not in TraceItemAttributeTypes.TYPE_NAMES:
         return False
-    for dataset in attribute["datasets"]:
-        definitions = get_column_definitions(SupportedTraceItemType(dataset))
-        resolver = SearchResolver(
-            params=snuba_params, config=SearchResolverConfig(), definitions=definitions
-        )
-        try:
-            resolved_attribute, _ = resolver.resolve_attribute(attribute["name"])
-        except InvalidSearchQuery:
-            return False
-        if resolved_attribute.internal_name != attribute["name"] or is_sentry_defined_attribute(
-            resolved_attribute, definitions
-        ):
-            return False
-    return True
+    return all(
+        is_editable_in_dataset(attribute["name"], SupportedTraceItemType(dataset), snuba_params)
+        for dataset in attribute["datasets"]
+    )
 
 
 def _matching_attributes(
@@ -209,6 +217,8 @@ def _is_listable_sentry_column(name: str, attribute_type: str, datasets: Iterabl
 
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttributesEndpoint):
+    # It takes several datasets, all of them telemetry.
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }

@@ -36,6 +36,7 @@ export const SETTINGS_PATH_PREFIX = '/settings';
 export const getSettingsReturnPathKey = (organizationSlug: string) =>
   `settings-return-path:${organizationSlug}`;
 
-// The project the settings rail links to after the user leaves project settings.
+// The project the settings rail links to after the user leaves project settings,
+// kept in session storage until the user returns to the app.
 export const getSettingsLastProjectKey = (organizationSlug: string) =>
   `settings-last-project:${organizationSlug}`;

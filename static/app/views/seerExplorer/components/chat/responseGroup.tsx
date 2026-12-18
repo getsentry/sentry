@@ -1,15 +1,15 @@
 import {Fragment, memo, useState} from 'react';
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {AssistantMessage, MessageRow, ThinkingBlock} from '@sentry/scraps/chat';
 import {Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {getStoppedChatMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {t} from 'sentry/locale';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 import {callRecordLabel, visibleCallRecords} from 'sentry/views/seerExplorer/callRecords';
 import {
   isSeerErrorBlock,

@@ -1,7 +1,7 @@
 import {Fragment, useEffect, useEffectEvent} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconRefresh} from '@sentry/icons/refresh';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -77,6 +77,7 @@ export function PipelineModal<
     description,
   });
   const {stepDefinition} = pipeline;
+  const canRestart = pipeline.definition.restartable !== false;
   // Keeps `onError` out of the deps below. Every distinct error is reported, so a
   // retry that fails again reports again.
   const reportError = useEffectEvent((error: string) => {
@@ -101,28 +102,23 @@ export function PipelineModal<
   );
 
   const loading = pipeline.isInitializing || pipeline.isAdvancing;
-  const titleText = <Text size="lg">{title ?? pipeline.definition.actionTitle}</Text>;
-
   return (
     <Fragment>
-      <Header closeButton>
-        {onBack ? (
-          <Flex align="center" gap="sm">
-            <Button
-              size="zero"
-              variant="transparent"
-              icon={<IconArrow direction="left" />}
-              aria-label={t('Back')}
-              onClick={onBack}
-            />
-            {titleText}
-          </Flex>
-        ) : (
-          titleText
-        )}
-      </Header>
+      <Header title={title ?? pipeline.definition.actionTitle} />
       <Body>
         <Stack gap="2xl">
+          {onBack && (
+            <Flex>
+              <Button
+                size="xs"
+                variant="transparent"
+                icon={<IconArrow direction="left" />}
+                onClick={onBack}
+              >
+                {t('Back')}
+              </Button>
+            </Flex>
+          )}
           {!pipeline.isComplete && pipeline.totalSteps > 1 && (
             <Grid columns="1fr max-content">
               <Flex gap="md" align="center">
@@ -155,7 +151,7 @@ export function PipelineModal<
                     style={{margin: 0, height: 20, width: 20}}
                   />
                 )}
-                {pipeline.stepIndex !== 0 && (
+                {canRestart && pipeline.stepIndex !== 0 && (
                   <Button
                     size="zero"
                     variant="transparent"
@@ -174,7 +170,11 @@ export function PipelineModal<
               variant="danger"
               role="alert"
               trailingItems={
-                <Alert.Button onClick={pipeline.restart}>{t('Start over')}</Alert.Button>
+                canRestart && (
+                  <Alert.Button onClick={pipeline.restart}>
+                    {t('Start over')}
+                  </Alert.Button>
+                )
               }
             >
               {pipeline.error}

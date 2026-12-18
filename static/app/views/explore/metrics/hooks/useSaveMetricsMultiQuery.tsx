@@ -8,6 +8,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {encodeSort} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -16,7 +17,6 @@ import {
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useMultiMetricsQueryParams} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
 import {serializeAggregateFields} from 'sentry/views/explore/queryParams/aggregateField';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {
   isVisualize,
   isVisualizeFunction,

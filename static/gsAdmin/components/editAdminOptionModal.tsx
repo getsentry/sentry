@@ -27,7 +27,7 @@ export function EditAdminOptionModal({
 
   return (
     <Fragment>
-      <Header closeButton>Edit Option {option.groupingInfo ? 'Group' : null}</Header>
+      <Header title={option.groupingInfo ? 'Edit Option Group' : 'Edit Option'} />
       <Body>
         <Alert.Container>
           <Alert variant="info" showIcon={false}>

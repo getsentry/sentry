@@ -7,7 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.api.client_kind import (
     ATTRIBUTION_SPAN_OP,
@@ -304,7 +304,7 @@ class SetClientKindAttributesTest(TestCase):
         assert sdk.set_attribute.call_args_list == [
             mock.call("client_kind", "script"),
             mock.call("actor_type", "unknown"),
-            mock.call(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, "curl/8.7.1"),
+            mock.call(ATTRIBUTE.USER_AGENT_ORIGINAL, "curl/8.7.1"),
         ]
 
     def test_records_client_host_for_mcp(self) -> None:
@@ -330,7 +330,7 @@ class SetClientKindAttributesTest(TestCase):
         ):
             set_client_kind_attributes(request)
         for call in sdk.set_attribute.call_args_list:
-            assert call.args[0] != ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL
+            assert call.args[0] != ATTRIBUTE.USER_AGENT_ORIGINAL
 
     def test_records_for_the_internal_api_client_too(self) -> None:
         # These attributes are isolation-scoped, so a nested `ApiClient` dispatch writes
@@ -401,17 +401,17 @@ class AttributionSpanTest(TestCase):
             name=EVENTS_ROUTE,
             attributes={
                 "sentry.op": ATTRIBUTION_SPAN_OP,
-                ATTRIBUTE_NAMES.HTTP_ROUTE: EVENTS_ROUTE,
+                ATTRIBUTE.HTTP_ROUTE: EVENTS_ROUTE,
                 "client_kind": "script",
                 "actor_type": "unknown",
             },
         )
         assert attributes == [
             ("sentry.op", ATTRIBUTION_SPAN_OP),
-            (ATTRIBUTE_NAMES.HTTP_ROUTE, EVENTS_ROUTE),
+            (ATTRIBUTE.HTTP_ROUTE, EVENTS_ROUTE),
             ("client_kind", "script"),
             ("actor_type", "unknown"),
-            (ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, "curl/8.7.1"),
+            (ATTRIBUTE.USER_AGENT_ORIGINAL, "curl/8.7.1"),
             ("permission_scopes", []),
         ]
 
@@ -423,12 +423,12 @@ class AttributionSpanTest(TestCase):
             name=EVENTS_ROUTE,
             attributes={
                 "sentry.op": ATTRIBUTION_SPAN_OP,
-                ATTRIBUTE_NAMES.HTTP_ROUTE: EVENTS_ROUTE,
+                ATTRIBUTE.HTTP_ROUTE: EVENTS_ROUTE,
                 "client_kind": "script",
                 "actor_type": "unknown",
             },
         )
-        assert (ATTRIBUTE_NAMES.HTTP_ROUTE, EVENTS_ROUTE) in attributes
+        assert (ATTRIBUTE.HTTP_ROUTE, EVENTS_ROUTE) in attributes
 
     def test_carries_the_mcp_client_host(self) -> None:
         _, attributes = self.record(
@@ -447,7 +447,7 @@ class AttributionSpanTest(TestCase):
         _, attributes = self.record(make_request(auth=api_token()))
         assert [key for key, _ in attributes] == [
             "sentry.op",
-            ATTRIBUTE_NAMES.HTTP_ROUTE,
+            ATTRIBUTE.HTTP_ROUTE,
             "client_kind",
             "actor_type",
             "permission_scopes",

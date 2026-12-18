@@ -56,9 +56,6 @@ Use `defaultSize` as the meaningful reset target — double-clicking the
 divider returns to this value, so set it to the ideal starting size for
 your content.
 
-Use `placement="end"` when the resizable pane lives on the right or
-bottom — for example a chat panel on the trailing edge of the screen.
-
 Use the responsive `orientation` prop to stack panes vertically on small
 screens and side by side on larger ones, rather than building a separate
 mobile layout.
@@ -107,48 +104,6 @@ Pass the resizable pane as `sized` and the flexible pane as `fill`, with `defaul
   defaultSize={300}
   minSize={120}
   fillMinSize={120}
-  sized={<SizedPane />}
-  fill={<FillPane />}
-/>
-```
-
-## Placement
-
-By default the `sized` pane sits before the divider. Set `placement="end"` to move it after, placing it on the right in horizontal layouts and on the bottom in vertical ones.
-
-<Storybook.Demo>
-  <Container
-    width="100%"
-    height="240px"
-    borderColor="primary"
-    radius="md"
-    overflow="hidden"
-  >
-    <SplitPanel
-      placement="end"
-      defaultSize={220}
-      minSize={120}
-      fillMinSize={240}
-      sized={
-        <Stack padding="md" background="primary" height="100%">
-          <Text bold>Sized pane</Text>
-        </Stack>
-      }
-      fill={
-        <Stack padding="md" background="primary" height="100%">
-          <Text bold>Fill pane</Text>
-        </Stack>
-      }
-    />
-  </Container>
-</Storybook.Demo>
-
-```tsx
-<SplitPanel
-  placement="end"
-  defaultSize={220}
-  minSize={120}
-  fillMinSize={240}
   sized={<SizedPane />}
   fill={<FillPane />}
 />

@@ -6,9 +6,9 @@ import {Container, Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {Feature} from 'sentry/components/acl/feature';
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import {PreprodQuotaAlert} from 'sentry/views/preprod/components/preprodQuotaAlert';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -58,7 +58,7 @@ export default function PreprodSettings() {
       <Stack gap="lg">
         <PreprodQuotaAlert />
         <Container borderBottomColor="primary">
-          <Tabs value={tab} onChange={handleTabChange}>
+          <Tabs aria-label={t('Build settings')} value={tab} onChange={handleTabChange}>
             {({TabList}) => (
               <TabList>
                 <TabList.Item key="size">{t('Size Analysis')}</TabList.Item>

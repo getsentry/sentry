@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry.constants import ObjectStatus

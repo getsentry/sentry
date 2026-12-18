@@ -1,6 +1,5 @@
 import {IconBuilding} from '@sentry/icons/building';
 import {IconGroup} from '@sentry/icons/group';
-import {IconSeer} from '@sentry/icons/seer';
 import {IconUser} from '@sentry/icons/user';
 
 import type {PromptData} from 'sentry/actionCreators/prompts';
@@ -656,13 +655,6 @@ export function getPlanIcon(plan: Plan) {
   }
 
   return <IconUser />;
-}
-
-export function getProductIcon(product: AddOnCategory) {
-  if ([AddOnCategory.LEGACY_SEER, AddOnCategory.SEER].includes(product)) {
-    return <IconSeer />;
-  }
-  return null;
 }
 
 /**

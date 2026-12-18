@@ -6,9 +6,9 @@ import * as Sentry from '@sentry/react';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 
 import {t, tct} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 export function useConfigureReplayMenuItem({
   isMobile,

@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import random
-import tempfile
 from dataclasses import dataclass
 from datetime import datetime
-from typing import IO
 
 from django.db import router, transaction
 from django.db.models import ProtectedError
-from objectstore_client import GetResponse, Session
 
 from sentry.constants import KNOWN_DIF_FORMATS
 from sentry.models.debugfile import (
@@ -21,6 +17,13 @@ from sentry.models.debugfile import (
 from sentry.models.files.file import File
 from sentry.models.project import Project
 from sentry.objectstore import UsecaseId, get_session
+from sentry.objectstore.migration.utils import (
+    FilestoreIntegrityError,
+    ObjectstoreIntegrityError,
+    get_object_with_retry,
+    sha1_stream,
+    spool_and_validate_with_retry,
+)
 from sentry.utils.db import atomic_transaction
 from sentry.utils.retries import ConditionalRetryPolicy, exponential_delay
 
@@ -89,32 +92,6 @@ class PostMigrationMetadata:
     checksum: str
 
 
-class ObjectstoreIntegrityError(Exception):
-    """Objectstore payload checksum/size did not match the legacy File."""
-
-
-class FilestoreIntegrityError(Exception):
-    """Downloaded filestore payload did not match the File record."""
-
-    def __init__(
-        self,
-        *,
-        checksum: str,
-        expected_checksum: str | None,
-        size: int,
-        expected_size: int | None,
-    ) -> None:
-        self.checksum = checksum
-        self.expected_checksum = expected_checksum
-        self.size = size
-        self.expected_size = expected_size
-        super().__init__(
-            f"Filestore payload does not match File record "
-            f"(checksum={checksum!r} expected={expected_checksum!r}, "
-            f"size={size} expected={expected_size})"
-        )
-
-
 def _handle_filestore_integrity_error(
     dif_id: int,
     source_file_id: int,
@@ -140,93 +117,6 @@ def _handle_filestore_integrity_error(
             "deleted": deleted,
         },
     )
-
-
-def _sha1_stream(stream: IO[bytes]) -> tuple[str, int]:
-    """SHA-1 a one-shot stream and close it. Returns ``(checksum, size)``."""
-    digest = hashlib.sha1()
-    size = 0
-    try:
-        while chunk := stream.read(1024 * 1024):
-            digest.update(chunk)
-            size += len(chunk)
-    finally:
-        stream.close()
-    return digest.hexdigest(), size
-
-
-def _spool_to_tempfile(file: File) -> tuple[IO[bytes], str, int]:
-    """Download ``file`` once into a tempfile, hashing as we go.
-
-    Returns ``(tmp, checksum, size)``. Caller must close ``tmp`` (deletes the file).
-    """
-    digest = hashlib.sha1()
-    size = 0
-    tmp = tempfile.NamedTemporaryFile(prefix="dif-migrate-")
-    try:
-        with file.getfile() as stream:
-            while chunk := stream.read(1024 * 1024):
-                digest.update(chunk)
-                tmp.write(chunk)
-                size += len(chunk)
-        tmp.flush()
-        tmp.seek(0)
-    except Exception:
-        tmp.close()
-        raise
-    return tmp, digest.hexdigest(), size
-
-
-def _spool_and_validate_with_retry(
-    file: File,
-    *,
-    expected_checksum: str | None,
-    expected_size: int | None,
-) -> tuple[IO[bytes], str, int]:
-    """Download and validate a File, retrying filestore integrity mismatches."""
-
-    def attempt() -> tuple[IO[bytes], str, int]:
-        tmp, checksum, size = _spool_to_tempfile(file)
-        checksum_matches = expected_checksum is None or checksum == expected_checksum
-        size_matches = expected_size is None or size == expected_size
-        if checksum_matches and size_matches:
-            return tmp, checksum, size
-
-        tmp.close()
-        raise FilestoreIntegrityError(
-            checksum=checksum,
-            expected_checksum=expected_checksum,
-            size=size,
-            expected_size=expected_size,
-        )
-
-    base_delay = exponential_delay(2)
-    policy = ConditionalRetryPolicy(
-        test_function=lambda attempt_number, error: (
-            isinstance(error, FilestoreIntegrityError) and attempt_number < 3
-        ),
-        delay_function=lambda n: random.uniform(base_delay(n), base_delay(n) * 2),
-    )
-    return policy(attempt)
-
-
-def _get_object_with_retry(session: Session, storage_path: str) -> GetResponse:
-    """Retry verification reads without re-uploading the DIF."""
-
-    def get_object() -> GetResponse:
-        response = session.get(storage_path)
-        if response is None:
-            raise ObjectstoreIntegrityError("Object not found in Objectstore")
-        return response
-
-    base_delay = exponential_delay(2)
-    policy = ConditionalRetryPolicy(
-        test_function=lambda attempt_number, error: (
-            not isinstance(error, ObjectstoreIntegrityError) and attempt_number <= 3
-        ),
-        delay_function=lambda n: random.uniform(base_delay(n), base_delay(n) * 2),
-    )
-    return policy(get_object)
 
 
 def upload_and_verify(debug_file: ProjectDebugFile) -> PostMigrationMetadata | None:
@@ -269,7 +159,7 @@ def upload_and_verify(debug_file: ProjectDebugFile) -> PostMigrationMetadata | N
             extra={"debug_file_id": debug_file.id, "file_id": file.id},
         )
 
-    tmp, local_checksum, local_size = _spool_and_validate_with_retry(
+    tmp, local_checksum, local_size = spool_and_validate_with_retry(
         file,
         expected_checksum=recorded_checksum,
         expected_size=recorded_size,
@@ -288,8 +178,8 @@ def upload_and_verify(debug_file: ProjectDebugFile) -> PostMigrationMetadata | N
         tmp.close()
 
     # We're already inside a retry loop, but we additionally retry this internally in an effort to not waste the work done so far due to a failure that could simply be due to transient network instability.
-    response = _get_object_with_retry(session, storage_path)
-    remote_checksum, remote_size = _sha1_stream(response.payload)
+    response = get_object_with_retry(session, storage_path)
+    remote_checksum, remote_size = sha1_stream(response.payload)
     if remote_checksum != expected_checksum or remote_size != expected_size:
         try:
             session.delete(storage_path)

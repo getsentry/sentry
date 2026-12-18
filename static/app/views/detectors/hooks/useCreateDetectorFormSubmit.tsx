@@ -3,14 +3,12 @@ import {useCallback} from 'react';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Data, OnSubmitCallback} from 'sentry/components/forms/types';
-import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowEngine/getWorkflowEngineResponseErrorMessage';
 import {t} from 'sentry/locale';
 import type {
   BaseDetectorUpdatePayload,
   DetectorType,
 } from 'sentry/types/workflowEngine/detectors';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getDetectorAnalyticsPayload} from 'sentry/views/detectors/components/forms/common/getDetectorAnalyticsPayload';
@@ -79,12 +77,6 @@ export function useCreateDetectorFormSubmit<
           detector_type: payload.type,
           success: false,
         });
-
-        toast.error(
-          (error instanceof RequestError
-            ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
-            : null) ?? t('Unable to create monitor')
-        );
 
         onSubmitError?.(error);
       }

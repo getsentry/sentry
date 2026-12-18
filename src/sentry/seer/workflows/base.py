@@ -80,6 +80,10 @@ def validate_project_ids(organization_id: int, project_ids: set[int]) -> None:
         raise WorkflowUpdateError("Selected projects must exist in the workflow's organization")
 
 
+# Every investigation an automation starts creates a notebook, which needs seer:write.
+REQUIRED_SERVICE_ACCOUNT_SCOPES = frozenset({"seer:write"})
+
+
 @dataclass(frozen=True)
 class SeerServiceAccountGrant:
     """The scopes and projects an automation's investigations run with."""
@@ -404,7 +408,7 @@ class ConfigUpdate:
         if not self.definition.takes_action_settings:
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no settings")
         if not action_settings:
-            raise WorkflowUpdateError("Set a prompt or a skill")
+            return
         action = self._investigation_action()
         data = dict(action_settings)
         if action.data != data:

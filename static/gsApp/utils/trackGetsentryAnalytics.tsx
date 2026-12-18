@@ -73,10 +73,6 @@ type GetsentryEventParameters = {
   'checkout.ondemand_budget.turned_off': Record<PropertyKey, unknown>;
   'checkout.ondemand_budget.update': OnDemandBudgetUpdate;
   'checkout.payg_changed': {cents: number; method?: 'button' | 'textbox'} & Checkout;
-  'checkout.product_select': Partial<
-    Record<AddOnCategory, {enabled: boolean; previously_enabled: boolean}>
-  > &
-    HasSub;
   'checkout.transactions_upgrade': {
     previous_transactions: number;
     transactions: number;
@@ -103,7 +99,6 @@ type GetsentryEventParameters = {
   'disabled_member_view.clicked_upgrade_request': HasSub;
   'disabled_member_view.loaded': HasSub;
   'gen_ai_consent.in_drawer_clicked': Record<PropertyKey, unknown>;
-  'github.multi_org.upsell': {source?: string};
   'growth.clicked_enter_sandbox': {scenario: string};
   'growth.onboarding_clicked_need_help': {source?: string};
   'growth.onboarding_clicked_upgrade': {source?: string};
@@ -172,7 +167,6 @@ export type GetsentryEventKey = keyof GetsentryEventParameters;
 
 const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'power_icon.clicked': 'Clicked Power Icon',
-  'github.multi_org.upsell': 'Github Multi-Org Upsell Clicked',
   'growth.clicked_enter_sandbox': 'Growth: Clicked Enter Sandbox',
   'growth.onboarding_clicked_need_help': 'Growth: Onboarding Clicked Need Help',
   'growth.onboarding_clicked_upgrade': 'Growth: Onboarding Clicked Upgrade',
@@ -194,7 +188,6 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'business_landing.viewed': 'Viewed Business Landing',
   'business_landing.closed': 'Closed Business Landing',
   'am_checkout.viewed': 'AM Checkout: Viewed',
-  'checkout.product_select': 'Checkout: Product Select',
   'checkout.payg_changed': 'Checkout: Pay As You Go Budget Changed',
   'checkout.data_slider_changed': 'Checkout: Data Slider Changed',
   'checkout.data_sliders_viewed': 'Checkout: Data Slider Viewed',
