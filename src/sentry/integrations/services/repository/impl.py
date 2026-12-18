@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
@@ -8,20 +9,27 @@ from django.db.models import Func, JSONField, TextField, Value
 from django.db.models.functions import Cast, Coalesce, NullIf
 from django.utils import timezone
 
+from sentry import options
 from sentry.api.serializers import serialize
 from sentry.constants import ObjectStatus
 from sentry.db.postgres.transactions import enforce_constraints
 from sentry.integrations.gitlab.tasks import update_all_project_webhooks
+from sentry.integrations.models.external_actor import ExternalActor
+from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.repository import RepositoryService, RpcRepository
 from sentry.integrations.services.repository.model import (
+    RepointIntegrationOp,
     RpcCreateRepository,
+    RpcRepointIntegrationResult,
     RpcRepositoryRename,
 )
 from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.integrations.source_code_management.auto_link_repos import auto_link_repos_by_name
+from sentry.integrations.types import ExternalProviders
 from sentry.models.code_review_event import CodeReviewEvent
 from sentry.models.commit import Commit
+from sentry.models.grouplink import GroupLink
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.organization import Organization
 from sentry.models.projectcodeowners import ProjectCodeOwners
@@ -30,6 +38,23 @@ from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
 from sentry.seer.models.project_repository import SeerProjectRepository
 from sentry.users.services.user.model import RpcUser
+
+
+@dataclass(frozen=True)
+class RepointOpScope:
+    # The provider of the repositories, and of the code mappings' repositories, it moves.
+    repository_provider: str
+    # External actors move only for these providers.
+    external_actor_providers: tuple[ExternalProviders, ...] = ()
+
+
+REPOINT_OP_SCOPES: dict[RepointIntegrationOp, RepointOpScope] = {
+    # Bitbucket has no external actors. External issues have no provider column, so
+    # they move by integration alone.
+    RepointIntegrationOp.BITBUCKET_CONNECT_TO_FORGE: RepointOpScope(
+        repository_provider="integrations:bitbucket"
+    ),
+}
 
 
 class DatabaseBackedRepositoryService(RepositoryService):
@@ -297,6 +322,131 @@ class DatabaseBackedRepositoryService(RepositoryService):
                 organization_integration_id=organization_integration_id,
             )
         return True
+
+    def repoint_organization_integration_data(
+        self,
+        *,
+        organization_id: int,
+        old_integration_id: int,
+        new_integration_id: int,
+        op: str,
+    ) -> RpcRepointIntegrationResult:
+        try:
+            scope = REPOINT_OP_SCOPES[RepointIntegrationOp(op)]
+        except ValueError:
+            scope = None
+        enabled = op in options.get("repository.repoint-integration-data.enabled-ops")
+        if scope is None or not enabled or old_integration_id == new_integration_id:
+            return RpcRepointIntegrationResult(
+                repositories=0,
+                code_mappings=0,
+                external_issues=0,
+                external_actors=0,
+                project_options=0,
+                applied=scope is not None and enabled,
+            )
+
+        option_key = "sentry:seer_automation_handoff_integration_id"
+        database = router.db_for_write(Repository)
+        with transaction.atomic(database):
+            repositories = Repository.objects.filter(
+                organization_id=organization_id,
+                integration_id=old_integration_id,
+                provider=scope.repository_provider,
+            ).update(integration_id=new_integration_id)
+            code_mappings = RepositoryProjectPathConfig.objects.filter(
+                organization_id=organization_id,
+                integration_id=old_integration_id,
+                project_repository__repository__provider=scope.repository_provider,
+            ).update(integration_id=new_integration_id)
+            old_issue_keys = ExternalIssue.objects.filter(
+                organization_id=organization_id,
+                integration_id=old_integration_id,
+            ).values_list("key", flat=True)
+            target_issue_ids = dict(
+                ExternalIssue.objects.filter(
+                    organization_id=organization_id,
+                    integration_id=new_integration_id,
+                    key__in=old_issue_keys,
+                ).values_list("key", "id")
+            )
+            conflicting_issue_ids = dict(
+                ExternalIssue.objects.filter(
+                    organization_id=organization_id,
+                    integration_id=old_integration_id,
+                    key__in=target_issue_ids.keys(),
+                ).values_list("id", "key")
+            )
+            issue_id_mapping = {
+                stale_id: target_issue_ids[key] for stale_id, key in conflicting_issue_ids.items()
+            }
+            if issue_id_mapping:
+                stale_links = list(
+                    GroupLink.objects.filter(
+                        linked_type=GroupLink.LinkedType.issue,
+                        linked_id__in=issue_id_mapping.keys(),
+                    ).values_list("id", "group_id", "linked_id")
+                )
+                survivor_links = set(
+                    GroupLink.objects.filter(
+                        linked_type=GroupLink.LinkedType.issue,
+                        linked_id__in=issue_id_mapping.values(),
+                    ).values_list("group_id", "linked_id")
+                )
+                duplicate_link_ids = []
+                links_to_update = []
+                for link_id, group_id, stale_issue_id in stale_links:
+                    survivor_id = issue_id_mapping[stale_issue_id]
+                    if (group_id, survivor_id) in survivor_links:
+                        duplicate_link_ids.append(link_id)
+                    else:
+                        links_to_update.append(GroupLink(id=link_id, linked_id=survivor_id))
+
+                GroupLink.objects.filter(id__in=duplicate_link_ids).delete()
+                GroupLink.objects.bulk_update(links_to_update, ["linked_id"])
+                ExternalIssue.objects.filter(id__in=issue_id_mapping.keys()).delete()
+
+            moved_external_issues = ExternalIssue.objects.filter(
+                organization_id=organization_id,
+                integration_id=old_integration_id,
+            ).update(integration_id=new_integration_id)
+            external_issues = len(issue_id_mapping) + moved_external_issues
+            external_actors = (
+                ExternalActor.objects.filter(
+                    organization_id=organization_id,
+                    integration_id=old_integration_id,
+                    provider__in=[provider.value for provider in scope.external_actor_providers],
+                ).update(integration_id=new_integration_id)
+                if scope.external_actor_providers
+                else 0
+            )
+
+            affected_project_options = ProjectOption.objects.filter(
+                project__organization_id=organization_id,
+                key=option_key,
+                value__in=[old_integration_id, new_integration_id],
+            )
+            project_ids = tuple(affected_project_options.values_list("project_id", flat=True))
+            updated_project_options = affected_project_options.filter(
+                value=old_integration_id
+            ).update(value=new_integration_id)
+            # Evicted once the transaction commits.
+            for project_id in project_ids:
+                ProjectOption.objects.invalidate_cache(
+                    project_id,
+                    "repository_service.repoint_organization_integration_data",
+                    option_key,
+                    using=database,
+                )
+
+        return RpcRepointIntegrationResult(
+            repositories=repositories,
+            code_mappings=code_mappings,
+            external_issues=external_issues,
+            external_actors=external_actors,
+            project_options=updated_project_options,
+            applied=True,
+        )
 
     def disable_repositories_for_integration(
         self, *, organization_id: int, integration_id: int, provider: str
