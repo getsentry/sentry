@@ -69,7 +69,7 @@ class OrganizationUnsubscribeProjectTest(APITestCase):
         project = self.create_project(organization=self.organization)
         path = reverse(self.endpoint, args=[self.organization.slug, project.id])
 
-        resp = self.client.get(path)
+        resp = self.client.post(path)
         assert resp.status_code == 404
 
     def test_post_success_slug(self) -> None:

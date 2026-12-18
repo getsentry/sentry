@@ -72,7 +72,7 @@ class OrganizationUnsubscribeBase(Endpoint, Generic[T]):
     def post(
         self, request: Request, organization_id_or_slug: int | str, id: int, **kwargs: object
     ) -> Response:
-        if not request.user_from_signed_request:
+        if not auth.is_user_signed_request(request):
             raise NotFound()
         instance = self.fetch_instance(request, organization_id_or_slug, id)
 
