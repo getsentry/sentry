@@ -163,9 +163,10 @@ def resolve_seer_run(
     (still mirroring) or 422 (mirror failed).
     """
     checked = user_id is not None or access is not None
-    runs = SeerRun.objects.filter(organization=organization).select_related(
-        "agent__group__project", "agent__project"
-    )
+    # Harness conversations never acquire a numeric run state ID.
+    runs = SeerRun.objects.filter(
+        organization=organization, conversation_id__isnull=True
+    ).select_related("agent__group__project", "agent__project")
     try:
         seer_run_state_id = int(run_id)
     except (TypeError, ValueError):

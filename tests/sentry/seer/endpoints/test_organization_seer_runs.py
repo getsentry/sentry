@@ -6,7 +6,7 @@ import meteorjson as orjson
 from django.test import override_settings
 from urllib3.response import HTTPResponse
 
-from sentry.seer.models.run import SeerRunPullRequest, SeerRunType
+from sentry.seer.models.run import SeerRunMirrorStatus, SeerRunPullRequest, SeerRunType
 from sentry.seer.run_questions import QUESTIONS, question_hash
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -43,6 +43,19 @@ class OrganizationSeerRunsEndpointTest(APITestCase):
         response = self.get_success_response(self.organization.slug)
 
         assert [r["id"] for r in response.data] == [str(newer.uuid), str(older.uuid)]
+
+    def test_excludes_harness_conversations_but_keeps_pending_runs(self) -> None:
+        pending = self.create_seer_run(organization=self.organization, user_id=self.user.id)
+        self.create_seer_run(
+            organization=self.organization,
+            user_id=self.user.id,
+            conversation_id="conv_abc123",
+            mirror_status=SeerRunMirrorStatus.LIVE,
+        )
+
+        response = self.get_success_response(self.organization.slug)
+
+        assert [r["id"] for r in response.data] == [str(pending.uuid)]
 
     def test_scopes_to_organization(self) -> None:
         run = self.create_seer_run(organization=self.organization, user_id=self.user.id)

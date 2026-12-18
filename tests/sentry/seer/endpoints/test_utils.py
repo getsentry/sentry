@@ -170,6 +170,18 @@ class ResolveSeerRunTest(TestCase):
         assert isinstance(result, Response)
         assert result.data == {"session": {"status": "error"}}
 
+    def test_harness_conversation_is_not_a_pending_run(self) -> None:
+        run = self.create_seer_run(
+            organization=self.organization,
+            conversation_id="conv_abc123",
+            mirror_status=SeerRunMirrorStatus.LIVE,
+        )
+
+        result = resolve_seer_run(str(run.uuid), self.organization)
+
+        assert isinstance(result, Response)
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
     def test_uuid_pending_mirror_returns_processing_session(self) -> None:
         run = self.create_seer_run(
             organization=self.organization,
