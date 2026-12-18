@@ -29,7 +29,6 @@ from sentry.integrations.services.integration.serial import (
     serialize_organization_integration,
 )
 from sentry.integrations.source_code_management.repo_sync_status import (
-    FEATURE,
     RepoSyncTrigger,
     record_sync_failed,
     record_sync_requested,
@@ -41,7 +40,6 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_count_of_metric, assert_failure_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 from sentry.users.models.identity import Identity
 from sentry.utils.http import absolute_uri
@@ -546,7 +544,6 @@ class OrganizationIntegrationServiceTest(BaseIntegrationServiceTest):
 
 
 @all_silo_test
-@with_feature(FEATURE)
 class GetScmRepoSyncStateTest(TestCase):
     def setUp(self) -> None:
         super().setUp()

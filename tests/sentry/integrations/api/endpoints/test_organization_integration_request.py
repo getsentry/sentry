@@ -2,7 +2,6 @@ from django.core import mail
 from django.test import override_settings
 
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -37,28 +36,6 @@ class OrganizationIntegrationRequestTest(APITestCase):
 
         assert len(mail.outbox) == 1
 
-    def test_integration_request_for_category(self) -> None:
-        with self.tasks():
-            self.get_success_response(
-                self.organization.slug,
-                providerSlug="source code management",
-                providerType="category",
-                status_code=201,
-            )
-
-        assert len(mail.outbox) == 1
-        assert mail.outbox[0].subject.endswith(
-            "Your team member requested a source code management integration on Sentry"
-        )
-        body = mail.outbox[0].body
-        assert "requested a source code management integration." in body
-        assert "Install integration by clicking the link below" in body
-        assert (
-            f"/settings/{self.organization.slug}/integrations/"
-            "?category=source%20code%20management&referrer=request_email"
-        ) in body
-
-    @with_feature("organizations:ask-seer-scm-connect-prompt")
     def test_integration_request_for_source_control_for_a_repo(self) -> None:
         with self.tasks():
             self.get_success_response(
@@ -79,7 +56,6 @@ class OrganizationIntegrationRequestTest(APITestCase):
             "&referrer=request_email"
         ) in body
 
-    @with_feature("organizations:ask-seer-scm-connect-prompt")
     def test_integration_request_for_source_control_without_a_repo(self) -> None:
         with self.tasks():
             self.get_success_response(
@@ -96,7 +72,6 @@ class OrganizationIntegrationRequestTest(APITestCase):
             "?category=source%20code%20management&connectScmRepo=&referrer=request_email"
         ) in body
 
-    @with_feature("organizations:ask-seer-scm-connect-prompt")
     def test_request_for_a_repo_not_in_sentry_links_to_the_github_app(self) -> None:
         self.create_integration(
             organization=self.organization,
@@ -133,7 +108,6 @@ class OrganizationIntegrationRequestTest(APITestCase):
         assert "installations/999" not in body
         assert "Install integration" not in body
 
-    @with_feature("organizations:ask-seer-scm-connect-prompt")
     def test_request_for_a_repo_not_in_sentry_without_a_github_app(self) -> None:
         with self.tasks():
             self.get_success_response(
@@ -148,21 +122,6 @@ class OrganizationIntegrationRequestTest(APITestCase):
         body = mail.outbox[0].body
         assert "Source control is already connected, so it only needs access" in body
         assert f"/settings/{self.organization.slug}/repos/?referrer=request_email" in body
-
-    def test_integration_request_for_a_repo_without_the_prompt(self) -> None:
-        with self.tasks():
-            self.get_success_response(
-                self.organization.slug,
-                providerSlug="source code management",
-                providerType="category",
-                repoName="acme-labs/app",
-                status_code=201,
-            )
-
-        assert len(mail.outbox) == 1
-        body = mail.outbox[0].body
-        assert "Install integration by clicking the link below" in body
-        assert "connectScmRepo" not in body
 
     def test_integration_request_without_provider(self) -> None:
         with self.tasks():
