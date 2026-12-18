@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import re
 from collections.abc import Callable, Generator, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext
@@ -42,6 +43,7 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.subscription_limits import METRIC_SUBSCRIPTION_FEATURE_FLAGS
 from sentry.issues.endpoints.group_tags import GroupTagsEndpoint
+from sentry.models.artifactbundle import ProjectArtifactBundle
 from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import DashboardRevision
 from sentry.models.eventattachment import EventAttachment
@@ -65,6 +67,7 @@ from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery, SnubaQueryEventType
 from sentry.testutils.cases import APITestCase, OurLogTestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.response import close_streaming_response, is_streaming_response
 from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
@@ -682,6 +685,7 @@ SERVICE_ACCOUNT_SCOPES = frozenset(organization_roles.get("owner").scopes & GRAN
 
 class ServiceAccountGap(StrEnum):
     NO_TEAM_ACCESS = "service accounts reach no teams in v1"
+    NO_FILE_DOWNLOAD = "has_download_permission requires a user, so service accounts get 403"
 
 
 # Rows that don't match the oracle yet. Strict, so a fixed row fails until removed here.
@@ -689,6 +693,7 @@ SERVICE_ACCOUNT_KNOWN_GAPS: dict[str, ServiceAccountGap] = {
     "ExternalTeam_post": ServiceAccountGap.NO_TEAM_ACCESS,
     "ExternalTeamDetails_delete": ServiceAccountGap.NO_TEAM_ACCESS,
     "ExternalTeamDetails_put": ServiceAccountGap.NO_TEAM_ACCESS,
+    "ProjectArtifactBundleFileDetails": ServiceAccountGap.NO_FILE_DOWNLOAD,
     "ProjectTeamDetails_delete": ServiceAccountGap.NO_TEAM_ACCESS,
     "TeamDetails": ServiceAccountGap.NO_TEAM_ACCESS,
     "TeamDetails_delete": ServiceAccountGap.NO_TEAM_ACCESS,
@@ -1486,6 +1491,13 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             resource = self.create_project_key(project=self.project)
         elif name == "release":
             resource = self.create_release(project=self.project, user=self.owner)
+        elif name == "artifact_bundle":
+            resource = self.create_artifact_bundle(self.org, artifact_count=6)
+            ProjectArtifactBundle.objects.create(
+                organization_id=self.org.id,
+                project_id=self.project.id,
+                artifact_bundle=resource,
+            )
         elif name == "release_file":
             resource = self.create_release_file(
                 release_id=self._resource("release").id,
@@ -1711,7 +1723,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return str(self._resource("project_key").public_key)
         if placeholder == "version":
             return str(self._resource("release").version)
+        if placeholder == "bundle_id":
+            return str(self._resource("artifact_bundle").bundle_id)
         if placeholder == "file_id":
+            if endpoint.endpoint_name == "ProjectArtifactBundleFileDetailsEndpoint":
+                self._resource("artifact_bundle")
+                return base64.urlsafe_b64encode(b"files/_/_/index.js").decode()
             return str(self._resource("release_file").id)
         if placeholder == "repo_id":
             return str(self._resource("repository").id)
@@ -1814,6 +1831,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "OrganizationInboxIndexEndpoint",
         }:
             return {"id": self._resource("inbox_item").id}
+        if (
+            endpoint.endpoint_name == "ArtifactBundlesEndpoint"
+            and isinstance(endpoint, PublicMutationEndpoint)
+            and endpoint.method == "DELETE"
+        ):
+            return {"bundleId": str(self._resource("artifact_bundle").bundle_id)}
         if endpoint.endpoint_name == "ProjectStacktraceLinkEndpoint":
             return {"file": "src/matrix.py", "platform": "python"}
         if endpoint.endpoint_name == "OrganizationIntegrationChannelValidateEndpoint":
@@ -2850,6 +2873,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 if authentication is MatrixAuthentication.SESSION
                 else self._request(path, authentication, agent_bearer=agent_bearer)
             )
+
+        # File downloads stream their body. Read it so the file is closed. The assertions
+        # below only compare the content of error responses, which don't stream.
+        closed: set[int] = set()
+        for streamed in (baseline, authorization_oracle, response):
+            if id(streamed) not in closed and is_streaming_response(streamed):
+                close_streaming_response(streamed)
+                closed.add(id(streamed))
 
         assert baseline.status_code < 500, baseline.content
         expected_baseline_status = OUTER_BOUNDARY_GET_STATUSES.get(endpoint.endpoint_name, 200)
