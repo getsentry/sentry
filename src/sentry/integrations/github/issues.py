@@ -37,6 +37,14 @@ from sentry.utils.strings import truncatechars
 
 PAGE_LIMIT = 1
 
+VALID_REPO_NAME_RE = re.compile(r"[\w.-]+/[\w.-]+")
+
+
+def is_valid_repo_name(repo: str) -> bool:
+    return VALID_REPO_NAME_RE.fullmatch(repo) is not None and not any(
+        part in (".", "..") for part in repo.split("/")
+    )
+
 
 class GitHubIssuesSpec(SourceCodeIssueIntegration):
     @staticmethod
@@ -83,7 +91,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
     def get_issue_url(self, key: str) -> str:
         domain_name = instance_hostname(self.model)
-        repo, issue_id = key.split("#")
+        repo, issue_id = key.rsplit("#", 1)
         return f"https://{domain_name}/{repo}/issues/{issue_id}"
 
     def get_feedback_issue_body(self, occurrence: IssueOccurrence) -> str:
@@ -138,7 +146,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         data = kwargs["data"]
         client = self.get_client()
 
-        repo, issue_num = external_issue.key.split("#")
+        repo, issue_num = external_issue.key.rsplit("#", 1)
         if not repo:
             raise IntegrationFormError({"repo": "Repository is required"})
 
@@ -241,6 +249,9 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         repo = data.get("repo")
         if not repo:
             raise IntegrationFormError({"repo": "Repository is required"})
+
+        if not is_valid_repo_name(repo):
+            raise IntegrationFormError({"repo": f"Given repository, {repo} is not a valid name"})
 
         # Check the repository belongs to the integration
         if not Repository.objects.filter(
@@ -375,6 +386,9 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
         if not repo:
             raise IntegrationFormError({"repo": "Repository is required"})
+
+        if not is_valid_repo_name(repo):
+            raise IntegrationFormError({"repo": f"Given repository, {repo} is not a valid name"})
 
         if not Repository.objects.filter(
             name=repo,
