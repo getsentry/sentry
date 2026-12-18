@@ -328,14 +328,15 @@ def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = 
             ).values_list("user_id", flat=True)
             if user_id is not None
         )
-        member_team_slugs = _get_member_team_slugs(organization_id, user_ids)
-
         changed_user_ids: list[int] = []
         failed_user_ids: list[int] = []
         for batch in chunked(user_ids, USER_FETCH_BATCH_SIZE):
             # Read uncached users so the diff starts from the stored values.
             for user in user_service.get_many(filter={"user_ids": batch}):
-                attrs, permissions = _desired_privileges(synced_slugs, member_team_slugs[user.id])
+                # Read teams after the user, so a membership removed since the batch
+                # started can't be applied from an older read.
+                team_slugs = _get_member_team_slugs(organization_id, [user.id])[user.id]
+                attrs, permissions = _desired_privileges(synced_slugs, team_slugs)
                 try:
                     if _apply_full_sync(user, attrs, permissions, actor_id=actor_id):
                         changed_user_ids.append(user.id)

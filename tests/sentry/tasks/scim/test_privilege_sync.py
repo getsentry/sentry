@@ -19,7 +19,7 @@ from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
 from sentry.users.models.user import User
 from sentry.users.models.userpermission import UserPermission
 from sentry.users.services.user.impl import DatabaseBackedUserService
-from sentry.users.services.user.model import UserUpdateArgs
+from sentry.users.services.user.model import RpcUser, UserFilterArgs, UserUpdateArgs
 from sentry.users.services.user.service import user_service
 
 
@@ -605,6 +605,23 @@ class FullSyncScimTeamPrivilegesTaskTest(TestCase):
         user_two = user_service.get_user(user_id=self.user_two.id)
         assert user_two is not None
         assert user_two.is_staff
+
+    def test_member_removed_during_sync_is_not_granted(self) -> None:
+        member = self.create_member(
+            organization=self.organization, user=self.user_one, teams=[self.staff_team]
+        )
+
+        def get_many(*, filter: UserFilterArgs) -> list[RpcUser]:
+            member.delete()
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                return DatabaseBackedUserService().get_many(filter=filter)
+
+        with patch("sentry.tasks.scim.privilege_sync.user_service.get_many", side_effect=get_many):
+            self.run_full_sync()
+
+        user = user_service.get_user(user_id=self.user_one.id)
+        assert user is not None
+        assert not user.is_staff
 
     def test_holds_lock_for_the_whole_deadline(self) -> None:
         with patch("sentry.tasks.scim.privilege_sync.locks.get", wraps=locks.get) as mock_get:
