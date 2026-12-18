@@ -53,7 +53,7 @@ export function InboxLayout({
           align="center"
           justify="between"
           padding="md lg"
-          background="secondary"
+          background="primary"
           borderBottomColor="secondary"
           flexShrink={0}
         >

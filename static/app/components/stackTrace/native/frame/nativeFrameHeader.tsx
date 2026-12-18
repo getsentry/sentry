@@ -6,11 +6,11 @@ import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {getLeadHint, trimPackage} from 'sentry/components/events/interfaces/frame/utils';
 import {getImageName} from 'sentry/components/events/interfaces/utils';
 import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
 import {useNativeDisplayOptionsContext} from 'sentry/components/stackTrace/displayOptionsContext';
 import {ChevronAction} from 'sentry/components/stackTrace/frame/actions/chevron';
+import {getLeadHint, trimPackage} from 'sentry/components/stackTrace/frame/utils';
 import {useNativeStackTraceContext} from 'sentry/components/stackTrace/native/nativeStackTraceContext';
 import {
   useStackTraceContext,

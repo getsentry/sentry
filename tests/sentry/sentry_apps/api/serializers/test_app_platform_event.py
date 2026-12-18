@@ -1,7 +1,7 @@
 import datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.sentry_apps.api.serializers.app_platform_event import AppPlatformEvent
 from sentry.sentry_apps.models.sentry_app import MASKED_VALUE, SentryApp

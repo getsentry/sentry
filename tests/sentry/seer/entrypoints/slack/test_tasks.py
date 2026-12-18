@@ -107,6 +107,11 @@ class ProcessMentionForSlackTest(TestCase):
         assert call_kwargs["user"] is mock_user
         assert call_kwargs["prompt"] == "What is causing this issue?"
         assert call_kwargs["on_page_context"] is None
+        assert call_kwargs["slack_thread"] == {
+            "integration_id": 123,
+            "channel_id": "C1234567890",
+            "thread_ts": "1234567890.123456",
+        }
         assert call_kwargs["category_key"] == "slack_thread"
         assert call_kwargs["category_value"] == "C1234567890:1234567890.123456"
 
@@ -312,6 +317,51 @@ class ProcessMentionForSlackTest(TestCase):
                 conversation_type=SlackSeerAgentConversation.DIRECT_MESSAGE,
             ),
         )
+
+    @patch("sentry.seer.entrypoints.slack.tasks.build_investigation_thread_context")
+    @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
+    @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")
+    @patch("sentry.seer.entrypoints.slack.tasks._resolve_user")
+    def test_investigation_thread_context(
+        self,
+        mock_resolve_user: MagicMock,
+        mock_agent_cls: MagicMock,
+        mock_operator_cls: MagicMock,
+        mock_investigation_context: MagicMock,
+    ) -> None:
+        mock_resolve_user.return_value = MagicMock(id=self.user.id, username="alice")
+        mock_operator_cls.has_access.return_value = True
+        mock_entrypoint = MagicMock()
+        mock_entrypoint.thread_ts = "1234567890.000001"
+        mock_entrypoint.install.get_thread_history.return_value = [
+            {"user": "U0BOT", "text": "Checkout is slow"},
+        ]
+        mock_agent_cls.return_value = mock_entrypoint
+        mock_operator = MagicMock()
+        mock_operator.trigger_agent.return_value = 99
+        mock_operator_cls.return_value = mock_operator
+        mock_investigation_context.return_value = "This Slack thread is about Seer investigation 7"
+
+        self._run_task(thread_ts="1234567890.000001")
+
+        mock_investigation_context.assert_called_once_with(
+            organization_id=self.organization.id,
+            integration_id=123,
+            channel_id="C1234567890",
+            thread_ts="1234567890.000001",
+        )
+        on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
+        assert on_page_context == (
+            "This Slack thread is about Seer investigation 7\n\n<@U0BOT>: Checkout is slow"
+        )
+        with self.feature("organizations:seer-slack-turn-queue"):
+            self._run_task(thread_ts="1234567890.000001")
+            mock_investigation_context.return_value = None
+            self._run_task(thread_ts="1234567890.000001")
+
+        assert [
+            call.kwargs["enable_turn_queue"] for call in mock_operator.trigger_agent.call_args_list
+        ] == [False, True, False]
 
     @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
     @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")

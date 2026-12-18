@@ -66,11 +66,16 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
     "fixtures/backup/user-with-minimum-privileges.json": ["tests/sentry/backup/test_rpc.py"],
     "fixtures/backup/single-integration.json": ["tests/sentry/backup/test_validate.py"],
     "fixtures/backup/single-option.json": ["tests/sentry/backup/test_validate.py"],
+    # VERSION is set at import time, so coverage only sees startup context, and
+    # the static import scan doesn't match `import sentry` to this file.
+    "src/sentry/__init__.py": ["tests/sentry/test_version.py"],
 }
 
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file
 # whose path starts with the prefix will trigger the listed tests.
 EXTRA_DIR_TO_TEST_MAPPING: dict[str, list[str]] = {
+    # test_client.py reads the published CloudFormation template JSON; coverage won't see it
+    "src/sentry/integrations/aws/cloudformation/": ["tests/sentry/integrations/aws/test_client.py"],
     # 74 parametrized JSON fixtures loaded via os.listdir(); coverage won't see them
     "fixtures/search-syntax/": ["tests/sentry/api/test_event_search.py"],
 }
@@ -112,6 +117,10 @@ ALWAYS_RUN_TESTS: set[str] = {
     # scope_map, a class attribute set at import time, so a scope_map edit in any
     # endpoint module never runs under this test's coverage context.
     "tests/sentry/api/bases/test_organization.py",
+    # Walks the URL conf and reads each endpoint permission's scope_map, set at
+    # import time, so a scope_map edit in any endpoint module never runs under
+    # this test's coverage context.
+    "tests/sentry/auth/test_scope_bundles.py",
     # Walks action_handler_registry and reads each handler's config_schema and
     # data_schema, class attributes set at import time, so a schema edit in any
     # handler module never runs under this test's coverage context.

@@ -4,10 +4,9 @@ import styled from '@emotion/styled';
 import type {Location, LocationDescriptor} from 'history';
 
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {TableData, TableDataRow} from 'sentry/utils/discover/discoverQuery';
@@ -16,6 +15,7 @@ import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {fieldAlignment, getAggregateAlias} from 'sentry/utils/discover/fields';
 import {isEmptyObject} from 'sentry/utils/object/isEmptyObject';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {GridCell, GridCellNumber} from 'sentry/views/performance/styles';
@@ -25,7 +25,6 @@ type Props = {
   columnOrder: Array<TableColumn<string | number>>;
   eventView: EventView;
   isLoading: boolean;
-  location: Location;
   organization: Organization;
   tableData: TableData | TrendsDataEvents | null;
   useAggregateAlias: boolean;
@@ -46,7 +45,6 @@ type TransactionsTableResultsProps = Pick<
   | 'eventView'
   | 'generateLink'
   | 'isLoading'
-  | 'location'
   | 'organization'
   | 'tableData'
   | 'titles'
@@ -58,12 +56,12 @@ function TransactionsTableResults({
   tableData,
   columnOrder,
   organization,
-  location,
   generateLink,
   useAggregateAlias,
   isLoading,
   titles,
 }: TransactionsTableResultsProps) {
+  const location = useLocation();
   const navigate = useNavigate();
   const theme = useTheme();
 
@@ -116,7 +114,7 @@ function TransactionsTableResults({
       return <BodyCellContainer key={key}>{rendered}</BodyCellContainer>;
     });
 
-    rows.push(<SimpleTable.Row key={rowIndex}>{resultsRow}</SimpleTable.Row>);
+    rows.push(<Table.Row key={rowIndex}>{resultsRow}</Table.Row>);
   });
 
   return <Fragment>{rows}</Fragment>;
@@ -129,7 +127,6 @@ export function TransactionsTable(props: Props) {
     tableData,
     columnOrder,
     organization,
-    location,
     generateLink,
     useAggregateAlias,
     isLoading,
@@ -157,9 +154,9 @@ export function TransactionsTable(props: Props) {
       const align = fieldAlignment(column.name, column.type, tableMeta);
 
       return (
-        <SimpleTable.HeaderCell align={align} key={index}>
+        <Table.HeaderCell align={align} key={index}>
           {title}
-        </SimpleTable.HeaderCell>
+        </Table.HeaderCell>
       );
     });
 
@@ -177,36 +174,35 @@ export function TransactionsTable(props: Props) {
       hasData={hasResults}
       isLoading={isLoading}
     >
-      <SimpleTable
+      <Table
         data-test-id="transactions-table"
         columns={columns}
-        header={<SimpleTable.HeaderRow>{renderHeader()}</SimpleTable.HeaderRow>}
+        header={<Table.HeaderRow>{renderHeader()}</Table.HeaderRow>}
       >
-        {isLoading && <SimpleTable.Empty>{loader}</SimpleTable.Empty>}
+        {isLoading && <Table.Empty>{loader}</Table.Empty>}
         {!isLoading && !hasResults && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             {eventView.query
               ? t('No transactions found for this filter.')
               : t('No transactions found.')}
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         <TransactionsTableResults
           columnOrder={columnOrder}
           eventView={eventView}
           generateLink={generateLink}
           isLoading={isLoading}
-          location={location}
           organization={organization}
           tableData={tableData}
           titles={titles}
           useAggregateAlias={useAggregateAlias}
         />
-      </SimpleTable>
+      </Table>
     </VisuallyCompleteWithData>
   );
 }
 
-const BodyCellContainer = styled(SimpleTable.RowCell)`
+const BodyCellContainer = styled(Table.RowCell)`
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
   display: block;
   width: 100%;

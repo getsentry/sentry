@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING, Annotated, Any, Final, NotRequired, Protocol, TypedDict, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection
@@ -92,7 +92,6 @@ ORGANIZATION_KEY: Final = "organization"
 # so we exclude them from the response if the unusedFeatures collapse parameter is set
 PROJECT_FEATURES_NOT_USED_ON_FRONTEND = {
     "discard-transaction",
-    "first-event-severity-calculation",
     "servicehooks",
     "similarity-embeddings",
 }
@@ -407,6 +406,9 @@ class ProjectSerializerBaseResponse(_ProjectSerializerOptionalBaseResponse):
     hasTraceMetrics: Annotated[
         bool,
         ApiDescription("Whether the project has sent trace metrics. Always true outside sentry.io"),
+    ]
+    hasAiConversations: Annotated[
+        bool, ApiDescription("Whether the project has sent spans with an AI conversation ID")
     ]
 
 
@@ -754,6 +756,7 @@ class ProjectSerializer(Serializer):
             "hasInsightsMCP": bool(obj.flags.has_insights_mcp),
             "hasLogs": get_has_logs(obj),
             "hasTraceMetrics": get_has_trace_metrics(obj),
+            "hasAiConversations": bool(obj.flags.has_ai_conversations),
             "isInternal": obj.is_internal_project(),
             "isPublic": obj.public,
             # Projects don't have avatar uploads, but we need to maintain the payload shape for
@@ -1017,6 +1020,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
             hasInsightsMCP=bool(obj.flags.has_insights_mcp),
             hasLogs=get_has_logs(obj),
             hasTraceMetrics=get_has_trace_metrics(obj),
+            hasAiConversations=bool(obj.flags.has_ai_conversations),
             platform=obj.platform,
             platforms=attrs["platforms"],
             latestRelease=attrs["latest_release"],

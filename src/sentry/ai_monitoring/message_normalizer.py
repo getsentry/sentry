@@ -2,6 +2,8 @@ import ast
 import json  # noqa: S003
 from typing import Any, TypedDict
 
+from sentry.utils.strings import strip_lone_surrogates
+
 FILTERED = "[Filtered]"
 # Rendered when a text content part is structurally present but carries no
 # usable text (e.g. {"type": "text", "chars": 56}). Matches the product-wide
@@ -401,19 +403,30 @@ def _append_output_from_parts(
 
 def _parse_json_string(value: str, *, fallback: Any) -> Any:
     try:
-        return json.loads(value)
+        return _without_lone_surrogates(json.loads(value))
     except (json.JSONDecodeError, TypeError, RecursionError):
         return fallback
 
 
 def _try_literal_eval(value: str) -> Any:
     try:
-        result = ast.literal_eval(value)
+        result = _without_lone_surrogates(ast.literal_eval(value))
     except (ValueError, SyntaxError, RecursionError):
         return _INVALID_JSON
     if isinstance(result, (list, dict)):
         return result
     return _INVALID_JSON
+
+
+def _without_lone_surrogates(value: Any) -> Any:
+    # Escaped surrogates can decode to lone surrogates, which make the whole API
+    # response fail to encode.
+    serialized = json.dumps(value, ensure_ascii=False, skipkeys=True, default=str)
+    try:
+        serialized.encode("utf-8")
+    except UnicodeEncodeError:
+        return json.loads(strip_lone_surrogates(serialized))
+    return value
 
 
 def _looks_like_json(raw: str) -> bool:

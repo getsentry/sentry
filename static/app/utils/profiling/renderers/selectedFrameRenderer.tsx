@@ -3,7 +3,7 @@ import type {mat3} from 'gl-matrix';
 import {getContext} from 'sentry/utils/profiling/gl/utils';
 import type {Rect} from 'sentry/utils/profiling/speedscope';
 
-class SelectedFrameRenderer {
+export class SelectedFrameRenderer {
   canvas: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
 
@@ -36,5 +36,3 @@ class SelectedFrameRenderer {
     }
   }
 }
-
-export {SelectedFrameRenderer};

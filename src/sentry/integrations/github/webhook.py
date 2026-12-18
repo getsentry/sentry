@@ -11,7 +11,7 @@ from contextlib import nullcontext
 from datetime import timezone
 from typing import Any, Protocol
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from dateutil.parser import parse as parse_date
 from django.conf import settings
@@ -669,6 +669,12 @@ class InstallationRepositoriesEventWebhook(GitHubWebhook):
         repos_added = event["repositories_added"]
         repos_removed = event["repositories_removed"]
         repository_selection = event["repository_selection"]
+
+        if integration.metadata.get("repository_selection") != repository_selection:
+            integration_service.update_integration(
+                integration_id=integration.id,
+                metadata={**integration.metadata, "repository_selection": repository_selection},
+            )
 
         if not repos_added and not repos_removed:
             return

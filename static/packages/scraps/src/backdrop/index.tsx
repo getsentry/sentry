@@ -1,1 +1,1 @@
-export {Backdrop} from './backdrop';
+export {Backdrop, type BackdropProps} from './backdrop';

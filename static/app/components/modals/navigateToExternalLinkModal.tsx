@@ -9,14 +9,12 @@ import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 
 type Props = ModalRenderProps & {linkText: string};
 
-function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props) {
+export function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props) {
   const handleClose = () => closeModal();
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h2>{t('Heads up')}</h2>
-      </Header>
+      <Header title={t('Heads up')} />
       <Body>
         <p data-test-id="external-link-warning">
           {t(
@@ -41,8 +39,6 @@ function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}: Props
     </Fragment>
   );
 }
-
-export default NavigateToExternalLinkModal;
 
 const ButtonContainer = styled('div')`
   display: flex;

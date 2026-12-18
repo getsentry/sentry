@@ -6,10 +6,11 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {Table} from '@sentry/scraps/table';
+
 import {Client} from 'sentry/api';
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {SimpleTable} from './tables/simpleTable';
 import {ResultGrid} from './resultGrid';
 
 describe('ResultGrid', () => {
@@ -36,9 +37,7 @@ describe('ResultGrid', () => {
         path={path}
         columns={[{key: 'h', label: 'Name'}]}
         keyForRow={row => row.id}
-        columnsForRow={row => [
-          <SimpleTable.RowCell key="c">{row.name}</SimpleTable.RowCell>,
-        ]}
+        columnsForRow={row => [<Table.RowCell key="c">{row.name}</Table.RowCell>]}
         defaultSort="id"
         hasSearch
         {...extraProps}
@@ -81,8 +80,8 @@ describe('ResultGrid', () => {
           {key: 'actions', label: 'Actions', hideLabel: true},
         ]}
         columnsForRow={row => [
-          <SimpleTable.RowCell key="name">{row.name}</SimpleTable.RowCell>,
-          <SimpleTable.RowCell key="actions">edit</SimpleTable.RowCell>,
+          <Table.RowCell key="name">{row.name}</Table.RowCell>,
+          <Table.RowCell key="actions">edit</Table.RowCell>,
         ]}
       />
     );
@@ -118,9 +117,7 @@ describe('ResultGrid', () => {
     render(
       <ExampleBasicResultGrid
         columnsForRow={row =>
-          row.name === 'hidden'
-            ? []
-            : [<SimpleTable.RowCell key="c">{row.name}</SimpleTable.RowCell>]
+          row.name === 'hidden' ? [] : [<Table.RowCell key="c">{row.name}</Table.RowCell>]
         }
       />
     );
@@ -249,9 +246,7 @@ function renderGrid(
       path="/_admin/customers/"
       method="GET"
       columns={[{key: 'name', label: 'Customer'}]}
-      columnsForRow={(row: any) => [
-        <SimpleTable.RowCell key="name">{row.name}</SimpleTable.RowCell>,
-      ]}
+      columnsForRow={(row: any) => [<Table.RowCell key="name">{row.name}</Table.RowCell>]}
       {...extraProps}
     />,
     {
@@ -609,8 +604,8 @@ describe('ResultGrid allowAllRegions', () => {
           {key: 'joined', label: 'Joined'},
         ],
         columnsForRow: (row: any) => [
-          <SimpleTable.RowCell key="name">{row.name}</SimpleTable.RowCell>,
-          <SimpleTable.RowCell key="joined">2024</SimpleTable.RowCell>,
+          <Table.RowCell key="name">{row.name}</Table.RowCell>,
+          <Table.RowCell key="joined">2024</Table.RowCell>,
         ],
         regionColumnIndex: 1,
       }

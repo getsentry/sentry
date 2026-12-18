@@ -4,6 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -19,7 +20,8 @@ import {
   useStreamGroupColumns,
 } from 'sentry/components/stream/groupColumns';
 import {GroupStore} from 'sentry/stores/groupStore';
-import {IssueCategory} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
 import {IssueListActions} from 'sentry/views/issueList/actions';
 import {ISSUE_LIST_COLUMNS} from 'sentry/views/issueList/groupListBody';
@@ -457,6 +459,131 @@ describe('IssueListActions', () => {
     );
   });
 
+  describe('merge by ID', () => {
+    const source = GroupFixture({id: '1', shortId: 'WEB-1'});
+    const other = GroupFixture({id: '42', shortId: 'WEB-2', title: 'Connection lost'});
+
+    beforeEach(() => {
+      GroupStore.loadInitialData([source, GroupFixture({id: '2'})]);
+    });
+
+    it('keeps merging disabled for an unsupported selection', async () => {
+      GroupStore.loadInitialData([
+        GroupFixture({issueCategory: IssueCategory.PERFORMANCE}),
+      ]);
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      expect(await screen.findByRole('button', {name: 'Merge with...'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it.each([
+      'WEB-2',
+      'https://org-slug.sentry.io/issues/WEB-2/?environment=production',
+      '/issues/WEB-2/',
+    ])('previews and merges an issue outside the results from %s', async input => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/shortids/WEB-2/',
+        body: {group: other},
+      });
+      const merge = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        method: 'PUT',
+        body: {merge: {parent: other.id, children: [source.id]}},
+      });
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
+      const dialog = within(screen.getByRole('dialog'));
+      const button = dialog.getByRole('button', {name: 'Merge'});
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(dialog.getByText('WEB-1')).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole('textbox', {name: 'Merge with'}));
+      await userEvent.paste(input);
+      expect(await dialog.findByText('Connection lost')).toBeInTheDocument();
+      expect(merge).not.toHaveBeenCalled();
+      await userEvent.click(button);
+
+      expect(merge).toHaveBeenCalledWith(
+        '/organizations/org-slug/issues/',
+        expect.objectContaining({
+          query: {id: ['1', '42'], project: [1]},
+          data: {merge: 1},
+        })
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(GroupStore.get('1')).toBeUndefined();
+    });
+
+    it.each([
+      'https://org-slug.sentry.io/issues/?project=1',
+      'https://org-slug.sentry.io/issues/search/',
+    ])('rejects a URL without a valid issue ID (%s)', async url => {
+      render(<WrappedComponent selectedIds={['1']} />);
+      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
+      const dialog = within(screen.getByRole('dialog'));
+      await userEvent.click(dialog.getByRole('textbox'));
+      await userEvent.paste(url);
+
+      expect(
+        await dialog.findByText('Enter a valid issue ID or URL.')
+      ).toBeInTheDocument();
+      expect(dialog.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it.each([
+      ['Choose a different issue.', source],
+      [
+        'Only issues in the same project can be merged.',
+        {...other, project: ProjectFixture({id: '99'})},
+      ],
+      [
+        'Only error issues can be merged.',
+        {...other, issueCategory: IssueCategory.PERFORMANCE},
+      ],
+    ] as const)('rejects an incompatible issue (%s)', async (message, group) => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/shortids/42/',
+        body: {group},
+      });
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Merge with...'}));
+      const dialog = within(screen.getByRole('dialog'));
+      await userEvent.click(dialog.getByRole('textbox'));
+      await userEvent.paste('42');
+      expect(await dialog.findByText(message)).toBeInTheDocument();
+      expect(dialog.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('keeps the confirmation and request for multiple selected issues', async () => {
+      const merge = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        method: 'PUT',
+        body: {merge: {parent: '1', children: ['2']}},
+      });
+      render(<WrappedComponent selectedIds={['1', '2']} />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Merge Selected'}));
+      expect(merge).not.toHaveBeenCalled();
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Merge 2 selected issues'})
+      );
+      expect(merge).toHaveBeenCalledWith(
+        '/organizations/org-slug/issues/',
+        expect.objectContaining({query: {id: ['1', '2'], project: [1]}, data: {merge: 1}})
+      );
+    });
+  });
+
   it('can resolve but not merge issues from different projects', async () => {
     jest.spyOn(GroupStore, 'get').mockImplementation(id => {
       switch (id) {
@@ -471,11 +598,141 @@ describe('IssueListActions', () => {
 
     // Can resolve but not merge issues from multiple projects
     expect(await screen.findByRole('button', {name: 'Resolve'})).toBeEnabled();
-    expect(screen.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Merge Selected'})).toHaveAttribute(
       'aria-disabled',
       'true'
     );
   });
+
+  it.each([
+    ['cron', IssueType.MONITOR_CHECK_IN_FAILURE],
+    ['uptime', IssueType.UPTIME_DOMAIN_FAILURE],
+  ])('disables resolve when the selection includes a %s issue', async (_, issueType) => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({id: '2', issueCategory: IssueCategory.OUTAGE, issueType}),
+    ]);
+    const updateMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/',
+      method: 'PUT',
+    });
+
+    render(<WrappedComponent selectedIds={['1', '2']} />);
+
+    const resolveButton = await screen.findByRole('button', {name: 'Resolve'});
+    expect(resolveButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', {name: 'More resolve options'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Archive'})).toBeEnabled();
+
+    act(() => resolveButton.focus());
+    expect(resolveButton).toHaveFocus();
+    expect(
+      await screen.findByText(/Your selection includes issues that resolve on their own/)
+    ).toBeInTheDocument();
+
+    await userEvent.click(resolveButton);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['hides', 'resolved', GroupStatus.RESOLVED, false],
+    ['shows', 'archived', GroupStatus.IGNORED, true],
+  ])(
+    '%s the unresolve option when the selection includes a %s cron issue',
+    async (_, _label, status, isShown) => {
+      GroupStore.add([
+        GroupFixture({
+          id: '1',
+          issueCategory: IssueCategory.OUTAGE,
+          issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status,
+        } as Partial<Group>),
+      ]);
+
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'More issue actions'})
+      );
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Delete'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryAllByRole('menuitemradio', {name: 'Set status to: Unresolved'})
+      ).toHaveLength(isShown ? 1 : 0);
+    }
+  );
+
+  it('disables archive when the selection includes a resolved cron issue', async () => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({
+        id: '2',
+        issueCategory: IssueCategory.OUTAGE,
+        issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+        status: GroupStatus.RESOLVED,
+        statusDetails: {},
+      }),
+    ]);
+
+    render(<WrappedComponent selectedIds={['1', '2']} />);
+
+    const archiveButton = await screen.findByRole('button', {name: 'Archive'});
+    expect(archiveButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', {name: 'Archive options'})).toBeDisabled();
+
+    act(() => archiveButton.focus());
+    expect(
+      await screen.findByText(/Your selection includes resolved issues/)
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Resolve', 'Bulk resolve issues', 'resolved', /Issues that resolve on their own/],
+    [
+      'Archive',
+      'Bulk archive issues',
+      'ignored',
+      /Resolved issues that reopen on their own/,
+    ],
+  ])(
+    'enables %s for all matching issues when some are not eligible',
+    async (action, confirmLabel, status, skipMessage) => {
+      GroupStore.add([
+        GroupFixture({id: '1'}),
+        GroupFixture({
+          id: '2',
+          issueCategory: IssueCategory.OUTAGE,
+          issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status: GroupStatus.RESOLVED,
+          statusDetails: {},
+        }),
+      ]);
+      const updateMock = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        method: 'PUT',
+      });
+
+      render(<WrappedComponent groupIds={['1', '2']} queryCount={100} />);
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      expect(await screen.findByRole('button', {name: action})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await userEvent.click(screen.getByText(/Select all 100 issues/));
+      await userEvent.click(screen.getByRole('button', {name: action}));
+      const modal = await screen.findByRole('dialog');
+      expect(within(modal).getByText(skipMessage)).toBeInTheDocument();
+      await userEvent.click(within(modal).getByRole('button', {name: confirmLabel}));
+
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({data: expect.objectContaining({status})})
+      );
+    }
+  );
 
   it('sets the project ID when My Projects is selected', async () => {
     jest
@@ -616,7 +873,7 @@ describe('IssueListActions', () => {
       expect(screen.getByRole('button', {name: 'Archive'})).toBeEnabled();
 
       // Merge is not supported and should be disabled
-      expect(screen.getByRole('button', {name: 'Merge'})).toHaveAttribute(
+      expect(screen.getByRole('button', {name: 'Merge Selected'})).toHaveAttribute(
         'aria-disabled',
         'true'
       );
@@ -628,12 +885,6 @@ describe('IssueListActions', () => {
       expect(
         screen.getByRole('menuitemradio', {name: 'Add to Bookmarks'})
       ).not.toHaveAttribute('aria-disabled');
-
-      // Deleting is not supported and menu item should be disabled
-      expect(screen.getByRole('menuitemradio', {name: 'Delete'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
     });
 
     it('disables delete if user does not have permission to delete issues', async () => {
@@ -656,7 +907,61 @@ describe('IssueListActions', () => {
     describe('bulk action performance issues', () => {
       const orgWithPerformanceIssues = OrganizationFixture({access: ['event:admin']});
 
-      it('silently filters out performance issues when bulk deleting', async () => {
+      beforeEach(() => {
+        GroupStore.loadInitialData([
+          GroupFixture({
+            id: '1',
+            issueCategory: IssueCategory.DB_QUERY,
+            issueType: IssueType.PERFORMANCE_SLOW_DB_QUERY,
+          }),
+          GroupFixture({
+            id: '2',
+            issueCategory: IssueCategory.METRIC,
+            issueType: IssueType.METRIC_ISSUE,
+          }),
+          GroupFixture({id: '3'}),
+        ]);
+      });
+
+      it('disables Delete for an explicit selection containing a metric issue', async () => {
+        render(<WrappedComponent selectedIds={['1', '2']} />, {
+          organization: orgWithPerformanceIssues,
+        });
+
+        await userEvent.click(screen.getByRole('button', {name: 'More issue actions'}));
+        expect(screen.getByRole('menuitemradio', {name: 'Delete'})).toHaveAttribute(
+          'aria-disabled',
+          'true'
+        );
+      });
+
+      it('keeps Delete disabled when all visible matches are unsupported', async () => {
+        render(<WrappedComponent groupIds={['2']} queryCount={100} />, {
+          organization: orgWithPerformanceIssues,
+        });
+
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+        await userEvent.click(
+          screen.getByText(/Select all 100 issues that match this search query/)
+        );
+        await userEvent.click(screen.getByRole('button', {name: 'More issue actions'}));
+        expect(screen.getByRole('menuitemradio', {name: 'Delete'})).toHaveAttribute(
+          'aria-disabled',
+          'true'
+        );
+      });
+
+      it.each([
+        [DEFAULT_QUERY, 'error,db_query,http_client,frontend,mobile,preprod,ai_detected'],
+        [
+          'issue.category:feedback',
+          'error,db_query,http_client,frontend,mobile,feedback,preprod,ai_detected',
+        ],
+        [
+          'issue.type:feedback',
+          'error,db_query,http_client,frontend,mobile,feedback,preprod,ai_detected',
+        ],
+      ])('filters bulk delete for %s', async (query, categories) => {
         const bulkDeleteMock = MockApiClient.addMockResponse({
           url: '/organizations/org-slug/issues/',
           method: 'DELETE',
@@ -664,7 +969,7 @@ describe('IssueListActions', () => {
 
         render(
           <WrappedComponent
-            query={DEFAULT_QUERY}
+            query={query}
             queryCount={100}
             sort={IssueSortOptions.FREQ}
           />,
@@ -685,7 +990,9 @@ describe('IssueListActions', () => {
         const modal = screen.getByRole('dialog');
 
         expect(
-          within(modal).getByText(/deleting performance issues is not yet supported/i)
+          within(modal).getByText(
+            /monitor, regression, and configuration issues will be skipped/i
+          )
         ).toBeInTheDocument();
 
         await userEvent.click(
@@ -696,7 +1003,7 @@ describe('IssueListActions', () => {
           expect.anything(),
           expect.objectContaining({
             query: expect.objectContaining({
-              query: DEFAULT_QUERY + ' issue.category:error',
+              query: `${query} issue.category:[${categories}]`,
               sort: IssueSortOptions.FREQ,
             }),
           })
@@ -729,7 +1036,7 @@ describe('IssueListActions', () => {
           screen.getByText(/Select all 100 issues that match this search query/)
         );
 
-        await userEvent.click(screen.getByRole('button', {name: 'Merge'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Merge Selected'}));
 
         const modal = screen.getByRole('dialog');
 
@@ -767,7 +1074,7 @@ describe('IssueListActions', () => {
         );
 
         // Should show merge button directly when multiple issues are selected
-        expect(screen.getByRole('button', {name: 'Merge'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Merge Selected'})).toBeInTheDocument();
       });
     });
   });

@@ -1,5 +1,4 @@
 import {useEffect, useState} from 'react';
-import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 
@@ -90,7 +89,12 @@ function UptimHeadersControl(props: any) {
   return (
     <Stack gap="md">
       {items.length > 0 && (
-        <HeaderItems>
+        <Grid
+          as="fieldset"
+          columns="minmax(200px, 1fr) 2fr max-content"
+          gap="md"
+          width="100%"
+        >
           {items.map(([id, headerName, headerValue], index) => (
             <Grid align="center" column="1 / -1" columns="subgrid" key={id}>
               <Input
@@ -127,7 +131,7 @@ function UptimHeadersControl(props: any) {
               />
             </Grid>
           ))}
-        </HeaderItems>
+        </Grid>
       )}
       <Flex gap="lg">
         <Button disabled={disabled} icon={<IconAdd />} size="sm" onClick={addItem}>
@@ -146,10 +150,3 @@ export function UptimeHeadersField(props: Omit<FormFieldProps, 'children'>) {
     </FormField>
   );
 }
-
-const HeaderItems = styled('fieldset')`
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) 2fr max-content;
-  gap: ${p => p.theme.space.md};
-  width: 100%;
-`;

@@ -154,10 +154,15 @@ describe('gridRenderer', () => {
     // Mock the width of the measured text, we dont actually care if this is accurate or not
     const WIDTH = 20;
 
+    const fillText = jest.fn<void, Parameters<CanvasRenderingContext2D['fillText']>>();
+    const strokeRect = jest.fn<
+      void,
+      Parameters<CanvasRenderingContext2D['strokeRect']>
+    >();
     const context: Partial<CanvasRenderingContext2D> = {
-      fillText: jest.fn(),
+      fillText,
       fillRect: jest.fn(),
-      strokeRect: jest.fn(),
+      strokeRect,
       measureText: jest.fn().mockReturnValue({width: WIDTH}),
     };
     const canvas: Partial<HTMLCanvasElement> = {
@@ -194,17 +199,13 @@ describe('gridRenderer', () => {
     // Labels should be 0 - 10
     expect(context.fillRect).toHaveBeenCalledTimes(3);
 
-    // @ts-expect-error this is a mock
-    for (let i = 0; i < context.fillText.mock.calls.length; i++) {
-      // @ts-expect-error this is a mock
-      expect(context.fillText.mock.calls[i][0]).toEqual(i + 'ms');
-      // @ts-expect-error this is a mock
-      expect(context.fillText.mock.calls[i][1]).toEqual(
+    for (let i = 0; i < fillText.mock.calls.length; i++) {
+      expect(fillText.mock.calls[i]?.[0]).toEqual(i + 'ms');
+      expect(fillText.mock.calls[i]?.[1]).toEqual(
         i * 100 - theme.SIZES.LABEL_FONT_PADDING - WIDTH
       );
-      // @ts-expect-error this is a mock
       // First 3 draw calls are for the horizontal line, the rest are verticals
-      expect(context.strokeRect.mock.calls[i][0]).toEqual(i * 100 - 1);
+      expect(strokeRect.mock.calls[i]?.[0]).toEqual(i * 100 - 1);
     }
   });
 });

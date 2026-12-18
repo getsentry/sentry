@@ -4,7 +4,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
 

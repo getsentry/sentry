@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from rest_framework.response import Response
 

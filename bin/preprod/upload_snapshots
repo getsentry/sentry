@@ -1,39 +1,39 @@
-#!/bin/bash
-set -euo pipefail
+#!/bin/sh
+# Needs the Sentry CLI (https://cli.sentry.dev) on PATH. Inside a checkout the
+# virtualenv's `sentry` hands `snapshots upload` to it.
+set -eu
 
-SENTRY_URL="http://127.0.0.1:8000"
-AUTH_TOKEN="${AUTH_TOKEN:?AUTH_TOKEN environment variable is required}"
-ORG_SLUG="sentry"
-PROJECT_SLUG="internal"
-APP_ID="test-app"
+: "${AUTH_TOKEN:?AUTH_TOKEN environment variable is required}"
 
 BEFORE_DIR="${BEFORE_DIR:-$HOME/Downloads/base_snapshots_export_small}"
 AFTER_DIR="${AFTER_DIR:-$HOME/Downloads/head_snapshots_export_small}"
 
-TOP_ARGS=(
-  --auth-token "$AUTH_TOKEN"
-  --url "$SENTRY_URL"
-)
+export SENTRY_URL="http://127.0.0.1:8000"
+export SENTRY_AUTH_TOKEN="$AUTH_TOKEN"
+# Use AUTH_TOKEN even when `sentry auth login` stored other credentials.
+export SENTRY_FORCE_ENV_TOKEN=1
+export SENTRY_ORG="sentry"
+export SENTRY_PROJECT="internal"
 
-SUB_ARGS=(
-  -o "$ORG_SLUG"
-  -p "$PROJECT_SLUG"
-  --app-id "$APP_ID"
-  --no-git-metadata
-  --vcs-provider github
-  --head-repo-name "testing-repo"
-)
+upload() {
+  dir=$1
+  shift
+  sentry snapshots upload "$dir" \
+    --app-id test-app \
+    --no-git-metadata \
+    --vcs-provider github \
+    --head-repo-name testing-repo \
+    "$@"
+}
 
 echo "=== Uploading: Baseline (main) ==="
-sentry-cli "${TOP_ARGS[@]}" build snapshots "$BEFORE_DIR" \
-  "${SUB_ARGS[@]}" \
+upload "$BEFORE_DIR" \
   --head-sha "1111111111111111111111111111111111111111" \
   --head-ref main
 
 echo ""
 echo "=== Uploading: PR Branch (testing-branch) ==="
-sentry-cli "${TOP_ARGS[@]}" build snapshots "$AFTER_DIR" \
-  "${SUB_ARGS[@]}" \
+upload "$AFTER_DIR" \
   --head-sha "2222222222222222222222222222222222222222" \
   --base-sha "1111111111111111111111111111111111111111" \
   --base-repo-name "testing-repo" \

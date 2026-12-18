@@ -23,7 +23,7 @@ A user in an org that already has projects adds one from `/projects/new/`: hand 
 
 Preconditions:
 
-- Baseline from `README.md`, flags include `agentic` and `scm-project-creation`. `O` is `existing_org`, which starts with only `api-server`.
+- Baseline from `README.md`, flags include `agentic`. `O` is `existing_org`, which starts with only `api-server`.
 - `EV=$PWD/.artifacts/verify-sentry/<run-id>/project-creation`. Run `$A eval "sessionStorage.clear()"` on the page first, so no earlier run is resumed.
 
 - **`entry-choices`: entry.** `$A open "http://dev.getsentry.net:8000/organizations/$O/projects/new/"` and wait for the prompt as in `README.md`. Heading `Create a Project`, heading `Let your agent set up Sentry`, and buttons `Copy agent prompt` and `Prefer to do it yourself? Set up manually` are present.
@@ -37,7 +37,6 @@ Preconditions:
 ## Gotchas
 
 - `View projects` and `Back to Platform Selection` are buttons, not links, in the accessibility tree.
-- The legacy create-project page (flags without `scm-project-creation`) has different handles: `[data-test-id='platform-javascript-react']` and `[data-test-id="create-project"]`. `tests/acceptance/test_create_project.py` drives that page.
 - `getting-started-first-event` is a parity claim with the onboarding setup docs. If the team decides that this page should not wait for events, retire the claim rather than weakening it.
 - In proof2, with member project creation off, the page showed no notice to the member. The agent's `POST /api/0/teams/$O/backend/projects/` got `403` (`Your organization has disabled this feature for members.`), and the page stayed on `Your Agent Is Setting Up Sentry`, because `fake_agent.py` exits on that error without reporting a failure. The manual form still succeeded by creating the project on a team created for the member (`team-verify-member-<suffix>`). Whether that is intended is a product decision; record what you see.
 - Projects from earlier journeys stay in `existing_org`. Compare project IDs from `state`, not counts, when several journeys share the org.
