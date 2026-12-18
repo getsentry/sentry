@@ -114,10 +114,9 @@ class BitbucketForgePushEndpointTest(APITestCase):
             after=AFTER,
             before=BEFORE,
             commit_hashes=[AFTER],
-            truncated=False,
         )
 
-    def test_caps_large_pushes_and_marks_them_truncated(
+    def test_caps_large_pushes(
         self, mock_record: MagicMock, mock_task: MagicMock
     ) -> None:
         self.create_repo(
@@ -131,7 +130,6 @@ class BitbucketForgePushEndpointTest(APITestCase):
         assert self.deliver({**PUSH_EVENT, "push": push}) == 202
         kwargs = mock_task.delay.call_args.kwargs
         assert kwargs["commit_hashes"] == hashes[:100]
-        assert kwargs["truncated"] is True
 
     def test_ignores_deleted_branch(self, mock_record: MagicMock, mock_task: MagicMock) -> None:
         self.create_repo(

@@ -44,7 +44,6 @@ class _ForgePush(BaseModel):
     after: _CommitHash | None = None
     # Newest first.
     commits: list[_ForgeCommit] = []
-    truncated: bool = False
 
 
 class _ForgePushEvent(BaseModel):
@@ -146,7 +145,6 @@ class BitbucketForgePushEndpoint(Endpoint):
             after=push.after,
             before=push.before,
             commit_hashes=[commit.hash for commit in push.commits[:MAX_PUSH_COMMITS]],
-            truncated=push.truncated or len(push.commits) > MAX_PUSH_COMMITS,
         )
         _record("queued")
         return self.respond(status=202)

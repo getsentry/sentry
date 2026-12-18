@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import logging
-from itertools import takewhile
-from typing import Any
+from typing import Any, Protocol
 
 from scm import actions as scm_actions
 from scm.errors import SCMCodedError
-from scm.types import GetCommitsProtocol
+from scm.types import CompareCommitsProtocol, GetCommitsProtocol
 from taskbroker_client.retry import Retry
 
 from sentry.constants import ObjectStatus
@@ -146,13 +145,11 @@ def store_forge_push_commits(
     after: str,
     before: str | None,
     commit_hashes: list[str],
-    truncated: bool = False,
 ) -> None:
     """Stores the commits of a Forge push event in each linked repository.
 
     Forge push events only carry each commit's hash, a possibly truncated message and
     the author's Atlassian account, so the commits are read from the commits API.
-    `truncated` means the event left some of the pushed commits out.
     """
     integration = integration_service.get_integration(
         integration_id=integration_id, status=ObjectStatus.ACTIVE
@@ -181,7 +178,8 @@ def store_forge_push_commits(
                 name=f"{workspace_uuid}/{repository_uuid}",
             )
             assert isinstance(scm, GetCommitsProtocol)
-            commits = _fetch_push_commits(scm, after, before, commit_hashes, truncated)
+            assert isinstance(scm, CompareCommitsProtocol)
+            commits = _fetch_push_commits(scm, after, before, commit_hashes)
         except SCMCodedError as e:
             # Lost access, an unlinked organization or a bad request won't get better on a
             # retry, and none of them is a bug to report.
@@ -205,35 +203,52 @@ def store_forge_push_commits(
                 store_commits(repo, repo.organization_id, commits)
 
 
+class _PushCommitsSCM(GetCommitsProtocol, CompareCommitsProtocol, Protocol):
+    pass
+
+
 def _fetch_push_commits(
-    scm: GetCommitsProtocol,
+    scm: _PushCommitsSCM,
     after: str,
     before: str | None,
     commit_hashes: list[str],
-    truncated: bool,
 ) -> list[dict[str, Any]]:
-    """The pushed commits from the commits API, newest first like the push. One page of
-    the history of `after` usually holds them all; any it misses, such as when the push
-    has a merge, are read one by one.
+    """The pushed commits from the commits API, newest first like the push.
 
-    When the push left commits out, the rest come from that page, up to its 100 commits,
-    stopping at `before`. Without `before` there's no telling where the push started.
+    With `before`, that's the commits of `after` that `before` doesn't have, up to 100,
+    which also covers the commits the push event left out. Without it, such as for a new
+    branch, there's no telling where the push started, so only the pushed hashes are read:
+    one page of the history of `after` usually holds them all, and any it misses, such as
+    when the push has a merge, are read one by one.
     """
-    from_listing = truncated and before is not None
-    per_page = MAX_PUSH_COMMITS if from_listing else len(commit_hashes)
-    listed = _list_commits(scm, after, per_page)
-    if from_listing:
-        listed = list(takewhile(lambda commit: commit["hash"] != before, listed))
-    wanted = set(commit_hashes)
-    found = {
-        commit["hash"]: commit for commit in listed if from_listing or commit["hash"] in wanted
-    }
+    if before is not None:
+        compared = _compare_commits(scm, before, after)
+        if compared is not None:
+            return compared
+    listed = _list_commits(scm, after, len(commit_hashes))
+    found = {commit["hash"]: commit for commit in listed}
     for sha in commit_hashes:
         if sha not in found:
             # Unlike scm's get_commit, this doesn't also read the commit's diff.
             found.update({commit["hash"]: commit for commit in _list_commits(scm, sha, 1)})
-    order = [*found] if from_listing else commit_hashes
-    return [found[sha] for sha in order if sha in found]
+    return [found[sha] for sha in commit_hashes if sha in found]
+
+
+def _compare_commits(
+    scm: CompareCommitsProtocol, before: str, after: str
+) -> list[dict[str, Any]] | None:
+    """The commits of `after` that `before` doesn't have, newest first. None if either is
+    gone, such as `before` after a force push."""
+    try:
+        result = scm_actions.compare_commits(
+            scm, before, after, {"per_page": MAX_PUSH_COMMITS}, include_diff=False
+        )
+    except SCMCodedError as e:
+        if to_api_error(e).code == 404:
+            return None
+        raise
+    commits: list[dict[str, Any]] = result["raw"]["data"]["values"]
+    return commits
 
 
 def _list_commits(scm: GetCommitsProtocol, sha: str, per_page: int) -> list[dict[str, Any]]:

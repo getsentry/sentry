@@ -142,6 +142,7 @@ BEFORE = "0" * 40
 OLD = "a" * 40
 NEW = "b" * 40
 UNRELATED = "c" * 40
+COMPARE_URL = f"{REPOSITORY_PATH}/commits"
 
 
 def api_commit(sha: str, message: str, author: str) -> dict[str, object]:
@@ -184,7 +185,6 @@ class StoreForgePushCommitsTest(TestCase):
         self,
         commit_hashes: list[str],
         before: str | None = BEFORE,
-        truncated: bool = False,
         repository_ids: list[int] | None = None,
     ) -> None:
         store_forge_push_commits(
@@ -195,7 +195,6 @@ class StoreForgePushCommitsTest(TestCase):
             after=NEW,
             before=before,
             commit_hashes=commit_hashes,
-            truncated=truncated,
         )
 
     def stored_keys(self, repo_id: int) -> set[str]:
@@ -203,6 +202,67 @@ class StoreForgePushCommitsTest(TestCase):
 
     @responses.activate
     def test_stores_pushed_commits_from_the_api(self) -> None:
+        responses.add(
+            responses.GET,
+            COMPARE_URL,
+            match=[
+                matchers.query_param_matcher({"include": NEW, "exclude": BEFORE, "pagelen": "100"})
+            ],
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW, OLD])
+
+        assert len(responses.calls) == 1
+        assert responses.calls[0].request.headers["Authorization"] == f"Bearer {SYSTEM_TOKEN}"
+        commits = Commit.objects.filter(repository_id=self.repo.id)
+        assert {(c.key, c.message) for c in commits} == {(NEW, "Second"), (OLD, "First")}
+        author = CommitAuthor.objects.get(organization_id=self.organization.id)
+        assert (author.name, author.email) == ("Jane Doe", "jane@example.com")
+        assert {c.author_id for c in commits} == {author.id}
+        self.repo.refresh_from_db()
+        assert self.repo.name == "my-workspace/renamed-repo"
+        assert self.repo.config["name"] == "my-workspace/renamed-repo"
+
+    @responses.activate
+    def test_stores_the_commits_the_push_event_left_out(self) -> None:
+        responses.add(
+            responses.GET,
+            COMPARE_URL,
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW])
+
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+
+    @responses.activate
+    def test_reads_the_pushed_hashes_when_before_is_gone(self) -> None:
+        # Such as after a force push.
+        responses.add(responses.GET, COMPARE_URL, status=404, json={})
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"pagelen": "1"})],
+            json={"values": [api_commit(NEW, "Second", "Jane Doe <jane@example.com>")]},
+        )
+
+        self.store([NEW])
+
+        assert self.stored_keys(self.repo.id) == {NEW}
+
+    @responses.activate
+    def test_stores_a_new_branch(self) -> None:
         responses.add(
             responses.GET,
             f"{REPOSITORY_PATH}/commits/{NEW}",
@@ -216,20 +276,13 @@ class StoreForgePushCommitsTest(TestCase):
             },
         )
 
-        self.store([NEW, OLD])
+        self.store([NEW, OLD], before=None)
 
-        assert responses.calls[0].request.headers["Authorization"] == f"Bearer {SYSTEM_TOKEN}"
-        commits = Commit.objects.filter(repository_id=self.repo.id)
-        assert {(c.key, c.message) for c in commits} == {(NEW, "Second"), (OLD, "First")}
-        author = CommitAuthor.objects.get(organization_id=self.organization.id)
-        assert (author.name, author.email) == ("Jane Doe", "jane@example.com")
-        assert {c.author_id for c in commits} == {author.id}
-        self.repo.refresh_from_db()
-        assert self.repo.name == "my-workspace/renamed-repo"
-        assert self.repo.config["name"] == "my-workspace/renamed-repo"
+        assert len(responses.calls) == 1
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
 
     @responses.activate
-    def test_reads_commits_the_listing_misses_one_by_one(self) -> None:
+    def test_reads_new_branch_commits_the_listing_misses_one_by_one(self) -> None:
         # A merge: the page fills up with the other parent's history.
         responses.add(
             responses.GET,
@@ -252,7 +305,7 @@ class StoreForgePushCommitsTest(TestCase):
         gone = "d" * 40
         responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{gone}", status=404, json={})
 
-        self.store([NEW, OLD, gone])
+        self.store([NEW, OLD, gone], before=None)
 
         assert self.stored_keys(self.repo.id) == {NEW, OLD}
 
@@ -264,43 +317,6 @@ class StoreForgePushCommitsTest(TestCase):
 
         assert len(responses.calls) == 0
         assert not Commit.objects.filter(repository_id=self.repo.id).exists()
-
-    @responses.activate
-    def test_stores_a_new_branch(self) -> None:
-        responses.add(
-            responses.GET,
-            f"{REPOSITORY_PATH}/commits/{NEW}",
-            match=[matchers.query_param_matcher({"pagelen": "1"})],
-            json={
-                "values": [
-                    api_commit(NEW, "Branch tip", "Jane Doe <jane@example.com>"),
-                ]
-            },
-        )
-
-        self.store([NEW], before=None)
-
-        assert self.stored_keys(self.repo.id) == {NEW}
-
-    @responses.activate
-    def test_fills_a_truncated_push_from_the_listing(self) -> None:
-        responses.add(
-            responses.GET,
-            f"{REPOSITORY_PATH}/commits/{NEW}",
-            match=[matchers.query_param_matcher({"pagelen": "100"})],
-            json={
-                "values": [
-                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
-                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
-                    api_commit(BEFORE, "Before the push", "Jane Doe <jane@example.com>"),
-                    api_commit(UNRELATED, "Not pushed", "Jane Doe <jane@example.com>"),
-                ]
-            },
-        )
-
-        self.store([NEW], truncated=True)
-
-        assert self.stored_keys(self.repo.id) == {NEW, OLD}
 
     @responses.activate
     def test_stores_commits_in_every_linked_organization(self) -> None:
@@ -317,7 +333,7 @@ class StoreForgePushCommitsTest(TestCase):
         )
         responses.add(
             responses.GET,
-            f"{REPOSITORY_PATH}/commits/{NEW}",
+            COMPARE_URL,
             json={"values": [api_commit(NEW, "Second", "Jane Doe <jane@example.com>")]},
         )
 
@@ -333,7 +349,7 @@ class StoreForgePushCommitsTest(TestCase):
     def test_truncates_long_author_names(self) -> None:
         responses.add(
             responses.GET,
-            f"{REPOSITORY_PATH}/commits/{NEW}",
+            COMPARE_URL,
             json={
                 "values": [
                     api_commit(NEW, "Second", f"{'J' * 200} <long@example.com>"),
@@ -349,7 +365,7 @@ class StoreForgePushCommitsTest(TestCase):
 
     @responses.activate
     def test_gives_up_when_access_is_gone(self) -> None:
-        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=403, json={})
+        responses.add(responses.GET, COMPARE_URL, status=403, json={})
 
         self.store([NEW])
 
@@ -367,21 +383,21 @@ class StoreForgePushCommitsTest(TestCase):
 
     @responses.activate
     def test_raises_for_a_retry_when_bitbucket_fails(self) -> None:
-        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=500, json={})
+        responses.add(responses.GET, COMPARE_URL, status=500, json={})
 
         with pytest.raises(ApiError):
             self.store([NEW])
 
     @responses.activate
     def test_raises_for_a_retry_when_bitbucket_times_out(self) -> None:
-        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", body=ReadTimeout())
+        responses.add(responses.GET, COMPARE_URL, body=ReadTimeout())
 
         with pytest.raises(ApiTimeoutError):
             self.store([NEW])
 
     @responses.activate
     def test_raises_for_a_retry_when_the_token_is_rejected(self) -> None:
-        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{NEW}", status=401, json={})
+        responses.add(responses.GET, COMPARE_URL, status=401, json={})
 
         with pytest.raises(ApiUnauthorized):
             self.store([NEW])
