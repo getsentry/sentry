@@ -9,10 +9,10 @@ import {
   type UseSpanSearchQueryBuilderProps,
 } from 'sentry/components/performance/spanSearchQueryBuilder';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
+import {t} from 'sentry/locale';
 import {getEnvironmentsFilter} from 'sentry/views/classifiers/utils';
 import {TraceItemSearchQueryBuilder} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {
-  CONVERSATION_SEARCH_PLACEHOLDER,
   CONVERSATION_SEARCH_QUERY_BUILDER_PROPS,
   withConversationFields,
 } from 'sentry/views/explore/conversations/utils/conversationSearch';
@@ -55,10 +55,15 @@ function ConversationFilters() {
 
   return (
     <Fragment>
-      <AgentSelector referrer={Referrer.AGENT_NAMES} />
+      {/* Design prototype: this page has no date picker, so the tooltip
+          doesn't mention a date range. */}
+      <AgentSelector
+        referrer={Referrer.AGENT_NAMES}
+        noAgentsReason={t('No agents found for the selected project and environments.')}
+      />
       <SearchQueryBuilderProvider
         {...providerProps}
-        placeholder={CONVERSATION_SEARCH_PLACEHOLDER}
+        placeholder={t('Filter by conversation ID, user, model, or message')}
       >
         <Flex flex={1} minWidth="300px">
           <TraceItemSearchQueryBuilder {...spanSearchQueryBuilderProps} />

@@ -46,10 +46,14 @@ export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]})
   const {projects} = useProjects();
   const {selection, isReady} = usePageFilters();
 
-  const sortedProjects = useMemo(
-    () => sortProjectsByBookmarkAndMembership(projects),
-    [projects]
-  );
+  // Design prototype: only list projects that have agent monitoring. Falls
+  // back to every project when none do, so the select is never empty.
+  const sortedProjects = useMemo(() => {
+    const agentProjects = projects.filter(project => project.hasInsightsAgentMonitoring);
+    return sortProjectsByBookmarkAndMembership(
+      agentProjects.length > 0 ? agentProjects : projects
+    );
+  }, [projects]);
   const selectedProject =
     selection.projects.length === 1
       ? projects.find(({id}) => id === String(selection.projects[0]))

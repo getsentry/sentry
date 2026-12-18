@@ -1,6 +1,7 @@
 import {Fragment} from 'react';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
+import {LinkButton} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
@@ -16,12 +17,16 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Placeholder} from 'sentry/components/placeholder';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
 import {userDisplayName} from 'sentry/utils/formatters';
 import {RequestError} from 'sentry/utils/requestError/requestError';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
@@ -31,13 +36,13 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
-import {ClassifierMonitors} from './components/classifierMonitors';
+import {ClassifierSetUpAlertsButton} from './components/classifierMonitors';
 import {ClassifierResultFilterSelect} from './components/classifierResultFilterSelect';
 import {
   ClassifierDisabledAlert,
   ClassifierStatusToggle,
 } from './components/classifierStatus';
-import {DeleteClassifierButton} from './components/deleteClassifierButton';
+import {ClassifierOverflowMenu} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
 import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
@@ -68,32 +73,21 @@ function OverflowValue({value}: {value: string}) {
 function ClassifierDetails({
   classifier,
   typeLabel,
-  description,
 }: {
   classifier: TelemetryClassifier;
-  description: string | undefined;
   typeLabel: string;
 }) {
   const project = useProjectFromId({project_id: classifier.projectId});
   const {environments, agents} = getClassifierFilterParts(classifier.filterQuery);
 
+  // Design prototype: values are left-aligned under their terms, and the
+  // description is its own section above.
   return (
     <Stack as="section" gap="md">
       <Heading as="h3" size="md">
         {t('Details')}
       </Heading>
-      {description && (
-        <Text
-          variant="muted"
-          density="comfortable"
-          wrap="pre-wrap"
-          wordBreak="break-word"
-          trim={false}
-        >
-          {description}
-        </Text>
-      )}
-      <DescriptionList striped columns="min-content auto">
+      <DescriptionList columns="max-content minmax(0, 1fr)" gap="sm xl">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
           <OverflowValue value={typeLabel} />
@@ -106,9 +100,7 @@ function ClassifierDetails({
           <Fragment>
             <DescriptionList.Term>{t('Project')}</DescriptionList.Term>
             <DescriptionList.Details>
-              <Flex justify="end" align="center" minHeight="1lh">
-                <ProjectBadge project={project} disableLink avatarSize={16} />
-              </Flex>
+              <ProjectBadge project={project} disableLink avatarSize={16} />
             </DescriptionList.Details>
           </Fragment>
         )}
@@ -134,10 +126,7 @@ function ClassifierDetails({
         )}
         <DescriptionList.Term>{t('Result attribute')}</DescriptionList.Term>
         <DescriptionList.Details>
-          <ResultAttributeName
-            resultAttribute={classifier.resultAttribute}
-            align="right"
-          />
+          <ResultAttributeName resultAttribute={classifier.resultAttribute} />
         </DescriptionList.Details>
         <DescriptionList.Term>{t('Output type')}</DescriptionList.Term>
         <DescriptionList.Details>
@@ -147,7 +136,7 @@ function ClassifierDetails({
           <Fragment>
             <DescriptionList.Term>{t('Created by')}</DescriptionList.Term>
             <DescriptionList.Details>
-              <Flex align="center" justify="end" gap="sm">
+              <Flex align="center" gap="sm">
                 <UserAvatar user={classifier.createdBy} size={16} />
                 {userDisplayName(classifier.createdBy, false)}
               </Flex>
@@ -180,30 +169,75 @@ function ClassifierSidebarSkeleton() {
   );
 }
 
-function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
+function useClassifierPrebuilt(classifier: TelemetryClassifier) {
   const prebuiltKey = classifier.prebuiltClassifierKey;
   const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
     classifier.dataset,
     {enabled: prebuiltKey !== null}
   );
   const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
-  const description =
-    prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim();
+  return {
+    isPending: prebuiltKey !== null && isPending,
+    typeLabel: prebuilt?.name ?? prebuiltKey ?? t('Custom'),
+    description:
+      prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim(),
+  };
+}
 
-  if (prebuiltKey !== null && isPending) {
+function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
+  const {isPending, typeLabel, description} = useClassifierPrebuilt(classifier);
+
+  if (isPending) {
     return <ClassifierSidebarSkeleton />;
   }
 
   return (
     <Stack gap="2xl">
-      <ClassifierMonitors classifier={classifier} />
-      <ClassifierDetails
-        classifier={classifier}
-        typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
-        description={description}
-      />
+      {description && (
+        <Stack as="section" gap="md">
+          <Heading as="h3" size="md">
+            {t('Description')}
+          </Heading>
+          <Text
+            variant="muted"
+            density="comfortable"
+            wrap="pre-wrap"
+            wordBreak="break-word"
+          >
+            {description}
+          </Text>
+        </Stack>
+      )}
+      <ClassifierDetails classifier={classifier} typeLabel={typeLabel} />
       <ClassifierFilters classifier={classifier} />
     </Stack>
+  );
+}
+
+/**
+ * Design prototype: opens Agent tracing scoped to the classifier's project and
+ * the current time range. It doesn't filter by the classifier's result yet.
+ */
+function ViewInAgentTracingButton({classifier}: {classifier: TelemetryClassifier}) {
+  const organization = useOrganization();
+  const {selection} = usePageFilters();
+
+  return (
+    <LinkButton
+      size="sm"
+      to={{
+        pathname: normalizeUrl(
+          `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/`
+        ),
+        query: {
+          project: classifier.projectId,
+          environment: selection.environments,
+          ...normalizeDateTimeParams(selection.datetime),
+        },
+      }}
+    >
+      {t('View in agent tracing')}
+    </LinkButton>
   );
 }
 
@@ -211,41 +245,49 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
 
   return (
-    <Layout.Body gap="2xl">
-      <Layout.Main>
-        <Stack gap="xl">
-          <Flex align="center" gap="sm" justify="between" wrap="wrap">
+    <Fragment>
+      <Layout.Body gap="2xl">
+        <Layout.Main>
+          <Stack gap="xl">
+            {/* Design prototype: the all / matches / non-matches dropdown stays for
+              now; whether to keep it is still an open question. */}
             <Flex align="center" gap="sm" wrap="wrap">
-              <PageFilterBar condensed>
-                {showEnvironmentFilter && (
-                  <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
-                )}
-                <DatePageFilter
-                  maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
-                  resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
-                />
-              </PageFilterBar>
-              <ClassifierResultFilterSelect classifier={classifier} />
+              <Flex align="center" gap="sm" wrap="wrap">
+                <PageFilterBar condensed>
+                  {showEnvironmentFilter && (
+                    <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
+                  )}
+                  <DatePageFilter
+                    maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
+                    resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
+                  />
+                </PageFilterBar>
+                <ClassifierResultFilterSelect classifier={classifier} />
+              </Flex>
+              <Flex align="center" gap="sm" marginLeft="auto">
+                <ClassifierStatusToggle classifier={classifier} />
+                <ClassifierSetUpAlertsButton classifier={classifier} />
+                <ClassifierOverflowMenu classifier={classifier} />
+              </Flex>
             </Flex>
-            <Flex align="center" gap="sm" marginLeft="auto">
-              <ClassifierStatusToggle classifier={classifier} />
-              <DeleteClassifierButton classifier={classifier} />
-            </Flex>
-          </Flex>
-          <ClassifierDisabledAlert classifier={classifier} />
-          <ClassifierInstancesChart classifier={classifier} />
-          <Stack gap="md">
-            <Heading as="h3" size="md">
-              {t('Classification results')}
-            </Heading>
-            <ClassifiedConversationsTable classifier={classifier} />
+            <ClassifierDisabledAlert classifier={classifier} />
+            <ClassifierInstancesChart classifier={classifier} />
+            <Stack gap="md">
+              <Flex align="center" justify="between" gap="md">
+                <Heading as="h3" size="md">
+                  {t('Classification results')}
+                </Heading>
+                <ViewInAgentTracingButton classifier={classifier} />
+              </Flex>
+              <ClassifiedConversationsTable classifier={classifier} />
+            </Stack>
           </Stack>
-        </Stack>
-      </Layout.Main>
-      <Layout.Side>
-        <ClassifierSidebar classifier={classifier} />
-      </Layout.Side>
-    </Layout.Body>
+        </Layout.Main>
+        <Layout.Side>
+          <ClassifierSidebar classifier={classifier} />
+        </Layout.Side>
+      </Layout.Body>
+    </Fragment>
   );
 }
 
