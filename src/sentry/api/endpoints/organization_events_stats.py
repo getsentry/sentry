@@ -68,6 +68,20 @@ SENTRY_BACKEND_REFERRERS = [
     Referrer.EXPLORE_SLACK_UNFURL.value,
 ]
 
+# Add more here until top events is supported on all the datasets
+TOP_EVENTS_DATASETS = {
+    discover,
+    functions,
+    Spans,
+    OurLogs,
+    ProfileFunctions,
+    PreprodSize,
+    ProcessingErrors,
+    TraceMetrics,
+    errors,
+    transactions,
+}
+
 logger = logging.getLogger(__name__)
 
 
@@ -179,24 +193,11 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                 query_source = QuerySource.SENTRY_BACKEND
 
             dataset = self.get_dataset(request, organization)
-            # Add more here until top events is supported on all the datasets
-            if top_events > 0:
-                dataset = (
-                    dataset
-                    if dataset
-                    in [
-                        discover,
-                        functions,
-                        Spans,
-                        OurLogs,
-                        ProfileFunctions,
-                        PreprodSize,
-                        ProcessingErrors,
-                        TraceMetrics,
-                        errors,
-                        transactions,
-                    ]
-                    else discover
+            if top_events > 0 and dataset not in TOP_EVENTS_DATASETS:
+                dataset_label = request.GET.get("dataset", "discover")
+                return Response(
+                    {"detail": f"topEvents is not supported for dataset {dataset_label}"},
+                    status=400,
                 )
 
             # Log external callers unaffected by the brownout (orgs without the

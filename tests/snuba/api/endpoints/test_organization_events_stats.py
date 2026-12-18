@@ -2091,6 +2091,22 @@ class OrganizationEventsStatsTopNEventsSpans(APITestCase, SnubaTestCase):
             response = self.client.get(self.url, data, format="json")
             assert response.status_code == 400
 
+    def test_top_events_unsupported_dataset(self) -> None:
+        data = {
+            "start": self.day_ago.isoformat(),
+            "end": (self.day_ago + timedelta(hours=2)).isoformat(),
+            "interval": "1h",
+            "yAxis": "count()",
+            "orderby": ["-count()"],
+            "field": ["count()", "message"],
+            "topEvents": "5",
+            "dataset": "issuePlatform",
+        }
+        with self.feature(self.enabled_features):
+            response = self.client.get(self.url, data, format="json")
+        assert response.status_code == 400, response.content
+        assert response.data["detail"] == "topEvents is not supported for dataset issuePlatform"
+
     @pytest.mark.xfail(
         reason="The response is wrong whenever we have a top events timeseries on project + any other field + aggregation"
     )
