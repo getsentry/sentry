@@ -310,8 +310,8 @@ class TestUpdater(TestCase):
         # Verify outbox entries were created
         outbox_entries = ControlOutbox.objects.filter(
             category=OutboxCategory.SERVICE_HOOK_UPDATE,
-            shard_scope=OutboxScope.APP_SCOPE,
-            shard_identifier=self.sentry_app.id,
+            shard_scope=OutboxScope.SENTRY_APP_INSTALLATION_SCOPE,
+            shard_identifier=installation.id,
         )
 
         assert len(outbox_entries) == 1
@@ -335,6 +335,78 @@ class TestUpdater(TestCase):
                 "comment.deleted",
                 "comment.updated",
             }
+
+    def test_update_service_hooks_shards_per_installation(self) -> None:
+        other_org = self.create_organization(owner=self.user)
+        installation = self.create_sentry_app_installation(
+            slug=self.sentry_app.slug, organization=self.org, user=self.user
+        )
+        other_installation = self.create_sentry_app_installation(
+            slug=self.sentry_app.slug, organization=other_org, user=self.user
+        )
+        with outbox_runner():
+            pass
+
+        updater = SentryAppUpdater(sentry_app=self.sentry_app)
+        updater.webhook_url = "https://example.com/per-installation"
+        updater.run(self.user)
+
+        outbox_entries = ControlOutbox.objects.filter(category=OutboxCategory.SERVICE_HOOK_UPDATE)
+        assert {
+            (entry.shard_scope, entry.shard_identifier, entry.object_identifier)
+            for entry in outbox_entries
+        } == {
+            (OutboxScope.SENTRY_APP_INSTALLATION_SCOPE, installation.id, installation.id),
+            (
+                OutboxScope.SENTRY_APP_INSTALLATION_SCOPE,
+                other_installation.id,
+                other_installation.id,
+            ),
+        }
+
+        with outbox_runner():
+            pass
+
+        assert not ControlOutbox.objects.filter(
+            category=OutboxCategory.SERVICE_HOOK_UPDATE
+        ).exists()
+        with assume_test_silo_mode(SiloMode.CELL):
+            hooks = ServiceHook.objects.filter(application_id=self.sentry_app.application_id)
+            assert {(hook.installation_id, hook.url) for hook in hooks} == {
+                (installation.id, "https://example.com/per-installation"),
+                (other_installation.id, "https://example.com/per-installation"),
+            }
+
+    def test_legacy_app_scope_service_hook_outbox_still_drains(self) -> None:
+        installation = self.create_sentry_app_installation(
+            slug=self.sentry_app.slug, organization=self.org, user=self.user
+        )
+        self.sentry_app.update(webhook_url="https://example.com/legacy")
+        with outbox_runner():
+            pass
+
+        with unguarded_write(using=router.db_for_write(ControlOutbox)):
+            ControlOutbox.objects.bulk_create(
+                [
+                    ControlOutbox(
+                        shard_scope=OutboxScope.APP_SCOPE,
+                        shard_identifier=self.sentry_app.id,
+                        object_identifier=installation.id,
+                        category=OutboxCategory.SERVICE_HOOK_UPDATE,
+                        cell_name=next(iter(installation.outbox_cell_names())),
+                    )
+                ]
+            )
+
+        with outbox_runner():
+            pass
+
+        assert not ControlOutbox.objects.filter(
+            category=OutboxCategory.SERVICE_HOOK_UPDATE
+        ).exists()
+        with assume_test_silo_mode(SiloMode.CELL):
+            service_hook = ServiceHook.objects.get(installation_id=installation.id)
+            assert service_hook.url == "https://example.com/legacy"
 
     def test_update_service_hooks_no_installations(self) -> None:
         """Test _update_service_hooks when there are no installations."""
@@ -371,8 +443,8 @@ class TestUpdater(TestCase):
         # Verify outbox entries were created
         outbox_entries = ControlOutbox.objects.filter(
             category=OutboxCategory.SERVICE_HOOK_UPDATE,
-            shard_scope=OutboxScope.APP_SCOPE,
-            shard_identifier=self.sentry_app.id,
+            shard_scope=OutboxScope.SENTRY_APP_INSTALLATION_SCOPE,
+            shard_identifier=installation.id,
         )
         assert outbox_entries.count() == 1
 
@@ -388,8 +460,8 @@ class TestUpdater(TestCase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             outbox_entries = ControlOutbox.objects.filter(
                 category=OutboxCategory.SERVICE_HOOK_UPDATE,
-                shard_scope=OutboxScope.APP_SCOPE,
-                shard_identifier=self.sentry_app.id,
+                shard_scope=OutboxScope.SENTRY_APP_INSTALLATION_SCOPE,
+                shard_identifier=installation.id,
             )
             assert outbox_entries.count() == 0
 
