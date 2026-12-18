@@ -1,4 +1,5 @@
 import {Fragment, useLayoutEffect, useRef} from 'react';
+import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -85,12 +86,20 @@ export function ClockDriftTag({offsetMs}: {offsetMs: number}) {
 
   return (
     <Tooltip title={title} skipWrapper>
-      <Tag variant="muted" icon={<IconClock />}>
+      <ClockDriftPill variant="muted" icon={<IconClock />}>
         {t('Shifted %s', formatClockDriftOffset(offsetMs))}
-      </Tag>
+      </ClockDriftPill>
     </Tooltip>
   );
 }
+
+// Matches the shape of the duration comparison pill next to it
+const ClockDriftPill = styled(Tag)`
+  height: 21px;
+  border-radius: ${p => p.theme.radius.xl};
+  padding: 0 ${p => p.theme.space.md};
+  font-size: ${p => p.theme.font.size.xs};
+`;
 
 /**
  * Shows where the selected span was recorded, before it was shifted to correct for clock drift. The
