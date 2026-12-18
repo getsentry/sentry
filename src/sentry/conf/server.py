@@ -1785,8 +1785,14 @@ SENTRY_ENABLE_INVITES = True
 SENTRY_ALLOW_ORIGIN: str | None = None
 
 # Origins that are allowed to use credentials. This list is in addition
-# to all subdomains of system.url-prefix
+# to SENTRY_BASE_HOSTNAME, its locality subdomains, and its single-label
+# subdomains not in SENTRY_NON_APP_SUBDOMAINS. See is_credentialed_origin.
 ALLOWED_CREDENTIAL_ORIGINS: Sequence[str] = []
+
+# Single-label subdomains of SENTRY_BASE_HOSTNAME served by something other
+# than Sentry (marketing, status page, third parties). They never get
+# credentialed CORS, even if an organization has the same slug.
+SENTRY_NON_APP_SUBDOMAINS: frozenset[str] = frozenset()
 
 # Buffer backend
 SENTRY_BUFFER = "sentry.buffer.Buffer"

@@ -302,6 +302,15 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# When disabled, any subdomain of SENTRY_BASE_HOSTNAME still gets credentialed
+# CORS and origins outside is_credentialed_origin are only logged.
+register(
+    "api.cors.enforce-credentialed-origins",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # POST rate limit for ProjectTransferEndpoint, overridable via automator.
 register(
     "api.project-transfer.rate-limit-overrides",
