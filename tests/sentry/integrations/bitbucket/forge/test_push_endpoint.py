@@ -116,9 +116,7 @@ class BitbucketForgePushEndpointTest(APITestCase):
             commit_hashes=[AFTER],
         )
 
-    def test_caps_large_pushes(
-        self, mock_record: MagicMock, mock_task: MagicMock
-    ) -> None:
+    def test_caps_large_pushes(self, mock_record: MagicMock, mock_task: MagicMock) -> None:
         self.create_repo(
             provider="integrations:bitbucket",
             integration_id=self.integration.id,
