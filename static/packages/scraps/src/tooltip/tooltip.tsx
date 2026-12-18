@@ -13,7 +13,7 @@ import {useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
 
 import {ThemeScopePortalContents} from '../theme/themeScope';
 
-import {hasTooltipTitle, type TooltipTitleProps} from './tooltipTitle';
+import {getTooltipKind, type TooltipTitleProps} from './tooltipTitle';
 
 interface TooltipContextProps {
   /**
@@ -70,11 +70,12 @@ function TooltipComponent({
     }
   }, [reset, disabled, isOpen]);
 
-  if (disabled || !hasTooltipTitle(title)) {
+  const kind = getTooltipKind(title);
+  if (disabled || kind === 'none') {
     return children;
   }
 
-  const isDialog = typeof title !== 'string' && typeof title !== 'number';
+  const isDialog = kind === 'rich';
 
   // document.body can briefly be null (e.g. while the document is being torn
   // down or replaced), and createPortal throws when given a non-DOM target.

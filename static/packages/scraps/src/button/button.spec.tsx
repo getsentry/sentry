@@ -139,6 +139,17 @@ describe('Button', () => {
     expect(button).toBeDisabled();
   });
 
+  it('keeps a disabled button natively disabled for a NaN title', () => {
+    render(
+      <Button disabled tooltipProps={{title: NaN}}>
+        Count
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+
+    expect(screen.getByRole('button', {name: 'Count'})).toBeDisabled();
+  });
+
   it('keeps a disabled button natively disabled when its tooltip is hidden', () => {
     render(
       <Button disabled tooltipProps={{title: 'Not available', disabled: true}}>

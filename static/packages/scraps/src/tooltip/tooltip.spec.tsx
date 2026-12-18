@@ -48,7 +48,7 @@ describe('Tooltip', () => {
     expectTypeOf<{title: React.ReactNode}>().not.toExtend<TooltipProps>();
   });
 
-  it.each(['Details', 3, 0])(
+  it.each(['Details', 3, 0, 0n, 42n])(
     'describes the trigger with a tooltip for %s',
     async title => {
       render(
@@ -285,19 +285,22 @@ describe('Tooltip', () => {
     expect(screen.queryByText('test')).not.toBeInTheDocument();
   });
 
-  it('does not render an empty tooltip', async () => {
-    render(
-      <Tooltip title="">
-        <button>My Button</button>
-      </Tooltip>,
-      {wrapper: ThemeWrapper}
-    );
-    await userEvent.hover(screen.getByText('My Button'));
+  it.each(['', null, undefined, true, false, NaN])(
+    'does not show an overlay for %s',
+    async title => {
+      render(
+        <Tooltip title={title}>
+          <button>My Button</button>
+        </Tooltip>,
+        {wrapper: ThemeWrapper}
+      );
 
-    expect(screen.getByText('My Button')).not.toHaveAttribute('aria-describedby');
-
-    await userEvent.unhover(screen.getByText('My Button'));
-  });
+      await userEvent.tab();
+      expect(screen.getByRole('button')).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+  );
 
   it('displays a tooltip if the content overflows with showOnlyOnOverflow', async () => {
     // Mock this to return true because scrollWidth and clientWidth are 0 in JSDOM

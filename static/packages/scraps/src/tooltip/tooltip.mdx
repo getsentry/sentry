@@ -317,7 +317,9 @@ For text that may or may not overflow, use the `showOnlyOnOverflow` prop to cond
 
 ## Accessibility
 
-String and number titles use the tooltip role. JSX titles open a non-modal dialog,
+Strings, numbers, and bigints use the tooltip role, including `0` and `0n`.
+Empty strings, booleans, `null`, `undefined`, and `NaN` show no overlay.
+JSX titles open a non-modal dialog,
 even when the JSX only formats text. Supply an `aria-label` that names the dialog.
 This also applies to `InfoText`, `InfoTip`, and `tooltipProps`.
 

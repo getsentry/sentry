@@ -5,7 +5,7 @@ import type {DistributedOmit} from 'type-fest';
 import {Text, type TextProps} from '@sentry/scraps/text';
 import {Tooltip, type TooltipProps, type TooltipTitleProps} from '@sentry/scraps/tooltip';
 
-import {hasTooltipTitle, splitTooltipTitle} from '../tooltip/tooltipTitle';
+import {getTooltipKind, splitTooltipTitle} from '../tooltip/tooltipTitle';
 
 type InfoTextBaseProps<T extends 'span' | 'p' | 'label' | 'div' | 'time'> =
   DistributedOmit<TextProps<T>, 'title' | 'variant' | 'underline'> & {
@@ -33,7 +33,7 @@ export function InfoText<T extends 'span' | 'p' | 'label' | 'div' | 'time' = 'sp
     ...(isOverflowOnly ? {ellipsis: true as const} : {}),
   } as TextProps<T>;
 
-  if (!hasTooltipTitle(tooltipProps.title)) {
+  if (getTooltipKind(tooltipProps.title) === 'none') {
     return <Text {...textPropsWithMode}>{children}</Text>;
   }
   return (
