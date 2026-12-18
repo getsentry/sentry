@@ -40,17 +40,34 @@ describe('cloudflare onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    CloudflareSetupType.VITE,
+    CloudflareSetupType.VITE_WRANGLER,
+    CloudflareSetupType.MANUAL,
+    CloudflareSetupType.PAGES,
+  ])('sets no nodejs_compat flag in the config snippets for the %s setup', setupType => {
+    renderWithOnboardingLayout(docs, {selectedOptions: {setupType}});
+
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/compatibilityFlags|compatibility_flags/))
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Node.js compatibility'})).toHaveAttribute(
+      'href',
+      'https://developers.cloudflare.com/workers/runtime-apis/nodejs/'
+    );
+  });
+
   it('shows only cloudflare.config.ts and the cf commands for the default setup', () => {
     renderWithOnboardingLayout(docs);
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/))
+      screen.getByText(textWithMarkupMatcher(/compatibilityDate: "/))
     ).toBeInTheDocument();
     expect(
       screen.getByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
+      screen.queryByText(textWithMarkupMatcher(/"compatibility_date": "/))
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText(
@@ -65,7 +82,7 @@ describe('cloudflare onboarding docs', () => {
     });
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
+      screen.getByText(textWithMarkupMatcher(/"compatibility_date": "/))
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -83,7 +100,7 @@ describe('cloudflare onboarding docs', () => {
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/))
+      screen.queryByText(textWithMarkupMatcher(/compatibilityDate: "/))
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
@@ -96,12 +113,10 @@ describe('cloudflare onboarding docs', () => {
       renderWithOnboardingLayout(docs, {selectedOptions: {setupType}});
 
       expect(
-        screen.getByText(textWithMarkupMatcher(/"compatibility_flags": \[/))
+        screen.getByText(textWithMarkupMatcher(/"compatibility_date": "/))
       ).toBeInTheDocument();
       expect(
-        screen.queryByText(
-          textWithMarkupMatcher(/compatibilityFlags: \["nodejs_compat"\]/)
-        )
+        screen.queryByText(textWithMarkupMatcher(/compatibilityDate: "/))
       ).not.toBeInTheDocument();
     }
   );

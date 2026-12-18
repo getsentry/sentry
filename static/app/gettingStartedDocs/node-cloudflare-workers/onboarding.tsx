@@ -24,20 +24,15 @@ export default defineConfig({
     name: "my-worker",
     entrypoint,
     compatibilityDate: "${getCompatibilityDate()}",
-    compatibilityFlags: ["nodejs_compat"],
   },
 });`;
 
 const getSdkConfigureSnippetToml = () => `
-compatibility_flags = ["nodejs_compat"]
 compatibility_date = "${getCompatibilityDate()}"
 `;
 
 const getSdkConfigureSnippetJson = () => `
 {
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
   "compatibility_date": "${getCompatibilityDate()}"
 }`;
 
@@ -184,14 +179,18 @@ const getWranglerConfigTabs = () => [
   },
 ];
 
+const getNodeCompatLink = () => (
+  <ExternalLink href="https://developers.cloudflare.com/workers/runtime-apis/nodejs/" />
+);
+
 const getCompatibilityContent = (params: Params): ContentBlock[] => {
   if (isCfSetup(params)) {
     return [
       {
         type: 'text',
         text: tct(
-          "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:cloudflare.config.ts]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
-          {code: <code />}
+          "Set the compatibility date in your [code:cloudflare.config.ts] to today's date. With a compatibility date of [code:2026-08-04] or later, Cloudflare turns on [nodeLink:Node.js compatibility] ([code:nodejs_compat]) by default, which the SDK needs. If your project uses an older date, also add the [code:nodejs_compat] compatibility flag.",
+          {code: <code />, nodeLink: getNodeCompatLink()}
         ),
       },
       {
@@ -207,8 +206,8 @@ const getCompatibilityContent = (params: Params): ContentBlock[] => {
     {
       type: 'text',
       text: tct(
-        "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:wrangler.jsonc]/[code:wrangler.toml]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
-        {code: <code />}
+        "Set the [code:compatibility_date] in your [code:wrangler.jsonc]/[code:wrangler.toml] to today's date. With a compatibility date of [code:2026-08-04] or later, Cloudflare turns on [nodeLink:Node.js compatibility] ([code:nodejs_compat]) by default, which the SDK needs. If your project uses an older date, also add the [code:nodejs_compat] compatibility flag.",
+        {code: <code />, nodeLink: getNodeCompatLink()}
       ),
     },
     {type: 'code', tabs: getWranglerConfigTabs()},

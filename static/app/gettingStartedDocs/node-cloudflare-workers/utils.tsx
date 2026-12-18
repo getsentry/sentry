@@ -4,9 +4,8 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t} from 'sentry/locale';
 
-// The date whose Cloudflare runtime defaults the snippets opt into. Today's date
-// gives a new project the newest defaults, and any date from 2024-09-23 on gives
-// `nodejs_compat` the full Node.js API surface the SDK needs.
+// The compatibility date that the snippets set: today's date, which gives a new project the
+// newest runtime defaults. Dates from 2026-08-04 on turn on `nodejs_compat` by default.
 export const getCompatibilityDate = () => new Date().toISOString().slice(0, 10);
 
 export enum CloudflareSetupType {
