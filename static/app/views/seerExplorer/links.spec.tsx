@@ -549,6 +549,24 @@ describe('profile links', () => {
     }
   );
 
+  it.each(['start_ts', 'end_ts'])('skips a link when %s is numeric zero', field => {
+    const link = subjectFromToolLink({
+      kind: 'get_profile_flamegraph',
+      params: {...params, [field]: 0},
+    });
+    expect(resolveLink(link, ctx)).toBeNull();
+  });
+
+  it('keeps a start time of zero passed as a string', () => {
+    const link = subjectFromToolLink({
+      kind: 'get_profile_flamegraph',
+      params: {...params, start_ts: '0'},
+    });
+    expect(resolveLink(link, ctx)?.url).toMatchObject({
+      query: {start: '1970-01-01T00:00:00.000Z'},
+    });
+  });
+
   it.each(['invalid', 1e20, null])(
     'skips a link with an invalid start time of %p',
     start => {

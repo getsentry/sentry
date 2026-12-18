@@ -911,7 +911,8 @@ function resolveProject(
 }
 
 function profileTimestamp(value: unknown): string | undefined {
-  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) {
+  // Preserve the original check that treated numeric 0 as missing but accepted '0'.
+  if (value === 0 || !getText(value).trim()) {
     return undefined;
   }
   const date = new Date(Number(value) * 1000);
