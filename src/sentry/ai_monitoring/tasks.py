@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db.models import Q
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
@@ -43,7 +42,6 @@ def _is_earliest(source_ts: datetime) -> Q:
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
     processing_deadline_duration=40,
-    compression_type=CompressionType.ZSTD,  # first_user_message can be up to ~8KB of text
     retry=Retry(times=3, delay=5, on=(Exception,)),
 )
 def generate_ai_conversation_title(
