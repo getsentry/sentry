@@ -185,6 +185,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
             **SlackHelpMessageBuilder(
                 command=command,
                 integration_id=slack_request.integration.id,
+                slash_command=slack_request.slash_command,
             ).as_payload(),
         }
         logger_params = {
@@ -206,6 +207,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
                     **SlackHelpMessageBuilder(
                         command=command,
                         integration_id=slack_request.integration.id,
+                        slash_command=slack_request.slash_command,
                     ).as_payload(),
                 )
             except SlackApiError:

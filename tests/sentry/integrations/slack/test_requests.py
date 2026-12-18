@@ -71,6 +71,14 @@ class SlackRequestTest(TestCase):
     def test_exposes_data(self) -> None:
         assert self.slack_request.data["type"] == "foo"
 
+    def test_slash_command(self) -> None:
+        self.request.path = "/extensions/slack/commands/"
+        assert self.slack_request.slash_command == "/sentry"
+
+    def test_slash_command_staging(self) -> None:
+        self.request.path = "/extensions/slack-staging/commands/"
+        assert self.slack_request.slash_command == "/sentry-staging"
+
     def test_validated_slack_identity_becomes_viewer(self) -> None:
         self.create_integration(
             organization=self.organization, external_id="T001", provider="slack"
