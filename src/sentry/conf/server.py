@@ -1333,6 +1333,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "ai_agent_monitoring:sentry.tasks.ai_agent_monitoring.fetch_ai_model_metadata",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
     },
+    "deprecated-ai-model-refresh": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.refresh_deprecated_ai_models",
+        "schedule": crontab("45", "3", "*", "*", "*"),
+    },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
