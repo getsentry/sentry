@@ -3798,12 +3798,12 @@ SENTRY_USE_GRANIAN = True
 # Configure service wrapper for reprocessing2 state
 SENTRY_REPROCESSING_STORE = "sentry.services.eventstore.reprocessing.redis.RedisReprocessingStore"
 # Which cluster is used to store auxiliary data for reprocessing. Note that
-# this cluster is not used to store attachments etc, that still happens on
-# rc-processing. This is just for buffering up event IDs and storing a counter
-# for synchronization/progress report.
+# this cluster is not used to store attachments, which live in the attachment
+# cache. This is just for buffering up event IDs and storing a counter for
+# synchronization/progress report.
 SENTRY_REPROCESSING_STORE_OPTIONS: dict[str, Any] = {"cluster": "default"}
 
-# When copying attachments for to-be-reprocessed events into processing store,
+# When copying attachments for to-be-reprocessed events into the attachment cache,
 # how large is an individual file chunk? Each chunk is stored as Redis key.
 SENTRY_REPROCESSING_ATTACHMENT_CHUNK_SIZE = 2**20
 
