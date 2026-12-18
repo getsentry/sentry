@@ -980,3 +980,362 @@ class OrganizationAuthSettingsScimTokenMaskingTest(AuthProviderTestCase):
             assert scim_token_display.token is None
             assert scim_token_display.token_last_characters is not None
             assert len(scim_token_display.token_last_characters) == 4
+
+
+def _add_sso_linked_member(
+    test: AuthProviderTestCase, organization: Organization, auth_provider: AuthProvider, role: str
+) -> User:
+    user = test.create_user(is_superuser=False)
+    test.create_member(user=user, organization=organization, role=role)
+    test.create_auth_identity(user=user, ident=f"{role}-{user.id}", auth_provider=auth_provider)
+    with assume_test_silo_mode(SiloMode.CELL):
+        om = OrganizationMember.objects.get(user_id=user.id, organization=organization)
+        setattr(om.flags, "sso:linked", True)
+        om.save()
+    return user
+
+
+@control_silo_test
+class OrganizationAuthSettingsManagerSSOTest(AuthProviderTestCase):
+    """Managers keep the SSO settings page but cannot choose the IdP the org trusts."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.owner = self.create_user("owner@example.com")
+        self.organization = self.create_organization(owner=self.owner, name="sso-org")
+        self.auth_provider_inst = self.create_auth_provider(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        self.create_auth_identity(
+            user=self.owner, ident="owner", auth_provider=self.auth_provider_inst
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            om = OrganizationMember.objects.get(
+                user_id=self.owner.id, organization=self.organization
+            )
+            setattr(om.flags, "sso:linked", True)
+            om.save()
+        self.manager = _add_sso_linked_member(
+            self, self.organization, self.auth_provider_inst, "manager"
+        )
+        self.path = reverse(
+            "sentry-organization-auth-provider-settings", args=[self.organization.slug]
+        )
+
+    def test_manager_can_still_change_settings(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {"op": "settings", "require_link": False, "default_role": "admin"},
+            )
+        assert resp.status_code == 200
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert auth_provider.flags.allow_unlinked
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=self.organization.id).default_role == "admin"
+
+    def test_manager_cannot_set_up_provider_after_disabling(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(self.path, {"op": "disable"})
+        assert resp.status_code == 302
+        assert not AuthProvider.objects.filter(organization_id=self.organization.id).exists()
+
+        with self.feature("organizations:sso-basic"):
+            resp = self.client.post(self.path, {"provider": "dummy", "init": True})
+        assert resp.status_code == 403
+        assert not AuthProvider.objects.filter(organization_id=self.organization.id).exists()
+
+    def test_manager_cannot_enable_scim(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {
+                    "op": "settings",
+                    "require_link": True,
+                    "enable_scim": True,
+                    "default_role": "member",
+                },
+            )
+        assert resp.status_code == 200
+        assert resp.context["form"].fields["enable_scim"].disabled
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert not auth_provider.flags.scim_enabled
+        assert not SentryAppInstallationForProvider.objects.filter(
+            organization_id=self.organization.id
+        ).exists()
+
+    def test_manager_cannot_disable_scim(self) -> None:
+        self.auth_provider_inst.enable_scim(self.owner)
+        self.auth_provider_inst.save()
+
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {"op": "settings", "require_link": True, "default_role": "member"},
+            )
+        assert resp.status_code == 200
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert auth_provider.flags.scim_enabled
+
+    def test_manager_sees_masked_scim_token(self) -> None:
+        self.auth_provider_inst.enable_scim(self.owner)
+        self.auth_provider_inst.save()
+        token = self.auth_provider_inst.get_scim_token()
+        assert token is not None
+
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"):
+            resp = self.client.get(self.path)
+        assert resp.status_code == 200
+        display = resp.context["scim_token_display"]
+        assert display is not None
+        assert display.is_visible is False
+        assert display.token is None
+        assert display.token_last_characters == token[-4:]
+        assert token.encode() not in resp.content
+
+    def test_owner_sees_new_scim_token(self) -> None:
+        self.auth_provider_inst.enable_scim(self.owner)
+        self.auth_provider_inst.save()
+
+        self.login_as(self.owner, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"):
+            resp = self.client.get(self.path)
+        display = resp.context["scim_token_display"]
+        assert display is not None
+        assert display.is_visible is True
+        assert display.token == self.auth_provider_inst.get_scim_token()
+
+    def test_owner_can_enable_scim(self) -> None:
+        self.login_as(self.owner, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {
+                    "op": "settings",
+                    "require_link": True,
+                    "enable_scim": True,
+                    "default_role": "member",
+                },
+            )
+        assert resp.status_code == 200
+        assert AuthProvider.objects.get(id=self.auth_provider_inst.id).flags.scim_enabled
+
+
+@control_silo_test
+class OrganizationAuthSettingsManagerSetupTest(AuthProviderTestCase):
+    def test_manager_cannot_start_auth_flow(self) -> None:
+        owner = self.create_user("owner@example.com")
+        organization = self.create_organization(owner=owner, name="no-sso-org")
+        manager = self.create_user("manager@example.com")
+        self.create_member(user=manager, organization=organization, role="manager")
+        path = reverse("sentry-organization-auth-provider-settings", args=[organization.slug])
+
+        self.login_as(manager)
+        with self.feature("organizations:sso-basic"):
+            resp = self.client.post(path, {"provider": "dummy", "init": True})
+
+        assert resp.status_code == 403
+        assert not AuthProvider.objects.filter(organization_id=organization.id).exists()
+
+
+@control_silo_test
+class OrganizationAuthSettingsSAML2CertificateTest(AuthProviderTestCase):
+    """The certificate field on non-generic SAML2 providers is Owner-only."""
+
+    provider = DummySAML2Provider
+    provider_name = "saml2_dummy"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.owner = self.create_user("owner@example.com")
+        self.organization = self.create_organization(owner=self.owner, name="saml2-cert-org")
+        self.auth_provider_inst = self.create_auth_provider(
+            organization_id=self.organization.id,
+            provider=self.provider_name,
+            config={"idp": {"x509cert": "original_cert"}},
+        )
+        self.create_auth_identity(
+            user=self.owner, ident="owner", auth_provider=self.auth_provider_inst
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            om = OrganizationMember.objects.get(
+                user_id=self.owner.id, organization=self.organization
+            )
+            setattr(om.flags, "sso:linked", True)
+            om.save()
+        self.manager = _add_sso_linked_member(
+            self, self.organization, self.auth_provider_inst, "manager"
+        )
+        self.path = reverse(
+            "sentry-organization-auth-provider-settings", args=[self.organization.slug]
+        )
+
+    def test_manager_cannot_replace_certificate(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {
+                    "op": "settings",
+                    "require_link": True,
+                    "default_role": "admin",
+                    "x509cert": "attacker_cert",
+                },
+            )
+        assert resp.status_code == 200
+        assert resp.context["form"].fields["x509cert"].disabled
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert auth_provider.config["idp"]["x509cert"] == "original_cert"
+
+        # The rest of the form still saves, and the audit entry has no certificate change.
+        entry = AuditLogEntry.objects.get(
+            organization_id=self.organization.id,
+            event=audit_log.get_event_id("SSO_EDIT"),
+            actor=self.manager,
+        )
+        assert entry.data == {"default_role": "to admin"}
+
+    def test_owner_can_rotate_certificate(self) -> None:
+        self.login_as(self.owner, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {
+                    "op": "settings",
+                    "require_link": True,
+                    "default_role": "member",
+                    "x509cert": "rotated_cert",
+                },
+            )
+        assert resp.status_code == 200
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert auth_provider.config["idp"]["x509cert"] == "rotated_cert"
+
+
+@control_silo_test
+class OrganizationAuthSettingsGenericSAML2TrustTest(AuthProviderTestCase):
+    """The Generic SAML2 IdP trust is Owner-only, and changes to it are audited."""
+
+    provider = DummyGenericSAML2Provider
+    provider_name = "saml2_generic_dummy"
+
+    new_config = {
+        "idp": {
+            "entity_id": "https://attacker.example.net/saml/metadata",
+            "x509cert": "attacker_x509_cert",
+            "sso_url": "https://attacker.example.net/sso",
+            "slo_url": "https://attacker.example.net/slo",
+        },
+        "attribute_mapping": {
+            Attributes.IDENTIFIER: "user_id",
+            Attributes.USER_EMAIL: "email",
+            Attributes.FIRST_NAME: "first_name",
+            Attributes.LAST_NAME: "last_name",
+        },
+    }
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.owner = self.create_user("owner@example.com")
+        self.organization = self.create_organization(owner=self.owner, name="generic-saml2-org")
+        self.auth_provider_inst = self.create_auth_provider(
+            provider=self.provider_name,
+            config=dummy_provider_config,
+            organization_id=self.organization.id,
+        )
+        self.manager = _add_sso_linked_member(
+            self, self.organization, self.auth_provider_inst, "manager"
+        )
+        self.path = reverse(
+            "sentry-organization-auth-provider-settings", args=[self.organization.slug]
+        )
+        self.payload = {**self.new_config["idp"], **self.new_config["attribute_mapping"]}
+
+    def _sso_edit_entries(self) -> list[AuditLogEntry]:
+        return list(
+            AuditLogEntry.objects.filter(
+                organization_id=self.organization.id,
+                event=audit_log.get_event_id("SSO_EDIT"),
+            )
+        )
+
+    def test_manager_cannot_replace_idp_trust(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-saml2"):
+            resp = self.client.post(self.path, self.payload)
+        assert resp.status_code == 200
+
+        actual = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert actual.config == dummy_provider_config
+        assert self._sso_edit_entries() == []
+
+    def test_manager_cannot_replace_idp_trust_alongside_settings(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-saml2"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {**self.payload, "op": "settings", "require_link": True, "default_role": "member"},
+            )
+        assert resp.status_code == 200
+
+        actual = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert actual.config == dummy_provider_config
+
+    def test_manager_sees_read_only_idp_fields(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-saml2"):
+            resp = self.client.get(self.path)
+        assert resp.status_code == 200
+        content = resp.content.decode()
+        entity_input = content[content.index('name="entity_id"') - 200 :][:400]
+        assert "disabled" in entity_input
+
+    def test_owner_change_writes_audit_entry(self) -> None:
+        self.login_as(self.owner, organization_id=self.organization.id)
+        with self.feature("organizations:sso-saml2"):
+            resp = self.client.post(self.path, self.payload)
+        assert resp.status_code == 200
+
+        actual = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert actual.config == self.new_config
+
+        [entry] = self._sso_edit_entries()
+        assert entry.actor_id == self.owner.id
+        assert entry.target_object == self.auth_provider_inst.id
+        assert set(entry.data) == {"entity_id", "sso_url", "slo_url", "x509cert_sha256"}
+        assert entry.data["entity_id"] == (
+            "from https://example.com/saml/metadata/1234 "
+            "to https://attacker.example.net/saml/metadata"
+        )
+        assert "attacker_x509_cert" not in entry.data["x509cert_sha256"]
+
+    def test_owner_mapping_change_is_audited(self) -> None:
+        self.login_as(self.owner, organization_id=self.organization.id)
+        payload = {
+            **dummy_provider_config["idp"],
+            **dummy_provider_config["attribute_mapping"],
+            Attributes.IDENTIFIER: "email",
+        }
+        with self.feature("organizations:sso-saml2"):
+            self.client.post(self.path, payload)
+
+        [entry] = self._sso_edit_entries()
+        assert entry.data == {"attribute_mapping.identifier": "from user_id to email"}
+
+    def test_owner_resubmitting_same_config_writes_no_audit_entry(self) -> None:
+        self.login_as(self.owner, organization_id=self.organization.id)
+        payload = {**dummy_provider_config["idp"], **dummy_provider_config["attribute_mapping"]}
+        with self.feature("organizations:sso-saml2"):
+            resp = self.client.post(self.path, payload)
+        assert resp.status_code == 200
+        assert self._sso_edit_entries() == []
