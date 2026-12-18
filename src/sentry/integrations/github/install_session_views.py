@@ -218,9 +218,11 @@ def _get_org_context(organization_id: int, user_id: int) -> RpcUserOrganizationC
 def _get_approver_context(
     request: HttpRequest, session: InstallSession
 ) -> RpcUserOrganizationContext | None:
-    if not has_user(request.user):
+    # Approval happens in a signed-in browser, so only a person can approve.
+    user = acting_user(request.user) if has_user(request.user) else None
+    if user is None:
         return None
-    return _get_org_context(session.organization_id, request.user.id)
+    return _get_org_context(session.organization_id, user.id)
 
 
 def _has_creator_permission(session: InstallSession) -> bool:
