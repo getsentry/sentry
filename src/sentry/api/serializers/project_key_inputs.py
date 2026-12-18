@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 import msgspec
 
-from sentry.api.inputs import InputValidationError, parse_input
+from sentry.api.inputs import InputValidationError
 from sentry.loader.browsersdkversion import get_all_browser_sdk_version_choices
 from sentry.loader.dynamic_sdk_options import DynamicSdkLoaderOption
 
@@ -109,8 +109,9 @@ def _validate_name(name: str | None, errors: dict[str, list[str]]) -> str | None
     return stripped
 
 
-def parse_project_key_update_input(data: object) -> ProjectKeyUpdateInput:
-    payload = parse_input(data, ProjectKeyUpdateInput, strict=False)
+def normalize_project_key_update_input(
+    payload: ProjectKeyUpdateInput,
+) -> ProjectKeyUpdateInput:
     errors: dict[str, list[str]] = {}
     payload.name = _validate_name(payload.name, errors)
     if (

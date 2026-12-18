@@ -8,7 +8,7 @@ from sentry import audit_log, features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project_key import ProjectKeyEndpoint
-from sentry.api.inputs import InputValidationError
+from sentry.api.inputs import InputValidationError, parse_input
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.project_key import (
     ProjectKeySerializer,
@@ -18,7 +18,7 @@ from sentry.api.serializers.project_key_inputs import (
     DynamicSdkLoaderOptionsInput,
     ProjectKeyUpdateInput,
     RateLimitInput,
-    parse_project_key_update_input,
+    normalize_project_key_update_input,
 )
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -92,7 +92,9 @@ class ProjectKeyDetailsEndpoint(ProjectKeyEndpoint):
         Update various settings for a client key.
         """
         try:
-            payload = parse_project_key_update_input(request.data)
+            payload = normalize_project_key_update_input(
+                parse_input(request.data, ProjectKeyUpdateInput, strict=False)
+            )
         except InputValidationError as error:
             return Response(error.errors, status=status.HTTP_400_BAD_REQUEST)
 
