@@ -9,9 +9,8 @@ import {
   getChannelSelectedBy,
   type IntegrationChannel,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {validateChannelQueryOptions} from 'sentry/utils/integrations/validateChannelQueryOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
-
-import {validateChannelQueryOptions} from './useValidateChannel';
 
 type Channel = {display: string; id: string; name: string; type: string};
 

@@ -17,6 +17,7 @@ import {
   type IssueAlertNotificationProps,
   MultipleCheckboxOptions,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {validateChannelQueryOptions} from 'sentry/utils/integrations/validateChannelQueryOptions';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {slugify} from 'sentry/utils/slugify';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -29,7 +30,6 @@ import {
   type AlertRuleOptions,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
-import {validateChannelQueryOptions} from 'sentry/views/projectInstall/useValidateChannel';
 
 import {linkProjectToRepository} from './linkProjectToRepository';
 import type {ProjectDetailsFormState} from './scmProjectDetailsTypes';
