@@ -1121,19 +1121,19 @@ function makeMenuItemFromAction(
   prefixMap: Map<string, string[]>
 ): CommandPaletteActionMenuItem {
   const prefix = prefixMap.get(action.key);
-  const isLink = action.to !== undefined;
-  const isExternal = isLink && isExternalLocation(action.to);
-  const linkIndicator = isLink ? (
-    <Flex
-      align="center"
-      data-link-type={isExternal ? 'external' : 'internal'}
-      data-test-id="command-palette-link-indicator"
-    >
-      <IconDefaultsProvider size="xs" variant="muted">
-        {isExternal ? <IconOpen /> : <IconLink />}
-      </IconDefaultsProvider>
-    </Flex>
-  ) : undefined;
+  const isExternal = action.to !== undefined && isExternalLocation(action.to);
+  const linkIndicator =
+    action.to === undefined ? undefined : (
+      <Flex
+        align="center"
+        data-link-type={isExternal ? 'external' : 'internal'}
+        data-test-id="command-palette-link-indicator"
+      >
+        <IconDefaultsProvider size="xs" variant="muted">
+          {isExternal ? <IconOpen /> : <IconLink />}
+        </IconDefaultsProvider>
+      </Flex>
+    );
   const trailingItems =
     (action.display.trailingItem ?? linkIndicator) ? (
       <Fragment>

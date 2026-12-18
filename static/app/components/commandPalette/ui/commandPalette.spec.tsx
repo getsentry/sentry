@@ -1,4 +1,4 @@
-import {Fragment, type ComponentProps} from 'react';
+import {Fragment} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {expectTypeOf} from 'expect-type';
 
@@ -109,14 +109,12 @@ describe('CommandPalette', () => {
   });
 
   it('rejects legacy query objects in link destinations', () => {
-    type LegacyLink = {
-      display: {label: string};
-      to: {pathname: string; query: {project: string}};
-    };
-
-    expectTypeOf<LegacyLink>().not.toMatchTypeOf<ComponentProps<typeof CMDKAction>>();
-    expectTypeOf<LegacyLink>().not.toMatchTypeOf<CommandPaletteAction>();
-    expectTypeOf<LegacyLink>().not.toMatchTypeOf<CMDKActionData>();
+    expectTypeOf({
+      display: {label: 'Issues'},
+      to: {pathname: '/issues/', query: {project: '42'}},
+    }).not.toExtend<
+      React.ComponentProps<typeof CMDKAction> | CommandPaletteAction | CMDKActionData
+    >();
   });
 
   it('clicking a link item navigates and closes modal', async () => {
