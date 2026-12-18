@@ -156,7 +156,7 @@ export class Anomalies implements Plottable {
     return (
       <TooltipSeriesRow
         color={param.color}
-        label={this.upperSeriesName}
+        label={t('threshold')}
         value={formatValue(smartRound(value), this.dataType)}
       />
     );

@@ -479,7 +479,7 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(rows).toHaveLength(3);
       expect(rows[0]).toHaveTextContent(line.label);
       expect(rows[0]).toHaveTextContent('+10');
-      expect(rows[1]).toHaveTextContent('anomalies-upper 20');
+      expect(rows[1]).toHaveTextContent('threshold 20');
       expect(rows[2]).toHaveTextContent('Started');
     });
 
@@ -497,7 +497,7 @@ describe('TimeSeriesWidgetVisualization', () => {
       );
 
       expect(rows).toHaveLength(4);
-      expect(rows[1]).toHaveTextContent('anomalies-upper');
+      expect(rows[1]).toHaveTextContent('threshold');
       expect(rows[2]).toHaveTextContent('Event ingestion is incomplete.');
       expect(rows[3]).toHaveTextContent('Started');
     });
@@ -560,7 +560,7 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0]).toHaveTextContent(line.label);
       expect(rows[0]).not.toHaveTextContent('+');
-      expect(rows[1]).toHaveTextContent('anomalies-upper 20');
+      expect(rows[1]).toHaveTextContent('threshold 20');
     });
   });
 });

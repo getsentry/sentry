@@ -186,7 +186,7 @@ describe('Anomalies', () => {
         renderContent(
           anomalies.tooltipLine(param('anomalies-upper'), getContext(HOUR_MS))
         ).trim()
-      ).toBe('anomalies-upper 11.1M');
+      ).toBe('threshold 11.1M');
       expect(
         anomalies.tooltipLine(param('anomalies-above'), getContext(HOUR_MS))
       ).toBeNull();

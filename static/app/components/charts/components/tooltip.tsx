@@ -162,12 +162,11 @@ export type FormatterOptions = Pick<
      */
     renderSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
     /**
-     * HTML for a series' whole row. Return `undefined` for the default row.
+     * HTML for all the visible series' rows, in place of the default rows. Called
+     * once, after sorting and limiting, so it can render every row in one pass.
+     * Not supported together with `subLabels`.
      */
-    renderSeriesRow?: (
-      serie: CallbackDataParams,
-      timestamp: number
-    ) => string | undefined;
+    renderSeriesRows?: (series: CallbackDataParams[]) => string;
     /**
      * If true does not display sublabels with a value of 0.
      */
@@ -194,7 +193,7 @@ export function getFormatter({
   limit,
   renderHeader,
   renderSeriesDetails,
-  renderSeriesRow,
+  renderSeriesRows,
   skipZeroValuedSubLabels,
 }: FormatterOptions): TooltipComponentFormatterCallback<any> {
   const getFilter = (seriesParam: any) => {
@@ -284,15 +283,11 @@ export function getFormatter({
 
     const visibleSeriesParams = seriesParams.filter(getFilter);
 
-    const {series, total} = visibleSeriesParams.reduce<{series: string[]; total: number}>(
-      (acc, serie) => {
-        const row = renderSeriesRow?.(serie, timestamp);
-        if (row !== undefined) {
-          acc.series.push(row);
-          acc.total = acc.total + getSeriesValue(serie, 1);
-          return acc;
-        }
+    const customRows = renderSeriesRows?.(visibleSeriesParams);
+    const defaultRowParams = customRows === undefined ? visibleSeriesParams : [];
 
+    const {series, total} = defaultRowParams.reduce<{series: string[]; total: number}>(
+      (acc, serie) => {
         const formattedLabel = nameFormatter(
           truncationFormatter(serie.seriesName ?? '', truncate),
           serie
@@ -349,7 +344,7 @@ export function getFormatter({
 
         return acc;
       },
-      {series: [], total: 0}
+      {series: customRows ? [customRows] : [], total: 0}
     );
 
     if (hiddenSeriesCount > 0) {

@@ -420,7 +420,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
     // Match params to plottables by series name, not `seriesIndex`: ECharts
     // keeps `id`'d series (like anomalies) at their old index across updates
-    const rows = new Map<CallbackDataParams, string>();
+    const rows = new Map<CallbackDataParams, React.ReactNode>();
     // We split each series into a complete and incomplete series, and they
     // have the same name. The two series overlap at one point on the chart, to
     // create a continuous line. This prevents both from showing up
@@ -450,7 +450,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       }
 
       uniqueSeries.add(seriesName);
-      rows.set(param, renderToString(row));
+      rows.set(param, row);
     }
 
     // The shared formatter sorts and limits plottable rows. Chart-added rows,
@@ -460,10 +460,17 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         plottable => plottable === plottablesBySeriesName.get(param.seriesName ?? '')
       );
     const rowParams = [...rows.keys()].filter(isPassedPlottableRow);
-    const addedRows = [...rows]
-      .filter(([param]) => !isPassedPlottableRow(param))
-      .map(([, row]) => row)
-      .join('');
+    const addedRowParams = [...rows.keys()].filter(param => !isPassedPlottableRow(param));
+
+    // Each `renderToString` call mounts a React root, so render rows together
+    const renderRows = (rowsToRender: CallbackDataParams[]) =>
+      rowsToRender.length > 0
+        ? renderToString(
+            rowsToRender.map(param => (
+              <Fragment key={param.seriesName}>{rows.get(param)}</Fragment>
+            ))
+          )
+        : '';
 
     // `getFormatter` throws on an empty list
     if (rowParams.length === 0) {
@@ -473,7 +480,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     return getFormatter({
       isGroupedByDate: true,
       showTimeInTooltip: true,
-      renderSeriesRow: serie => rows.get(serie),
+      renderSeriesRows: renderRows,
       renderHeader: seriesParams =>
         props.showConfidence &&
         seriesParams.some(param => isLowConfidenceDataPoint(param.data))
@@ -495,7 +502,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           : '',
       // Plottables' extra content, like anomalies, goes last
       renderSeriesDetails: (seriesNames, timestamp) =>
-        addedRows +
+        renderRows(addedRowParams) +
         (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '') +
         renderExtraTooltipContent(timestamp),
       limit: props.tooltipLimit,
