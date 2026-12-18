@@ -1228,7 +1228,9 @@ class SlackAutofixEntrypointTest(TestCase):
 
 
 def _agent_state(
-    summary: str | None, pending_user_input: PendingUserInput | None = None
+    summary: str | None,
+    pending_user_input: PendingUserInput | None = None,
+    answer_id: str = "b2",
 ) -> SeerRunState:
     """A finished run with one turn, which ends with `summary` if given."""
     blocks = [
@@ -1239,7 +1241,7 @@ def _agent_state(
     if summary:
         blocks.append(
             MemoryBlock(
-                id="b2",
+                id=answer_id,
                 message=Message(role="assistant", content=summary),
                 timestamp="2024-01-01T00:00:01Z",
             )
@@ -1250,6 +1252,16 @@ def _agent_state(
         status="completed",
         updated_at="2024-01-01T00:00:00Z",
         pending_user_input=pending_user_input,
+    )
+
+
+def _add_message(state: SeerRunState, role: str, content: str, block_id: str | None = None) -> None:
+    state.blocks.append(
+        MemoryBlock(
+            id=block_id or f"b{len(state.blocks) + 1}",
+            message=Message(role=role, content=content),
+            timestamp=datetime.now(UTC).isoformat(),
+        )
     )
 
 
@@ -1490,15 +1502,6 @@ class SlackAgentEntrypointTest(TestCase):
         cache_payload = self._get_entrypoint().create_agent_cache_payload()
         state = _agent_state("Answer from before the replies were forgotten")
 
-        def add_message(role: str, content: str) -> None:
-            state.blocks.append(
-                MemoryBlock(
-                    id=f"b{len(state.blocks) + 1}",
-                    message=Message(role=role, content=content),
-                    timestamp=datetime.now(UTC).isoformat(),
-                )
-            )
-
         def refresh() -> list[str]:
             mock_send.reset_mock()
             SlackAgentEntrypoint.on_agent_update(
@@ -1506,18 +1509,61 @@ class SlackAgentEntrypointTest(TestCase):
             )
             return [call.kwargs["data"].summary for call in mock_send.call_args_list]
 
-        add_message("user", "first")
+        _add_message(state, "user", "first")
         state.status = "processing"
         assert refresh() == []
 
         # Two queued turns finish before their refreshes run, and a third is already running.
-        add_message("assistant", "First answer")
-        add_message("user", "second")
-        add_message("assistant", "Second answer")
-        add_message("user", "third")
+        _add_message(state, "assistant", "First answer")
+        _add_message(state, "user", "second")
+        _add_message(state, "assistant", "Second answer")
+        _add_message(state, "user", "third")
+        mock_send.return_value = None
         assert refresh() == ["First answer"]
-        assert refresh() == ["Second answer"]
+        mock_send.return_value = "1.1"
+        assert refresh() == ["First answer", "Second answer"]
         assert refresh() == []
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    def test_on_agent_update_posts_missing_answers_before_the_out_of_credits_notice(
+        self, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        state = _agent_state("First answer")
+        _add_message(state, "user", "second")
+        _add_message(state, "assistant", SEER_OUT_OF_CREDITS_TEXT, "error-out-of-credits-1")
+        state.status = "error"
+        state.failure_reason = "out_of_credits"
+
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        answer, notice = [call.kwargs["data"] for call in mock_send.call_args_list]
+        assert answer.summary == "First answer"
+        assert isinstance(notice, SeerAgentOutOfCredits)
+
+        mock_send.reset_mock()
+        state.status = "completed"
+        state.failure_reason = None
+        _add_message(state, "user", "try again")
+        _add_message(state, "assistant", "Real answer")
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        assert [call.kwargs["data"].summary for call in mock_send.call_args_list] == ["Real answer"]
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    def test_on_agent_update_out_of_credits_after_the_next_queued_turn_started(
+        self, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT, answer_id="error-out-of-credits-1")
+        _add_message(state, "user", "second")
+        state.status = "processing"
+
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        mock_send.assert_called_once()
+        assert isinstance(mock_send.call_args.kwargs["data"], SeerAgentOutOfCredits)
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     @patch(
@@ -1698,7 +1744,7 @@ class SlackAgentEntrypointTest(TestCase):
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     def test_on_agent_update_out_of_credits_replies_once(self, mock_send: MagicMock) -> None:
         cache_payload = self._get_entrypoint().create_agent_cache_payload()
-        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT)
+        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT, answer_id="error-out-of-credits-1")
         state.status = "error"
         state.failure_reason = "out_of_credits"
 
@@ -1713,7 +1759,7 @@ class SlackAgentEntrypointTest(TestCase):
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     def test_on_agent_update_out_of_credits_at_the_daily_limit(self, mock_send: MagicMock) -> None:
         cache_payload = self._get_entrypoint().create_agent_cache_payload()
-        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT)
+        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT, answer_id="error-out-of-credits-1")
         state.status = "error"
         state.failure_reason = "out_of_credits"
         state.credit_denial_reason = "daily_cap_exceeded"
@@ -1772,7 +1818,7 @@ class SlackAgentEntrypointTest(TestCase):
         self, mock_send: MagicMock
     ) -> None:
         cache_payload = self._get_entrypoint().create_agent_cache_payload()
-        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT)
+        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT, answer_id="error-out-of-credits-1")
         state.status = "error"
         state.failure_reason = "out_of_credits"
         state.repo_pr_states["acme/web"] = RepoPRState(
@@ -1786,6 +1832,55 @@ class SlackAgentEntrypointTest(TestCase):
 
         mock_send.assert_called_once()
         assert isinstance(mock_send.call_args.kwargs["data"], SeerAgentOutOfCredits)
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    def test_on_agent_update_running_turn_gets_its_own_notice_after_a_pr_ran_out_of_credits(
+        self, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        state = _agent_state("First answer")
+        state.repo_pr_states["acme/web"] = RepoPRState(
+            repo_name="acme/web",
+            pr_creation_status="error",
+            pr_creation_error_code="out_of_credits",
+        )
+        _add_message(state, "user", "second")
+        state.status = "processing"
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        sent = [type(call.kwargs["data"]) for call in mock_send.call_args_list]
+        assert sent == [SeerAgentResponse, SeerAgentOutOfCredits]
+
+        mock_send.reset_mock()
+        _add_message(state, "assistant", SEER_OUT_OF_CREDITS_TEXT, "error-out-of-credits-2")
+        state.status = "error"
+        state.failure_reason = "out_of_credits"
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        sent = [type(call.kwargs["data"]) for call in mock_send.call_args_list]
+        assert sent == [SeerAgentOutOfCredits]
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    def test_on_agent_update_pr_notice_waits_for_a_refused_answer(
+        self, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+        state = _agent_state("First answer")
+        _add_message(state, "user", "second")
+        _add_message(state, "assistant", SEER_OUT_OF_CREDITS_TEXT, "error-out-of-credits-1")
+        state.status = "error"
+        state.failure_reason = "out_of_credits"
+        state.repo_pr_states["acme/web"] = RepoPRState(
+            repo_name="acme/web",
+            pr_creation_status="error",
+            pr_creation_error_code="out_of_credits",
+        )
+        mock_send.side_effect = [None, "1.1", "1.2"]
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
+
+        sent = [type(call.kwargs["data"]) for call in mock_send.call_args_list]
+        assert sent == [SeerAgentResponse, SeerAgentResponse, SeerAgentOutOfCredits]
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     def test_on_agent_update_out_of_credits_notice_once_per_turn(
@@ -1803,7 +1898,7 @@ class SlackAgentEntrypointTest(TestCase):
         state.repo_pr_states[pr.repo_name] = pr
         SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
 
-        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT)
+        state = _agent_state(SEER_OUT_OF_CREDITS_TEXT, answer_id="error-out-of-credits-1")
         state.status = "error"
         state.failure_reason = "out_of_credits"
         state.repo_pr_states[pr.repo_name] = pr
@@ -1820,7 +1915,7 @@ class SlackAgentEntrypointTest(TestCase):
                 timestamp="2024-01-01T00:00:02Z",
             ),
             MemoryBlock(
-                id="b4",
+                id="error-out-of-credits-2",
                 message=Message(role="assistant", content=SEER_OUT_OF_CREDITS_TEXT),
                 timestamp="2024-01-01T00:00:03Z",
             ),
