@@ -1,0 +1,129 @@
+#!/usr/bin/env python
+# Creates a triggered automation with a workflow engine filter (tag tier = enterprise), sends
+# one matching and one non-matching new error, and reports which one started a run.
+
+from sentry.runner import configure
+
+configure()
+
+import subprocess
+import sys
+import time
+from uuid import uuid4
+
+from django.db.models import Max, Min
+
+from sentry import options
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
+from sentry.models.group import Group
+from sentry.models.organization import Organization
+from sentry.models.project import Project
+from sentry.models.projectkey import ProjectKey
+from sentry.seer.models.workflow import (
+    SeerWorkflowConfigExtras,
+    SeerWorkflowRun,
+    SeerWorkflowStrategy,
+)
+from sentry.seer.workflows.base import (
+    REQUIRED_SERVICE_ACCOUNT_SCOPES,
+    SeerServiceAccountGrant,
+    SelectedProjects,
+    WorkflowUpdateError,
+)
+from sentry.seer.workflows.definitions import get_definition
+from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.users.models.user import User
+from sentry.workflow_engine.registry import condition_handler_registry
+
+SCOPES = ("event:read", "member:read", "org:read", "project:read", *REQUIRED_SERVICE_ACCOUNT_SCOPES, "team:read")
+SEND = """
+import sys, sentry_sdk
+sentry_sdk.init(dsn=sys.argv[1], default_integrations=False)
+scope = sentry_sdk.get_isolation_scope()
+scope.fingerprint = [sys.argv[2]]
+scope.set_tag("tier", sys.argv[3])
+try:
+    raise RuntimeError(sys.argv[2])
+except RuntimeError as e:
+    sentry_sdk.capture_exception(e)
+sentry_sdk.flush(10)
+"""
+
+
+def write(message: str) -> None:
+    sys.stdout.write(f"> {message}\n")
+    sys.stdout.flush()
+
+
+def main() -> None:
+    organization = Organization.objects.get(slug="sentry")
+    project = Project.objects.get(organization=organization, slug=sys.argv[1] if len(sys.argv) > 1 else "seer")
+    user = User.objects.filter(is_superuser=True).order_by("id").first()
+
+    registered = "seer_actionability_greater_or_equal" in condition_handler_registry.registrations
+    write(f"Seer actionability filter registered in workflow engine: {registered}")
+
+    workflow = SeerWorkflow.create(
+        organization_id=organization.id,
+        strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+        enabled=True,
+        scope=SelectedProjects((project.id,)),
+        name="Enterprise issues only (filter demo)",
+        created_by_id=user.id if user else None,
+        extras=SeerWorkflowConfigExtras(trigger_settings={"triggers": ["issue.created"]}),
+        action_settings={"prompt": "Find the root cause of this new issue."},
+        service_account_grant=SeerServiceAccountGrant(scopes=SCOPES, all_projects=True),
+    )
+    try:
+        with workflow.update_config() as update:
+            update.set_filters([{"type": "tagged_event", "comparison": {"key": "tier"}}])
+        write("UNEXPECTED: an invalid filter was accepted")
+    except WorkflowUpdateError as e:
+        write(f"Invalid filter rejected by workflow engine's validator: {str(e)[:160]}")
+    with workflow.update_config() as update:
+        update.set_filters(
+            [{"type": "tagged_event", "comparison": {"key": "tier", "match": "eq", "value": "enterprise"}}]
+        )
+    config = workflow.get_config()
+    if config.service_account_id is None:
+        bounds = CellOutbox.objects.aggregate(Min("id"), Max("id"))
+        if bounds["id__min"] is not None:
+            drain_outbox_shards(outbox_identifier_low=bounds["id__min"], outbox_identifier_hi=bounds["id__max"] + 1)
+        config = workflow.get_config()
+    definition = get_definition(config.strategy)
+    base = f"{options.get('system.url-prefix')}/organizations/{organization.slug}"
+    write(f"Automation {config.id} (version {config.version}): {base}/seer/automations/{config.id}/")
+    write(f"Stored filters, read back from the backing workflow: {definition.filters(config.backing_workflow)}")
+
+    dsn = ProjectKey.objects.filter(project=project).first().dsn_public
+    messages = {}
+    for tier in ("enterprise", "free"):
+        messages[tier] = f"Filter demo {uuid4().hex[:8]} ({tier}): cannot unpack NoneType"
+        subprocess.run([sys.executable, "-c", SEND, dsn, messages[tier], tier], check=True)
+        write(f"Sent a new error tagged tier={tier}")
+
+    deadline = time.monotonic() + 150
+    groups = {}
+    while time.monotonic() < deadline:
+        for tier, message in messages.items():
+            groups[tier] = groups.get(tier) or Group.objects.filter(project=project, message__contains=message[:30]).first()
+        if all(groups.values()) and SeerWorkflowRun.objects.filter(
+            workflow_config_id=config.id, trigger_key=f"issue.created:{groups['enterprise'].id}"
+        ).exists():
+            break
+        time.sleep(2)
+    # Give the non-matching issue the same chance to start a run before reporting.
+    time.sleep(20)
+    for tier, group in groups.items():
+        if group is None:
+            write(f"tier={tier}: the error never became an issue")
+            continue
+        run = SeerWorkflowRun.objects.filter(
+            workflow_config_id=config.id, trigger_key=f"issue.created:{group.id}"
+        ).first()
+        write(f"tier={tier}: issue {group.qualified_short_id} -> " + (f"run {run.id} ({run.status})" if run else "no run"))
+
+
+if __name__ == "__main__":
+    main()
