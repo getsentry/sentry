@@ -61,6 +61,7 @@ from sentry.testutils.helpers.analytics import (
     assert_not_analytics_event,
 )
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.users.models.user import User
 from sentry.utils import json
@@ -1259,7 +1260,8 @@ class ProcessReactionForSlackTest(TestCase):
 
 
 @patch("sentry.seer.agent.client_utils.agent_connection_pool.urlopen")
-@override_settings(SEER_API_SHARED_SECRET="secret")
+@override_settings(SEER_API_SHARED_SECRET="secret", SENTRY_SELF_HOSTED=False)
+@with_feature("organizations:seer-explorer")
 class ResumeAfterScmConnectTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -1346,6 +1348,12 @@ class ResumeAfterScmConnectTest(TestCase):
 
     def test_does_not_resume_for_someone_outside_the_org(self, mock_seer: MagicMock) -> None:
         self._wait(user=self.create_user())
+        self._connect_repo()
+        mock_seer.assert_not_called()
+
+    def test_does_not_resume_after_ai_features_are_turned_off(self, mock_seer: MagicMock) -> None:
+        self._wait()
+        self.organization.update_option("sentry:hide_ai_features", True)
         self._connect_repo()
         mock_seer.assert_not_called()
 

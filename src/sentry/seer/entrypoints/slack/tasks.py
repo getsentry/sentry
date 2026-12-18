@@ -662,6 +662,10 @@ def resume_after_scm_connect(organization_id: int, chat: str) -> None:
     waiting = json.loads(chat)
     payload, run_id, input_id = waiting["payload"], waiting["run_id"], waiting["input_id"]
     organization = Organization.objects.get_from_cache(id=organization_id)
+    if not SeerAgentOperator.has_access(
+        organization=organization, entrypoint_key=SeerEntrypointKey.SLACK
+    ):
+        return
     if waiting["repo_name"]:
         if not get_repository_definition(
             organization_id=organization_id, repo_full_name=waiting["repo_name"]
