@@ -80,7 +80,29 @@ class SentryAppInstallationServiceHookProjectsEndpointTest(APITestCase):
         response = self.client.post(
             self.url, data=data, format="json", HTTP_AUTHORIZATION=f"Bearer {self.api_token.token}"
         )
+        assert response.status_code == 200
+        assert {item["project_id"] for item in response.data} == {
+            str(self.project.id),
+            str(self.project2.id),
+        }
+
+        with assume_test_silo_mode_of(ServiceHookProject):
+            hook_projects = ServiceHookProject.objects.filter(service_hook_id=self.service_hook.id)
+        assert {hp.project_id for hp in hook_projects} == {self.project.id, self.project2.id}
+
+    def test_post_service_hook_projects_boolean_identifier(self) -> None:
+        data = {"projects": [True]}
+
+        response = self.client.post(
+            self.url, data=data, format="json", HTTP_AUTHORIZATION=f"Bearer {self.api_token.token}"
+        )
         assert response.status_code == 400
+        assert response.data == {"projects": ["Invalid value."]}
+
+        with assume_test_silo_mode_of(ServiceHookProject):
+            assert not ServiceHookProject.objects.filter(
+                service_hook_id=self.service_hook.id
+            ).exists()
 
     def test_post_service_hook_projects_with_invalid_project(self) -> None:
         data = {"projects": ["invalid-project"]}
@@ -95,6 +117,7 @@ class SentryAppInstallationServiceHookProjectsEndpointTest(APITestCase):
             self.url, data={}, format="json", HTTP_AUTHORIZATION=f"Bearer {self.api_token.token}"
         )
         assert response.status_code == 400
+        assert response.data == {"projects": ["This field is required."]}
 
     def test_delete_service_hook_projects(self) -> None:
         self.create_service_hook_project_for_installation(
