@@ -2,15 +2,11 @@ import {useEffect, type RefObject} from 'react';
 import {getFocusableTreeWalker} from '@react-aria/focus';
 import {focusWithoutScrolling} from '@react-aria/utils';
 
-type InitialFocusOptions = {
-  target: 'container' | 'first-tabbable';
-  scrollIntoView?: boolean;
-};
-
-export function useOverlayInitialFocus(
-  ref: RefObject<HTMLElement | null>,
-  {target, scrollIntoView = false}: InitialFocusOptions
-) {
+/**
+ * Focuses the first tabbable element in the overlay on open, or the overlay
+ * itself when it has none, unless something inside already has focus.
+ */
+export function useOverlayInitialFocus(ref: RefObject<HTMLElement | null>) {
   // Wait for React Aria to register the focus scope in a layout effect.
   useEffect(() => {
     const container = ref.current;
@@ -22,17 +18,14 @@ export function useOverlayInitialFocus(
       return;
     }
 
-    const descendant =
-      target === 'first-tabbable'
-        ? getFocusableTreeWalker(container, {tabbable: true}).firstChild()
-        : null;
+    const descendant = getFocusableTreeWalker(container, {tabbable: true}).firstChild();
 
     // Focus synchronously. Deferred focus can leave focus on the document body
     // when React Aria makes the rest of the page inert.
-    if (descendant instanceof HTMLElement && scrollIntoView) {
+    if (descendant instanceof HTMLElement) {
       descendant.focus();
     } else {
-      focusWithoutScrolling(descendant instanceof HTMLElement ? descendant : container);
+      focusWithoutScrolling(container);
     }
-  }, [ref, scrollIntoView, target]);
+  }, [ref]);
 }

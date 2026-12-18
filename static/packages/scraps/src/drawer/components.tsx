@@ -203,7 +203,7 @@ function DrawerPanelContent({
 }
 
 function DrawerInitialFocus({panelRef}: {panelRef: React.RefObject<HTMLDivElement>}) {
-  useOverlayInitialFocus(panelRef, {target: 'first-tabbable', scrollIntoView: true});
+  useOverlayInitialFocus(panelRef);
   return null;
 }
 

@@ -116,6 +116,22 @@ describe('GlobalDrawer', () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it('keeps focus on a field with autoFocus', async () => {
+    render(
+      <GlobalDrawer>
+        <DrawerControl>
+          <input aria-label="Search" autoFocus />
+        </DrawerControl>
+      </GlobalDrawer>,
+      {wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+
+    const input = await screen.findByRole('textbox', {name: 'Search'});
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
   it('keeps focus in a modal opened from the drawer until the modal closes', async () => {
     const app = document.body.appendChild(document.createElement('main'));
     render(
