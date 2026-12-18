@@ -164,6 +164,44 @@ describe('InvestigationAutomationForm', () => {
       );
     });
 
+    it('creates a triggered automation after switching how it starts', async () => {
+      const create = MockApiClient.addMockResponse({
+        url: configsUrl,
+        method: 'POST',
+        body: config,
+      });
+      render(<InvestigationAutomationForm mode="create" kind="custom" />, {organization});
+
+      const chooseStart = async (name: string) => {
+        await userEvent.click(screen.getByRole('button', {name: 'Starts'}));
+        await userEvent.click(screen.getByRole('option', {name}));
+      };
+      await chooseStart('On a trigger');
+      await chooseStart('On a schedule');
+      expect(screen.getByRole('combobox', {name: 'Environments'})).toBeInTheDocument();
+      await chooseStart('On a trigger');
+
+      await userEvent.click(getAllProjectsSwitches()[0]!);
+      await addProject('checkout-api');
+      await userEvent.type(screen.getByRole('textbox', {name: 'Prompt'}), 'Triage it');
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      await waitFor(() =>
+        expect(create).toHaveBeenCalledWith(
+          configsUrl,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              strategy: 'triggered_investigation',
+              triggers: ['issue.created'],
+              projectIds: [1],
+              actionSettings: {prompt: 'Triage it'},
+            }),
+          })
+        )
+      );
+      expect(create.mock.calls[0][1].data).not.toHaveProperty('cronSchedules');
+    });
+
     it('creates an automation for specific projects and an environment', async () => {
       const create = MockApiClient.addMockResponse({
         url: configsUrl,

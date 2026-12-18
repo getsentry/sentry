@@ -301,6 +301,7 @@ export function InvestigationAutomationForm(
   const scopeProjects = useStore(form.store, state => state.values.projects);
   const scopeProjectIds = scopeProjects.allProjects ? [] : scopeProjects.projectIds;
 
+  // Fields of one start kind read `starts`, since their own value is briefly undefined when the kind changes
   const renderStartFields = () => {
     switch (starts.on) {
       case 'schedule':
@@ -320,7 +321,7 @@ export function InvestigationAutomationForm(
                   </field.Meta.HintText>
                 </Stack>
                 <Stack gap="md" flexGrow={1}>
-                  {field.state.value.map((_, index) => (
+                  {starts.crontabs.map((crontab, index) => (
                     <form.AppField key={index} name={`starts.crontabs[${index}]`}>
                       {crontabField => (
                         <crontabField.Base<HTMLInputElement>>
@@ -328,7 +329,7 @@ export function InvestigationAutomationForm(
                             <ScheduleField
                               // Leaving edit mode can reset the crontab under the picker
                               key={String(readOnly)}
-                              value={crontabField.state.value}
+                              value={crontab}
                               onChange={crontabField.handleChange}
                               disabled={readOnly}
                               inputProps={inputProps}
@@ -345,7 +346,7 @@ export function InvestigationAutomationForm(
                           <Stack width="100%">
                             <Select
                               aria-label={t('Timezone')}
-                              value={timezoneField.state.value}
+                              value={starts.timezone}
                               options={timezoneOptions}
                               disabled={readOnly}
                               onChange={option =>
@@ -376,7 +377,7 @@ export function InvestigationAutomationForm(
               >
                 <field.Select
                   multiple
-                  value={field.state.value}
+                  value={starts.triggers}
                   onChange={field.handleChange}
                   disabled={readOnly}
                   options={ISSUE_TRIGGERS.map(trigger => ({
@@ -400,7 +401,7 @@ export function InvestigationAutomationForm(
             {field => (
               <field.Layout.Row label={t('Environments')}>
                 <field.Select
-                  value={field.state.value || ALL_ENVIRONMENTS}
+                  value={starts.environment || ALL_ENVIRONMENTS}
                   onChange={value =>
                     field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
                   }
