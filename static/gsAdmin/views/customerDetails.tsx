@@ -45,6 +45,7 @@ import {CustomerMembers} from 'admin/components/customers/customerMembers';
 import {CustomerOverview} from 'admin/components/customers/customerOverview';
 import {CustomerPolicies} from 'admin/components/customers/customerPolicies';
 import {CustomerProjects} from 'admin/components/customers/customerProjects';
+import {CustomerSeatUsage} from 'admin/components/customers/customerSeatUsage';
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
 import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
@@ -1082,6 +1083,16 @@ export function CustomerDetails() {
             content: (
               <CustomerStats
                 dataType={activeDataType}
+                orgSlug={orgId}
+                onDemandPeriodStart={subscription.onDemandPeriodStart}
+                onDemandPeriodEnd={subscription.onDemandPeriodEnd}
+              />
+            ),
+          },
+          {
+            name: 'Seat Activations',
+            content: (
+              <CustomerSeatUsage
                 orgSlug={orgId}
                 onDemandPeriodStart={subscription.onDemandPeriodStart}
                 onDemandPeriodEnd={subscription.onDemandPeriodEnd}

@@ -512,6 +512,10 @@ function setUpMocks(
     body: Stats90DayFixture(),
   });
   MockApiClient.addMockResponse({
+    url: `/_admin/customers/${organization.slug}/seat-usage/`,
+    body: {start: '2021-04-21', end: '2021-04-21', intervals: [], groups: []},
+  });
+  MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/members/`,
     body: [OwnerFixture()],
   });
