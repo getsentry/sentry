@@ -36,6 +36,11 @@ WEBHOOK_URL = (
     "%7Baaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee%7D"
 )
 ADDON_URL = "https://api.bitbucket.org/2.0/addon"
+OTHER_WEBHOOK_ID = "{ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee}"
+OTHER_WEBHOOK_URL = (
+    "https://api.bitbucket.org/2.0/repositories/acme/other/hooks/"
+    "%7Bffffffff-bbbb-cccc-dddd-eeeeeeeeeeee%7D"
+)
 OTHER_WORKSPACE_UUID = "{11111111-2222-3333-4444-555555555555}"
 HOOKS_URL = (
     "https://api.bitbucket.org/2.0/workspaces/%7Bb7ea02c9-0871-4858-a2a6-a190d7de977c%7D/hooks"
@@ -358,8 +363,14 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         self.forge.refresh_from_db()
         return find_connect_integrations_to_retire(self.forge)
 
+    def finish_move(self) -> None:
+        responses.delete(WEBHOOK_URL, status=204)
+        assert finish_move_to_forge(self.org_integration.id)
+        responses.mock.calls.reset()
+
     @responses.activate
     def test_uninstalls_connect_once_no_organization_uses_it(self) -> None:
+        self.finish_move()
         responses.delete(ADDON_URL, status=204)
 
         assert retire_connect_integration(self.connect.id, self.forge.id)
@@ -371,6 +382,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
 
     @responses.activate
     def test_retries_the_uninstall_until_bitbucket_confirms(self) -> None:
+        self.finish_move()
         responses.delete(ADDON_URL, status=503)
 
         with pytest.raises(ApiError):
@@ -387,6 +399,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
 
     @responses.activate
     def test_stops_retrying_when_the_app_was_already_uninstalled(self) -> None:
+        self.finish_move()
         responses.delete(ADDON_URL, status=401)
 
         assert retire_connect_integration(self.connect.id, self.forge.id)
@@ -395,6 +408,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
 
     @responses.activate
     def test_keeps_retrying_when_bitbucket_forbids_the_uninstall(self) -> None:
+        self.finish_move()
         responses.delete(ADDON_URL, status=403)
 
         with pytest.raises(ApiError):
@@ -404,6 +418,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
 
     @responses.activate
     def test_keeps_connect_while_paused(self) -> None:
+        self.finish_move()
         with override_options({"bitbucket.forge.connect-migration.enabled": False}):
             assert not retire_connect_integration(self.connect.id, self.forge.id)
 
@@ -422,6 +437,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
 
     @responses.activate
     def test_keeps_connect_while_an_organization_uses_it(self) -> None:
+        self.finish_move()
         self.connect.add_organization(self.create_organization(), self.user)
 
         assert not retire_connect_integration(self.connect.id, self.forge.id)
@@ -429,6 +445,45 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         self.connect.refresh_from_db()
         assert self.connect.status == ObjectStatus.ACTIVE
         assert not responses.calls
+
+    @responses.activate
+    def test_keeps_connect_until_every_moved_organization_finishes(self) -> None:
+        other_org = self.create_organization()
+        other_org_integration = self.connect.add_organization(other_org, self.user)
+        assert other_org_integration is not None
+        with assume_test_silo_mode(SiloMode.CELL):
+            other_repo = self.create_repo(
+                project=self.create_project(organization=other_org),
+                provider="integrations:bitbucket",
+                integration_id=self.connect.id,
+            )
+            other_repo.update(config={"name": "acme/other", "webhook_id": OTHER_WEBHOOK_ID})
+        # Both links moved off Connect; only the first organization's move finished.
+        move_org_integration_to_forge(other_org_integration.id, self.forge.id)
+        self.finish_move()
+
+        assert not retire_connect_integration(self.connect.id, self.forge.id)
+
+        self.connect.refresh_from_db()
+        assert self.connect.status == ObjectStatus.ACTIVE
+        assert not responses.calls
+        assert self.pending_retire() == [self.connect.id]
+
+        # The other organization's webhooks are still deleted with the Connect credentials.
+        responses.delete(OTHER_WEBHOOK_URL, status=204)
+        assert finish_move_to_forge(other_org_integration.id)
+        assert responses.calls[0].request.url == OTHER_WEBHOOK_URL
+        assert responses.calls[0].request.headers["Authorization"].startswith("JWT ")
+        with assume_test_silo_mode(SiloMode.CELL):
+            other_repo.refresh_from_db()
+        assert other_repo.config.get("webhook_id") is None
+
+        responses.delete(ADDON_URL, status=204)
+        assert retire_connect_integration(self.connect.id, self.forge.id)
+
+        self.connect.refresh_from_db()
+        assert self.connect.status == ObjectStatus.DISABLED
+        assert self.pending_retire() == []
 
     @responses.activate
     def test_never_uninstalls_a_forge_integration(self) -> None:

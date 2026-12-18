@@ -468,8 +468,8 @@ def _set_connect_to_retire(
 def retire_connect_integration(connect_integration_id: int, forge_integration_id: int) -> bool:
     """Uninstalls the Connect app from the workspace once no organization uses it.
 
-    The Connect integration is disabled first, only if no organization is linked to it,
-    so nothing can link it while it's uninstalled. Until Bitbucket confirms, it stays
+    The Connect integration is disabled first, only if no organization is linked to it
+    or still has a move off it to finish, so nothing can link it while it's uninstalled. Until Bitbucket confirms, it stays
     queued on the Forge integration for the hourly sync to retry.
 
     Returns whether it was uninstalled. Raises ApiError when Bitbucket fails.
@@ -491,11 +491,23 @@ def retire_connect_integration(connect_integration_id: int, forge_integration_id
 
     # Any link, including one being removed, keeps it.
     linked = OrganizationIntegration.objects.filter(integration_id=integration.id)
+    # So does a link that moved off it but whose move isn't finished: finishing it
+    # deletes the organization's repository webhooks with the Connect credentials. A
+    # move repoints the link and records this in one update, so the link is always
+    # matched by one of the two.
+    unfinished = OrganizationIntegration.objects.filter(
+        **{f"config__{MOVED_FROM_INTEGRATION_KEY}": integration.id}
+    )
     disabled = (
         Integration.objects.filter(id=integration.id, status=ObjectStatus.ACTIVE)
         .exclude(Exists(linked))
+        .exclude(Exists(unfinished))
         .update(status=ObjectStatus.DISABLED, date_updated=timezone.now())
     )
+    if not disabled and unfinished.exists():
+        # The last of those moves to finish queues it too.
+        _set_connect_to_retire(forge_integration_id, connect_integration_id, add=True)
+        return False
     if not disabled and (integration.status != ObjectStatus.DISABLED or linked.exists()):
         # Still in use. A later move queues it again.
         _set_connect_to_retire(forge_integration_id, connect_integration_id, add=False)
