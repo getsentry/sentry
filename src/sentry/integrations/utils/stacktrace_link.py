@@ -12,7 +12,7 @@ from sentry.issues.auto_source_code_config.code_mapping import (
     convert_stacktrace_frame_path_to_source_path,
 )
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import ApiError
+from sentry.shared_integrations.exceptions import ApiError, ApiRateLimitedError
 from sentry.utils.event_frames import EventFrame
 
 if TYPE_CHECKING:
@@ -53,6 +53,8 @@ def get_link(
             link = install.get_stacktrace_link(
                 repository, src_path, str(config.default_branch or ""), version
             )
+    except ApiRateLimitedError:
+        result["error"] = "integration_rate_limited"
     except ApiError as e:
         if e.code != 403:
             raise
@@ -126,6 +128,9 @@ def get_stacktrace_config(
         # Stop processing if a match is found
         if outcome.get("sourceUrl") and outcome["sourceUrl"]:
             result["source_url"] = outcome["sourceUrl"]
+            return result
+
+        if outcome.get("error") == "integration_rate_limited":
             return result
 
     return result
