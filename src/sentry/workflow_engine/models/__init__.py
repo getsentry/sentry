@@ -13,6 +13,7 @@ __all__ = [
     "DataSourceDetector",
     "Detector",
     "DetectorGroup",
+    "AnomalyDetectionEvent",
     "DetectorState",
     "DetectorWorkflow",
     "IncidentGroupOpenPeriod",
@@ -26,6 +27,7 @@ from .action import Action
 from .action_alertruletriggeraction import ActionAlertRuleTriggerAction
 from .alertrule_detector import AlertRuleDetector
 from .alertrule_workflow import AlertRuleWorkflow
+from .anomaly_detection_event import AnomalyDetectionEvent
 from .data_condition import Condition, DataCondition
 from .data_condition_group import DataConditionGroup
 from .data_condition_group_action import DataConditionGroupAction

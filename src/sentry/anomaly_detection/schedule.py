@@ -12,6 +12,7 @@ from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.contracts import Minute, as_minute
 from sentry.anomaly_detection.detector import AnomalyDetectionDetectorHandler
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
+from sentry.anomaly_detection.events import record_events
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
@@ -30,7 +31,7 @@ from sentry.utils import metrics
 from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.query import bulk_delete_objects
-from sentry.workflow_engine.models import Detector, DetectorState
+from sentry.workflow_engine.models import AnomalyDetectionEvent, Detector, DetectorState
 from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorType
 
@@ -39,6 +40,7 @@ _MINUTE = timedelta(minutes=1)
 _INGEST_DELAY = timedelta(minutes=2)
 _MINUTE_WARMUP = timedelta(hours=5)
 _RESOLVED_STATE_RETENTION = timedelta(days=30)
+_EVENT_RETENTION = timedelta(days=90)
 _CLEANUP_BATCH_SIZE = 1000
 _CLEANUP_MAX_BATCHES = 50
 
@@ -118,6 +120,7 @@ def cleanup_anomaly_detection_state() -> None:
         is_triggered=False,
         date_updated__lt=now - _RESOLVED_STATE_RETENTION,
     )
+    _bulk_delete(AnomalyDetectionEvent, started_at__lt=now - _EVENT_RETENTION)
 
 
 def _bulk_delete(model: type[Model], **filters: Any) -> None:
@@ -214,8 +217,11 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
     # Publish before committing: a crash in between replays the same minutes, which
     # the detectors' per-group dedupe ignores. Committing first could lose transitions.
     # The caller holds the organization's lease, so no other worker writes this state.
+    decisions = []
     for detector, packet in packets:
+        decisions.extend(packet.packet.decisions.values())
         process_detectors(packet, [detector])
+    record_events(organization, decisions, next_checkpoint.rejections)
     set_state(organization_id, next_minute=end, checkpoint=blob)
     return end < target
 

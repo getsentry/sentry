@@ -68,4 +68,4 @@ def snapshot(evaluator: OrgEvaluator, end: Minute) -> Checkpoint:
         key: {minute: value for minute, value in points.items() if since <= minute < cursor}
         for key, points in evaluator.series.items()
     }
-    return Checkpoint(series, evaluator.shape_support(), evaluator.state)
+    return Checkpoint(series, evaluator.shape_support(), evaluator.state, evaluator.rejections)

@@ -3,14 +3,22 @@ from datetime import timedelta
 import pytest
 
 from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
     ChangeType,
+    Episode,
     EpisodeAction,
     Metric,
     Minute,
     SeriesKey,
     SeriesRow,
     Signal,
+    Urgency,
     utc_minute,
+)
+from sentry.anomaly_detection.correlation.correlator import (
+    Anomaly,
+    AnomalyAction,
+    AnomalyActionKind,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import (
@@ -18,7 +26,14 @@ from sentry.anomaly_detection.evaluation.deviations import (
     DeviationTrackerConfig,
     DeviationTrackerState,
 )
-from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
+from sentry.anomaly_detection.evaluation.novelty import NoveltyKind, Verdict
+from sentry.anomaly_detection.evaluation.organization import (
+    Admission,
+    AdmissionState,
+    DecisionLog,
+    OrgEvaluator,
+    Rejection,
+)
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, samples_key
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
@@ -354,3 +369,114 @@ def test_raw_error_episode_can_close_after_requests_arrive() -> None:
     assert opened == "open"
     series[REQUESTS] = points(63, 100, 1000.0)
     assert step(detector, 63, 100) == [("close", episode)]
+
+
+class _Novelty:
+    def __init__(self, unusual: bool) -> None:
+        self.unusual = unusual
+
+    def judge(self, episode: Episode, size: float, at: Minute) -> Verdict:
+        return Verdict(
+            unusual=self.unusual,
+            size=size,
+            days_between_similar=1.0,
+            similar=3,
+            observed_days=7.0,
+            pooled_rate=0.1,
+            kind=NoveltyKind(Signal.OUTBOUND_DB, Metric.P95_DURATION),
+        )
+
+
+def _episode(key: SeriesKey = LATENCY) -> Episode:
+    return Episode(
+        key, ChangeType.SLOWDOWN, minute(0), actual=800.0, expected=100.0, confidence=5.0
+    )
+
+
+def _admission(*, unusual: bool, rejections: list[Rejection]) -> Admission:
+    return Admission(
+        _Novelty(unusual),  # type: ignore[arg-type]
+        DeviationTracker({}, Baseline({}), state=DeviationTrackerState()),
+        AdmissionState(),
+        enabled=True,
+        rejections=rejections,
+    )
+
+
+def test_routine_episode_that_ends_unpromoted_is_rejected() -> None:
+    rejections: list[Rejection] = []
+    admission = _admission(unusual=False, rejections=rejections)
+    episode = _episode()
+
+    actions = admission.judge(minute(1), [("open", episode)])
+    assert [kind for kind, _ in actions] == ["routine"]
+    assert rejections == []
+
+    episode.ended_at = minute(9)
+    admission.judge(minute(9), [("close", episode)])
+    assert len(rejections) == 1
+    rejection = rejections[0]
+    assert rejection.reason == "routine"
+    assert rejection.project_id == 1
+    assert rejection.signal == Signal.OUTBOUND_DB
+    assert rejection.dim_value == "catalog-db"
+    assert rejection.started_at == minute(0)
+    assert rejection.ended_at == minute(9)
+    assert rejection.actual == 800.0
+    assert rejection.expected == 100.0
+
+
+def test_unusual_episode_is_not_rejected() -> None:
+    rejections: list[Rejection] = []
+    admission = _admission(unusual=True, rejections=rejections)
+    episode = _episode()
+
+    assert [kind for kind, _ in admission.judge(minute(1), [("open", episode)])] == ["open"]
+    episode.ended_at = minute(9)
+    admission.judge(minute(9), [("close", episode)])
+    assert rejections == []
+
+
+def test_promoted_routine_episode_is_not_rejected_when_it_ends() -> None:
+    rejections: list[Rejection] = []
+    admission = _admission(unusual=False, rejections=rejections)
+    episode = _episode()
+    admission.judge(minute(1), [("open", episode)])
+
+    admission._promote(episode, minute(5))
+    episode.ended_at = minute(9)
+    admission.judge(minute(9), [("close", episode)])
+    assert rejections == []
+
+
+def _anomaly_action(
+    kind: AnomalyActionKind, *, merged_into: AnomalyKey | None = None
+) -> AnomalyAction:
+    root = _episode()
+    anomaly = Anomaly(
+        id=AnomalyKey("anomaly-1"),
+        opened_at=minute(0),
+        root=root,
+        last_activity=minute(8),
+        localization="",
+        urgency=Urgency.LOW,
+    )
+    return AnomalyAction(
+        t=minute(9), kind=kind, anomaly=anomaly, root=root, merged_into=merged_into
+    )
+
+
+def test_anomaly_that_closes_without_ever_publishing_is_rejected_for_low_evidence() -> None:
+    rejections: list[Rejection] = []
+    log = DecisionLog({}, rejections)
+
+    assert log.record([_anomaly_action("close")]) == []
+    assert [(r.reason, r.urgency) for r in rejections] == [("low_evidence", Urgency.LOW)]
+
+
+def test_anomaly_merged_into_another_is_not_rejected() -> None:
+    rejections: list[Rejection] = []
+    log = DecisionLog({}, rejections)
+
+    log.record([_anomaly_action("close", merged_into=AnomalyKey("anomaly-2"))])
+    assert rejections == []

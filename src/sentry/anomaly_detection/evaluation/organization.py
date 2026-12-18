@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from math import isfinite
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
@@ -97,6 +97,56 @@ class AnomalyDecision:
 
 
 @dataclass(frozen=True)
+class Rejection:
+    """A change the evaluator detected and decided not to publish as an anomaly.
+
+    `routine`: its episode was judged not unusual and ended without being promoted.
+    `low_evidence`: its anomaly closed with too few independent changes to publish.
+    `key` is stable for one rejected change, so replayed minutes store it once.
+    """
+
+    key: str
+    reason: Literal["routine", "low_evidence"]
+    project_id: int
+    env: str
+    signal: Signal
+    metric: Metric
+    dim_value: str
+    change_type: ChangeType
+    started_at: Minute
+    ended_at: Minute
+    actual: float | None
+    expected: float | None
+    title: str
+    urgency: Urgency | None = None
+
+
+def _rejection(
+    reason: Literal["routine", "low_evidence"],
+    episode: Episode,
+    ended_at: Minute,
+    urgency: Urgency | None = None,
+) -> Rejection:
+    series_key = episode.series_key
+    return Rejection(
+        key=f"{series_key}|{episode.change_type}|{episode.start.isoformat()}",
+        reason=reason,
+        project_id=series_key.project_id,
+        env=series_key.env,
+        signal=series_key.signal,
+        metric=series_key.metric,
+        dim_value=series_key.dim_value,
+        change_type=episode.change_type,
+        started_at=episode.start,
+        ended_at=ended_at,
+        actual=episode.actual if isfinite(episode.actual) else None,
+        expected=episode.expected if isfinite(episode.expected) else None,
+        title=_PUBLIC_TITLES.get(series_key.signal, "Unexpected change detected"),
+        urgency=urgency,
+    )
+
+
+@dataclass(frozen=True)
 class EvaluatorConfig:
     """Optional evaluation stages."""
 
@@ -142,6 +192,8 @@ class Checkpoint:
     # Shapes the next run's daily shapes may not cover; see OrgEvaluator.shape_support.
     shapes: dict[SeriesKey, SeriesShape]
     state: EvaluatorState
+    # Rejections since the last run. Never stored: the caller persists them with the run.
+    rejections: list[Rejection] = field(default_factory=list)
 
     def open_anomalies(self) -> dict[int, frozenset[AnomalyKey]]:
         """Anomalies published as open, keyed by the project they were published for."""
@@ -179,11 +231,13 @@ class Admission:
         state: AdmissionState,
         *,
         enabled: bool,
+        rejections: list[Rejection] | None = None,
     ) -> None:
         self.novelty = novelty
         self.deviations = deviations
         self.state = state
         self.enabled = enabled
+        self.rejections = rejections if rejections is not None else []
 
     def judge(self, minute: Minute, proposed: Sequence[EpisodeAction]) -> list[EpisodeAction]:
         """Demote opens that aren't unusual to routine, promote routine episodes whose
@@ -201,6 +255,11 @@ class Admission:
                     state.routine[key] = episode
                     action_kind = "routine"
             elif action_kind in ("close", "expire"):
+                if key in state.routine:
+                    # Ended without ever being promoted: detected, but never reported.
+                    self.rejections.append(
+                        _rejection("routine", episode, episode.ended_at or minute)
+                    )
                 self.forget([key])
             elif key in state.routine:
                 if action_kind == "escalate":
@@ -309,8 +368,13 @@ class Admission:
 class DecisionLog:
     """Project correlated anomaly actions onto the decisions published per anomaly."""
 
-    def __init__(self, published: dict[AnomalyKey, AnomalyDecision]) -> None:
+    def __init__(
+        self,
+        published: dict[AnomalyKey, AnomalyDecision],
+        rejections: list[Rejection] | None = None,
+    ) -> None:
         self.published = published
+        self.rejections = rejections if rejections is not None else []
 
     def record(self, actions: Sequence[AnomalyAction]) -> list[AnomalyDecision]:
         # A step can both change urgency and merge the same anomaly. Its final action
@@ -321,6 +385,11 @@ class DecisionLog:
             previous = self.published.get(group_key)
             anomaly = action.anomaly
             if action.kind == "close":
+                if previous is None and action.merged_into is None and action.root is not None:
+                    # Closed without ever qualifying to be published.
+                    self.rejections.append(
+                        _rejection("low_evidence", action.root, action.t, anomaly.urgency)
+                    )
                 if previous is None or previous.is_resolved:
                     continue
                 decision = replace(previous, timestamp=action.t, is_resolved=True)
@@ -396,13 +465,16 @@ class OrgEvaluator:
         self.rate_shifts = RateShiftTracker(self.series, self.baseline, state=state.rate_shifts)
         self.correlator = Correlator(footprints, series=self.series, state=state.correlation)
         self.novelty = Novelty(state=state.novelty)
+        # Filled as admission and the decision log reject changes; drained by the caller.
+        self.rejections: list[Rejection] = []
         self.admission = Admission(
             self.novelty,
             self.deviations,
             state.admission,
             enabled=self.config.novelty_admission,
+            rejections=self.rejections,
         )
-        self.decision_log = DecisionLog(state.published)
+        self.decision_log = DecisionLog(state.published, self.rejections)
 
     @property
     def next_minute(self) -> Minute | None:
