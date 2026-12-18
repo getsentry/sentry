@@ -18,7 +18,8 @@ from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
 
 # src/sentry/testutils/pytest/openapi_responses.py writes one report per pytest process here, and
-# empties it at the start of each run
+# empties it at the start of each run. CI downloads each shard's reports into a folder in it, since
+# every shard names its reports report-gw0.json and on
 REPORT_DIR = Path(".artifacts/openapi-response-check")
 # the report shape this reads. Keep in sync with REPORT_VERSION in openapi_responses.py
 REPORT_VERSION = 2
@@ -26,13 +27,13 @@ REPORT_VERSION = 2
 
 def read_reports(report_dir: Path) -> dict[Path, dict[str, Any]]:
     """The reports a test run wrote
-    `report_dir` the folder they're in
+    `report_dir` the folder they're in, or in folders under
     Returns {path: report} for each report-*.json, or none when the run didn't check any
     responses. Raises ValueError on a report from an older version of the check, since it's
     missing fields this reads
     """
     reports: dict[Path, dict[str, Any]] = {}
-    for path in sorted(report_dir.glob("report-*.json")):
+    for path in sorted(report_dir.rglob("report-*.json")):
         report = json.loads(path.read_text())
         version = report.get("version")
         if version != REPORT_VERSION:

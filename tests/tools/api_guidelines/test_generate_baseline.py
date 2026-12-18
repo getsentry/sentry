@@ -896,6 +896,27 @@ def test_update_only_replaces_the_response_entries_of_exercised_endpoint_methods
     assert _find(_entries(output), "ExampleEndpoint.get", "status:402") == reviewed
 
 
+def test_update_records_every_shards_reports(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    # CI downloads each shard's reports into its own folder, and every shard names them the same
+    for shard, key in (("0", "status:402"), ("1", "status:409")):
+        shard_dir = fake_repo / openapi_response.REPORT_DIR / f"openapi-response-check-v2-1-{shard}"
+        shard_dir.mkdir(parents=True)
+        report = {
+            "version": openapi_response.REPORT_VERSION,
+            "exercised": [[PATH, "ExampleEndpoint.get"]],
+            "findings": [_response_finding("ExampleEndpoint.get", key)],
+        }
+        (shard_dir / "report-gw0.json").write_text(json.dumps(report))
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    assert _response_keys(fake_repo / "out.json") == ["status:402", "status:409"]
+    assert "openapi-response-check-v2-1-1/report-gw0.json" in capsys.readouterr().out
+
+
 def test_files_leaves_the_response_check_reports_alone(fake_repo: Path) -> None:
     assert _run_main(fake_repo) == 0
     _write_report(
