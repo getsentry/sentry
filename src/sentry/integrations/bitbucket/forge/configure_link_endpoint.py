@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlencode
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -77,6 +78,7 @@ class BitbucketForgeConfigureLinkEndpoint(ForgeRemoteEndpoint):
         "POST": ApiPublishStatus.PRIVATE,
     }
 
+    @extend_schema(request=BitbucketForgeConfigureLinkSerializer)
     def post(self, request: Request) -> Response:
         invocation = authenticate_bitbucket_forge_request(
             request, module_key=FORGE_SETTINGS_PAGE_MODULE_KEY
