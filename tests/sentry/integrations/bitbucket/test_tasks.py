@@ -15,18 +15,28 @@ from sentry.integrations.atlassian_forge.installation import (
     FORGE_SYSTEM_TOKEN_MIN_TTL,
     uninstalled_cache_key,
 )
-from sentry.integrations.bitbucket.tasks import store_forge_push_commits, sync_forge_installation
+from sentry.integrations.bitbucket.tasks import (
+    BACKFILL_CURSOR_KEY,
+    backfill_repository_webhooks,
+    store_forge_push_commits,
+    sync_forge_installation,
+)
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
+from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import ApiError, ApiTimeoutError, ApiUnauthorized
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import (
+    assume_test_silo_mode,
     assume_test_silo_mode_of,
     cell_silo_test,
     control_silo_test,
 )
+from sentry.utils import redis
 
 WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
 INSTALLATION_ID = "ari:cloud:ecosystem::installation/test"
@@ -401,3 +411,134 @@ class StoreForgePushCommitsTest(TestCase):
 
         with pytest.raises(ApiUnauthorized):
             self.store([NEW])
+
+
+@cell_silo_test
+class BackfillRepositoryWebhooksTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        redis.redis_clusters.get("default").delete(BACKFILL_CURSOR_KEY)
+        self.integration, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="acme",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "shared_secret": "234567890",
+                "subject": "connect:1234567",
+            },
+        )
+        self.first = self.create_bitbucket_repo("acme/first")
+        self.second = self.create_bitbucket_repo("acme/second")
+        self.hooked = self.create_bitbucket_repo("acme/hooked", webhook_id="{existing}")
+
+    def create_bitbucket_repo(self, name: str, webhook_id: str | None = None) -> Repository:
+        repo = self.create_repo(
+            name=name, provider="integrations:bitbucket", integration_id=self.integration.id
+        )
+        config: dict[str, str] = {"name": name}
+        if webhook_id:
+            config["webhook_id"] = webhook_id
+        repo.update(config=config)
+        return repo
+
+    def add_hook_response(self, repo: Repository, status: int = 201) -> None:
+        responses.post(
+            f"https://api.bitbucket.org/2.0/repositories/{repo.name}/hooks",
+            status=status,
+            json={
+                "uuid": f"{{{repo.name}}}",
+                "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                "events": ["pullrequest:fulfilled", "repo:push"],
+                "active": True,
+            },
+        )
+
+    def config(self, repo: Repository) -> dict[str, object]:
+        repo.refresh_from_db()
+        return repo.config
+
+    def cursor(self) -> str | None:
+        return redis.redis_clusters.get("default").get(BACKFILL_CURSOR_KEY)
+
+    @responses.activate
+    def test_does_nothing_while_off(self) -> None:
+        backfill_repository_webhooks()
+
+        assert not responses.calls
+        assert self.cursor() is None
+
+    @responses.activate
+    def test_creates_missing_webhooks_and_starts_over(self) -> None:
+        self.add_hook_response(self.first)
+        self.add_hook_response(self.second)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 10}):
+            backfill_repository_webhooks()
+
+        assert self.config(self.first)["webhook_id"] == "{acme/first}"
+        assert self.config(self.second)["webhook_id"] == "{acme/second}"
+        assert self.config(self.hooked)["webhook_id"] == "{existing}"
+        assert len(responses.calls) == 2
+        assert self.cursor() is None
+
+    @responses.activate
+    def test_stops_at_the_hourly_limit(self) -> None:
+        self.add_hook_response(self.first)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 1}):
+            backfill_repository_webhooks()
+
+        assert len(responses.calls) == 1
+        assert "webhook_id" not in self.config(self.second)
+        assert self.cursor() == str(self.first.id)
+
+    @responses.activate
+    def test_continues_from_the_cursor_until_it_wraps(self) -> None:
+        self.add_hook_response(self.first)
+        self.add_hook_response(self.second)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 1}):
+            backfill_repository_webhooks()
+            backfill_repository_webhooks()
+            backfill_repository_webhooks()
+
+        assert self.config(self.second)["webhook_id"] == "{acme/second}"
+        assert len(responses.calls) == 2
+        assert self.cursor() is None
+
+    @responses.activate
+    def test_stops_when_rate_limited(self) -> None:
+        self.add_hook_response(self.first, status=429)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 10}):
+            backfill_repository_webhooks()
+
+        assert len(responses.calls) == 1
+        assert "webhook_id" not in self.config(self.first)
+        assert self.cursor() == str(self.first.id - 1)
+
+    @responses.activate
+    def test_skips_repos_it_cannot_reach(self) -> None:
+        self.add_hook_response(self.first, status=404)
+        self.add_hook_response(self.second)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 10}):
+            backfill_repository_webhooks()
+            backfill_repository_webhooks()
+
+        assert self.config(self.first)["webhook_backfill_skipped"] == 404
+        assert self.config(self.second)["webhook_id"] == "{acme/second}"
+        assert len(responses.calls) == 2
+
+    @responses.activate
+    def test_skips_repos_of_disabled_integrations(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(status=ObjectStatus.DISABLED)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 10}):
+            backfill_repository_webhooks()
+
+        assert not responses.calls

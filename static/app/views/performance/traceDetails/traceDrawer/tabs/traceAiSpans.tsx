@@ -1,4 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
@@ -10,7 +11,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ConversationDetailPanel,

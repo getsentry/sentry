@@ -304,7 +304,7 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
             case {"prompt": str(prompt)}:
                 start = partial(start_prompt_workflow, config, run, execution, request_id, prompt)
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
-                start = partial(_start_autofix_workflow, run, execution, request_id)
+                start = partial(_start_agentic_triage, run, execution, request_id)
             case _:
                 run.complete_execution(
                     execution.id,
@@ -450,7 +450,7 @@ def start_automation_prompt(
     )
 
 
-def _start_autofix_workflow(
+def _start_agentic_triage(
     run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
 ) -> None:
     """Ask Seer to start the workflow and link its notebook as the execution's output.
@@ -514,7 +514,7 @@ def _start_autofix_workflow(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "autofix", "requestId": str(request_id), "input": issue},
+                data={"workflow": "agentic_triage", "requestId": str(request_id), "input": issue},
                 user=principal,
                 auth=credential,
             )
