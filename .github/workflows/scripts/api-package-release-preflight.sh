@@ -27,16 +27,39 @@ if [ ! -f "$SPEC_DIR/openapi-derefed.json" ]; then
   exit 1
 fi
 
+# Craft refuses to cut a release while one is pending. When that release
+# merges into master, the run for the merge releases whatever landed meanwhile.
+branches=$(timeout 60 git ls-remote --heads origin "refs/heads/${tag_prefix%@}/release/*")
+
+# Fetch the tags after listing the branches. A release tags its commit before
+# its branch merges and goes away, so a release whose branch is already gone
+# has its tag here. The checkout's tags can predate a release that finished
+# while this run waited, and trusting them cuts that version a second time.
+timeout 120 git fetch --quiet --force --tags origin
+
+# A branch whose version is tagged on another commit is a duplicate prepare
+# that never published, and it would block every later release. A branch
+# whose tag is on its own head is a release that is still merging.
+pending=''
+while read -r sha ref; do
+  [ -n "$ref" ] || continue
+  tag="$tag_prefix${ref#"refs/heads/${tag_prefix%@}/release/"}"
+  if tagged=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") && [ "$tagged" != "$sha" ]; then
+    printf '::notice::Deleting %s: %s is already released from %s.\n' "$ref" "$tag" "$tagged"
+    timeout 60 git push --quiet origin --delete "$ref" </dev/null
+  else
+    pending="$pending $ref"
+  fi
+done <<BRANCHES
+$branches
+BRANCHES
+if [ -n "$pending" ]; then
+  skip "A release is still pending:$pending"
+fi
+
 # Automatic releases start after a person cuts the first one from here.
 if ! base=$(git describe --tags --abbrev=0 --match "$tag_prefix*" 2>/dev/null); then
   skip "No $tag_prefix release yet. Cut the first one with the Release workflow."
-fi
-
-# Craft refuses to cut a release while one is pending. When that release
-# merges into master, the run for the merge releases whatever landed meanwhile.
-pending=$(git ls-remote --heads origin "refs/heads/${tag_prefix%@}/release/*")
-if [ -n "$pending" ]; then
-  skip "A release is still pending: $pending"
 fi
 
 # Craft takes the next version from the latest tag in HEAD's history. A newer
