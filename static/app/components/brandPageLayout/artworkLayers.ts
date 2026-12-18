@@ -14,8 +14,8 @@ import spwdBackgroundImage from 'sentry-images/brandPageLayout/animated/spwd-bac
 import spwdImage from 'sentry-images/brandPageLayout/animated/spwd.avif';
 import thumbsUpImage from 'sentry-images/brandPageLayout/animated/thumbs-up.avif';
 import trashFireImage from 'sentry-images/brandPageLayout/animated/trash-fire.avif';
-import ufoCrashImage from 'sentry-images/brandPageLayout/animated/ufo-crash.avif';
 import ufoBlastImage from 'sentry-images/brandPageLayout/animated/ufo-blast.avif';
+import ufoCrashImage from 'sentry-images/brandPageLayout/animated/ufo-crash.avif';
 import ufoImage from 'sentry-images/brandPageLayout/animated/ufo.avif';
 import wizardBlastImage from 'sentry-images/brandPageLayout/animated/wizard-blast.avif';
 import wizardImage from 'sentry-images/brandPageLayout/animated/wizard.avif';
