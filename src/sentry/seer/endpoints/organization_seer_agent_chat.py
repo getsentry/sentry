@@ -38,7 +38,6 @@ from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
     ModelSelectionSerializer,
-    can_pick_chat_model,
     get_chat_model_selection,
     get_org_default_chat_model_selection,
     get_seer_models,
@@ -206,8 +205,7 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=None,
         help_text=(
             "The model and reasoning effort for this message and the ones after it. Only "
-            "organizations with token-billed Seer can pick them, and a new chat takes one only "
-            "with the seer-chat-model-selection flag."
+            "organizations with token-billed Seer can pick them."
         ),
     )
 
@@ -464,8 +462,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
         - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
-          only for token-billed organizations, and on a new chat only with the
-          seer-chat-model-selection flag.
+          only for token-billed organizations.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -477,13 +474,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
-        # started chat, so a chat on a picked model can move off a retired one.
-        can_pick_model = (
-            offers_chat_models(organization, request.user)
-            if run_id is not None
-            else can_pick_chat_model(organization, request.user)
-        )
+        can_pick_model = offers_chat_models(organization, request.user)
         data = request.data
         if not can_pick_model and "model_selection" in data:
             # We ignore a pick from an organization that can't pick, so we don't check it against
