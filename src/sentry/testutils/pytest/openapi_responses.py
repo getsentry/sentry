@@ -17,7 +17,7 @@ Findings are keyed (rule, path, scope, key): the endpoint's source file, its
 class and method, and the status. That's the API guidelines signature, so the
 baseline entries live in that tooling's exceptions.json. Each process writes its
 findings to ``.artifacts/openapi-response-check/report-*.json``, and
-``make api-response-baseline`` records them in BASELINE_PATH.
+``make api-baseline ARGS="--update"`` records them in BASELINE_PATH.
 See https://github.com/getsentry/sentry/issues/131073.
 """
 
@@ -61,6 +61,10 @@ BASELINE_PATH = REPO_ROOT / "api_exceptions/exceptions.json"
 UNDOCUMENTED_STATUS = "S036"
 BODY_MISMATCH = "S037"
 UNOWNED = "unowned"
+# the report shape. Bump it when the shape changes, so tools/api_guidelines/openapi_response.py
+# and the baseline bot skip older reports. Keep in sync with REPORT_VERSION there and the version
+# in backend.yml's report artifact name
+REPORT_VERSION = 2
 
 HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 SPEC_URI = "urn:sentry-openapi"
@@ -318,6 +322,7 @@ class Checker:
 
     def report(self) -> dict[str, Any]:
         return {
+            "version": REPORT_VERSION,
             "checked": self.checked,
             "skipped": self.skipped,
             "check_seconds": self.seconds,
@@ -443,7 +448,7 @@ class Plugin:
         if self.mode == "strict" and self.checker is not None and self.checker.new_in_test:
             raise OpenAPIResponseMismatch(
                 "Responses the OpenAPI schema doesn't document. Fix the endpoint or its "
-                "@extend_schema, or record them with `make api-response-baseline`:\n"
+                '@extend_schema, or record them with `make api-baseline ARGS="--update"`:\n'
                 + "\n".join(
                     f"  {f.rule} {f.scope} ({f.path}): {f.message}"
                     for f in self.checker.new_in_test
