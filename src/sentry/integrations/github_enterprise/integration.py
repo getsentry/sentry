@@ -32,7 +32,7 @@ from sentry.integrations.github.integration import (
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
 from sentry.integrations.github.issues import GitHubIssuesSpec
 from sentry.integrations.github.types import GitHubIssueStatus
-from sentry.integrations.github.utils import get_jwt, parse_github_blob_url
+from sentry.integrations.github.utils import get_jwt, parse_github_blob_url, strip_repo_url_suffix
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
 from sentry.integrations.pipeline import IntegrationPipeline
@@ -320,7 +320,9 @@ class GitHubEnterpriseIntegration(
     def format_source_url(self, repo: Repository, filepath: str, branch: str | None) -> str:
         # Must format the url ourselves since `check_file` is a head request
         # "https://github.example.org/octokit/octokit.rb/blob/master/README.md"
-        return f"{repo.url}/blob/{branch}/{filepath}"
+        if not repo.url:
+            return ""
+        return f"{strip_repo_url_suffix(repo.url)}/blob/{branch}/{filepath}"
 
     def extract_branch_from_source_url(self, repo: Repository, url: str) -> str:
         if not repo.url:
