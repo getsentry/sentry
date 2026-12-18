@@ -21,7 +21,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1297_remove_resolution_activity_from_state"),
+        ("sentry", "1296_remove_groupopenperiod_resolution_activity_constraint"),
     ]
 
     operations = [
