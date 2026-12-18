@@ -457,7 +457,7 @@ title={{
 title={{...title, leadingGraphic: {type: 'platform', platform: 'javascript'}}}
 ```
 
-The graphic is decorative by default. Give it a `label` when it adds something the title does not, and it becomes a named image. Hovering a labelled graphic shows its `tooltip`, or the `label` if there is no `tooltip`. A `tooltip` needs a `label`, and it only appears on hover, so keep anything a user needs in the `label`.
+The graphic is decorative by default. Give it a `label` when it adds something the title does not, and it becomes a named image. A labelled graphic is a tab stop, and hovering or focusing it shows its `tooltip`, or the `label` if there is no `tooltip`. A `tooltip` needs a `label`.
 
 ### Tags
 
@@ -1308,7 +1308,7 @@ Pass `maxWidth` when the page body below the header is capped, so the header's c
 - **Title:** an `h2`, named "label, value" ("Replay user, anonymous@example.com"). A link title carries the same name. A truncated title shows its full value in a tooltip on hover or focus.
 - **Lists:** the stats and metadata rows are lists, each named by its `label` ("Replay stats", "Replay properties"). People sit beside the stats list, not inside it.
 - **Stats:** the label comes before the value on screen and in the DOM, and each half is read as shown: "Errors", then "3". A link is named by its own text, so a label link reads "Errors" and a value link reads "3". The other half, in the same list item, gives the context.
-- **Tab order:** only halves that link or have a tooltip are tab stops, label first. A tooltip on a link attaches to the link, so it adds no extra stop. A text title is a tab stop only while it is truncated, so its tooltip can be opened from the keyboard; a link title is reached through its link.
+- **Tab order:** only halves that link or have a tooltip are tab stops, label first. A tooltip on a link attaches to the link, so it adds no extra stop. A text title is a tab stop only while it is truncated, so its tooltip can be opened from the keyboard; a link title is reached through its link. A labelled leading graphic is a tab stop before the title, so its tooltip can be opened from the keyboard too.
 - **No data:** the dash is hidden from screen readers and "No data" is read instead.
 - **People:** read as text, with each person's description after their name and a count of anyone not loaded ("Viewed by: Alice Chen (viewing now), Bob Diaz (viewed 2 hours ago), and 3 others"). The avatars are decorative and can't be focused, so a muted avatar is never the only sign of a difference: `getUserStatus` won't accept `variant: 'muted'` without a `description`. Their tooltips, default or from `renderTooltip`, are for mouse users only.
 - **Metadata:** every key is in the DOM, as hidden text or in a link's name, so a value is never announced unexplained: "Browser, Chrome, Browser version, 144.0.0". Leading graphics are hidden from assistive technology, and the pipes that end properties are decorative and never announced.
