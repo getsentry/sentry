@@ -339,13 +339,30 @@ describe('BottomSheet', () => {
     expect(screen.getByRole('button', {name: 'Open details'})).toHaveFocus();
     await userEvent.keyboard('{Enter}');
 
-    expect(screen.getByRole('dialog', {name: 'Details'})).toHaveFocus();
+    // React Aria treats a keyboard click as virtual and focuses the dialog
+    // once its enter transition ends.
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', {name: 'Details'})).toHaveFocus()
+    );
   });
 
   it('preserves focus when a child takes focus on mount', async () => {
     render(
       <Example>
         <input aria-label="Search details" ref={input => input?.focus()} />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    expect(screen.getByRole('textbox', {name: 'Search details'})).toHaveFocus();
+  });
+
+  it('keeps focus on a field with autoFocus', async () => {
+    render(
+      <Example>
+        <input aria-label="Search details" autoFocus />
       </Example>,
       {wrapper: Wrapper}
     );

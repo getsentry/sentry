@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import {css, useTheme} from '@emotion/react';
+import {useDialog} from '@react-aria/dialog';
 import {DismissButton, Overlay, type ModalOverlayAria} from '@react-aria/overlays';
 import {useViewportSize} from '@react-aria/utils';
 import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
@@ -16,7 +17,6 @@ import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 
 import {useModalOverlay} from '../useModalOverlay';
-import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
 export type BottomSheetProps = {
   children: ReactNode;
@@ -156,8 +156,10 @@ function SheetContent({children, id, state, ...label}: SheetContentProps) {
     onEscape: state.close,
   });
 
-  // Focus the sheet itself to keep the phone keyboard closed.
-  useOverlayInitialFocus(ref, {target: 'container'});
+  // Focuses the sheet itself on open, unless something inside already has
+  // focus, which keeps the phone keyboard closed. In Safari it also refocuses
+  // the sheet after a short delay so VoiceOver announces it.
+  const {dialogProps} = useDialog(label, ref);
 
   useEffect(() => {
     setSheet(ref.current);
@@ -259,9 +261,12 @@ function SheetContent({children, id, state, ...label}: SheetContentProps) {
         id={id}
         modalProps={modalProps}
         ref={ref}
-        role="dialog"
+        // `dialogProps` can't be spread: its DOM event handler types clash with
+        // motion's, such as `onAnimationStart`.
+        role={dialogProps.role}
+        tabIndex={dialogProps.tabIndex}
+        onBlur={dialogProps.onBlur}
         aria-modal="true"
-        tabIndex={-1}
         position="fixed"
         bottom={`max(0px, calc(100% - ${height}px))`}
         left="0"
