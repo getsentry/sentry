@@ -307,6 +307,9 @@ from sentry.integrations.api.endpoints.organization_repository_platforms import 
 from sentry.integrations.api.endpoints.organization_repository_settings import (
     OrganizationRepositorySettingsEndpoint,
 )
+from sentry.integrations.api.endpoints.organization_slack_default_channels import (
+    OrganizationSlackDefaultChannelsEndpoint,
+)
 from sentry.investigations.endpoints.organization_investigation_candidates import (
     OrganizationInvestigationCandidatesEndpoint,
 )
@@ -2108,6 +2111,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/repo-sync/$",
         OrganizationIntegrationRepoSyncEndpoint.as_view(),
         name="sentry-api-0-organization-integration-repo-sync",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/slack-default-channels/$",
+        OrganizationSlackDefaultChannelsEndpoint.as_view(),
+        name="sentry-api-0-organization-slack-default-channels",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/channels/$",
