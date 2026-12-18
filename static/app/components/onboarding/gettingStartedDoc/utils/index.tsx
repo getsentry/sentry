@@ -26,7 +26,6 @@ export function getUploadSourceMapsStep({
   platformKey,
   project,
   docsFlow,
-  isSelfHosted,
   description,
 }: DocsParams & {description?: React.ReactNode; guideLink?: string}): OnboardingStep {
   function trackEvent(eventName: string) {
@@ -65,7 +64,7 @@ export function getUploadSourceMapsStep({
               )
             }
           >
-            {getSourceMapsWizardSnippet({isSelfHosted, organization, project})}
+            {getSourceMapsWizardSnippet({organization, project})}
           </OnboardingCodeSnippet>
         ),
       },

@@ -287,7 +287,6 @@ function SentryWizardCallout({
 }: Pick<SourceMapsDebuggerModalProps, 'analyticsParams' | 'organization'> & {
   project?: Project;
 }) {
-  const isSelfHosted = ConfigStore.get('isSelfHosted');
   return (
     <Fragment>
       <WizardInstructionParagraph>
@@ -311,7 +310,7 @@ function SentryWizardCallout({
           );
         }}
       >
-        {getSourceMapsWizardSnippet({isSelfHosted, organization, project})}
+        {getSourceMapsWizardSnippet({organization, project})}
       </InstructionCodeSnippet>
     </Fragment>
   );

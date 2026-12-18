@@ -1,20 +1,17 @@
 import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
-
-import {getPackageVersion} from './getPackageVersion';
+import {
+  getWizardArgs,
+  getWizardSnippet,
+} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
 export function getWizardInstallSnippet({
   platform,
   params,
 }: {
   params: DocsParams;
-  platform: 'ios' | 'android' | 'flutter' | 'reactNative';
+  platform: 'ios' | 'android' | 'flutter';
 }) {
-  const {isSelfHosted, organization, project} = params;
-  const urlParam = isSelfHosted ? '' : '--saas';
-  const platformWithFlags = `${platform} ${urlParam} --org ${organization.slug} --project ${project.slug}`;
-
-  // Get version from registry if available, or use fallback
-  const version = getPackageVersion(params, 'sentry.wizard', '4.0.1');
+  const wizardArgs = getWizardArgs(platform, params);
 
   const isWindows =
     typeof navigator !== 'undefined' && navigator.userAgent.includes('Win');
@@ -25,57 +22,29 @@ export function getWizardInstallSnippet({
       label: 'brew',
       value: 'brew',
       language: 'bash',
-      code: `brew install getsentry/tools/sentry-wizard && sentry-wizard -i ${platformWithFlags}`,
+      code: `brew install getsentry/tools/sentry && sentry wizard ${wizardArgs}`,
     },
     {
-      label: 'macOS (Apple Silicon/arm64)',
-      value: 'macos-arm64',
+      label: 'macOS / Linux',
+      value: 'install-script',
       language: 'bash',
-      code: `downloadUrl="https://github.com/getsentry/sentry-wizard/releases/download/v${version}/sentry-wizard-darwin-arm64"
-curl -L $downloadUrl -o sentry-wizard
-chmod +x sentry-wizard
-./sentry-wizard -i ${platformWithFlags}`,
-    },
-    {
-      label: 'macOS (Intel/x64)',
-      value: 'macos-x64',
-      language: 'bash',
-      code: `downloadUrl="https://github.com/getsentry/sentry-wizard/releases/download/v${version}/sentry-wizard-darwin-x64"
-curl -L $downloadUrl -o sentry-wizard
-chmod +x sentry-wizard
-./sentry-wizard -i ${platformWithFlags}`,
-    },
-    {
-      label: 'Linux (x64)',
-      value: 'linux-x64',
-      language: 'bash',
-      code: `downloadUrl="https://github.com/getsentry/sentry-wizard/releases/download/v${version}/sentry-wizard-linux-x64"
-curl -L $downloadUrl -o sentry-wizard
-chmod +x sentry-wizard
-./sentry-wizard -i ${platformWithFlags}`,
-    },
-    {
-      label: 'Linux (arm64)',
-      value: 'linux-arm64',
-      language: 'bash',
-      code: `downloadUrl="https://github.com/getsentry/sentry-wizard/releases/download/v${version}/sentry-wizard-linux-arm64"
-curl -L $downloadUrl -o sentry-wizard
-chmod +x sentry-wizard
-./sentry-wizard -i ${platformWithFlags}`,
+      code: `curl https://cli.sentry.dev/install -fsS | bash
+# Then, in a new terminal:
+sentry wizard ${wizardArgs}`,
     },
     {
       label: 'npx',
       value: 'npx',
       language: 'bash',
-      code: `npx @sentry/wizard@latest -i ${platformWithFlags}`,
+      code: getWizardSnippet(platform, params),
     },
     {
       label: 'Windows',
       value: 'windows',
       language: 'powershell',
-      code: `$downloadUrl = "https://github.com/getsentry/sentry-wizard/releases/download/v${version}/sentry-wizard-win-x64.exe"
-Invoke-WebRequest $downloadUrl -OutFile sentry-wizard.exe
-./sentry-wizard.exe -i ${platformWithFlags}`,
+      code: `irm https://cli.sentry.dev/install.ps1 | iex
+# Then, in a new terminal:
+sentry wizard ${wizardArgs}`,
     },
   ];
 
