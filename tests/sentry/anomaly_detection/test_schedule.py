@@ -1,7 +1,7 @@
 import dataclasses
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import DEFAULT, MagicMock, call, patch
 
 import pytest
 
@@ -45,6 +45,7 @@ from sentry.utils.locking.lock import Lock
 from sentry.workflow_engine.handlers.detector_outcome import SeerInvestigationOutcomeHandler
 from sentry.workflow_engine.models import Detector, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
+from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriorityLevel, DetectorType
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
@@ -645,6 +646,56 @@ class TestAnomalySchedule(TestCase):
         state = self.stored_state()
         assert state.next_minute == END
         assert state.checkpoint == BLOB
+
+    @freeze_time(NOW)
+    def test_replay_after_partial_dispatch_across_projects(self) -> None:
+        other = self.create_project()
+        first = self.make_detector(other)
+        second = self.make_detector(self.project)
+        start = START - timedelta(minutes=1)
+        self.save_state(start)
+        previous = self.stored_state()
+        early = anomaly_decision(other.id, start, group_key="early")
+        late = anomaly_decision(self.project.id, START, group_key="late")
+        checkpoint = checkpoint_holding(early, late)
+        checkpoint.state.next_minute = END
+
+        with (
+            self.feature(FEATURES),
+            patch.object(schedule, "collect", return_value=[]),
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(schedule, "advance_org", return_value=([late, early], checkpoint)),
+            outcome() as handle,
+        ):
+            # Let the first packet commit its detector state, then fail before the second.
+            with (
+                patch.object(
+                    schedule,
+                    "process_detectors",
+                    wraps=process_detectors,
+                    side_effect=[DEFAULT, RuntimeError("dispatch failed")],
+                ),
+                pytest.raises(RuntimeError, match="dispatch failed"),
+            ):
+                schedule._run_organization(self.organization.id, END)
+
+            assert self.stored_state() == previous
+            [opened] = results(handle)
+            assert isinstance(opened, DetectorInvestigation)
+            assert opened.decision == early
+            handle.reset_mock()
+            assert not schedule._run_organization(self.organization.id, END)
+
+        [retried] = results(handle)
+        assert isinstance(retried, DetectorInvestigation)
+        assert retried.decision == late
+        assert set(
+            DetectorState.objects.filter(
+                detector__in=[first, second], is_triggered=True
+            ).values_list("detector_id", "detector_group_key")
+        ) == {(first.id, "early"), (second.id, "late")}
+        assert self.stored_state().next_minute == END
 
     def test_stale_checkpoint_version_restarts_cold(self) -> None:
         self.make_detector(self.project)
