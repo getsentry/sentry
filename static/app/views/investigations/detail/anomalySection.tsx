@@ -40,8 +40,10 @@ type TimelineEvent = {
  * what the detector saw and what the investigation did.
  */
 export function InvestigationAnomaly({
+  details,
   investigation,
 }: {
+  details: ReactNode;
   investigation: InvestigationDetail;
 }) {
   const {slug} = useOrganization();
@@ -58,14 +60,18 @@ export function InvestigationAnomaly({
   if (!anomaly) {
     return null;
   }
-  return <AnomalyBody anomaly={anomaly} investigation={investigation} />;
+  return (
+    <AnomalyBody anomaly={anomaly} details={details} investigation={investigation} />
+  );
 }
 
 function AnomalyBody({
   anomaly,
+  details,
   investigation,
 }: {
   anomaly: Anomaly;
+  details: ReactNode;
   investigation: InvestigationDetail;
 }) {
   const {slug} = useOrganization();
@@ -229,6 +235,21 @@ function AnomalyBody({
               {event.detail && <Text wordBreak="break-word">{event.detail}</Text>}
             </Timeline.Item>
           ))}
+          {details ? (
+            <Timeline.Item
+              title={
+                <Flex gap="sm" align="center" wrap="wrap">
+                  <Text bold>{t('Investigation details')}</Text>
+                  <Tag variant="info">{t('Investigation')}</Tag>
+                </Flex>
+              }
+              icon={<Timeline.Dot />}
+            >
+              <Stack gap="lg" minWidth={0}>
+                {details}
+              </Stack>
+            </Timeline.Item>
+          ) : null}
         </Timeline.Container>
       </Stack>
     </Stack>

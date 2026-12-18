@@ -248,6 +248,99 @@ export function InvestigationPageContent({
     hasSummary,
   });
 
+  const detailsNode = hasDetails ? (
+    <Stack gap="lg">
+      {showDetailsHeading ? (
+        <Heading as="h2" size="lg">
+          {t('Investigation details')}
+        </Heading>
+      ) : null}
+      <DetailsBody gap="3xl">
+        {workflow && workflowStatus && (
+          <WorkflowInvestigationReport
+            notebookId={investigation.id}
+            report={workflow}
+            statusBlock={workflowStatus}
+            onAskSeerAboutHypotheses={askSeerAboutHypotheses}
+            getActions={hypothesis => {
+              const block =
+                hypothesis.notebookBlockKey &&
+                investigation.blocks?.find(
+                  item => item.producerKey === hypothesis.notebookBlockKey
+                );
+              return [
+                ...(askSeerAboutHypothesis
+                  ? [
+                      {
+                        key: 'ask-seer',
+                        label: t('Ask Seer'),
+                        onAction: () => askSeerAboutHypothesis(hypothesis),
+                      },
+                    ]
+                  : []),
+                ...(block && (!isArchived || commentCounts?.[block.id])
+                  ? [
+                      {
+                        key: 'comments',
+                        label: t('Comments'),
+                        onAction: () => openBlockComments(block.id),
+                      },
+                    ]
+                  : []),
+              ];
+            }}
+          />
+        )}
+        <AnchoredActionRequests
+          actionRequests={placedActionRequests.get('hypotheses')}
+          investigationId={investigation.id}
+          runProcessing={runProcessing}
+          source={investigation.source}
+          getLabel={anchor => {
+            const statement = anchor ? hypothesisStatements.get(anchor.id) : undefined;
+            return statement
+              ? tct('About the possible cause: [statement]', {statement})
+              : null;
+          }}
+        />
+        {visibleBlocks.length > 0 || awaitingReportBlock ? (
+          <Stack>
+            {visibleBlocks.map((block, index) => (
+              <Container key={block.id} paddingTop={getBlockSpacing(block, index)}>
+                <InvestigationNotebookBlock
+                  block={block}
+                  canRun={investigation.status === 'active'}
+                  investigation={investigation}
+                  commentCount={commentCounts?.[block.id]}
+                  onComment={
+                    isArchived && commentCounts && !commentCounts[block.id]
+                      ? undefined
+                      : openBlockComments
+                  }
+                />
+                <AnchoredActionRequests
+                  actionRequests={placedActionRequests.get(`block:${block.id}`)}
+                  investigationId={investigation.id}
+                  runProcessing={runProcessing}
+                  source={investigation.source}
+                />
+              </Container>
+            ))}
+            {awaitingReportBlock ? (
+              <Container paddingTop={visibleBlocks.length > 0 ? '3xl' : '0'}>
+                <InvestigationBlockPlaceholder />
+              </Container>
+            ) : null}
+          </Stack>
+        ) : null}
+      </DetailsBody>
+    </Stack>
+  ) : null;
+  const anomalyInTimeline =
+    anomalyVariant === 'notebook' &&
+    investigation.sourceType === 'detector' &&
+    investigation.source?.snapshot?.type === 'anomaly';
+
   // Embeds sit on a secondary background in both the full page and the Inbox preview.
   return (
     <SeerEmbedBlockHeaderBackgroundContext value="primary">
@@ -333,11 +426,12 @@ export function InvestigationPageContent({
                     )}
                   </Stack>
                 )}
-                {anomalyVariant === 'notebook' &&
-                  investigation.sourceType === 'detector' &&
-                  investigation.source?.snapshot?.type === 'anomaly' && (
-                    <InvestigationAnomaly investigation={investigation} />
-                  )}
+                {anomalyInTimeline ? (
+                  <InvestigationAnomaly
+                    investigation={investigation}
+                    details={detailsNode}
+                  />
+                ) : null}
                 {investigation.source?.highlightQuery && (
                   <ErrorBoundary customComponent={null}>
                     <InvestigationHighlight
@@ -369,105 +463,11 @@ export function InvestigationPageContent({
                   source={investigation.source}
                 />
 
-                {showDetailsHeading ? <Separator orientation="horizontal" /> : null}
-
-                {hasDetails ? (
-                  <Stack gap="lg">
-                    {showDetailsHeading ? (
-                      <Heading as="h2" size="lg">
-                        {t('Investigation details')}
-                      </Heading>
-                    ) : null}
-                    <DetailsBody gap="3xl">
-                      {workflow && workflowStatus && (
-                        <WorkflowInvestigationReport
-                          notebookId={investigation.id}
-                          report={workflow}
-                          statusBlock={workflowStatus}
-                          onAskSeerAboutHypotheses={askSeerAboutHypotheses}
-                          getActions={hypothesis => {
-                            const block =
-                              hypothesis.notebookBlockKey &&
-                              investigation.blocks?.find(
-                                item => item.producerKey === hypothesis.notebookBlockKey
-                              );
-                            return [
-                              ...(askSeerAboutHypothesis
-                                ? [
-                                    {
-                                      key: 'ask-seer',
-                                      label: t('Ask Seer'),
-                                      onAction: () => askSeerAboutHypothesis(hypothesis),
-                                    },
-                                  ]
-                                : []),
-                              ...(block && (!isArchived || commentCounts?.[block.id])
-                                ? [
-                                    {
-                                      key: 'comments',
-                                      label: t('Comments'),
-                                      onAction: () => openBlockComments(block.id),
-                                    },
-                                  ]
-                                : []),
-                            ];
-                          }}
-                        />
-                      )}
-                      <AnchoredActionRequests
-                        actionRequests={placedActionRequests.get('hypotheses')}
-                        investigationId={investigation.id}
-                        runProcessing={runProcessing}
-                        source={investigation.source}
-                        getLabel={anchor => {
-                          const statement = anchor
-                            ? hypothesisStatements.get(anchor.id)
-                            : undefined;
-                          return statement
-                            ? tct('About the possible cause: [statement]', {statement})
-                            : null;
-                        }}
-                      />
-                      {visibleBlocks.length > 0 || awaitingReportBlock ? (
-                        <Stack>
-                          {visibleBlocks.map((block, index) => (
-                            <Container
-                              key={block.id}
-                              paddingTop={getBlockSpacing(block, index)}
-                            >
-                              <InvestigationNotebookBlock
-                                block={block}
-                                canRun={investigation.status === 'active'}
-                                investigation={investigation}
-                                commentCount={commentCounts?.[block.id]}
-                                onComment={
-                                  isArchived && commentCounts && !commentCounts[block.id]
-                                    ? undefined
-                                    : openBlockComments
-                                }
-                              />
-                              <AnchoredActionRequests
-                                actionRequests={placedActionRequests.get(
-                                  `block:${block.id}`
-                                )}
-                                investigationId={investigation.id}
-                                runProcessing={runProcessing}
-                                source={investigation.source}
-                              />
-                            </Container>
-                          ))}
-                          {awaitingReportBlock ? (
-                            <Container
-                              paddingTop={visibleBlocks.length > 0 ? '3xl' : '0'}
-                            >
-                              <InvestigationBlockPlaceholder />
-                            </Container>
-                          ) : null}
-                        </Stack>
-                      ) : null}
-                    </DetailsBody>
-                  </Stack>
+                {showDetailsHeading && !anomalyInTimeline ? (
+                  <Separator orientation="horizontal" />
                 ) : null}
+
+                {anomalyInTimeline ? null : detailsNode}
                 {showActivity ? (
                   <InvestigationActivity
                     id={ACTIVITY_ELEMENT_ID}
