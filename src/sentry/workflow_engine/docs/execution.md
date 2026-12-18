@@ -401,6 +401,10 @@ imply Workflow execution order.
 
 ### History and task dispatch
 
+For activities, the processor skips active actions that require a project-scoped detector
+when the selected detector is projectless. This check runs before frequency and fire
+history updates.
+
 The processor updates frequency statuses and creates
 [`WorkflowFireHistory`](../models/workflow_fire_history.py) rows before `fire_actions`
 removes unsupported or inactive actions and deduplicates by key. It then schedules
@@ -412,7 +416,8 @@ The action task:
 
 1. Requires exactly one event ID or activity ID.
 2. Rebuilds `WorkflowEventData`.
-3. Loads the action and preferred detector.
+3. Loads the action and the detector selected during activity evaluation. Events and
+   older activity tasks without a detector ID use the preferred detector.
 4. Validates handler compatibility and detector/event organization consistency.
 5. Creates an [`ActionInvocation`](../types.py) and calls the registered handler.
 

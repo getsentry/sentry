@@ -427,7 +427,7 @@ class TestProcessWorkflows(BaseWorkflowTest):
         self.event_data.group_state["is_new"] = True
 
         result = process_workflows(self.batch_client, self.event_data, FROZEN_TIME)
-        mock_filter.assert_called_with({workflow_filters}, self.event_data)
+        mock_filter.assert_called_with({workflow_filters}, self.event_data, activity_detector=None)
         assert result.evaluations[workflow.id].triggered
 
     def test_same_environment_only(self) -> None:

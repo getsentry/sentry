@@ -267,7 +267,9 @@ class TestProcessWorkflowActivity(TestCase):
             detector_id=self.detector.id,
         )
 
-        mock_filter_actions.assert_called_once_with({self.action_group}, expected_event_data)
+        mock_filter_actions.assert_called_once_with(
+            {self.action_group}, expected_event_data, activity_detector=self.detector
+        )
 
     def _create_workflow_with_action(self, **workflow_kwargs: Any) -> DataConditionGroup:
         workflow = self.create_workflow(organization=self.organization, **workflow_kwargs)
@@ -303,6 +305,7 @@ class TestProcessWorkflowActivity(TestCase):
             WorkflowEventData(
                 event=self.activity, group=self.group, organization=self.organization
             ),
+            activity_detector=self.detector,
         )
 
     @mock.patch(

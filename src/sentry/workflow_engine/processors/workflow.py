@@ -681,9 +681,7 @@ def process_workflows(
         event_data,
         is_delayed=False,
         start_timestamp=event_start_time,
-        activity_detector_id=associated_detector.id
-        if isinstance(event_data.event, Activity) and detector is None
-        else None,
+        activity_detector=associated_detector if isinstance(event_data.event, Activity) else None,
     )
     triggered_action_count = len(triggered.actions)
     sentry_sdk.set_tag("workflow_engine.triggered_actions", triggered_action_count)
