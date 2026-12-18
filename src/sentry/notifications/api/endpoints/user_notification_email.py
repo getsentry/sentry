@@ -46,6 +46,11 @@ class UserNotificationEmailEndpoint(UserEndpoint):
         If the update is successful, a 204 status code is returned.
         """
         data = request.data
+        if not isinstance(data, dict):
+            return Response(
+                {"detail": "Request body must be an object mapping project IDs to emails."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # Make sure target emails exist and are verified
         emails_to_check = set(data.values())
