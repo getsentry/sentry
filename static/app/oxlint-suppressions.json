@@ -2780,9 +2780,6 @@
   "views/issueList/issueViews/createIssueViewModal.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/issueList/issueViews/issueViewSaveButton.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
-  },
   "views/issueList/issueViews/issueViewsList/issueViewsList.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
