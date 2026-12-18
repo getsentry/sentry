@@ -6,10 +6,8 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Quote} from '@sentry/scraps/quote';
 import {Separator} from '@sentry/scraps/separator';
-import {Table} from '@sentry/scraps/table';
+import {Table, COLUMN_ALIGN_JUSTIFY} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
-
-import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 
 import {stripAnnotations} from './annotation';
 import type {MarkdownTableColumn} from './markdown';

@@ -20,6 +20,7 @@ import {
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -41,7 +42,6 @@ import {
   AssigneeTooltip,
   type AssignmentDetails,
 } from './assigneeTooltip';
-import {LoadingIndicator} from './loadingIndicator';
 import {SuggestedAvatarStack} from './suggestedAvatarStack';
 
 const suggestedReasonTable: Record<SuggestedOwnerReason, string> = {

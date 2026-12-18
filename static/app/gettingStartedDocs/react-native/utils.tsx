@@ -1,7 +1,5 @@
-import type {
-  ContentBlock,
-  DocsParams,
-} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
+import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
 
 export const installCodeBlock: ContentBlock = {

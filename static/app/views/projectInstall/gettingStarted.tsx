@@ -1,8 +1,8 @@
 import {useRef} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Redirect} from 'sentry/components/redirect';
 import {allPlatforms} from 'sentry/data/platforms';
 import type {Project} from 'sentry/types/project';

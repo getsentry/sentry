@@ -5,7 +5,7 @@ import {Container, Stack} from '@sentry/scraps/layout';
 import {OptionSelector} from 'sentry/components/charts/optionSelector';
 import {ChartControls, InlineContainer} from 'sentry/components/charts/styles';
 import {t} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {
   CHART_OPTIONS_DATA_TRANSFORM,
   ChartDataTransform,

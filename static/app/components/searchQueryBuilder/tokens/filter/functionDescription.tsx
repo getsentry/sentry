@@ -6,7 +6,7 @@ import {Text} from '@sentry/scraps/text';
 import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/context';
 import type {AggregateFilter} from 'sentry/components/searchSyntax/parser';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
-import type {AggregateParameter} from 'sentry/utils/fields';
+import type {AggregateParameter} from 'sentry/utils/fields/types';
 
 type FunctionDescriptionProps = {parameterIndex: number; token: AggregateFilter};
 

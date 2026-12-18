@@ -3,10 +3,10 @@ import styled from '@emotion/styled';
 
 import {Flex} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';

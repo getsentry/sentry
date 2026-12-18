@@ -4,7 +4,7 @@ import {Container} from '@sentry/scraps/layout';
 import type {ControlProps} from '@sentry/scraps/select';
 import {Select} from '@sentry/scraps/select';
 
-import type {BaseRole} from 'sentry/types/organization';
+import type {BaseRole} from 'sentry/types/roles';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 type RoleOption = {

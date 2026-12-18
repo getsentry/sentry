@@ -1,18 +1,18 @@
 import {Fragment, useCallback} from 'react';
 import {createPortal} from 'react-dom';
 import styled from '@emotion/styled';
+import type {Token} from '@sentry/search-syntax/tokens';
 
 import {ListBox} from '@sentry/scraps/compactSelect';
 import type {SelectOptionOrSectionWithKey} from '@sentry/scraps/compactSelect';
 import {Container} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/context';
 import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder/tokens/combobox';
 import {itemIsSection} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {type Token} from 'sentry/components/searchSyntax/tokens';
 import {isRegexOperator, isWildcardOperator} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 

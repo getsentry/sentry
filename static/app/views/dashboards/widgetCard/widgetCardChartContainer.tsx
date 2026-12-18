@@ -2,6 +2,7 @@ import {Fragment, useMemo} from 'react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Container} from '@sentry/scraps/layout';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
@@ -9,7 +10,6 @@ import type {Confidence} from 'sentry/types/organization';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {getIntervalOptionsForPageFilter} from 'sentry/utils/useChartInterval';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useWidgetErrorCallback} from 'sentry/views/dashboards/contexts/widgetErrorContext';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';

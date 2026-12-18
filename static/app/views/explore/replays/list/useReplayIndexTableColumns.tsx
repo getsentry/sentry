@@ -1,3 +1,5 @@
+import type {Dimensions} from '@sentry/scraps/useDimensions';
+
 import {
   ReplayActivityColumn,
   ReplayBrowserColumn,
@@ -9,7 +11,6 @@ import {
   ReplaySelectColumn,
   ReplaySessionColumn,
 } from 'sentry/components/replays/table/replayTableColumns';
-import type {Dimensions} from 'sentry/utils/useDimensions';
 
 const MOBILE = [
   ReplaySelectColumn,

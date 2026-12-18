@@ -11,20 +11,21 @@ import type {TagVariant} from '@sentry/scraps/theme';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {GridColumnOrder} from 'sentry/components/tables/dataGrid/types';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {IssueListSearchBar} from 'sentry/views/issueList/searchBar';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {REQUIRED_ISSUE_FILTER} from 'sentry/views/seerWorkflows/overview/types';
 
 import {
   AUTOFIX_PHASE_LABELS,
   type AutofixIssue,
   type AutofixPhase,
   DEFAULT_ISSUE_QUERY,
-  REQUIRED_ISSUE_FILTER,
   useAutofixIssues,
 } from './useAutofixIssues';
 

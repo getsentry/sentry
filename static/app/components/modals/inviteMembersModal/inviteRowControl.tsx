@@ -10,7 +10,8 @@ import {Select} from '@sentry/scraps/select';
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t} from 'sentry/locale';
-import type {Organization, OrgRole} from 'sentry/types/organization';
+import type {Organization} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {EmailValue} from './emailValue';

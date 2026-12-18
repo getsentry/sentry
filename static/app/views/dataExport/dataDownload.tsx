@@ -6,9 +6,9 @@ import {useQuery} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {TraceItemDataset} from 'sentry/types/traceItem';

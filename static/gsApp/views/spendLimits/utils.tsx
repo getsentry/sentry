@@ -1,7 +1,7 @@
 import isEqual from 'lodash/isEqual';
 
 import {t} from 'sentry/locale';
-import {DataCategory, DataCategoryExact} from 'sentry/types/core';
+import {DataCategory, DataCategoryExact} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 

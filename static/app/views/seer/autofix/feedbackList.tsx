@@ -14,6 +14,7 @@ import {Tag, type TagProps} from '@sentry/scraps/badge';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {markdownToPlainText} from '@sentry/scraps/markdown';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -27,7 +28,6 @@ import {
   type RawFeedback,
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {getStoppedFeedbackMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';

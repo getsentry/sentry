@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigate, useParams} from 'react-router';
+import {Token} from '@sentry/search-syntax/tokens';
 import {useQueryStates} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -10,7 +11,6 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {t, tct} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import type {PageFilters} from 'sentry/types/core';

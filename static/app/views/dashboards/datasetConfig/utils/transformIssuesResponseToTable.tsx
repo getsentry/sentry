@@ -1,5 +1,6 @@
+import {Token} from '@sentry/search-syntax/tokens';
+
 import {joinQuery, parseSearch} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import type {PageFilters} from 'sentry/types/core';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';

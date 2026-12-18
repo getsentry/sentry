@@ -3,11 +3,11 @@ import {useLocation, useNavigate} from 'react-router';
 
 import {DrawerBody, DrawerHeader, useDrawer} from '@sentry/scraps/drawer';
 import {Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SeerProjectDetails} from 'sentry/components/seer/projectDetails';
 import {t, tct} from 'sentry/locale';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';

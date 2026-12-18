@@ -1,8 +1,9 @@
 import {useEffect} from 'react';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {type OrderBy} from 'sentry/components/events/featureFlags/utils';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {featureFlagOnboardingPlatforms} from 'sentry/data/platformCategories';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';

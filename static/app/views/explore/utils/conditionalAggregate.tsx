@@ -1,7 +1,7 @@
 import {
   ensureSearchFilterArgument,
   escapeConditionalFilter,
-} from 'sentry/components/arithmeticBuilder/conditionalFilter';
+} from 'sentry/components/arithmeticBuilder/conditionalFilter/conditionalFilter';
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
 import {

@@ -1,9 +1,10 @@
 import {useEffect} from 'react';
 import styled from '@emotion/styled';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {SpanEvidenceKeyValueList} from 'sentry/components/events/interfaces/performance/spanEvidenceKeyValueList';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {KeyValueTableCardPanel} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCardPanel} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 

@@ -5,8 +5,8 @@ import {CompactSelect, type SelectOptionOrSection} from '@sentry/scraps/compactS
 import {Container} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Table} from '@sentry/scraps/table';
+import type {SortDirection} from '@sentry/scraps/table';
 
-import type {SortDirection} from 'sentry/components/tables/sortableHeaderCell';
 import {t} from 'sentry/locale';
 import type {Event, ExceptionType, Frame, Thread} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';

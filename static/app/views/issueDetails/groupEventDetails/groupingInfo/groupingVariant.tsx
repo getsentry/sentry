@@ -9,7 +9,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {getSpanHash} from 'sentry/components/events/interfaces/performance/utils';
 import type {RawSpanType} from 'sentry/components/events/interfaces/spans/types';
 import {StructuredData} from 'sentry/components/structuredEventData';
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {
   EntrySpans,

@@ -7,9 +7,9 @@ import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PAGE_URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {LinkHint} from 'sentry/components/structuredEventData/linkHint';
 import {t} from 'sentry/locale';

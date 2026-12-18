@@ -10,7 +10,9 @@ import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Stack, Container} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {toast} from '@sentry/scraps/toast';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
@@ -22,8 +24,6 @@ import {
   GuidedSteps,
   useGuidedStepsContext,
 } from 'sentry/components/guidedSteps/guidedSteps';
-import {ExternalLink} from 'sentry/components/links/externalLink';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';

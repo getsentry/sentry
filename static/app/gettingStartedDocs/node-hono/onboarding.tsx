@@ -1,5 +1,5 @@
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
 import type {
-  ContentBlock,
   NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';

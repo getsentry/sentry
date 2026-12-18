@@ -2,6 +2,7 @@ import {useCallback} from 'react';
 import {getFocusableTreeWalker} from '@react-aria/focus';
 import type {ListState} from '@react-stately/list';
 import type {Key, Node} from '@react-types/shared';
+import {TermOperator} from '@sentry/search-syntax/tokens';
 
 import type {
   SelectOptionOrSectionWithKey,
@@ -9,7 +10,6 @@ import type {
 } from '@sentry/scraps/compactSelect';
 
 import {type ParseResultToken} from 'sentry/components/searchSyntax/parser';
-import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {
   addArrayMembershipOperator,
   quoteFilterKey,
@@ -17,7 +17,8 @@ import {
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
-import {prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {areWildcardOperatorsAllowed} from './filter/utils';

@@ -3,7 +3,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import {useReleaseDeploys} from 'sentry/views/explore/releases/utils/useReleaseDeploys';
 

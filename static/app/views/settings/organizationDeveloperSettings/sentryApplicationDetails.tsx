@@ -14,6 +14,7 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -27,20 +28,17 @@ import {
 import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
 import {
   CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
 } from 'sentry/constants';
 import {ALLOWED_SCOPES} from 'sentry/constants/scopes';
+import type {Scope} from 'sentry/constants/scopes';
 import {t, tct} from 'sentry/locale';
-import type {Avatar, Scope} from 'sentry/types/core';
-import type {
-  PermissionResource,
-  SentryApp,
-  SentryAppAvatar,
-} from 'sentry/types/integrations';
+import type {Avatar} from 'sentry/types/core';
+import type {SentryApp, SentryAppAvatar} from 'sentry/types/integrations';
+import type {PermissionResource} from 'sentry/types/permissions';
 import type {InternalAppApiToken, NewInternalAppApiToken} from 'sentry/types/user';
 import {convertMultilineFieldValue, extractMultilineFields} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';

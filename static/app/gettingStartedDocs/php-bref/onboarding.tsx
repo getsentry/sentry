@@ -1,7 +1,7 @@
 import {ExternalLink} from '@sentry/scraps/link';
 
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
 import type {
-  ContentBlock,
   OnboardingConfig,
   OnboardingStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';

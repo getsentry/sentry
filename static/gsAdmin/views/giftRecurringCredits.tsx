@@ -16,7 +16,7 @@ import {toast} from '@sentry/scraps/toast';
 import {Client} from 'sentry/api';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
-import type {DataCategoryExact} from 'sentry/types/core';
+import type {DataCategoryExact} from 'sentry/types/dataCategory';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getCells} from 'sentry/utils/cells';
 import {RequestError} from 'sentry/utils/requestError/requestError';

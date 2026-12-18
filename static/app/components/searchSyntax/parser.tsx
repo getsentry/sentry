@@ -1,5 +1,14 @@
 import * as Sentry from '@sentry/react';
 import {parse} from '@sentry/search-syntax/grammar';
+import {
+  BooleanOperator,
+  CROSS_ATTRIBUTE_KEY,
+  FilterType,
+  regexOperators,
+  TermOperator,
+  Token,
+  wildcardOperators,
+} from '@sentry/search-syntax/tokens';
 import moment from 'moment-timezone';
 import type {LocationRange} from 'peggy';
 
@@ -11,16 +20,6 @@ import {
   measurementType,
 } from 'sentry/utils/discover/fields';
 
-import {
-  BooleanOperator,
-  CROSS_ATTRIBUTE_KEY,
-  FilterType,
-  regexOperators,
-  TermOperator,
-  Token,
-  wildcardOperators,
-} from './tokens';
-export type {WildcardOperator} from './tokens';
 import {getKeyName} from './utils';
 
 type TextFn = () => string;

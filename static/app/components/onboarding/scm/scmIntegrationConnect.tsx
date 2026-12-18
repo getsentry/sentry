@@ -2,9 +2,9 @@ import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, Stack, type StackProps} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SCM_STEP_CONTENT_WIDTH} from 'sentry/components/onboarding/consts';
 import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {t} from 'sentry/locale';

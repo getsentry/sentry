@@ -16,7 +16,7 @@ import {
 
 import {Container} from '@sentry/scraps/layout';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {GIGABYTE, UNLIMITED_RESERVED} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';

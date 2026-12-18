@@ -7,7 +7,7 @@ import {escapeTagValue} from 'sentry/components/searchBar/utils';
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {useMembers} from 'sentry/utils/members/useMembers';
 import {getUsername} from 'sentry/utils/membersAndTeams/userUtils';

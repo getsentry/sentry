@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 
-import {KeyValueRow} from 'sentry/components/tables/keyValueTable';
+import {KeyValueRow} from 'sentry/components/tables/keyValueTable/keyValueRow';
 
 import {
   TreeBranchIcon,

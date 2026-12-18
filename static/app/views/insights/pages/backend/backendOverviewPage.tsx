@@ -1,5 +1,5 @@
 import {type DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';

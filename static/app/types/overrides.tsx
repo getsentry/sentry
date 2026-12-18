@@ -29,8 +29,9 @@ import type {
   SignupSecondaryAction,
 } from './auth';
 import type {Integration, IntegrationProvider} from './integrations';
-import type {Member, Organization, OrgRole} from './organization';
+import type {Member, Organization} from './organization';
 import type {DetailedProject, Project} from './project';
+import type {OrgRole} from './roles';
 import type {User} from './user';
 
 // XXX(epurkhiser): A Note about `_`.

@@ -1,6 +1,7 @@
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 
-import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {GridColumnOrder} from 'sentry/components/tables/dataGrid/types';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import type {CheckIn, CheckInCellKey} from 'sentry/views/insights/crons/types';

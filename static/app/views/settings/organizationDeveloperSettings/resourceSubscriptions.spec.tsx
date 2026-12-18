@@ -1,7 +1,7 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Form} from 'sentry/components/forms/form';
-import type {Permissions} from 'sentry/types/integrations';
+import type {Permissions} from 'sentry/types/permissions';
 
 import type {WebhookSubscription} from './constants';
 import {RESOURCE_EVENTS} from './constants';

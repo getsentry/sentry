@@ -5,7 +5,8 @@ import {parseAsString, useQueryState} from 'nuqs';
 import {Pagination} from '@sentry/scraps/pagination';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
-import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {GridColumnOrder} from 'sentry/components/tables/dataGrid/types';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {FIELD_FORMATTERS} from 'sentry/utils/discover/fieldRenderers';

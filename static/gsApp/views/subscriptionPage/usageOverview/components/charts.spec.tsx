@@ -6,7 +6,7 @@ import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {UsageTotalFixture} from 'getsentry-test/fixtures/usageTotal';
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';

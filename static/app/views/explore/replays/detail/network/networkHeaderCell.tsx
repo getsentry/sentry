@@ -1,10 +1,10 @@
 import type {ComponentProps} from 'react';
 
 import {ExternalLink} from '@sentry/scraps/link';
+import type {ColumnAlign} from '@sentry/scraps/table';
 import type {Tooltip} from '@sentry/scraps/tooltip';
 
 import {HeaderCell} from 'sentry/components/replays/virtualizedGrid/headerCell';
-import type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tct} from 'sentry/locale';
 
 import type {useSortNetwork} from './useSortNetwork';

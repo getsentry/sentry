@@ -1,18 +1,14 @@
 import {type ReactNode} from 'react';
 import styled from '@emotion/styled';
+import {FilterType, TermOperator, type Token} from '@sentry/search-syntax/tokens';
 
 import {type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 
 import {isDateToken} from 'sentry/components/searchQueryBuilder/utils';
 import {negationOperators, type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {
-  FilterType,
-  TermOperator,
-  type Token,
-} from 'sentry/components/searchSyntax/tokens';
 import {isRegexOperator} from 'sentry/components/searchSyntax/utils';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 
 import {FilterKeyDetailsTooltip} from './filterKeyDetailsTooltip';
 import {

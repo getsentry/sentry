@@ -2,10 +2,10 @@ import {useState} from 'react';
 import styled from '@emotion/styled';
 import {IconImage} from '@sentry/icons/image';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ImageVisualization} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/imageVisualization';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';

@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {ArchivedReplayAlert} from 'sentry/components/replays/alerts/archivedReplayAlert';
 import {MissingReplayAlert} from 'sentry/components/replays/alerts/missingReplayAlert';
 import {ReplayRequestsThrottledAlert} from 'sentry/components/replays/alerts/replayRequestsThrottledAlert';

@@ -1,5 +1,5 @@
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 
 import {DEFAULT_STATS_PERIOD} from './data';

@@ -8,10 +8,10 @@ import {Button} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tn} from 'sentry/locale';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {

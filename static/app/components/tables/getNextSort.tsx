@@ -1,6 +1,6 @@
-import type {Sort} from 'sentry/utils/discover/fields';
+import type {SortDirection} from '@sentry/scraps/table';
 
-import type {SortDirection} from './sortableHeaderCell';
+import type {Sort} from 'sentry/utils/discover/fields';
 
 /**
  * The direction a column takes when it is clicked: the opposite of the one it

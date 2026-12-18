@@ -1,4 +1,4 @@
-import {type KeyValueTableDataRowProps} from 'sentry/components/tables/keyValueTable';
+import type {KeyValueTableDataRowProps} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t} from 'sentry/locale';
 
 export enum OrderBy {

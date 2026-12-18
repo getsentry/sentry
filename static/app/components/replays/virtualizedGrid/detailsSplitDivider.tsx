@@ -3,10 +3,10 @@ import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
+import type {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
 import {Stacked} from 'sentry/components/container/stacked';
 import {t} from 'sentry/locale';
-import type {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 import {SplitDivider} from 'sentry/views/explore/replays/detail/layout/splitDivider';
 
 interface Props extends Omit<

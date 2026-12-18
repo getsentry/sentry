@@ -1,7 +1,7 @@
 import {Container, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {defined} from 'sentry/utils/defined';
 import {omit} from 'sentry/utils/object/omit';
 

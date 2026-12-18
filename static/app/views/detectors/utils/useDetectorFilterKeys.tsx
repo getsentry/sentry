@@ -2,7 +2,7 @@ import {useCallback, useMemo} from 'react';
 
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import type {TagCollection} from 'sentry/types/group';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {useAssignedSearchValues} from 'sentry/utils/membersAndTeams/useAssignedSearchValues';
 

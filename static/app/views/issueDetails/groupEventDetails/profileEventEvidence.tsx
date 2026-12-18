@@ -2,7 +2,7 @@ import {IconProfiling} from '@sentry/icons/profiling';
 
 import {LinkButton} from '@sentry/scraps/button';
 
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';

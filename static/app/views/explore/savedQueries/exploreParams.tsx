@@ -5,13 +5,13 @@ import debounce from 'lodash/debounce';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {getFieldDefinition} from 'sentry/utils/fields';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import type {BaseVisualize} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import {prettifyAggregation} from 'sentry/views/explore/utils';
 

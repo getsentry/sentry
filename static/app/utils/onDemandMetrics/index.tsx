@@ -1,9 +1,10 @@
+import {Token} from '@sentry/search-syntax/tokens';
+
 import {
   parseSearch,
   type ParseResult,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {AggregationKey, getFieldDefinition} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
 

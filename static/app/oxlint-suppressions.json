@@ -1861,7 +1861,7 @@
     "app-boundaries/no-views": {"count": 19}
   },
   "utils/discover/fields.tsx": {
-    "app-boundaries/no-components": {"count": 2},
+    "app-boundaries/no-components": {"count": 1},
     "app-boundaries/no-views": {"count": 5}
   },
   "utils/discover/styles.tsx": {
@@ -1888,7 +1888,6 @@
   "utils/events.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/fields/index.spec.tsx": {"app-boundaries/no-views": {"count": 2}},
   "utils/fields/index.ts": {"app-boundaries/no-views": {"count": 4}},
-  "utils/fields/types.ts": {"app-boundaries/no-components": {"count": 1}},
   "utils/getSourceMapsWizardSnippet.ts": {"app-boundaries/no-components": {"count": 1}},
   "utils/getStacktraceBody.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/gettingStartedDocs/getPackageVersion.ts": {
@@ -1948,7 +1947,7 @@
   "utils/monitor/cron.spec.ts": {"app-boundaries/no-views": {"count": 2}},
   "utils/monitor/cron.ts": {"app-boundaries/no-views": {"count": 1}},
   "utils/number/formatNumber.ts": {"app-boundaries/no-views": {"count": 1}},
-  "utils/onDemandMetrics/index.tsx": {"app-boundaries/no-components": {"count": 2}},
+  "utils/onDemandMetrics/index.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/organization/getOrganizationItemProps.tsx": {
     "app-boundaries/no-components": {"count": 1}
   },
@@ -2105,7 +2104,7 @@
     "app-boundaries/no-components": {"count": 1}
   },
   "utils/seer/seerProjectSettings.stories.tsx": {
-    "app-boundaries/no-components": {"count": 6}
+    "app-boundaries/no-components": {"count": 5}
   },
   "utils/seer/seerProjectSettings.ts": {"app-boundaries/no-components": {"count": 1}},
   "utils/seer/stoppingPoint.ts": {"app-boundaries/no-components": {"count": 2}},

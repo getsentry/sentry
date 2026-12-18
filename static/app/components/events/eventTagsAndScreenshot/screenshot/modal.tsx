@@ -13,7 +13,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
 import {webmMimeTypes} from 'sentry/components/events/attachmentViewers/previewAttachmentTypes';
 import {VideoViewer} from 'sentry/components/events/attachmentViewers/videoViewer';
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t, tct} from 'sentry/locale';
 import type {EventAttachment} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';

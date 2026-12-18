@@ -11,8 +11,8 @@ import {IconProfiling} from '@sentry/icons/profiling';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {flipOverlay, shiftOverlay} from '@sentry/scraps/overlayPositioning';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   ProfilingContextMenu,
   ProfilingContextMenuGroup,

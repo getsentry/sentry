@@ -1,5 +1,5 @@
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 
 describe('DATA_CATEGORY_INFO', () => {
   describe('formatting property', () => {

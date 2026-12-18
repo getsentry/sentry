@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {
   useMaxPickableDays,
   type MaxPickableDaysOptions,

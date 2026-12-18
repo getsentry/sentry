@@ -1,7 +1,7 @@
 import type {StripeConstructor} from '@stripe/stripe-js';
 
 import type {DATA_CATEGORY_INFO} from 'sentry/constants';
-import type {DataCategory, DataCategoryInfo} from 'sentry/types/core';
+import type {DataCategory, DataCategoryInfo} from 'sentry/types/dataCategory';
 import type {Project} from 'sentry/types/project';
 
 declare global {

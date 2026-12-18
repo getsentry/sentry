@@ -1,5 +1,6 @@
 import type {Tag} from 'sentry/types/group';
-import {prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind} from 'sentry/utils/fields/types';
 
 export function getKeyLabel(

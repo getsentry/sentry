@@ -1,7 +1,7 @@
 import {InputGroup} from '@sentry/scraps/input';
 
 import {t} from 'sentry/locale';
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 
 import {OnDemandBudgetMode, type Plan} from 'getsentry/types';
 import {getPlanCategoryName} from 'getsentry/utils/dataCategory';

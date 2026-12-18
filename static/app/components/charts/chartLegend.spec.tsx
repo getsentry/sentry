@@ -1,6 +1,6 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import * as useDimensionsModule from 'sentry/utils/useDimensions';
+import * as useDimensionsModule from '@sentry/scraps/useDimensions';
 
 import type {LegendItem} from './chartLegend';
 import {ChartLegend} from './chartLegend';

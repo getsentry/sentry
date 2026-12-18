@@ -1,4 +1,4 @@
-import type {Scope} from 'sentry/types/core';
+import type {Scope} from 'sentry/constants/scopes';
 import type {Organization, Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';

@@ -6,11 +6,9 @@ import {t} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
 import {AutomateSectionDeprecated} from 'sentry/views/detectors/components/forms/automateSection';
 import {useInitialDetectorDraft} from 'sentry/views/detectors/components/forms/common/detectorDraft';
+import type {EnvironmentConfig} from 'sentry/views/detectors/components/forms/common/environmentField';
 import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/common/issueOwnershipSection';
-import {
-  ProjectEnvironmentSection,
-  type EnvironmentConfig,
-} from 'sentry/views/detectors/components/forms/common/projectEnvironmentSection';
+import {ProjectEnvironmentSection} from 'sentry/views/detectors/components/forms/common/projectEnvironmentSection';
 import {useSetAutomaticName} from 'sentry/views/detectors/components/forms/common/useSetAutomaticName';
 import {useStepCounter} from 'sentry/views/detectors/components/forms/common/useStepCounter';
 import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';

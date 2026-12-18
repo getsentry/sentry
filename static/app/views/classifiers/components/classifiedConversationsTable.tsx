@@ -7,11 +7,11 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {COL_WIDTH_MINIMUM, COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {
-  DataGrid,
-  type GridColumnOrder,
-  type GridColumnSort,
-} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {
+  GridColumnOrder,
+  GridColumnSort,
+} from 'sentry/components/tables/dataGrid/types';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';

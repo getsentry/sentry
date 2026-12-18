@@ -1,5 +1,7 @@
+import type {Scope} from 'sentry/constants/scopes';
+
 import type {UserEnrolledAuthenticator} from './auth';
-import type {Avatar, Scope} from './core';
+import type {Avatar} from './core';
 
 /**
  * Avatars are a more primitive version of User.

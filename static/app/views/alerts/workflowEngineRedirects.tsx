@@ -2,7 +2,8 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 import type {Query} from 'history';
 import {parseAsString, useQueryState, useQueryStates, type inferParserType} from 'nuqs';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {Redirect} from 'sentry/components/redirect';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';

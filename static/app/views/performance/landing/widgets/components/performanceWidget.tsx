@@ -3,9 +3,9 @@ import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';

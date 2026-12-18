@@ -1,6 +1,7 @@
+import type {Token} from '@sentry/search-syntax/tokens';
+
 import {parse} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/grammar.pegjs';
 import {TokenConverter, type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {type Token} from 'sentry/components/searchSyntax/tokens';
 
 /**
  * This parser is specifically meant for parsing the value of a date filter.

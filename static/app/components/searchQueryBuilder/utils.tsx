@@ -1,5 +1,6 @@
 import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
+import {BooleanOperator, FilterType, Token} from '@sentry/search-syntax/tokens';
 
 import {
   InvalidReason,
@@ -9,11 +10,10 @@ import {
   type SearchConfig,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {BooleanOperator, FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import type {FieldDefinitionGetter} from './types';

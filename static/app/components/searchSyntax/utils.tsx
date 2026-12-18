@@ -1,6 +1,3 @@
-import type {LocationRange} from 'peggy';
-
-import type {TokenResult} from './parser';
 import {
   regexOperators,
   TermOperator,
@@ -8,7 +5,10 @@ import {
   wildcardOperators,
   type RegexOperator,
   type WildcardOperator,
-} from './tokens';
+} from '@sentry/search-syntax/tokens';
+import type {LocationRange} from 'peggy';
+
+import type {TokenResult} from './parser';
 
 /**
  * Used internally within treeResultLocator to stop recursion once we've

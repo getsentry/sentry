@@ -1,7 +1,8 @@
+import {TermOperator, Token} from '@sentry/search-syntax/tokens';
+
 import type {TokenResult} from 'sentry/components/searchSyntax/parser';
 import {parseSearch} from 'sentry/components/searchSyntax/parser';
-import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {

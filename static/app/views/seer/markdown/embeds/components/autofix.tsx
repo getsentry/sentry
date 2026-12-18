@@ -10,6 +10,7 @@ import {useIsFetching, useQueryClient} from '@tanstack/react-query';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Markdown, type MarkdownProps} from '@sentry/scraps/markdown';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
@@ -38,7 +39,6 @@ import {
   type SolutionStep,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {useRefreshAutofixProgressQueries} from 'sentry/components/events/autofix/useRefreshAutofixProgressQueries';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   useAutofixChat,
   useReportAutofixOutOfCredits,

@@ -8,8 +8,8 @@ import {Disclosure} from '@sentry/scraps/disclosure';
 import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Stack, Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t} from 'sentry/locale';
 import {TagChip} from 'sentry/views/preprod/snapshots/tagChip';
 import {useTagFilters} from 'sentry/views/preprod/snapshots/tagFilterContext';

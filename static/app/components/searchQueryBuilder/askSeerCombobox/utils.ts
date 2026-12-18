@@ -1,17 +1,18 @@
 import * as Sentry from '@sentry/react';
+import type {WildcardOperator} from '@sentry/search-syntax/tokens';
+import {
+  BooleanOperator,
+  TermOperator,
+  Token,
+  wildcardOperators,
+} from '@sentry/search-syntax/tokens';
 import moment from 'moment-timezone';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {OP_LABELS} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
-import {parseSearch, type WildcardOperator} from 'sentry/components/searchSyntax/parser';
-import {
-  BooleanOperator,
-  TermOperator,
-  Token,
-  wildcardOperators,
-} from 'sentry/components/searchSyntax/tokens';
+import {parseSearch} from 'sentry/components/searchSyntax/parser';
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';

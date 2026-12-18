@@ -6,6 +6,8 @@ import {OrganizationAvatar, ProjectAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
+import type {UseResizableDrawerOptions} from '@sentry/scraps/useResizableDrawer';
+import {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Version} from 'sentry/components/version';
@@ -22,8 +24,6 @@ import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import type {UseResizableDrawerOptions} from 'sentry/utils/useResizableDrawer';
-import {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext/quickContextWrapper';
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';

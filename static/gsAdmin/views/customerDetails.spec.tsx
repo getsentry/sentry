@@ -29,7 +29,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {toast} from '@sentry/scraps/toast';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import {getFreeEventsKey} from 'admin/components/addGiftEventsAction';

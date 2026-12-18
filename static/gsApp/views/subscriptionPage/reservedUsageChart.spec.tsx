@@ -1,4 +1,4 @@
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {ChartDataTransform} from 'sentry/views/organizationStats/usageChart';
 
 import {GIGABYTE, MILLISECONDS_IN_HOUR} from 'getsentry/constants';

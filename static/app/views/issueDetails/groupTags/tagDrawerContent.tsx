@@ -1,9 +1,10 @@
 import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';

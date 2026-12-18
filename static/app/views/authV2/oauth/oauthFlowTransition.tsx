@@ -3,8 +3,7 @@ import {useTheme} from '@emotion/react';
 import {AnimatePresence, motion} from 'motion/react';
 
 import {Stack} from '@sentry/scraps/layout';
-
-import {useDimensions} from 'sentry/utils/useDimensions';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 const slideOffsets = {
   down: {enter: {y: -10}, exit: {y: 10}},

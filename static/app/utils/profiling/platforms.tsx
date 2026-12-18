@@ -6,7 +6,7 @@ import {
   mobile,
   serverless,
 } from 'sentry/data/platformCategories';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {isReactNativePlatform} from 'sentry/utils/platform';

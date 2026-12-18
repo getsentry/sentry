@@ -3,8 +3,9 @@ import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 
-import type {GridColumnOrder} from 'sentry/components/tables/dataGrid';
 import {decodeInteger} from 'sentry/utils/queryString';
+
+import type {GridColumnOrder} from './types';
 
 // Widths are positional, so blank entries must not be dropped like parseAsStringArray does.
 const widthParser = parseAsNativeArrayOf(parseAsString);

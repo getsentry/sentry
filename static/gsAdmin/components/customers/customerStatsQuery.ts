@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 
 const dataTypeParser = parseAsStringLiteral(Object.values(DataCategoryExact))

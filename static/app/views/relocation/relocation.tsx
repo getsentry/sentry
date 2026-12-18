@@ -6,9 +6,9 @@ import {AnimatePresence, motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {LogoSentry} from 'sentry/components/logoSentry';
 import {PageCorners} from 'sentry/components/onboarding/pageCorners';
 import {Stepper} from 'sentry/components/onboarding/stepper';

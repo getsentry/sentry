@@ -1,6 +1,6 @@
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useGetSavedQueries} from 'sentry/views/explore/hooks/useGetSavedQueries';
 
 import {EmbedStory, EmbedVariant} from './embedStory';

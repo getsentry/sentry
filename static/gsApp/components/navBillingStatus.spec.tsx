@@ -8,7 +8,7 @@ import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {PrimaryNavigationQuotaExceeded} from 'getsentry/components/navBillingStatus';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';

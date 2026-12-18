@@ -25,7 +25,7 @@ jest.mock('sentry/utils/useCopyToClipboard', () => ({
   useCopyToClipboard: () => ({copy: jest.fn()}),
 }));
 
-jest.mock('sentry/utils/useDimensions', () => ({
+jest.mock('@sentry/scraps/useDimensions', () => ({
   useDimensions: () => ({height: 320, width: 480}),
 }));
 

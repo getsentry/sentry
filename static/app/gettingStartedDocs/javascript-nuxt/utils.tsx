@@ -1,9 +1,7 @@
 import {ExternalLink} from '@sentry/scraps/link';
 
-import type {
-  ContentBlock,
-  DocsParams,
-} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
+import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {tct} from 'sentry/locale';
 
 export function getInstallContent(params: DocsParams): ContentBlock[] {

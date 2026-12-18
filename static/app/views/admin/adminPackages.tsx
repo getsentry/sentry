@@ -1,8 +1,9 @@
 import {Fragment} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';

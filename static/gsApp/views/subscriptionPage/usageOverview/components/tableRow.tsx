@@ -12,7 +12,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct, tn} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 
 import {StartTrialButton} from 'getsentry/components/startTrialButton';

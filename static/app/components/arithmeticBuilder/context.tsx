@@ -2,7 +2,7 @@ import type {Dispatch} from 'react';
 import {createContext, useContext} from 'react';
 
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
-import type {FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 
 import type {ArithmeticBuilderAction, FocusOverride} from './action';
 import type {FunctionArgument} from './types';

@@ -4,7 +4,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';

@@ -6,7 +6,8 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {webVitalP75Field} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
 
-import {EAPChartsWidget, EAPWidgetType} from './eapChartsWidget';
+import {EAPChartsWidget} from './eapChartsWidget';
+import {EAPWidgetType} from './eapWidgetTypes';
 
 describe('EAPChartsWidget', () => {
   const transactionName = 'test-transaction';

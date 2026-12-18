@@ -1,6 +1,6 @@
 import type {FieldValue} from 'sentry/components/forms/model';
 import type {SeerOutOfCreditsReason} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {makeAnalyticsFunction} from 'sentry/utils/analytics/makeAnalyticsFunction';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';

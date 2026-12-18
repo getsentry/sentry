@@ -1,6 +1,7 @@
+import {Token} from '@sentry/search-syntax/tokens';
+
 import {parseFilterValueSize} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/size/parser';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 
 import type {SuggestionSection} from './types';
 

@@ -1,9 +1,10 @@
 import {useQuery} from '@tanstack/react-query';
 import {useQueryState} from 'nuqs';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';

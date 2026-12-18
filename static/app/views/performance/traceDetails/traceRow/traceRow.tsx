@@ -1,7 +1,8 @@
 import {Fragment} from 'react';
 import type {Theme} from '@emotion/react';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import type {PlatformKey} from 'sentry/types/platform';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';

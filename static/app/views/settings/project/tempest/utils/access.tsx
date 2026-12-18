@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 
-import type {Scope} from 'sentry/types/core';
+import type {Scope} from 'sentry/constants/scopes';
 import type {Project} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

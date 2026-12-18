@@ -1,6 +1,6 @@
 import {ContextCard} from 'sentry/components/events/contexts/contextCard';
 import {getOrderedContextItemsFromContexts} from 'sentry/components/events/contexts/contextItems';
-import {KeyValueTableCardGrid} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCardGrid} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';

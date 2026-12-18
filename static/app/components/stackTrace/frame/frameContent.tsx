@@ -2,10 +2,10 @@ import {Activity, useRef} from 'react';
 import styled from '@emotion/styled';
 
 import {Container, Grid} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import {parseAssembly} from 'sentry/components/events/interfaces/utils';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   useStackTraceContext,
   useStackTraceFrameContext,

@@ -8,16 +8,16 @@ import {debounce, parseAsString, useQueryState} from 'nuqs';
 import {LinkButton} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
 import {Grid, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Table, useTableElement, type TableColumnConfig} from '@sentry/scraps/table';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 import {
   isSeerSupportedProvider,
   useSeerSupportedProviderIds,
 } from 'sentry/components/events/autofix/utils';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {repositoryWithSettingsApiOptions} from 'sentry/components/repositories/repositoryWithSettingsApiOptions';
 import {useBulkUpdateRepositorySettings} from 'sentry/components/repositories/useBulkUpdateRepositorySettings';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tct} from 'sentry/locale';
 import type {RepositoryWithSettings} from 'sentry/types/integrations';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';

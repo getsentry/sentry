@@ -22,8 +22,8 @@ import {TransactionSearchQueryBuilder} from 'sentry/components/performance/trans
 import {ProfileEventsTable} from 'sentry/components/profiling/profileEventsTable';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
 import type {PageFilters} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';

@@ -1,5 +1,6 @@
+import {Token} from '@sentry/search-syntax/tokens';
+
 import {parseSearch} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 

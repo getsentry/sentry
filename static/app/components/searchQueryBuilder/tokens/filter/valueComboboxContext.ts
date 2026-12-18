@@ -1,9 +1,9 @@
 import {createContext, useContext, type RefObject} from 'react';
+import {Token} from '@sentry/search-syntax/tokens';
 
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
 
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import type {Organization} from 'sentry/types/organization';
 import type {SearchEventParameters} from 'sentry/utils/analytics/searchAnalyticsEvents';
 

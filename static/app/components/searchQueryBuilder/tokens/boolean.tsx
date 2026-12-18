@@ -6,17 +6,17 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 import {IconClose} from '@sentry/icons/close';
+import type {Token} from '@sentry/search-syntax/tokens';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
 import {useQueryBuilderGridItem} from 'sentry/components/searchQueryBuilder/hooks/useQueryBuilderGridItem';
 import type {ParseResultToken, TokenResult} from 'sentry/components/searchSyntax/parser';
-import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 

@@ -4,11 +4,11 @@ import type {FunctionArgument} from 'sentry/components/arithmeticBuilder/types';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import type {TagCollection} from 'sentry/types/group';
 import type {TraceItemDataset} from 'sentry/types/traceItem';
-import type {FieldDefinition} from 'sentry/utils/fields';
 import {
   ALLOWED_EXPLORE_EQUATION_AGGREGATES,
   getExploreEquationFieldDefinition,
 } from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind} from 'sentry/utils/fields/types';
 
 import {useExploreSuggestedAttribute} from './useExploreSuggestedAttribute';

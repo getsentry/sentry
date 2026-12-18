@@ -9,7 +9,7 @@ import {
 
 import {openModal} from '@sentry/scraps/modal';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {ExtendProductTrialAction} from 'admin/components/extendProductTrialAction';
 

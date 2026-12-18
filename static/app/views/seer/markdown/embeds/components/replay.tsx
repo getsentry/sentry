@@ -1,9 +1,10 @@
 import {lazy} from 'react';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
 import {REPLAY_LOADING_HEIGHT} from 'sentry/components/events/eventReplay/constants';
 import {LazyLoad} from 'sentry/components/lazyLoad';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ReplayAccess} from 'sentry/components/replays/replayAccess';
 import {t} from 'sentry/locale';
 import {getShortEventId} from 'sentry/utils/events';

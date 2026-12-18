@@ -1,8 +1,6 @@
-import {
-  ArithmeticBuilder,
-  type ComboBoxMenuPresentation,
-} from 'sentry/components/arithmeticBuilder';
+import {ArithmeticBuilder} from 'sentry/components/arithmeticBuilder';
 import type {Expression} from 'sentry/components/arithmeticBuilder/expression';
+import type {ComboBoxMenuPresentation} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import type {TagCollection} from 'sentry/types/group';
 import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {useExploreEquationBuilderConfig} from 'sentry/views/explore/hooks/useExploreEquationBuilderConfig';

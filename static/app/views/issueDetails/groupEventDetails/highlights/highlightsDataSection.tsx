@@ -19,7 +19,8 @@ import {
 } from 'sentry/components/events/highlights/util';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
-import {KeyValueColumns, KeyValueRow} from 'sentry/components/tables/keyValueTable';
+import {KeyValueColumns} from 'sentry/components/tables/keyValueTable/keyValueColumns';
+import {KeyValueRow} from 'sentry/components/tables/keyValueTable/keyValueRow';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {DetailedProject, Project} from 'sentry/types/project';

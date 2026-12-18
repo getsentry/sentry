@@ -1,7 +1,8 @@
 import {useStore} from 'zustand';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {NotFound} from 'sentry/components/errors/notFound';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {useOrganization} from 'sentry/utils/useOrganization';

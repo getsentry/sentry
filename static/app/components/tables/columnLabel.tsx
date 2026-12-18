@@ -2,11 +2,10 @@ import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 
 import {Flex} from '@sentry/scraps/layout';
+import {COLUMN_ALIGN_JUSTIFY, type ColumnAlign} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
-
-import {COLUMN_ALIGN_JUSTIFY, type ColumnAlign} from './sortableHeaderCell';
 
 interface ColumnLabelProps {
   column: {name: ReactNode; tooltip?: ReactNode};

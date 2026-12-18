@@ -8,6 +8,7 @@ import {AggregationKey} from 'sentry/utils/fields';
 import {decodeList} from 'sentry/utils/queryString';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsStringArray as parseAsFieldList} from 'sentry/utils/url/parseAsStringArray';
 import {
   applyQueryParamsUpdates,
   loadQueryParams,
@@ -39,7 +40,7 @@ import {
   isGroupBy,
 } from 'sentry/views/explore/queryParams/groupBy';
 import {defaultMode} from 'sentry/views/explore/queryParams/mode';
-import {parseAsFieldList, parseAsMode} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
 import {getSortBys} from 'sentry/views/explore/queryParams/sortBy';

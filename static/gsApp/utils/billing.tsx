@@ -3,7 +3,7 @@ import {IconGroup} from '@sentry/icons/group';
 import {IconUser} from '@sentry/icons/user';
 
 import type {PromptData} from 'sentry/actionCreators/prompts';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';

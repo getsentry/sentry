@@ -2,7 +2,7 @@ import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import type {Scope} from 'sentry/types/core';
+import type {Scope} from 'sentry/constants/scopes';
 
 import {ServiceAccountPermissions, ServiceAccountProjects} from './serviceAccountAccess';
 import {

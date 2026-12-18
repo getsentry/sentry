@@ -12,10 +12,10 @@ import {useQueryClient} from '@tanstack/react-query';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {toast} from '@sentry/scraps/toast';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';

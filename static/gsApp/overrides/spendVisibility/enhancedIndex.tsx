@@ -1,6 +1,6 @@
 import {useQueryState} from 'nuqs';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {OrganizationStatsInner} from 'sentry/views/organizationStats/index';
 import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types';

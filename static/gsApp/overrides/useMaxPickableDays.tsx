@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from 'react';
 import moment from 'moment-timezone';
 
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {defined} from 'sentry/utils/defined';
 import {
   ErrorsUpsellFooter,

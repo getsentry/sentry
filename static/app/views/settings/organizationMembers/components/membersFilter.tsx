@@ -5,7 +5,7 @@ import {CompositeSelect} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
-import type {OrgRole} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 type Props = {onChange: (query: string) => void; query: string; roles: OrgRole[]};

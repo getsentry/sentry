@@ -3,9 +3,9 @@ import {AnimatePresence, motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {t} from 'sentry/locale';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import type {AuthOrganization} from 'sentry/views/authV2/authLogin/hooks/useAuthOrganization';
 
 import {OrganizationAuth} from './organizationAuth';

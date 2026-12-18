@@ -8,7 +8,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t, tct} from 'sentry/locale';
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import type {

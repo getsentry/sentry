@@ -10,7 +10,7 @@ import {Select} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
 
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';

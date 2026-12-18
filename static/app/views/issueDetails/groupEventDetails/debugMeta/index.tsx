@@ -19,6 +19,7 @@ import {
   type TableColumnConfig,
 } from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 import {openReprocessEventModal} from 'sentry/actionCreators/modal';
 import {DebugImage} from 'sentry/components/events/interfaces/debugMeta/debugImage';
@@ -35,7 +36,6 @@ import {
 } from 'sentry/components/events/interfaces/debugMeta/utils';
 import {SearchBarAction} from 'sentry/components/events/interfaces/searchBarAction';
 import {getImageRange, parseAddress} from 'sentry/components/events/interfaces/utils';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t} from 'sentry/locale';
 import type {Image, ImageWithCombinedStatus} from 'sentry/types/debugImage';
 import {ImageStatus} from 'sentry/types/debugImage';

@@ -2,12 +2,13 @@ import {useCallback} from 'react';
 import {useQueryStates} from 'nuqs';
 
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {parseAsStringArray as parseAsFieldList} from 'sentry/utils/url/parseAsStringArray';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {
   HeatMapWidgetVisualization,
@@ -15,7 +16,6 @@ import {
 } from 'sentry/views/dashboards/widgets/heatMapWidget/heatMapWidgetVisualization';
 import {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
-import {parseAsFieldList} from 'sentry/views/explore/queryParams/parsers';
 import {prettifyAggregation} from 'sentry/views/explore/utils';
 import {setExploreAttributeBounds} from 'sentry/views/explore/utils/setExploreAttributeBounds';
 

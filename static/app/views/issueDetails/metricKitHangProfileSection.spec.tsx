@@ -9,10 +9,10 @@ import {
 } from './metricKitHangProfileSection';
 
 jest.mock(
-  'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph',
+  'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph/stacktraceFlamegraph',
   () => ({
     ...jest.requireActual(
-      'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph'
+      'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph/stacktraceFlamegraph'
     ),
     StacktraceFlamegraph: jest.fn(() => <div data-test-id="flamegraph-preview" />),
   })

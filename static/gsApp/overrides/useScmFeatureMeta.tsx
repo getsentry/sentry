@@ -7,7 +7,7 @@ import {
   type UseScmFeatureMetaResult,
 } from 'sentry/components/onboarding/scm/useScmFeatureMeta';
 import {t} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

@@ -1,4 +1,4 @@
-import type {GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import type {GridColumnOrder} from 'sentry/components/tables/dataGrid/types';
 import type {
   AggregateParameter,
   Column,

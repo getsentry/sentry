@@ -5,6 +5,7 @@ import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Stack} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Heading} from '@sentry/scraps/text';
 
 import {
@@ -18,7 +19,6 @@ import {
   type UseDroppedDataParams,
 } from 'sentry/components/droppedData/useDroppedData';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';

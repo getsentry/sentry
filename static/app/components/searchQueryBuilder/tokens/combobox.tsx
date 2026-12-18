@@ -16,6 +16,7 @@ import {ariaHideOutside} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
 import {useComboBoxState, type ComboBoxState} from '@react-stately/combobox';
 import type {CollectionChildren, Key, KeyboardEvent} from '@react-types/shared';
+import {Token} from '@sentry/search-syntax/tokens';
 
 import {
   getDisabledOptions,
@@ -29,10 +30,10 @@ import {Flex, Container} from '@sentry/scraps/layout';
 import {focusMenuItemDetails} from '@sentry/scraps/menu';
 import {Overlay} from '@sentry/scraps/overlay';
 import {flipOverlay, shiftOverlay} from '@sentry/scraps/overlayPositioning';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
 import {COMMAND_PALETTE_HOTKEYS} from 'sentry/components/commandPalette/constants';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {OpenAskSeerButton} from 'sentry/components/searchQueryBuilder/askSeer/openAskSeerButton';
 import {
   useSearchQueryBuilderAI,
@@ -41,7 +42,6 @@ import {
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {
   isQueryBuilderPanelChrome,
   withPanelOverlayProps,

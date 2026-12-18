@@ -3,6 +3,7 @@ import {IconWarning} from '@sentry/icons/warning';
 import type {BarSeriesOption, LegendComponentOption, SeriesOption} from 'echarts';
 
 import type {SelectValue} from '@sentry/scraps/select';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import type {Theme} from '@sentry/scraps/theme';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
@@ -12,12 +13,12 @@ import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {createXAxisOptions} from 'sentry/components/charts/components/xAxis';
 import {createBarSeries} from 'sentry/components/charts/series/barSeries';
 import {ChartContainer, HeaderTitleLegend} from 'sentry/components/charts/styles';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import type {DataCategory, IntervalPeriod} from 'sentry/types/core';
+import type {IntervalPeriod} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
 import {formatUsageWithUnits} from 'sentry/views/organizationStats/utils';

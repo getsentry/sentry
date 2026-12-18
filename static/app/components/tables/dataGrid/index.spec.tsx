@@ -1,6 +1,8 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+
+import type {GridColumnOrder} from './types';
 
 type Row = {count: number; name: string};
 

@@ -18,7 +18,7 @@ import {textWithMarkupMatcher} from 'sentry-test/utils';
 import type {Guide} from 'sentry/components/assistant/types';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {GuideStoreState} from 'sentry/stores/guideStore';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
 import {GSBanner} from 'getsentry/components/gsBanner';

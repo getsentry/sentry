@@ -1,5 +1,6 @@
 import {useMemo, useState} from 'react';
 import styled from '@emotion/styled';
+import {TermOperator, Token} from '@sentry/search-syntax/tokens';
 
 import {Button} from '@sentry/scraps/button';
 import {
@@ -15,7 +16,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {getOperatorInfo} from 'sentry/components/searchQueryBuilder/tokens/filter/getOperatorInfo';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';
 

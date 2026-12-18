@@ -1,9 +1,6 @@
+import {BooleanOperator, TermOperator, Token} from '@sentry/search-syntax/tokens';
+
 import {parseSearch, type ParseResultToken} from 'sentry/components/searchSyntax/parser';
-import {
-  BooleanOperator,
-  TermOperator,
-  Token,
-} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {escapeDoubleQuotes} from 'sentry/utils';

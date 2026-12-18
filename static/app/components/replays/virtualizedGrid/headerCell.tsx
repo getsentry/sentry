@@ -3,9 +3,9 @@ import styled from '@emotion/styled';
 import {IconInfo} from '@sentry/icons/info';
 
 import {Table} from '@sentry/scraps/table';
+import type {ColumnAlign} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
 import {t} from 'sentry/locale';
 
 type BaseRecord = Record<string, unknown>;

@@ -18,7 +18,7 @@ import {
   type KeyValueTreeContent,
   type KeyValueTreeRowConfig,
 } from 'sentry/components/keyValueTree/utils';
-import {KeyValueColumns} from 'sentry/components/tables/keyValueTable';
+import {KeyValueColumns} from 'sentry/components/tables/keyValueTable/keyValueColumns';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';

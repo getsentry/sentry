@@ -1,6 +1,6 @@
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {QueryKeyEndpointOptions} from 'sentry/utils/api/apiQueryKey';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';

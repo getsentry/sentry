@@ -3,10 +3,11 @@ import {useEffect} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
+import {useDimensions} from '@sentry/scraps/useDimensions';
+
 import {divide} from 'sentry/utils/number/divide';
 import {useReplayPlayerSize} from 'sentry/utils/replays/playback/providers/replayPlayerSizeContext';
 import {useReplayPlayerState} from 'sentry/utils/replays/playback/providers/replayPlayerStateContext';
-import {useDimensions} from 'sentry/utils/useDimensions';
 
 interface Props {
   /**

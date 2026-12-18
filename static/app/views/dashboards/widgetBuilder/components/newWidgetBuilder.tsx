@@ -6,9 +6,9 @@ import {AnimatePresence} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 import {useMedia} from '@sentry/scraps/useMedia';
 
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {
   type DashboardDetails,
   type DashboardFilters,

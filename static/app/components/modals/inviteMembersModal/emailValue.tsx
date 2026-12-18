@@ -2,9 +2,8 @@ import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Grid} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Tooltip} from '@sentry/scraps/tooltip';
-
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
 import type {InviteStatus} from './types';
 

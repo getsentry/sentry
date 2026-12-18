@@ -1,11 +1,12 @@
 import {useEffect} from 'react';
 import styled from '@emotion/styled';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {
   KeyValueTableCard,
   KeyValueTableCardPanel,
-} from 'sentry/components/tables/keyValueTable';
+} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 
 import {GroupPreviewHovercard} from './groupPreviewHovercard';

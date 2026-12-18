@@ -6,13 +6,13 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {ActorAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {Container} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import type {Actor} from 'sentry/types/core';
 import type {User} from 'sentry/types/user';
 
 import {getActorLabel} from './assigneeTooltip';
-import {LoadingIndicator} from './loadingIndicator';
 
 type AssigneeBadgeProps = {
   assignedTo?: Actor | undefined;

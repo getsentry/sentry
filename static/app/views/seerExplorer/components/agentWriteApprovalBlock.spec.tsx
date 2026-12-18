@@ -2,7 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {ApiAccessScope} from 'sentry/constants/scopes';
+import type {ApiAccessScope} from 'sentry/constants/apiAccessScopes';
 import type {PendingUserInput} from 'sentry/views/seerExplorer/types';
 
 import {AgentWriteApprovalBlock} from './agentWriteApprovalBlock';

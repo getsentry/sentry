@@ -1,7 +1,7 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import * as useDimensions from 'sentry/utils/useDimensions';
+import * as useDimensions from '@sentry/scraps/useDimensions';
 
 import {ExploreParams} from './exploreParams';
 

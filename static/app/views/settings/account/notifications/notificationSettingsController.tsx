@@ -1,6 +1,7 @@
 import {useStore} from 'zustand';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 
 import {NotificationSettings} from './notificationSettings';

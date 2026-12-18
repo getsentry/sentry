@@ -4,7 +4,7 @@ import {
   type PlanIds,
 } from 'getsentry-test/fixtures/planDetailsLookup';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import type {BillingHistory as TBillingHistory} from 'getsentry/types';
 import {OnDemandBudgetMode} from 'getsentry/types';

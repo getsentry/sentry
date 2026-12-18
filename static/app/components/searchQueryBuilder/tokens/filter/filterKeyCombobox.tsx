@@ -1,6 +1,7 @@
 import {useCallback, useRef, useState} from 'react';
 import {Item} from '@react-stately/collections';
 import type {Node} from '@react-types/shared';
+import type {Token} from '@sentry/search-syntax/tokens';
 
 import {Flex} from '@sentry/scraps/layout';
 
@@ -16,7 +17,6 @@ import {
   resolveFilterKey,
 } from 'sentry/components/searchQueryBuilder/tokens/utils';
 import type {ParseResultToken, TokenResult} from 'sentry/components/searchSyntax/parser';
-import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyLabel, getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';

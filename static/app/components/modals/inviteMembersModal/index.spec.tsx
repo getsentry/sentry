@@ -9,8 +9,8 @@ import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {InviteMembersModal} from 'sentry/components/modals/inviteMembersModal';
 import {ORG_ROLES} from 'sentry/constants';
+import type {Scope} from 'sentry/constants/scopes';
 import {TeamStore} from 'sentry/stores/teamStore';
-import type {Scope} from 'sentry/types/core';
 import type {DetailedTeam} from 'sentry/types/organization';
 
 describe('InviteMembersModal', () => {

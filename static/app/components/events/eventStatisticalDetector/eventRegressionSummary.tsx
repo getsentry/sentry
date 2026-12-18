@@ -3,7 +3,7 @@ import {useMemo} from 'react';
 import {formatDateTime} from '@sentry/scraps/dateTime';
 import {getDuration} from '@sentry/scraps/duration';
 
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group, KeyValueListData} from 'sentry/types/group';

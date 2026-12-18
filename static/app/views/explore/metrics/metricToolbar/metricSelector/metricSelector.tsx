@@ -30,11 +30,11 @@ import {ListItem} from '@sentry/scraps/menu';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import type {OverlayPlacement} from '@sentry/scraps/overlayPositioning';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {useOverlay} from '@sentry/scraps/useOverlay';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';

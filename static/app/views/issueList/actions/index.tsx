@@ -1,5 +1,6 @@
 import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
+import {Token} from '@sentry/search-syntax/tokens';
 import {useQueryClient} from '@tanstack/react-query';
 import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'motion/react';
 
@@ -11,7 +12,6 @@ import {Table} from '@sentry/scraps/table';
 import {bulkDelete, mergeGroups} from 'sentry/actionCreators/group';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {parseSearch} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {
   STREAM_GROUP_HEADER_LABELS,
   StreamGroupHeaderCell,

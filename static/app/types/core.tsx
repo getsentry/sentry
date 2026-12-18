@@ -4,10 +4,6 @@
  * Before a type is put here it should be required in multiple other types.
  * or used in multiple views.
  */
-export type {Scope} from 'sentry/constants/scopes';
-export {DataCategory, DataCategoryExact} from 'sentry/types/dataCategory';
-export type {DataCategoryInfo} from 'sentry/types/dataCategory';
-
 /**
  * Visual representation of a project/team/organization/user
  */

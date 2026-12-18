@@ -24,7 +24,7 @@ import {
   type PermissionObj,
 } from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
-import type {Permissions} from 'sentry/types/integrations';
+import type {Permissions} from 'sentry/types/permissions';
 import type {NewInternalAppApiToken} from 'sentry/types/user';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';

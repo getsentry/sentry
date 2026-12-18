@@ -8,6 +8,7 @@ import {LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {t} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';
@@ -24,7 +25,6 @@ import {parseVersion} from 'sentry/utils/versions/parseVersion';
 import {Hovercard} from './hovercard';
 import {LastCommit} from './lastCommit';
 import {LoadingError} from './loadingError';
-import {LoadingIndicator} from './loadingIndicator';
 import {TimeSince} from './timeSince';
 import {Version} from './version';
 

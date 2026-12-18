@@ -1,6 +1,7 @@
 import {Fragment, useLayoutEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {Temporal} from '@js-temporal/polyfill';
+import {FilterType, Token} from '@sentry/search-syntax/tokens';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
@@ -10,7 +11,6 @@ import {
   useSearchQueryBuilderLayout,
 } from 'sentry/components/searchQueryBuilder/context';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {prettifyTagKey} from 'sentry/utils/fields';
 import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';

@@ -8,7 +8,7 @@ import {UsageTotalFixture} from 'getsentry-test/fixtures/usageTotal';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {GIGABYTE, MILLISECONDS_IN_HOUR} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';

@@ -10,7 +10,7 @@ import {
 
 import {openModal} from '@sentry/scraps/modal';
 
-import {DataCategory, DataCategoryExact} from 'sentry/types/core';
+import {DataCategory, DataCategoryExact} from 'sentry/types/dataCategory';
 
 import {AddGiftEventsAction} from 'admin/components/addGiftEventsAction';
 import {BILLED_DATA_CATEGORY_INFO} from 'getsentry/constants';

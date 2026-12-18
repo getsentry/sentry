@@ -3,6 +3,7 @@ import {useTheme, type Theme} from '@emotion/react';
 import {IconBroadcast} from '@sentry/icons/broadcast';
 import type {Location} from 'history';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {EventAttachments} from 'sentry/components/events/eventAttachments';
@@ -13,7 +14,6 @@ import {
 } from 'sentry/components/events/interfaces/spans/spanProfileDetails';
 import {EventRRWebIntegration} from 'sentry/components/events/rrwebIntegration';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {
   EntryType,

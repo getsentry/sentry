@@ -12,9 +12,9 @@ import {Container, Flex, Grid, type FlexProps} from '@sentry/scraps/layout';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {Text} from '@sentry/scraps/text';
 import type {ContainerBreakpointSize} from '@sentry/scraps/theme';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {t} from 'sentry/locale';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useFullscreen} from 'sentry/utils/window/useFullscreen';
 import {useIsFullscreen} from 'sentry/utils/window/useIsFullscreen';
 

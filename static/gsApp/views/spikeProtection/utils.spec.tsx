@@ -1,4 +1,4 @@
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 
 import type {SpikeDetails} from 'getsentry/views/spikeProtection/types';
 import {getSpikeDetailsFromSeries} from 'getsentry/views/spikeProtection/utils';

@@ -3,8 +3,8 @@ import {useQuery} from '@tanstack/react-query';
 import {useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 
 import {RELEASES_DRAWER_PARSERS, ReleasesDrawerFields} from './utils';

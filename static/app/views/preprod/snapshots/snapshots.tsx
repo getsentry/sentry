@@ -15,8 +15,9 @@ import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryState} from
 
 import {Flex, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
 import {isModalOpen} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+import {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -24,7 +25,6 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 import {BuildError} from 'sentry/views/preprod/components/buildError';
 import {BuildProcessing} from 'sentry/views/preprod/components/buildProcessing';
 import {

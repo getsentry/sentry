@@ -3,9 +3,9 @@ import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {ClippedBox} from 'sentry/components/clippedBox';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {SQLishFormatter} from 'sentry/utils/sqlish';

@@ -26,12 +26,12 @@ import {
   getSelectedValuesFromText,
   prepareInputValueForSaving,
 } from 'sentry/components/searchQueryBuilder/tokens/filter/valueCombobox';
-import {
-  DataGrid,
-  type GridColumnHeader,
-  type GridColumnOrder,
-  type GridColumnSort,
-} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {
+  GridColumnHeader,
+  GridColumnOrder,
+  GridColumnSort,
+} from 'sentry/components/tables/dataGrid/types';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';

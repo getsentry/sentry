@@ -1,17 +1,17 @@
 import type {AutofixStoppingPoint} from 'sentry/components/events/autofix/autofixStoppingPoint';
+import type {Scope} from 'sentry/constants/scopes';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
 import type {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 import type {DatasetSource, DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import type {ReadableSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 
-import type {Actor, Avatar, ObjectStatus, Scope} from './core';
+import type {Actor, Avatar, ObjectStatus} from './core';
 import type {ExternalTeam} from './integrations';
 import type {OnboardingTaskStatus} from './onboarding';
 import type {Project} from './project';
 import type {Relay} from './relay';
 import type {OrgRole, TeamRole} from './roles';
-export type {BaseRole, OrgRole, TeamRole} from './roles';
 import type {CodeReviewTrigger} from './seer';
 import type {User} from './user';
 

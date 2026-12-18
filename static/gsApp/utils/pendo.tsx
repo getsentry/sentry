@@ -1,4 +1,4 @@
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getOrganizationAge} from 'sentry/utils/getOrganizationAge';

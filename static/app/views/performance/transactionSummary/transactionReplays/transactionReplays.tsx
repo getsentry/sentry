@@ -2,9 +2,9 @@ import {Fragment, useEffect, useMemo} from 'react';
 import type {Location} from 'history';
 
 import {useResponsivePropValue} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import * as Layout from 'sentry/components/layouts/thirds';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   ReplayAccess,
   ReplayAccessFallbackAlert,

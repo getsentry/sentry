@@ -4,8 +4,8 @@ import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Link} from '@sentry/scraps/link';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {OrganizationContext} from 'sentry/utils/organizationContext';

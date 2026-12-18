@@ -4,13 +4,13 @@ import uniqBy from 'lodash/uniqBy';
 import waitingForEventImg from 'sentry-images/spot/waiting-for-event.svg';
 
 import {Container, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {InfiniteListItems} from 'sentry/components/infiniteList/infiniteListItems';
 import {InfiniteListState} from 'sentry/components/infiniteList/infiniteListState';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {ReplayListRecord} from 'sentry/types/replay';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';

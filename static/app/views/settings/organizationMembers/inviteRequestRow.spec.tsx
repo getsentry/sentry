@@ -14,7 +14,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {Table} from '@sentry/scraps/table';
 
 import {TeamStore} from 'sentry/stores/teamStore';
-import type {OrgRole} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 
 import {InviteRequestRow} from './inviteRequestRow';
 

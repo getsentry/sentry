@@ -12,6 +12,8 @@ import {useObjectRef} from '@react-aria/utils';
 import * as Sentry from '@sentry/react';
 import {useQuery, type QueryKey} from '@tanstack/react-query';
 
+import {useDimensions} from '@sentry/scraps/useDimensions';
+
 import type {
   GetTagKeys,
   GetTagValues,
@@ -23,7 +25,6 @@ import {defined} from 'sentry/utils/defined';
 import {getFieldDefinition as defaultGetFieldDefinition} from 'sentry/utils/fields';
 import {isEmptyObject} from 'sentry/utils/object/isEmptyObject';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {usePrevious} from 'sentry/utils/usePrevious';
 
