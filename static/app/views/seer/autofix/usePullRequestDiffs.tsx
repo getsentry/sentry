@@ -2,7 +2,7 @@ import {useQueries} from '@tanstack/react-query';
 
 import type {ExplorerAutofixState} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {pullRequestFilesApiOptions} from 'sentry/views/seer/markdown/embeds/components/pullRequestDiff/pullRequestDiffBlock';
+import {pullRequestFilesApiOptions} from 'sentry/views/seer/utils/pullRequestFiles';
 import type {RepositoryPullRequestFilesResponse} from 'sentry/views/seerWorkflows/overview/types';
 
 const PUSH_RECHECK_INTERVAL_MS = 5_000;
@@ -22,12 +22,17 @@ export function usePullRequestDiffs(
       ({repo_name, pr_number, commit_sha, pr_creation_status}) => ({
         ...pullRequestFilesApiOptions(slug, repo_name, pr_number),
         refetchInterval: (query: {
-          state: {data?: {json: RepositoryPullRequestFilesResponse}};
+          state: {
+            dataUpdatedAt: number;
+            errorUpdatedAt: number;
+            data?: {json: RepositoryPullRequestFilesResponse};
+          };
         }) =>
           pr_creation_status === 'completed' &&
           query.state.data &&
           query.state.data.json.headSha !== commit_sha &&
-          Math.abs(Date.now() - Date.parse(runState?.updated_at ?? '')) <
+          Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt) -
+            Date.parse(runState?.updated_at ?? '') <
             PUSH_RECHECK_WINDOW_MS
             ? PUSH_RECHECK_INTERVAL_MS
             : false,

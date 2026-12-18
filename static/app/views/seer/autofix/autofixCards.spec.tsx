@@ -1160,24 +1160,32 @@ describe('ArtifactCard', () => {
     });
 
     describe('with a pull request', () => {
-      function renderCard(section: Partial<AutofixSection> = {}) {
-        const repo_pr_states = {'org/repo': makePR({pr_creation_status: 'error'})};
-        const runState = {...mockAutofixWithRunState.runState!, repo_pr_states};
+      const autofixWithPR: ReturnType<typeof useExplorerAutofix> = {
+        ...mockAutofixWithRunState,
+        runState: {
+          ...mockAutofixWithRunState.runState!,
+          repo_pr_states: {'org/repo': makePR({pr_creation_status: 'error'})},
+        },
+      };
+
+      function makeCodeChangesSection(
+        overrides: Partial<AutofixSection> = {}
+      ): AutofixSection {
         const patches = ['org/repo', 'org/no-pr'].map(repo => makePatch(repo, repo));
-        render(
-          <CodeChangesCard
-            groupId="1"
-            autofix={{...mockAutofix, runState}}
-            section={{...makeSection('code_changes', 'completed', [patches]), ...section}}
-          />
-        );
+        return {...makeSection('code_changes', 'completed', [patches]), ...overrides};
       }
 
       it.each<Partial<AutofixSection>>([
         {blocks: [makePrIterationBlock(0, {text: 'Hi'}), makeAssistantBlock('My reply')]},
         {status: 'error', failureReason: 'out_of_credits'},
       ])("shows and copies the PR's diff instead of saved edits", async section => {
-        renderCard(section);
+        render(
+          <CodeChangesCard
+            groupId="1"
+            autofix={autofixWithPR}
+            section={makeCodeChangesSection(section)}
+          />
+        );
         expect(await screen.findByTitle('pr.py')).toHaveAttribute(
           'data-file-url',
           'https://github.com/org/repo/blob/abc123/pr.py'
@@ -1195,9 +1203,21 @@ describe('ArtifactCard', () => {
 
       it("loads the PR's diff once Seer finishes, or links to the PR", async () => {
         const request = mockPullRequestFiles([]);
-        renderCard({status: 'processing'});
+        const {rerender} = render(
+          <CodeChangesCard
+            groupId="1"
+            autofix={autofixWithPR}
+            section={makeCodeChangesSection({status: 'processing'})}
+          />
+        );
         expect(request).not.toHaveBeenCalled();
-        renderCard();
+        rerender(
+          <CodeChangesCard
+            groupId="1"
+            autofix={autofixWithPR}
+            section={makeCodeChangesSection()}
+          />
+        );
         expect(
           await screen.findByRole('button', {name: 'View Pull Request'})
         ).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');

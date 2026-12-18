@@ -35,12 +35,13 @@ import {defined} from 'sentry/utils/defined';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {PullRequestFiles} from 'sentry/views/seer/markdown/embeds/components/pullRequestDiff/pullRequestDiffBlock';
+import {parseRepositoryFilePatch} from 'sentry/views/seer/utils/filePatch';
 import {
-  PullRequestFiles,
+  getPullRequestFilesBaseUrl,
   toPullRequestFiles,
-} from 'sentry/views/seer/markdown/embeds/components/pullRequestDiff/pullRequestDiffBlock';
+} from 'sentry/views/seer/utils/pullRequestFiles';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
-import {parseRepositoryFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
 
 import {ArtifactCard} from './artifactCard';
 import {ArtifactDetails} from './artifactDetails';
@@ -87,13 +88,10 @@ function PullRequestRepoDiff({
   pullRequest,
 }: ReturnType<typeof usePullRequestDiffs>[string]) {
   const url = pullRequest.pr_url;
-  const pullRequestFiles = useMemo(() => {
-    const baseUrl =
-      url && headSha && isValidUrl(url)
-        ? url.replace(/[^/]+\/\d+$/, `blob/${headSha}`)
-        : undefined;
-    return toPullRequestFiles(files, baseUrl);
-  }, [files, headSha, url]);
+  const pullRequestFiles = useMemo(
+    () => toPullRequestFiles(files, getPullRequestFilesBaseUrl(url, headSha)),
+    [files, headSha, url]
+  );
 
   if (isPending) {
     return <Placeholder height="4rem" />;

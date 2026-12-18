@@ -15,7 +15,7 @@ import * as Storybook from 'sentry/stories';
 import type {User} from 'sentry/types/user';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
-import {pullRequestFilesApiOptions} from 'sentry/views/seer/markdown/embeds/components/pullRequestDiff/pullRequestDiffBlock';
+import {pullRequestFilesApiOptions} from 'sentry/views/seer/utils/pullRequestFiles';
 import type {ExplorerFilePatch, RepoPRState} from 'sentry/views/seerExplorer/types';
 
 import {CodeChangesCard} from './codeChangesCard';
