@@ -153,6 +153,17 @@ class TestProcessWorkflowActivity(TestCase):
 
         capture.assert_not_called()
 
+    @mock.patch("sentry.workflow_engine.processors.workflow.process_workflows")
+    def test_mismatched_group_is_not_processed(self, process: mock.MagicMock) -> None:
+        other_group = self.create_group(project=self.project)
+        process_workflow_activity(self.activity.id, other_group.id, self.detector.id)
+        process.assert_not_called()
+
+    @mock.patch("sentry.workflow_engine.processors.workflow.process_workflows")
+    def test_optional_detector_message_honors_gate(self, process: mock.MagicMock) -> None:
+        process_workflow_activity(self.activity.id, self.group.id, detector_id=None)
+        process.assert_not_called()
+
     @override_options({"workflow_engine.evaluation_log_sample_rate": 1.0})
     @mock.patch("sentry.workflow_engine.processors.evaluations.logging.logger")
     def test_process_workflow_activity__no_workflows(self, mock_logger: mock.MagicMock) -> None:
@@ -256,7 +267,9 @@ class TestProcessWorkflowActivity(TestCase):
             detector_id=self.detector.id,
         )
 
-        mock_filter_actions.assert_called_once_with({self.action_group}, expected_event_data)
+        mock_filter_actions.assert_called_once_with(
+            {self.action_group}, expected_event_data, activity_detector=self.detector
+        )
 
     def _create_workflow_with_action(self, **workflow_kwargs: Any) -> DataConditionGroup:
         workflow = self.create_workflow(organization=self.organization, **workflow_kwargs)
@@ -292,6 +305,7 @@ class TestProcessWorkflowActivity(TestCase):
             WorkflowEventData(
                 event=self.activity, group=self.group, organization=self.organization
             ),
+            activity_detector=self.detector,
         )
 
     @mock.patch(
