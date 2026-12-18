@@ -41,7 +41,7 @@ jobs:
 
       - name: Scan dependencies
         if: github.event_name == 'push'
-        run: semgrep ci --supply-chain
+        run: semgrep ci --supply-chain --no-suppress-errors
 
       # Two workers exceeded the Semgrep Pro memory limit on this repo.
       - name: Full scan
