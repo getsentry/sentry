@@ -5,8 +5,10 @@ from typing import Annotated, Literal
 import msgspec
 
 from sentry.api.inputs import InputValidationError
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.loader.browsersdkversion import get_all_browser_sdk_version_choices
 from sentry.loader.dynamic_sdk_options import DynamicSdkLoaderOption
+from sentry.models.projectkey import UseCase
 
 _RATE_LIMIT_MAX_WINDOW = 60 * 60 * 24
 _BROWSER_SDK_VERSIONS = frozenset(value for value, _ in get_all_browser_sdk_version_choices())
@@ -90,6 +92,20 @@ class DynamicSdkLoaderOptionsInput(msgspec.Struct, rename="camel"):
         return options
 
 
+@sentry_schema_serializer(
+    omit_from_public_schema={
+        "public": "Lets a caller supply existing DSN key material; used by relocation and import, not by general clients.",
+        "secret": "Lets a caller supply existing DSN key material; used by relocation and import, not by general clients.",
+    }
+)
+class ProjectKeyCreateInput(msgspec.Struct, rename="camel"):
+    name: str | None = None
+    rate_limit: RateLimitInput | msgspec.UnsetType = msgspec.UNSET
+    public: Annotated[str, msgspec.Meta(pattern=r"^[a-f0-9]{32}$")] | None = None
+    secret: Annotated[str, msgspec.Meta(pattern=r"^[a-f0-9]{32}$")] | None = None
+    use_case: UseCase | msgspec.UnsetType = msgspec.UNSET
+
+
 class ProjectKeyUpdateInput(msgspec.Struct, rename="camel"):
     name: str | None = None
     is_active: bool | msgspec.UnsetType = msgspec.UNSET
@@ -107,6 +123,16 @@ def _validate_name(name: str | None, errors: dict[str, list[str]]) -> str | None
     if len(stripped) > 64:
         errors["name"] = ["Ensure this field has no more than 64 characters."]
     return stripped
+
+
+def normalize_project_key_create_input(
+    payload: ProjectKeyCreateInput,
+) -> ProjectKeyCreateInput:
+    errors: dict[str, list[str]] = {}
+    payload.name = _validate_name(payload.name, errors)
+    if errors:
+        raise InputValidationError(errors)
+    return payload
 
 
 def normalize_project_key_update_input(
