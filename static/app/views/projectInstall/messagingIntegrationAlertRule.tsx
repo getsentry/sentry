@@ -8,7 +8,7 @@ import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {
-  providerDetails,
+  getProviderDetails,
   type IntegrationChannel,
   type IssueAlertNotificationProps,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
@@ -64,7 +64,7 @@ export function useMessagingIntegrationAlertRule(
     () =>
       Object.keys(providersToIntegrations).map(p => ({
         value: p,
-        label: providerDetails[p as keyof typeof providerDetails].name,
+        label: getProviderDetails(p)?.name ?? p,
       })),
     [providersToIntegrations]
   );
@@ -163,7 +163,7 @@ export function ChannelSelect({
       id={inputId}
       autoFocus={autoFocus}
       aria-label={t('channel')}
-      placeholder={providerDetails[provider as keyof typeof providerDetails]?.placeholder}
+      placeholder={getProviderDetails(provider)?.placeholder}
       searchable
       options={optionsWithSelectedValue ?? []}
       loading={isLoading}

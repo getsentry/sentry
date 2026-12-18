@@ -400,13 +400,14 @@ export function useScmProjectDetails({
         return;
       }
 
+      const alertRequest = getRequestDataFragment(alertRuleConfig);
       const creation = await createProjectAndRules
         .mutateAsync({
           projectName: projectNameResolved,
           platform: selectedPlatform,
           team: isOrgMemberWithNoAccess ? undefined : teamSlugResolved,
-          alertRuleConfig: getRequestDataFragment(alertRuleConfig),
-          getIntegrationAction,
+          alertRuleConfig: alertRequest,
+          integrationAction: getIntegrationAction(alertRequest),
         })
         .catch(error => {
           trackAnalytics('project_creation.project_details_create_failed', {
