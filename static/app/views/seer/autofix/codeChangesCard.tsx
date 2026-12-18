@@ -1,6 +1,7 @@
 import {Fragment, useEffect, useMemo} from 'react';
 import {IconCode} from '@sentry/icons/code';
 import {IconRefresh} from '@sentry/icons/refresh';
+import * as Sentry from '@sentry/react';
 import {useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -85,6 +86,8 @@ function PullRequestRepoDiff({
   files,
   headSha,
   isPending,
+  isLoadingError,
+  errorStatus,
   pullRequest,
 }: ReturnType<typeof usePullRequestDiffs>[string]) {
   const url = pullRequest.pr_url;
@@ -92,6 +95,17 @@ function PullRequestRepoDiff({
     () => toPullRequestFiles(files, getPullRequestFilesBaseUrl(url, headSha)),
     [files, headSha, url]
   );
+
+  const loadOutcome = isLoadingError ? 'error' : files.length ? 'success' : 'empty';
+  const loadErrorStatus = isLoadingError ? errorStatus : undefined;
+  useEffect(() => {
+    if (isPending) {
+      return;
+    }
+    Sentry.metrics.count('autofix.pull_request_diff.load', 1, {
+      attributes: {outcome: loadOutcome, status: loadErrorStatus},
+    });
+  }, [isPending, loadOutcome, loadErrorStatus]);
 
   if (isPending) {
     return <Placeholder height="4rem" />;

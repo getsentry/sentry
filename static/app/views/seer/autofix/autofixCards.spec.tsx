@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
@@ -1222,6 +1223,46 @@ describe('ArtifactCard', () => {
           await screen.findByRole('button', {name: 'View Pull Request'})
         ).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');
       });
+
+      it.each([
+        {
+          response: {body: {files: [{path: 'pr.py', patch: ''}], headSha: 'abc123'}},
+          attributes: {outcome: 'success', status: undefined},
+        },
+        {
+          response: {body: {files: [], headSha: null}},
+          attributes: {outcome: 'empty', status: undefined},
+        },
+        {
+          response: {statusCode: 404, body: {}},
+          attributes: {outcome: 'error', status: 404},
+        },
+      ])(
+        "records a load of the PR's diff as $attributes.outcome",
+        async ({response, attributes}) => {
+          jest.mocked(Sentry.metrics.count).mockClear();
+          MockApiClient.addMockResponse({
+            url: '/organizations/org-slug/repos/pull-request-files/',
+            ...response,
+          });
+          render(
+            <CodeChangesCard
+              groupId="1"
+              autofix={autofixWithPR}
+              section={makeCodeChangesSection()}
+            />
+          );
+
+          await waitFor(() =>
+            expect(Sentry.metrics.count).toHaveBeenCalledWith(
+              'autofix.pull_request_diff.load',
+              1,
+              {attributes}
+            )
+          );
+          expect(Sentry.metrics.count).toHaveBeenCalledTimes(1);
+        }
+      );
     });
 
     it('renders embeds in the agent explanation instead of raw tags', () => {

@@ -1,6 +1,7 @@
 import {useQueries} from '@tanstack/react-query';
 
 import type {ExplorerAutofixState} from 'sentry/components/events/autofix/useExplorerAutofix';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {pullRequestFilesApiOptions} from 'sentry/views/seer/utils/pullRequestFiles';
 import type {RepositoryPullRequestFilesResponse} from 'sentry/views/seerWorkflows/overview/types';
@@ -40,11 +41,18 @@ export function usePullRequestDiffs(
     ),
     combine: results =>
       Object.fromEntries(
-        results.map(({data, isPending}, index) => {
+        results.map(({data, error, isPending}, index) => {
           const pullRequest = pullRequests[index]!;
           return [
             pullRequest.repo_name,
-            {files: data?.files ?? [], headSha: data?.headSha, isPending, pullRequest},
+            {
+              files: data?.files ?? [],
+              headSha: data?.headSha,
+              isPending,
+              isLoadingError: !isPending && !data,
+              errorStatus: error instanceof RequestError ? error.status : undefined,
+              pullRequest,
+            },
           ];
         })
       ),
