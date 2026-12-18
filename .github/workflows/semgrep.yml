@@ -6,7 +6,7 @@ name: semgrep
 # same Semgrep project as Managed Scans.
 on:
   push:
-    branches: [master]
+    branches: [master, ci/semgrep-scheduled-and-deps-scans]
     paths:
       - 'uv.lock'
       - 'pnpm-lock.yaml'
