@@ -126,7 +126,6 @@ type Props = {
   api: Client;
   dashboard: DashboardDetails;
   initialState: DashboardState;
-  isReleasesDrawerOpen: boolean;
   location: Path;
   navigate: NavigateFunction;
   openWidgetTemplatesParam: boolean;
@@ -197,38 +196,6 @@ function confirmDiscardChanges() {
 
 function getDashboardPathFromWidget(pathname: string) {
   return pathname.replace(/widget\/\d+\/$/, '');
-}
-
-function WidgetViewerRoute({
-  widget,
-  isDrawerOpen,
-  onOpen,
-  onClose,
-}: {
-  isDrawerOpen: boolean;
-  onClose: (options: {replace: boolean}) => void;
-  onOpen: (widget: Widget) => void;
-  widget: Widget | undefined;
-}) {
-  const {pathname, search} = useLocation();
-  const navigate = useNavigate();
-
-  const openedPath = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (isDrawerOpen) {
-      onClose({replace: true});
-    } else if (!widget) {
-      navigate({pathname: getDashboardPathFromWidget(pathname), search}, {replace: true});
-      toast.error(t('Widget not found'));
-    } else if (openedPath.current !== pathname) {
-      // The open viewer handles search changes without resetting its local state.
-      openedPath.current = pathname;
-      onOpen(widget);
-    }
-  }, [isDrawerOpen, navigate, onClose, onOpen, pathname, search, widget]);
-
-  return null;
 }
 
 function DashboardLeavePrompt({
@@ -336,44 +303,72 @@ class DashboardDetail extends Component<Props, State> {
     );
   };
 
-  openFullScreenView = (widget: Widget) => {
-    const {organization, dashboard} = this.props;
+  checkIfShouldMountWidgetViewerModal(pathname: string, isDrawerOpen: boolean) {
+    const {
+      params: {widgetId},
+      organization,
+      dashboard,
+      location,
+      navigate,
+    } = this.props;
     const {modifiedDashboard} = this.state;
-    openWidgetViewerModal({
-      organization,
-      widget,
-      dashboardFilters: dashboard.filters,
-      dashboardPermissions: dashboard.permissions,
-      dashboardCreator: dashboard.createdBy,
-      isPrebuiltDashboard: defined(dashboard.prebuiltId),
-      queryPriority: (modifiedDashboard ?? dashboard).queryPriority,
-      widgetInterval: this.props.widgetInterval,
-      onClose: () => this.closeFullScreenView(),
-      onEdit: () => {
-        const widgetIndex = dashboard.widgets.findIndex(
-          w =>
-            (defined(widget.id) && w.id === widget.id) ||
-            (defined(widget.tempId) && w.tempId === widget.tempId)
-        );
-        if (widgetIndex === -1) {
-          Sentry.setTag('edit_source', 'modal');
-          Sentry.captureMessage('Attempted edit of widget not found in dashboard', {
-            level: 'error',
-            extra: {widget, dashboard},
-          });
-          return;
-        }
-
-        this.onEditWidget(widget);
+    if (isWidgetViewerPath(pathname)) {
+      // Replace drawer conflicts so Back can leave the viewer.
+      if (isDrawerOpen) {
+        this.closeFullScreenView({replace: true});
         return;
-      },
-    });
-    trackAnalytics('dashboards_views.widget_viewer.open', {
-      organization,
-      widget_type: widget.widgetType ?? WidgetType.ERRORS,
-      display_type: widget.displayType,
-    });
-  };
+      }
+      const widget = (modifiedDashboard ?? dashboard).widgets[Number(widgetId)];
+      if (widget) {
+        openWidgetViewerModal({
+          organization,
+          widget,
+          dashboardFilters: dashboard.filters,
+          dashboardPermissions: dashboard.permissions,
+          dashboardCreator: dashboard.createdBy,
+          isPrebuiltDashboard: defined(dashboard.prebuiltId),
+          queryPriority: (modifiedDashboard ?? dashboard).queryPriority,
+          widgetInterval: this.props.widgetInterval,
+          onClose: () => {
+            this.closeFullScreenView();
+          },
+          onEdit: () => {
+            const widgetIndex = dashboard.widgets.findIndex(
+              w =>
+                (defined(widget.id) && w.id === widget.id) ||
+                (defined(widget.tempId) && w.tempId === widget.tempId)
+            );
+            if (widgetIndex === -1) {
+              Sentry.setTag('edit_source', 'modal');
+              Sentry.captureMessage('Attempted edit of widget not found in dashboard', {
+                level: 'error',
+                extra: {widget, dashboard},
+              });
+              return;
+            }
+
+            this.onEditWidget(widget);
+            return;
+          },
+        });
+        trackAnalytics('dashboards_views.widget_viewer.open', {
+          organization,
+          widget_type: widget.widgetType ?? WidgetType.ERRORS,
+          display_type: widget.displayType,
+        });
+      } else {
+        // Replace the URL if the widget isn't found and raise an error in toast
+        navigate(
+          normalizeUrl({
+            pathname: getDashboardPathFromWidget(pathname),
+            search: location.search,
+          }),
+          {replace: true}
+        );
+        toast.error(t('Widget not found'));
+      }
+    }
+  }
 
   updateModifiedDashboard(dashboardState: DashboardState) {
     const {dashboard} = this.props;
@@ -1296,16 +1291,6 @@ class DashboardDetail extends Component<Props, State> {
 
     return (
       <SentryDocumentTitle title={dashboard.title} orgSlug={organization.slug}>
-        {isWidgetViewerPath(location.pathname) && (
-          <WidgetViewerRoute
-            widget={
-              (modifiedDashboard ?? dashboard).widgets[Number(this.props.params.widgetId)]
-            }
-            isDrawerOpen={this.props.isReleasesDrawerOpen || defined(query.droppedData)}
-            onOpen={this.openFullScreenView}
-            onClose={this.closeFullScreenView}
-          />
-        )}
         <DashboardLeavePrompt
           dashboardId={dashboard.id}
           hasUnsavedChanges={this.hasUnsavedChanges}
@@ -1338,7 +1323,6 @@ interface DashboardDetailWithInjectedPropsProps extends Omit<
   | 'params'
   | 'queryClient'
   | 'updateDashboard'
-  | 'isReleasesDrawerOpen'
   | 'openWidgetTemplatesParam'
   | 'seerRunIdParam'
 > {}
@@ -1380,10 +1364,20 @@ export function DashboardDetailWithInjectedProps(
   // requests stay in sync. chartInterval is validated against the current page
   // filter period (e.g. won't return 1m for a 30d range) and always has a value.
   const widgetInterval = chartInterval;
+  const detailRef = useRef<DashboardDetail>(null);
+  const isDrawerOpen = releasesDrawer === 'show' || defined(query.droppedData);
+
+  useEffect(() => {
+    detailRef.current?.checkIfShouldMountWidgetViewerModal(
+      location.pathname,
+      isDrawerOpen
+    );
+  }, [location.pathname, isDrawerOpen]);
 
   return (
     <SavedDashboardQueryPriorityProvider priority={props.dashboard.queryPriority}>
       <DashboardDetail
+        ref={detailRef}
         {...props}
         theme={theme}
         navigate={navigate}
@@ -1399,7 +1393,6 @@ export function DashboardDetailWithInjectedProps(
         updateDashboard={variables =>
           enqueueDashboardWrite(() => updateDashboard.mutateAsync(variables))
         }
-        isReleasesDrawerOpen={releasesDrawer === 'show'}
         openWidgetTemplatesParam={openWidgetTemplatesParam}
         seerRunIdParam={seerRunIdParam}
       />

@@ -502,7 +502,6 @@ export function DataWidgetViewerModal(props: Props) {
     const newEnd = getUtcDateString(moment.utc(endValue));
     setZoom({...modalSelection.datetime, start: newStart, end: newEnd, period: null});
     navigate({
-      pathname: location.pathname,
       search: serializeWidgetViewer(location.search, {
         viewerStart: newStart,
         viewerEnd: newEnd,
@@ -605,7 +604,6 @@ export function DataWidgetViewerModal(props: Props) {
             onChange={option => {
               navigate(
                 {
-                  pathname: location.pathname,
                   search: serializeWidgetViewer(location.search, {
                     query: option.value,
                     page: null,
@@ -964,7 +962,6 @@ function ViewerTableV2({
 
     navigate(
       {
-        pathname: location.pathname,
         hash: location.hash,
         search: serializeWidgetViewer(location.search, {
           sort: `${newSort.kind === 'desc' ? '-' : ''}${newSort.field}`,
@@ -1084,7 +1081,6 @@ function ViewerTableV2({
               const nextPage = Math.max(0, page + delta);
               navigate(
                 {
-                  pathname: location.pathname,
                   search: serializeWidgetViewer(location.search, {
                     cursor: nextPage === 0 ? null : (nextCursor ?? null),
                     page: nextPage,

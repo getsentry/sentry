@@ -433,18 +433,31 @@ describe('Modals -> DataWidgetViewerModal', () => {
         );
       });
 
-      it('uses URL filters in the open viewer and restores saved filters on Back', async () => {
+      it('applies the dashboard filters to the widget query when provided', async () => {
         const eventsMock = mockEvents();
         const {router} = await renderModal({
           initialData,
           widget: mockWidget,
-          dashboardFilters: {release: ['saved']},
+          dashboardFilters: {release: ['project-release@1.2.0']},
         });
+        expect(await screen.findByText('title')).toBeInTheDocument();
+        expect(
+          await screen.findByText('/organizations/:orgId/dashboards/')
+        ).toBeInTheDocument();
+        expect(eventsMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events/',
+          expect.objectContaining({
+            query: expect.objectContaining({
+              query:
+                // The release was injected into the discover query
+                '(title:/organizations/:orgId/insights/summary/) release:"project-release@1.2.0" ',
+            }),
+          })
+        );
         const explore = await screen.findByRole<HTMLAnchorElement>('button', {
           name: 'Open in Explore',
         });
         const query = () => new URL(explore.href).searchParams.get('query');
-        expect(query()).toContain('release:"saved"');
         router.navigate('?release=unsaved');
         expect(query()).toContain('release:"unsaved"');
         await waitFor(() =>
@@ -458,7 +471,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
           )
         );
         router.navigate(-1);
-        expect(query()).toContain('release:"saved"');
+        expect(query()).toContain('release:"project-release@1.2.0"');
       });
 
       it('renders area chart', async () => {
