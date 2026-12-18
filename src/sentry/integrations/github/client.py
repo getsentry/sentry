@@ -28,7 +28,12 @@ from sentry.integrations.github.pull_request_status import (
     create_pull_request_status_query,
     extract_pull_request_statuses_from_response,
 )
-from sentry.integrations.github.utils import get_jwt, get_last_page_number, get_next_link
+from sentry.integrations.github.utils import (
+    get_jwt,
+    get_last_page_number,
+    get_next_link,
+    strip_repo_url_suffix,
+)
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.source_code_management.commit_context import (
@@ -113,6 +118,10 @@ GET_REPO_TREE_METRIC = "integrations.source_code_management.get_repo_tree"
 GET_RATE_LIMIT_METRIC = "integrations.source_code_management.get_rate_limit"
 
 JWT_AUTH_ROUTES = ("/app/installations", "access_tokens")
+
+
+def _contents_path(repo: str, path: str) -> str:
+    return f"/repos/{strip_repo_url_suffix(repo)}/contents/{path}"
 
 
 def _is_rate_limit_forbidden(error: ApiForbiddenError) -> bool:
@@ -1286,11 +1295,11 @@ class GitHubBaseClient(
 
         :param repo: "owner/repo" format
         """
-        return self.get(f"/repos/{repo}/contents/{path}", params={"ref": ref} if ref else {})
+        return self.get(_contents_path(repo, path), params={"ref": ref} if ref else {})
 
     def check_file(self, repo: Repository, path: str, version: str | None) -> BaseApiResponse:
         return self.head_cached(
-            path=f"/repos/{repo.name}/contents/{path}",
+            path=_contents_path(repo.name, path),
             params={"ref": version},
             api_request_type=GitHubApiRequestType.CHECK_FILE,
         )
@@ -1304,26 +1313,28 @@ class GitHubBaseClient(
         """
         from base64 import b64decode
 
-        headers = {"Content-Type": "application/raw; charset=utf-8"} if codeowners else {}
+        endpoint = _contents_path(repo.name, path)
         if codeowners:
             raw_contents = self.get(
-                path=f"/repos/{repo.name}/contents/{path}",
+                path=endpoint,
                 params={"ref": ref},
                 raw_response=True,
-                headers=headers,
+                headers={"Content-Type": "application/raw; charset=utf-8"},
                 api_request_type=GitHubApiRequestType.GET_FILE,
             )
             if not raw_contents.ok:
                 raise ApiError.from_response(raw_contents)
             return raw_contents.content.decode("utf-8")
 
-        contents = self.get_mapping(
-            path=f"/repos/{repo.name}/contents/{path}",
+        contents = self.get(
+            path=endpoint,
             params={"ref": ref},
-            headers=headers,
             api_request_type=GitHubApiRequestType.GET_FILE,
         )
-        return b64decode(contents["content"]).decode("utf-8")
+        content = get_path(contents, "content")
+        if not isinstance(content, str):
+            raise ApiError("GitHub response did not contain file content", code=404)
+        return b64decode(content).decode("utf-8")
 
     def get_blame_for_files(
         self, files: Sequence[SourceLineInfo], extra: dict[str, Any]
