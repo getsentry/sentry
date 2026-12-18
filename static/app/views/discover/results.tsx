@@ -1544,6 +1544,14 @@ export default function ResultsContainer() {
    * respect pinned filters.
    */
 
+  // PageFiltersContainer clamps the date range on mount and never raises it, so wait
+  // until the limits are final (e.g. the subscription has loaded). With
+  // skipInitializeUrlParams the clamp only reaches the store, so an early clamp leaves
+  // the picker out of sync with the range the URL queries.
+  if (maxPickableDays.isLoading) {
+    return <LoadingIndicator />;
+  }
+
   return (
     <PageFiltersContainer
       disablePersistence={organization.features.includes('discover-query') && !!id}
