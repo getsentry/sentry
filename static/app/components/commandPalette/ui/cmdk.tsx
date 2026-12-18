@@ -4,7 +4,7 @@ import type {
   CMDKQueryOptions,
   CommandPaletteAction,
 } from 'sentry/components/commandPalette/types';
-import type {NativeTo} from 'sentry/router/types';
+import type {NativeTo} from 'sentry/router/nativeTo';
 
 import {makeCollection} from './collection';
 import {CommandPaletteSlot} from './commandPaletteSlot';

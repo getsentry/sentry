@@ -1,9 +1,5 @@
-import type {To} from 'react-router';
-
 import type {SettingsBreadcrumb} from 'sentry/views/settings/components/settingsBreadcrumb/types';
 import type {SettingsRouteHandle} from 'sentry/views/settings/types';
-
-export type NativeTo = To & {query?: never};
 
 /**
  * This is our "custom" route object. It varies a bit from React Router's

@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {keepPreviousData, type UseQueryOptions} from '@tanstack/react-query';
 
-import type {NativeTo} from 'sentry/router/types';
+import type {NativeTo} from 'sentry/router/nativeTo';
 
 interface Action {
   display: {

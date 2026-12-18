@@ -5,7 +5,7 @@ import type {LocationDescriptorObject} from 'history';
 import {Container} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 
-import type {NativeTo} from 'sentry/router/types';
+import type {NativeTo} from 'sentry/router/nativeTo';
 
 import {ContextPickerModalContainer as ContextPickerModal} from './contextPickerModal';
 
