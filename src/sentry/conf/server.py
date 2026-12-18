@@ -3104,7 +3104,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.1"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
