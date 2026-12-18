@@ -782,6 +782,16 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Repo webhooks the hourly backfill may create in each cell, across all workspaces. 0 turns it
+# off. Bitbucket allows 1,000 webhook requests an hour, and repo syncs and users adding repos
+# share them.
+register(
+    "bitbucket.webhook-backfill.hourly-limit",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Slack Integration
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
@@ -3889,6 +3899,13 @@ register(
     "outage_detector.collect.flush_interval_seconds",
     type=Float,
     default=1.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Fraction of calls to unlisted domains we sample for the domain ranking.
+register(
+    "outage_detector.domain_ranking.sample_rate",
+    type=Float,
+    default=0.01,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.

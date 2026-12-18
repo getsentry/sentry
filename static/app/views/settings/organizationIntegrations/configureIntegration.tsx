@@ -40,7 +40,7 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
-import {canManageIntegrations} from 'sentry/utils/integrationUtil';
+import {canManageIntegrations, getReconnectLabel} from 'sentry/utils/integrationUtil';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -125,20 +125,6 @@ function withJiraStatusMappingRemovals(
   );
 
   return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
-}
-
-/** Providers whose shared OAuth grant is refreshed by authorizing again. */
-function getReconnectLabel(providerKey: string): string | null {
-  switch (providerKey) {
-    case 'linear':
-      return t('Reconnect Linear');
-    case 'supabase':
-      return t('Reconnect Supabase');
-    case 'planetscale':
-      return t('Reconnect PlanetScale');
-    default:
-      return null;
-  }
 }
 
 function IntegrationAction({
