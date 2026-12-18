@@ -433,15 +433,16 @@ describe('ApiNewToken', () => {
       expect(scopeBundles).not.toHaveBeenCalled();
     });
 
-    it('offers each bundle and custom permissions, starting on custom', async () => {
+    it('offers each bundle and custom permissions, with nothing chosen', async () => {
       mockScopeBundles();
       render(<ApiNewToken />, {organization});
 
       expect(
         await screen.findByRole('radio', {name: 'Read-only bundle'})
       ).not.toBeChecked();
-      expect(screen.getByRole('radio', {name: 'Custom'})).toBeChecked();
-      expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
+      expect(screen.getByRole('radio', {name: 'Custom'})).not.toBeChecked();
+      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
       expect(screen.getByLabelText('beta')).toBeInTheDocument();
       expect(screen.getByText(/Sentry manages bundles/)).toBeInTheDocument();
       expect(
@@ -459,15 +460,15 @@ describe('ApiNewToken', () => {
       expect(screen.getByText('View alert rules.')).toBeInTheDocument();
     });
 
-    it('hides custom permissions when a bundle is chosen', async () => {
+    it('shows custom permissions only while custom is chosen', async () => {
       mockScopeBundles();
       render(<ApiNewToken />, {organization});
 
-      await userEvent.click(await screen.findByRole('radio', {name: 'Read-only bundle'}));
-      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('radio', {name: 'Custom'}));
+      await userEvent.click(await screen.findByRole('radio', {name: 'Custom'}));
       expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('radio', {name: 'Read-only bundle'}));
+      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
     });
 
     it('submits only the bundle, not custom permissions', async () => {
@@ -479,8 +480,9 @@ describe('ApiNewToken', () => {
 
       render(<ApiNewToken />, {organization});
 
+      await userEvent.click(await screen.findByRole('radio', {name: 'Custom'}));
       await selectEvent.select(screen.getByRole('combobox', {name: 'Project'}), 'Read');
-      await userEvent.click(await screen.findByRole('radio', {name: 'Read-only bundle'}));
+      await userEvent.click(screen.getByRole('radio', {name: 'Read-only bundle'}));
       await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
 
       await waitFor(() =>

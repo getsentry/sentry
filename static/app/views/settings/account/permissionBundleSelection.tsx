@@ -70,9 +70,9 @@ function PermissionOption({
 type Props = {
   onChange: (selection: string) => void;
   /**
-   * A bundle scope, or `CUSTOM_PERMISSIONS`.
+   * A bundle scope, `CUSTOM_PERMISSIONS`, or null before the user chooses.
    */
-  selected: string;
+  selected: string | null;
 };
 
 /**

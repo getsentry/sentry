@@ -95,8 +95,8 @@ function getPermissionsPreview(scopes: string[]): string {
 export default function ApiNewToken() {
   const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
   const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
-  // A bundle scope, or CUSTOM_PERMISSIONS.
-  const [permissionSelection, setPermissionSelection] = useState(CUSTOM_PERMISSIONS);
+  // A bundle scope, or CUSTOM_PERMISSIONS. Nothing is chosen until the user picks one.
+  const [permissionSelection, setPermissionSelection] = useState<string | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -122,7 +122,9 @@ export default function ApiNewToken() {
         ? hasGranularPermissions
           ? granularPermissionsToScopes(granularPermissions)
           : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
-        : [permissionSelection]
+        : permissionSelection
+          ? [permissionSelection]
+          : []
     )
   ).sort();
 
