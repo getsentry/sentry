@@ -26,6 +26,7 @@ from sentry.workflow_engine.models import (
     Action,
     AlertRuleWorkflow,
     Condition,
+    DataCondition,
     DataConditionGroup,
     DataConditionGroupAction,
     Workflow,
@@ -756,6 +757,91 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
         assert "must be a boolean" in str(response.data)
         condition.refresh_from_db()
         assert condition.condition_result is True
+
+    def _create_frequency_trigger(self) -> DataCondition:
+        return self.create_data_condition(
+            condition_group=self.workflow.when_condition_group,
+            type=Condition.EVENT_FREQUENCY_COUNT,
+            comparison={"interval": "1h", "value": 10},
+            condition_result=True,
+        )
+
+    def _assert_invalid_triggers(self, conditions: list[dict[str, object]]) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            self.workflow.id,
+            raw_data={
+                **self.valid_workflow,
+                "triggers": {"logicType": "any-short", "conditions": conditions},
+            },
+            status_code=400,
+        )
+        assert response.data["code"] == "invalid_trigger_condition"
+
+    def test_update_legacy_frequency_trigger(self) -> None:
+        self.create_alert_rule_workflow(workflow=self.workflow, rule_id=1)
+        self._create_frequency_trigger()
+        self.create_data_condition(
+            condition_group=self.workflow.when_condition_group,
+            type=Condition.FIRST_SEEN_EVENT,
+            comparison=True,
+            condition_result=True,
+        )
+        # The editor strips condition IDs, even when only the threshold changes.
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {"type": "first_seen_event", "comparison": True},
+                {"type": "event_frequency_count", "comparison": {"interval": "1h", "value": 20}},
+            ],
+        }
+        self.valid_workflow["actionFilters"] = [
+            {
+                "logicType": "all",
+                "conditions": [{"type": "latest_release", "comparison": True}],
+                "actions": [],
+            }
+        ]
+        response = self.get_success_response(
+            self.organization.slug, self.workflow.id, raw_data=self.valid_workflow
+        )
+        # API clients can also submit the saved definition with IDs intact.
+        saved = self.get_success_response(
+            self.organization.slug, self.workflow.id, raw_data=response.data
+        )
+        triggers = saved.data["triggers"]
+        assert triggers["logicType"] == "any-short"
+        assert {c["type"]: c["comparison"] for c in triggers["conditions"]} == {
+            "first_seen_event": True,
+            "event_frequency_count": {"interval": "1h", "value": 20},
+        }
+        assert [c["type"] for c in saved.data["actionFilters"][0]["conditions"]] == [
+            "latest_release"
+        ]
+
+    def test_frequency_trigger_requires_legacy_issue_alert(self) -> None:
+        frequency = serialize(self._create_frequency_trigger())
+        self._assert_invalid_triggers([frequency])
+        self.create_alert_rule_workflow(workflow=self.workflow, alert_rule_id=1)
+        self._assert_invalid_triggers([frequency])
+
+    def test_legacy_frequency_triggers_cannot_expand_or_be_restored(self) -> None:
+        self.create_alert_rule_workflow(workflow=self.workflow, rule_id=1)
+        self.create_alert_rule_workflow(workflow=self.workflow, rule_id=2)
+        trigger = self._create_frequency_trigger()
+        frequency: dict[str, object] = {"type": trigger.type, "comparison": trigger.comparison}
+        self._assert_invalid_triggers([frequency, frequency])
+        self._assert_invalid_triggers([{**frequency, "type": "event_unique_user_frequency_count"}])
+        self._assert_invalid_triggers([{"type": "latest_release", "comparison": True}])
+
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [{"type": "every_event", "comparison": True}],
+        }
+        self.get_success_response(
+            self.organization.slug, self.workflow.id, raw_data=self.valid_workflow
+        )
+        self._assert_invalid_triggers([frequency])
 
     def test_update_rejects_operator_condition_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {

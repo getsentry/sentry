@@ -35,7 +35,7 @@ from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
-from sentry.seer.auth import SeerRpcViewerContextAuthentication
+from sentry.seer.auth import SeerRpcViewerContextAuthentication, verified_viewer_context
 from sentry.service_accounts.endpoints.organization_service_accounts import SERVICE_ACCOUNT_ID
 from sentry.service_accounts.models import ServiceAccountReplica
 from sentry.viewer_context import (
@@ -64,7 +64,7 @@ class SeerSystemViewerContextPermission(BasePermission):
         return isinstance(request.successful_authenticator, SeerRpcViewerContextAuthentication)
 
     def has_object_permission(self, request: Request, view: object, obj: Organization) -> bool:
-        vc = getattr(request, "_seer_rpc_viewer_context", None)
+        vc = verified_viewer_context(request)
         if vc is None:
             return False
         return (

@@ -373,8 +373,6 @@ _METRICS_TARGET_PER_SECOND = {
     "sentry.lockmanager.get": 0.02,
     "sentry.storage.put.size": 0.02,
     "sentry.storage.put.latency": 0.02,
-    "sentry.event_processing_store": 0.02,
-    "sentry.transaction_processing_store": 0.02,
     "sentry.eventstore": 0.02,
     "sentry.features.has": 0.02,
     "sentry.features.sentry_options_evaluation": 0.02,

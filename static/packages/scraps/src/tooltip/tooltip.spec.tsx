@@ -3,7 +3,10 @@ import {Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
 
+import type {ButtonProps} from '@sentry/scraps/button';
+import {InfoTip, type InfoTextProps} from '@sentry/scraps/info';
 import {lightTheme} from '@sentry/scraps/theme';
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
 
@@ -33,6 +36,47 @@ describe('Tooltip', () => {
   afterEach(() => {
     window.ResizeObserver = originalResizeObserver;
     jest.restoreAllMocks();
+  });
+
+  it('requires a label for JSX titles', () => {
+    type Unlabelled = {title: React.ReactElement};
+    expectTypeOf<Unlabelled>().not.toExtend<TooltipProps>();
+    expectTypeOf<Unlabelled>().not.toExtend<InfoTextProps<'span'>>();
+    expectTypeOf<Unlabelled>().not.toExtend<React.ComponentProps<typeof InfoTip>>();
+    expectTypeOf<Unlabelled>().not.toExtend<ButtonProps['tooltipProps']>();
+    expectTypeOf<Unlabelled & {'aria-label': string}>().toExtend<TooltipProps>();
+    expectTypeOf<{title: React.ReactNode}>().not.toExtend<TooltipProps>();
+  });
+
+  it.each(['Details', 3, 0, 0n, 42n])(
+    'describes the trigger with a tooltip for %s',
+    async title => {
+      render(
+        <Tooltip title={title}>
+          <button>Show details</button>
+        </Tooltip>,
+        {wrapper: ThemeWrapper}
+      );
+
+      await userEvent.tab();
+      expect(screen.getByRole('tooltip')).toHaveTextContent(String(title));
+      expect(screen.getByRole('button')).toHaveAccessibleDescription(String(title));
+    }
+  );
+
+  it('names the dialog separately from the icon and its description', async () => {
+    render(<InfoTip title={<strong>90 days</strong>} aria-label="Retention period" />, {
+      wrapper: ThemeWrapper,
+    });
+
+    await userEvent.tab();
+    expect(
+      screen.getByRole('img', {name: 'More information'})
+    ).toHaveAccessibleDescription('90 days');
+    expect(screen.getByRole('dialog', {name: 'Retention period'})).toHaveTextContent(
+      '90 days'
+    );
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('renders', async () => {
@@ -118,7 +162,7 @@ describe('Tooltip', () => {
   it('tabs through all trigger controls before entering the tooltip', async () => {
     render(
       <Fragment>
-        <Tooltip title={<a href="/learn/">Learn more</a>}>
+        <Tooltip aria-label="Documentation" title={<a href="/learn/">Learn more</a>}>
           <div>
             <button>First</button>
             <button>Second</button>
@@ -159,7 +203,7 @@ describe('Tooltip', () => {
 
     render(
       <Fragment>
-        <Tooltip title={<button>Copy</button>}>
+        <Tooltip aria-label="Copy options" title={<button>Copy</button>}>
           <Trigger />
         </Tooltip>
         <button>Next</button>
@@ -241,19 +285,22 @@ describe('Tooltip', () => {
     expect(screen.queryByText('test')).not.toBeInTheDocument();
   });
 
-  it('does not render an empty tooltip', async () => {
-    render(
-      <Tooltip title="">
-        <button>My Button</button>
-      </Tooltip>,
-      {wrapper: ThemeWrapper}
-    );
-    await userEvent.hover(screen.getByText('My Button'));
+  it.each(['', null, undefined, true, false, NaN])(
+    'does not show an overlay for %s',
+    async title => {
+      render(
+        <Tooltip title={title}>
+          <button>My Button</button>
+        </Tooltip>,
+        {wrapper: ThemeWrapper}
+      );
 
-    expect(screen.getByText('My Button')).not.toHaveAttribute('aria-describedby');
-
-    await userEvent.unhover(screen.getByText('My Button'));
-  });
+      await userEvent.tab();
+      expect(screen.getByRole('button')).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+  );
 
   it('displays a tooltip if the content overflows with showOnlyOnOverflow', async () => {
     // Mock this to return true because scrollWidth and clientWidth are 0 in JSDOM
@@ -326,7 +373,7 @@ describe('Tooltip', () => {
 
     render(
       <button type="button" onClick={handleAncestorClick}>
-        <Tooltip title={<span>Copy</span>} forceVisible>
+        <Tooltip aria-label="Copy options" title={<span>Copy</span>} forceVisible>
           <div>Trigger</div>
         </Tooltip>
       </button>,
@@ -340,7 +387,7 @@ describe('Tooltip', () => {
   describe('section markers', () => {
     async function showTooltip(title: TooltipProps['title'] = 'test') {
       render(
-        <Tooltip title={title}>
+        <Tooltip aria-label="Details" title={title}>
           <button>My Button</button>
         </Tooltip>,
         {wrapper: ThemeWrapper}
@@ -423,6 +470,7 @@ describe('Tooltip', () => {
     it('renders a header label alongside its trailing value', async () => {
       render(
         <Tooltip
+          aria-label="Timestamps"
           title={<Tooltip.Header trailingItems="8mo ago">Last Seen</Tooltip.Header>}
         >
           <button>My Button</button>
@@ -439,6 +487,7 @@ describe('Tooltip', () => {
     it('renders a footer label alongside its trailing value', async () => {
       render(
         <Tooltip
+          aria-label="Timestamps"
           title={<Tooltip.Footer trailingItems="UTC">Times shown in</Tooltip.Footer>}
         >
           <button>My Button</button>
@@ -455,6 +504,7 @@ describe('Tooltip', () => {
     it('renders leading items before the label they belong to', async () => {
       render(
         <Tooltip
+          aria-label="Timestamps"
           title={
             <Fragment>
               <Tooltip.Header leadingItems={<span>header-icon</span>}>
@@ -483,6 +533,7 @@ describe('Tooltip', () => {
     it('renders a row as its leading, main and trailing cells', async () => {
       render(
         <Tooltip
+          aria-label="Timestamps"
           title={
             <Tooltip.Grid columns="max-content 1fr max-content">
               <Tooltip.Row
@@ -517,6 +568,7 @@ describe('Tooltip', () => {
     it('renders every row into the one body grid', async () => {
       render(
         <Tooltip
+          aria-label="Timestamps"
           title={
             <Tooltip.Grid columns="max-content 1fr">
               <Tooltip.Row>
@@ -556,7 +608,10 @@ describe('Tooltip', () => {
       // Sections are the tooltip's content, so they must not disturb the
       // trigger/overlay association screen readers rely on.
       render(
-        <Tooltip title={<Tooltip.Header>Last Seen</Tooltip.Header>}>
+        <Tooltip
+          aria-label="Timestamps"
+          title={<Tooltip.Header>Last Seen</Tooltip.Header>}
+        >
           <button>My Button</button>
         </Tooltip>,
         {wrapper: ThemeWrapper}

@@ -31,7 +31,6 @@ import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {
@@ -40,11 +39,6 @@ import {
 } from 'sentry/views/settings/organizationDeveloperSettings/permissionSelection';
 
 import {apiTokensOptions} from './apiTokensOptions';
-import {
-  GranularPermissionSelection,
-  granularPermissionsToScopes,
-  type GranularPermissions,
-} from './granularPermissionSelection';
 
 const API_INDEX_ROUTE = '/settings/account/api/auth-tokens/';
 
@@ -93,15 +87,8 @@ function getPermissionsPreview(scopes: string[]): string {
 
 export default function ApiNewToken() {
   const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
-  const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const organization = useOrganization({allowNull: true});
-
-  // Personal tokens aren't tied to an organization, so the flag is read from
-  // the organization currently in context.
-  const hasGranularPermissions =
-    organization?.features.includes('granular-permission-scopes-ui') ?? false;
 
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
@@ -109,11 +96,7 @@ export default function ApiNewToken() {
   );
 
   const scopes = Array.from(
-    new Set<string>(
-      hasGranularPermissions
-        ? granularPermissionsToScopes(granularPermissions)
-        : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
-    )
+    new Set<string>(permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS))
   ).sort();
 
   const allPermissionsNoAccess = scopes.length === 0;
@@ -186,22 +169,15 @@ export default function ApiNewToken() {
           <Panel>
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
-              {hasGranularPermissions ? (
-                <GranularPermissionSelection
-                  permissions={granularPermissions}
-                  onChange={setGranularPermissions}
-                />
-              ) : (
-                <PermissionSelection
-                  appPublished={false}
-                  displaySpecialPermissions={false}
-                  permissions={permissions}
-                  onChange={nextPermissions => {
-                    setPermissions({...nextPermissions});
-                  }}
-                  displayedPermissions={DISPLAYED_PERMISSIONS}
-                />
-              )}
+              <PermissionSelection
+                appPublished={false}
+                displaySpecialPermissions={false}
+                permissions={permissions}
+                onChange={nextPermissions => {
+                  setPermissions({...nextPermissions});
+                }}
+                displayedPermissions={DISPLAYED_PERMISSIONS}
+              />
               <DisplayField.Row
                 label={t('Permissions Preview')}
                 hintText={t('Your token will have the following scopes.')}

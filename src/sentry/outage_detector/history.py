@@ -182,6 +182,8 @@ class WindowRecord:
     # Orgs whose calls hang drop out of an outage's windows, so leave those windows out of the
     # recent active orgs.
     in_outage: bool = False
+    # Active orgs with the chronic ones, for the recent active orgs. None means the same as active.
+    all_active: int | None = None
 
 
 def record_windows(
@@ -197,7 +199,7 @@ def record_windows(
     for record in records:
         if not record.in_outage:
             key = active_orgs_key(window_seconds, client_class, record.dependency)
-            pipeline.lpush(key, record.active)
+            pipeline.lpush(key, record.active if record.all_active is None else record.all_active)
             pipeline.ltrim(key, 0, settings.active_orgs_windows - 1)
             pipeline.expire(key, RECENT_SECONDS)
         key = baseline_key(window_seconds, client_class, record.dependency)

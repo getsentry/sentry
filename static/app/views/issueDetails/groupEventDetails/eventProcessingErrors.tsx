@@ -55,6 +55,7 @@ function EventErrorCard({
     <Flex gap="md" align="center">
       {title}
       <InfoTip
+        aria-label={t('Event processing error')}
         title={tct('Learn more about this error in our [docLink:documentation]', {
           docLink: <ExternalLink href={docLink} />,
         })}

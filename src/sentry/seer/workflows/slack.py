@@ -9,9 +9,14 @@ from sentry.integrations.slack.integration import SlackIntegration
 from sentry.integrations.slack.utils.channel import is_input_a_user_id
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.locks import locks
-from sentry.notifications.models.notificationthread import NotificationThreadObjectType
+from sentry.notebooks.models import Notebook
+from sentry.notifications.models.notificationthread import (
+    NotificationThread,
+    NotificationThreadObjectType,
+)
 from sentry.notifications.platform.registry import provider_registry
 from sentry.notifications.platform.service import NotificationService
+from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
     SeerAutomationRunStarted,
@@ -42,11 +47,23 @@ class RetrySlackAnnouncement(Exception):
     """Slack explicitly rejected the request with a transient error."""
 
 
-def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, name: str) -> bool:
-    if ThreadingService.get_threads_for_object(
+def _sync_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, name: str) -> bool:
+    """Post the run's message, or update the existing one if the run has new investigations."""
+    existing = ThreadingService.get_threads_for_object(
         object_type=NotificationThreadObjectType.SEER_WORKFLOW_RUN,
         object_id=run.id,
         provider_key=NotificationProviderKey.SLACK,
+    )
+    investigations = list(
+        Notebook.objects.filter(
+            workflow_output_links__execution__run=run, organization_id=run.organization_id
+        )
+        .distinct()
+        .order_by("id")
+    )
+    investigation_ids = [investigation.id for investigation in investigations]
+    if existing and all(
+        thread.provider_data.get("investigation_ids") == investigation_ids for thread in existing
     ):
         return True
     active = integration_service.organization_context(
@@ -54,7 +71,7 @@ def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
     ).active()
     if active is None or active[0].provider != IntegrationProviderSlug.SLACK:
         logger.info("seer.workflow.slack.installation_unavailable", extra={"run_id": run.id})
-        return False
+        return bool(existing)
     organization = run.organization
     data = SeerAutomationRunStarted(
         organization_id=organization.id,
@@ -62,12 +79,18 @@ def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
         runs_url=organization.absolute_url(
             f"/organizations/{organization.slug}/seer/automations/{run.workflow_config_id}/runs/"
         ),
+        investigation_urls=[investigation.get_absolute_url() for investigation in investigations],
     )
     renderable, _ = NotificationService.render_template(
         data=data,
         template=SeerAutomationRunStartedTemplate(),
         provider=provider_registry.get(NotificationProviderKey.SLACK),
     )
+    installation = SlackIntegration(model=active[0], organization_id=organization.id)
+    if existing:
+        for thread in existing:
+            _update_parent(installation, run, thread, renderable, investigation_ids)
+        return True
     target = IntegrationNotificationTarget(
         provider_key=NotificationProviderKey.SLACK,
         resource_type=(
@@ -79,11 +102,10 @@ def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
         integration_id=destination.integration_id,
         organization_id=organization.id,
     )
-    installation = SlackIntegration(model=active[0], organization_id=organization.id)
     try:
         response = installation.send_notification(target, renderable)
     except IntegrationError as exc:
-        if exc.error_code == 429 or exc.message in ("ratelimited", "internal_error"):
+        if _is_transient(exc):
             raise RetrySlackAnnouncement from exc
         logger.warning(
             "seer.workflow.slack.send_failed",
@@ -114,7 +136,7 @@ def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
             "provider_key": NotificationProviderKey.SLACK,
             "target_id": conversation_id,
             "thread_identifier": ts,
-            "provider_data": None,
+            "provider_data": {"investigation_ids": investigation_ids},
             "object_type": NotificationThreadObjectType.SEER_WORKFLOW_RUN,
             "object_id": run.id,
             "integration_id": destination.integration_id,
@@ -122,6 +144,41 @@ def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
         external_message_id=ts,
     )
     return True
+
+
+def _update_parent(
+    installation: SlackIntegration,
+    run: SeerWorkflowRun,
+    thread: NotificationThread,
+    renderable: SlackRenderable,
+    investigation_ids: list[int],
+) -> None:
+    try:
+        installation.update_message(
+            channel_id=thread.target_id,
+            message_ts=thread.thread_identifier,
+            renderable=renderable,
+        )
+    except IntegrationError as exc:
+        if _is_transient(exc):
+            raise RetrySlackAnnouncement from exc
+        logger.warning(
+            "seer.workflow.slack.update_failed",
+            extra={"run_id": run.id, "error_code": exc.error_code},
+            exc_info=True,
+        )
+        return
+    except ValueError:
+        logger.info(
+            "seer.workflow.slack.client_unavailable",
+            extra={"run_id": run.id, "integration_id": thread.integration_id},
+        )
+        return
+    thread.update(provider_data={**thread.provider_data, "investigation_ids": investigation_ids})
+
+
+def _is_transient(exc: IntegrationError) -> bool:
+    return exc.error_code == 429 or exc.message in ("ratelimited", "internal_error")
 
 
 @instrumented_task(
@@ -145,7 +202,7 @@ def announce_workflow_run(*, organization_id: int, run_id: int) -> None:
     with locks.get(
         f"seer:workflow:slack:{run.id}", duration=60, name="seer_workflow_slack"
     ).acquire():
-        if not _post_parent(
+        if not _sync_parent(
             run, snapshot.slack_destination, snapshot.automation_name or "Seer automation"
         ):
             return

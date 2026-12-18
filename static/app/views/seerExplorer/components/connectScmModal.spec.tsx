@@ -303,11 +303,77 @@ describe('useConnectScmModalFromUrl', () => {
     ).toBeInTheDocument();
   });
 
-  it("doesn't open for a member, who can't install integrations", async () => {
+  it("lets a member, who can't install integrations, request them", async () => {
     const member = OrganizationFixture({access: ['org:read']});
+    mockRepoAccess('scm_account_not_connected', 'acme-labs/app');
+    const request = MockApiClient.addMockResponse({
+      url: `/organizations/${member.slug}/integration-requests/`,
+      method: 'POST',
+    });
     const {router} = renderFromUrl({connectScmRepo: 'acme-labs/app'}, member);
 
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Request installation'})
+    );
+    expect(
+      await screen.findByRole('button', {name: 'Installation requested'})
+    ).toBeDisabled();
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({repoName: 'acme-labs/app'}),
+      })
+    );
+    expect(screen.queryByRole('button', {name: 'Add GitHub'})).not.toBeInTheDocument();
     await waitFor(() => expect(router.location.query).toEqual({}));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it("lets a member request access when only the repo isn't in Sentry", async () => {
+    const member = OrganizationFixture({access: ['org:read']});
+    mockRepoAccess('repo_not_in_sentry', 'acme-labs/app');
+    const request = MockApiClient.addMockResponse({
+      url: `/organizations/${member.slug}/integration-requests/`,
+      method: 'POST',
+    });
+    renderFromUrl({connectScmRepo: 'acme-labs/app'}, member);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Request access'}));
+    expect(await screen.findByRole('button', {name: 'Access requested'})).toBeDisabled();
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          repoName: 'acme-labs/app',
+          failureReason: 'repo_not_in_sentry',
+        }),
+      })
+    );
+  });
+
+  it.each([
+    {
+      problem: 'the repo import failed',
+      access: {status: 'repo_not_in_sentry', syncFailure: 'failed'},
+      message: "Sentry couldn't finish importing repositories.",
+    },
+    {
+      problem: 'the repo is ambiguous',
+      access: {status: 'repo_ambiguous'},
+      message: "Seer couldn't open this repository.",
+    },
+  ])(
+    'shows a member an error instead of offering a request when $problem',
+    async ({access, message}) => {
+      const error = jest.spyOn(toast, 'error');
+      const member = OrganizationFixture({access: ['org:read']});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${member.slug}/seer/repo-access/`,
+        body: {connectedAccounts: [], ...access},
+      });
+      renderFromUrl({connectScmRepo: 'acme-labs/app'}, member);
+
+      await waitFor(() => expect(error).toHaveBeenCalledWith(message));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+  );
 });

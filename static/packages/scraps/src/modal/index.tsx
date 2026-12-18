@@ -176,6 +176,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               justify="center"
               align="start"
               overflowY="auto"
+              // oxlint-disable-next-line react/todo
               css={css`
                 z-index: ${theme.zIndex.modal};
               `}
@@ -199,6 +200,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     pointerEvents="none"
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
+                      // oxlint-disable-next-line react/todo
                       css`
                         outline: none;
                         margin-top: 64px;

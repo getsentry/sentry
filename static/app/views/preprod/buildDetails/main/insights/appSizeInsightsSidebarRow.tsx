@@ -388,7 +388,7 @@ function OptimizableImageFileRow({
             {file.path}
           </Text>
           {hasMetadata && (
-            <Tooltip title={tooltipContent} skipWrapper>
+            <Tooltip aria-label={t('Image metadata')} title={tooltipContent} skipWrapper>
               <Flex align="center" flexShrink={0}>
                 <IconFlag size="xs" variant="muted" />
               </Flex>

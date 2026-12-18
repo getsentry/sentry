@@ -777,7 +777,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => {
       const label = ADOPTION_STAGE_LABELS[data.adoption_stage];
       return data.adoption_stage && label ? (
-        <Tooltip title={label.tooltipTitle}>
+        <Tooltip aria-label={t('Release adoption')} title={label.tooltipTitle}>
           <Tag variant={label.variant}>{label.name}</Tag>
         </Tooltip>
       ) : (
@@ -1069,7 +1069,7 @@ const SPECIAL_FUNCTIONS: SpecialFunctions = {
 
       if (!(userMiseryField in data)) {
         return (
-          <Tooltip title={missingUserMisery} showUnderline>
+          <Tooltip aria-label={t('User Misery')} title={missingUserMisery} showUnderline>
             <NumberContainer>{emptyValue}</NumberContainer>
           </Tooltip>
         );
@@ -1078,7 +1078,7 @@ const SPECIAL_FUNCTIONS: SpecialFunctions = {
       const userMisery = data[userMiseryField];
       if (userMisery === null || isNaN(userMisery)) {
         return (
-          <Tooltip title={missingUserMisery} showUnderline>
+          <Tooltip aria-label={t('User Misery')} title={missingUserMisery} showUnderline>
             <NumberContainer>{emptyValue}</NumberContainer>
           </Tooltip>
         );
@@ -1202,6 +1202,7 @@ export const spanOperationRelativeBreakdownRenderer = (
         return (
           <div key={operationName} style={{width: toPercent(widthPercentage || 0)}}>
             <Tooltip
+              aria-label={t('Operation duration')}
               title={
                 <div>
                   <div>{operationName}</div>
@@ -1248,7 +1249,7 @@ export const spanOperationRelativeBreakdownRenderer = (
         );
       })}
       <div key="other" style={{width: toPercent(otherPercentage || 0)}}>
-        <Tooltip title={<div>{t('Other')}</div>} containerDisplayMode="block">
+        <Tooltip title={t('Other')} containerDisplayMode="block">
           <OtherRelativeOpsBreakdown />
         </Tooltip>
       </div>
