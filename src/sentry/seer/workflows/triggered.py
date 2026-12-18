@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Annotated, Literal
+from typing import Annotated, Literal, assert_never
 from uuid import uuid4
 
 from django.db import router, transaction
+from django.db.models import QuerySet
 from pydantic import BaseModel, Field, validator
 
 from sentry import features
+from sentry.constants import ObjectStatus
 from sentry.models.activity import Activity
 from sentry.models.group import Group
+from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -28,9 +31,11 @@ from sentry.seer.workflows.base import (
     IgnoredRun,
     IssueTrigger,
     IssueTriggeredDefinition,
-    ProjectScopedDefinition,
     ScopeSelection,
+    SelectedMonitors,
+    SelectedProjects,
     WorkflowUpdateError,
+    validate_project_ids,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_prompt_workflow
@@ -41,6 +46,7 @@ from sentry.workflow_engine.models import (
     Action,
     Detector,
     DetectorWorkflow,
+    Workflow,
 )
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
@@ -99,52 +105,86 @@ class IssueTriggerInputs(BaseModel):
         return f"{key}:{source.event_id if isinstance(source, EventSource) else source.activity_id}"
 
 
-class TriggeredDefinition(
-    ProjectScopedDefinition[IssueTriggerInputs], IssueTriggeredDefinition[IssueTriggerInputs]
-):
+class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
     """Runs the config's prompt when one of its triggers happens to an issue in its projects."""
 
     strategy = SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
     inputs_type = IssueTriggerInputs
     settings_type = TriggerSettings
     takes_action_settings = True
+    scoped_by: Literal["projects", "monitors"] = "projects"
+
+    def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
+        self.add_investigation_action(workflow)
+
+    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
+        projects = Project.objects.filter(
+            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
+        )
+        if SeerWorkflowFilters.parse_obj(config.filters).all_projects:
+            return projects
+        return projects.filter(
+            id__in=DetectorWorkflow.objects.filter(
+                workflow_id=config.backing_workflow_id, detector__type=IssueStreamGroupType.slug
+            ).values("detector__project_id")
+        )
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
-        # Only the all-projects detector covers every project, including ones created later.
-        if isinstance(selection, AllProjects) and not in_rollout_group(
-            ALL_PROJECTS_DETECTOR_ROLLOUT, update.config.organization_id
-        ):
-            raise WorkflowUpdateError("Triggered automations must select their projects.")
-        super().set_scope(update, selection)
+        """Connect the backing workflow to the issue stream monitors of the selected projects."""
+        config = update.config
+        match selection:
+            case AllProjects():
+                # Only the all-projects detector covers every project, including later ones.
+                if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, config.organization_id):
+                    raise WorkflowUpdateError("Triggered automations must select their projects.")
+                wanted = {ensure_default_all_projects_detector(config.organization_id).id}
+            case SelectedProjects(project_ids=selected):
+                validate_project_ids(config.organization_id, set(selected))
+                detectors = list(
+                    Detector.objects.filter(
+                        project_id__in=selected, type=IssueStreamGroupType.slug
+                    ).values_list("project_id", "id")
+                )
+                if {project_id for project_id, _ in detectors} != set(selected):
+                    raise WorkflowUpdateError(
+                        "Selected projects must have an issue stream monitor."
+                    )
+                wanted = {detector_id for _, detector_id in detectors}
+            case SelectedMonitors():
+                raise WorkflowUpdateError(
+                    "This automation type does not support monitor selection."
+                )
+            case _:
+                assert_never(selection)
+
+        connections = DetectorWorkflow.objects.filter(workflow_id=config.backing_workflow_id)
+        existing = set(connections.values_list("detector_id", flat=True))
+        if existing != wanted:
+            connections.exclude(detector_id__in=wanted).delete()
+            DetectorWorkflow.objects.bulk_create(
+                [
+                    DetectorWorkflow(
+                        workflow_id=config.backing_workflow_id, detector_id=detector_id
+                    )
+                    for detector_id in sorted(wanted - existing)
+                ]
+            )
+            update.mark_related_changed()
+
+        filters = SeerWorkflowFilters.parse_obj(config.filters)
+        all_projects = isinstance(selection, AllProjects)
+        if filters.all_projects != all_projects:
+            filters.all_projects = all_projects
+            config.filters = config.filters | filters.dict()
+            update.mark("filters")
 
     def triggers(self, config: SeerWorkflowConfig) -> list[IssueTrigger]:
         extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
         return TriggerSettings.parse_obj(extras.trigger_settings or {}).triggers
 
     def sync(self, config: SeerWorkflowConfig) -> None:
-        workflow = config.backing_workflow
-        if workflow is None:
-            return
-        self.set_triggers(workflow, self.triggers(config))
-
-        if SeerWorkflowFilters.parse_obj(config.filters).all_projects:
-            wanted = {ensure_default_all_projects_detector(config.organization_id).id}
-        else:
-            wanted = set(
-                Detector.objects.filter(
-                    project_id__in=self.projects(config).values("id"),
-                    type=IssueStreamGroupType.slug,
-                ).values_list("id", flat=True)
-            )
-        connections = DetectorWorkflow.objects.filter(workflow=workflow)
-        existing = set(connections.values_list("detector_id", flat=True))
-        connections.exclude(detector_id__in=wanted).delete()
-        DetectorWorkflow.objects.bulk_create(
-            [
-                DetectorWorkflow(workflow=workflow, detector_id=detector_id)
-                for detector_id in sorted(wanted - existing)
-            ]
-        )
+        if config.backing_workflow is not None:
+            self.set_triggers(config.backing_workflow, self.triggers(config))
 
     def fired_trigger(
         self, event_data: WorkflowEventData
