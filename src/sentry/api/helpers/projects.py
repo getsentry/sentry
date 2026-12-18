@@ -1,22 +1,87 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from typing import NamedTuple, TypeAlias
 
+from django.db.models import Q
 from django.http.request import HttpRequest
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from sentry_sdk import traces
 
+from sentry.auth.access import Access
 from sentry.auth.staff import is_active_staff
 from sentry.auth.superuser import is_active_superuser
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS_SLUG, ObjectStatus
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.utils.slug import DEFAULT_SLUG_ERROR_MESSAGE, MIXED_SLUG_REGEX
 
 ProjectIdOrSlug: TypeAlias = int | str
 
 PROJECT_ID_OR_SLUG_SCHEMA = {"anyOf": [{"type": "integer"}, {"type": "string"}]}
+
+
+class ProjectResolutionError(ValueError):
+    pass
+
+
+def parse_project_id_or_slug(data: object) -> ProjectIdOrSlug:
+    if data is None or isinstance(data, bool):
+        raise ValueError("invalid")
+    if isinstance(data, int):
+        return data
+    if not isinstance(data, str) or data == "":
+        raise ValueError("invalid")
+    if data.isdecimal() or data == str(ALL_ACCESS_PROJECT_ID):
+        return int(data)
+    if data == ALL_ACCESS_PROJECTS_SLUG:
+        return data
+    if MIXED_SLUG_REGEX.match(data) is None:
+        raise ValueError("invalid_slug")
+    return data
+
+
+def resolve_projects_by_identifiers(
+    identifiers: Iterable[ProjectIdOrSlug],
+    organization: Organization,
+    access: Access,
+    scopes: Collection[str],
+    *,
+    id_allowed: bool = True,
+) -> list[Project]:
+    parsed: list[ProjectIdOrSlug] = []
+    for identifier in identifiers:
+        try:
+            value = parse_project_id_or_slug(identifier)
+        except ValueError:
+            raise ProjectResolutionError("Invalid project") from None
+        if not id_allowed and not isinstance(value, str):
+            raise ProjectResolutionError("Invalid project")
+        parsed.append(value)
+
+    ids = {value for value in parsed if isinstance(value, int)}
+    slugs = {value for value in parsed if isinstance(value, str)}
+    query = Q()
+    if ids:
+        query |= Q(id__in=ids)
+    if slugs:
+        query |= Q(slug__in=slugs)
+    projects = (
+        list(Project.objects.filter(organization=organization).filter(query)) if query else []
+    )
+    by_id = {project.id: project for project in projects}
+    by_slug = {project.slug: project for project in projects}
+
+    resolved: list[Project] = []
+    for value in parsed:
+        project = by_id.get(value) if isinstance(value, int) else by_slug.get(value)
+        if project is None:
+            raise ProjectResolutionError("Invalid project")
+        if not access.has_any_project_scope(project, scopes):
+            raise ProjectResolutionError("Insufficient access to project")
+        resolved.append(project)
+    return resolved
 
 
 class ParsedProjectIdOrSlugParams(NamedTuple):
@@ -111,19 +176,11 @@ class ProjectIdOrSlugField(serializers.Field[ProjectIdOrSlug, object, ProjectIdO
     }
 
     def to_internal_value(self, data: object) -> ProjectIdOrSlug:
-        if data is None or isinstance(data, bool):
-            self.fail("invalid")
-        if isinstance(data, int):
-            return data
-        if not isinstance(data, str) or data == "":
-            self.fail("invalid")
-        if data.isdecimal() or data == str(ALL_ACCESS_PROJECT_ID):
-            return int(data)
-        if data == ALL_ACCESS_PROJECTS_SLUG:
-            return data
-        if MIXED_SLUG_REGEX.match(data) is None:
-            self.fail("invalid_slug")
-        return data
+        try:
+            return parse_project_id_or_slug(data)
+        except ValueError as error:
+            code = str(error)
+            self.fail(code if code in self.error_messages else "invalid")
 
     def to_representation(self, value: ProjectIdOrSlug) -> ProjectIdOrSlug:
         return value
