@@ -8,6 +8,7 @@ from sentry.models.group import Group
 from sentry.seer.smart_assignment.models import SMART_ASSIGNMENT_ACTIVITIES
 from sentry.types.activity import ActivityType
 from sentry.utils import metrics
+from sentry.utils.safe import safe_execute
 from sentry.workflow_engine.handlers.condition.activity_type_in_handler import (
     get_issue_activity_kind,
 )
@@ -27,15 +28,13 @@ logger = logging.getLogger(__name__)
 def schedule_process_workflow_activity(
     *, activity_id: int, group_id: GroupId, detector_id: DetectorId | None
 ) -> None:
-    transaction.on_commit(
-        partial(
-            process_workflow_activity.delay,
-            activity_id=activity_id,
-            group_id=group_id,
-            detector_id=detector_id,
-        ),
-        using=router.db_for_write(Activity),
+    enqueue = partial(
+        process_workflow_activity.delay,
+        activity_id=activity_id,
+        group_id=group_id,
+        detector_id=detector_id,
     )
+    transaction.on_commit(partial(safe_execute, enqueue), using=router.db_for_write(Activity))
 
 
 # Seer runs on an issue and reaches the stage...
