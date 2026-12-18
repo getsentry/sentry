@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from pydantic import BaseModel, Field, ValidationError
 from scm import actions as scm_actions

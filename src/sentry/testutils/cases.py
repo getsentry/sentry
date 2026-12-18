@@ -8,10 +8,10 @@ import time
 import uuid
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from io import BytesIO
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict, cast
 from unittest import TestLoader, mock
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
@@ -131,6 +131,7 @@ from sentry.organizations.services.organization.serial import serialize_rpc_orga
 from sentry.replays.lib.event_linking import transform_event_for_linking_payload
 from sentry.replays.models import ReplayRecordingSegment
 from sentry.rules.actions.base import EventAction
+from sentry.search.eap.trace_metrics.types import TraceMetricType
 from sentry.sentry_metrics import indexer
 from sentry.sentry_metrics.aggregation_option_registry import AggregationOption
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
@@ -2481,10 +2482,23 @@ class TestMigrations(TransactionTestCase):
     # Every test method reruns the whole migration, so set this only when the cases can't
     # share one run.
     allow_multiple_tests = False
+    # The last day the test runs. It only matters until the migration has run in production.
+    run_until: date | None = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         tests = TestLoader().getTestCaseNames(cls)
+        if tests and cls.run_until is None:
+            until = date.today() + timedelta(days=14)
+            raise TypeError(
+                f"{cls.__name__} needs run_until, the last day it runs. Set it two weeks out: "
+                f"run_until = date({until.year}, {until.month}, {until.day})"
+            )
+        if cls.run_until is not None and date.today() > cls.run_until:
+            # A pytest mark skips at collection, before fixtures like SnubaTestCase's run.
+            pytest.mark.skip(reason=f"Its migration has shipped; run_until was {cls.run_until}")(
+                cls
+            )
         if len(tests) > 1 and not cls.allow_multiple_tests:
             raise TypeError(
                 f"{cls.__name__} has {len(tests)} test methods, and each one reruns the migration. "
@@ -3439,7 +3453,7 @@ class TraceMetricsTestCase(BaseTestCase, TraceItemTestCase):
         self,
         metric_name: str,
         metric_value: float,
-        metric_type: Literal["counter", "distribution", "gauge"],
+        metric_type: TraceMetricType,
         metric_unit: str | None = None,
         organization: Organization | None = None,
         project: Project | None = None,
@@ -4176,6 +4190,7 @@ class EnrichmentAttributesTestCase(BaseTestCase):
         project: Project | None = None,
         timestamp: datetime | None = None,
         trace_id: str | None = None,
+        conversation_id: str = "",
     ) -> TraceItem:
         if organization is None:
             organization = self.organization
@@ -4195,6 +4210,7 @@ class EnrichmentAttributesTestCase(BaseTestCase):
             item_type=TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES,
             timestamp=timestamp_proto,
             trace_id=trace_id,
+            conversation_id=conversation_id,
             item_id=uuid4().bytes,
             received=timestamp_proto,
             retention_days=90,

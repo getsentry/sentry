@@ -1,5 +1,9 @@
 import styled from '@emotion/styled';
+import {IconCopy} from '@sentry/icons/copy';
+import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconInput} from '@sentry/icons/input';
+import {IconLink} from '@sentry/icons/link';
 import {IconStar} from '@sentry/icons/star';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -34,6 +38,7 @@ import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
 import {getStrategyLabel} from 'sentry/views/seerWorkflows/strategies';
@@ -47,11 +52,17 @@ import {
   investigationListQueryOptions,
   useDeleteInvestigationMutation,
   useDuplicateInvestigationMutation,
+  updateInvestigationCache,
   useSetInvestigationFavoriteMutation,
 } from './api';
-import {updateInvestigationCache} from './investigationCache';
+import {useOpenRenameInvestigationModal} from './renameInvestigationModal';
 import type {InvestigationListItem, InvestigationTrigger} from './types';
-import {getActorName, getInvestigationPath, useInvestigationsEnabled} from './utils';
+import {
+  getActorName,
+  getInvestigationPath,
+  getRenameDisabledReason,
+  useInvestigationsEnabled,
+} from './utils';
 
 enum ColumnKey {
   NAME = 'title',
@@ -75,18 +86,16 @@ const TableWrapper = styled('div')`
   }
 `;
 
-function getStatusLabel({orchestration, workflowStatus}: InvestigationListItem) {
+function getStatusLabel({workflowStatus}: InvestigationListItem) {
   // Manual investigations have no run, and Seer can add statuses we don't know yet.
-  switch (workflowStatus ?? orchestration?.status) {
+  switch (workflowStatus) {
     case 'pending':
       return t('Queued');
     case 'running':
-    case 'processing':
       return t('Running');
     case 'awaiting_input':
       return t('Needs input');
     case 'succeeded':
-    case 'completed':
       return t('Completed');
     case 'failed':
       return t('Failed');
@@ -98,24 +107,37 @@ function getStatusLabel({orchestration, workflowStatus}: InvestigationListItem) 
 }
 
 function isRunActive(investigation: InvestigationListItem) {
-  return ['pending', 'running', 'processing'].includes(
-    investigation.workflowStatus ?? investigation.orchestration?.status ?? ''
+  return (
+    investigation.workflowStatus === 'pending' ||
+    investigation.workflowStatus === 'running'
   );
 }
 
 function TriggerCell({trigger}: {trigger: InvestigationTrigger}) {
+  switch (trigger.type) {
+    case 'user':
+      return (
+        <Flex align="center" gap="sm" minWidth={0}>
+          <UserAvatar user={trigger.user} size={16} />
+          <Text ellipsis>{getActorName(trigger.user)}</Text>
+        </Flex>
+      );
+    case 'automation':
+      return <AutomationTriggerCell trigger={trigger} />;
+    case 'detector':
+      return <DetectorTriggerCell trigger={trigger} />;
+    default:
+      return null;
+  }
+}
+
+function AutomationTriggerCell({
+  trigger,
+}: {
+  trigger: Extract<InvestigationTrigger, {type: 'automation'}>;
+}) {
   const organization = useOrganization();
   const automationsEnabled = useAutomationsEnabled();
-
-  if (trigger.type === 'user') {
-    return (
-      <Flex align="center" gap="sm" minWidth={0}>
-        <UserAvatar user={trigger.user} size={16} />
-        <Text ellipsis>{getActorName(trigger.user)}</Text>
-      </Flex>
-    );
-  }
-
   const label = t(
     '%s · Run %s',
     trigger.automation.name ?? getStrategyLabel(trigger.automation.strategy),
@@ -131,6 +153,28 @@ function TriggerCell({trigger}: {trigger: InvestigationTrigger}) {
         </TriggerLink>
       ) : (
         label
+      )}
+    </Text>
+  );
+}
+
+function DetectorTriggerCell({
+  trigger,
+}: {
+  trigger: Extract<InvestigationTrigger, {type: 'detector'}>;
+}) {
+  const organization = useOrganization();
+  const {name} = trigger.detector;
+  return (
+    <Text ellipsis>
+      {name === null ? (
+        t('Deleted monitor')
+      ) : (
+        <TriggerLink
+          to={makeMonitorDetailsPathname(organization.slug, trigger.detector.id)}
+        >
+          {name}
+        </TriggerLink>
       )}
     </Text>
   );
@@ -153,20 +197,43 @@ function InvestigationActions({
   onCopy,
   onDelete,
   onDuplicate,
+  onRename,
 }: {
   investigation: InvestigationListItem;
   onCopy: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onRename: () => void;
 }) {
+  const renameDisabledReason = getRenameDisabledReason(investigation);
+
   return (
     <DropdownMenu
       items={[
-        {key: 'copy-link', label: t('Copy link'), onAction: onCopy},
-        {key: 'duplicate', label: t('Duplicate'), onAction: onDuplicate},
+        {
+          key: 'copy-link',
+          label: t('Copy link'),
+          leadingItems: <IconLink />,
+          onAction: onCopy,
+        },
+        {
+          key: 'rename',
+          label: t('Rename'),
+          leadingItems: <IconInput />,
+          disabled: Boolean(renameDisabledReason),
+          tooltip: renameDisabledReason,
+          onAction: onRename,
+        },
+        {
+          key: 'duplicate',
+          label: t('Duplicate'),
+          leadingItems: <IconCopy />,
+          onAction: onDuplicate,
+        },
         {
           key: 'delete',
           label: t('Delete'),
+          leadingItems: <IconDelete />,
           priority: 'danger',
           onAction: () =>
             openConfirmModal({
@@ -219,6 +286,7 @@ export function InvestigationsPage() {
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {copy} = useCopyToClipboard();
+  const openRenameModal = useOpenRenameInvestigationModal();
   const [{query, cursor}, setQueryParams] = useQueryStates({
     query: parseAsString,
     cursor: parseAsString,
@@ -313,6 +381,7 @@ export function InvestigationsPage() {
                 {successMessage: t('Investigation link copied.')}
               )
             }
+            onRename={() => openRenameModal(investigation)}
             onDuplicate={() => duplicateMutation.mutate(investigation)}
             onDelete={() => deleteMutation.mutate(investigation)}
           />

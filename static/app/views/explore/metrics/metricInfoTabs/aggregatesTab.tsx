@@ -10,6 +10,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {getNextDirection} from 'sentry/components/tables/getNextSort';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {decodeColumnOrder} from 'sentry/utils/discover/decodeColumnOrder';
 import {isEquation, parseFunction} from 'sentry/utils/discover/fields';
 import {prettifyTagKey} from 'sentry/utils/fields';
@@ -36,7 +37,6 @@ import {
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
 import {FieldRenderer} from 'sentry/views/explore/tables/fieldRenderer';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,

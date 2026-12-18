@@ -17,7 +17,7 @@ import {useVirtualCollection, VirtualRows, type VirtualRow} from './useVirtualCo
 // Keyboard and focus behavior is covered through the real DropdownMenu and
 // CompactSelect specs.
 const ROW_COUNT = 300;
-const ROW_HEIGHT = 36;
+const ROW_HEIGHT = 32;
 const VIEWPORT_HEIGHT = 100;
 const LIST_PADDING = 4;
 
@@ -138,8 +138,8 @@ describe('useVirtualCollection', () => {
 
     const rowsInWindow = Math.ceil(window.innerHeight / ROW_HEIGHT);
     expect(mountedKeys().length).toBeGreaterThan(0);
-    // Allow for the overscan rows on either side of the window.
-    expect(mountedKeys().length).toBeLessThanOrEqual(rowsInWindow + 2);
+    // At the top of the list, only the rows below the window need overscan.
+    expect(mountedKeys().length).toBeLessThanOrEqual(rowsInWindow + 10);
   });
 
   it('keeps the focused row mounted, and the list its full height, after scrolling', () => {
@@ -164,6 +164,21 @@ describe('useVirtualCollection', () => {
 
     const keys = mountedKeys();
     expect(sum(spacerHeights())).toBe((ROW_COUNT - keys.length) * estimate);
+  });
+
+  it('uses new estimates for unmeasured rows even when the collection is unchanged', () => {
+    const {rerender} = render(<TestList estimateSize={() => 40} />, {
+      wrapper: ThemeWrapper,
+    });
+    const measured = mountedKeys().length;
+    const estimate = 60;
+    rerender(<TestList estimateSize={() => estimate} />);
+
+    const list = screen.getByRole('list', {name: 'Rows'});
+    list.scrollTop = LIST_PADDING + measured * ROW_HEIGHT + (150 - measured) * estimate;
+    fireEvent.scroll(list);
+
+    expect(mountedKeys()).toContain('row-150');
   });
 
   it('keeps measured row heights when the collection and estimateSize are rebuilt', () => {

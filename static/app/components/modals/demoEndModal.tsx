@@ -1,10 +1,10 @@
-import {useCallback, useMemo} from 'react';
+import {Fragment, useCallback, useMemo} from 'react';
 import {css} from '@emotion/react';
-import styled from '@emotion/styled';
-import {IconClose} from '@sentry/icons/close';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {fetchGuides} from 'sentry/actionCreators/guides';
 import {ModalTask} from 'sentry/components/onboardingWizard/modalTask';
@@ -21,7 +21,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 type Props = ModalRenderProps & {tour: string};
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) {
+export default function DemoEndingModal({tour, closeModal, Header, Body, Footer}: Props) {
   const navigate = useNavigate();
   const org = useOrganization();
 
@@ -93,23 +93,19 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
   };
 
   return (
-    <EndModal>
-      <CloseButton
-        size="zero"
-        onClick={() => {
-          trackAnalytics('growth.end_modal_close', {organization: null});
-          if (closeModal) {
-            closeModal();
-          }
-        }}
-        icon={<IconClose size="xs" />}
-      />
-      <ModalHeader>
-        <h2> {t('Tour Complete')} </h2>
-      </ModalHeader>
-      <ModalTask title={cardTitle} />
-      <ModalHeader>{body}</ModalHeader>
-      <ButtonContainer>
+    <Fragment>
+      <Header title={t('Tour Complete')} />
+      <Body>
+        <Stack gap="xl" align="center">
+          <ModalTask title={cardTitle} />
+          <Text as="p" size="lg" align="center">
+            {body}
+          </Text>
+        </Stack>
+      </Body>
+      <Footer>
+        <Button onClick={handleMoreTours}>{t('More Tours')}</Button>
+        <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
         <LinkButton
           variant="primary"
           external
@@ -120,51 +116,12 @@ export default function DemoEndingModal({tour, closeModal, CloseButton}: Props) 
         >
           {t('Sign up for Sentry')}
         </LinkButton>
-        <ButtonBar>
-          <Button onClick={handleMoreTours}>{t('More Tours')} </Button>
-          <Button onClick={handleRestart}>{t('Restart Tour')}</Button>
-        </ButtonBar>
-      </ButtonContainer>
-    </EndModal>
+      </Footer>
+    </Fragment>
   );
 }
 
 export const modalCss = css`
   width: 100%;
   max-width: 500px;
-  [role='document'] {
-    position: relative;
-    padding: 50px 60px;
-  }
-`;
-
-const EndModal = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  align-items: center;
-`;
-
-const ModalHeader = styled('div')`
-  p {
-    font-size: 16px;
-    text-align: center;
-    margin: 0;
-  }
-  h2 {
-    font-size: 2em;
-    margin: 0;
-  }
-`;
-
-const ButtonBar = styled('div')`
-  display: flex;
-  flex-direction: row;
-  gap: 5px;
-  justify-content: center;
-`;
-const ButtonContainer = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 `;

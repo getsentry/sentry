@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 
 from sentry.testutils.cases import APITestCase

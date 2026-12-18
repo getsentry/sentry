@@ -14,6 +14,7 @@ import {
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
+  AnnotationClickDetails,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
@@ -48,6 +49,7 @@ type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
 
 export interface ChartContextDrawerTarget {
+  clicked?: AnnotationClickDetails;
   focus?: TimeRange;
   tab?: ChartContextTab;
 }
@@ -61,6 +63,7 @@ interface ChartContextDrawerProps extends UseDroppedDataParams {
   annotationKinds?: readonly AnnotationKind[];
   onAskSeer?: AskSeerHandler;
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }
 
 export function ChartContextDrawer({
@@ -71,19 +74,23 @@ export function ChartContextDrawer({
   annotationKinds = NO_ANNOTATION_KINDS,
   onAskSeer,
   showAnnotationTabs = false,
+  showDroppedDataTab = true,
 }: ChartContextDrawerProps) {
   const organization = useOrganization();
   const [scope, setScope] = useState<DroppedDataScope>('unexpected');
   const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
-  const hasDroppedDataTab = organization.features.includes(
-    'explore-data-fidelity-annotations'
-  );
+  const hasDroppedDataTab =
+    showDroppedDataTab &&
+    organization.features.includes('explore-data-fidelity-annotations');
   const defaultTab: ChartContextTab = hasDroppedDataTab ? 'dropped-data' : 'annotations';
   const shownContextTab =
     contextTab === 'dropped-data' && !hasDroppedDataTab ? null : contextTab;
   const tab = showAnnotationTabs ? (shownContextTab ?? defaultTab) : 'dropped-data';
 
-  const {droppedEvents, acceptedEvents} = useDroppedData({dataset, interval, projects});
+  const {droppedEvents, acceptedEvents} = useDroppedData(
+    {dataset, interval, projects},
+    {enabled: hasDroppedDataTab}
+  );
   const {
     stats,
     isLoading: isAnnotationStatsLoading,

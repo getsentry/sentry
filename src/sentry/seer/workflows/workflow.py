@@ -358,7 +358,9 @@ class SeerWorkflow:
         """
         try:
             with (
-                outbox_context(transaction.atomic(router.db_for_write(SeerWorkflowConfig))),
+                outbox_context(
+                    transaction.atomic(router.db_for_write(SeerWorkflowConfig)), flush=True
+                ),
                 lock_config(self.organization_id, self.config_id) as config,
             ):
                 definition = get_definition(config.strategy)

@@ -1,8 +1,14 @@
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
-from sentry.investigations.tasks import handle_workflow_run_events, record_participant_inbox_items
+from sentry.investigations.tasks import (
+    handle_alert_events,
+    handle_card_events,
+    handle_workflow_run_events,
+    record_participant_inbox_items,
+)
 from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.notificationthread import NotificationThread
@@ -10,6 +16,7 @@ from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
 from sentry.testutils.cases import TestCase
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
+HANDLE_ALERT_EVENTS = "sentry.investigations.tasks.handle_alert_events"
 CHANNEL_ID = "CXXXXXXXXX3"
 ALERT_TS = "1712345678.111111"
 NEXT_STEPS = {
@@ -40,6 +47,10 @@ class HandleWorkflowRunEventsTest(TestCase):
         update_patch = mock_slack_response("chat_update", body={"ok": True})
         self.update = update_patch.start()
         self.addCleanup(update_patch.stop)
+
+    def handle_events(self) -> None:
+        with patch(HANDLE_ALERT_EVENTS, handle_card_events):
+            handle_workflow_run_events(self.workflow_run.id)
 
     def create_run(self, input_type: str = "anomaly") -> WorkflowRun:
         run = WorkflowRun.objects.create(
@@ -86,7 +97,7 @@ class HandleWorkflowRunEventsTest(TestCase):
                 output={"verdict": verdict, "confidence": confidence, "rationale": "Because."},
             )
         self.add_succeeded_event("judge")
-        handle_workflow_run_events(self.workflow_run.id)
+        self.handle_events()
 
     def add_succeeded_event(self, node_id: str) -> None:
         WorkflowRunEvent.objects.create(
@@ -105,12 +116,12 @@ class HandleWorkflowRunEventsTest(TestCase):
         self.add_supported_report()
         self.write_metadata()
         self.add_succeeded_event("notebook/metadata")
-        handle_workflow_run_events(self.workflow_run.id)
+        self.handle_events()
 
     def finish_next_steps(self, output: dict[str, Any]) -> None:
         self.add_node("notebook/next_steps", output=output)
         self.add_succeeded_event("notebook/next_steps")
-        handle_workflow_run_events(self.workflow_run.id)
+        self.handle_events()
 
     def assert_next_steps_reply(self, call: Any) -> None:
         assert call.kwargs["channel"] == CHANNEL_ID
@@ -143,6 +154,33 @@ class HandleWorkflowRunEventsTest(TestCase):
             {"investigation_run_uuid": str(first_run.uuid)},
         ]
 
+    def test_query_summary_is_written_to_the_trigger_source(self) -> None:
+        self.investigation.update(
+            source={
+                "highlightQuery": {
+                    "title": "Checkout errors",
+                    "snubaQuery": {"aggregate": "count()", "query": "is:unresolved"},
+                }
+            }
+        )
+        self.add_node("query_summary", output={"summary": "Unresolved checkout errors."})
+
+        handle_alert_events(run_id=self.workflow_run.id, succeeded={"query_summary"})
+
+        self.investigation.refresh_from_db()
+        assert (
+            self.investigation.source["highlightQuery"]["summary"] == "Unresolved checkout errors."
+        )
+
+    def test_query_summary_without_a_highlight_query_is_dropped(self) -> None:
+        self.investigation.update(source={})
+        self.add_node("query_summary", output={"summary": "Unresolved checkout errors."})
+
+        handle_alert_events(run_id=self.workflow_run.id, succeeded={"query_summary"})
+
+        self.investigation.refresh_from_db()
+        assert "highlightQuery" not in self.investigation.source
+
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
         self.add_supported_report()
 
@@ -153,11 +191,11 @@ class HandleWorkflowRunEventsTest(TestCase):
         ):
             self.add_succeeded_event("notebook/metadata")
             with _get_announcement_lock(str(self.workflow_run.uuid)).acquire():
-                handle_workflow_run_events(self.workflow_run.id)
+                self.handle_events()
             post.assert_not_called()
 
             self.add_succeeded_event("notebook/metadata")
-            handle_workflow_run_events(self.workflow_run.id)
+            self.handle_events()
 
         post.assert_called_once()
         assert post.call_args.kwargs["channel"] == CHANNEL_ID
@@ -179,7 +217,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             mock_slack_response("chat_update", body={"ok": True}) as update,
             self.tasks(),
         ):
-            handle_workflow_run_events(self.workflow_run.id)
+            self.handle_events()
 
         assert update.call_args.kwargs["channel"] == CHANNEL_ID
         assert update.call_args.kwargs["ts"] == ALERT_TS
@@ -301,6 +339,84 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_not_called()
 
+    def assert_skeptic_result(self, *, alerts: bool, signal: str = "real", **values: str) -> None:
+        dimensions = {
+            "anomaly_sources": "many",
+            "failure_history": "new",
+            "outcome_of_failing_work": "not_done",
+            "estimated_product_importance": "critical",
+            **values,
+        }
+        self.add_node(
+            "verdict_skeptic",
+            output={
+                "outcome": "upheld",
+                "final_signal_verdict": signal,
+                "final_dimensions": {
+                    name: {"value": value, "supporting_evidence": "Because."}
+                    for name, value in dimensions.items()
+                },
+            },
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        assert post.called is alerts
+
+    def test_alert_is_posted_for_a_real_signal_worth_alerting_on(self) -> None:
+        self.assert_skeptic_result(alerts=True)
+
+    def test_alert_is_posted_for_one_source_on_a_customer_facing_feature(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True, anomaly_sources="single", estimated_product_importance="customer_facing"
+        )
+
+    def test_nothing_is_posted_when_the_signal_is_noise(self) -> None:
+        self.assert_skeptic_result(alerts=False, signal="noise")
+
+    def test_nothing_is_posted_when_a_retry_or_fallback_did_the_work(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, outcome_of_failing_work="done_by_retry_or_fallback"
+        )
+
+    def test_nothing_is_posted_for_one_source_on_a_background_task(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, anomaly_sources="single", estimated_product_importance="background"
+        )
+
+    def test_nothing_is_posted_for_one_source_with_a_failure_it_already_had(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, anomaly_sources="single", failure_history="existing"
+        )
+
+    def test_a_dimension_value_that_is_not_known_does_not_lose_the_other_dimensions(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False, anomaly_sources="one", outcome_of_failing_work="done_by_retry_or_fallback"
+        )
+
+    def test_alert_is_posted_when_a_dimension_the_rule_needs_is_not_known(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True, anomaly_sources="one", estimated_product_importance="background"
+        )
+
+    def test_alert_is_posted_when_the_skeptic_result_cannot_be_read(self) -> None:
+        self.add_node(
+            "verdict_skeptic",
+            output={"final_signal_verdict": "maybe", "final_dimensions": {}},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        post.assert_called_once()
+
     def test_alert_is_posted_when_the_skeptic_breaks_a_noise_call(self) -> None:
         self.add_node(
             "verdict_skeptic",
@@ -353,7 +469,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.finish_report()
             self.finish_next_steps(NEXT_STEPS)
             self.add_succeeded_event("notebook/next_steps")
-            handle_workflow_run_events(self.workflow_run.id)
+            self.handle_events()
 
         assert post.call_count == 2
 

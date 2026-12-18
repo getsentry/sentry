@@ -6,12 +6,12 @@ import {ReplayRecordFixture} from 'sentry-fixture/replayRecord';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {renderHook, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import type {ReplayRecord} from 'sentry/types/replay';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {
   replayAttachmentsApiOptions,
   replayRecordApiOptions,
 } from 'sentry/utils/replays/hooks/useReplayData';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {useLiveBadge, useLiveRefresh} from './replayLiveIndicator';
 

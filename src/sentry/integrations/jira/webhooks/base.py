@@ -17,7 +17,7 @@ from sentry_sdk import Scope
 
 from sentry.api.base import Endpoint
 from sentry.constants import ObjectStatus
-from sentry.integrations.jira.forge.invocation_token import ForgeInvocation, ForgeRequestError
+from sentry.integrations.atlassian_forge.invocation_token import ForgeInvocation, ForgeRequestError
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import AtlassianConnectValidationError, get_token

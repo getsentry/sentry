@@ -152,6 +152,8 @@ class SeerAutofixUpdate(NotificationData):
     summary: str | None = None
     handoff_target: CodingAgentProviderType | None = None
     hide_next_trigger: bool = False
+    earlier_stages: list[SeerAutofixUpdate] = Field(default_factory=list)
+    ending: SeerAutofixError | SeerAutofixStopped | SeerAutofixOutOfCredits | None = None
     source: NotificationSource = NotificationSource.SEER_AUTOFIX_UPDATE
 
     @property
@@ -349,6 +351,7 @@ class SeerAgentWriteApprovalTemplate(NotificationTemplate[SeerAgentWriteApproval
 class SeerAutomationRunStarted(NotificationData):
     automation_name: str
     runs_url: str
+    investigation_urls: list[str] = Field(default_factory=list)
     source: NotificationSource = NotificationSource.SEER_AUTOMATION_RUN_STARTED
 
 
@@ -363,10 +366,15 @@ class SeerAutomationRunStartedTemplate(NotificationTemplate[SeerAutomationRunSta
     hide_from_debugger = True
 
     def render(self, data: SeerAutomationRunStarted) -> NotificationRenderedTemplate:
+        # With more than one investigation, the runs page lists them all.
+        if len(data.investigation_urls) == 1:
+            action = NotificationRenderedAction(
+                label="View investigation", link=data.investigation_urls[0]
+            )
+        else:
+            action = NotificationRenderedAction(label="View runs", link=data.runs_url)
         return NotificationRenderedTemplate(
-            subject=f"{data.automation_name} started a run",
-            body=[],
-            actions=[NotificationRenderedAction(label="View runs", link=data.runs_url)],
+            subject=f"{data.automation_name} started a run", body=[], actions=[action]
         )
 
 

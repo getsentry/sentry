@@ -32,15 +32,19 @@ const tableComponentFiles = [
 export const incubator = defineConfig({
   rules: {
     '@sentry/prefer-nuqs': 'error',
+    '@sentry/scraps/no-direct-tooltip': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
+    '@sentry/scraps/no-raw-values': 'error',
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
+    '@sentry/scraps/no-legacy-colors': 'error',
   },
   overrides: [
     {
       files: coreComponentFiles,
       rules: {
+        '@sentry/scraps/no-direct-tooltip': 'off',
         '@sentry/scraps/no-dom-coupling': 'off',
         '@sentry/scraps/prefer-primitives': 'off',
       },
@@ -56,7 +60,11 @@ export const incubator = defineConfig({
     },
     {
       files: testFiles,
-      rules: {...fakeTimerRules, '@sentry/scraps/prefer-primitives': 'off'},
+      rules: {
+        ...fakeTimerRules,
+        '@sentry/scraps/no-direct-tooltip': 'off',
+        '@sentry/scraps/prefer-primitives': 'off',
+      },
     },
   ],
 });
@@ -246,6 +254,8 @@ const config = defineConfig({
     'fixtures/artifact_bundle_duplicated_debug_ids/**/*',
     'fixtures/profiles/embedded.js',
     'api-docs/**/*',
+    // Atlassian Forge apps, built and deployed by the Forge CLI rather than with Sentry.
+    'src/sentry/integrations/*/forge/**/*',
     'src/sentry/static/sentry/js/**/*',
     'src/sentry/templates/sentry/**/*',
     'stylelint.config.js',
@@ -275,6 +285,8 @@ const config = defineConfig({
       },
     ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/no-duplicate-modal-sections': 'error',
+    '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',
       {patterns: restrictedImportPatterns, paths: restrictedImportPaths},
@@ -443,6 +455,7 @@ const config = defineConfig({
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
         'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
       rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },
@@ -562,29 +575,6 @@ const config = defineConfig({
       ],
       rules: {'import/no-nodejs-modules': 'off'},
       env: {node: true},
-    },
-    // These widgets are the intended public entry points for the restricted
-    // insights widget implementations.
-    {
-      files: ['static/app/views/insights/common/components/widgets/*.tsx'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [restrictedConventionsImportPattern],
-            // Allow these implementations only through the public widgets in
-            // the directory selected by this override.
-            paths: restrictedImportPaths.filter(
-              ({name}) =>
-                ![
-                  'sentry/views/insights/common/components/insightsLineChartWidget',
-                  'sentry/views/insights/common/components/insightsAreaChartWidget',
-                  'sentry/views/insights/common/components/insightsTimeSeriesWidget',
-                ].includes(name)
-            ),
-          },
-        ],
-      },
     },
     {
       files: coreComponentFiles,

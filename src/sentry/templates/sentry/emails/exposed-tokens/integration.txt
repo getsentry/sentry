@@ -1,0 +1,24 @@
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}{% with count=tokens|length %}Sentry revoked {{ count|pluralize:"a token,tokens" }} for the internal integration "{{ app_name }}" in your organization {{ organization_name }} because {{ count|pluralize:"it was,they were" }} found in a public location. {{ count|pluralize:"It no longer works,They no longer work" }}, so anything still using {{ count|pluralize:"it,them" }}, such as a script or CI job, fails until you replace {{ count|pluralize:"it,them" }}. The integration is still installed, and its other tokens still work.
+
+Revoked {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}:
+{% for token in tokens %}
+- {{ token.type }}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
+  Integration: {{ app_name }}
+{% if token.created_at %}  Created:   {{ token.created_at|date:"M j, Y" }}
+{% endif %}{% if token.scopes %}  Scopes:    {{ token.scopes }}
+{% endif %}  Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+  SHA-256:   {{ token.sha256 }}
+{% endfor %}
+What to do next:
+
+1. Check for unauthorized use. Revoking a token stops further use, but it doesn't tell us whether anyone used it before then. Look for changes you don't recognize in your organization's audit log (Settings > Audit Log). The audit log records changes, not every request, so also check the data {{ count|pluralize:"the token's scopes,the tokens' scopes" }} could read or change: {{ audit_log_url }}
+
+2. Remove the exposed {{ count|pluralize:"token,tokens" }} from wherever {{ count|pluralize:"it was,they were" }} published, such as a repository and its history, or build logs. Check whether other secrets were stored in the same place, and rotate or revoke any that were.
+
+3. If something still needs a token, create a new one for the integration with only the scopes it needs, store it as a secret, and update whatever used the old one.
+{% if manage_url %}   Settings > {{ manage_label }}: {{ manage_url }}
+{% endif %}{% if security_email %}
+Questions? Contact {{ security_email }}. Never include a token in your message.
+{% endif %}
+You're receiving this because you're an owner of the {{ organization_name }} organization on Sentry.
+{% endwith %}{% endautoescape %}

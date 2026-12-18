@@ -16,7 +16,7 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useIsFetching} from '@tanstack/react-query';
-import {animate, AnimatePresence, motion} from 'framer-motion';
+import {animate, AnimatePresence, motion} from 'motion/react';
 
 import errorIllustration from 'sentry-images/spot/computer-missing.svg';
 
@@ -92,6 +92,7 @@ interface CommandPaletteProps extends ModalRenderProps {
 
 export function CommandPalette({
   Body,
+  Header,
   closeModal,
   openSeerExplorer,
 }: CommandPaletteProps) {
@@ -693,7 +694,12 @@ export function CommandPalette({
     </Fragment>
   );
 
-  return <Body>{content}</Body>;
+  return (
+    <Fragment>
+      <Header aria-label={t('Command palette')} />
+      <Body>{content}</Body>
+    </Fragment>
+  );
 }
 
 /**

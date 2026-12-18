@@ -67,7 +67,12 @@ interface ThinkingBlockProps {
   startTime: Date;
   title: string;
   children?: React.ReactNode;
-  /** Initial expanded state. Defaults to expanded while thinking is active. */
+  /**
+   * Whether the block starts open, read only when it mounts. Left out, it opens
+   * while thinking is active and closes when `endTime` arrives. Given, it starts
+   * that way and stays as the viewer leaves it, even when thinking ends — for
+   * surfaces where the reasoning is background the viewer opens on purpose.
+   */
   defaultExpanded?: boolean;
   endTime?: Date;
   /**
@@ -93,7 +98,7 @@ export function ThinkingBlock({
   const [wasActive, setWasActive] = useState(isActive);
   if (wasActive !== isActive) {
     setWasActive(isActive);
-    if (!isActive) {
+    if (!isActive && defaultExpanded === undefined) {
       setOverride(null);
     }
   }

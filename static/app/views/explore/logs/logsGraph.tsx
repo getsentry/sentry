@@ -18,6 +18,7 @@ import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLL
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {NewQuery} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -45,6 +46,10 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -71,7 +76,6 @@ import {isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {isVisualize, type Visualize} from 'sentry/views/explore/queryParams/visualize';
 import {EXPLORE_CHART_TYPE_OPTIONS} from 'sentry/views/explore/spans/charts';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -170,11 +174,8 @@ function Graph({
   timeseriesResult,
   visualize,
 }: GraphProps) {
-  const organization = useOrganization();
   const showTransformationControls =
-    visualize.visible &&
-    visualize.chartType !== ChartType.HEATMAP &&
-    organization.features.includes('explore-interpolation-and-smoothing');
+    visualize.visible && visualize.chartType !== ChartType.HEATMAP;
   const isShortViewport = useIsShortViewport();
   const {isEmpty: tableIsEmpty, isPending: tableIsPending} = useLogsPageDataQueryResult();
 
@@ -244,7 +245,15 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
-  const {droppedData, layerControl, showConfidence} = useChartLayers({
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
     dataset: DiscoverDatasets.OURLOGS,
     interval: chartInterval,
     plottables,
@@ -252,6 +261,10 @@ function Graph({
     hidden: tableIsEmpty || tableIsPending,
   });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
+    plottables,
+    enabled: !tableIsEmpty && !tableIsPending,
+  });
 
   const Title = (
     <Widget.WidgetTitle
@@ -274,9 +287,15 @@ function Graph({
     chartInfo.series,
     chartInfo.dataScanned
   );
-  const TitleBadges = samplingWarningReason ? (
-    <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
-  ) : null;
+  const TitleBadges =
+    samplingWarningReason || showLowConfidenceTimeSeriesBadge ? (
+      <Fragment>
+        {samplingWarningReason ? (
+          <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
+        ) : null}
+        {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
+      </Fragment>
+    ) : null;
 
   const chartIcon =
     visualize.chartType === ChartType.LINE
@@ -358,6 +377,10 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
+              onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
             />
           )

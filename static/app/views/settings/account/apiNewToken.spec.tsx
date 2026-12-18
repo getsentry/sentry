@@ -1,5 +1,4 @@
 import {ApiTokenFixture} from 'sentry-fixture/apiToken';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
   render,
@@ -210,6 +209,62 @@ describe('ApiNewToken', () => {
     expect(screen.queryByRole('combobox', {name: 'Dashboards'})).not.toBeInTheDocument();
   });
 
+  it('submits attachment scopes', async () => {
+    MockApiClient.clearMockResponses();
+    const assignMock = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+
+    render(<ApiNewToken />);
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Attachments'}),
+      'Read & Write'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            scopes: ['attachment:read', 'attachment:write'],
+          }),
+        })
+      )
+    );
+  });
+
+  it('submits saved query scopes', async () => {
+    MockApiClient.clearMockResponses();
+    const assignMock = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+
+    render(<ApiNewToken />);
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Saved Queries'}),
+      'Read & Write'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            scopes: ['saved_query:read', 'saved_query:write'],
+          }),
+        })
+      )
+    );
+  });
+
   it('submits user preference scopes', async () => {
     MockApiClient.clearMockResponses();
     const assignMock = MockApiClient.addMockResponse({
@@ -238,23 +293,38 @@ describe('ApiNewToken', () => {
     );
   });
 
-  it('does not render service account permissions without the service-accounts flag', () => {
+  it.each([
+    {selection: 'Read', scopes: ['inbox:read']},
+    {selection: 'Read & Write', scopes: ['inbox:read', 'inbox:write']},
+  ])('submits personal inbox scopes for $selection', async ({selection, scopes}) => {
+    MockApiClient.clearMockResponses();
+    const createToken = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
     render(<ApiNewToken />);
-    expect(
-      screen.queryByRole('combobox', {name: 'Service Accounts'})
-    ).not.toBeInTheDocument();
+
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Personal Inbox'}),
+      selection
+    );
+    expect(screen.getByText(scopes.join(', '))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    expect(createToken).toHaveBeenCalledWith(
+      '/api-tokens/',
+      expect.objectContaining({data: expect.objectContaining({scopes})})
+    );
   });
 
-  it('submits service account scopes with the service-accounts flag', async () => {
+  it('submits service account scopes', async () => {
     MockApiClient.clearMockResponses();
     const assignMock = MockApiClient.addMockResponse({
       method: 'POST',
       url: '/api-tokens/',
     });
 
-    render(<ApiNewToken />, {
-      organization: OrganizationFixture({features: ['service-accounts']}),
-    });
+    render(<ApiNewToken />);
 
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'Service Accounts'}),
@@ -273,56 +343,5 @@ describe('ApiNewToken', () => {
         })
       )
     );
-  });
-
-  describe('with granular-permission-scopes-ui', () => {
-    const organization = OrganizationFixture({
-      features: ['granular-permission-scopes-ui'],
-    });
-
-    it('replaces the existing permissions with granular ones', () => {
-      render(<ApiNewToken />, {organization});
-      expect(screen.getByRole('combobox', {name: 'Dashboards'})).toBeInTheDocument();
-      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
-    });
-
-    it('submits the selected levels and the levels before them', async () => {
-      MockApiClient.clearMockResponses();
-      const assignMock = MockApiClient.addMockResponse({
-        method: 'POST',
-        url: '/api-tokens/',
-      });
-
-      render(<ApiNewToken />, {organization});
-
-      await selectEvent.select(
-        screen.getByRole('combobox', {name: 'Dashboards'}),
-        'Write'
-      );
-      await selectEvent.select(screen.getByRole('combobox', {name: 'Members'}), 'Read');
-      await selectEvent.select(
-        screen.getByRole('combobox', {name: 'Member Invites'}),
-        'Invite'
-      );
-
-      const expectedScopes = [
-        'dashboard:read',
-        'dashboard:write',
-        'member:invite',
-        'member:read',
-      ];
-      expect(screen.getByText(expectedScopes.join(', '))).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
-
-      await waitFor(() =>
-        expect(assignMock).toHaveBeenCalledWith(
-          '/api-tokens/',
-          expect.objectContaining({
-            data: expect.objectContaining({scopes: expectedScopes}),
-          })
-        )
-      );
-    });
   });
 });

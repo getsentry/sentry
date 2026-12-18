@@ -3,7 +3,7 @@ import threading
 import time
 from unittest.mock import MagicMock, Mock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
@@ -25,6 +25,7 @@ from sentry.seer.autofix.issue_summary import (
     _trigger_autofix_task,
     get_and_update_group_fixability_score,
     get_automation_stopping_point,
+    get_issue_summary_cache_key,
     get_or_generate_issue_summary,
     is_group_eligible_for_automation,
     run_automation,
@@ -427,8 +428,8 @@ class IssueSummaryTest(APITestCase, SnubaTestCase, OccurrenceTestMixin):
         mock_blocking_acquire.assert_called_once()
         # Ensure generation was NOT called
         mock_generate_summary_core.assert_not_called()
-        # Ensure cache was checked three times (once initially, once after lock failure, and once for hideAiFeatures check)
-        assert mock_cache_get.call_count == 3
+        summary_key = get_issue_summary_cache_key(self.group.id)
+        assert mock_cache_get.call_args_list.count(call(summary_key)) == 2
 
     @patch("sentry.seer.autofix.issue_summary.eventstore.backend.get_event_by_id")
     @patch("sentry.seer.autofix.issue_summary.serialize")

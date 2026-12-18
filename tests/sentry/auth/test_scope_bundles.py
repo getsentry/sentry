@@ -14,21 +14,31 @@ READ_ONLY_BUNDLE = settings.SENTRY_SCOPE_BUNDLES["bundle:read_only"]
 def test_read_only_bundle_scopes() -> None:
     assert READ_ONLY_BUNDLE == {
         "alerts:read",
+        "attachment:read",
         "dashboard:read",
+        "event:read",
+        "inbox:read",
+        "integration:read",
+        "member_directory:read",
+        "organization_meta:read",
+        "project_meta:read",
+        "release:read",
         "replay:read",
         "saved_query:read",
         "seer:read",
+        "sentry_app:read",
         "team:read",
+        "telemetry:read",
         "user_preference:read",
     }
 
 
 def test_expand_adds_bundle_scopes() -> None:
     assert (
-        expand_scope_bundles(["bundle:read_only", "event:read"])
+        expand_scope_bundles(["bundle:read_only", "project:read"])
         == {
             "bundle:read_only",
-            "event:read",
+            "project:read",
         }
         | READ_ONLY_BUNDLE
     )
@@ -82,7 +92,9 @@ def test_read_only_bundle_reaches_no_writes() -> None:
             writes.update(
                 (view_class.__qualname__, method, scope)
                 for method, scopes in scope_map.items()
-                if method not in view_class.read_only_methods
+                # A permission class shared by several endpoints can list methods this one lacks.
+                if hasattr(view_class, method.lower())
+                and method not in view_class.read_only_methods
                 for scope in READ_ONLY_BUNDLE & set(scopes)
             )
     assert writes == set()

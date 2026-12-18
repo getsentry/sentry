@@ -6,9 +6,9 @@ import {useMedia} from '@sentry/scraps/useMedia';
 
 import {useDrawerWidth} from './useDrawerWidth';
 
-const MIN_WIDTH_PERCENT = 20;
-const MAX_WIDTH_PERCENT = 85;
-const DEFAULT_WIDTH_PERCENT = 50;
+export const MIN_WIDTH_PERCENT = 20;
+export const MAX_WIDTH_PERCENT = 85;
+export const DEFAULT_WIDTH_PERCENT = 50;
 
 function getDrawerWidthKey(drawerKey: string) {
   return `drawer-width:${drawerKey}`;
@@ -191,5 +191,3 @@ export function useDrawerResizing({
     enabled: !isSmallScreen && !!drawerKey && enabled,
   };
 }
-
-export {MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT, DEFAULT_WIDTH_PERCENT};

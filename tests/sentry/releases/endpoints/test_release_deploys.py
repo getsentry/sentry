@@ -229,6 +229,7 @@ class ReleaseDeploysCreateTest(APITestCase):
 
         assert deploy.name == "foo"
         assert deploy.environment_id == environment.id
+        assert deploy.new_environment_id == environment.id
         assert deploy.url == "https://www.example.com"
         assert deploy.release == release
 
@@ -586,3 +587,23 @@ class ReleaseDeploysCreateTest(APITestCase):
         assert not ReleaseProjectEnvironment.objects.filter(
             project=self.project, release=release, environment=environment
         ).exists()
+
+    def test_api_token_with_release_write_scope(self) -> None:
+        release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
+        release.add_project(self.project)
+        user = self.create_user(is_staff=False, is_superuser=False)
+        self.create_member(user=user, organization=self.org, teams=list(self.project.teams.all()))
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            api_token = ApiToken.objects.create(user=user, scope_list=["release:write"])
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={"organization_id_or_slug": self.org.slug, "version": release.version},
+        )
+
+        response = self.client.post(
+            url,
+            data={"environment": "production", "projects": [self.project.slug]},
+            HTTP_AUTHORIZATION=f"Bearer {api_token.token}",
+        )
+
+        assert response.status_code == 201, response.content

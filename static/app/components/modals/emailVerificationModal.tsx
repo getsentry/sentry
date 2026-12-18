@@ -16,7 +16,7 @@ export function EmailVerificationModal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>{t('Action Required')}</Header>
+      <Header title={t('Action Required')} />
       <Body>
         <TextBlock>
           {tct(

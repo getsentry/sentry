@@ -5,7 +5,6 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -26,9 +25,10 @@ type ClientFormValues = {
 
 type ClientResponse = {clientID: string; clientSecret: string};
 
-const urlValidation = z.url('Enter a valid URL');
-
-const optionalUrlValidation = urlValidation.or(z.literal(''));
+const optionalUrlValidation = z.union([
+  z.literal(''),
+  z.url({protocol: /^https?$/, error: 'Enter a valid http or https URL'}),
+]);
 
 function spaceSeparatedUrls(requiredMessage: string, invalidMessage: string) {
   return z
@@ -39,7 +39,7 @@ function spaceSeparatedUrls(requiredMessage: string, invalidMessage: string) {
       value =>
         value === '' ||
         (!value.includes(',') &&
-          value.split(/\s+/).every(url => urlValidation.safeParse(url).success)),
+          value.split(/\s+/).every(url => z.url().safeParse(url).success)),
       invalidMessage
     );
 }
@@ -52,7 +52,7 @@ function optionalSpaceSeparatedUrls(invalidMessage: string) {
       value =>
         value === '' ||
         (!value.includes(',') &&
-          value.split(/\s+/).every(url => urlValidation.safeParse(url).success)),
+          value.split(/\s+/).every(url => z.url().safeParse(url).success)),
       invalidMessage
     );
 }
@@ -118,9 +118,7 @@ export function NewInstanceLevelOAuthClient({Body, Footer, Header}: ModalRenderP
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Create New Instance Level OAuth Client</Heading>
-      </Header>
+      <Header title="Create New Instance Level OAuth Client" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="name">

@@ -1,13 +1,14 @@
 /**
  * SearchQueryBuilder tests for optional props that change behavior, such as
  * the disallow* flags, invalid filter keys and messages, autofocus, explicitly
- * typed tags, suggestions, case sensitivity, replaceRawSearchKeys, Ask Seer,
- * field definitions, and async filter keys.
+ * typed tags, suggestions, case sensitivity, replaceRawSearchKeys,
+ * allowCrossAttribute, Ask Seer, field definitions, and async filter keys.
  */
 
 import {Fragment} from 'react';
-import {mutationOptions} from '@tanstack/react-query';
+import {mutationOptions, QueryClientProvider} from '@tanstack/react-query';
 
+import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
   render,
@@ -1334,6 +1335,91 @@ describe('SearchQueryBuilder', () => {
     });
   });
 
+  describe('cross-attribute key', () => {
+    it('creates a * filter from free text on commit when allowCrossAttribute is set', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowCrossAttribute
+          initialQuery=""
+          replaceRawSearchKeys={['*']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('randomValue{Enter}');
+
+      expect(
+        screen.getByRole('row', {name: `*:${WildcardOperators.CONTAINS}randomValue`})
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Edit key for filter: *'})
+      ).toBeInTheDocument();
+    });
+
+    it('keeps a free text value that starts with an operator literal when committing it as a * filter', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowCrossAttribute
+          initialQuery=""
+          replaceRawSearchKeys={['*']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('>5{Enter}');
+
+      expect(
+        screen.getByRole('row', {name: `*:${WildcardOperators.CONTAINS}>5`})
+      ).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('renders a * filter whose value starts with an operator as a valid chip', async () => {
+      render(
+        <SearchQueryBuilder {...defaultProps} allowCrossAttribute initialQuery="*:>5" />
+      );
+
+      expect(await screen.findByRole('row', {name: '*:>5'})).not.toHaveAttribute(
+        'aria-invalid',
+        'true'
+      );
+      expect(
+        screen.getByRole('button', {name: 'Edit value for filter: *'})
+      ).toHaveTextContent('>5');
+    });
+
+    it('does not fetch values when editing a * filter', async () => {
+      const getTagValues = jest.fn(() => Promise.resolve([]));
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowCrossAttribute
+          getTagValues={getTagValues}
+          initialQuery="*:foo"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: *'})
+      );
+
+      expect(
+        await screen.findByRole('combobox', {name: 'Edit filter value'})
+      ).toBeInTheDocument();
+      expect(getTagValues).not.toHaveBeenCalled();
+    });
+
+    it('does not parse * as a filter key when allowCrossAttribute is not set', async () => {
+      render(<SearchQueryBuilder {...defaultProps} initialQuery="*:foo" />);
+
+      expect(await screen.findByRole('row', {name: '*:foo'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Edit key for filter: *'})
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe('matchKeySuggestions', () => {
     it('renders the matched key suggestions when the value matches the pattern', async () => {
       render(
@@ -1927,6 +2013,39 @@ describe('SearchQueryBuilder', () => {
       {key: 'async_tag_one', name: 'Async Tag One', kind: FieldKind.TAG},
       {key: 'async_tag_two', name: 'Async Tag Two', kind: FieldKind.TAG},
     ];
+
+    it('fetches keys only for the trailing input and the focused gap', async () => {
+      const queryClient = makeTestQueryClient();
+      const getTagKeys = jest.fn().mockResolvedValue([]);
+      render(
+        <QueryClientProvider client={queryClient}>
+          <SearchQueryBuilder
+            {...defaultProps}
+            getTagKeys={getTagKeys}
+            initialQuery="foo is:unresolved brow assigned:me"
+          />
+        </QueryClientProvider>
+      );
+
+      expect(getTagKeys).toHaveBeenCalledWith('');
+      expect(getTagKeys).not.toHaveBeenCalledWith('foo');
+      expect(getTagKeys).not.toHaveBeenCalledWith('brow');
+
+      await userEvent.click(screen.getByDisplayValue('brow'));
+
+      expect(getTagKeys).toHaveBeenCalledWith('brow');
+      expect(getTagKeys).not.toHaveBeenCalledWith('foo');
+      expect(
+        await screen.findByRole('option', {name: 'browser.name'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(document.body);
+      getTagKeys.mockClear();
+      await act(() => queryClient.refetchQueries({type: 'active'}));
+
+      expect(getTagKeys).toHaveBeenCalledWith('');
+      expect(getTagKeys).not.toHaveBeenCalledWith('brow');
+    });
 
     it('displays async keys in the filter key dropdown', async () => {
       const mockGetTagKeys = jest.fn().mockResolvedValue(asyncTags);

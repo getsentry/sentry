@@ -201,6 +201,7 @@ export type ParseResult = ParseResultToken[];
 
 /** The structural part of the frontend's `SearchConfig`. */
 export type SearchConfig = {
+  allowCrossAttribute: boolean;
   /** Parse `key://pattern//` as a regex filter rather than literal text. */
   allowRegex: boolean;
   booleanKeys: Set<string>;
@@ -255,6 +256,7 @@ export const defaultConfig: SearchConfig = {
     'symbolicated_in_app',
   ]),
   sizeKeys: new Set(),
+  allowCrossAttribute: false,
   allowRegex: false,
 };
 
@@ -319,7 +321,7 @@ function joinListItem<V>([space1, comma, space2, value]: RawListItem<V>): ListIt
 }
 
 /** What the grammar passes to the converter's constructor. */
-export type ConverterOptions<C extends SearchConfig> = {
+export type ConverterOptions<C> = {
   config: C;
   location: () => SourceLocation;
   text: () => string;
@@ -724,6 +726,10 @@ export class TokenConverter<C extends SearchConfig = SearchConfig> {
   /** Whether a text filter on this key may carry a comparison operator. */
   predicateTextOperator(key: KeyToken): boolean {
     return this.config.textOperatorKeys.has(getKeyName(key));
+  }
+
+  predicateCrossAttributeKey(): boolean {
+    return this.config.allowCrossAttribute;
   }
 
   /** Whether to build {@link LogicGroupToken}s for parenthesized terms. */

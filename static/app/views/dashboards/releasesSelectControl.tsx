@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import styled from '@emotion/styled';
 import {IconReleases} from '@sentry/icons/releases';
 import {useDebouncer} from '@tanstack/react-pacer';
@@ -48,9 +48,13 @@ export function ReleasesSelectControl({
   id,
 }: ReleasesSelectControlProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeReleases, setActiveReleases] = useState(selectedReleases);
+  const [pendingReleases, setPendingReleases] = useState<string[] | null>(null);
   const [isReleasesDropdownOpen, setIsReleasesDropdownOpen] = useState(false);
   const searchDebouncer = useDebouncer(setSearchTerm, {wait: DEFAULT_DEBOUNCE_DURATION});
+  const activeReleases =
+    isReleasesDropdownOpen && pendingReleases !== null
+      ? pendingReleases
+      : selectedReleases;
 
   // Event counts are lazy-loaded only when the dropdown is open to reduce API calls
   const {data: releases, isLoading: loading} = useReleases(
@@ -63,11 +67,6 @@ export function ReleasesSelectControl({
     searchDebouncer.cancel();
     setSearchTerm('');
   }
-
-  useEffect(() => {
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect, react/no-deriving-state-in-effects
-    setActiveReleases(selectedReleases);
-  }, [selectedReleases]);
 
   const triggerLabel = activeReleases.length ? (
     <TextOverflow>{activeReleases[0]} </TextOverflow>
@@ -126,13 +125,14 @@ export function ReleasesSelectControl({
           ],
         },
       ]}
-      onChange={opts => setActiveReleases(opts.map(opt => opt.value as string))}
+      onChange={opts => setPendingReleases(opts.map(opt => opt.value as string))}
       onOpenChange={setIsReleasesDropdownOpen}
       onClose={() => {
         resetSearch();
-        if (!isEqual(activeReleases, selectedReleases)) {
-          handleChangeFilter?.({[DashboardFilterKeys.RELEASE]: activeReleases});
+        if (pendingReleases !== null && !isEqual(pendingReleases, selectedReleases)) {
+          handleChangeFilter?.({[DashboardFilterKeys.RELEASE]: pendingReleases});
         }
+        setPendingReleases(null);
       }}
       value={activeReleases}
       trigger={triggerProps => (

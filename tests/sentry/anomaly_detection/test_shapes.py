@@ -21,6 +21,7 @@ from sentry.anomaly_detection.inputs.shapes import (
     LOOKBACK,
     SHAPE_TTL,
     build_shapes,
+    collect_shapes,
     compute,
     load,
     store,
@@ -121,7 +122,7 @@ def test_unreadable_shapes_load_as_missing() -> None:
     client().set("anomaly-detection:{1}:shape:v1:2025-10-08", b"corrupt")
     with mock.patch.object(shapes, "metrics") as metrics:
         assert load(1, DAY0) is None
-    metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable")
+    metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable", sample_rate=1.0)
 
 
 class BuildShapesTest(TestCase):
@@ -182,6 +183,16 @@ class BuildShapesTest(TestCase):
         services = {Service(self.project.id, "prod"): 2.0, Service(other.id, "prod"): 2.0}
         assert built.users == {DAY0 - DAY: services, DAY0: services}
         assert load(self.organization.id, DAY0) == built
+
+    def test_collect_shapes_matches_a_build_without_storing(self) -> None:
+        rows = [
+            SeriesRow(hour, SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0)
+            for hour in _hourly(DAY0, lambda _: None)
+        ]
+        with mock.patch.object(shapes, "collect", return_value=rows):
+            collected = collect_shapes(self.organization, [self.project], DAY0)
+            assert load(self.organization.id, DAY0) is None
+            assert build_shapes(self.organization, [self.project], DAY0) == collected
 
     def test_a_build_already_running_is_skipped(self) -> None:
         def history(*args: object) -> list[SeriesRow[Hour]]:

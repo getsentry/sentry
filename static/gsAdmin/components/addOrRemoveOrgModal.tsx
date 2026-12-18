@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ORG_ROLES} from 'sentry/constants';
@@ -30,7 +30,7 @@ const removeFromOrgSchema = z.object({
   organizationSlug: z.string().trim().min(1, 'Organization slug is required'),
 });
 
-function AddToOrgModal({
+export function AddToOrgModal({
   Header,
   Body,
   Footer,
@@ -67,9 +67,7 @@ function AddToOrgModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Add Member to an Organization</Heading>
-      </Header>
+      <Header title="Add Member to an Organization" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="organizationSlug">
@@ -105,7 +103,7 @@ function AddToOrgModal({
   );
 }
 
-function RemoveFromOrgModal({
+export function RemoveFromOrgModal({
   Header,
   Body,
   Footer,
@@ -141,9 +139,7 @@ function RemoveFromOrgModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Remove Member from an Organization</Heading>
-      </Header>
+      <Header title="Remove Member from an Organization" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="organizationSlug">
@@ -166,5 +162,3 @@ function RemoveFromOrgModal({
     </form.AppForm>
   );
 }
-
-export {AddToOrgModal, RemoveFromOrgModal};

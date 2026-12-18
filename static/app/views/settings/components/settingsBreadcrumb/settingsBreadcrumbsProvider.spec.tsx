@@ -159,25 +159,15 @@ describe('SettingsBreadcrumbsProvider', () => {
             },
             children: [
               {
+                path: 'keys/:keyId/',
                 handle: {
                   settingsBreadcrumb: {
-                    type: 'project',
-                    to: '/settings/:orgId/projects/:projectId/',
+                    type: 'link',
+                    label: 'Client Keys',
+                    to: '/settings/:orgId/projects/:projectId/keys/',
                   } satisfies SettingsBreadcrumb,
                 },
-                children: [
-                  {
-                    path: 'keys/:keyId/',
-                    handle: {
-                      settingsBreadcrumb: {
-                        type: 'link',
-                        label: 'Client Keys',
-                        to: '/settings/:orgId/projects/:projectId/keys/',
-                      } satisfies SettingsBreadcrumb,
-                    },
-                    element: <div />,
-                  },
-                ],
+                element: <div />,
               },
             ],
           },

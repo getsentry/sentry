@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 
 from sentry import features
