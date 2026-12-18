@@ -2005,21 +2005,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "store.enable-inline-payloads",
-    type=Float,
-    default=1.0,
-    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Suppresses working-cache keys only for events entering in the inline cohort.
-# Keyless events remain inline after rollout changes; keyed events keep writing.
-# Unprocessed backups are also passed inline instead of being written to Redis.
-register(
-    "store.disable-processing-store",
-    type=Bool,
-    default=True,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "post_process.get-autoassign-owners",
     type=Sequence,
     default=[],
@@ -3122,22 +3107,12 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "backpressure.high_watermarks.processing-store",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "backpressure.high_watermarks.processing-locks",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
     "backpressure.high_watermarks.post-process-locks",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "backpressure.high_watermarks.processing-store-transactions",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
