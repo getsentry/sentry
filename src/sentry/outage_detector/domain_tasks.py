@@ -97,6 +97,8 @@ def _trim_week(client: RedisCluster[str] | StrictRedis[str], week: str, deadline
             break
         # The stubs say a list of members, but each item is a (member, score) pair.
         dropped = cast(list[tuple[str, float]], client.zpopmin(key, min(excess, _TRIM_CHUNK)))
+        # A writer can re-add a dropped domain with its old count. That domain's next write
+        # resets the score to the count of its new HyperLogLog.
         with client.pipeline(transaction=False) as pipe:
             for domain, _ in dropped:
                 pipe.unlink(domain_orgs_key(week, domain))
