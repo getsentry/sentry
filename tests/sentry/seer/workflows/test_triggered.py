@@ -90,5 +90,5 @@ class TriggeredAutomationTest(TestCase):
         kwargs = start.call_args_list[0].kwargs
         assert kwargs["project_ids"] == [self.project.id]
         assert kwargs["prompt"].startswith(PROMPT)
-        assert "event: issue.created" in kwargs["prompt"]
+        assert "type: issue.created" in kwargs["prompt"]
         assert self.group.qualified_short_id in kwargs["prompt"]
