@@ -37,14 +37,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # semgrep ci exits 1 when a finding matches a blocking policy. These scans
-      # only report results; they shouldn't fail on findings.
       - name: Scan dependencies
         if: github.event_name == 'push'
-        continue-on-error: true
         run: semgrep ci --supply-chain
 
       - name: Full scan
         if: github.event_name != 'push'
-        continue-on-error: true
         run: semgrep ci
