@@ -1271,7 +1271,16 @@ class SourceMapsEndpoint(ProjectEndpoint):
             on_results=serialize_results,
         )
 
-    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
+    # Deprecated, but never browns out and is never removed (FS-678):
+    # - `cleanArtifacts` in webpack-plugin 1.x, bundler plugins < 2.17.0 and vite-plugin-sentry
+    #   runs `sentry-cli releases files <release> delete --all`, which sends this DELETE on every
+    #   build, and those plugins fail the build on any CLI error, 410 included.
+    #   https://github.com/getsentry/sentry-cli/blob/2.58.6/src/api/mod.rs#L659-L680
+    # - Once release files are gone, answer 204 and do nothing: artifact bundles never needed
+    #   this cleanup.
+    # - It stays deprecated so the header, metric and OpenAPI flag still warn other callers and
+    #   track usage. Only the 410 is skipped.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="all")
     def delete(self, request: Request, project: Project) -> Response:
         """
         Delete an Archive

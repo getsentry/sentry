@@ -28,6 +28,7 @@ from sentry.models.release import Release
 from sentry.models.releasefile import ReleaseFile
 from sentry.tasks.assemble import assemble_dif
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.response import close_streaming_response
 from sentry.testutils.objectstore import debug_files_test_both_backends
 from sentry.testutils.skips import requires_objectstore
@@ -840,6 +841,27 @@ class SourceMapsEndpointTest(APITestCase):
             RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
         )
         assert not ReleaseFile.objects.filter(release_id=release.id).exists()
+
+    @override_settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True)
+    def test_source_maps_delete_never_browns_out(self) -> None:
+        # Bundler plugins with `cleanArtifacts` send this DELETE on every build through
+        # sentry-cli and fail the build if it errors.
+        release = Release.objects.create(organization_id=self.project.organization_id, version="1")
+        release.add_project(self.project)
+        brownout = RELEASE_FILES_API_DEPRECATION_DATE + timedelta(days=1, hours=12)
+
+        with freeze_time(brownout):
+            token = self.create_user_auth_token(user=self.user, scope_list=["project:releases"])
+            auth = f"Bearer {token.plaintext_token}"
+
+            response = self.client.delete(self.url + "?name=1", HTTP_AUTHORIZATION=auth)
+            assert response.status_code == 204, response.content
+            assert response["X-Sentry-Deprecation-Date"] == (
+                RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+            )
+
+            response = self.client.get(self.url, HTTP_AUTHORIZATION=auth)
+            assert response.status_code == 410, response.content
 
     def test_source_maps_release_archive(self) -> None:
         release = Release.objects.create(organization_id=self.project.organization_id, version="1")
