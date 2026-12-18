@@ -1,10 +1,15 @@
-import type {Block} from './types';
+import type {Block, SeerExplorerChatReferrer} from './types';
 
 /**
  * An "Ask Seer" question: shown in Explorer as Seer's, and sent with the user's reply.
  * `context` is the JSON the entry point captured when it was clicked.
  */
-export type ChatPrompt = {text: string; context?: string};
+export type ChatPrompt = {
+  text: string;
+  context?: string;
+  /** Which "Ask Seer" entry point showed the question, recorded on a chat its reply starts. */
+  referrer?: SeerExplorerChatReferrer;
+};
 
 /** The question a user message answered, which the chat endpoint stores in its metadata. */
 export function getBlockChatPrompt(block: Block): ChatPrompt | null {

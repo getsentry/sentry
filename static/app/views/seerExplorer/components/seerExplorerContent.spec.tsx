@@ -630,7 +630,13 @@ describe('SeerExplorerContent', () => {
       // The explicit null run id is what forces a fresh run rather than a post
       // into the run that just failed.
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          null,
+          undefined,
+          undefined
+        );
       });
     });
   });
@@ -3167,7 +3173,13 @@ describe('SeerExplorerContent', () => {
       renderContent({initialQuery: 'why is this slow?'});
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          undefined,
+          undefined,
+          undefined
+        );
       });
       expect(creditCheck).toHaveBeenCalledTimes(1);
       expect(
@@ -3202,7 +3214,13 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          undefined,
+          undefined,
+          undefined
+        );
       });
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(textarea).toHaveTextContent('my own question');
@@ -3258,7 +3276,13 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          undefined,
+          undefined,
+          undefined
+        );
       });
     });
 
