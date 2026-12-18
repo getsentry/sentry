@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, TypedDict
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
+from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -546,10 +547,6 @@ def _announce_once(
     if install is None:
         lifecycle.record_halt(halt_reason="integration_not_found")
         return
-    # Only the staging app gets the scopes that later additions to this message will need.
-    if install.model.provider != IntegrationProviderSlug.SLACK_STAGING:
-        lifecycle.record_halt(halt_reason="not_staging_app")
-        return
     provider_key = NotificationProviderKey(install.model.provider)
     renderable = _render_announcement(
         investigation=investigation, install=install, headline=headline, summary=summary
@@ -586,6 +583,44 @@ def _announce_once(
     )
 
 
+def get_investigation_channel(*, organization: Organization) -> str | None:
+    """
+    The channel Seer announces investigations in.
+    If first_class_slack_seer_channel is configured, use it otherwise fall back to the default.
+    """
+    from sentry.integrations.slack.default_channel import get_default_channel
+
+    if channel_id := organization.get_option("sentry:first_class_slack_seer_channel"):
+        return channel_id
+
+    default_channel = get_default_channel(organization=organization)
+    return default_channel["channel_id"] if default_channel else None
+
+
+def get_investigation_integration_id(*, organization: Organization) -> int | None:
+    """
+    The Slack installation that posts in the investigation channel.
+    The first_class_slack_seer_channel configuration doesn't store an integration ID, so we look
+    for the first staging installation instead.
+    If it's not configured, use the organization default instead.
+    """
+    from sentry.integrations.slack.default_channel import get_default_channel
+
+    if organization.get_option("sentry:first_class_slack_seer_channel"):
+        integrations = integration_service.get_integrations(
+            organization_id=organization.id,
+            providers=[IntegrationProviderSlug.SLACK_STAGING.value],
+            status=ObjectStatus.ACTIVE,
+            org_integration_status=ObjectStatus.ACTIVE,
+        )
+        if not integrations:
+            return None
+        return min(integration.id for integration in integrations)
+
+    default_channel = get_default_channel(organization=organization)
+    return default_channel["integration_id"] if default_channel else None
+
+
 def update_investigation_work_object(*, investigation: Notebook) -> None:
     """
     Pushes the investigation's latest state to each announcement's Work Object card in the
@@ -595,7 +630,7 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
     organization = investigation.organization
     if not features.has("organizations:investigations-first-class-slack", organization):
         return
-    channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
+    channel_id = get_investigation_channel(organization=organization)
     if not channel_id:
         return
     threads = [
