@@ -1782,7 +1782,8 @@ describe('Dashboards > Detail', () => {
 
       await userEvent.click(screen.getByTestId('filter-bar-cancel'));
 
-      screen.getByText('All Releases');
+      await waitFor(() => expect(router.location.query.release).toBeUndefined());
+      expect(await screen.findByText('All Releases')).toBeInTheDocument();
     });
 
     it('disables the edit-dashboard button when there are unsaved filters', async () => {
