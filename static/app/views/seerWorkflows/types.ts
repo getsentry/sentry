@@ -174,6 +174,10 @@ export type SeerWorkflowConfigResponse = {
   environments: string[];
   filters: Record<string, unknown>;
   id: string;
+  /**
+   * Workflow engine filter conditions an issue must match
+   */
+  issueFilters: IssueFilter[];
   monitorIds: number[];
   /**
    * When the automation next starts on its schedule. Null when it is paused or has
@@ -189,10 +193,6 @@ export type SeerWorkflowConfigResponse = {
   serviceAccount: SeerServiceAccountResponse | null;
   slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
-  /**
-   * Workflow engine filter conditions an issue must match
-   */
-  issueFilters: IssueFilter[];
   triggers: IssueTrigger[] | null;
   version: number;
   /**
@@ -267,6 +267,7 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
         strategy: 'triggered_investigation';
         triggers: IssueTrigger[];
         issueFilters?: IssueFilter[];
+        monitorIds?: number[];
         projectIds?: number[];
       }
     | {
@@ -295,19 +296,30 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
     | {
         actionSettings?: SeerWorkflowActionSettings;
         cronSchedules?: WorkflowCronSchedule[];
+        issueFilters?: never;
         monitorIds?: never;
         /**
          * [-1] for all projects, otherwise selected project IDs
          */
-        issueFilters?: IssueFilter[];
         projectIds?: number[];
+        triggers?: never;
+      }
+    | {
+        actionSettings?: {prompt: string};
+        cronSchedules?: never;
+        issueFilters?: IssueFilter[];
+        /**
+         * Replaces the monitors whose issues start a run
+         */
+        monitorIds?: number[];
+        projectIds?: never;
         triggers?: IssueTrigger[];
       }
     | {
         actionSettings?: never;
         cronSchedules?: never;
-        monitorIds?: number[];
         issueFilters?: never;
+        monitorIds?: number[];
         projectIds?: never;
         triggers?: never;
       }

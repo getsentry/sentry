@@ -1,0 +1,75 @@
+#!/usr/bin/env python
+# Through the automations API: creates a triggered automation from projectIds, then adds one
+# more monitor from another project with monitorIds, and prints the scope after each step.
+
+from sentry.runner import configure
+
+configure()
+
+import sys
+
+from rest_framework.test import APIClient
+
+from sentry.models.organization import Organization
+from sentry.models.project import Project
+from sentry.seer.workflows.base import REQUIRED_SERVICE_ACCOUNT_SCOPES
+from sentry.users.models.user import User
+from sentry.workflow_engine.models import Detector
+
+SCOPES = sorted({"event:read", "member:read", "org:read", "project:read", "team:read", *REQUIRED_SERVICE_ACCOUNT_SCOPES})
+
+
+def write(message: str) -> None:
+    sys.stdout.write(f"> {message}\n")
+    sys.stdout.flush()
+
+
+def describe(monitor_ids: list[int]) -> list[str]:
+    return [
+        f"{d.id}:{d.type}@{d.project.slug}"
+        for d in Detector.objects.filter(id__in=monitor_ids).select_related("project").order_by("id")
+    ]
+
+
+def main() -> None:
+    organization = Organization.objects.get(slug="sentry")
+    first, second = Project.objects.filter(organization=organization, slug__in=sys.argv[1:3] or ["devserver", "internal"]).order_by("id")
+    client = APIClient()
+    client.force_authenticate(User.objects.filter(is_superuser=True).order_by("id").first())
+    url = f"/api/0/organizations/{organization.slug}/seer/workflows/configs/"
+
+    response = client.post(
+        url,
+        {
+            "strategy": "triggered_investigation",
+            "name": "Monitor scope demo",
+            "triggers": ["issue.created"],
+            "projectIds": [first.id],
+            "issueFilters": [{"type": "issue_priority_greater_or_equal", "comparison": 75}],
+            "actionSettings": {"prompt": "Find the root cause of this new issue."},
+            "serviceAccount": {"scopes": SCOPES, "allProjects": True},
+        },
+        format="json",
+    )
+    write(f"POST with projectIds=[{first.slug}] -> {response.status_code}")
+    if response.status_code >= 300:
+        sys.exit(f"> {response.data}")
+    config = response.data["workflow"] if "workflow" in response.data else response.data
+    write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} issueFilters={config['issueFilters']}")
+
+    other = Detector.objects.filter(project=second, status=0).exclude(type="issue_stream").order_by("id").first()
+    other = other or Detector.objects.filter(project=second, status=0).order_by("id").first()
+    detail = f"{url}{config['id']}/"
+    response = client.put(detail, {"projectIds": [second.id]}, format="json")
+    write(f"PUT with projectIds -> {response.status_code} {response.data}")
+    response = client.put(detail, {"monitorIds": [*config["monitorIds"], other.id]}, format="json")
+    write(f"PUT adding monitor {describe([other.id])} -> {response.status_code}")
+    if response.status_code >= 300:
+        sys.exit(f"> {response.data}")
+    config = response.data["workflow"] if "workflow" in response.data else response.data
+    write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} version={config['version']}")
+    write(f"  edit it at /organizations/{organization.slug}/seer/automations/{config['id']}/")
+
+
+if __name__ == "__main__":
+    main()

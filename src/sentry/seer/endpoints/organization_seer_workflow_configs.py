@@ -70,6 +70,7 @@ from sentry.seer.workflows.base import (
     lock_config,
 )
 from sentry.seer.workflows.breached_metrics import (
+    MONITOR_SCOPED_STRATEGIES,
     ConnectedMonitor,
     get_config_monitors_bulk,
     get_monitor_project_ids,
@@ -400,7 +401,10 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
                         "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
                     }
                 )
-        elif "monitorIds" in data:
+        elif (
+            "monitorIds" in data
+            and data["strategy"] != SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
+        ):
             raise serializers.ValidationError(
                 {"monitorIds": "This automation type does not support monitor selection."}
             )
@@ -709,7 +713,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         project_ids: list[int] = data.get("projectIds") or []
         monitor_ids: list[int] = data.get("monitorIds") or []
-        if strategy is SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
+        if monitor_ids:
             denied = _check_project_access(
                 get_monitor_project_ids(monitor_ids, organization),
                 request=request,
@@ -767,8 +771,11 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     organization_id=organization.id,
                     strategy=strategy,
                     enabled=data["enabled"],
+                    # projectIds is a shortcut for those projects' issue stream monitors.
                     scope=(
-                        AllProjects()
+                        SelectedMonitors(tuple(monitor_ids))
+                        if monitor_ids
+                        else AllProjects()
                         if set(project_ids) == ALL_ACCESS_PROJECTS
                         else SelectedProjects(tuple(project_ids))
                     ),
@@ -957,6 +964,10 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
             )
 
         if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
+            if project_ids is not None:
+                return Response(
+                    {"detail": "Change a triggered automation's scope with monitorIds."}, status=400
+                )
             if environments:
                 return Response(
                     {"detail": "Triggered automations cover all environments."}, status=400
@@ -1420,8 +1431,8 @@ def serialize_workflow_config(
     if not is_scheduled(config.strategy):
         trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors]
-    if config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
-        # Metric automation projects come from their connected monitors.
+    if config.strategy in MONITOR_SCOPED_STRATEGIES and not filters.all_projects:
+        # Their projects come from their connected monitors.
         project_ids = sorted({m.project_id for m in connected_monitors})
     elif filters.all_projects:
         project_ids = [ALL_ACCESS_PROJECT_ID]

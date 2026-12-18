@@ -2,7 +2,6 @@ import {z} from 'zod';
 
 import {t} from 'sentry/locale';
 import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
-import {unreachable} from 'sentry/utils/unreachable';
 import type {
   SeerWorkflowConfigResponse,
   WorkflowStrategy,
@@ -46,6 +45,8 @@ export const startsSchema = z.discriminatedUnion('on', [
     triggers: z.array(z.enum(ISSUE_TRIGGERS)).min(1, t('Choose at least one trigger.')),
     // Workflow engine validates these, so new filters need no change here
     filters: z.array(z.custom<DataCondition>()),
+    // Empty on create, where the chosen projects' issue stream monitors are connected
+    monitorIds: z.array(z.string()),
   }),
 ]);
 
@@ -78,7 +79,7 @@ export const START_COVERS_ALL_PROJECTS: Record<StartKind, boolean> = {
 export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} = {
   // Every day at midnight
   schedule: {on: 'schedule', crontabs: ['0 0 * * *'], timezone: 'UTC', environment: ''},
-  trigger: {on: 'trigger', triggers: ['issue.created'], filters: []},
+  trigger: {on: 'trigger', triggers: ['issue.created'], filters: [], monitorIds: []},
 };
 
 /**
@@ -94,6 +95,7 @@ export function getSavedStarts(config: SeerWorkflowConfigResponse): Starts {
         ...filter,
         id: String(index),
       })),
+      monitorIds: config.monitorIds.map(String),
     };
   }
   const cronSchedules = config.cronSchedules ?? [];
@@ -122,18 +124,4 @@ export function getTriggerFields(starts: Extract<Starts, {on: 'trigger'}>) {
     triggers: starts.triggers,
     issueFilters: starts.filters.map(({type, comparison}) => ({type, comparison})),
   };
-}
-
-/**
- * The fields of a save request that depend on how the automation starts
- */
-export function getStartFields(starts: Starts) {
-  switch (starts.on) {
-    case 'schedule':
-      return getScheduleFields(starts);
-    case 'trigger':
-      return getTriggerFields(starts);
-    default:
-      return unreachable(starts);
-  }
 }

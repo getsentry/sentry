@@ -260,24 +260,30 @@ class MonitorSelectionChange:
     removed_count: int
 
 
+MONITOR_SCOPED_STRATEGIES = frozenset(
+    {
+        SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+        SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+    }
+)
+
+
 def get_config_monitors_bulk(
     configs: Sequence[SeerWorkflowConfig], *, project_filter: Sequence[int] | None = None
 ) -> dict[int, list[ConnectedMonitor]]:
     """
-    Return the active metric monitors connected to each metric automation, sorted by
+    Return the active monitors connected to each monitor-scoped automation, sorted by
     monitor ID. With ``project_filter``, only monitors in
     those projects are included.
     """
     config_ids_by_workflow_id = {
         config.backing_workflow_id: config.id
         for config in configs
-        if config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
-        and config.backing_workflow_id is not None
+        if config.strategy in MONITOR_SCOPED_STRATEGIES and config.backing_workflow_id is not None
     }
     connections = DetectorWorkflow.objects.filter(
         workflow_id__in=config_ids_by_workflow_id,
         workflow__status=ObjectStatus.ACTIVE,
-        detector__type=MetricIssue.slug,
         detector__status=ObjectStatus.ACTIVE,
         detector__project__status=ObjectStatus.ACTIVE,
     )

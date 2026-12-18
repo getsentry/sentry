@@ -29,6 +29,7 @@ import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerWorkflowConfigCreateRequest,
   SeerWorkflowConfigResponse,
+  SeerWorkflowConfigUpdateRequest,
 } from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
@@ -40,7 +41,6 @@ import {
   DEFAULT_STARTS,
   getSavedStarts,
   getScheduleFields,
-  getStartFields,
   getTriggerFields,
   START_COVERS_ALL_PROJECTS,
   START_KINDS,
@@ -73,6 +73,7 @@ import {
   slackChannelSchema,
 } from './slackChannel';
 import {SlackNotificationsField} from './slackNotificationsField';
+import {TriggerMonitors} from './triggerMonitors';
 
 // Matches the backend's limit
 const MAX_PROMPT_LENGTH = 4096;
@@ -220,12 +221,32 @@ export function InvestigationAutomationForm(
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
-    const config = await updateConfig.mutateAsync({
-      ...sharedFields,
-      ...getStartFields(starts),
-      ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
-      name: props.name,
-    });
+    let update: SeerWorkflowConfigUpdateRequest;
+    switch (starts.on) {
+      case 'schedule':
+        update = {
+          ...sharedFields,
+          ...getScheduleFields(starts),
+          ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
+          name: props.name,
+        };
+        break;
+      case 'trigger': {
+        // After create, a triggered automation's scope is its connected monitors
+        const {projectIds: _projectIds, ...triggerFields} = sharedFields;
+        update = {
+          ...triggerFields,
+          ...getTriggerFields(starts),
+          monitorIds: starts.monitorIds.map(Number),
+          actionSettings: {prompt: value.prompt},
+          name: props.name,
+        };
+        break;
+      }
+      default:
+        return unreachable(starts);
+    }
+    const config = await updateConfig.mutateAsync(update);
     toast.success(t('Automation saved.'));
     props.onSaved();
     return config;
@@ -413,6 +434,84 @@ export function InvestigationAutomationForm(
         return unreachable(starts);
     }
   };
+  const projectsField = (
+    <form.AppField name="projects">
+      {field => (
+        <field.Layout.Stack
+          label={t('Projects')}
+          hintText={t('Seer investigates issues in these projects.')}
+        >
+          <field.Base>
+            {() => (
+              <ProjectSelector
+                value={field.state.value}
+                showReason={false}
+                disabled={readOnly}
+                onChange={next => {
+                  // A project leaves the grant when it leaves the scope
+                  const dropped = new Set(
+                    scopeProjectIds.filter(
+                      id => next.allProjects || !next.projectIds.includes(id)
+                    )
+                  );
+                  if (dropped.size > 0) {
+                    form.setFieldValue('serviceAccountProjects', {
+                      ...serviceAccountProjects,
+                      projectIds: serviceAccountProjects.projectIds.filter(
+                        id => !dropped.has(id)
+                      ),
+                    });
+                  }
+                  field.handleChange(next);
+                }}
+                emptyMessage={
+                  firstProject
+                    ? t('Add projects for this automation to investigate.')
+                    : t('You do not have access to any projects.')
+                }
+              />
+            )}
+          </field.Base>
+        </field.Layout.Stack>
+      )}
+    </form.AppField>
+  );
+  const renderScopeField = () => {
+    switch (starts.on) {
+      case 'schedule':
+        return projectsField;
+      case 'trigger':
+        // projectIds only seeds a new automation's monitors
+        if (props.mode === 'create') {
+          return projectsField;
+        }
+        return (
+          <form.AppField name="starts.monitorIds">
+            {field => (
+              <field.Layout.Stack
+                label={t('Monitors')}
+                hintText={t('Seer runs for issues from these monitors.')}
+              >
+                <field.Base>
+                  {() => (
+                    <TriggerMonitors
+                      monitorIds={starts.monitorIds}
+                      disabled={readOnly}
+                      onChange={(monitorIds, projectIds) => {
+                        form.setFieldValue('projects', {allProjects: false, projectIds});
+                        field.handleChange(monitorIds);
+                      }}
+                    />
+                  )}
+                </field.Base>
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        );
+      default:
+        return unreachable(starts);
+    }
+  };
   const renderStartScopeFields = () => {
     switch (starts.on) {
       case 'schedule':
@@ -508,46 +607,7 @@ export function InvestigationAutomationForm(
 
           <FormSection title={t('Scope')}>
             <form.FieldGroup>
-              <form.AppField name="projects">
-                {field => (
-                  <field.Layout.Stack
-                    label={t('Projects')}
-                    hintText={t('Seer investigates issues in these projects.')}
-                  >
-                    <field.Base>
-                      {() => (
-                        <ProjectSelector
-                          value={field.state.value}
-                          showReason={false}
-                          disabled={readOnly}
-                          onChange={next => {
-                            // A project leaves the grant when it leaves the scope
-                            const dropped = new Set(
-                              scopeProjectIds.filter(
-                                id => next.allProjects || !next.projectIds.includes(id)
-                              )
-                            );
-                            if (dropped.size > 0) {
-                              form.setFieldValue('serviceAccountProjects', {
-                                ...serviceAccountProjects,
-                                projectIds: serviceAccountProjects.projectIds.filter(
-                                  id => !dropped.has(id)
-                                ),
-                              });
-                            }
-                            field.handleChange(next);
-                          }}
-                          emptyMessage={
-                            firstProject
-                              ? t('Add projects for this automation to investigate.')
-                              : t('You do not have access to any projects.')
-                          }
-                        />
-                      )}
-                    </field.Base>
-                  </field.Layout.Stack>
-                )}
-              </form.AppField>
+              {renderScopeField()}
               {renderStartScopeFields()}
             </form.FieldGroup>
           </FormSection>

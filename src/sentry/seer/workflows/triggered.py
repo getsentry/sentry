@@ -114,7 +114,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
     inputs_type = IssueTriggerInputs
     settings_type = TriggerSettings
     takes_action_settings = True
-    scoped_by: Literal["projects", "monitors"] = "projects"
+    scoped_by: Literal["projects", "monitors"] = "monitors"
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
         self.add_investigation_action(workflow)
@@ -127,7 +127,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             return projects
         return projects.filter(
             id__in=DetectorWorkflow.objects.filter(
-                workflow_id=config.backing_workflow_id, detector__type=IssueStreamGroupType.slug
+                workflow_id=config.backing_workflow_id, detector__status=ObjectStatus.ACTIVE
             ).values("detector__project_id")
         )
 
@@ -140,7 +140,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 workflow__seer_workflow_config__in=[
                     config for config in configs if config.strategy == self.strategy
                 ],
-                detector__type=IssueStreamGroupType.slug,
+                detector__status=ObjectStatus.ACTIVE,
                 detector__project_id__in=project_ids,
             )
             .order_by("detector__project_id")
@@ -169,10 +169,19 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                         "Selected projects must have an issue stream monitor."
                     )
                 wanted = {detector_id for _, detector_id in detectors}
-            case SelectedMonitors():
-                raise WorkflowUpdateError(
-                    "This automation type does not support monitor selection."
+            case SelectedMonitors(monitor_ids=selected):
+                wanted = set(
+                    Detector.objects.filter(
+                        id__in=selected,
+                        project__organization_id=config.organization_id,
+                        project__status=ObjectStatus.ACTIVE,
+                        status=ObjectStatus.ACTIVE,
+                    ).values_list("id", flat=True)
                 )
+                if wanted != set(selected):
+                    raise WorkflowUpdateError(
+                        "Selected monitors must be active monitors in this organization."
+                    )
             case _:
                 assert_never(selection)
 
