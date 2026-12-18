@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from django.urls import reverse
 
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.notebooks.models import (
     NotebookBlock,
     NotebookBlockExecutionStatus,
     NotebookBlockExecutor,
     NotebookEvidenceProject,
+    NotebookWorkflowRun,
     WorkflowEvidenceScope,
 )
 from sentry.testutils.cases import APITestCase
@@ -56,8 +56,8 @@ class OrganizationNotebooksDuplicateTest(APITestCase):
         second.current_execution = execution
         second.save(update_fields=["current_execution"])
         seer_run = self.create_seer_run(organization=self.organization, seer_run_state_id=4815)
-        self.create_investigation_orchestration_run(
-            investigation=source, seer_run=seer_run, source={"type": "manual"}
+        self.create_notebook_workflow_run(
+            source, self.create_workflow_run(self.organization, self.user)
         )
         first.update(
             producer_revision=1,
@@ -82,9 +82,7 @@ class OrganizationNotebooksDuplicateTest(APITestCase):
             "count errors",
         ]
         assert all(block["outputStatus"] == "notRun" for block in response.data["blocks"])
-        assert not InvestigationOrchestrationRun.objects.filter(
-            investigation_id=response.data["id"]
-        ).exists()
+        assert not NotebookWorkflowRun.objects.filter(notebook_id=response.data["id"]).exists()
         copied_first = NotebookBlock.objects.get(id=response.data["blocks"][0]["id"])
         duplicate = copied_first.notebook
         assert duplicate.workflow_evidence_scope == WorkflowEvidenceScope.PROJECTS

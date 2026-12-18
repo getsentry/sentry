@@ -37,6 +37,12 @@ from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeMetrics,
 )
+from sentry.preprod.retention import (
+    is_expired,
+    is_size_analysis_expired,
+    unexpired_artifacts,
+    unexpired_size_analysis,
+)
 from sentry.preprod.size_analysis.models import SizeAnalysisResults
 from sentry.preprod.size_analysis.status import get_size_status
 from sentry.utils import json
@@ -129,6 +135,10 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         rules and the commit's default base (`baseArtifactId` doesn't change it). It's null when
         status checks are off, or the build has no size results, was skipped, or had no quota,
         unless the build was approved, which makes it `success`.
+
+        Builds whose size data is past the organization's retention return 404. A base build
+        past it is ignored when it comes from the commit, and returns 404 when requested
+        with `baseArtifactId`.
         """
 
         try:
@@ -138,8 +148,13 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         except (PreprodArtifact.DoesNotExist, ValueError):
             return Response({"detail": "The requested preprod artifact does not exist"}, status=404)
 
-        if not request.access.has_project_access(head_artifact.project):
+        if not request.access.has_project_access(head_artifact.project) or is_expired(
+            head_artifact
+        ):
             return Response({"detail": "The requested preprod artifact does not exist"}, status=404)
+
+        if is_size_analysis_expired(head_artifact, organization):
+            return Response({"detail": "This build's size data has expired."}, status=404)
 
         response_data = _base_response(head_artifact)
 
@@ -315,16 +330,27 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
                     detail="The requested base preprod artifact does not exist"
                 )
 
-            if not request.access.has_project_access(base_artifact.project):
+            if not request.access.has_project_access(base_artifact.project) or is_expired(
+                base_artifact
+            ):
                 raise PreprodArtifactResourceDoesNotExist(
                     detail="The requested base preprod artifact does not exist"
+                )
+
+            if is_size_analysis_expired(base_artifact, organization):
+                raise PreprodArtifactResourceDoesNotExist(
+                    detail="The requested base build's size data has expired."
                 )
 
             return base_artifact
 
         base_artifact_qs = (
             head_artifact.get_base_artifact_for_commit()
-            .filter(project_id=head_artifact.project_id)
+            .filter(
+                unexpired_artifacts(),
+                unexpired_size_analysis(organization),
+                project_id=head_artifact.project_id,
+            )
             .select_related("mobile_app_info", "build_configuration", "commit_comparison")
         )
         return base_artifact_qs.first()

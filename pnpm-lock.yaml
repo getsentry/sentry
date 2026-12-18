@@ -162,6 +162,18 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@oxlint/plugins':
+      specifier: 1.98.0
+      version: 1.98.0
+    oxlint:
+      specifier: 1.98.0
+      version: 1.98.0
+    oxlint-plugin-eslint:
+      specifier: 1.98.0
+      version: 1.98.0
+
 overrides:
   oxlint>oxlint-tsgolint: '-'
   '@testing-library/jest-dom>aria-query': 5.3.0
@@ -171,7 +183,7 @@ overrides:
 packageExtensionsChecksum: sha256-6PS6R18fJ3norQM6zPf1GwKmYhVhDpKxYHExT1Wjj6M=
 
 patchedDependencies:
-  '@mdx-js/content-mapper@0.1.0': e1aef2486e79b3936b5abcb110200e0c0d868b1f09b1c998d27681037deb6775
+  '@mdx-js/content-mapper@0.1.0': 19b70dd420259e0bf193a81687e12c8bd05e9fd548f56cc64df53203b9e8a76d
   css-tree@3.2.1: ec4e8a1e54e91be1bbca26a0c6047f0832c2fd45d01795becd6cc0144334a489
   jest-resolve@30.5.1: f2282b64ef6129c114392d79cc5894368f2712b69b366cc01b8f5fe8e683773f
   jest-runtime@30.5.1: 36dce404d135697664f0f47961ef7b7df4963b97984d55155c6719f3e2c5205b
@@ -283,10 +295,10 @@ importers:
         version: 7.4.4(eslint-import-resolver-typescript@4.4.5(eslint-plugin-import-x@4.20.2(@typescript-eslint/utils@8.76.0(@typescript/typescript6@6.0.2)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(tsrs@7.1.0-rc.5))(eslint-import-resolver-node@0.3.9(supports-color@8.1.1))(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1))(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1))(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)
       '@e18e/eslint-plugin':
         specifier: 0.8.0
-        version: 0.8.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0)
+        version: 0.8.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.98.0)
       '@mdx-js/content-mapper':
         specifier: 0.1.0
-        version: 0.1.0(patch_hash=e1aef2486e79b3936b5abcb110200e0c0d868b1f09b1c998d27681037deb6775)(supports-color@8.1.1)
+        version: 0.1.0(patch_hash=19b70dd420259e0bf193a81687e12c8bd05e9fd548f56cc64df53203b9e8a76d)(supports-color@8.1.1)
       '@mdx-js/mdx':
         specifier: 3.1.1
         version: 3.1.1(supports-color@8.1.1)
@@ -345,11 +357,11 @@ importers:
         specifier: ^0.81.0
         version: 0.81.0
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       oxlint-plugin-eslint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       postcss-styled-syntax:
         specifier: 0.7.0
         version: 0.7.0(postcss@8.5.32)
@@ -541,14 +553,14 @@ importers:
         specifier: ^1.3.1
         version: 1.3.1
       '@sentry/rrweb':
-        specifier: 2.48.1
-        version: 2.48.1
+        specifier: 2.48.3
+        version: 2.48.3
       '@sentry/rrweb-player':
-        specifier: 2.48.1
-        version: 2.48.1
+        specifier: 2.48.3
+        version: 2.48.3
       '@sentry/rrweb-snapshot':
-        specifier: 2.48.1
-        version: 2.48.1
+        specifier: 2.48.3
+        version: 2.48.3
       '@sentry/scraps':
         specifier: workspace:*
         version: link:../packages/scraps
@@ -740,8 +752,8 @@ importers:
         specifier: 3.5.1
         version: 3.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@sentry/rrweb-types':
-        specifier: 2.48.1
-        version: 2.48.1
+        specifier: 2.48.3
+        version: 2.48.3
       '@testing-library/react':
         specifier: 16.3.2
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -970,15 +982,15 @@ importers:
   static/oxlint/eslintPluginScraps:
     dependencies:
       '@oxlint/plugins':
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       postcss-selector-parser:
         specifier: 7.1.6
         version: 7.1.6
     devDependencies:
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
         version: '@typescript/typescript6@6.0.2'
@@ -986,15 +998,15 @@ importers:
   static/oxlint/eslintPluginSentry:
     dependencies:
       '@oxlint/plugins':
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       tsrs:
         specifier: 7.1.0-rc.5
         version: 7.1.0-rc.5
     devDependencies:
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
 
   static/packages/api:
     dependencies:
@@ -1015,8 +1027,8 @@ importers:
         specifier: 4.10.2
         version: 4.10.2
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       tsrs:
         specifier: 7.1.0-rc.5
         version: 7.1.0-rc.5
@@ -1097,8 +1109,8 @@ importers:
         specifier: 30.1.1
         version: 30.1.1(@noble/hashes@1.8.0)
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       react-dom:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
@@ -1320,8 +1332,8 @@ importers:
         specifier: 0.6.2
         version: 0.6.2
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       stylelint:
         specifier: 16.26.1
         version: 16.26.1(@typescript/typescript6@6.0.2)(supports-color@8.1.1)
@@ -1353,8 +1365,8 @@ importers:
         specifier: 30.5.1
         version: 30.5.1(@types/node@26.6.4)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.16.22(@swc/helpers@0.5.24))(@types/node@26.6.4)(@typescript/typescript6@6.0.2))
       oxlint:
-        specifier: 1.96.0
-        version: 1.96.0
+        specifier: 'catalog:'
+        version: 1.98.0
       typescript:
         specifier: npm:@typescript/typescript6@6.0.2
         version: '@typescript/typescript6@6.0.2'
@@ -3245,130 +3257,130 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oxlint/binding-android-arm-eabi@1.96.0':
-    resolution: {integrity: sha512-SCINGNIfxMCeONnTjTQdm27XYY3zWv5olN/RIJmoTbMgphJ8JkZMeivswWqPdjwYpTAuskGNpHbevtECumuIxg==}
+  '@oxlint/binding-android-arm-eabi@1.98.0':
+    resolution: {integrity: sha512-Zwg7fBmib5IeNHHP1GeJg8jnuAdANJP4d2qLsVYzGXhhxgrm71xaxqhrpbhgaSGWblAqJ4/GOdTgjWRBKxM8Tw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [android]
 
-  '@oxlint/binding-android-arm64@1.96.0':
-    resolution: {integrity: sha512-jmRRp4pThMoYheXzhDrEMOHMU6X0geGSzJznkF2xhE9l0aViXNBvZrWasR5WLc3FXlc0rQAtV/o9mH1wosXZGQ==}
+  '@oxlint/binding-android-arm64@1.98.0':
+    resolution: {integrity: sha512-ksu0e+X185COmThzasI5fxhR25o2uRUdsLtMpiAgXWSY5zxLbz9Mu+SQ4lRsSHnUHqi29HYeZXOSMZGT00aorQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [android]
 
-  '@oxlint/binding-darwin-arm64@1.96.0':
-    resolution: {integrity: sha512-RxRoSJY2xa9/dKRzPv1rLn36OvaCwu7Qg9o+NhrSIP7FkLWackAkfbf+5bcgIC5H1r78sdWUvVAIDJKDdfkXPg==}
+  '@oxlint/binding-darwin-arm64@1.98.0':
+    resolution: {integrity: sha512-1BJPex6tudFE8Y6vsW8U1Iq3xBY1IjuNPpzd8oCfjAfuhiUkjcQibNgHcxZSNiex8dnaw8rr7XetxlbMIp+jQQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [darwin]
 
-  '@oxlint/binding-darwin-x64@1.96.0':
-    resolution: {integrity: sha512-pokl9aeRHG0ke37GooIG/Jjd5bIFx9TDZ9//JkO0KDROJ3MIGz+KD9/hlq6siE40+auswpyaolZ4xNqzaX1VWw==}
+  '@oxlint/binding-darwin-x64@1.98.0':
+    resolution: {integrity: sha512-MP3riT0sQAzfFEiX1Dau2gcOl/bbvQLpKpe1Hq0ToZdrEZVglz0W1brPlDPYtTc7Oyg+gSGS1alz0tY2qOpTcg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [darwin]
 
-  '@oxlint/binding-freebsd-x64@1.96.0':
-    resolution: {integrity: sha512-zV8oqk0kzAFa8hsiBXz431E9DvYZuhIOveTKk7bgKmeYy1KixJ//iwdBMvD6+IGq0HAxxX2eCAbdzecC2Qsrpw==}
+  '@oxlint/binding-freebsd-x64@1.98.0':
+    resolution: {integrity: sha512-5CqVV2foaL68gI40ESe0SYMxyOwcqfP0Pp3PqQendnUuH7+gjZR+jv3zVFI8gUP8iqoU4EeQgCX0+1DDPLoynA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [freebsd]
 
-  '@oxlint/binding-linux-arm-gnueabihf@1.96.0':
-    resolution: {integrity: sha512-hT4CHT09eiWrwIikLjqiQrcjF1lASaRrJR4rGwXhHQcXC8Z5ohkDOy897tV/+UK/RkDvhtX3YOV3LGultcJTxg==}
+  '@oxlint/binding-linux-arm-gnueabihf@1.98.0':
+    resolution: {integrity: sha512-mUGtKb2uyi96Bhsdn3pfx9SRF7AEUmZHjRC9guZl4GVz4RIp3Wp92HoIMHZGrn6fvSyBQCN635QwupgOn/gXjg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
 
-  '@oxlint/binding-linux-arm-musleabihf@1.96.0':
-    resolution: {integrity: sha512-ro+mX13ijz/Z2IIstN3TnPjoOzMZmvvS6xj/RIkyWZJveU/W5WkuFkISb81M7dxVDywHNUUljs9kGXL+ZpCkAA==}
+  '@oxlint/binding-linux-arm-musleabihf@1.98.0':
+    resolution: {integrity: sha512-p8zAcgVeKXa+V4q5+3x/VwTpyuE9618GaOyamUYjjvy8iAYaVXGg1zOxKisRqqMoXMjFwBOkk9Zasb2+mmK78Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
 
-  '@oxlint/binding-linux-arm64-gnu@1.96.0':
-    resolution: {integrity: sha512-kpJqgwJ4xCzg0HiZr0IqPumqoskk7z9m+epDKC8cxuC6sS5GeX0u8XpuotC7BKto0htzq+AmpZ6/LPIqOJ2J2w==}
+  '@oxlint/binding-linux-arm64-gnu@1.98.0':
+    resolution: {integrity: sha512-zWr9H7hDK0NcjITzPjhiFzmnp7rbjrC+v3IAkw4j5FF5WY6IA6x3dFpFVq59SASSLCA5gE62LINAdZAKv+kzNA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-arm64-musl@1.96.0':
-    resolution: {integrity: sha512-sPqrWFuk8IsDx5ftGQVCaxRfnR95b3aXFQrknHDsb0W6UGYkhmhU6ZcirV/9Etyf44dAYo3ZMyA30bRow1sz5w==}
+  '@oxlint/binding-linux-arm64-musl@1.98.0':
+    resolution: {integrity: sha512-ZPfi0ukNIYcJ4/rTxMQoD5XzbBqfrk3+Evk/yYsglnD5J6Hjsl8o2dqQiJBz5BYSTL1QgwEaP2fB4r+EPF5OFw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@oxlint/binding-linux-ppc64-gnu@1.96.0':
-    resolution: {integrity: sha512-41bcNpgz0TDw2bPseL18MWtiyxrkadp5XVqRPr3TmGSDO2NpXdrHQ3UbXOiSpi5Dko7H22iNg9kcl/q/TZrcWA==}
+  '@oxlint/binding-linux-ppc64-gnu@1.98.0':
+    resolution: {integrity: sha512-g8zY26JRoZxJIZvYTb2u9xP9JvAv4qyonzwZ+hClIaP7vajkxxBwoeeErmmXZHLXO2M2SR0fk2ZN+qdpWPKOKQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-riscv64-gnu@1.96.0':
-    resolution: {integrity: sha512-XsuYByplvx4CjLwBTDNiWEB3Igk1NVgg0jqndZA9Op59ssCqO9PYZmg8af+GMOfrOtpdiFiGnogi0PfvCihGrg==}
+  '@oxlint/binding-linux-riscv64-gnu@1.98.0':
+    resolution: {integrity: sha512-pK4vHAengEEHCYdN0CGRuWIa9L7i+P9DQTQu2zo6DUDQumAI8WwH0KwU3FmR1Z7ialnFVCL+KGfhiN2XxOg8HA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-riscv64-musl@1.96.0':
-    resolution: {integrity: sha512-J+JcvoObB6gsi3TxaY8tu0gc2ZEcxYbKz7t0N85RurdEU1ubXHTJqKOe8D5aH3KPSmlT3+8f81UhVI4qF4WoUQ==}
+  '@oxlint/binding-linux-riscv64-musl@1.98.0':
+    resolution: {integrity: sha512-h5Q7RRZHFlEWOHp4SVbZ0fqvwVkA5ZT0Ce9iSEkqomDhmg4xEbQ8lHSgvjtwCS4BYKj+y9GncJGFmCkhtrdcOQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [riscv64]
     os: [linux]
     libc: [musl]
 
-  '@oxlint/binding-linux-s390x-gnu@1.96.0':
-    resolution: {integrity: sha512-wON5n7KlNpVWMhzYt9G3Ew2iuL6hHt0LV69dg51quv78mx7jOWFZp/+2ny2vARWl1542RRSip70hb7DAj2yy+Q==}
+  '@oxlint/binding-linux-s390x-gnu@1.98.0':
+    resolution: {integrity: sha512-o8/Jm2eb0tbbjQ5GsPDziP/ZlS16v8RTG1/iJtMICAAnGQWIEuB+fduXAyMQT9MNbv15ZZcd0K2V4G8hOVoAbA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-x64-gnu@1.96.0':
-    resolution: {integrity: sha512-AURdLIDjJvUK1XjWtnQI6TJs8F3SAQOFsDeL3QQChNwKAWbCZmT4jjflXMb6hjTY6NS1mnP1Z2sWz/yLI1BvTg==}
+  '@oxlint/binding-linux-x64-gnu@1.98.0':
+    resolution: {integrity: sha512-r6A3IyTU7U113qPuv/UsBexArktO8KUVk3ohboIi15H/IoxzjVgO45P+CAyBkv3cYqXBd/YMuJUd7JGkTLJmew==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@oxlint/binding-linux-x64-musl@1.96.0':
-    resolution: {integrity: sha512-4+qtiKtCov+b8psbs4/O3nOtNh40bZN/QYxjjmOgV7OHmcD8rBwJqV4AeeXGZ/pSUCGNYGm1sQtiy4AAhJ5xqQ==}
+  '@oxlint/binding-linux-x64-musl@1.98.0':
+    resolution: {integrity: sha512-EBM20brV5TYP+VrnNpD9oYExnIlWECiiIa/pArvxecN1KDYJnzhXT0MDWswhOLWW0uVDvrPesP4n4QaF3rPpgg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@oxlint/binding-openharmony-arm64@1.96.0':
-    resolution: {integrity: sha512-eYZmZlTFgwz3c0+nLlZc+QdFTJJQ9B98vvLSk8LPJm+edhhiuLOe6jIUiLWwc52s95GKz5US05cAsVd8e5BzOA==}
+  '@oxlint/binding-openharmony-arm64@1.98.0':
+    resolution: {integrity: sha512-0AZbh43xKI1dcfcH68QQMe+8yJ55D5Jo9vg/XpTs/3wbU3QIGoR8TMidxvf6hFjM7T5KIV6Nfky1jPwMfugFpg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [openharmony]
 
-  '@oxlint/binding-win32-arm64-msvc@1.96.0':
-    resolution: {integrity: sha512-elsIvBZeDYDO3swjXGBh8kGrsVrlcDNv6X2+ASA7q02UPuAWjH5F8urTa2d32c+f7l9MFohMokdWZ82pV+oZ9Q==}
+  '@oxlint/binding-win32-arm64-msvc@1.98.0':
+    resolution: {integrity: sha512-DrHJ4it3omonGKX1+g9D7wEivQ205I0bQeTzhNW1a2ncWs2djmKRKgqgpU6EoMfu+AQyfinCFIQyBrpfFO930A==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [win32]
 
-  '@oxlint/binding-win32-ia32-msvc@1.96.0':
-    resolution: {integrity: sha512-Sl6tX5MdGZ886jSHmeg71ijhtsELauPl4ii4pfAtrQV3W7uj+v5QF1eAZB74KySWt6sdZuNDyjfhaKGaCf6NWA==}
+  '@oxlint/binding-win32-ia32-msvc@1.98.0':
+    resolution: {integrity: sha512-6nTDCf5stVCWVWv0C3FoNLB5av3IR8gZWDSvojDX/xnidCkUr1ePGpmyepGBLgQLRBYhYMfTmDI4rx2jUbizQw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ia32]
     os: [win32]
 
-  '@oxlint/binding-win32-x64-msvc@1.96.0':
-    resolution: {integrity: sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA==}
+  '@oxlint/binding-win32-x64-msvc@1.98.0':
+    resolution: {integrity: sha512-kWNPpX2Nw06c4QrxmGVW6tv2a0oIw0DcoBjLXF6JFTDMdPjAuCCDgMUSzOGnXVJ5GviZvONUe+5igZDnIIZqkg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
 
-  '@oxlint/plugins@1.96.0':
-    resolution: {integrity: sha512-BeFxs0TMVwJgHRbGGRsnTqgCgs3nst0VcCirPJAlxxezvJekrL321ZIpyQ5TwP3QomZtYzeL494gys/kmeM1ZQ==}
+  '@oxlint/plugins@1.98.0':
+    resolution: {integrity: sha512-yOZ4Fq7szYty3KwAYADr66WhT27kwK41U26WgV08pWkp27WZFtdjuwJSzzgp5bTmSQe/q9DA1MU0W+j+KbXtZw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@paralleldrive/cuid2@2.3.1':
@@ -4083,23 +4095,23 @@ packages:
     resolution: {integrity: sha512-g1Q08jeclI/ARLDFi4uNHoWqBimMVG1oqh1urOLSNqRafZV7/h9dXBPwLS5wedENhE+g2scWtODcAqOqf4y7Zg==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/rrdom@2.48.1':
-    resolution: {integrity: sha512-LZ3ZUfdwQFvwowjifH0KMkggwwYoPjrNGL6Z2rnV+tUgO0/aAS6i8HiowtgW8EmYkq+Ft+j6HHNzOEP7be+npA==}
+  '@sentry/rrdom@2.48.3':
+    resolution: {integrity: sha512-tH0THDV5Cg3ZrKqDeexAgH3tm7nhRMoYXkeYyWqSp4vDpsoq0afjlsvW8MbzvfWMRWTFGcHYgirMVA/seKRLOA==}
 
-  '@sentry/rrweb-packer@2.48.1':
-    resolution: {integrity: sha512-mSkBi8XuFZOoo66G4UlOtmxpgx58adhORFvg7jNrhPt+CQYxEgm39TmAodcUxaJXtWxnhIma2Xx+KKWzFsE+aw==}
+  '@sentry/rrweb-packer@2.48.3':
+    resolution: {integrity: sha512-0o6wMTZjNyhKEK+1/XfJMfutnnaLH4tk2LMve6r7Cy+HKvshZSahtd8siXRWrfxNNbfXXH4Ygz6u/SHcdqH53w==}
 
-  '@sentry/rrweb-player@2.48.1':
-    resolution: {integrity: sha512-uxDWbCSs8dWwldPxJ+3GHLRHmsP/l7UysU/ZlNaHfQBDGks40Dsa9exL0CSCBIcIsUL7nFO0WVfAKZC1nrfFpQ==}
+  '@sentry/rrweb-player@2.48.3':
+    resolution: {integrity: sha512-Utm+TxhnE3Yor9YXvqA8gCZQM8mncC/XwyhFZzROp8wRYDSYQwZlZUiBiYIQvx9kgfzjQD6O3Vlnd5dCRWcV/A==}
 
-  '@sentry/rrweb-snapshot@2.48.1':
-    resolution: {integrity: sha512-6YAcH/YATcji6J3SH+hw0cJmLwn6ph5pn+h06tS+EOIkt5OQyvlDZi3/I76PHiq8uM4Un7KxcqJGzgHYfvqrSQ==}
+  '@sentry/rrweb-snapshot@2.48.3':
+    resolution: {integrity: sha512-x3+hUqRnVsjBvNItU9HmBSyPfk0ZVjckCHhfa/+YSwgnSI6NjcGgLCqORhhY4n4Ow6K6865NvxFX0uIqEs0TGA==}
 
-  '@sentry/rrweb-types@2.48.1':
-    resolution: {integrity: sha512-eabiXfdGSe3XuShX7Q4rkX4ymCKpuCAc3xaqWYXNARra1mxD7TfgEU6kQY9i2tur/e4GMsDV8GvhFIdKE8bSYA==}
+  '@sentry/rrweb-types@2.48.3':
+    resolution: {integrity: sha512-BFIfnZXVfj8pJJ/pKaj010pgEd3mW57MccpV0Jqo5xuczJ/oBh7B0A6A5R6OdHhrtxV0xxhE4vxsc+LvBInPXA==}
 
-  '@sentry/rrweb@2.48.1':
-    resolution: {integrity: sha512-ql9cB9dO4k0S4PZ0W2VyOcRd2rh0qxaOaDoPOQkstOSDDgKWd+uEWN7W5W2MbTpuJQPItB8xL43H1JlNP6fZng==}
+  '@sentry/rrweb@2.48.3':
+    resolution: {integrity: sha512-oN5GJgIQ6l+PEhcXGbDOSluxJd3yrgVUOmxybovDz+8cKd3pq1s/vPv3XwrxGzTRhGQKRrQwt59XeeUBpt2/KA==}
 
   '@sentry/server-runtime-injection@11.27.0':
     resolution: {integrity: sha512-iPLJTsidZ6J95VSHtCWgPRZIf7Yt8czZ/SZlLH3SZBfMfAB+MkT/zCzq3NAPVYa1+1G3ROEslovoVmS45xrVwg==}
@@ -7800,12 +7812,12 @@ packages:
       vite-plus:
         optional: true
 
-  oxlint-plugin-eslint@1.96.0:
-    resolution: {integrity: sha512-jonf/kI04NlzJdcV01WZmXlJG0kx4TkBDqOZbonv8hdf4J+ZrY9J19f4VcCqjnkvlbteuvZzNwwBL/Lx/3OOIg==}
+  oxlint-plugin-eslint@1.98.0:
+    resolution: {integrity: sha512-uVfgLcGpqgAo8GslKoXHcF310xqUXLn1JCq/h1hVXqpUo4hpC3mILRnlNrnYbIVTNEzjoLcaVttj5XtY+o/n7w==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  oxlint@1.96.0:
-    resolution: {integrity: sha512-jyiSvUjzM6GPHNbNQSk9ov63KDusn7FJaIX4LqxJYN/VnRrEgwMplyZaoAfmVclfzxCmVhaIXLixnRJ2IAa0Hw==}
+  oxlint@1.98.0:
+    resolution: {integrity: sha512-k/3NgYWuZy5u6bTZ0vM5Wp3lFF31iu5fiUZ5VCLE6YtwOigHNg9+KNZpVTVpV5uhwloUAcwrbB5D+xpYmJ+aiQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -9848,14 +9860,14 @@ snapshots:
 
   '@dual-bundle/import-meta-resolve@4.2.1': {}
 
-  '@e18e/eslint-plugin@0.8.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.96.0)':
+  '@e18e/eslint-plugin@0.8.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(oxlint@1.98.0)':
     dependencies:
       empathic: 2.0.1
       module-replacements: 3.1.0
       semver: 7.8.6
     optionalDependencies:
       eslint: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)
-      oxlint: 1.96.0
+      oxlint: 1.98.0
 
   '@emnapi/core@1.10.0':
     dependencies:
@@ -10557,7 +10569,7 @@ snapshots:
 
   '@lukeed/ms@2.0.2': {}
 
-  '@mdx-js/content-mapper@0.1.0(patch_hash=e1aef2486e79b3936b5abcb110200e0c0d868b1f09b1c998d27681037deb6775)(supports-color@8.1.1)':
+  '@mdx-js/content-mapper@0.1.0(patch_hash=19b70dd420259e0bf193a81687e12c8bd05e9fd548f56cc64df53203b9e8a76d)(supports-color@8.1.1)':
     dependencies:
       acorn: 8.18.0
       acorn-jsx: 5.3.2(acorn@8.18.0)
@@ -10976,64 +10988,64 @@ snapshots:
   '@oxfmt/binding-win32-x64-msvc@0.81.0':
     optional: true
 
-  '@oxlint/binding-android-arm-eabi@1.96.0':
+  '@oxlint/binding-android-arm-eabi@1.98.0':
     optional: true
 
-  '@oxlint/binding-android-arm64@1.96.0':
+  '@oxlint/binding-android-arm64@1.98.0':
     optional: true
 
-  '@oxlint/binding-darwin-arm64@1.96.0':
+  '@oxlint/binding-darwin-arm64@1.98.0':
     optional: true
 
-  '@oxlint/binding-darwin-x64@1.96.0':
+  '@oxlint/binding-darwin-x64@1.98.0':
     optional: true
 
-  '@oxlint/binding-freebsd-x64@1.96.0':
+  '@oxlint/binding-freebsd-x64@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-arm-gnueabihf@1.96.0':
+  '@oxlint/binding-linux-arm-gnueabihf@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-arm-musleabihf@1.96.0':
+  '@oxlint/binding-linux-arm-musleabihf@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-arm64-gnu@1.96.0':
+  '@oxlint/binding-linux-arm64-gnu@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-arm64-musl@1.96.0':
+  '@oxlint/binding-linux-arm64-musl@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-ppc64-gnu@1.96.0':
+  '@oxlint/binding-linux-ppc64-gnu@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-riscv64-gnu@1.96.0':
+  '@oxlint/binding-linux-riscv64-gnu@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-riscv64-musl@1.96.0':
+  '@oxlint/binding-linux-riscv64-musl@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-s390x-gnu@1.96.0':
+  '@oxlint/binding-linux-s390x-gnu@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-x64-gnu@1.96.0':
+  '@oxlint/binding-linux-x64-gnu@1.98.0':
     optional: true
 
-  '@oxlint/binding-linux-x64-musl@1.96.0':
+  '@oxlint/binding-linux-x64-musl@1.98.0':
     optional: true
 
-  '@oxlint/binding-openharmony-arm64@1.96.0':
+  '@oxlint/binding-openharmony-arm64@1.98.0':
     optional: true
 
-  '@oxlint/binding-win32-arm64-msvc@1.96.0':
+  '@oxlint/binding-win32-arm64-msvc@1.98.0':
     optional: true
 
-  '@oxlint/binding-win32-ia32-msvc@1.96.0':
+  '@oxlint/binding-win32-ia32-msvc@1.98.0':
     optional: true
 
-  '@oxlint/binding-win32-x64-msvc@1.96.0':
+  '@oxlint/binding-win32-x64-msvc@1.98.0':
     optional: true
 
-  '@oxlint/plugins@1.96.0': {}
+  '@oxlint/plugins@1.98.0': {}
 
   '@paralleldrive/cuid2@2.3.1':
     dependencies:
@@ -11735,35 +11747,35 @@ snapshots:
       '@sentry/browser-utils': 11.27.0
       '@sentry/core': 11.27.0
 
-  '@sentry/rrdom@2.48.1':
+  '@sentry/rrdom@2.48.3':
     dependencies:
-      '@sentry/rrweb-snapshot': 2.48.1
+      '@sentry/rrweb-snapshot': 2.48.3
 
-  '@sentry/rrweb-packer@2.48.1':
+  '@sentry/rrweb-packer@2.48.3':
     dependencies:
-      '@sentry/rrweb-types': 2.48.1
+      '@sentry/rrweb-types': 2.48.3
       fflate: 0.4.9
 
-  '@sentry/rrweb-player@2.48.1':
+  '@sentry/rrweb-player@2.48.3':
     dependencies:
-      '@sentry/rrweb': 2.48.1
-      '@sentry/rrweb-packer': 2.48.1
+      '@sentry/rrweb': 2.48.3
+      '@sentry/rrweb-packer': 2.48.3
       '@tsconfig/svelte': 1.0.13
 
-  '@sentry/rrweb-snapshot@2.48.1':
+  '@sentry/rrweb-snapshot@2.48.3':
     dependencies:
       postcss: 8.5.32
 
-  '@sentry/rrweb-types@2.48.1':
+  '@sentry/rrweb-types@2.48.3':
     dependencies:
-      '@sentry/rrweb-snapshot': 2.48.1
+      '@sentry/rrweb-snapshot': 2.48.3
       '@types/css-font-loading-module': 0.0.7
 
-  '@sentry/rrweb@2.48.1':
+  '@sentry/rrweb@2.48.3':
     dependencies:
-      '@sentry/rrdom': 2.48.1
-      '@sentry/rrweb-snapshot': 2.48.1
-      '@sentry/rrweb-types': 2.48.1
+      '@sentry/rrdom': 2.48.3
+      '@sentry/rrweb-snapshot': 2.48.3
+      '@sentry/rrweb-types': 2.48.3
       '@types/css-font-loading-module': 0.0.7
       '@xstate/fsm': 1.6.5
       base64-arraybuffer: 1.0.2
@@ -16137,29 +16149,29 @@ snapshots:
       '@oxfmt/binding-win32-ia32-msvc': 0.81.0
       '@oxfmt/binding-win32-x64-msvc': 0.81.0
 
-  oxlint-plugin-eslint@1.96.0: {}
+  oxlint-plugin-eslint@1.98.0: {}
 
-  oxlint@1.96.0:
+  oxlint@1.98.0:
     optionalDependencies:
-      '@oxlint/binding-android-arm-eabi': 1.96.0
-      '@oxlint/binding-android-arm64': 1.96.0
-      '@oxlint/binding-darwin-arm64': 1.96.0
-      '@oxlint/binding-darwin-x64': 1.96.0
-      '@oxlint/binding-freebsd-x64': 1.96.0
-      '@oxlint/binding-linux-arm-gnueabihf': 1.96.0
-      '@oxlint/binding-linux-arm-musleabihf': 1.96.0
-      '@oxlint/binding-linux-arm64-gnu': 1.96.0
-      '@oxlint/binding-linux-arm64-musl': 1.96.0
-      '@oxlint/binding-linux-ppc64-gnu': 1.96.0
-      '@oxlint/binding-linux-riscv64-gnu': 1.96.0
-      '@oxlint/binding-linux-riscv64-musl': 1.96.0
-      '@oxlint/binding-linux-s390x-gnu': 1.96.0
-      '@oxlint/binding-linux-x64-gnu': 1.96.0
-      '@oxlint/binding-linux-x64-musl': 1.96.0
-      '@oxlint/binding-openharmony-arm64': 1.96.0
-      '@oxlint/binding-win32-arm64-msvc': 1.96.0
-      '@oxlint/binding-win32-ia32-msvc': 1.96.0
-      '@oxlint/binding-win32-x64-msvc': 1.96.0
+      '@oxlint/binding-android-arm-eabi': 1.98.0
+      '@oxlint/binding-android-arm64': 1.98.0
+      '@oxlint/binding-darwin-arm64': 1.98.0
+      '@oxlint/binding-darwin-x64': 1.98.0
+      '@oxlint/binding-freebsd-x64': 1.98.0
+      '@oxlint/binding-linux-arm-gnueabihf': 1.98.0
+      '@oxlint/binding-linux-arm-musleabihf': 1.98.0
+      '@oxlint/binding-linux-arm64-gnu': 1.98.0
+      '@oxlint/binding-linux-arm64-musl': 1.98.0
+      '@oxlint/binding-linux-ppc64-gnu': 1.98.0
+      '@oxlint/binding-linux-riscv64-gnu': 1.98.0
+      '@oxlint/binding-linux-riscv64-musl': 1.98.0
+      '@oxlint/binding-linux-s390x-gnu': 1.98.0
+      '@oxlint/binding-linux-x64-gnu': 1.98.0
+      '@oxlint/binding-linux-x64-musl': 1.98.0
+      '@oxlint/binding-openharmony-arm64': 1.98.0
+      '@oxlint/binding-win32-arm64-msvc': 1.98.0
+      '@oxlint/binding-win32-ia32-msvc': 1.98.0
+      '@oxlint/binding-win32-x64-msvc': 1.98.0
 
   p-limit@2.3.0:
     dependencies:

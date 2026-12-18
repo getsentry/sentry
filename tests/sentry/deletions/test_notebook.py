@@ -1,7 +1,6 @@
 from uuid import uuid4
 
 from sentry.deletions.tasks.scheduled import run_scheduled_deletions
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
 from sentry.notebooks.models import (
@@ -69,9 +68,6 @@ class DeleteNotebookTest(TransactionTestCase, HybridCloudTestMixin):
             notebook=self.notebook, author=self.user, block=self.block
         )
         self.action_request = self.create_notebook_action_request(notebook=self.notebook)
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.notebook
-        )
 
         self.execution = self.create_notebook_block_execution(
             block=self.block, executor="code_mode", block_version=1, input_fingerprint="f" * 64
@@ -107,9 +103,6 @@ class DeleteNotebookTest(TransactionTestCase, HybridCloudTestMixin):
         ).exists()
         assert not NotebookBlockExecutionProject.objects.filter(
             id=self.execution_project.id
-        ).exists()
-        assert not InvestigationOrchestrationRun.objects.filter(
-            id=self.orchestration_run.id
         ).exists()
 
     def test_simple(self) -> None:

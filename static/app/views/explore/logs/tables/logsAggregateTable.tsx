@@ -1,4 +1,5 @@
 import {Fragment, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconStack} from '@sentry/icons/stack';
@@ -22,7 +23,6 @@ import {FieldValueType} from 'sentry/utils/fields/types';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {CellAction, updateQuery} from 'sentry/views/discover/table/cellAction';

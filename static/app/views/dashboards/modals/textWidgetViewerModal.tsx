@@ -1,13 +1,11 @@
 import {Fragment} from 'react';
-import {css} from '@emotion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {User} from 'sentry/types/user';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -33,8 +31,6 @@ interface TextWidgetViewerModalOptions {
 }
 
 type Props = ModalRenderProps & TextWidgetViewerModalOptions;
-
-const HALF_CONTAINER_HEIGHT = 300;
 
 export function TextWidgetViewerModal(props: Props) {
   const {
@@ -63,11 +59,9 @@ export function TextWidgetViewerModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{widget.title}</Heading>
-      </Header>
+      <Header title={widget.title} />
       <Body>
-        <Flex maxHeight={`${HALF_CONTAINER_HEIGHT}px`} overflowY="auto">
+        <Flex height="100%" overflowY="auto">
           <WidgetCardChartContainer selection={selection} widget={widget} noPadding />
         </Flex>
       </Body>
@@ -89,9 +83,7 @@ export function TextWidgetViewerModal(props: Props) {
                 title: hasEditAccess
                   ? undefined
                   : isPrebuiltDashboard
-                    ? tct('[label] dashboards cannot be edited', {
-                        label: PREBUILT_DASHBOARD_LABEL,
-                      })
+                    ? t('%s dashboards cannot be edited', PREBUILT_DASHBOARD_LABEL)
                     : t('You do not have permission to edit this widget'),
               }}
             >
@@ -103,8 +95,3 @@ export function TextWidgetViewerModal(props: Props) {
     </Fragment>
   );
 }
-
-export const modalCss = css`
-  width: 100%;
-  max-width: 1200px;
-`;

@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useState, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme, type Theme} from '@emotion/react';
 import type {Location} from 'history';
 
@@ -19,7 +20,6 @@ import {
   type RenderFunctionBaggage,
 } from 'sentry/utils/discover/fieldRenderers';
 import {fieldAlignment, type Sort} from 'sentry/utils/discover/fields';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {CellAction} from './cellAction';

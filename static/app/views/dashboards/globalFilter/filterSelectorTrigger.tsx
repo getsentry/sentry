@@ -50,6 +50,7 @@ export function FilterSelectorTriggerButton({
 
   return (
     <Tooltip
+      aria-label={t('Dashboard filter')}
       title={
         <Fragment>
           <Tooltip.Header>{t('%s Filter', datasetLabel)}</Tooltip.Header>

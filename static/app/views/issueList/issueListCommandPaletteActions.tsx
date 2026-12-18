@@ -1,4 +1,5 @@
 import {Fragment, useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {IconBookmark} from '@sentry/icons/bookmark';
 import {IconFilter} from '@sentry/icons/filter';
 import {IconGroup} from '@sentry/icons/group';
@@ -30,7 +31,6 @@ import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {FieldKind} from 'sentry/utils/fields/types';
 import {compareTagsByKey, compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
@@ -301,7 +301,7 @@ function SaveViewActions({
   const user = useUser();
   const {viewId} = useParams();
   const {selection} = usePageFilters();
-  const location = useLocation();
+  const {search} = useLocation();
   const {data: view} = useSelectedGroupSearchView();
   const {mutate: updateGroupSearchView} = useUpdateGroupSearchView();
   const {hasUnsavedChanges} = useIssueViewUnsavedChanges();
@@ -334,11 +334,7 @@ function SaveViewActions({
     if (view) {
       trackAnalytics('issue_views.save.clicked', {organization, source: 'cmdk'});
       updateGroupSearchView(
-        {
-          id: view.id,
-          name: view.name,
-          ...createIssueViewFromUrl({query: location.query}),
-        },
+        {id: view.id, name: view.name, ...createIssueViewFromUrl(search, view.querySort)},
         {
           onSuccess: () => {
             toast.success(t('Saved changes'));

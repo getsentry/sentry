@@ -325,7 +325,7 @@ describe('AutomationsList', () => {
 
       await userEvent.hover(await screen.findByText('1 monitor'));
       expect(screen.queryByText('Error rate')).not.toBeInTheDocument();
-      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', {name: 'Monitors'})).not.toBeInTheDocument();
     });
   });
 });

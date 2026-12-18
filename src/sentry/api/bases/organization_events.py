@@ -62,6 +62,7 @@ from sentry.snuba import discover
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.utils import (
     DATASET_LABELS,
+    LEGACY_METRICS_DATASET_LABELS,
     PUBLIC_DATASET_LABELS,
     get_dataset,
 )
@@ -82,15 +83,21 @@ logger = logging.getLogger(__name__)
 LEGACY_DATASETS_DEPRECATION_DATE = datetime(2026, 12, 4, tzinfo=UTC)
 LEGACY_DATASETS_BROWNOUT_KEY = "api.deprecation.legacy-datasets"
 LEGACY_DATASETS_GONE_MESSAGE = (
-    "The transactions, discover, and events datasets are no longer available through the API. "
+    "The transactions, discover, events, metrics, and metricsEnhanced datasets are no longer "
+    "available through the API. "
     "Query the spans or errors dataset instead: "
     "https://www.sentry.help/en/articles/17632566-migrating-from-the-transactions-and-discover-api-datasets"
 )
 LEGACY_DATASETS_GONE_RESPONSE = OpenApiResponse(
-    description="The transactions, discover, and events datasets are deprecated and no longer available."
+    description=(
+        "The transactions, discover, events, metrics, and metricsEnhanced datasets are deprecated "
+        "and no longer available."
+    )
 )
+# metrics and metricsEnhanced are aliases that query transactions.
 _LEGACY_DATASET_LABELS = frozenset(
     {Dataset.Discover.value, Dataset.Events.value, Dataset.Transactions.value}
+    | LEGACY_METRICS_DATASET_LABELS
 )
 _LEGACY_DATASET_REQUESTED_DATASET_ATTRIBUTE = "api.deprecated.legacy_dataset.requested_dataset"
 

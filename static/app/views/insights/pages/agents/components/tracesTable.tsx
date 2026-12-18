@@ -5,7 +5,7 @@ import {parseAsArrayOf, parseAsString, useQueryState, useQueryStates} from 'nuqs
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
@@ -322,13 +322,13 @@ export function TracesTable({
     return <FramelessContainer>{tableComponent}</FramelessContainer>;
   }
   return (
-    <Container>
+    <Stack minHeight="0">
       {tableComponent}
       <StyledPagination
         {...getPaginationProps(traceIdsRequest.pageLinks)}
         onCursor={setCursor}
       />
-    </Container>
+    </Stack>
   );
 }
 

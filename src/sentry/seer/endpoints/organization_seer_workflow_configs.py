@@ -58,6 +58,7 @@ from sentry.seer.models.workflow import (
     WorkflowSlackDestination,
 )
 from sentry.seer.workflows.base import (
+    REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
     SeerServiceAccountGrant,
@@ -177,12 +178,22 @@ class SeerWorkflowConfigEditPermission(SeerWorkflowConfigPermission):
 
 class ServiceAccountGrantSerializer(serializers.Serializer):
     scopes = serializers.ListField(
-        child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)), allow_empty=False
+        child=serializers.ChoiceField(choices=sorted(GRANTABLE_SCOPES)),
+        allow_empty=False,
+        help_text="Scopes investigations run with. Must include `seer:write`.",
     )
     projectIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), default=list, allow_empty=True
     )
     allProjects = serializers.BooleanField(default=False)
+
+    def validate_scopes(self, scopes: list[str]) -> list[str]:
+        missing = REQUIRED_SERVICE_ACCOUNT_SCOPES - set(scopes)
+        if missing:
+            raise serializers.ValidationError(
+                f"Automations need {', '.join(sorted(missing))} to run investigations."
+            )
+        return scopes
 
     def validate(self, data: dict[str, Any]) -> SeerServiceAccountGrant:
         if data["allProjects"] and data["projectIds"]:
@@ -572,8 +583,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
         ``nextFireAt`` is when the automation next starts a run on its schedule, or null
-        if it isn't scheduled to run. Runs are spread out, so it is up to an hour after
-        the time the cron schedule reads.
+        if it isn't scheduled to run.
         ``dateLastRun`` is the latest visible run's creation time and ``lastRunStatus``
         is its status (null for older runs that predate status tracking). Both are
         omitted if no runs are visible under the runs endpoint's project-scope rules.
@@ -627,7 +637,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         the caller needs read access to each monitor's project.
 
         ``serviceAccount`` sets the scopes and projects investigations run with, on a
-        service account created for the automation. An optional ``slackChannel``
+        service account created for the automation. ``scopes`` must include
+        ``seer:write``, which starting an investigation needs. An optional ``slackChannel``
         announces each run in a channel or a direct message to a user. Provide an
         ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
         channels and users. Name lookup strips leading ``#`` or ``@`` and checks channels
@@ -828,8 +839,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           Editing it requires access to every project covered by the automation.
         - ``name`` renames the config. It is trimmed and must be non-empty.
         - ``actionSettings`` replaces the settings the strategy's action takes, such as a
-          scheduled investigation's ``prompt`` or ``skill``. Like enabling, it requires
-          access to every project the config covers.
+          scheduled investigation's ``prompt`` or ``skill``. Like enabling, changing them
+          requires access to every project the config covers; sending the current value
+          is a no-op.
         - ``cronSchedules`` replaces the schedules of a scheduled investigation and is
           rejected for other strategies. It can't be empty, and only the first schedule
           runs for now. Each has a ``crontab`` and the IANA ``timezone`` it is evaluated
@@ -922,11 +934,15 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     and trigger_settings
                     != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
                 )
+                # Nor is resending the stored prompt or skill.
+                action_settings_changed = (
+                    action_settings is not None and action_settings != workflow.action_settings
+                )
 
                 if (
                     enabled is not None
                     or environments_changed
-                    or action_settings is not None
+                    or action_settings_changed
                     or cron_schedules_changed
                     or edit_destination
                 ):
@@ -1464,7 +1480,8 @@ def _check_can_replace_service_account_grant(
             request,
             "Only a role with access to all projects can narrow a service account's projects.",
         )
-    if no_access_project_ids and set(grant.scopes) - set(current.scopes):
+    added_scopes = set(grant.scopes) - set(current.scopes) - REQUIRED_SERVICE_ACCOUNT_SCOPES
+    if no_access_project_ids and added_scopes:
         raise PermissionDenied(
             "You can't add scopes to a service account that has projects you can't access."
         )

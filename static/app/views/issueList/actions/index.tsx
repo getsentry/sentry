@@ -110,7 +110,7 @@ function ActionsBarPriority({
   columns: StreamGroupColumn[];
   displayReprocessingActions: boolean;
   handleDelete: () => void;
-  handleMerge: () => void;
+  handleMerge: (pair?: [string, string]) => void;
   handleUpdate: (data: IssueUpdateData) => void;
   isStuck: boolean;
   multiSelected: boolean;
@@ -287,8 +287,9 @@ export function IssueListActions({
     });
   }
 
-  function handleMerge() {
-    actionSelectedGroups(async itemIds => {
+  function handleMerge(pair?: [string, string]) {
+    actionSelectedGroups(async selectedIds => {
+      const itemIds = pair ?? selectedIds;
       if (selection.projects[0]) {
         const trackProject = ProjectsStore.getById(`${selection.projects[0]}`);
         trackAnalytics('issues_stream.merged', {

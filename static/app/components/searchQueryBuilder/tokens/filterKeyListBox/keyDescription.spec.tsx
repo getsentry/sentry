@@ -34,7 +34,7 @@ describe('KeyDescription', () => {
     expect(screen.getByText('string')).toBeInTheDocument();
     expect(screen.getByText('Description')).toBeInTheDocument();
     expect(screen.getByText('The sentry release.')).toBeInTheDocument();
-    expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+    expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
   });
 
   it('describes an unknown attribute as a tag and credits nobody', () => {
@@ -47,7 +47,7 @@ describe('KeyDescription', () => {
     expect(screen.getByText('checkout.cart_size')).toBeInTheDocument();
     expect(screen.getByText('string')).toBeInTheDocument();
     expect(screen.getByText('A tag sent with one or more events')).toBeInTheDocument();
-    expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
   });
 
   it('credits nobody when the definition only types the attribute', () => {
@@ -58,7 +58,7 @@ describe('KeyDescription', () => {
 
     expect(screen.getByText('string')).toBeInTheDocument();
     expect(screen.getByText('A tag sent with one or more events')).toBeInTheDocument();
-    expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
   });
 
   it.each([

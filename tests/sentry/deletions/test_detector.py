@@ -6,9 +6,11 @@ from sentry.constants import ObjectStatus
 from sentry.deletions.tasks.scheduled import reattempt_deletions, run_scheduled_deletions
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRule
+from sentry.models.group import GroupStatus
 from sentry.snuba.models import QuerySubscription, SnubaQuery
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.uptime.models import UptimeSubscription, get_uptime_subscription
+from sentry.uptime.utils import build_fingerprint
 from sentry.workflow_engine.models import (
     AlertRuleDetector,
     AlertRuleWorkflow,
@@ -19,6 +21,7 @@ from sentry.workflow_engine.models import (
     Detector,
     DetectorWorkflow,
 )
+from sentry.workflow_engine.types import DetectorPriorityLevel
 from tests.sentry.workflow_engine.test_base import BaseWorkflowTest
 
 
@@ -192,6 +195,23 @@ class DeleteDetectorTest(BaseWorkflowTest, HybridCloudTestMixin):
             detector.refresh_from_db()
         with pytest.raises(UptimeSubscription.DoesNotExist):
             uptime_sub.refresh_from_db()
+
+    @mock.patch("sentry.uptime.subscriptions.subscriptions.produce_occurrence_to_kafka")
+    def test_delete_failing_uptime_detector_resolves_issue(
+        self, mock_produce: mock.MagicMock
+    ) -> None:
+        detector = self.create_uptime_detector()
+        detector.detectorstate_set.update(state=DetectorPriorityLevel.HIGH, is_triggered=True)
+        fingerprint = build_fingerprint(detector)
+        self.ScheduledDeletion.schedule(instance=detector, days=0)
+
+        with self.tasks():
+            run_scheduled_deletions()
+
+        mock_produce.assert_called_once()
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == fingerprint
+        assert status_change.new_status == GroupStatus.RESOLVED
 
     @mock.patch("sentry.quotas.backend.remove_seat")
     def test_delete_uptime_detector_calls_remove_seat(

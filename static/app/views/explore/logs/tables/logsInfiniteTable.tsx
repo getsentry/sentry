@@ -648,6 +648,7 @@ export function LogsInfiniteTable({
   ) {
     if (virtualItems.length !== originalData.length) {
       info(
+        // oxlint-disable-next-line react/todo
         fmt`Mismatch in virtualItems.length and data.length: virtualItems.length: ${virtualItems.length}, data.length: ${originalData.length}`
       );
     }

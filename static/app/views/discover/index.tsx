@@ -1,4 +1,4 @@
-import {Outlet} from 'react-router';
+import {Outlet, useLocation} from 'react-router';
 import {createLoader, parseAsString} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -10,7 +10,6 @@ import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {Redirect} from 'sentry/components/redirect';
 import {t} from 'sentry/locale';
 import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
 import {useRedirectNavigationV2Routes} from 'sentry/views/navigation/useRedirectNavigationV2Routes';

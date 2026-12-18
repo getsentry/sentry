@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconStar} from '@sentry/icons/star';
@@ -32,7 +33,6 @@ import {prettifyTagKey} from 'sentry/utils/fields';
 import {FieldValueType} from 'sentry/utils/fields/types';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/dashboards/widgets/common/settings';
@@ -299,10 +299,9 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
             return <StarColumnHeader columnKey={column.key} />;
           }
 
-          let name: React.ReactNode =
-            aliases?.[column.key] || prettifyColumnKey(column.key);
+          let name = aliases?.[column.key] || prettifyColumnKey(column.key);
           if (isEquation(column.key)) {
-            name = stripEquationPrefix(name as string);
+            name = stripEquationPrefix(name);
           }
 
           return <StyledTooltip title={name}>{name}</StyledTooltip>;

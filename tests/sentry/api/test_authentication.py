@@ -23,6 +23,7 @@ from sentry.api.authentication import (
     UserAuthTokenAuthentication,
     ViewerContextAuthentication,
     compare_service_signature,
+    measure_api_token_last_used,
 )
 from sentry.auth.principal import acting_user_id
 from sentry.auth.services.auth import AuthenticatedToken
@@ -46,6 +47,7 @@ from sentry.service_accounts.tokens import stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers import override_options
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -1480,3 +1482,40 @@ class TestViewerContextAuthentication(TestCase):
         result = ViewerContextAuthentication().authenticate(request)
         assert result is not None
         assert result[0].id == self.user.id
+
+
+@control_silo_test
+class TestMeasureApiTokenLastUsed(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.token = ApiToken.objects.create(user=self.user)
+
+    def _counters(self, incr: mock.MagicMock) -> list[str]:
+        return [c.args[0] for c in incr.call_args_list]
+
+    @mock.patch("sentry.api.authentication.metrics.incr")
+    def test_disabled_by_default(self, incr: mock.MagicMock) -> None:
+        measure_api_token_last_used(self.token)
+        assert incr.call_count == 0
+
+    @override_options({"apitoken.measure-last-used": True})
+    @mock.patch("sentry.api.authentication.metrics.incr")
+    def test_ignores_non_api_token_auth(self, incr: mock.MagicMock) -> None:
+        # No api-token id resolvable -> nothing measured.
+        measure_api_token_last_used(object())
+        assert incr.call_count == 0
+
+    @override_options({"apitoken.measure-last-used": True})
+    @mock.patch("sentry.api.authentication.metrics.incr")
+    def test_records_request_and_debounces_would_write(self, incr: mock.MagicMock) -> None:
+        # First call: a request and a would-be write (cache miss).
+        measure_api_token_last_used(self.token)
+        assert self._counters(incr) == [
+            "apitoken.last_used.request",
+            "apitoken.last_used.would_write",
+        ]
+
+        incr.reset_mock()
+        # Second call within the debounce window: request only, no would-write.
+        measure_api_token_last_used(self.token)
+        assert self._counters(incr) == ["apitoken.last_used.request"]

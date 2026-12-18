@@ -8,6 +8,8 @@ import {useReducedMotion} from 'motion/react';
 import {resolveTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
+
 import type {ParseResult, TokenResult} from './parser';
 import {Token} from './tokens';
 import {isWithinToken} from './utils';
@@ -35,7 +37,7 @@ export function HighlightQuery({parsedQuery, cursorPosition}: Props) {
 
 function renderResult(result: ParseResult, cursor: number) {
   return result
-    .map(t => renderToken(t, cursor))
+    .map(token => renderToken(token, cursor))
     .map((renderedToken, i) => <Fragment key={i}>{renderedToken}</Fragment>);
 }
 
@@ -151,6 +153,7 @@ function FilterToken({
   return (
     <Tooltip
       disabled={!showTooltip}
+      aria-label={t('Search filter warning')}
       title={filter.invalid?.reason ?? filter.warning}
       maxWidth={350}
       forceVisible

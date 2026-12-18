@@ -153,7 +153,7 @@ export function InviteRowControl({roleDisabledUnallowed, roleOptions}: Props) {
           multiple
           creatable
           clearable
-          isOpen={false}
+          mode="closed"
         />
       </div>
       <Grid

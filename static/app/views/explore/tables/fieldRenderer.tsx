@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -29,7 +30,6 @@ import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
 import {getShortEventId} from 'sentry/utils/events';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {CellAction, updateQuery} from 'sentry/views/discover/table/cellAction';
@@ -64,7 +64,7 @@ interface FieldProps {
    * Explore state that "View similar spans/traces" links on old rows keep.
    */
   similarEventsQueryParams?: SimilarEventsQueryParams;
-  tooltipTitle?: React.ReactNode;
+  tooltipTitle?: string;
   unit?: string;
   usePortalOnDropdown?: boolean;
 }
@@ -270,6 +270,7 @@ function ExploreFieldValue({
       rendered = (
         <ScrapsContainer maxWidth="fit-content">
           <InfoText
+            aria-label={t('Similar traces')}
             title={
               <Text>
                 {tct(
@@ -337,6 +338,7 @@ function ExploreFieldValue({
       rendered = (
         <ScrapsContainer maxWidth="fit-content">
           <InfoText
+            aria-label={t('Similar spans')}
             title={
               <Text>
                 {tct('Span is older than 30 days. [similarSpans] in the past 24 hours.', {
