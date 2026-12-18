@@ -1,15 +1,10 @@
-import {Fragment, useCallback, useState} from 'react';
+import {Fragment, useCallback} from 'react';
 import {useNavigate} from 'react-router';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {
-  defaultFormOptions,
-  DisplayField,
-  useScrapsForm,
-  useStore,
-} from '@sentry/scraps/form';
+import {defaultFormOptions, DisplayField, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -23,6 +18,7 @@ import {
   ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
   SAVED_QUERY_SENTRY_APP_PERMISSION,
+  GranularPermissionLevel,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
@@ -62,6 +58,8 @@ const schema = z.object({
   name: z.string(),
   // A bundle scope, CUSTOM_PERMISSIONS, or empty until the user picks one.
   permissionSelection: z.string(),
+  permissions: z.custom<Permissions>(),
+  granularPermissions: z.record(z.string(), z.enum(GranularPermissionLevel).optional()),
 });
 
 const INITIAL_PERMISSIONS: Permissions = {
@@ -105,37 +103,47 @@ function getPermissionsPreview(scopes: string[]): string {
   return scopes.join(', ');
 }
 
+type FormValues = z.infer<typeof schema>;
+
+type Features = {hasGranularPermissions: boolean; hasPermissionBundles: boolean};
+
+function usesCustomPermissions(
+  permissionSelection: string,
+  {hasPermissionBundles}: Features
+): boolean {
+  return !hasPermissionBundles || permissionSelection === CUSTOM_PERMISSIONS;
+}
+
+function getScopes(values: FormValues, features: Features): string[] {
+  if (!usesCustomPermissions(values.permissionSelection, features)) {
+    return values.permissionSelection ? [values.permissionSelection] : [];
+  }
+  return Array.from(
+    new Set<string>(
+      features.hasGranularPermissions
+        ? granularPermissionsToScopes(values.granularPermissions)
+        : permissionStateToList(values.permissions, false, DISPLAYED_PERMISSIONS)
+    )
+  ).sort();
+}
+
 export default function ApiNewToken() {
-  const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
-  const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
 
-  // Personal tokens aren't tied to an organization, so the flag is read from
+  // Personal tokens aren't tied to an organization, so the flags are read from
   // the organization currently in context.
-  const hasGranularPermissions =
-    organization?.features.includes('granular-permission-scopes-ui') ?? false;
-  const hasPermissionBundles =
-    organization?.features.includes('permission-bundles') ?? false;
+  const features: Features = {
+    hasGranularPermissions:
+      organization?.features.includes('granular-permission-scopes-ui') ?? false,
+    hasPermissionBundles: organization?.features.includes('permission-bundles') ?? false,
+  };
 
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
     [navigate]
   );
-
-  const getScopes = (permissionSelection: string): string[] => {
-    if (hasPermissionBundles && permissionSelection !== CUSTOM_PERMISSIONS) {
-      return permissionSelection ? [permissionSelection] : [];
-    }
-    return Array.from(
-      new Set<string>(
-        hasGranularPermissions
-          ? granularPermissionsToScopes(granularPermissions)
-          : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
-      )
-    ).sort();
-  };
 
   const mutation = useMutation({
     mutationFn: (data: {name: string; scopes: string[]}) =>
@@ -158,24 +166,20 @@ export default function ApiNewToken() {
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {name: '', permissionSelection: ''},
+    defaultValues: {
+      name: '',
+      permissionSelection: '',
+      permissions: {...INITIAL_PERMISSIONS},
+      granularPermissions: {} as GranularPermissions,
+    },
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
       toast.loading(t('Saving changes...'));
       return mutation
-        .mutateAsync({name: value.name, scopes: getScopes(value.permissionSelection)})
+        .mutateAsync({name: value.name, scopes: getScopes(value, features)})
         .catch(() => {});
     },
   });
-
-  const permissionSelection = useStore(
-    form.store,
-    state => state.values.permissionSelection
-  );
-  const usesCustomPermissions =
-    !hasPermissionBundles || permissionSelection === CUSTOM_PERMISSIONS;
-  const scopes = getScopes(permissionSelection);
-  const permissionsPreview = getPermissionsPreview(scopes);
 
   return (
     <SentryDocumentTitle title={t('Create New Personal Token')}>
@@ -214,7 +218,7 @@ export default function ApiNewToken() {
           <Panel>
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
-              {hasPermissionBundles && (
+              {features.hasPermissionBundles && (
                 <Fragment>
                   <PermissionBundleIntro />
                   <form.AppField name="permissionSelection">
@@ -235,37 +239,73 @@ export default function ApiNewToken() {
                   </form.AppField>
                 </Fragment>
               )}
-              {usesCustomPermissions &&
-                (hasGranularPermissions ? (
-                  <GranularPermissionSelection
-                    permissions={granularPermissions}
-                    onChange={setGranularPermissions}
-                  />
-                ) : (
-                  <PermissionSelection
-                    appPublished={false}
-                    displaySpecialPermissions={false}
-                    permissions={permissions}
-                    onChange={nextPermissions => {
-                      setPermissions({...nextPermissions});
-                    }}
-                    displayedPermissions={DISPLAYED_PERMISSIONS}
-                  />
-                ))}
+              <form.Subscribe
+                selector={state =>
+                  usesCustomPermissions(state.values.permissionSelection, features)
+                }
+              >
+                {showCustomPermissions =>
+                  showCustomPermissions &&
+                  (features.hasGranularPermissions ? (
+                    <form.AppField name="granularPermissions">
+                      {field => (
+                        <field.Base>
+                          {() => (
+                            <GranularPermissionSelection
+                              permissions={field.state.value}
+                              onChange={field.handleChange}
+                            />
+                          )}
+                        </field.Base>
+                      )}
+                    </form.AppField>
+                  ) : (
+                    <form.AppField name="permissions">
+                      {field => (
+                        <field.Base>
+                          {() => (
+                            <PermissionSelection
+                              appPublished={false}
+                              displaySpecialPermissions={false}
+                              permissions={field.state.value}
+                              onChange={nextPermissions =>
+                                field.handleChange({...nextPermissions})
+                              }
+                              displayedPermissions={DISPLAYED_PERMISSIONS}
+                            />
+                          )}
+                        </field.Base>
+                      )}
+                    </form.AppField>
+                  ))
+                }
+              </form.Subscribe>
               <DisplayField.Row
                 label={t('Permissions Preview')}
                 hintText={t('Your token will have the following scopes.')}
                 padding="xl"
               >
-                <Text>{permissionsPreview || '—'}</Text>
+                <form.Subscribe
+                  selector={state =>
+                    getPermissionsPreview(getScopes(state.values, features))
+                  }
+                >
+                  {permissionsPreview => <Text>{permissionsPreview || '—'}</Text>}
+                </form.Subscribe>
               </DisplayField.Row>
             </PanelBody>
           </Panel>
           <Flex justify="end" gap="md" padding="md">
             <Button onClick={handleGoBack}>{t('Cancel')}</Button>
-            <form.SubmitButton disabled={mutation.isSuccess || scopes.length === 0}>
-              {t('Create Token')}
-            </form.SubmitButton>
+            <form.Subscribe
+              selector={state => getScopes(state.values, features).length === 0}
+            >
+              {hasNoScopes => (
+                <form.SubmitButton disabled={mutation.isSuccess || hasNoScopes}>
+                  {t('Create Token')}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
           </Flex>
         </form.AppForm>
       </div>
