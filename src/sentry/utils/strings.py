@@ -124,8 +124,7 @@ def is_valid_dot_atom(value: str) -> bool:
     # dot-separated segment must be non-empty, which also rejects
     # leading, trailing, and consecutive dots.
     return all(
-        segment and set(segment).issubset(valid_dot_atom_characters)
-        for segment in value.split(".")
+        segment and set(segment).issubset(valid_dot_atom_characters) for segment in value.split(".")
     )
 
 
