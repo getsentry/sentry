@@ -335,6 +335,7 @@ class MergeObjectBatch:
     queryset: QuerySet[Model]
     objects: list[Model]
     updates: dict[str, Any]
+    source_group_id: int
 
     @property
     def position(self) -> dict[str, Any]:
@@ -365,6 +366,7 @@ class MergeObjectBatch:
                     },
                 )
 
+        # QuerySet.update bypasses the signals that normally clear release caches.
         if model in (GroupRelease, GroupEnvironment):
             transaction.on_commit(
                 partial(self.clear_release_and_environment_caches, destination),
@@ -372,23 +374,21 @@ class MergeObjectBatch:
             )
 
     def clear_release_and_environment_caches(self, destination: Group) -> None:
-        # QuerySet.update bypasses the signals that normally clear release caches.
+        project_id = destination.project_id
         keys = []
-        release_groups = set()
-        for obj in self.objects:
-            if isinstance(obj, GroupRelease):
-                for group_id in (obj.group_id, destination.id):
-                    release_groups.add(group_id)
+        for group_id in (self.source_group_id, destination.id):
+            if self.queryset.model is GroupRelease:
+                clear_first_last_release_cache(group_id)
+                keys.append(get_group_release_cache_key(project_id, group_id, first=True))
+                keys.append(get_group_release_cache_key(project_id, group_id, first=False))
+
+            for obj in self.objects:
+                if isinstance(obj, GroupRelease):
                     keys.append(
                         GroupRelease.get_cache_key(group_id, obj.release_id, obj.environment)
                     )
-            elif isinstance(obj, GroupEnvironment):
-                for group_id in (obj.group_id, destination.id):
+                elif isinstance(obj, GroupEnvironment):
                     keys.append(GroupEnvironment.get_cache_key(group_id, obj.environment_id))
-        for group_id in release_groups:
-            clear_first_last_release_cache(group_id)
-            for first in (True, False):
-                keys.append(get_group_release_cache_key(destination.project_id, group_id, first))
         cache.delete_many(keys)
 
 
@@ -448,5 +448,5 @@ def next_merge_object_batch(
 
         objects = list(queryset[:limit])
         if objects:
-            return MergeObjectBatch(queryset, objects, update_kwargs)
+            return MergeObjectBatch(queryset, objects, update_kwargs, source_group_id=group.id)
     return None
