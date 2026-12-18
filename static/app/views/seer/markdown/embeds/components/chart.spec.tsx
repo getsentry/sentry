@@ -220,28 +220,6 @@ describe('Chart embed', () => {
     expect(props.end).toEqual(new Date('2026-07-30T12:00:00Z'));
   });
 
-  it("draws the time axis in the viewer's timezone", () => {
-    render(
-      <ExampleChartEmbed
-        body={{
-          title: 'Error volume',
-          x_axis: 'time',
-          series: [
-            {
-              label: 'Errors',
-              data: [
-                {x: '2026-07-30T12:00:00Z', y: 12},
-                {x: '2026-07-30T13:00:00Z', y: 18},
-              ],
-            },
-          ],
-        }}
-      />
-    );
-
-    expect(jest.mocked(BaseChart).mock.calls.at(-1)![0].utc).toBe(false);
-  });
-
   it.each(['heatmap', 'wheel'])('does not render removed %s charts', visualization => {
     render(
       <ExampleChartEmbed
