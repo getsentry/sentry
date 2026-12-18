@@ -5,11 +5,7 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {
-  useSearchQueryBuilderConfig,
-  useSearchQueryBuilderState,
-} from 'sentry/components/searchQueryBuilder/context';
+import {useSearchQueryBuilderState} from 'sentry/components/searchQueryBuilder/context';
 import type {
   AggregateFilter,
   ParseResultToken,
@@ -20,6 +16,7 @@ import {t} from 'sentry/locale';
 import {AggregateKeyVisual, Parameters} from './aggregateKeyVisual';
 import {SearchQueryBuilderParametersCombobox} from './parametersCombobox';
 import {UnstyledButton} from './unstyledButton';
+import {useEditingMinWidth} from './useEditingMinWidth';
 import {useFilterButtonProps} from './useFilterButtonProps';
 
 type AggregateKeyProps = {
@@ -39,9 +36,9 @@ export function AggregateKey({
 }: AggregateKeyProps) {
   const ref = useRef<HTMLDivElement>(null);
   const {dispatch, focusOverride} = useSearchQueryBuilderState();
-  const {disabled} = useSearchQueryBuilderConfig();
 
   const [isEditing, setIsEditing] = useState(false);
+  const editingWidth = useEditingMinWidth<HTMLButtonElement>();
 
   // Enters edit mode when focusOverride is set to this item
   useLayoutEffect(() => {
@@ -69,7 +66,11 @@ export function AggregateKey({
 
   if (isEditing) {
     return (
-      <KeyEditing ref={ref} {...mergeProps(focusWithinProps, filterButtonProps)}>
+      <KeyEditing
+        ref={ref}
+        style={{minWidth: editingWidth.minWidth}}
+        {...mergeProps(focusWithinProps, filterButtonProps)}
+      >
         <UnfocusedText>
           {fnName}
           {'('}
@@ -109,32 +110,23 @@ export function AggregateKey({
 
   return (
     <KeyButton
+      ref={editingWidth.ref}
       aria-label={t('Edit parameters for filter: %s', fnName)}
       onClick={() => {
+        editingWidth.capture();
         setIsEditing(true);
         onActiveChange(true);
       }}
-      disabled={disabled}
       {...filterButtonProps}
     >
-      <InteractionStateLayer />
       <AggregateKeyVisual token={token} />
     </KeyButton>
   );
 }
 
 const KeyButton = styled(UnstyledButton)`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
   height: 100%;
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
-  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
-
-  :focus {
-    background-color: ${p => p.theme.colors.gray100};
-    border-right: 1px solid ${p => p.theme.tokens.border.secondary};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
+  color: inherit;
 `;
 
 const UnfocusedText = styled('span')`
@@ -142,13 +134,9 @@ const UnfocusedText = styled('span')`
 `;
 
 const KeyEditing = styled('div')`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
   max-width: 100%;
   display: flex;
   align-items: center;
-
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
 
   :focus-within {
     ${Parameters} {

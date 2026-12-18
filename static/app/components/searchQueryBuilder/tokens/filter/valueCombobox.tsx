@@ -1230,6 +1230,35 @@ export function SearchQueryBuilderValueCombobox({
     setInputValue(partial);
   };
 
+  const removeValue = useCallback(
+    (index: number) => {
+      const next = selectedValues
+        .filter((_, i) => i !== index)
+        .map(v => v.text)
+        .join(',');
+      dispatch({
+        type: 'UPDATE_TOKEN_VALUE',
+        token,
+        value: prepareInputValueForSaving(
+          getFilterValueType(token, fieldDefinition),
+          next
+        ),
+      });
+      // Removing a chip before the lifted one shifts its position down, so keep
+      // editingChip.index aligned with the rebuilt token. Otherwise committedValues
+      // hides the wrong chip and the commit reinserts at a stale index, dropping
+      // remaining values. A bare insertion point re-anchors via its `after` value
+      // in the effect above, so leave it untouched here to avoid a double shift.
+      setEditingChip(prev =>
+        prev && prev.value !== null && index < prev.index
+          ? {...prev, index: prev.index - 1}
+          : prev
+      );
+      inputRef.current?.focus();
+    },
+    [dispatch, fieldDefinition, selectedValues, token]
+  );
+
   const handleInputValueConfirmed = useCallback(
     (value: string) => {
       if (canSelectMultipleValues) {
@@ -1240,6 +1269,12 @@ export function SearchQueryBuilderValueCombobox({
             filter_value: value,
             invalid: false,
           });
+        } else if (editingChip !== null && editingChip.value !== null) {
+          // Clearing a chip's text and confirming removes that value. Without
+          // this, a typed value that isn't a suggestion could only be removed by
+          // deleting every value after it.
+          removeValue(editingChip.index);
+          setEditingChip(null);
         } else {
           setEditingChip(null);
         }
@@ -1279,42 +1314,15 @@ export function SearchQueryBuilderValueCombobox({
       addTypedValue,
       canSelectMultipleValues,
       dispatch,
+      editingChip,
       editingCommittedValue,
       fieldDefinition,
       isRegexValue,
       onCommit,
+      removeValue,
       token,
       updateFilterValue,
     ]
-  );
-
-  const removeValue = useCallback(
-    (index: number) => {
-      const next = selectedValues
-        .filter((_, i) => i !== index)
-        .map(v => v.text)
-        .join(',');
-      dispatch({
-        type: 'UPDATE_TOKEN_VALUE',
-        token,
-        value: prepareInputValueForSaving(
-          getFilterValueType(token, fieldDefinition),
-          next
-        ),
-      });
-      // Removing a chip before the lifted one shifts its position down, so keep
-      // editingChip.index aligned with the rebuilt token. Otherwise committedValues
-      // hides the wrong chip and the commit reinserts at a stale index, dropping
-      // remaining values. A bare insertion point re-anchors via its `after` value
-      // in the effect above, so leave it untouched here to avoid a double shift.
-      setEditingChip(prev =>
-        prev && prev.value !== null && index < prev.index
-          ? {...prev, index: prev.index - 1}
-          : prev
-      );
-      inputRef.current?.focus();
-    },
-    [dispatch, fieldDefinition, selectedValues, token]
   );
 
   const focusInputFromDelimiter = (e: React.MouseEvent) => {
@@ -1411,10 +1419,6 @@ export function SearchQueryBuilderValueCombobox({
             {value}
           </Chip.Value>
         </Tooltip>
-        <Chip.Dismiss
-          aria-label={t('Remove value: %s', value)}
-          onClick={() => removeValue(index)}
-        />
       </Chip.Root>
     </Container>
   ));

@@ -131,4 +131,32 @@ describe('Chip', () => {
     ),
     {tags: {variant: 'value', interactive: 'true', truncated: 'true', area: 'core'}}
   );
+
+  it.snapshot.each<'invalid' | 'warning'>(['invalid', 'warning'])(
+    'state-%s',
+    state => (
+      <div style={{padding: 8}}>
+        <Chip.Root size="sm" state={state}>
+          <Chip.Property>browser</Chip.Property>
+          <Chip.Operator>is</Chip.Operator>
+          <Chip.Value>Chrome</Chip.Value>
+        </Chip.Root>
+      </div>
+    ),
+    state => ({tags: {variant: 'query', state, area: 'core'}})
+  );
+
+  it.snapshot.each<'invalid' | 'warning'>(['invalid', 'warning'])(
+    'state-%s-selected',
+    state => (
+      <div style={{padding: 8}}>
+        <Chip.Root size="sm" state={state} aria-selected="true">
+          <Chip.Property>browser</Chip.Property>
+          <Chip.Operator>is</Chip.Operator>
+          <Chip.Value>Chrome</Chip.Value>
+        </Chip.Root>
+      </div>
+    ),
+    state => ({tags: {variant: 'query', state, selected: 'true', area: 'core'}})
+  );
 });

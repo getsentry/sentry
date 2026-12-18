@@ -139,7 +139,7 @@ export function FilterKeyCombobox({token, onCommit, item}: KeyComboboxProps) {
   }, [onCommit]);
 
   return (
-    <Flex align="center" paddingLeft="2xs" maxWidth="400px" height="100%">
+    <Flex align="center" maxWidth="400px" height="100%">
       <SearchQueryBuilderCombobox
         ref={inputRef}
         items={sortedFilterKeys}

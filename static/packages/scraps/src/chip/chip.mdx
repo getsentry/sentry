@@ -74,6 +74,56 @@ order and defer entirely to the props you spread onto them.
 </Chip.Root>
 ```
 
+## Custom section elements
+
+Pass `render` to a section when it hosts its own focusable control, such as a
+menu trigger or an inline editor that another system manages. Spread the props
+onto the section's outermost element. `children` in those props is the section's
+styled text, which you can render or replace. `Chip.Dismiss` takes `render` too,
+with the close icon as `children`. Pair `render` with `focus="manual"` when the
+outer system owns focus.
+
+```jsx
+<Chip.Root size="sm" focus="manual">
+  <Chip.Operator
+    render={({children, ...sectionProps}) => (
+      <div role="gridcell" {...sectionProps}>
+        <OperatorMenuTrigger>{children}</OperatorMenuTrigger>
+      </div>
+    )}
+  >
+    is
+  </Chip.Operator>
+</Chip.Root>
+```
+
+## States
+
+Pass `state="invalid"` or `state="warning"` to flag a chip. A chip that is itself
+focusable, such as a grid row, shows focus and `aria-selected` on its border.
+Pass `multiline` to let it grow taller than one line when its content wraps.
+
+<Storybook.Demo>
+  <Flex gap="md" align="center" wrap="wrap">
+    <Chip.Root size="sm" state="invalid">
+      <Chip.Property>browser</Chip.Property>
+      <Chip.Operator>is</Chip.Operator>
+      <Chip.Value>Chrome</Chip.Value>
+    </Chip.Root>
+    <Chip.Root size="sm" state="warning">
+      <Chip.Property>browser</Chip.Property>
+      <Chip.Operator>is</Chip.Operator>
+      <Chip.Value>Chrome</Chip.Value>
+    </Chip.Root>
+  </Flex>
+</Storybook.Demo>
+
+```jsx
+<Chip.Root size="sm" state="invalid">
+  ...
+</Chip.Root>
+```
+
 ## Truncation
 
 Pass `ellipsis` to a section to truncate it when the chip is narrower than its
