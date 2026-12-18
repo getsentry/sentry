@@ -85,16 +85,16 @@ export function PermissionBundleSelection({selected, onChange}: Props) {
   return (
     <Stack>
       <Stack gap="md" padding="xl" borderBottomColor="secondary">
+        <Text>
+          {t(
+            'A bundle is a Sentry-managed group of permissions for a common use. Sentry may add permissions to a bundle over time, and tokens that hold it get them automatically.'
+          )}
+        </Text>
         <Alert variant="info" showIcon>
           {t(
             'Your role still limits every permission. In each organization, the token only gets the permissions your role there already has, even if the bundle includes more.'
           )}
         </Alert>
-        <Text variant="muted" size="sm">
-          {t(
-            'Sentry manages bundles and may add permissions to them over time. Tokens that hold a bundle get those permissions automatically.'
-          )}
-        </Text>
       </Stack>
       {isPending ? (
         <LoadingIndicator />
