@@ -17,6 +17,8 @@ from django.db.models.query import QuerySet
 from django.test.utils import CaptureQueriesContext
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
+from sentry.debug_files.artifact_index import debug_id_key
+from sentry.debug_files.artifact_index import get_store as get_artifact_index
 from sentry.models.artifactbundle import (
     ArtifactBundle,
     ArtifactBundleIndexingState,
@@ -49,6 +51,7 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.redis import use_redis_cluster
 from sentry.testutils.objectstore import debug_files_test_both_backends
 from sentry.testutils.skips import requires_objectstore
+from sentry.utils.kvstore.models import KVEntry
 
 _NO_RELEASE = cast(str, None)
 
@@ -620,6 +623,87 @@ class AssembleArtifactsTest(BaseAssembleTest):
             (self.project.id, True),
             (other_project.id, True),
         }
+
+    @override_options({"sourcemaps.artifact-bundles.kv-write-debug-ids": True})
+    def test_kv_write_debug_ids(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        bundle_file = self.create_artifact_bundle_zip(
+            fixture_path="artifact_bundle_debug_ids", project=self.project.id
+        )
+        blob = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
+        checksum = sha1(bundle_file).hexdigest()
+        first_upload = datetime(2020, 1, 1, tzinfo=UTC)
+        second_upload = first_upload + timedelta(days=1)
+
+        for project_id, upload_date in (
+            (self.project.id, first_upload),
+            (other_project.id, second_upload),
+        ):
+            with freeze_time(upload_date):
+                assemble_artifacts(
+                    org_id=self.organization.id,
+                    project_ids=[project_id],
+                    version="1.0",
+                    checksum=checksum,
+                    chunks=[blob.checksum],
+                )
+
+        artifact_bundle = ArtifactBundle.objects.get()
+        debug_id = "eb6e60f1-65ff-4f6f-adff-f1bbeded627b"
+        # The re-upload writes every linked project at its date. The first upload's row expires.
+        assert {key for key, _ in get_artifact_index().scan("")} == {
+            debug_id_key(self.organization.id, project_id, debug_id, date, artifact_bundle.id)
+            for project_id, date in (
+                (self.project.id, first_upload),
+                (self.project.id, second_upload),
+                (other_project.id, second_upload),
+            )
+        }
+
+    def test_kv_write_debug_ids_option_off(self) -> None:
+        bundle_file = self.create_artifact_bundle_zip(
+            fixture_path="artifact_bundle_debug_ids", project=self.project.id
+        )
+        blob = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
+
+        assemble_artifacts(
+            org_id=self.organization.id,
+            project_ids=[self.project.id],
+            version="1.0",
+            checksum=sha1(bundle_file).hexdigest(),
+            chunks=[blob.checksum],
+        )
+
+        assert ArtifactBundle.objects.exists()
+        assert not KVEntry.objects.exists()
+
+    @override_options({"sourcemaps.artifact-bundles.kv-write-debug-ids": True})
+    @patch("sentry.tasks.assemble.write_artifact_bundle_debug_ids")
+    @patch("sentry.tasks.assemble.write_debug_ids", side_effect=Exception("unavailable"))
+    def test_kv_write_debug_ids_failure_schedules_retry(
+        self, mock_write_debug_ids: MagicMock, mock_retry_task: MagicMock
+    ) -> None:
+        bundle_file = self.create_artifact_bundle_zip(
+            fixture_path="artifact_bundle_debug_ids", project=self.project.id
+        )
+        blob = FileBlob.from_file_with_organization(ContentFile(bundle_file), self.organization)
+        checksum = sha1(bundle_file).hexdigest()
+
+        assemble_artifacts(
+            org_id=self.organization.id,
+            project_ids=[self.project.id],
+            version="1.0",
+            checksum=checksum,
+            chunks=[blob.checksum],
+        )
+
+        status, _ = get_assemble_status(
+            AssembleTask.ARTIFACT_BUNDLE, self.organization.id, checksum
+        )
+        assert status == ChunkFileState.OK
+        mock_retry_task.delay.assert_called_once_with(
+            artifact_bundle_id=ArtifactBundle.objects.get().id
+        )
 
     @override_options({"sourcemaps.artifact-bundles.date-only-on-bundle": True})
     def test_reupload_sets_has_debug_ids_on_existing_link(self) -> None:

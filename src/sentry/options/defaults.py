@@ -1319,6 +1319,14 @@ register(
     default=True,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Also write the debug IDs of uploaded artifact bundles to the artifact index KV store
+# (`SENTRY_ARTIFACT_INDEX_STORE`). Lookups still read Postgres.
+register(
+    "sourcemaps.artifact-bundles.kv-write-debug-ids",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 
 # Killswitch to stop storing any reprocessing payloads.

@@ -1889,6 +1889,12 @@ SENTRY_SNUBA_CACHE_TTL_SECONDS = 60
 SENTRY_NODESTORE = "sentry.services.nodestore.django.DjangoNodeStorage"
 SENTRY_NODESTORE_OPTIONS: dict[str, Any] = {}
 
+# The KV store that indexes artifact bundles by debug ID.
+SENTRY_ARTIFACT_INDEX_STORE: dict[str, Any] = {
+    "path": "sentry.utils.kvstore.django.DjangoKVStorage",
+    "options": {"namespace": "artifact_index"},
+}
+
 # Tag storage backend
 SENTRY_TAGSTORE = os.environ.get("SENTRY_TAGSTORE", "sentry.tagstore.snuba.SnubaTagStorage")
 SENTRY_TAGSTORE_OPTIONS: dict[str, Any] = {}

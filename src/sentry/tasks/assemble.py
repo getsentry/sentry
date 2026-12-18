@@ -30,7 +30,11 @@ from sentry.debug_files.artifact_bundles import (
     get_cached_bundles_indexing_state,
     index_artifact_bundles_for_release,
 )
-from sentry.debug_files.tasks import backfill_artifact_bundle_db_indexing
+from sentry.debug_files.artifact_index import write_debug_ids
+from sentry.debug_files.tasks import (
+    backfill_artifact_bundle_db_indexing,
+    write_artifact_bundle_debug_ids,
+)
 from sentry.models.artifactbundle import (
     MAX_SOURCE_FILE_SIZE,
     NULL_STRING,
@@ -750,6 +754,10 @@ class ArtifactBundlePostAssembler:
         # `created:false` marks re-uploads of an existing bundle, the only uploads that re-date its debug-ID rows.
         metrics.incr("sourcemaps.upload.artifact_bundle", tags={"created": str(created).lower()})
 
+        # Unlike Postgres, a re-upload also writes, since its rows rank by the new `date_last_modified`.
+        if options.get("sourcemaps.artifact-bundles.kv-write-debug-ids"):
+            self._write_debug_ids_to_kv(artifact_bundle)
+
         # If we don't have a release set, we don't want to run indexing, since we need at least the release for
         # fast indexing performance. We might though run indexing if a customer has debug ids in the manifest, since
         # we want to have a fallback mechanism in case they have problems setting them up (e.g., SDK version does
@@ -762,6 +770,26 @@ class ArtifactBundlePostAssembler:
                 release=self.release,
                 dist=(self.dist or NULL_STRING),
             )
+
+    def _write_debug_ids_to_kv(self, artifact_bundle: ArtifactBundle) -> None:
+        debug_ids = self.archive.get_all_debug_ids()
+        if not debug_ids:
+            return
+
+        # The KV store can't join the transaction above, so this runs after the commit. Postgres
+        # still serves lookups, so a failed write must not fail the upload. The task retries it.
+        try:
+            write_debug_ids(artifact_bundle, debug_ids)
+        except Exception:
+            metrics.incr("sourcemaps.upload.kv_write_debug_ids_failed")
+            logger.exception(
+                "assemble.artifact_bundle.kv_write_debug_ids_failed",
+                extra={
+                    "organization_id": self.organization.id,
+                    "artifact_bundle_id": artifact_bundle.id,
+                },
+            )
+            write_artifact_bundle_debug_ids.delay(artifact_bundle_id=artifact_bundle.id)
 
     def _ignore_placeholder_release(self, release: str) -> None:
         """
