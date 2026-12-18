@@ -168,6 +168,13 @@ class DatabaseWrapper(DjangoDatabaseWrapper):
         cursor = super()._prepare_cursor(CursorWrapper(self, cursor))  # type: ignore[misc]
         return cursor
 
+    def ensure_connection(self) -> None:
+        # Django only reconnects when self.connection is None. Never reconnect mid-transaction:
+        # the server already rolled it back, and a new connection would commit the rest.
+        if self.connection is not None and self.connection.closed and not self.in_atomic_block:
+            self.close()
+        super().ensure_connection()
+
     def _savepoint(self, sid: str) -> None:
         super()._savepoint(sid)  # type: ignore[misc]
         try:
