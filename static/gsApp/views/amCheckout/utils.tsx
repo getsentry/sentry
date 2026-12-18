@@ -357,6 +357,14 @@ export function normalizeAndGetCheckoutAPIData({
   });
 }
 
+export function getSubscriptionOverviewUrl(
+  organization: Organization,
+  queryParams: string[]
+) {
+  const search = queryParams.length > 0 ? `?${queryParams.join('&')}` : '';
+  return `/settings/${organization.slug}/billing/overview/${search}`;
+}
+
 export function useSubmitCheckout({
   organization,
   subscription,
