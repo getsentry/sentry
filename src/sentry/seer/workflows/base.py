@@ -417,7 +417,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         )
 
     @staticmethod
-    def connect_monitors(workflow_id: int | None, monitor_ids: set[int]) -> set[int]:
+    def connect_monitors(workflow_id: int, monitor_ids: set[int]) -> set[int]:
         """Replace the monitors the backing workflow listens to, returning the ones it had."""
         connections = DetectorWorkflow.objects.filter(workflow_id=workflow_id)
         existing = set(connections.values_list("detector_id", flat=True))
