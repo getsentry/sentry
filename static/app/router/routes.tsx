@@ -3232,7 +3232,7 @@ export function buildRoutes(): RouteObject[] {
         component: errorHandler(App),
         children: [
           publicRootRoutes,
-          authV2Routes,
+          authV2Routes(),
           {
             component: AuthenticatedApiErrorHandler,
             children: [

@@ -47,6 +47,7 @@ import {
 } from 'getsentry/components/superuser/superuserWarning';
 import {TryBusinessSidebarItem} from 'getsentry/components/tryBusinessSidebarItem';
 import {analyticsInitUser} from 'getsentry/overrides/analyticsInitUser';
+import {authRoutes} from 'getsentry/overrides/authRoutes';
 import {DashboardsLimitProvider} from 'getsentry/overrides/dashboardsLimit';
 import {DisabledCustomSymbolSources} from 'getsentry/overrides/disabledCustomSymbolSources';
 import {DisabledMemberTooltip} from 'getsentry/overrides/disabledMemberTooltip';
@@ -114,6 +115,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   /**
    * Additional routes to be inserted into sentrys route tree
    */
+  'routes:auth': authRoutes,
   'routes:root': rootRoutes,
   'routes:stats': statsRoutes,
   'routes:org-settings': seerSettingsRoutes,
