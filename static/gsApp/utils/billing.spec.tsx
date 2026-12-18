@@ -39,6 +39,7 @@ import {
   hasPerformance,
   isBizPlanFamily,
   isDeveloperPlan,
+  isFirstPaidUpgrade,
   isNewPayingCustomer,
   isTeamPlanFamily,
   productIsEnabled,
@@ -976,6 +977,58 @@ describe('isNewPayingCustomer', () => {
       isFree: false,
     });
     expect(isNewPayingCustomer(subscription, organization)).toBe(false);
+  });
+});
+
+describe('isFirstPaidUpgrade', () => {
+  const organization = OrganizationFixture();
+  const freeSubscription = SubscriptionFixture({organization, isFree: true});
+  const trialSubscription = SubscriptionFixture({
+    organization,
+    plan: 'am3_t',
+    isFree: false,
+  });
+  const paidSubscription = SubscriptionFixture({
+    organization,
+    plan: 'am3_team',
+    isFree: false,
+  });
+  const developerPlan = PlanDetailsLookupFixture('am3_f');
+  const teamPlan = PlanDetailsLookupFixture('am3_team');
+  const businessPlan = PlanDetailsLookupFixture('am3_business');
+
+  it.each([
+    {from: 'free', to: 'Team', subscription: freeSubscription, plan: teamPlan, is: true},
+    {
+      from: 'free',
+      to: 'Business',
+      subscription: freeSubscription,
+      plan: businessPlan,
+      is: true,
+    },
+    {
+      from: 'trial',
+      to: 'Team',
+      subscription: trialSubscription,
+      plan: teamPlan,
+      is: true,
+    },
+    {
+      from: 'free',
+      to: 'Developer',
+      subscription: freeSubscription,
+      plan: developerPlan,
+      is: false,
+    },
+    {
+      from: 'paid',
+      to: 'Business',
+      subscription: paidSubscription,
+      plan: businessPlan,
+      is: false,
+    },
+  ])('is $is going from $from to $to', ({subscription, plan, is}) => {
+    expect(isFirstPaidUpgrade({previousSubscription: subscription, plan})).toBe(is);
   });
 });
 
