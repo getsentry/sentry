@@ -168,6 +168,31 @@ describe('EntityHeader', () => {
       expect(await screen.findByText('frontend, backend')).toBeInTheDocument();
     });
 
+    it('opens a labelled leading graphic tooltip from the keyboard', async () => {
+      render(
+        <EntityHeader
+          title={{
+            type: 'text',
+            label: 'Trace',
+            value: 'Trace 8f2c1a',
+            leadingGraphic: {
+              type: 'project',
+              projects: [
+                {slug: 'frontend', platform: 'javascript'},
+                {slug: 'backend', platform: 'python'},
+              ],
+              label: '2 projects',
+              tooltip: 'frontend, backend',
+            },
+          }}
+        />
+      );
+
+      await userEvent.tab();
+      expect(screen.getByRole('img', {name: '2 projects'})).toHaveFocus();
+      expect(await screen.findByText('frontend, backend')).toBeInTheDocument();
+    });
+
     it('falls back to the generic tile when no project has a known platform', () => {
       render(
         <EntityHeader

@@ -32,8 +32,7 @@ type EntityHeaderLeadingGraphicBase =
        */
       label: string;
       /**
-       * Richer hover content than `label`. Mouse-only — the graphic is not
-       * focusable — so keep anything a user needs in `label` itself.
+       * Richer content than `label`, shown on hover or keyboard focus.
        */
       tooltip?: React.ReactNode;
     }
@@ -132,12 +131,10 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
       flexShrink={0}
       // Labelled, the slot becomes an image in its own right and the badge
       // inside it stays decorative, which is what lets a trace say which
-      // projects it touched. Unlabelled, the whole thing is hidden.
-      // `role="img"` with a name is announced without focus, so there is
-      // nothing here to tab to — a stop a keyboard user cannot activate,
-      // dismiss, or read anything further from.
+      // projects it touched. It is a tab stop so keyboard users can open its
+      // tooltip, like InfoTip. Unlabelled, the whole thing is hidden.
       {...(graphic.label
-        ? {role: 'img', 'aria-label': graphic.label}
+        ? {role: 'img', 'aria-label': graphic.label, tabIndex: 0}
         : {'aria-hidden': true})}
     >
       <LeadingGraphic graphic={graphic} />
