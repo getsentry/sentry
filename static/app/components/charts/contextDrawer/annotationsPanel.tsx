@@ -13,6 +13,7 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
   ANNOTATION_CATEGORIES,
+  annotationCategoriesIn,
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
 import type {
@@ -45,6 +46,7 @@ import {
   AnnotationsChart,
   getAnnotationBucket,
 } from './annotationsChart';
+import {AnnotationsChartLegend} from './annotationsChartLegend';
 import {AnnotationsList} from './annotationsList';
 import {
   useAnnotationListRows,
@@ -155,6 +157,21 @@ export function AnnotationsPanel({
     ? categories.filter(category => selectedTypes.includes(category))
     : [];
 
+  const legendCategories = annotationCategoriesIn(counts);
+
+  const commitTypes = (
+    nextTypes: AnnotationCategory[] | null,
+    allCategories: AnnotationCategory[]
+  ) => {
+    setTypes(nextTypes);
+    trackAnalytics('explore.chart_context.annotation_types_changed', {
+      organization,
+      dataset,
+      source,
+      categories: nextTypes ?? allCategories,
+    });
+  };
+
   const changeTypes = (nextCategories: AnnotationCategory[]) => {
     const nextTypes =
       nextCategories.length === 0 || nextCategories.length === categories.length
@@ -168,13 +185,18 @@ export function AnnotationsPanel({
     if (isUnchanged) {
       return;
     }
-    setTypes(nextTypes);
-    trackAnalytics('explore.chart_context.annotation_types_changed', {
-      organization,
-      dataset,
-      source,
-      categories: nextTypes ?? categories,
-    });
+    commitTypes(nextTypes, categories);
+  };
+  const showAllTypes = () => {
+    if (selectedTypes !== null) {
+      commitTypes(null, categories);
+    }
+  };
+  const changeLegendTypes = (nextTypes: AnnotationCategory[] | null) => {
+    if (nextTypes === null && selectedTypes === null) {
+      return;
+    }
+    commitTypes(nextTypes, legendCategories);
   };
 
   const toggleTypeRef = useRef<((category: AnnotationCategory) => void) | undefined>(
@@ -251,9 +273,13 @@ export function AnnotationsPanel({
     <EmptyState title={t('No more annotations.')} />
   ) : selectedTypes ? (
     <EmptyState
-      title={t('No annotations match these types.')}
+      title={
+        selectedTypes.length === 0
+          ? t('No annotation types selected.')
+          : t('No annotations match these types.')
+      }
       action={
-        <Button size="sm" onClick={() => changeTypes([])}>
+        <Button size="sm" onClick={showAllTypes}>
           {t('Show all types')}
         </Button>
       }
@@ -318,6 +344,12 @@ export function AnnotationsPanel({
             {t('Your releases, flag changes, and filters are listed below.')}
           </Text>
         </Stack>
+        <AnnotationsChartLegend
+          categories={legendCategories}
+          colors={categoryColors}
+          selectedTypes={selectedTypes}
+          onChange={changeLegendTypes}
+        />
         <AnnotationsChart
           counts={chartCounts}
           pinned={chartPinned}
@@ -342,7 +374,7 @@ export function AnnotationsPanel({
                 <MenuComponents.ResetButton
                   onClick={() => {
                     typeSelect.dispatch({type: 'remove staged'});
-                    changeTypes([]);
+                    showAllTypes();
                   }}
                 />
               ) : null
@@ -364,7 +396,11 @@ export function AnnotationsPanel({
             }
             trigger={triggerProps => (
               <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
-                {typeSelect.value.length === 0 ? t('All') : triggerProps.children}
+                {typeSelect.value.length > 0
+                  ? triggerProps.children
+                  : selectedTypes?.length === 0
+                    ? t('None')
+                    : t('All')}
               </OverlayTrigger.Button>
             )}
           />

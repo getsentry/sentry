@@ -22,6 +22,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import * as useDimensionsModule from 'sentry/utils/useDimensions';
 
 import {AnnotationsPanel} from './annotationsPanel';
 
@@ -69,7 +70,7 @@ function listRow(item: AnnotationItem): AnnotationListRow {
   } as AnnotationListRow;
 }
 
-function mockList(items: AnnotationItem[], query?: Record<string, string>) {
+function mockList(items: AnnotationItem[], query?: Record<string, string | string[]>) {
   return MockApiClient.addMockResponse({
     url: LIST_URL,
     ...(query ? {match: [MockApiClient.matchQuery(query)]} : {}),
@@ -110,6 +111,10 @@ const selectedStretch = {
 describe('AnnotationsPanel', () => {
   beforeEach(() => {
     PageFiltersStore.reset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('lists the title and description of every annotation under a count', async () => {
@@ -320,6 +325,76 @@ describe('AnnotationsPanel', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
 
     expect(router.location.query.contextTypes).toBe('release,custom');
+  });
+
+  it('hides a type from the chart, list and type menu with its legend item', async () => {
+    // Wide enough for every legend item, which jsdom gives no width
+    jest
+      .spyOn(useDimensionsModule, 'useDimensions')
+      .mockReturnValue({ref: jest.fn(), width: 1000, height: 24});
+    const props = annotations([release, change('deploy')]);
+    mockList([release], {annotationType: ['releases']});
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...props}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle Custom'}));
+
+    expect(router.location.query.contextTypes).toBe('release');
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['release']})
+    );
+    expect(screen.getByRole('checkbox', {name: 'Custom'})).not.toBeChecked();
+    expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
+      'Release'
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table', {name: 'Annotations'})).queryByRole('row', {
+          name: /deploy/,
+        })
+      ).not.toBeInTheDocument()
+    );
+    expect(screen.getByRole('row', {name: /frontend@1\.2\.0/})).toBeInTheDocument();
+    const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
+    expect(series.map(({name}: any) => name)).not.toContain('Custom');
+  });
+
+  it('shows no types once the last legend item is unchecked', async () => {
+    jest
+      .spyOn(useDimensionsModule, 'useDimensions')
+      .mockReturnValue({ref: jest.fn(), width: 1000, height: 24});
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([release])}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle Release'}));
+
+    expect(router.location.query.contextTypes).toBe('');
+    expect(screen.getByRole('checkbox', {name: 'Release'})).not.toBeChecked();
+    expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
+      'None'
+    );
+    // Once above the empty chart, once above the empty list
+    expect(screen.getAllByText('No annotation types selected.')).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
+
+    expect(router.location.query.contextTypes).toBeUndefined();
+    expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
   });
 
   it('resets a type filter with no annotations in range', async () => {
