@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
@@ -41,7 +42,9 @@ jest.mock('sentry/views/seerExplorer/components/fileDiffViewer', () => ({
   FileDiffViewer: ({
     defaultExpanded,
     fileUrl,
+    patch,
   }: {
+    patch: {path: string};
     defaultExpanded?: boolean;
     fileUrl?: string;
   }) => (
@@ -49,6 +52,7 @@ jest.mock('sentry/views/seerExplorer/components/fileDiffViewer', () => ({
       data-expanded={defaultExpanded}
       data-file-url={fileUrl}
       data-test-id="file-diff-viewer"
+      title={patch.path}
     />
   ),
 }));
@@ -152,6 +156,17 @@ function makePR(overrides: Partial<RepoPRState> = {}): RepoPRState {
     ...overrides,
   };
 }
+
+function mockPullRequestFiles(
+  files = [{path: 'pr.py', patch: '@@ -1 +1 @@\n-old\n+new'}]
+) {
+  return MockApiClient.addMockResponse({
+    url: '/organizations/org-slug/repos/pull-request-files/',
+    body: {files, headSha: 'abc123'},
+  });
+}
+
+beforeEach(() => mockPullRequestFiles());
 
 const mockAutofix: ReturnType<typeof useExplorerAutofix> = {
   runState: null,
@@ -1145,6 +1160,111 @@ describe('ArtifactCard', () => {
       ).not.toBeInTheDocument();
     });
 
+    describe('with a pull request', () => {
+      const autofixWithPR: ReturnType<typeof useExplorerAutofix> = {
+        ...mockAutofixWithRunState,
+        runState: {
+          ...mockAutofixWithRunState.runState!,
+          repo_pr_states: {'org/repo': makePR({pr_creation_status: 'error'})},
+        },
+      };
+
+      function makeCodeChangesSection(
+        overrides: Partial<AutofixSection> = {}
+      ): AutofixSection {
+        const patches = ['org/repo', 'org/no-pr'].map(repo => makePatch(repo, repo));
+        return {...makeSection('code_changes', 'completed', [patches]), ...overrides};
+      }
+
+      it.each<Partial<AutofixSection>>([
+        {blocks: [makePrIterationBlock(0, {text: 'Hi'}), makeAssistantBlock('My reply')]},
+        {status: 'error', failureReason: 'out_of_credits'},
+      ])("shows and copies the PR's diff instead of saved edits", async section => {
+        render(
+          <CodeChangesCard
+            groupId="1"
+            autofix={autofixWithPR}
+            section={makeCodeChangesSection(section)}
+          />
+        );
+        expect(await screen.findByTitle('pr.py')).toHaveAttribute(
+          'data-file-url',
+          'https://github.com/org/repo/blob/abc123/pr.py'
+        );
+        expect(screen.getByText(/couldn't push the latest changes/)).toBeInTheDocument();
+        expect(screen.getByTitle('org/no-pr')).toBeInTheDocument();
+        expect(screen.queryByTitle('org/repo')).not.toBeInTheDocument();
+        expect(screen.queryAllByText('My reply')).toHaveLength(section.blocks ? 1 : 0);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Copy as Markdown'}));
+        expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+          expect.stringContaining('+++ b/pr.py\n@@ -1 +1 @@\n-old\n+new')
+        );
+      });
+
+      it("loads the PR's diff once Seer finishes, or links to the PR", async () => {
+        const request = mockPullRequestFiles([]);
+        const {rerender} = render(
+          <CodeChangesCard
+            groupId="1"
+            autofix={autofixWithPR}
+            section={makeCodeChangesSection({status: 'processing'})}
+          />
+        );
+        expect(request).not.toHaveBeenCalled();
+        rerender(
+          <CodeChangesCard
+            groupId="1"
+            autofix={autofixWithPR}
+            section={makeCodeChangesSection()}
+          />
+        );
+        expect(
+          await screen.findByRole('button', {name: 'View Pull Request'})
+        ).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');
+      });
+
+      it.each([
+        {
+          response: {body: {files: [{path: 'pr.py', patch: ''}], headSha: 'abc123'}},
+          attributes: {outcome: 'success', status: undefined},
+        },
+        {
+          response: {body: {files: [], headSha: null}},
+          attributes: {outcome: 'empty', status: undefined},
+        },
+        {
+          response: {statusCode: 404, body: {}},
+          attributes: {outcome: 'error', status: 404},
+        },
+      ])(
+        "records a load of the PR's diff as $attributes.outcome",
+        async ({response, attributes}) => {
+          jest.mocked(Sentry.metrics.count).mockClear();
+          MockApiClient.addMockResponse({
+            url: '/organizations/org-slug/repos/pull-request-files/',
+            ...response,
+          });
+          render(
+            <CodeChangesCard
+              groupId="1"
+              autofix={autofixWithPR}
+              section={makeCodeChangesSection()}
+            />
+          );
+
+          await waitFor(() =>
+            expect(Sentry.metrics.count).toHaveBeenCalledWith(
+              'autofix.pull_request_diff.load',
+              1,
+              {attributes}
+            )
+          );
+          expect(Sentry.metrics.count).toHaveBeenCalledTimes(1);
+        }
+      );
+    });
+
     it('renders embeds in the agent explanation instead of raw tags', () => {
       render(
         <CodeChangesCard
@@ -1241,7 +1361,7 @@ describe('ArtifactCard', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('opens PR iteration feedback from explanation state when a PR exists', async () => {
+    it('opens PR iteration feedback when a PR exists', async () => {
       const startStepMock = jest.fn();
       const autofixWithPR: ReturnType<typeof useExplorerAutofix> = {
         ...mockAutofixWithRunState,
@@ -1268,7 +1388,7 @@ describe('ArtifactCard', () => {
         />
       );
 
-      await userEvent.click(screen.getByRole('button', {name: 'Add context & retry'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Re-run step'}));
 
       expect(
         screen.getByText('Anything else you want to see on your PR?')
@@ -1324,7 +1444,7 @@ describe('ArtifactCard', () => {
 
       // Nothing is checked until the form opens.
       expect(creditCheck).not.toHaveBeenCalled();
-      await userEvent.click(screen.getByRole('button', {name: 'Add context & retry'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Re-run step'}));
 
       // The form is disabled while the check is in flight too, so wait for the answer.
       await waitFor(() =>

@@ -695,6 +695,10 @@ describe('SeerDrawerContent', () => {
       it('shows the continue alert for a new run after a PR opened from it', async () => {
         // Only a new run is mocked, so checking PR feedback shows no alert.
         mockCreditCheck('autofix_root_cause');
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/repos/pull-request-files/',
+          body: {files: []},
+        });
 
         render(
           <SeerDrawerContent
