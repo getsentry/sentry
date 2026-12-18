@@ -70,6 +70,16 @@ class OrganizationPreprodSnapshotListTest(APITestCase):
         assert response.status_code == 200
         assert [item["head_artifact_id"] for item in response.data] == [str(snapshot.id)]
 
+    def test_skips_expired_snapshots(self) -> None:
+        expired = self._create_snapshot()
+        expired.update(date_expires=timezone.now() - timedelta(minutes=1))
+        snapshot = self._create_snapshot()
+
+        response = self.client.get(self.url)
+
+        assert response.status_code == 200
+        assert [item["head_artifact_id"] for item in response.data] == [str(snapshot.id)]
+
     def test_filters(self) -> None:
         other_project = self.create_project(organization=self.org)
         match = self._create_snapshot(head_ref="main")
