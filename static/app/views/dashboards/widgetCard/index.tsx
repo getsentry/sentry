@@ -10,7 +10,12 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
-import {Token} from 'sentry/components/searchSyntax/parser';
+import {
+  BooleanOperator,
+  FilterType,
+  TermOperator,
+  Token,
+} from 'sentry/components/searchSyntax/parser';
 import {t, tct} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import type {PageFilters} from 'sentry/types/core';
@@ -547,7 +552,146 @@ function useTimeRangeWarning({widget}: {widget: TWidget}) {
   return null;
 }
 
-// Displays a warning message if there is a conflict between widget and global filters
+type TextFilterToken = {
+  filter: FilterType;
+  key: {text: string};
+  negated: boolean;
+  operator: TermOperator;
+  value: {type: Token; items?: Array<{value: {value: string} | null}>; value?: string};
+};
+
+/** Whether `candidate` matches a search value pattern, where `*` is a wildcard. */
+function matchesValuePattern(pattern: string, candidate: string): boolean {
+  const regex = pattern
+    .split('*')
+    .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  // Case-insensitive so that an unclear comparison leans towards not warning.
+  return new RegExp(`^${regex}$`, 'i').test(candidate);
+}
+
+function textFilterValues(token: TextFilterToken): string[] | null {
+  if (token.value.type === Token.VALUE_TEXT && token.value.value !== undefined) {
+    return [token.value.value];
+  }
+  if (token.value.type === Token.VALUE_TEXT_LIST && token.value.items) {
+    const values: string[] = [];
+    for (const item of token.value.items) {
+      const value = item.value?.value;
+      if (value === undefined) {
+        return null;
+      }
+      values.push(value);
+    }
+    return values;
+  }
+  return null;
+}
+
+/**
+ * The exact values a filter allows, or null when it does not pin the key to a
+ * known set of values (a wildcard, a negation, a non-text filter, ...).
+ */
+function exactFilterValues(token: TextFilterToken): string[] | null {
+  if (
+    token.negated ||
+    (token.filter !== FilterType.TEXT && token.filter !== FilterType.TEXT_IN) ||
+    (token.operator !== TermOperator.DEFAULT && token.operator !== TermOperator.EQUAL)
+  ) {
+    return null;
+  }
+  const values = textFilterValues(token);
+  if (!values || values.length === 0 || values.some(value => value.includes('*'))) {
+    return null;
+  }
+  return values;
+}
+
+/**
+ * Whether `candidate` passes a text filter, or null when that cannot be
+ * decided here (a non-text filter, a regex, ...).
+ */
+function filterMatchesValue(token: TextFilterToken, candidate: string): boolean | null {
+  if (token.filter !== FilterType.TEXT && token.filter !== FilterType.TEXT_IN) {
+    return null;
+  }
+  const values = textFilterValues(token);
+  if (!values || values.length === 0) {
+    return null;
+  }
+
+  let result: boolean;
+  switch (token.operator) {
+    case TermOperator.DEFAULT:
+    case TermOperator.EQUAL:
+      result = values.some(value => matchesValuePattern(value, candidate));
+      break;
+    case TermOperator.NOT_EQUAL:
+      result = !values.some(value => matchesValuePattern(value, candidate));
+      break;
+    case TermOperator.CONTAINS:
+      result = values.some(value => matchesValuePattern(`*${value}*`, candidate));
+      break;
+    case TermOperator.DOES_NOT_CONTAIN:
+      result = !values.some(value => matchesValuePattern(`*${value}*`, candidate));
+      break;
+    case TermOperator.STARTS_WITH:
+      result = values.some(value => matchesValuePattern(`${value}*`, candidate));
+      break;
+    case TermOperator.DOES_NOT_START_WITH:
+      result = !values.some(value => matchesValuePattern(`${value}*`, candidate));
+      break;
+    case TermOperator.ENDS_WITH:
+      result = values.some(value => matchesValuePattern(`*${value}`, candidate));
+      break;
+    case TermOperator.DOES_NOT_END_WITH:
+      result = !values.some(value => matchesValuePattern(`*${value}`, candidate));
+      break;
+    default:
+      return null;
+  }
+  return token.negated ? !result : result;
+}
+
+/**
+ * Whether two filters on the same key can never both match. This only claims
+ * a conflict when one side pins the key to exact values and every one of
+ * those values fails the other side, so compatible narrowing (a global
+ * `app_domain` ends-with `.nl` plus a widget ends-with `example.nl`) does
+ * not warn.
+ */
+function filtersConflict(a: TextFilterToken, b: TextFilterToken): boolean {
+  const exactA = exactFilterValues(a);
+  if (exactA?.every(value => filterMatchesValue(b, value) === false)) {
+    return true;
+  }
+  const exactB = exactFilterValues(b);
+  return exactB?.every(value => filterMatchesValue(a, value) === false) ?? false;
+}
+
+function parseTextFilters(conditions: string): TextFilterToken[] {
+  const parseResult = parseQueryBuilderValue(conditions, key => getFieldDefinition(key));
+  if (!parseResult) {
+    return [];
+  }
+  // With a top-level OR no single filter has to match, so a conflict with
+  // one branch does not make the widget empty.
+  if (
+    parseResult.some(
+      token => token.type === Token.LOGIC_BOOLEAN && token.value === BooleanOperator.OR
+    )
+  ) {
+    return [];
+  }
+  return parseResult
+    .filter(token => token.type === Token.FILTER)
+    .map(token => token as unknown as TextFilterToken);
+}
+
+// Displays a warning message if a widget filter and a global filter on the
+// same key cannot both match, which would leave the widget empty. Merely
+// filtering on the same key is not a conflict: the query ANDs both filters,
+// so a widget filter that narrows the global one is fine.
 function useConflictingFilterWarning({
   widget,
   dashboardFilters,
@@ -560,24 +704,27 @@ function useConflictingFilterWarning({
       return [];
     }
 
-    const widgetFilterKeys = widget.queries.flatMap(query => {
-      const parseResult = parseQueryBuilderValue(query.conditions, key =>
-        getFieldDefinition(key)
-      );
-      if (!parseResult) {
-        return [];
-      }
-      return parseResult
-        .filter(token => token.type === Token.FILTER)
-        .map(token => token.key.text);
-    });
-    const globalFilterKeys =
-      dashboardFilters?.[DashboardFilterKeys.GLOBAL_FILTER]
-        ?.filter(filter => filter.dataset === widget.widgetType && filter.value !== '')
-        .map(filter => filter.tag.key) ?? [];
+    const widgetFilters = widget.queries.flatMap(query =>
+      parseTextFilters(query.conditions)
+    );
+    const globalFilters = (dashboardFilters[DashboardFilterKeys.GLOBAL_FILTER] ?? [])
+      .filter(filter => filter.dataset === widget.widgetType && filter.value !== '')
+      .flatMap(filter => parseTextFilters(filter.value));
 
-    const widgetFilterKeySet = new Set(widgetFilterKeys);
-    return globalFilterKeys.filter(key => widgetFilterKeySet.has(key));
+    const conflicting: string[] = [];
+    for (const globalFilter of globalFilters) {
+      const key = globalFilter.key.text;
+      if (
+        !conflicting.includes(key) &&
+        widgetFilters.some(
+          widgetFilter =>
+            widgetFilter.key.text === key && filtersConflict(widgetFilter, globalFilter)
+        )
+      ) {
+        conflicting.push(key);
+      }
+    }
+    return conflicting;
   }, [widget.queries, widget.widgetType, dashboardFilters]);
 
   if (conflictingFilterKeys.length > 0) {
