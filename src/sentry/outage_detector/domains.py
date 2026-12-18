@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from collections import Counter
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
@@ -44,23 +43,25 @@ def registered_domain(host: str) -> str | None:
 
 def add_domains(cluster: str, domain_orgs: Collection[tuple[str, int]], now: datetime) -> None:
     """Count each domain's orgs for this week and update its rank."""
+    if not domain_orgs:
+        return
     week = ranking_week(now)
     # Every write sets the same expiry, so the keys go away a fixed time after their week starts.
     expires_at = int(ranking_expires_at(now).timestamp())
-    pairs = list(domain_orgs)
+    domains = list({domain for domain, _ in domain_orgs})
     client = redis.redis_clusters.get(cluster)
     with client.pipeline(transaction=False) as pipe:
-        for domain, org_id in pairs:
+        for domain, org_id in domain_orgs:
             pipe.pfadd(domain_orgs_key(week, domain), org_id)
-        for domain in {domain for domain, _ in pairs}:
+        for domain in domains:
             pipe.expireat(domain_orgs_key(week, domain), expires_at)
-        added = pipe.execute()[: len(pairs)]
+        for domain in domains:
+            # rediscluster's pfcount recurses forever, so send the raw command.
+            pipe.execute_command("PFCOUNT", domain_orgs_key(week, domain))
+        orgs = pipe.execute()[-len(domains) :]
 
-    # PFADD returns 1 when the org is new to the domain (as far as the HyperLogLog can tell).
-    new_orgs = Counter(domain for (domain, _), new in zip(pairs, added) if new)
-    if new_orgs:
-        with client.pipeline(transaction=False) as pipe:
-            for domain, count in new_orgs.items():
-                pipe.zincrby(domains_key(week), count, domain)
-            pipe.expireat(domains_key(week), expires_at)
-            pipe.execute()
+    # Set the score from the HyperLogLog, so a failed write is fixed by the domain's next one.
+    with client.pipeline(transaction=False) as pipe:
+        pipe.zadd(domains_key(week), dict(zip(domains, orgs)))
+        pipe.expireat(domains_key(week), expires_at)
+        pipe.execute()
