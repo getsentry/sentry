@@ -38,7 +38,7 @@ def shared_cannot_apply_reason(
         return CannotApplyReason.NOTEBOOK_ARCHIVED
     if action_request.state != NotebookActionRequestState.SUGGESTED:
         return CannotApplyReason.NOT_SUGGESTED
-    if get_producer(notebook.source_type) is None:
+    if action_request.workflow_run_id is None or get_producer(notebook.source_type) is None:
         return CannotApplyReason.UNSUPPORTED_ACTION
     if get_action_kind(action_request.action_kind) is None:
         return CannotApplyReason.UNSUPPORTED_ACTION

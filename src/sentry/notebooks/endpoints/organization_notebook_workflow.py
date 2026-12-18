@@ -17,6 +17,7 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.investigations.contracts import ActionSuggestionSerializer, trim_action_request
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import (
@@ -25,6 +26,7 @@ from sentry.notebooks.endpoints.base import (
     require_project_access,
 )
 from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
+from sentry.notebooks.endpoints.validators.block import validate_writer, writer_conversation_field
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookValidationError
 from sentry.notebooks.services.notebooks import _validate_project_ids, validate_evidence_scope
@@ -102,8 +104,12 @@ def _authorized_destination(
 
 class SummaryWrite(StrictCamelSnakeValidator[None]):
     writer_run_id = serializers.IntegerField(
-        min_value=1, max_value=2**63 - 1, help_text="Registered Seer writer attempt."
+        min_value=1,
+        max_value=2**63 - 1,
+        required=False,
+        help_text="Registered Seer writer attempt.",
     )
+    writer_conversation_id = writer_conversation_field()
     block_id = serializers.IntegerField(min_value=1, help_text="ID of the saved embed block.")
     version = serializers.IntegerField(
         min_value=1, help_text="Version of the block used to generate the finding."
@@ -111,6 +117,10 @@ class SummaryWrite(StrictCamelSnakeValidator[None]):
     finding = serializers.RegexField(
         r"\A[^\r\n]+\Z", max_length=2000, help_text="One sentence describing what the widget shows."
     )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        validate_writer(attrs, required=True)
+        return attrs
 
 
 class MetadataWrite(StrictCamelSnakeValidator[None]):
@@ -149,8 +159,10 @@ class FinalizerWrite(StrictCamelSnakeValidator[None]):
     writer_run_id = serializers.IntegerField(
         min_value=1,
         max_value=2**63 - 1,
+        required=False,
         help_text="Writer attempt that completed this notebook revision.",
     )
+    writer_conversation_id = writer_conversation_field()
     revision = serializers.RegexField(
         "^[a-f0-9]{64}$", help_text="Content revision returned by the final notebook read."
     )
@@ -162,6 +174,7 @@ class FinalizerWrite(StrictCamelSnakeValidator[None]):
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        validate_writer(attrs, required=True)
         result_type = MetadataWrite if attrs["section"] == "metadata" else StepsWrite
         try:
             result = _validate_payload(result_type, attrs["result"], context=self.context)
@@ -333,10 +346,11 @@ class OrganizationNotebookWorkflowEndpoint(OrganizationNotebooksBaseEndpoint):
         )
         deliver_finalizer(
             binding,
-            values["writer_run_id"],
+            values.get("writer_run_id"),
             values["revision"],
             values["section"],
             values["result"],
+            writer_conversation_id=values.get("writer_conversation_id"),
         )
         return Response(status=204)
 
@@ -345,7 +359,22 @@ class WriterRunWrite(StrictCamelSnakeValidator[None]):
     seer_run_state_id = serializers.IntegerField(
         min_value=1,
         max_value=2**63 - 1,
+        required=False,
         help_text="The Explorer run state ID of the notebook writer.",
+    )
+    conversation_id = serializers.CharField(
+        required=False,
+        max_length=255,
+        help_text="The harness conversation of the notebook writer, sent instead of seerRunStateId.",
+    )
+    node_run_id = serializers.UUIDField(
+        required=False, help_text="The workflow node run the conversation belongs to."
+    )
+    attempt = serializers.IntegerField(
+        min_value=0,
+        max_value=BoundedPositiveIntegerField.MAX_VALUE,
+        required=False,
+        help_text="The node attempt; a higher attempt replaces the writer.",
     )
     user_id = serializers.IntegerField(
         min_value=1,
@@ -353,9 +382,19 @@ class WriterRunWrite(StrictCamelSnakeValidator[None]):
         help_text="The Sentry user who started the writer, or null for a service account.",
     )
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        harness = {"conversation_id", "node_run_id", "attempt"}
+        sent = harness & attrs.keys()
+        if ("seer_run_state_id" in attrs) == bool(sent) or sent not in (set(), harness):
+            raise serializers.ValidationError(
+                {"detail": "Send seerRunStateId, or conversationId, nodeRunId and attempt."}
+            )
+        attrs.pop("node_run_id", None)
+        return attrs
+
 
 class RegisteredNotebookWriter(TypedDict):
-    writerRunUuid: str
+    writerRunUuid: str | None
 
 
 @extend_schema(tags=["Notebooks"], parameters=[GlobalParams.ORG_ID_OR_SLUG, WORKFLOW_RUN_ID])
@@ -377,11 +416,17 @@ class OrganizationNotebookWorkflowWriterEndpoint(OrganizationNotebooksBaseEndpoi
         },
     )
     def put(self, request: Request, organization: Organization, workflow_run_id: UUID) -> Response:
-        """Attach the authenticated worker's Explorer run to an existing workflow notebook."""
+        """Attach the worker's Explorer run or harness conversation to a workflow notebook."""
+        values = _validate_payload(WriterRunWrite, request.data)
         try:
             writer = link_writer_run(
-                organization, workflow_run_id, **_validate_payload(WriterRunWrite, request.data)
+                organization,
+                workflow_run_id,
+                values.get("seer_run_state_id"),
+                values["user_id"],
+                conversation_id=values.get("conversation_id"),
+                attempt=values.get("attempt"),
             )
         except NotebookWorkflowRun.DoesNotExist:
             raise ResourceDoesNotExist from None
-        return Response({"writerRunUuid": str(writer)})
+        return Response({"writerRunUuid": str(writer) if writer else None})

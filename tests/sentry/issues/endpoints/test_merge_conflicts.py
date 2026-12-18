@@ -1,7 +1,9 @@
+from functools import partial
 from unittest.mock import patch
 
 from rest_framework.response import Response
 
+from sentry import eventstream
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -20,11 +22,14 @@ from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.activity import ActivityType
 
-WORKER_FLAGS = [
-    "organizations:resumable-issue-merge",
-    "organizations:resumable-issue-unmerge",
-]
-FLAGS = [*WORKER_FLAGS, "organizations:issue-merge-conflict-checks"]
+WORKER_FLAG = "organizations:resumable-issue-operations"
+FLAGS = [WORKER_FLAG, "organizations:issue-merge-conflict-checks"]
+
+
+def _fetch_hash_page(
+    rows: list[dict[str, str]], *, offset: int, limit: int, **kwargs: object
+) -> dict[str, list[dict[str, str]]]:
+    return {"data": rows[offset : offset + limit]}
 
 
 class MergeConflictChecksTest(APITestCase, SnubaTestCase):
@@ -76,7 +81,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
 
     def test_enabling_conflict_checks_includes_operations_created_while_off(self) -> None:
         url = f"{self.url}?id={self.hashes[0]}"
-        with self.feature(WORKER_FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+        with self.feature(WORKER_FLAG), patch.object(run_unmerge_operation, "delay") as run:
             response = self.client.put(url)
             assert response.status_code == 202
             run.assert_called_once()
@@ -85,7 +90,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert self.client.put(url).status_code == 409
             run.assert_not_called()
 
-        with self.feature(WORKER_FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+        with self.feature(WORKER_FLAG), patch.object(run_unmerge_operation, "delay") as run:
             assert self.client.put(url).status_code == 202
             run.assert_called_once()
 
@@ -258,21 +263,84 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert row["latestEvent"]["id"] == event.event_id
             assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
 
-        with self.feature(WORKER_FLAGS), self.tasks():
+        with (
+            self.feature(WORKER_FLAG),
+            self.tasks(),
+            patch.object(eventstream.backend, "end_unmerge"),
+        ):
             run_unmerge_operation(self.project.id, op.id)
             op.refresh_from_db()
             selected.refresh_from_db()
             assert selected.group_id == op.destination_group_id != source.id
             assert op.status == OperationStatus.WAITING_FOR_SNUBA
+            [row] = self.client.get(f"{url}?full=0").data
+            assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
             with patch.object(
                 IssueUnmergeOperation, "check_for_snuba_completion", return_value=True
             ):
                 poll_issue_merge_operation("unmerge", op.id, self.project.id)
             op.refresh_from_db()
             assert op.status == OperationStatus.COMPLETE
-            assert all(
-                "pendingOperation" not in row for row in self.client.get(f"{url}?full=0").data
-            )
+            assert self.client.get(f"{url}?full=0").data == []
+
+        # The legacy endpoint still sees the original Snuba row.
+        [row] = self.client.get(f"{url}?full=0").data
+        assert row["id"] == selected.hash
+
+    def test_pagination_skips_stale_hashes_in_both_directions(self) -> None:
+        event = self.store_event(data={"message": "source"}, project_id=self.project.id)
+        hashes = self.hashes
+        GroupHash.objects.filter(project=self.project, hash__in=hashes[::2]).update(
+            group=self.create_group()
+        )
+        rows = [{"primary_hash": h, "event_id": event.event_id} for h in hashes]
+
+        with (
+            self.feature(WORKER_FLAG),
+            patch(
+                "sentry.issues.endpoints.group_hashes.raw_query",
+                side_effect=partial(_fetch_hash_page, rows),
+            ),
+        ):
+            url = f"{self.url}?full=0&per_page=2"
+            first = self.client.get(url)
+            assert [row["id"] for row in first.data] == [hashes[1], hashes[3]]
+            assert 'rel="next"; results="true"' in first["Link"]
+            second = self.client.get(f"{url}&cursor={self.get_cursor_headers(first)[1]}")
+            assert [row["id"] for row in second.data] == [hashes[5]]
+            assert 'rel="next"; results="false"' in second["Link"]
+            previous = self.client.get(f"{url}&cursor={self.get_cursor_headers(second)[0]}")
+            assert previous.data == first.data
+            assert 'rel="previous"; results="false"' in previous["Link"]
+
+    def test_pagination_stops_after_five_queries_and_resumes_at_the_first_unread_hash(self) -> None:
+        event = self.store_event(data={"message": "source"}, project_id=self.project.id)
+        # With per_page=2 we scan three rows, then four batches of 100 stale hashes.
+        stale = [f"{i:032x}" for i in range(1000, 1403)]
+        hashes = [*stale, self.hashes[0]]
+        rows = [{"primary_hash": h, "event_id": event.event_id} for h in hashes]
+        with (
+            self.feature(WORKER_FLAG),
+            patch(
+                "sentry.issues.endpoints.group_hashes.raw_query",
+                side_effect=partial(_fetch_hash_page, rows),
+            ) as query,
+        ):
+            url = f"{self.url}?full=0&per_page=2"
+            first = self.client.get(url)
+            assert query.call_count == 5
+            assert first.data == []
+            assert 'rel="next"; results="true"' in first["Link"]
+
+            second = self.client.get(f"{url}&cursor={self.get_cursor_headers(first)[1]}")
+            assert [row["id"] for row in second.data] == [self.hashes[0]]
+            assert 'rel="next"; results="false"' in second["Link"]
+
+            query.reset_mock()
+            previous = self.client.get(f"{url}&cursor={self.get_cursor_headers(second)[0]}")
+            assert query.call_count == 5
+            assert previous.data == []
+            assert 'rel="previous"; results="false"' in previous["Link"]
 
     def test_worker_does_not_move_the_last_hash_if_ownership_changes_after_dispatch(self) -> None:
         event = self.store_event(

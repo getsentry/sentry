@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconInfo} from '@sentry/icons/info';
 import {IconWarning} from '@sentry/icons/warning';
 import type {YAXisComponentOption} from 'echarts';
@@ -24,9 +25,9 @@ import {axisLabelFormatterUsingAggregateOutputType} from 'sentry/utils/discover/
 import {decodeScalar} from 'sentry/utils/queryString';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EventTypes} from 'sentry/views/alerts/rules/metric/types';
+import {SampledDataStatus} from 'sentry/views/detectors/components/sampledDataStatus';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {getDetectorDataset} from 'sentry/views/detectors/datasetConfig/getDetectorDataset';
 import {useFilteredAnomalyThresholdSeries} from 'sentry/views/detectors/hooks/useFilteredAnomalyThresholdSeries';
@@ -71,6 +72,7 @@ interface UseMetricDetectorChartProps {
    */
   onOpenPeriodClick?: (openPeriod: GroupOpenPeriod) => void;
   onZoom?: (range: {end: number; start: number}) => void;
+  refetchPartialScans?: boolean;
   start?: string | null;
   statsPeriod?: string | null;
 }
@@ -82,6 +84,8 @@ type UseMetricDetectorChartResult =
       eventStats: EventsStatsData | undefined;
       isAnomalyThresholdCutOff: boolean;
       isLoading: false;
+      isLoadingFullAccuracy: boolean;
+      isSampled: boolean;
     }
   | {chartProps: null; error: null; isAnomalyThresholdCutOff: false; isLoading: true}
   | {chartProps: null; error: Error; isAnomalyThresholdCutOff: false; isLoading: false};
@@ -112,6 +116,7 @@ export function useMetricQueryChart({
   onOpenPeriodClick,
   onZoom,
   height = CHART_HEIGHT,
+  refetchPartialScans,
 }: Omit<UseMetricDetectorChartProps, 'detector'> & {
   projectId: string;
   snubaQuery: Omit<SnubaQuery, 'id'>;
@@ -138,6 +143,8 @@ export function useMetricQueryChart({
     comparisonSeries,
     eventStats,
     isLoading,
+    isLoadingFullAccuracy,
+    isSampled,
     error,
     unit,
     outputType: serverOutputType,
@@ -158,28 +165,38 @@ export function useMetricQueryChart({
     start,
     end,
     options: {enabled},
+    refetchPartialScans,
   });
 
   const chartSeries = useMemo(
     () => shiftSeriesToBucketEnd(series, snubaQuery.timeWindow),
     [series, snubaQuery.timeWindow]
   );
+
+  const chartComparisonSeries = useMemo(
+    () => shiftSeriesToBucketEnd(comparisonSeries, snubaQuery.timeWindow),
+    [comparisonSeries, snubaQuery.timeWindow]
+  );
+
   const metricTimestamps = useMetricTimestamps(series);
+
+  const chartMetricTimestamps = useMetricTimestamps(chartSeries);
 
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
     useMetricDetectorThresholdSeries({
       aggregate,
       conditions: detector?.conditionGroup?.conditions,
       detectionType,
-      comparisonSeries,
+      comparisonSeries: chartComparisonSeries,
     });
 
   const {anomalyThresholdSeries} = useMetricDetectorAnomalyThresholds({
     detectorId: detector?.id ?? '',
     detectionType,
     startTimestamp: metricTimestamps.start,
-    endTimestamp: metricTimestamps.end,
-    series,
+    endTimestamp: chartMetricTimestamps.end,
+    series: chartSeries,
+    bucketEndIntervalSeconds: snubaQuery.timeWindow,
   });
 
   const filteredAnomalyThresholdSeries = useFilteredAnomalyThresholdSeries({
@@ -441,6 +458,8 @@ export function useMetricQueryChart({
       error: null,
       isAnomalyThresholdCutOff,
       isLoading: false,
+      isLoadingFullAccuracy,
+      isSampled,
     };
   }
 
@@ -475,6 +494,7 @@ function OpenInButton({detector}: OpenInButtonProps) {
   }
 
   const destination = getDetectorOpenInDestination({
+    classifierId: detector.config.classifierId,
     detectorName: detector.name,
     organization,
     projectId: detector.projectId,
@@ -529,22 +549,31 @@ function ChartBody({children}: {children: React.ReactNode}) {
 function ChartFooter({
   detector,
   isAnomalyThresholdCutOff,
+  isLoadingFullAccuracy = false,
+  isSampled = false,
 }: {
   detector: MetricDetector;
   isAnomalyThresholdCutOff?: boolean;
+  isLoadingFullAccuracy?: boolean;
+  isSampled?: boolean;
 }) {
   return (
     <Flex justify="between" align="center" padding="lg" borderTopColor="secondary">
-      {isAnomalyThresholdCutOff ? (
-        <Flex align="center" gap="xs">
-          <IconInfo size="xs" variant="muted" />
-          <Text size="sm" variant="muted">
-            {t('Some anomaly thresholds are outside the chart area')}
-          </Text>
-        </Flex>
-      ) : (
-        <div />
-      )}
+      <Flex align="center" gap="lg">
+        <SampledDataStatus
+          isLoadingFullAccuracy={isLoadingFullAccuracy}
+          isSampled={isSampled}
+          size="sm"
+        />
+        {isAnomalyThresholdCutOff ? (
+          <Flex align="center" gap="xs">
+            <IconInfo size="xs" variant="muted" />
+            <Text size="sm" variant="muted">
+              {t('Some anomaly thresholds are outside the chart area')}
+            </Text>
+          </Flex>
+        ) : null}
+      </Flex>
       <OpenInButton detector={detector} />
     </Flex>
   );
@@ -560,6 +589,7 @@ export function MetricDetectorDetailsChart({detector}: MetricDetectorDetailsChar
   const destination =
     snubaQuery &&
     getDetectorOpenInDestination({
+      classifierId: detector.config.classifierId,
       detectorName: detector.name,
       organization,
       projectId: detector.projectId,
@@ -580,15 +610,15 @@ export function MetricDetectorDetailsChart({detector}: MetricDetectorDetailsChar
     [navigate, organization.slug]
   );
 
-  const {chartProps, isLoading, error, isAnomalyThresholdCutOff} = useMetricDetectorChart(
-    {
-      detector,
-      openPeriods,
-      onOpenPeriodClick: navigateToOpenPeriodIssue,
-      height: CHART_HEIGHT,
-      ...dateParams,
-    }
-  );
+  const chart = useMetricDetectorChart({
+    detector,
+    openPeriods,
+    onOpenPeriodClick: navigateToOpenPeriodIssue,
+    height: CHART_HEIGHT,
+    refetchPartialScans: true,
+    ...dateParams,
+  });
+  const {chartProps, isLoading, error} = chart;
 
   if (isLoading) {
     return (
@@ -635,7 +665,9 @@ export function MetricDetectorDetailsChart({detector}: MetricDetectorDetailsChar
       {destination && (
         <ChartFooter
           detector={detector}
-          isAnomalyThresholdCutOff={isAnomalyThresholdCutOff}
+          isAnomalyThresholdCutOff={chart.isAnomalyThresholdCutOff}
+          isLoadingFullAccuracy={chart.isLoadingFullAccuracy}
+          isSampled={chart.isSampled}
         />
       )}
     </ChartContainer>

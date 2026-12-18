@@ -1,7 +1,6 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
-from django.db.models import Q
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -23,13 +22,12 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook
-from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.notifications.platform.inbox import create_pr_ready_inbox_items
 from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
-from sentry.seer.agent.client_utils import fetch_run_status
+from sentry.seer.agent.client_utils import SlackThread, fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
@@ -619,6 +617,7 @@ class SeerAgentOperator[CachePayloadT]:
         user: User | RpcUser | None,
         prompt: str,
         on_page_context: str | None = None,
+        slack_thread: SlackThread | None = None,
         category_key: str,
         category_value: str,
         enable_turn_queue: bool = False,
@@ -707,6 +706,7 @@ class SeerAgentOperator[CachePayloadT]:
                         run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
                             if is_token_billed_chat
@@ -718,6 +718,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         enable_turn_queue=enable_turn_queue,
                         billing_feature=(
                             SEER_BILLING_FEATURE_SEER_AGENT_SLACK
@@ -1129,15 +1130,13 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends investigation updates to each entrypoint with a cache for the notebook.
-    Metric open period runs go to each entrypoint, also without a cache.
+    Sends metric open period investigation updates to each entrypoint, also without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
         investigation = Notebook.objects.filter(
-            Q(orchestration_run__isnull=False) | Q(source_key__startswith="v2:metric_open_period:"),
-            pk=investigation_id,
+            pk=investigation_id, source_key__startswith="v2:metric_open_period:"
         ).get_or_none()
         if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)
@@ -1173,12 +1172,9 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 entrypoint_key=str(entrypoint_key),
                 investigation_id=investigation_id,
             )
-            if cache_payload is None:
-                # Metric investigations started outside Slack have no entrypoint cache, but their
-                # conclusions still need to reach the Slack alert threads found via NotificationThread.
-                if investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
-                    continue
-            elif cache_payload["organization_id"] != organization.id:
+            # Metric investigations started outside Slack have no entrypoint cache, but their
+            # conclusions still need to reach the Slack alert threads found via NotificationThread.
+            if cache_payload is not None and cache_payload["organization_id"] != organization.id:
                 lifecycle.record_failure(failure_reason="org_mismatch")
                 return
 

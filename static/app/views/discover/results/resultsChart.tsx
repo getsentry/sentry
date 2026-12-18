@@ -5,11 +5,11 @@ import isEqual from 'lodash/isEqual';
 
 import type {Client} from 'sentry/api';
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
 import {useChartLayers} from 'sentry/components/charts/useChartLayers';
@@ -50,8 +50,9 @@ type ResultsChartProps = {
   annotationCounts?: AnnotationCount[];
   customMeasurements?: CustomMeasurementCollection | undefined;
   droppedData?: DroppedDataProps;
+  isAnnotationsLoading?: boolean;
   loadingDroppedData?: boolean;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   pinnedAnnotations?: AnnotationItem[];
   reloadingDroppedData?: boolean;
 };
@@ -99,6 +100,7 @@ const ResultsChart = memo(
     reloadingDroppedData,
     annotationCounts,
     pinnedAnnotations,
+    isAnnotationsLoading,
     onAnnotationClick,
   }: ResultsChartProps) {
     const globalSelection = eventView.getPageFilters();
@@ -165,6 +167,7 @@ const ResultsChart = memo(
         droppedData={droppedData}
         annotationCounts={annotationCounts}
         pinnedAnnotations={pinnedAnnotations}
+        isAnnotationsLoading={isAnnotationsLoading}
         onAnnotationClick={onAnnotationClick}
         loadingAdditionalSeries={loadingDroppedData}
         reloadingAdditionalSeries={reloadingDroppedData}
@@ -217,14 +220,19 @@ export const ResultsChartContainer = memo(
 
     const isErrorsDataset = eventView.dataset === DiscoverDatasets.ERRORS;
     const chartInterval = getResultsChartInterval(eventView, location);
-    const {droppedData, annotationCounts, pinnedAnnotations, onAnnotationClick} =
-      useChartLayers({
-        dataset: DiscoverDatasets.ERRORS,
-        interval: chartInterval,
-        plottables: NO_PLOTTABLES,
-        source: 'discover',
-        enabled: isErrorsDataset,
-      });
+    const {
+      droppedData,
+      annotationCounts,
+      pinnedAnnotations,
+      isAnnotationsLoading,
+      onAnnotationClick,
+    } = useChartLayers({
+      dataset: DiscoverDatasets.ERRORS,
+      interval: chartInterval,
+      plottables: NO_PLOTTABLES,
+      source: 'discover',
+      enabled: isErrorsDataset,
+    });
     const hasLoadedDroppedData = usePrevious(droppedData.isLoaded, !droppedData.isLoaded);
 
     const yAxisOptions = useMemo(() => eventView.getYAxisOptions(), [eventView]);
@@ -278,6 +286,7 @@ export const ResultsChartContainer = memo(
             reloadingDroppedData={droppedData.isLoading && hasLoadedDroppedData}
             annotationCounts={annotationCounts}
             pinnedAnnotations={pinnedAnnotations}
+            isAnnotationsLoading={isAnnotationsLoading}
             onAnnotationClick={onAnnotationClick}
           />
         )) || <NoChartContainer>{t('No Y-Axis selected.')}</NoChartContainer>}

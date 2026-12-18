@@ -205,10 +205,26 @@ describe('MetricsTabContent', () => {
   it.each(['functions', 'equation'])(
     'applies transformed %s suggestions after metric reconstruction',
     async kind => {
-      const axes =
-        kind === 'equation'
-          ? ['equation|p50(value,bar,distribution,none) / 2']
-          : ['p50(value)', 'p50(value)'];
+      const equation = 'equation|p50(value,bar,distribution,none) / 2';
+      const visualization = [
+        {
+          chart_type: 0,
+          y_axes: [kind === 'equation' ? equation : 'p50(value)'],
+          interval: '1h',
+          transformations: ['fill(locf)', 'smooth(sma,5)'],
+        },
+      ];
+      if (kind === 'functions') {
+        visualization.push(
+          {chart_type: 0, y_axes: ['p50(value)'], interval: '1h', transformations: []},
+          {
+            chart_type: 0,
+            y_axes: ['p50(value)'],
+            interval: '1h',
+            transformations: ['smooth(ema,3)'],
+          }
+        );
+      }
       const response = {
         responses: [
           {
@@ -219,12 +235,7 @@ describe('MetricsTabContent', () => {
             start: null,
             end: null,
             mode: 'aggregates',
-            visualization: axes.map((axis, index) => ({
-              y_axes: [axis],
-              interval: '1h',
-              transformations:
-                index === 0 ? ['fill(locf)', 'smooth(sma,5)'] : ['smooth(ema)'],
-            })),
+            visualization,
           },
         ],
         unsupported_reason: null,
@@ -246,11 +257,7 @@ describe('MetricsTabContent', () => {
         organization: {
           ...organization,
           hideAiFeatures: false,
-          features: [
-            ...organization.features,
-            'explore-interpolation-and-smoothing',
-            'seer-assisted-query-codemode',
-          ],
+          features: [...organization.features, 'seer-assisted-query-codemode'],
         },
         additionalWrapper: ProviderWrapper,
         initialRouterConfig,
@@ -276,17 +283,21 @@ describe('MetricsTabContent', () => {
               interval: '1h',
               yAxis:
                 kind === 'equation'
-                  ? axes
+                  ? [equation]
                   : [
+                      'p50(value,bar,distribution,none)',
                       'p50(value,bar,distribution,none)',
                       'p50(value,bar,distribution,none)',
                     ],
               'transformations[0]': ['fill(locf)', 'smooth(sma,5)'],
-              ...(kind === 'functions' ? {'transformations[1]': ['smooth(ema)']} : {}),
+              ...(kind === 'functions' ? {'transformations[2]': ['smooth(ema,3)']} : {}),
             }),
           })
         )
       );
+      expect(request.mock.lastCall?.[1]?.query).not.toHaveProperty([
+        'transformations[1]',
+      ]);
     }
   );
 
@@ -370,10 +381,7 @@ describe('MetricsTabContent', () => {
       <MetricsTabContent datePageFilterProps={datePageFilterProps} />,
       {
         additionalWrapper: ProviderWrapper,
-        organization: {
-          ...organization,
-          features: [...organization.features, 'explore-interpolation-and-smoothing'],
-        },
+        organization: {...organization},
         initialRouterConfig: {
           ...initialRouterConfig,
           location: {

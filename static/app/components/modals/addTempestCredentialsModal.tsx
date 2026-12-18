@@ -84,7 +84,7 @@ export default function AddCredentialsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>{t('Add New Credentials')}</Header>
+      <Header title={t('Add New Credentials')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="clientId">

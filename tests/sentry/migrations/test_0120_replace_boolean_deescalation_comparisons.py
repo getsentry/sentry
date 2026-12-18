@@ -1,12 +1,12 @@
-import pytest
+from datetime import date
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class ReplaceBooleanDeescalationComparisonsTest(TestMigrations):
     app = "workflow_engine"
+    run_until = date(2026, 9, 30)
     migrate_from = "0119_add_index_for_all_project_detectors"
     migrate_to = "0120_replace_boolean_deescalation_comparisons"
 

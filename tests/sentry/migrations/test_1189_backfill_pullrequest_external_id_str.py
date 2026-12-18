@@ -1,8 +1,8 @@
+from datetime import date
 from typing import Any
 import importlib
 from unittest import mock
 
-import pytest
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
@@ -12,9 +12,9 @@ from sentry.testutils.cases import TestMigrations
 migration = importlib.import_module("sentry.migrations.1189_backfill_pullrequest_external_id_str")
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class BackfillPullRequestExternalIdStrTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 10, 13)
     migrate_from = "1188_pullrequest_external_id_str"
     migrate_to = "1189_backfill_pullrequest_external_id_str"
 

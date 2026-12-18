@@ -13,6 +13,7 @@ class SpanCall:
     status_code: int | None
     sdk_name: str | None
     platform: str | None
+    origin: str | None
     client_sample_rate: float | None
     server_sample_rate: float | None
 
@@ -33,10 +34,12 @@ class SkipReason(StrEnum):
     FUTURE = "future"
     NO_URL = "no_url"
     UNLISTED_PLATFORM = "unlisted_platform"
-    # Full-stack and unlisted browser SDKs only get a class from the platform.
+    # SDKs we don't list only get a class from the platform.
     UNLISTED_SDK_NO_PLATFORM = "unlisted_sdk_no_platform"
     NO_SDK_OR_PLATFORM = "no_sdk_or_platform"
     NOT_LISTED = "not_listed"
+    BOTO3_PARENT = "boto3_parent"
+    SCRUBBED_STATUS = "scrubbed_status"
 
 
 def host_from_url(url: str) -> str | None:
@@ -61,7 +64,7 @@ def classify_span(call: SpanCall) -> ClassifiedCall | SkipReason:
     """What to count for an HTTP client span, or why it isn't a call to a listed dependency."""
     if call.url is None:
         return SkipReason.NO_URL
-    client_class = client_class_for(call.sdk_name, call.platform)
+    client_class = client_class_for(call.sdk_name, call.platform, call.origin)
     if client_class is None:
         if call.platform:
             return SkipReason.UNLISTED_PLATFORM

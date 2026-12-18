@@ -565,9 +565,7 @@ export function SourceMapsDebuggerModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Make Your Stack Traces Readable')}</h4>
-      </Header>
+      <Header title={t('Make Your Stack Traces Readable')} />
       <Body>
         <p>
           {t(

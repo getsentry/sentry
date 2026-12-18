@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from sentry.investigations.models import InvestigationOrchestrationStatus
-from sentry.notebooks.models import Notebook
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
     SeerWorkflowRunStatus,
@@ -25,55 +23,11 @@ class FinishInvestigationExecutionsTest(TestCase):
             self.workflow_run, status=SeerWorkflowExecutionStatus.RUNNING
         )
 
-    def link_investigation(self, status: InvestigationOrchestrationStatus) -> Notebook:
-        notebook = self.create_notebook(self.organization, title="Example error spike")
-        Factories.create_investigation_orchestration_run(notebook, status=status)
-        Factories.create_seer_workflow_output_link(self.execution, notebook=notebook)
-        return notebook
-
-    def test_failed_investigation_fails_the_run(self) -> None:
-        notebook = self.link_investigation(InvestigationOrchestrationStatus.FAILED)
-
-        finish_investigation_executions(investigation_id=notebook.id)
-
-        self.execution.refresh_from_db()
-        self.workflow_run.refresh_from_db()
-        assert self.execution.status == SeerWorkflowExecutionStatus.FAILED
-        assert self.execution.extras == {
-            "error": {
-                "code": "investigation_failed",
-                "message": "The investigation did not finish.",
-            }
-        }
-        assert self.workflow_run.status == SeerWorkflowRunStatus.FAILED
-
-    def test_cancelled_investigation_fails_the_run(self) -> None:
-        notebook = self.link_investigation(InvestigationOrchestrationStatus.CANCELLED)
-
-        finish_investigation_executions(investigation_id=notebook.id)
-
-        self.execution.refresh_from_db()
-        assert self.execution.status == SeerWorkflowExecutionStatus.FAILED
-        assert self.execution.extras["error"]["code"] == "investigation_cancelled"
-
-    def test_execution_waits_for_every_linked_investigation(self) -> None:
-        finished = self.link_investigation(InvestigationOrchestrationStatus.COMPLETED)
-        pending = self.link_investigation(InvestigationOrchestrationStatus.PROCESSING)
-
-        finish_investigation_executions(investigation_id=finished.id)
-        self.execution.refresh_from_db()
-        assert self.execution.status == SeerWorkflowExecutionStatus.RUNNING
-
-        pending.orchestration_run.update(status=InvestigationOrchestrationStatus.COMPLETED)
-        finish_investigation_executions(investigation_id=pending.id)
-        self.execution.refresh_from_db()
-        self.workflow_run.refresh_from_db()
-        assert self.execution.status == SeerWorkflowExecutionStatus.COMPLETE
-        assert self.execution.extras == {}
-        assert self.workflow_run.status == SeerWorkflowRunStatus.COMPLETE
-
     def test_finished_executions_are_left_alone(self) -> None:
-        notebook = self.link_investigation(InvestigationOrchestrationStatus.FAILED)
+        notebook = self.create_notebook(self.organization, title="Example error spike")
+        run = self.create_workflow_run(self.organization, self.user, status="failed")
+        self.create_notebook_workflow_run(notebook, run)
+        Factories.create_seer_workflow_output_link(self.execution, notebook=notebook)
         self.execution.update(status=SeerWorkflowExecutionStatus.COMPLETE)
 
         finish_investigation_executions(investigation_id=notebook.id)

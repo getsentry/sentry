@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import {flushSync} from 'react-dom';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import type {Placement} from '@floating-ui/react-dom';
 import * as Sentry from '@sentry/react';
@@ -18,7 +19,6 @@ import {parseAsFloat, parseAsString, useQueryStates} from 'nuqs';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {ReplayRecord} from 'sentry/types/replay';
@@ -32,7 +32,6 @@ import {
 import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import type {DispatchingReducerMiddleware} from 'sentry/utils/useDispatchingReducer';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -139,7 +138,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const api = useApi();
   const routerLocation = useLocation();
   const navigate = useNavigate();
-  const filters = usePageFilters();
   const {projects} = useProjects();
   const organization = useOrganization();
 
@@ -192,7 +190,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
     const cleanup = props.tree.fetchAdditionalTraces({
       api,
-      filters,
       replayTraces: props.replayTraces,
       organization: props.organization,
       urlParams: qs.parse(location.search),

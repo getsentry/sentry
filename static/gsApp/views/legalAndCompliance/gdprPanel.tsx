@@ -5,10 +5,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {Panel} from 'sentry/components/panels/panel';
@@ -88,9 +88,7 @@ function GDPREditModal({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">{sectionTitles[prefix]}</Heading>
-      </Header>
+      <Header title={sectionTitles[prefix]} />
       <form.AppForm form={form}>
         <Stack gap="lg">
           <form.AppField name="name">
@@ -128,10 +126,8 @@ function GDPREditModal({
           </form.AppField>
         </Stack>
         <Footer>
-          <Grid flow="column" align="center" gap="md">
-            <Button onClick={closeModal}>{t('Cancel')}</Button>
-            <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-          </Grid>
+          <Button onClick={closeModal}>{t('Cancel')}</Button>
+          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
         </Footer>
       </form.AppForm>
     </Fragment>

@@ -1,9 +1,9 @@
 import {useEffect} from 'react';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import type {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {BuildListPageSource} from 'sentry/utils/analytics/preprodBuildAnalyticsEvents';
+import type {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 
