@@ -453,6 +453,48 @@ describe('Dashboards > Detail', () => {
       jest.clearAllMocks();
     });
 
+    function mockWidgetSeriesRequests() {
+      return {
+        eventsStatsMock: MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/events-stats/',
+          body: {data: []},
+        }),
+        timeseriesMock: MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/events-timeseries/',
+          body: {timeSeries: []},
+        }),
+      };
+    }
+
+    // Widgets refetch in an effect after the URL updates. Without waiting for it,
+    // the refetch can fire after afterEach clears the mock responses.
+    async function waitForWidgetsRefetchedWithoutRelease({
+      eventsStatsMock,
+      timeseriesMock,
+    }: ReturnType<typeof mockWidgetSeriesRequests>) {
+      const withQuery = (query: string) =>
+        expect.objectContaining({query: expect.objectContaining({query})});
+
+      await waitFor(() => {
+        expect(eventsStatsMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events-stats/',
+          withQuery('event.type:transaction')
+        );
+      });
+      await waitFor(() => {
+        expect(timeseriesMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events-timeseries/',
+          withQuery('event.type:error')
+        );
+      });
+      await waitFor(() => {
+        expect(timeseriesMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events-timeseries/',
+          withQuery('event.type:transaction transaction:/api/cats')
+        );
+      });
+    }
+
     const previousDashboard = '/organizations/org-slug/dashboard/2/';
     it.each([
       {action: 'push', target: previousDashboard},
@@ -1639,6 +1681,7 @@ describe('Dashboards > Detail', () => {
           }),
         ],
       });
+      const widgetSeriesMocks = mockWidgetSeriesRequests();
       const testData = initializeOrg({
         organization: OrganizationFixture({features: ['discover-query']}),
         router: {location: {...LocationFixture(), query: {statsPeriod: '7d'}}},
@@ -1662,6 +1705,7 @@ describe('Dashboards > Detail', () => {
           expect.objectContaining({release: '', globalFilter: ''})
         );
       });
+      await waitForWidgetsRefetchedWithoutRelease(widgetSeriesMocks);
     });
 
     it('writes blank filter params while keeping other params when saved filters are cleared', async () => {
@@ -1682,6 +1726,7 @@ describe('Dashboards > Detail', () => {
           }),
         ],
       });
+      const widgetSeriesMocks = mockWidgetSeriesRequests();
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/',
@@ -1703,6 +1748,7 @@ describe('Dashboards > Detail', () => {
           globalFilter: '',
         });
       });
+      await waitForWidgetsRefetchedWithoutRelease(widgetSeriesMocks);
     });
 
     it('can save absolute time range in existing dashboard', async () => {
