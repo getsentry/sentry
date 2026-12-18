@@ -32,7 +32,7 @@ import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
 
-import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+import {makeClosableHeader, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
 import {
@@ -134,10 +134,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 
   const onCloseButtonClick = useCallback(() => closeModal('close-button'), [closeModal]);
 
-  const CloseButton = useMemo(
-    () => makeCloseButton(onCloseButtonClick),
-    [onCloseButtonClick]
-  );
   const titleId = useId();
   const descriptionId = useId();
   const Header = useMemo(
@@ -152,7 +148,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   );
 
   const renderProps: ModalRenderProps = {
-    CloseButton,
     Header,
     Body: ModalBody,
     Footer: ModalFooter,
@@ -188,6 +183,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               justify="center"
               align="start"
               overflowY="auto"
+              // oxlint-disable-next-line react/todo
               css={css`
                 z-index: ${theme.zIndex.modal};
               `}
@@ -208,6 +204,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     pointerEvents="none"
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
+                      // oxlint-disable-next-line react/todo
                       css`
                         outline: none;
                         margin-top: 64px;
@@ -366,4 +363,4 @@ export type {
 } from './types';
 
 /** @internal only used in tests & stories */
-export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+export {makeClosableHeader, ModalBody, ModalFooter} from './components';

@@ -173,6 +173,9 @@ metadata = IntegrationMetadata(
     aspects={},
 )
 
+# 50,000 repos. The pages are fetched in parallel, so this fits in the sync's deadline.
+SYNC_REPOSITORY_PAGE_LIMIT = 500
+
 API_ERRORS = {
     404: "If this repository exists, ensure"
     " that your installation has permission to access this repository"
@@ -329,14 +332,17 @@ class GitHubIntegration(
           page_number_limit cap with more data still available, raise
           ApiPaginationTruncated (partial result attached). Ignored when
           ``use_cache`` is True.
-        * parallel - when True, fetch pages after the first concurrently. Only
-          the interactive repo-listing endpoint opts in; not used on the Search
+        * parallel - when True, fetch pages after the first concurrently. The
+          repo-listing endpoint and the repo sync opt in; not used on the Search
           API path.
 
         This fetches all repositories accessible to the Github App
         https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation
         """
         client = self.get_client()
+        # Only the repo sync asks to know about truncation, and it can wait for more pages.
+        if page_number_limit is None and raise_on_page_limit:
+            page_number_limit = SYNC_REPOSITORY_PAGE_LIMIT
 
         def to_repo_info(raw_repos: Iterable[Mapping[str, Any]]) -> list[RepositoryInfo]:
             return [

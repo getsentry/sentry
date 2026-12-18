@@ -29,6 +29,7 @@ class UserDisplayPreferencesGetTest(APITestCase):
             "language": "en",
             "stacktraceOrder": -1,
             "defaultIssueEvent": "recommended",
+            "defaultHomepage": "default",
             "timezone": "UTC",
             "clock24Hours": False,
             "prefersIssueDetailsStreamlinedUI": None,
@@ -82,6 +83,7 @@ class UserDisplayPreferencesPutTest(APITestCase):
             language="es",
             stacktraceOrder="1",
             defaultIssueEvent="latest",
+            defaultHomepage="issues",
             timezone="America/New_York",
             clock24Hours=True,
             prefersIssueDetailsStreamlinedUI=True,
@@ -93,10 +95,27 @@ class UserDisplayPreferencesPutTest(APITestCase):
             "language": "es",
             "stacktraceOrder": 1,
             "defaultIssueEvent": "latest",
+            "defaultHomepage": "issues",
             "timezone": "America/New_York",
             "clock24Hours": True,
             "prefersIssueDetailsStreamlinedUI": True,
         }
+
+    def test_resets_default_homepage(self) -> None:
+        UserOption.objects.set_value(user=self.user, key="default_homepage", value="issues")
+
+        response = self.get_success_response("me", defaultHomepage="default")
+
+        assert response.data["defaultHomepage"] == "default"
+        assert UserOption.objects.get_value(user=self.user, key="default_homepage") == "default"
+
+    def test_rejects_an_invalid_default_homepage(self) -> None:
+        UserOption.objects.set_value(user=self.user, key="default_homepage", value="inbox")
+
+        response = self.get_error_response("me", defaultHomepage="invalid", status_code=400)
+
+        assert "defaultHomepage" in response.data
+        assert UserOption.objects.get_value(user=self.user, key="default_homepage") == "inbox"
 
     def test_rejects_an_invalid_choice(self) -> None:
         response = self.get_error_response("me", theme="chartreuse", status_code=400)

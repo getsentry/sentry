@@ -18,9 +18,7 @@ describe('TypeSelector', () => {
         <TypeSelector />
       </WidgetBuilderProvider>,
       {
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({}),
         initialRouterConfig: {
           location: {
             pathname: '/organizations/org-slug/dashboard/1/',

@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {css} from '@emotion/react';
 
 import habitsSuccessfulCustomer from 'sentry-images/spot/habitsSuccessfulCustomer.jpg';
 
@@ -7,6 +8,7 @@ import {EmptyState} from '@sentry/scraps/emptyState';
 import {Image} from '@sentry/scraps/image';
 import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -29,12 +31,20 @@ export function DemoSignUpModal({Header, Body}: Props) {
       <Header title={t('Sign Up')} />
       <Body>
         <EmptyState
-          title={t('Hey, like what you see?')}
-          description={t(
-            "Start your free trial, and create your first project to see what's broken in your code and how to fix it."
-          )}
+          title={
+            <Text as="span" size="2xl">
+              {t('Hey, like what you see?')}
+            </Text>
+          }
+          description={
+            <Text as="span" size="lg">
+              {t(
+                "Start your free trial, and create your first project to see what's broken in your code and how to fix it."
+              )}
+            </Text>
+          }
           illustration={
-            <Container maxWidth="360px">
+            <Container maxWidth="280px">
               <Image src={habitsSuccessfulCustomer} alt="" radius="lg" />
             </Container>
           }
@@ -65,3 +75,8 @@ export function DemoSignUpModal({Header, Body}: Props) {
     </Fragment>
   );
 }
+
+export const modalCss = css`
+  width: 100%;
+  max-width: 720px;
+`;

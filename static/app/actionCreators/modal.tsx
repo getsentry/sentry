@@ -247,13 +247,13 @@ export async function openReprocessEventModal(options: ReprocessEventModalOption
 }
 
 export async function demoSignupModal() {
-  const {DemoSignUpModal: Modal} = await import('sentry/components/modals/demoSignUp');
+  const {DemoSignUpModal: Modal, modalCss} =
+    await import('sentry/components/modals/demoSignUp');
 
   openModal(deps => <Modal {...deps} />, {
-    onClose: reason => {
-      if (reason === 'close-button') {
-        trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
-      }
+    modalCss,
+    onClose: () => {
+      trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
     },
   });
 }
@@ -266,10 +266,8 @@ export async function demoEndModal(options: DemoEndModalOptions) {
 
   openModal(deps => <Modal {...deps} {...options} />, {
     modalCss,
-    onClose: reason => {
-      if (reason === 'close-button') {
-        trackAnalytics('growth.end_modal_close', {organization: null});
-      }
+    onClose: () => {
+      trackAnalytics('growth.end_modal_close', {organization: null});
     },
   });
 }

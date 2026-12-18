@@ -55,6 +55,7 @@ export function PermissionTable({groups}: {groups: OAuthContext['permissionGroup
         overflowY="auto"
         tabIndex={0}
         aria-label={t('Permission list')}
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           outline: none;
 

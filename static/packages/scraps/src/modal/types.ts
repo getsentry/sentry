@@ -4,12 +4,7 @@ import type {Interpolation, Theme} from '@emotion/react';
 
 import type {Backdrop} from '@sentry/scraps/backdrop';
 
-import type {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from './components';
+import type {makeClosableHeader, ModalBody, ModalFooter} from './components';
 
 export type ModalOptions = {
   /**
@@ -56,11 +51,6 @@ export type ModalRenderProps = {
    * Body container for the modal
    */
   Body: typeof ModalBody;
-  /**
-   * Looks like a close button. Useful for when you don't want to render the
-   * header which can include the close button.
-   */
-  CloseButton: ReturnType<typeof makeCloseButton>;
   /**
    * Footer container for the modal, typically for actions
    */

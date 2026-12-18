@@ -105,6 +105,7 @@ export const makeClosableHeader = (
       <Flex
         {...props}
         as="header"
+        // oxlint-disable-next-line react/todo
         css={(theme: Theme) => css`
           margin: -${theme.space['3xl']} -${theme.space['2xl']} ${theme.space['2xl']};
 
@@ -154,8 +155,3 @@ export const makeClosableHeader = (
 
   return ClosableHeader;
 };
-
-export const makeCloseButton = (closeModal: () => void) =>
-  function (props: Omit<ButtonProps, 'aria-label'>) {
-    return <CloseButton onClick={closeModal} {...props} />;
-  };
