@@ -260,10 +260,14 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         if set(existing.values_list("type", flat=True)) == wanted:
             return
         existing.delete()
-        for condition in sorted(wanted):
-            DataCondition.objects.create(
-                condition_group=group, type=condition, comparison=True, condition_result=True
-            )
+        DataCondition.objects.bulk_create(
+            [
+                DataCondition(
+                    condition_group=group, type=condition, comparison=True, condition_result=True
+                )
+                for condition in sorted(wanted)
+            ]
+        )
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))
