@@ -43,8 +43,7 @@ jobs:
         if: github.event_name == 'push'
         run: semgrep ci --supply-chain
 
-      # Semgrep recommends 8 GB per job for cross-file analysis. Standard
-      # runners have 16 GB.
+      # Two workers exceeded the Semgrep Pro memory limit on this repo.
       - name: Full scan
         if: github.event_name != 'push'
-        run: semgrep ci --jobs 2
+        run: semgrep ci --jobs 1 --no-suppress-errors
