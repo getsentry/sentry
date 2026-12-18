@@ -15,6 +15,8 @@ interface ConsentActionsProps {
   canApprove: boolean;
   disabled: boolean;
   onDeny: () => void;
+  /** Settings page of the service account being authorized, when there is one. */
+  serviceAccountUrl?: string;
 }
 
 export function ConsentActions({
@@ -23,6 +25,7 @@ export function ConsentActions({
   canApprove,
   disabled,
   onDeny,
+  serviceAccountUrl,
 }: ConsentActionsProps) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [remainingMs, setRemainingMs] = useState(1000);
@@ -76,7 +79,7 @@ export function ConsentActions({
           {t('Deny')}
         </Button>
       </Grid>
-      <ConsentFooter application={application} />
+      <ConsentFooter application={application} serviceAccountUrl={serviceAccountUrl} />
     </Stack>
   );
 }

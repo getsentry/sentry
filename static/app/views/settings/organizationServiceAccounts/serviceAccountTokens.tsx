@@ -234,9 +234,16 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
         {tokens.map(token => (
           <Table.Row key={token.id}>
             <Table.RowCell>
-              <Text bold ellipsis>
-                {token.name}
-              </Text>
+              <Stack gap="2xs" minWidth="0">
+                <Text bold ellipsis>
+                  {token.name}
+                </Text>
+                {token.application && (
+                  <Text size="xs" variant="muted" ellipsis>
+                    {t('Authorized for %s', token.application.name)}
+                  </Text>
+                )}
+              </Stack>
             </Table.RowCell>
             <Table.RowCell>
               <Text variant="muted" monospace>

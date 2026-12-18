@@ -33,15 +33,26 @@ export interface OAuthOrganization {
   slug: string;
 }
 
+/** A service account the approver may authorize instead of themselves. */
+export interface OAuthServiceAccount {
+  id: string;
+  name: string;
+  scopes: string[];
+}
+
 export interface AuthorizationConsent {
   hasExistingConsent: boolean;
   organizationOptions: OAuthOrganization[];
+  /** Organizations for the service account option, for any application. Empty hides it. */
+  serviceAccountOrganizationOptions: OAuthOrganization[];
   stage: 'consent';
   transactionId: string;
 }
 
 export interface DeviceConsent {
   organizationOptions: OAuthOrganization[];
+  /** Organizations for the service account option, for any application. Empty hides it. */
+  serviceAccountOrganizationOptions: OAuthOrganization[];
   stage: 'consent';
   userCode: string;
 }
@@ -53,6 +64,7 @@ export type AuthorizationParameters = Record<string, string>;
 export interface ConsentDecision {
   op: OAuthDecision;
   selectedOrganizationId?: string;
+  selectedServiceAccountId?: string;
 }
 
 export interface DeviceCompletion {

@@ -210,6 +210,66 @@ describe('OAuthAuthorize', () => {
     }
   );
 
+  it('goes back to the organization picker when the approver uses their own account', async () => {
+    const context = OAuthContextFixture();
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/context/',
+      body: {
+        ...context,
+        application: {...context.application, requiresOrgLevelAccess: true},
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      body: OAuthConsentFixture({
+        organizationOptions: [{id: '1', name: 'First Org', slug: 'first-org'}],
+        serviceAccountOrganizationOptions: [
+          {id: '1', name: 'First Org', slug: 'first-org'},
+        ],
+      }),
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/first-org/service-accounts/authorizable/',
+      body: [{id: '7', name: 'ci-triage', scopes: context.scopes}],
+    });
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      method: 'POST',
+      body: {stage: 'redirect', redirectUrl: 'https://example.com/callback'},
+    });
+    render(<OAuthAuthorize />, {
+      initialRouterConfig: {
+        location: {
+          pathname: location.pathname,
+          query: Object.fromEntries(new URLSearchParams(location.search)),
+        },
+      },
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Use a service account instead'})
+    );
+    expect(screen.queryByText('With access only to…')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Choose a service account'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'ci-triage'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Use your account instead'}));
+
+    expect(screen.getByText('With access only to…')).toBeInTheDocument();
+    await userEvent.click(await waitForAuthorization());
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {
+            op: 'approve',
+            transactionId: 'prepared-transaction',
+            selectedOrganizationId: '1',
+          },
+        })
+      )
+    );
+  });
+
   it('keeps application context through login and refreshes preparation', async () => {
     MockApiClient.addMockResponse({
       url: '/auth/oauth/authorize/',
