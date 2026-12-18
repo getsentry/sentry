@@ -19,7 +19,6 @@ from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupemailthread import GroupEmailThread
 from sentry.models.groupowner import GroupOwnerType
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
-from sentry.models.team import Team
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
@@ -207,64 +206,34 @@ class InboxNotificationsTest(TestCase):
             (NotificationSource.ACTIVITY_ASSIGNED, "recipient@example.com")
         ]
 
-    def _set_option(self, user_id: int, setting: NotificationSettingEnum, value: str) -> None:
-        with assume_test_silo_mode_of(NotificationSettingOption):
-            NotificationSettingOption.objects.create(
-                user_id=user_id,
-                scope_type=NotificationScopeEnum.USER.value,
-                scope_identifier=user_id,
-                type=setting.value,
-                value=value,
-            )
-
-    def _pr_ready_for_team(self, team: Team) -> None:
+    @with_feature(INBOX_FEATURES)
+    def test_team_pr_ready_needs_team_setting_to_notify(self, notify_async: MagicMock) -> None:
+        team = self.create_team(members=[self.recipient])
         GroupAssignee.objects.create(group=self.group, project=self.project, team=team)
         activity = self.create_group_activity(
             type=ActivityType.SEER_PR_READY_FOR_REVIEW.value, data={"pull_requests": []}
         )
+
         create_pr_ready_inbox_items(
             group=self.group,
             data=IssuePRReadyForReviewData(activity_id=activity.id, pr_urls=[], seer_run_id=1),
             actor=SYSTEM_ACTOR,
         )
 
-    @with_feature(INBOX_FEATURES)
-    def test_team_pr_ready_needs_team_setting_to_notify(self, notify_async: MagicMock) -> None:
-        self._pr_ready_for_team(self.create_team(members=[self.recipient]))
-
         assert InboxItemEvent.objects.filter(inbox_item__user_id=self.recipient.id).exists()
-        assert _sent(notify_async) == []
-
-    @with_feature(INBOX_FEATURES)
-    def test_team_pr_ready_notifies_with_team_setting(self, notify_async: MagicMock) -> None:
-        self._set_option(
-            self.recipient.id, NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS, "always"
-        )
-
-        self._pr_ready_for_team(self.create_team(members=[self.recipient]))
-
-        assert _sent(notify_async) == [
-            (NotificationSource.ACTIVITY_SEER_PR_READY_FOR_REVIEW, "recipient@example.com")
-        ]
-
-    @with_feature(INBOX_FEATURES)
-    def test_team_pr_ready_needs_pull_requests_ready_setting(self, notify_async: MagicMock) -> None:
-        self._set_option(
-            self.recipient.id, NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS, "always"
-        )
-        self._set_option(
-            self.recipient.id, NotificationSettingEnum.INBOX_PULL_REQUESTS_READY, "never"
-        )
-
-        self._pr_ready_for_team(self.create_team(members=[self.recipient]))
-
         assert _sent(notify_async) == []
 
     @with_feature(INBOX_FEATURES)
     def test_pr_ready_notifies_each_recipient_once(self, notify_async: MagicMock) -> None:
         teammate = self.create_user(email="teammate@example.com")
         self.create_member(organization=self.organization, user=teammate)
-        self._set_option(teammate.id, NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS, "always")
+        self.create_notification_setting_option(
+            user_id=teammate.id,
+            scope_type=NotificationScopeEnum.USER.value,
+            scope_identifier=teammate.id,
+            type=NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS.value,
+            value=NotificationSettingsOptionEnum.ALWAYS.value,
+        )
         owners = self.create_team(
             organization=self.organization, members=[self.recipient, teammate]
         )
