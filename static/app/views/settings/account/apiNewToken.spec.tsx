@@ -418,8 +418,16 @@ describe('ApiNewToken', () => {
             label: 'Read-only bundle',
             description: 'Read access across Sentry.',
             permissions: [
-              {label: 'Teams', description: 'View teams and their membership.'},
-              {label: 'Alerts', description: 'View alert rules.'},
+              {
+                label: 'Teams',
+                description: 'View teams and their membership.',
+                scopes: ['team:read'],
+              },
+              {
+                label: 'Alerts',
+                description: 'View alert rules.',
+                scopes: ['alerts:read'],
+              },
             ],
           },
         },

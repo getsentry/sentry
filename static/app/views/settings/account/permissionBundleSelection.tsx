@@ -17,7 +17,7 @@ export const CUSTOM_PERMISSIONS = 'custom';
 type ScopeBundle = {
   description: string;
   label: string;
-  permissions: Array<{description: string; label: string}>;
+  permissions: Array<{description: string; label: string; scopes: string[]}>;
 };
 
 /**
