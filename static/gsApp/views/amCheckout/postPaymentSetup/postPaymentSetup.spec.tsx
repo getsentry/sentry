@@ -1,4 +1,6 @@
 import {Fragment} from 'react';
+import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
+import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -6,7 +8,7 @@ import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegr
 import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
 import {GlobalModal} from '@sentry/scraps/modal';
@@ -26,6 +28,7 @@ const CHAT_PROVIDERS = [
 describe('PostPaymentSetup', () => {
   const organization = OrganizationFixture({access: ['org:integrations']});
   const slackIntegration = OrganizationIntegrationsFixture();
+  const githubIntegration = GitHubIntegrationFixture();
   const configUrl = `/organizations/${organization.slug}/config/integrations/`;
   const integrationsUrl = `/organizations/${organization.slug}/integrations/`;
 
@@ -34,6 +37,14 @@ describe('PostPaymentSetup', () => {
       url: integrationsUrl,
       body: integrations,
       match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+    });
+  }
+
+  function mockCodeIntegrations(integrations: unknown[]) {
+    MockApiClient.addMockResponse({
+      url: integrationsUrl,
+      body: integrations,
+      match: [MockApiClient.matchQuery({integrationType: 'source_code_management'})],
     });
   }
 
@@ -71,7 +82,13 @@ describe('PostPaymentSetup', () => {
         match: [MockApiClient.matchQuery({provider_key: key})],
       });
     });
+    MockApiClient.addMockResponse({
+      url: configUrl,
+      body: {providers: [GitHubIntegrationProviderFixture()]},
+      match: [(_url, options) => !options.query?.provider_key],
+    });
     mockChatIntegrations([]);
+    mockCodeIntegrations([]);
   });
 
   it('connects a chat app from the picker', async () => {
@@ -154,10 +171,57 @@ describe('PostPaymentSetup', () => {
     ).toBeInTheDocument();
   });
 
-  it('does not let a user without integration access connect a chat app', async () => {
+  it('connects a code host from its card', async () => {
+    mockPipelineSteps(githubIntegration, () => mockCodeIntegrations([githubIntegration]));
+    render(
+      <Fragment>
+        <PostPaymentSetup />
+        <GlobalModal />
+      </Fragment>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect code'}));
+
+    expect(await screen.findByText('How we use repository access:')).toBeInTheDocument();
+    expect(screen.getByText('Revoke access any time in settings')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add GitHub'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
+
+    expect(
+      await screen.findByRole('button', {name: 'Manage integrations'})
+    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/github/`);
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add GitHub'})).not.toBeInTheDocument();
+  });
+
+  it('shows what is already connected', async () => {
+    mockChatIntegrations([slackIntegration]);
+    mockCodeIntegrations([githubIntegration]);
+    render(<PostPaymentSetup />, {organization});
+
+    // The cards load separately, so wait for both links, not just the first.
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('button', {name: 'Manage integrations'})
+          .map(link => link.getAttribute('href'))
+      ).toEqual([
+        `/settings/${organization.slug}/integrations/slack/`,
+        `/settings/${organization.slug}/integrations/github/`,
+      ])
+    );
+  });
+
+  it('does not let a user without integration access connect anything', async () => {
     render(<PostPaymentSetup />, {organization: OrganizationFixture({access: []})});
 
     expect(await screen.findByRole('button', {name: 'Connect chat'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(await screen.findByRole('button', {name: 'Connect code'})).toHaveAttribute(
       'aria-disabled',
       'true'
     );
