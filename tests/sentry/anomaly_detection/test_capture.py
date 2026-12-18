@@ -29,12 +29,13 @@ from sentry.anomaly_detection.correlation.footprint import (
     SliceStats,
     TraceFootprint,
 )
-from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, EvaluatorConfig
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs import measurements, runs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
 from sentry.anomaly_detection.inputs.trace_lookup import LookupKey, TraceLookup, footprint_key
 from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import cell_silo_test
@@ -77,6 +78,40 @@ def users_spike(
     return rows
 
 
+def capture_users_spike(
+    organization: Organization,
+    project: Project,
+    start: Minute,
+    end: Minute,
+    footprint: FootprintResult = None,
+    first_issues: Sequence[Episode] = (),
+    recovered: datetime | None = None,
+) -> tuple[capture.Capture, MagicMock, MagicMock]:
+    """Capture `users_spike` over [start, end), answering every trace lookup with `footprint`."""
+
+    def collect(
+        org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+    ) -> list[SeriesRow[Minute]]:
+        return users_spike(project, fetch_start, run_end, recovered)
+
+    with (
+        patch.object(runs, "collect", side_effect=collect) as collect_rows,
+        patch.object(
+            runs,
+            "collect_new_failure_modes",
+            side_effect=chain([list(first_issues)], repeat([])),
+        ),
+        patch.object(
+            capture,
+            "collect_shapes",
+            side_effect=lambda org, projects, day: shaped(project, day),
+        ) as collect_shapes,
+        patch.object(TraceLookup, "footprint", return_value=footprint),
+    ):
+        captured = capture.capture(organization, [project], start, end)
+    return captured, collect_rows, collect_shapes
+
+
 @cell_silo_test
 class TestCapture(TestCase):
     def run_capture(
@@ -87,27 +122,9 @@ class TestCapture(TestCase):
         first_issues: Sequence[Episode] = (),
         recovered: datetime | None = None,
     ) -> tuple[capture.Capture, MagicMock, MagicMock]:
-        def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
-        ) -> list[SeriesRow[Minute]]:
-            return users_spike(self.project, fetch_start, run_end, recovered)
-
-        with (
-            patch.object(runs, "collect", side_effect=collect) as collect_rows,
-            patch.object(
-                runs,
-                "collect_new_failure_modes",
-                side_effect=chain([list(first_issues)], repeat([])),
-            ),
-            patch.object(
-                capture,
-                "collect_shapes",
-                side_effect=lambda org, projects, day: shaped(self.project, day),
-            ) as collect_shapes,
-            patch.object(TraceLookup, "footprint", return_value=footprint),
-        ):
-            captured = capture.capture(self.organization, [self.project], start, end)
-        return captured, collect_rows, collect_shapes
+        return capture_users_spike(
+            self.organization, self.project, start, end, footprint, first_issues, recovered
+        )
 
     def test_collects_each_minute_like_the_worker(self) -> None:
         end = START + timedelta(minutes=3)
@@ -252,10 +269,10 @@ class TestCapture(TestCase):
         dropped = Episode(users_key(self.project), ChangeType.DROP, START, 1, 10, 0.9)
         assert lookup.footprint(dropped, observation_end) is None
         # A later detection samples a window the run never looked up.
-        with pytest.raises(ValueError, match="no footprint lookup"):
-            lookup.footprint(
-                found.replace(detected_at=START + timedelta(minutes=6)), observation_end
-            )
+        later = found.replace(detected_at=START + timedelta(minutes=6))
+        with pytest.raises(capture.MissingFootprint, match="no footprint lookup") as missing:
+            lookup.footprint(later, observation_end)
+        assert missing.value.key == footprint_key(later, observation_end)
 
     def test_replay_makes_the_decisions_made_during_capture(self) -> None:
         footprint = TraceFootprint(
@@ -303,5 +320,19 @@ class TestCapture(TestCase):
             capture.CAPTURE_VERSION + 1, msgspec.Raw(msgspec.msgpack.encode(None))
         )
 
-        with pytest.raises(ValueError, match="Capture version"):
+        with pytest.raises(capture.CaptureVersionError, match="Capture version"):
             capture.decode(zlib.compress(msgspec.msgpack.encode(envelope)))
+
+    def test_replay_can_replace_the_captured_config(self) -> None:
+        captured, _, _ = self.run_capture(START, START + timedelta(minutes=2))
+        override = EvaluatorConfig(rate_shifts=False)
+        assert captured.config != override
+
+        with patch.object(capture, "advance_org", wraps=replay.advance_org) as advance_org:
+            replayed = list(capture.replay_runs(captured, override))
+
+        assert [entry.run for entry in replayed] == captured.runs
+        assert [entry.kwargs["config"] for entry in advance_org.call_args_list] == [
+            override,
+            override,
+        ]

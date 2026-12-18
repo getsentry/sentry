@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from sentry.anomaly_detection.checkpoint.capture import CAPTURE_VERSION, decode
+from sentry.anomaly_detection.integration_tests.harness import CaseStatus, run_cases
 from sentry.anomaly_detection.integration_tests.labels import LABELS_VERSION, load_labels
 
 
@@ -27,3 +28,12 @@ def test_every_label_file_loads_and_has_a_capture(anomaly_detection_cases: Path)
         for path in (anomaly_detection_cases / "captures" / f"v{CAPTURE_VERSION}").glob("*.capture")
     }
     assert sorted(path.stem for path in labels if path.stem not in captured) == []
+
+
+def test_every_case_replays(anomaly_detection_cases: Path) -> None:
+    results = run_cases(anomaly_detection_cases)
+    assert results, "No labelled cases in the bucket"
+    # Case ids and statuses only: details can name internal series.
+    assert {
+        result.case: result.status for result in results if result.status != CaseStatus.OK
+    } == {}

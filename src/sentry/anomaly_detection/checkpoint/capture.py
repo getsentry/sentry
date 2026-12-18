@@ -14,9 +14,9 @@ reads each minute `_INGEST_DELAY` after it closes, so gaps from late ingestion d
 from __future__ import annotations
 
 import zlib
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import msgspec
 
@@ -93,6 +93,18 @@ class Capture(msgspec.Struct, frozen=True):
     runs: list[CapturedRun]
 
 
+class CaptureVersionError(ValueError):
+    """A capture from another CAPTURE_VERSION, which this code can't read."""
+
+
+class MissingFootprint(ValueError):
+    """Replay asked for a trace lookup the capture never recorded."""
+
+    def __init__(self, key: LookupKey) -> None:
+        super().__init__(f"The capture has no footprint lookup for {key}")
+        self.key = key
+
+
 class _Envelope(msgspec.Struct, frozen=True):
     version: int
     capture: msgspec.Raw
@@ -124,9 +136,9 @@ class _RecordingLookup:
 class ReplayLookup:
     """Answers footprints from one captured run, as the run's `TraceLookup` did.
 
-    Raises ValueError for a lookup the run never recorded, such as another sample window
-    after a detection timing change: answering None would read as a lookup that found no
-    traces.
+    Raises MissingFootprint for a lookup the run never recorded, such as another sample
+    window after a detection timing change: answering None would read as a lookup that
+    found no traces.
     """
 
     def __init__(self, run: CapturedRun) -> None:
@@ -138,17 +150,27 @@ class ReplayLookup:
             return None
         answer = self._answers.get(key)
         if answer is None:
-            raise ValueError(f"The capture has no footprint lookup for {key}")
+            raise MissingFootprint(key)
         return FOOTPRINT_DEFERRED if answer.deferred else answer.footprint
 
 
-def replay(captured: Capture) -> list[AnomalyDecision]:
-    """Evaluate each captured run in order, as `capture` did, and return the decisions."""
+class ReplayedRun(NamedTuple):
+    run: CapturedRun
+    decisions: Sequence[AnomalyDecision]
+    # The evaluator's state after the run. The next run advances it in place, so read it
+    # before resuming the iterator.
+    checkpoint: Checkpoint
+
+
+def replay_runs(captured: Capture, config: EvaluatorConfig | None = None) -> Iterator[ReplayedRun]:
+    """Evaluate each captured run in order, as `capture` did.
+
+    `config` replaces the captured config, to score a change that turns a stage on or off.
+    """
     shapes_by_day = {shapes.day: shapes for shapes in captured.shapes}
-    decisions: list[AnomalyDecision] = []
     checkpoint: Checkpoint | None = None
     for run in captured.runs:
-        run_decisions, checkpoint = advance_org(
+        decisions, checkpoint = advance_org(
             rows=run.rows,
             shapes=shapes_by_day[day_of(run.end)].series,
             start=run.publish_from,
@@ -157,10 +179,14 @@ def replay(captured: Capture) -> list[AnomalyDecision]:
             new_issues=run.new_issues,
             checkpoint=checkpoint,
             projects=captured.project_ids,
-            config=captured.config,
+            config=captured.config if config is None else config,
         )
-        decisions.extend(run_decisions)
-    return decisions
+        yield ReplayedRun(run, decisions, checkpoint)
+
+
+def replay(captured: Capture) -> list[AnomalyDecision]:
+    """Evaluate each captured run in order, as `capture` did, and return the decisions."""
+    return [decision for replayed in replay_runs(captured) for decision in replayed.decisions]
 
 
 @bypass_environment_cache()
@@ -245,8 +271,8 @@ def encode(captured: Capture) -> bytes:
 
 
 def decode(blob: bytes) -> Capture:
-    """Restore a capture; raises ValueError for one from another version."""
+    """Restore a capture; raises CaptureVersionError for one from another version."""
     envelope = msgspec.msgpack.decode(zlib.decompress(blob), type=_Envelope)
     if envelope.version != CAPTURE_VERSION:
-        raise ValueError(f"Capture version {envelope.version} is not {CAPTURE_VERSION}")
+        raise CaptureVersionError(f"Capture version {envelope.version} is not {CAPTURE_VERSION}")
     return msgspec.msgpack.decode(envelope.capture, type=Capture, dec_hook=_dec_hook)
