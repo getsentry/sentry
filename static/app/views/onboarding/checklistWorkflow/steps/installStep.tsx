@@ -1,15 +1,13 @@
 import {useState, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
-import {IconDocs} from '@sentry/icons/docs';
 import {IconTerminal} from '@sentry/icons/terminal';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Tabs} from '@sentry/scraps/tabs';
-import {Heading, Text} from '@sentry/scraps/text';
+import {SegmentedControl} from '@sentry/scraps/segmentedControl';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -53,9 +51,6 @@ export function InstallStep() {
   return (
     <ChecklistStep
       title={t('Set up Sentry')}
-      description={t(
-        'Hand off to a coding agent, run one command, or follow the steps yourself.'
-      )}
       footerStart={
         method === 'manual' ? null : (
           <FeedbackButton
@@ -69,9 +64,13 @@ export function InstallStep() {
         )
       }
       footerEnd={
-        <Button variant="primary" onClick={finishInstall}>
-          {t('Continue')}
-        </Button>
+        // The agent and the command finish setup on their own, so only manual
+        // setup needs a way forward.
+        method === 'manual' ? (
+          <Button variant="primary" onClick={finishInstall}>
+            {t('Continue')}
+          </Button>
+        ) : null
       }
     >
       {agentRun.isError ? (
@@ -87,56 +86,50 @@ export function InstallStep() {
           {t('Could not prepare a handoff code. Try again or set up manually.')}
         </Alert>
       ) : null}
-      <Tabs aria-label={t('Setup method')} value={method} onChange={setMethod}>
-        {({TabList, TabPanels}) => (
-          <Stack gap="2xl">
-            <TabList>
-              <TabList.Item key="agent">{t('Coding agent')}</TabList.Item>
-              <TabList.Item key="terminal">{t('Terminal')}</TabList.Item>
-              <TabList.Item key="manual">{t('Manual setup')}</TabList.Item>
-            </TabList>
-            <TabPanels>
-              <TabPanels.Item key="agent">
-                <HandoffSetup
-                  runId={runId}
-                  icon={<AgentLogos />}
-                  intro={t(
-                    'Paste this prompt into Claude Code, Codex, Cursor, or any coding agent that can run commands in your repo.'
-                  )}
-                  benefits={[
-                    t('Installs the Sentry CLI and signs you in'),
-                    t('Detects your stack and adds the right SDK'),
-                    t('Sends a test error so you can see it work'),
-                  ]}
-                  copyLabel={t('Copy prompt')}
-                  copiedMessage={t('Agent prompt copied to clipboard')}
-                />
-              </TabPanels.Item>
-              <TabPanels.Item key="terminal">
-                <HandoffSetup
-                  runId={runId}
-                  icon={<IconTerminal size="lg" aria-hidden />}
-                  intro={t('Run this command in a terminal, in your repo.')}
-                  benefits={[
-                    t('Installs or updates the Sentry CLI'),
-                    t('Signs you in with the one-time code'),
-                    t('Prints the steps to set up the SDK'),
-                  ]}
-                  copyLabel={t('Copy command')}
-                  copiedMessage={t('Command copied to clipboard')}
-                  text={code => (
-                    <ShellCommand>{getHandoffInstallCommand(code)}</ShellCommand>
-                  )}
-                  formatText={formatHandoffInstallCommand}
-                />
-              </TabPanels.Item>
-              <TabPanels.Item key="manual">
-                <ManualSetup />
-              </TabPanels.Item>
-            </TabPanels>
-          </Stack>
+      <Stack gap="2xl">
+        <SegmentedControl<SetupMethod>
+          aria-label={t('Setup method')}
+          value={method}
+          onChange={setMethod}
+        >
+          <SegmentedControl.Item key="agent">{t('Coding agent')}</SegmentedControl.Item>
+          <SegmentedControl.Item key="terminal">{t('Terminal')}</SegmentedControl.Item>
+          <SegmentedControl.Item key="manual">{t('Manual setup')}</SegmentedControl.Item>
+        </SegmentedControl>
+        {method === 'agent' ? (
+          <HandoffSetup
+            runId={runId}
+            icon={<AgentLogos />}
+            intro={t(
+              'Paste this prompt into your coding agent. It sets up Sentry for you.'
+            )}
+            benefits={[
+              t('Installs the Sentry CLI and signs you in'),
+              t('Detects your stack and adds the right SDK'),
+              t('Sends a test error so you can see it work'),
+            ]}
+            copyLabel={t('Copy prompt')}
+            copiedMessage={t('Agent prompt copied to clipboard')}
+          />
+        ) : method === 'terminal' ? (
+          <HandoffSetup
+            runId={runId}
+            icon={<IconTerminal size="lg" aria-hidden />}
+            intro={t('Run this command in a terminal, in your repo.')}
+            benefits={[
+              t('Installs or updates the Sentry CLI'),
+              t('Signs you in with the one-time code'),
+              t('Prints the steps to set up the SDK'),
+            ]}
+            copyLabel={t('Copy command')}
+            copiedMessage={t('Command copied to clipboard')}
+            text={code => <ShellCommand>{getHandoffInstallCommand(code)}</ShellCommand>}
+            formatText={formatHandoffInstallCommand}
+          />
+        ) : (
+          <ChecklistDocs part="setup" />
         )}
-      </Tabs>
+      </Stack>
     </ChecklistStep>
   );
 }
@@ -268,32 +261,5 @@ function MethodIntro({children, icon}: {children: ReactNode; icon: ReactNode}) {
       </Text>
       <Flex flexShrink={0}>{icon}</Flex>
     </Flex>
-  );
-}
-
-function ManualSetup() {
-  return (
-    <Stack gap="3xl">
-      <MethodIntro icon={<IconDocs size="lg" aria-hidden />}>
-        {t('Follow the steps to add the SDK to your app yourself.')}
-      </MethodIntro>
-      <ChecklistDocs part="setup" />
-      <Stack as="section" aria-label={t('Sentry CLI')} gap="lg">
-        <Stack gap="xs">
-          <Heading as="h3" size="lg">
-            {t('Sentry CLI')}
-          </Heading>
-          <Text variant="muted">
-            {t('Optional. Work with your issues and projects from a terminal.')}
-          </Text>
-        </Stack>
-        <CodeBlock language="bash" alwaysShowCopyButton>
-          {'curl https://cli.sentry.dev/install -fsS | bash'}
-        </CodeBlock>
-        <CodeBlock language="bash" alwaysShowCopyButton>
-          {'sentry auth login'}
-        </CodeBlock>
-      </Stack>
-    </Stack>
   );
 }
