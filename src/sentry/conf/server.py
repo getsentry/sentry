@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
+import click
 import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
@@ -4082,8 +4083,8 @@ DEVSERVER_START_KAFKA_CONSUMERS: MutableSequence[str] = []
 
 if IS_DEV:
     # Streaming AD2 extraction, dev only. Run with `sentry run consumer <name>
-    # --consumer-group=<group>`. The extractors produce to ad2-observations, which
-    # isn't registered in sentry-kafka-schemas.
+    # --consumer-group=<group>`. The extractors produce to ad2-observations and the
+    # aggregator to ad2-series-buckets; neither is registered in sentry-kafka-schemas.
     SENTRY_KAFKA_CONSUMERS.update(
         {
             "ad2-extract-errors": {
@@ -4097,6 +4098,28 @@ if IS_DEV:
             "ad2-log-observations": {
                 "topic": "ad2-observations",
                 "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogObservationsStrategyFactory",
+            },
+            "ad2-aggregate-observations": {
+                "topic": "ad2-observations",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.AggregateObservationsStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--lateness-seconds", "lateness_seconds"],
+                        default=90,
+                        type=int,
+                        help="How long after a bucket ends to wait before closing it.",
+                    ),
+                    click.Option(
+                        ["--buckets-per-minute", "buckets_per_minute"],
+                        default=1,
+                        type=int,
+                        help="Aggregate into buckets of 1/N of a minute.",
+                    ),
+                ],
+            },
+            "ad2-log-series-buckets": {
+                "topic": "ad2-series-buckets",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogSeriesBucketsStrategyFactory",
             },
         }
     )
