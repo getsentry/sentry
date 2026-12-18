@@ -7,8 +7,8 @@ from sentry.eventstream.base import GroupState
 from sentry.models.activity import Activity
 from sentry.seer.models.workflow import SeerWorkflowRun, SeerWorkflowStrategy
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
-from sentry.seer.workflows.base import SelectedProjects
-from sentry.seer.workflows.issue_events import IssueEventSettings, IssueTrigger
+from sentry.seer.workflows.base import IssueTrigger, SelectedProjects
+from sentry.seer.workflows.issue_events import IssueEventSettings
 from sentry.seer.workflows.scheduled import start_automation_prompt
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.services.eventstore.models import GroupEvent

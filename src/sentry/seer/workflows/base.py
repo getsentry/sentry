@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol, assert_never
 
 from django.db import router, transaction
@@ -37,7 +38,8 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
-from sentry.workflow_engine.models import Action, Workflow
+from sentry.workflow_engine.models import Action, DataCondition, DataConditionGroup, Workflow
+from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowType
 
 logger = logging.getLogger(__name__)
@@ -79,52 +81,6 @@ def validate_project_ids(organization_id: int, project_ids: set[int]) -> None:
     )
     if project_ids != valid_project_ids:
         raise WorkflowUpdateError("Selected projects must exist in the workflow's organization")
-
-
-def selected_projects(config: SeerWorkflowConfig) -> QuerySet[Project]:
-    projects = Project.objects.filter(
-        organization_id=config.organization_id, status=ObjectStatus.ACTIVE
-    )
-    if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
-        projects = projects.filter(
-            id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
-        )
-    return projects
-
-
-def set_project_selection(update: ConfigUpdate, selection: ProjectSelection) -> None:
-    match selection:
-        case AllProjects():
-            all_projects = True
-            project_ids: set[int] = set()
-        case SelectedProjects(project_ids=selected):
-            all_projects = False
-            project_ids = set(selected)
-        case _:
-            assert_never(selection)
-
-    config = update.config
-    validate_project_ids(config.organization_id, project_ids)
-
-    links = SeerWorkflowConfigProject.objects.filter(config=config)
-    existing = set(links.values_list("project_id", flat=True))
-    removed = existing - project_ids
-    added = project_ids - existing
-    if removed or added:
-        links.filter(project_id__in=removed).delete()
-        SeerWorkflowConfigProject.objects.bulk_create(
-            [
-                SeerWorkflowConfigProject(config=config, project_id=project_id)
-                for project_id in sorted(added)
-            ]
-        )
-        update.mark_related_changed()
-
-    filters = SeerWorkflowFilters.parse_obj(config.filters)
-    if filters.all_projects != all_projects:
-        filters.all_projects = all_projects
-        config.filters = config.filters | filters.dict()
-        update.mark("filters")
 
 
 # Every investigation an automation starts creates a notebook, which needs seer:write.
@@ -239,6 +195,19 @@ class IgnoredRun:
 type ActionAdmission = AcceptedRun | RejectedRun | IgnoredRun
 
 
+class IssueTrigger(StrEnum):
+    ISSUE_CREATED = "issue.created"
+    ISSUE_RESOLVED = "issue.resolved"
+    ISSUE_UNRESOLVED = "issue.unresolved"
+
+
+TRIGGER_CONDITIONS = {
+    IssueTrigger.ISSUE_CREATED: [Condition.FIRST_SEEN_EVENT],
+    IssueTrigger.ISSUE_RESOLVED: [Condition.ISSUE_RESOLVED_TRIGGER],
+    IssueTrigger.ISSUE_UNRESOLVED: [Condition.REGRESSION_EVENT, Condition.REAPPEARED_EVENT],
+}
+
+
 class AutomationDefinition[Inputs: BaseModel](Protocol):
     """An automation: how its runs start, and which projects those runs cover."""
 
@@ -275,6 +244,71 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
     def teardown(self, config: SeerWorkflowConfig) -> None:
         """Remove anything the trigger keeps outside the config, before it is deleted."""
         return None
+
+    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
+        """Make the backing workflow fire when any of ``triggers`` happens to an issue."""
+        group = workflow.when_condition_group
+        if group is None:
+            group = DataConditionGroup.objects.create(
+                organization_id=workflow.organization_id,
+                logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
+            )
+            workflow.when_condition_group = group
+            workflow.save(update_fields=["when_condition_group", "date_updated"])
+
+        wanted = {condition for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]}
+        existing = DataCondition.objects.filter(condition_group=group)
+        if set(existing.values_list("type", flat=True)) == wanted:
+            return
+        existing.delete()
+        for condition in sorted(wanted):
+            DataCondition.objects.create(
+                condition_group=group, type=condition, comparison=True, condition_result=True
+            )
+
+    def selected_projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
+        projects = Project.objects.filter(
+            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
+        )
+        if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
+            projects = projects.filter(
+                id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
+            )
+        return projects
+
+    def set_project_scope(self, update: ConfigUpdate, selection: ProjectSelection) -> None:
+        match selection:
+            case AllProjects():
+                all_projects = True
+                project_ids: set[int] = set()
+            case SelectedProjects(project_ids=selected):
+                all_projects = False
+                project_ids = set(selected)
+            case _:
+                assert_never(selection)
+
+        config = update.config
+        validate_project_ids(config.organization_id, project_ids)
+
+        links = SeerWorkflowConfigProject.objects.filter(config=config)
+        existing = set(links.values_list("project_id", flat=True))
+        removed = existing - project_ids
+        added = project_ids - existing
+        if removed or added:
+            links.filter(project_id__in=removed).delete()
+            SeerWorkflowConfigProject.objects.bulk_create(
+                [
+                    SeerWorkflowConfigProject(config=config, project_id=project_id)
+                    for project_id in sorted(added)
+                ]
+            )
+            update.mark_related_changed()
+
+        filters = SeerWorkflowFilters.parse_obj(config.filters)
+        if filters.all_projects != all_projects:
+            filters.all_projects = all_projects
+            config.filters = config.filters | filters.dict()
+            update.mark("filters")
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))

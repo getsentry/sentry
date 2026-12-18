@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Collection
-from enum import StrEnum
 from functools import partial
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -33,13 +31,12 @@ from sentry.seer.workflows.base import (
     AutomationDefinition,
     ConfigUpdate,
     IgnoredRun,
+    IssueTrigger,
     RejectedRun,
     ScopeSelection,
     SelectedMonitors,
     WorkflowUpdateError,
     lock_config,
-    selected_projects,
-    set_project_selection,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_automation_prompt
@@ -48,7 +45,6 @@ from sentry.types.activity import ActivityType
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
 from sentry.workflow_engine.models import (
     Action,
-    DataCondition,
     DataConditionGroup,
     DataConditionGroupAction,
     Detector,
@@ -56,24 +52,11 @@ from sentry.workflow_engine.models import (
     Workflow,
     WorkflowDataConditionGroup,
 )
-from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 ALL_PROJECTS_DETECTOR_ROLLOUT = "workflow_engine.all_projects_detectors.rollout-rate"
 
-
-class IssueTrigger(StrEnum):
-    ISSUE_CREATED = "issue.created"
-    ISSUE_RESOLVED = "issue.resolved"
-    ISSUE_UNRESOLVED = "issue.unresolved"
-
-
-TRIGGER_CONDITIONS = {
-    IssueTrigger.ISSUE_CREATED: [Condition.FIRST_SEEN_EVENT],
-    IssueTrigger.ISSUE_RESOLVED: [Condition.ISSUE_RESOLVED_TRIGGER],
-    IssueTrigger.ISSUE_UNRESOLVED: [Condition.REGRESSION_EVENT, Condition.REAPPEARED_EVENT],
-}
 
 ACTIVITY_TRIGGERS = {
     ActivityType.SET_RESOLVED.value: IssueTrigger.ISSUE_RESOLVED,
@@ -81,27 +64,6 @@ ACTIVITY_TRIGGERS = {
     ActivityType.SET_RESOLVED_BY_AGE.value: IssueTrigger.ISSUE_RESOLVED,
     ActivityType.SET_RESOLVED_IN_COMMIT.value: IssueTrigger.ISSUE_RESOLVED,
 }
-
-
-def set_trigger_conditions(workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
-    group = workflow.when_condition_group
-    if group is None:
-        group = DataConditionGroup.objects.create(
-            organization_id=workflow.organization_id,
-            logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
-        )
-        workflow.when_condition_group = group
-        workflow.save(update_fields=["when_condition_group", "date_updated"])
-
-    wanted = {condition for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]}
-    existing = DataCondition.objects.filter(condition_group=group)
-    if set(existing.values_list("type", flat=True)) == wanted:
-        return
-    existing.delete()
-    for condition in sorted(wanted):
-        DataCondition.objects.create(
-            condition_group=group, type=condition, comparison=True, condition_result=True
-        )
 
 
 class IssueEventSettings(BaseModel):
@@ -188,7 +150,7 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
     scoped_by: Literal["projects", "monitors"] = "projects"
 
     def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        return selected_projects(config)
+        return self.selected_projects(config)
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
         action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
@@ -206,7 +168,7 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
             ALL_PROJECTS_DETECTOR_ROLLOUT, update.config.organization_id
         ):
             raise WorkflowUpdateError("Issue event automations must select their projects.")
-        set_project_selection(update, selection)
+        self.set_project_scope(update, selection)
 
     def triggers(self, config: SeerWorkflowConfig) -> list[IssueTrigger]:
         extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
@@ -216,14 +178,14 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
         workflow = config.backing_workflow
         if workflow is None:
             return
-        set_trigger_conditions(workflow, self.triggers(config))
+        self.set_triggers(workflow, self.triggers(config))
 
         if SeerWorkflowFilters.parse_obj(config.filters).all_projects:
             wanted = {ensure_default_all_projects_detector(config.organization_id).id}
         else:
             wanted = set(
                 Detector.objects.filter(
-                    project_id__in=selected_projects(config).values("id"),
+                    project_id__in=self.selected_projects(config).values("id"),
                     type=IssueStreamGroupType.slug,
                 ).values_list("id", flat=True)
             )

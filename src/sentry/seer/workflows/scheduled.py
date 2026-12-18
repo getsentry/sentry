@@ -69,8 +69,6 @@ from sentry.seer.workflows.base import (
     SelectedMonitors,
     WorkflowUpdateError,
     lock_config,
-    selected_projects,
-    set_project_selection,
 )
 from sentry.seer.workflows.prompt import (
     create_automation_investigation,
@@ -197,12 +195,12 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         DataConditionGroupAction.objects.create(condition_group=action_group, action=action)
 
     def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        return selected_projects(config)
+        return self.selected_projects(config)
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         if isinstance(selection, SelectedMonitors):
             raise WorkflowUpdateError("This automation type does not support monitor selection.")
-        set_project_selection(update, selection)
+        self.set_project_scope(update, selection)
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         sync_schedule(config)
