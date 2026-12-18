@@ -3026,7 +3026,7 @@ wheels = [
 
 [[package]]
 name = "sentry"
-version = "26.12.1"
+version = "27.1.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "asyncpg" },
