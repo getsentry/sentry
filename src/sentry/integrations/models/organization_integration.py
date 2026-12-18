@@ -109,9 +109,14 @@ class OrganizationIntegration(ReplicatedControlModel):
         # Outboxes written before the payload existed have none.
         if not payload or payload.get("integration_id") is None:
             return
+        integration_id = payload["integration_id"]
+        if cls.objects.filter(
+            organization_id=shard_identifier, integration_id=integration_id
+        ).exists():
+            return
         integration_cell_service.clear_integration_references(
             organization_id=shard_identifier,
-            integration_id=payload["integration_id"],
+            integration_id=integration_id,
             organization_integration_id=identifier,
         )
 

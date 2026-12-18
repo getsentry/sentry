@@ -220,3 +220,25 @@ class DeleteOrganizationIntegrationTest(TransactionTestCase, HybridCloudTestMixi
             assert org.get_option(SLACK_DEFAULT_CHANNEL_OPTION) is None
             assert project.get_option(SLACK_DEFAULT_CHANNEL_OPTION) is None
             assert other_project.get_option(SLACK_DEFAULT_CHANNEL_OPTION) == other_channel
+
+    def test_default_channel_options_kept_after_reinstalling(self) -> None:
+        org = self.create_organization()
+        integration = self.create_provider_integration(provider="slack", external_id="T1")
+        organization_integration = integration.add_organization(org, self.user)
+        assert organization_integration is not None
+        channel = {"integration_id": integration.id, "channel_id": "C1", "channel_name": "a"}
+        with assume_test_silo_mode(SiloMode.CELL):
+            org.update_option(SLACK_DEFAULT_CHANNEL_OPTION, channel)
+
+        organization_integration.update(status=ObjectStatus.PENDING_DELETION)
+        ScheduledDeletion.schedule(instance=organization_integration, days=0)
+        with self.tasks():
+            run_scheduled_deletions_control()
+        # The workspace is installed again before the deletion outbox is processed.
+        integration.add_organization(org, self.user)
+        with outbox_runner():
+            pass
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            org = Organization.objects.get(id=org.id)
+            assert org.get_option(SLACK_DEFAULT_CHANNEL_OPTION) == channel
