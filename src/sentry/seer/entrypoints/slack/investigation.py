@@ -584,42 +584,41 @@ def _announce_once(
 
 
 def get_investigation_channel(*, organization: Organization) -> str | None:
-    """The channel Seer announces investigations in, falling back to the default Slack channel."""
+    """
+    The channel Seer announces investigations in.
+    If first_class_slack_seer_channel is configured, use it otherwise fall back to the default.
+    """
     from sentry.integrations.slack.default_channel import get_default_channel
 
     if channel_id := organization.get_option("sentry:first_class_slack_seer_channel"):
         return channel_id
+
     default_channel = get_default_channel(organization=organization)
     return default_channel["channel_id"] if default_channel else None
 
 
 def get_investigation_integration_id(*, organization: Organization) -> int | None:
-    """The Slack install that posts in the investigation channel."""
+    """
+    The Slack installation that posts in the investigation channel.
+    The first_class_slack_seer_channel configuration doesn't store an integration ID, so we look
+    for the first staging installation instead.
+    If it's not configured, use the organization default instead.
+    """
     from sentry.integrations.slack.default_channel import get_default_channel
 
-    if not organization.get_option("sentry:first_class_slack_seer_channel") and (
-        default_channel := get_default_channel(organization=organization)
-    ):
-        return default_channel["integration_id"]
-    integrations = integration_service.get_integrations(
-        organization_id=organization.id,
-        providers=[
-            IntegrationProviderSlug.SLACK.value,
-            IntegrationProviderSlug.SLACK_STAGING.value,
-        ],
-        status=ObjectStatus.ACTIVE,
-        org_integration_status=ObjectStatus.ACTIVE,
-    )
-    if not integrations:
-        return None
-    # The channel only stores an ID, so pick an install, preferring production over staging.
-    return min(
-        integrations,
-        key=lambda integration: (
-            integration.provider == IntegrationProviderSlug.SLACK_STAGING,
-            integration.id,
-        ),
-    ).id
+    if organization.get_option("sentry:first_class_slack_seer_channel"):
+        integrations = integration_service.get_integrations(
+            organization_id=organization.id,
+            providers=[IntegrationProviderSlug.SLACK_STAGING.value],
+            status=ObjectStatus.ACTIVE,
+            org_integration_status=ObjectStatus.ACTIVE,
+        )
+        if not integrations:
+            return None
+        return min(integration.id for integration in integrations)
+
+    default_channel = get_default_channel(organization=organization)
+    return default_channel["integration_id"] if default_channel else None
 
 
 def update_investigation_work_object(*, investigation: Notebook) -> None:

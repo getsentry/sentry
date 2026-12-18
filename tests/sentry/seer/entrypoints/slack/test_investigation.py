@@ -235,26 +235,23 @@ class GetInvestigationChannelTest(AnnouncementTestBase):
         self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
         assert get_investigation_channel(organization=self.organization) == CHANNEL_ID
 
-    def test_seer_channel_posts_through_production_over_staging(self) -> None:
+    def test_seer_channel_posts_through_the_staging_install(self) -> None:
+        self.create_slack_install("slack")
         self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
         assert get_investigation_integration_id(organization=self.organization) == (
             self.integration.id
         )
 
-        production = self.create_slack_install("slack")
-        assert get_investigation_integration_id(organization=self.organization) == production.id
-
-    def test_default_slack_channel_posts_through_its_own_install(self) -> None:
-        self.create_slack_install("slack")
-        self.organization.update_option(
-            SLACK_DEFAULT_CHANNEL_OPTION,
-            {"integration_id": self.integration.id, "channel_id": "CDEFAULT", "channel_name": "a"},
-        )
-        assert get_investigation_integration_id(organization=self.organization) == (
-            self.integration.id
-        )
-
-    def test_no_slack_install(self) -> None:
         organization = self.create_organization()
         organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
         assert get_investigation_integration_id(organization=organization) is None
+
+    def test_default_slack_channel_posts_through_its_own_install(self) -> None:
+        assert get_investigation_integration_id(organization=self.organization) is None
+
+        production = self.create_slack_install("slack")
+        self.organization.update_option(
+            SLACK_DEFAULT_CHANNEL_OPTION,
+            {"integration_id": production.id, "channel_id": "CDEFAULT", "channel_name": "a"},
+        )
+        assert get_investigation_integration_id(organization=self.organization) == production.id
