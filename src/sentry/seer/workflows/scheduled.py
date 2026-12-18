@@ -90,10 +90,7 @@ from sentry.utils import metrics
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (
     Action,
-    DataConditionGroup,
-    DataConditionGroupAction,
     Workflow,
-    WorkflowDataConditionGroup,
 )
 
 logger = logging.getLogger(__name__)
@@ -193,12 +190,7 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
     scoped_by: Literal["projects", "monitors"] = "projects"
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
-        action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
-        action_group = DataConditionGroup.objects.create(
-            organization_id=update.config.organization_id, logic_type=DataConditionGroup.Type.ALL
-        )
-        WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=action_group)
-        DataConditionGroupAction.objects.create(condition_group=action_group, action=action)
+        self.add_investigation_action(workflow)
 
     def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
         projects = Project.objects.filter(
@@ -310,9 +302,9 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         request_id = uuid4()
         match settings or None:
             case {"prompt": str(prompt)}:
-                start = partial(_start_prompt_workflow, config, run, execution, request_id, prompt)
+                start = partial(start_prompt_workflow, config, run, execution, request_id, prompt)
             case {"skill": SeerSkill.AGENTIC_TRIAGE} | None:
-                start = partial(_start_autofix_workflow, run, execution, request_id)
+                start = partial(_start_agentic_triage, run, execution, request_id)
             case _:
                 run.complete_execution(
                     execution.id,
@@ -327,12 +319,15 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         transaction.on_commit(start, using=router.db_for_write(SeerWorkflowRunExecution))
 
 
-def _start_prompt_workflow(
+def start_prompt_workflow(
     config: SeerWorkflowConfig,
     run: SeerWorkflowRunLifecycle,
     execution: SeerWorkflowRunExecution,
     request_id: UUID,
     prompt: str,
+    *,
+    title: str | None = None,
+    project_ids: list[int] | None = None,
 ) -> None:
     def fail(code: str, message: str) -> None:
         error = WorkflowRunError(code=code, message=message)
@@ -348,11 +343,13 @@ def _start_prompt_workflow(
     if config.service_account_id is None:
         fail("service_account_unavailable", "The automation has no service account.")
         return
-    snapshot = run.extras.snapshot
-    # An investigation reads an empty project list as every project, never as no projects.
-    if not snapshot.filters.all_projects and not snapshot.project_ids:
-        fail("no_projects", "The automation has no active projects selected.")
-        return
+    if project_ids is None:
+        snapshot = run.extras.snapshot
+        # An investigation reads an empty project list as every project, never as no projects.
+        if not snapshot.filters.all_projects and not snapshot.project_ids:
+            fail("no_projects", "The automation has no active projects selected.")
+            return
+        project_ids = [] if snapshot.filters.all_projects else list(snapshot.project_ids)
     start_automation_prompt.delay(
         organization_id=run.organization_id,
         run_id=run.run_id,
@@ -360,11 +357,10 @@ def _start_prompt_workflow(
         automation_id=config.id,
         service_account_id=config.service_account_id,
         request_id=str(request_id),
-        title=config.backing_workflow.name
-        if config.backing_workflow
-        else "Scheduled investigation",
+        title=title
+        or (config.backing_workflow.name if config.backing_workflow else "Scheduled investigation"),
         prompt=prompt,
-        project_ids=[] if snapshot.filters.all_projects else list(snapshot.project_ids),
+        project_ids=project_ids,
     )
 
 
@@ -454,7 +450,7 @@ def start_automation_prompt(
     )
 
 
-def _start_autofix_workflow(
+def _start_agentic_triage(
     run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
 ) -> None:
     """Ask Seer to start the workflow and link its notebook as the execution's output.
@@ -518,7 +514,7 @@ def _start_autofix_workflow(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "autofix", "requestId": str(request_id), "input": issue},
+                data={"workflow": "agentic_triage", "requestId": str(request_id), "input": issue},
                 user=principal,
                 auth=credential,
             )

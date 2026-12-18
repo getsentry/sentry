@@ -161,7 +161,7 @@ class OrganizationSeerRepoAccessTest(APITestCase):
 
     def test_without_repo_name_source_control_seer_cant_use_doesnt_count(self) -> None:
         self.create_integration(
-            organization=self.organization, provider="bitbucket", external_id="bitbucket:1"
+            organization=self.organization, provider="vsts", external_id="vsts:1"
         )
 
         response = self._get_without_repo()

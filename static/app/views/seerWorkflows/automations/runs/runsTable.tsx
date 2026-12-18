@@ -31,6 +31,7 @@ import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {useAutomationRuns} from 'sentry/views/seerWorkflows/automations/hooks/useAutomationRuns';
+import {ISSUE_TRIGGER_LABELS} from 'sentry/views/seerWorkflows/automations/issueTriggers';
 import {getStrategyLabel} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerAutomationRun,
@@ -48,6 +49,11 @@ type RunOutput = SeerAutomationRun['executions'][number]['outputs'][number];
 type MonitorTrigger = Extract<
   NonNullable<SeerAutomationRun['trigger']>,
   {type: 'monitor'}
+>;
+
+type IssueRunTrigger = Extract<
+  NonNullable<SeerAutomationRun['trigger']>,
+  {type: 'issue'}
 >;
 
 type ManualTrigger = Extract<NonNullable<SeerAutomationRun['trigger']>, {type: 'manual'}>;
@@ -212,6 +218,8 @@ function RunRow({
       <Table.RowCell>
         {run.trigger?.type === 'monitor' ? (
           <MonitorTriggerCell trigger={run.trigger} />
+        ) : run.trigger?.type === 'issue' ? (
+          <IssueTriggerCell trigger={run.trigger} />
         ) : run.trigger?.type === 'cron' ? (
           <Flex gap="xs" align="center">
             <IconClock size="xs" variant="muted" />
@@ -331,6 +339,35 @@ function MonitorTriggerCell({trigger}: {trigger: MonitorTrigger}) {
           </Text>
         </Flex>
         {trigger.environment && <Tag variant="muted">{trigger.environment}</Tag>}
+      </Flex>
+    </Stack>
+  );
+}
+
+function IssueTriggerCell({trigger}: {trigger: IssueRunTrigger}) {
+  const organization = useOrganization();
+  const project = useProjectFromId({project_id: trigger.projectId});
+  const issueLabel = trigger.groupShortId ?? `issue:${trigger.groupId}`;
+
+  return (
+    <Stack gap="xs" minWidth="0">
+      <Text>{ISSUE_TRIGGER_LABELS[trigger.trigger] ?? trigger.trigger}</Text>
+      <Flex gap="sm" align="center">
+        {project && (
+          <ProjectBadge project={project} avatarSize={14} hideName disableLink />
+        )}
+        <Flex gap="xs" align="center">
+          <IconIssues size="xs" variant="muted" />
+          {trigger.groupExists ? (
+            <UnderlineLink
+              to={`/organizations/${organization.slug}/issues/${trigger.groupId}/`}
+            >
+              {issueLabel}
+            </UnderlineLink>
+          ) : (
+            <Text cursor="not-allowed">{issueLabel}</Text>
+          )}
+        </Flex>
       </Flex>
     </Stack>
   );

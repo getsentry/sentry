@@ -3156,7 +3156,7 @@ class TestGetRepositoryDefinition(APITransactionTestCase):
         assert self._lookup(self.organization, "invalid-format") is None
 
         # A provider Seer can't read code from doesn't count.
-        self._connect(self.organization, "bitbucket")
+        self._connect(self.organization, "vsts")
         assert self._lookup(self.organization, "acme-labs/app") == no_integration
 
     def test_failure_when_the_only_integrations_are_inactive(self) -> None:
