@@ -1,5 +1,6 @@
 import {Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import {preload} from 'react-dom';
+import {useNavigate} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
@@ -39,7 +40,6 @@ import {t} from 'sentry/locale';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {CMDKActionData} from './cmdk';
 import {CMDKCollection} from './cmdk';

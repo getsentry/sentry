@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
@@ -21,7 +22,6 @@ import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {unreachable} from 'sentry/utils/unreachable';
 import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {CONVERSATIONS_SIDEBAR_LABEL} from 'sentry/views/explore/conversations/settings';

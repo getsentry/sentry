@@ -1,10 +1,9 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import type {LocationDescriptor, LocationDescriptorObject} from 'history';
 
 import {Container} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
-
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {ContextPickerModalContainer as ContextPickerModal} from './contextPickerModal';
 

@@ -1,12 +1,11 @@
 import {useEffect} from 'react';
-import {useLocation} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 
 import {
   EXPLORE_AGENTS_SUB_PATH,
   CONVERSATIONS_DETAIL_SUB_PATH,
 } from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 

@@ -1,8 +1,7 @@
 import {useEffect} from 'react';
-import {useLocation} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
