@@ -231,6 +231,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         if fired is None:
             return IgnoredRun("unsupported_trigger")
         trigger, source = fired
+        event = invocation.event_data.event
         inputs = IssueTriggerInputs(
             trigger=trigger,
             source=source,
@@ -244,7 +245,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             group.organization.id,
             config_id,
             project_id=group.project_id,
-            environment=None,
+            environment=event.get_tag("environment") if isinstance(event, GroupEvent) else None,
             trigger_key=inputs.trigger_key,
             inputs=inputs,
         )
