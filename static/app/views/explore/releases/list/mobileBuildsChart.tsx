@@ -12,12 +12,16 @@ import {Text} from '@sentry/scraps/text';
 
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {Placeholder} from 'sentry/components/placeholder';
+import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import type {PageFilterDatetime} from 'sentry/types/core';
 import type {EChartClickHandler} from 'sentry/types/echarts';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
+import {getAbsoluteRangeFromPeriod} from 'sentry/utils/duration/getAbsoluteRangeFromPeriod';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 import {
@@ -56,6 +60,29 @@ function getSeriesLabel(build: BuildDetailsApiResponse): string {
   ].join(' | ');
 }
 
+/**
+ * The time range selected in the page filters, in milliseconds. A relative
+ * period takes precedence over absolute dates, matching how the builds
+ * request itself is scoped.
+ */
+export function getSelectedTimeRange(
+  {period, start, end}: PageFilterDatetime,
+  now = Date.now()
+): {end: number; start: number} {
+  if (!period && start && end) {
+    return {start: moment(start).valueOf(), end: moment(end).valueOf()};
+  }
+
+  const range =
+    getAbsoluteRangeFromPeriod(period ?? DEFAULT_STATS_PERIOD, now) ??
+    getAbsoluteRangeFromPeriod(DEFAULT_STATS_PERIOD, now);
+
+  // DEFAULT_STATS_PERIOD always parses, so the fallback range is non-null.
+  return range
+    ? {start: range.start.valueOf(), end: range.end.valueOf()}
+    : {start: now, end: now};
+}
+
 export function MobileBuildsChart({
   builds,
   isLoading,
@@ -64,6 +91,8 @@ export function MobileBuildsChart({
   const navigate = useNavigate();
   const renderToString = useRenderToString();
   const [metric, setMetric] = useState(SizeMetric.INSTALL_SIZE);
+  const {datetime} = usePageFilters().selection;
+  const timeRange = useMemo(() => getSelectedTimeRange(datetime), [datetime]);
 
   const {series, seriesBuildLookup, minTime, maxTime, hasTimestamps} = useMemo(() => {
     const grouped = new Map<string, BuildDetailsApiResponse[]>();
@@ -200,6 +229,11 @@ export function MobileBuildsChart({
         </Container>
         <TransitionChart loading={isLoading} reloading={false}>
           <LineChart
+            isGroupedByDate
+            start={new Date(timeRange.start)}
+            end={new Date(timeRange.end)}
+            period={datetime.period}
+            utc={datetime.utc ?? false}
             height={200}
             grid={{left: '10px', right: '10px', top: '30px', bottom: '0px'}}
             series={series}
@@ -208,12 +242,14 @@ export function MobileBuildsChart({
               type: 'value',
               axisLabel: {formatter: (value: number) => formatBytesBase10(value)},
             }}
+            // Span the selected range rather than only the builds returned,
+            // so the axis follows the date filter. Builds outside the range
+            // (if any) still widen it instead of being clipped.
             xAxis={{
               show: true,
-              min: minTime,
-              max: maxTime,
+              min: Math.min(timeRange.start, minTime),
+              max: Math.max(timeRange.end, maxTime),
               type: 'time',
-              axisLabel: {formatter: (value: number) => moment(value).format('MMM D')},
             }}
             tooltip={{
               trigger: 'axis',
