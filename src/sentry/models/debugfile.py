@@ -38,7 +38,7 @@ from symbolic.debuginfo import (
 )
 from symbolic.exceptions import ObjectErrorUnsupportedObject, SymbolicError
 
-from sentry import features
+from sentry import features, options
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import KNOWN_DIF_FORMATS
 from sentry.db.models import (
@@ -378,7 +378,13 @@ class ProjectDebugFile(Model):
 
         session = self.get_objectstore_session()
         org_id = Project.objects.get_from_cache(id=self.project_id).organization_id
-        return get_download_redirect_url(request, session, org_id, self.storage_path)
+        return get_download_redirect_url(
+            request,
+            session,
+            org_id,
+            self.storage_path,
+            presigned=options.get("objectstore.presigned-urls"),
+        )
 
     def save_to(self, path: str) -> None:
         if self.uses_objectstore_for_read():

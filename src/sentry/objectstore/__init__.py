@@ -259,21 +259,20 @@ def _maybe_rewrite_internal_url(url: str) -> str:
 
 
 def get_internal_download_url(
-    session: Session, key: str, token_validity: timedelta | None = None
+    session: Session,
+    key: str,
+    token_validity: timedelta | None = None,
+    presigned: bool = False,
 ) -> str:
-    """
-    Pre-signed URL to `key` for an INTERNAL service (e.g. Symbolicator, teapot): a direct link to
-    Objectstore that bypasses the cell proxy.
-    """
+    """Return a short-lived URL for an internal service to download directly from Objectstore."""
     if token_validity is None:
         token_validity = REDIRECT_VALIDITY
 
-    # Redirect to a URL pointing to the internal Objectstore ip/hostname.
-    # In dev/test, we potentially need to rewrite this URL to point to the hostname in the docker network
-    # instead, so we need to additionally wrap this with `maybe_rewrite_url_for_symbolicator`.
-    # TODO(lcian): Find a more robust way to do this. Here we assume that the caller is Symbolicator,
-    # which is currently the case in practice, but in theory it could be any other service.
-    return _maybe_rewrite_internal_url(session.object_url(key, token_validity=token_validity))
+    if presigned:
+        url = session.presigned_object_url("GET", key, duration=token_validity)
+    else:
+        url = session.object_url(key, token_validity=token_validity)
+    return _maybe_rewrite_internal_url(url)
 
 
 def get_download_redirect_url(
