@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
   waitForElementToBeRemoved,
+  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -545,18 +546,28 @@ it('renders interactive tooltip inside the modal', async () => {
   const buttonClick = jest.fn();
 
   act(() =>
-    openModal(({Body}) => (
-      <Body>
-        <InfoText title={<button onClick={buttonClick}>Click me</button>}>Hi</InfoText>
-      </Body>
+    openModal(({Header, Body}) => (
+      <div>
+        <Header title="Settings" />
+        <Body>
+          <InfoText
+            aria-label="Actions"
+            title={<button onClick={buttonClick}>Click me</button>}
+          >
+            Hi
+          </InfoText>
+        </Body>
+      </div>
     ))
   );
 
+  const modal = screen.getByRole('dialog', {name: 'Settings'});
   await userEvent.hover(screen.getByText('Hi'));
-  await userEvent.click(await screen.findByText('Click me'));
+  const actions = await screen.findByRole('dialog', {name: 'Actions'});
+  await userEvent.click(within(actions).getByRole('button', {name: 'Click me'}));
 
   expect(buttonClick).toHaveBeenCalled();
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  expect(modal).toBeInTheDocument();
 });
 
 describe('useModal', () => {

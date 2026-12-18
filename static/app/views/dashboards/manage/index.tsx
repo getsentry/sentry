@@ -287,7 +287,7 @@ export default function ManageDashboards() {
               variant="primary"
               icon={<IconAdd />}
               disabled={hasReachedDashboardLimit || isLoadingDashboardsLimit}
-              tooltipProps={{title: limitMessage}}
+              tooltipProps={{'aria-label': t('Dashboard limit'), title: limitMessage}}
             >
               {t('Create Dashboard')}
             </Button>

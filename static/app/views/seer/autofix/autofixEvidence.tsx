@@ -37,6 +37,9 @@ export function AutofixEvidence({
 }: AutofixEvidenceProps) {
   const organization = useOrganization();
   const {prefix, suffix, label, icon, tooltip, ...rest} = evidenceButtonProps;
+  const tooltipProps = tooltip
+    ? {'aria-label': t('Evidence details'), title: tooltip}
+    : undefined;
 
   const handleClick = () => {
     trackAnalytics('autofix.evidence.clicked', {
@@ -54,7 +57,7 @@ export function AutofixEvidence({
         to={rest.to}
         openInNewTab
         onClick={handleClick}
-        tooltipProps={tooltip ? {title: tooltip} : undefined}
+        tooltipProps={tooltipProps}
       >
         {prefix}
         {': '}
@@ -72,7 +75,7 @@ export function AutofixEvidence({
         href={rest.href}
         external
         onClick={handleClick}
-        tooltipProps={tooltip ? {title: tooltip} : undefined}
+        tooltipProps={tooltipProps}
       >
         {prefix}
         {': '}
@@ -85,12 +88,7 @@ export function AutofixEvidence({
   // A tool that produced no navigable resource (e.g. a bash command) renders as a
   // plain chip rather than a link, so the reader still sees it happened.
   return (
-    <Button
-      disabled
-      icon={icon}
-      size="zero"
-      tooltipProps={tooltip ? {title: tooltip} : undefined}
-    >
+    <Button disabled icon={icon} size="zero" tooltipProps={tooltipProps}>
       {prefix}
       {': '}
       {truncateText(label)}

@@ -301,10 +301,9 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
             return <StarColumnHeader columnKey={column.key} />;
           }
 
-          let name: React.ReactNode =
-            aliases?.[column.key] || prettifyColumnKey(column.key);
+          let name = aliases?.[column.key] || prettifyColumnKey(column.key);
           if (isEquation(column.key)) {
-            name = stripEquationPrefix(name as string);
+            name = stripEquationPrefix(name);
           }
 
           return <StyledTooltip title={name}>{name}</StyledTooltip>;
