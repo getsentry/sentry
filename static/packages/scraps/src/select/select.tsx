@@ -268,6 +268,14 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [focusedChip, setFocusedChip] = useState<number | null>(null);
+  // Owning the open state keeps the overlay controlled whether or not the
+  // caller passes isOpen, so toggling disabled doesn't switch it between modes.
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  // Close a menu that was open when the select got disabled, so enabling it
+  // again doesn't reopen it.
+  if (disabled && uncontrolledOpen) {
+    setUncontrolledOpen(false);
+  }
   const query = inputValue ?? localQuery;
 
   const cancelSelectionBlur = useCallback(() => {
@@ -292,8 +300,9 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     overlayProps: {ref: setOverlayElement, style: overlayStyle},
     triggerProps: {ref: setTriggerElement},
   } = useOverlay({
-    isOpen: disabled ? false : isInline || props.isOpen,
+    isOpen: !disabled && (isInline || (props.isOpen ?? uncontrolledOpen)),
     onOpenChange: open => {
+      setUncontrolledOpen(open);
       if (open) {
         cancelSelectionBlur();
       } else {
