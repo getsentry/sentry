@@ -7,9 +7,12 @@ from fido2.webauthn import PublicKeyCredentialRpEntity
 from pytest import raises
 
 from sentry.auth.authenticators.base import ActivationChallengeResult
-from sentry.auth.authenticators.u2f import U2fInterface
+from sentry.auth.authenticators.u2f import MAX_PENDING_WEBAUTHN_AUTHENTICATIONS, U2fInterface
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
+
+# The challenge echoed in the client data of U2FInterfaceTest.response.
+RESPONSE_CHALLENGE = "F2XKKrg_EcXz8IcR0T_psqBjzw9_UHa1HSjkzkEm53A"
 
 
 @control_silo_test
@@ -70,33 +73,56 @@ class U2FInterfaceTest(TestCase):
         result = self.u2f.activate(self.request)
 
         assert isinstance(result, ActivationChallengeResult)
-        assert len(self.request.session["webauthn_authentication_state"]["challenge"]) == 43
-        assert self.request.session["webauthn_authentication_state"]["user_verification"] is None
+        [(challenge, state)] = self.request.session["webauthn_authentication_states"].items()
+        assert len(challenge) == 43
+        assert state == {"challenge": challenge, "user_verification": None}
+
+    def test_activate_webauthn_drops_oldest_pending_challenge(self) -> None:
+        self.test_try_enroll_webauthn()
+
+        self.u2f.activate(self.request)
+        [oldest] = self.request.session["webauthn_authentication_states"]
+        for _ in range(MAX_PENDING_WEBAUTHN_AUTHENTICATIONS):
+            self.u2f.activate(self.request)
+
+        states = self.request.session["webauthn_authentication_states"]
+        assert len(states) == MAX_PENDING_WEBAUTHN_AUTHENTICATIONS
+        assert oldest not in states
 
     def test_validate_response_state(self) -> None:
         self.test_try_enroll_webauthn()
         mock_state = Mock()
         self.u2f.webauthn_authentication_server.authenticate_complete = mock_state
 
-        self.request.session["webauthn_authentication_state"] = "normal state"
+        self.request.session["webauthn_authentication_states"] = {
+            RESPONSE_CHALLENGE: "normal state",
+            "other-challenge": "other state",
+        }
 
         assert self.u2f.validate_response(self.request, None, self.response)
         _, kwargs = mock_state.call_args
         assert kwargs.get("state") == "normal state"
-        assert "webauthn_authentication_state" not in self.request.session
+        assert self.request.session["webauthn_authentication_states"] == {
+            "other-challenge": "other state"
+        }
 
     def test_validate_response_failing_still_clears_state(self) -> None:
         self.test_try_enroll_webauthn()
         mock_state = Mock(side_effect=ValueError("test"))
         self.u2f.webauthn_authentication_server.authenticate_complete = mock_state
 
-        self.request.session["webauthn_authentication_state"] = "state"
+        self.request.session["webauthn_authentication_states"] = {
+            RESPONSE_CHALLENGE: "state",
+            "other-challenge": "other state",
+        }
 
         with raises(ValueError):
             self.u2f.validate_response(self.request, None, self.response)
         _, kwargs = mock_state.call_args
         assert kwargs.get("state") == "state"
-        assert "webauthn_authentication_state" not in self.request.session
+        assert self.request.session["webauthn_authentication_states"] == {
+            "other-challenge": "other state"
+        }
 
     def test_validate_response_missing_session_state(self) -> None:
         self.test_try_enroll_webauthn()
@@ -104,8 +130,21 @@ class U2FInterfaceTest(TestCase):
         self.u2f.webauthn_authentication_server.authenticate_complete = mock_state
 
         # Session state is missing (e.g., session expired)
-        assert "webauthn_authentication_state" not in self.request.session
+        assert "webauthn_authentication_states" not in self.request.session
 
         # Should return False without calling authenticate_complete
         assert not self.u2f.validate_response(self.request, None, self.response)
         mock_state.assert_not_called()
+
+    def test_validate_response_unknown_challenge(self) -> None:
+        self.test_try_enroll_webauthn()
+        mock_state = Mock()
+        self.u2f.webauthn_authentication_server.authenticate_complete = mock_state
+
+        self.request.session["webauthn_authentication_states"] = {"other-challenge": "other state"}
+
+        assert not self.u2f.validate_response(self.request, None, self.response)
+        mock_state.assert_not_called()
+        assert self.request.session["webauthn_authentication_states"] == {
+            "other-challenge": "other state"
+        }
