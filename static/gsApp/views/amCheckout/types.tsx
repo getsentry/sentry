@@ -6,7 +6,6 @@ import type {BillingConfig, OnDemandBudgets, Plan, Subscription} from 'getsentry
 
 type BaseCheckoutData = {
   plan: string;
-  applyNow?: boolean;
   onDemandBudget?: OnDemandBudgets;
   onDemandMaxSpend?: number;
 };

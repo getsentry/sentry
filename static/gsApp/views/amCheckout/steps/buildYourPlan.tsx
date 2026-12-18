@@ -7,7 +7,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {t, tct} from 'sentry/locale';
-import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 
 import {PAYG_BUSINESS_DEFAULT, PAYG_TEAM_DEFAULT} from 'getsentry/constants';
@@ -37,7 +36,6 @@ interface BaseSubstepProps {
 
 interface PlanSubstepProps extends BaseSubstepProps {
   billingConfig: BillingConfig;
-  organization: Organization;
   subscription: Subscription;
 }
 
@@ -46,7 +44,6 @@ function PlanSubstep({
   activePlan,
   formData,
   subscription,
-  organization,
   onUpdate,
 }: PlanSubstepProps) {
   const planOptions = useMemo(() => {
@@ -103,10 +100,7 @@ function PlanSubstep({
       >
         {planOptions.map(plan => {
           const isSelected = plan.id === formData.plan;
-          const shouldShowDefaultPayAsYouGo = isNewPayingCustomer(
-            subscription,
-            organization
-          );
+          const shouldShowDefaultPayAsYouGo = isNewPayingCustomer(subscription);
           const basePrice = formatPrice({cents: plan.basePrice});
           const planContent = utils.getContentForPlan(plan);
           const badge = getBadge(plan);
@@ -167,7 +161,6 @@ function PlanSubstep({
 export function BuildYourPlan({
   activePlan,
   billingConfig,
-  organization,
   subscription,
   formData,
   onUpdate,
@@ -181,7 +174,6 @@ export function BuildYourPlan({
         billingConfig={billingConfig}
         formData={formData}
         onUpdate={onUpdate}
-        organization={organization}
         subscription={subscription}
       />
     </Stack>
