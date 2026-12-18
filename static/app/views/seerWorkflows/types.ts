@@ -4,7 +4,7 @@ export type WorkflowStrategy =
   | 'agentic_triage'
   | 'breached_metric_investigation'
   | 'duplicate_monitors'
-  | 'issue_event_investigation'
+  | 'triggered_investigation'
   | 'scheduled_investigation';
 
 type SeerWorkflowError = {code: string; message: string};
@@ -62,11 +62,11 @@ type MonitorTrigger = {
 };
 
 type IssueRunTrigger = {
-  event: IssueTrigger;
   groupExists: boolean;
   groupId: string;
   groupShortId: string | null;
   projectId: string;
+  trigger: IssueTrigger;
   type: 'issue';
 };
 
@@ -256,7 +256,7 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
       }
     | {
         actionSettings: {prompt: string};
-        strategy: 'issue_event_investigation';
+        strategy: 'triggered_investigation';
         triggers: IssueTrigger[];
         projectIds?: number[];
       }

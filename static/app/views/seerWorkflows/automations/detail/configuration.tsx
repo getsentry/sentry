@@ -42,7 +42,7 @@ export default function AutomationConfiguration() {
 
   if (
     context?.config.strategy === 'scheduled_investigation' ||
-    context?.config.strategy === 'issue_event_investigation'
+    context?.config.strategy === 'triggered_investigation'
   ) {
     return (
       <ScheduledInvestigationForm

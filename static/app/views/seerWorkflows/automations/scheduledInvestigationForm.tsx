@@ -71,7 +71,7 @@ const MAX_PROMPT_LENGTH = 4096;
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
   enabled: z.boolean(),
-  startsOn: z.enum(['schedule', 'issue_event']),
+  startsOn: z.enum(['schedule', 'trigger']),
   issueTriggers: z.array(z.enum(ISSUE_TRIGGERS)),
   crontabs: z
     .array(
@@ -164,7 +164,7 @@ export function ScheduledInvestigationForm(
     props.mode === 'create'
       ? props.kind === 'custom'
       : 'prompt' in props.config.actionSettings;
-  const canStartOnIssueEvents = props.mode === 'create' && isCustom;
+  const canStartOnTrigger = props.mode === 'create' && isCustom;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -181,8 +181,8 @@ export function ScheduledInvestigationForm(
         };
 
   const savedStartsOn: z.infer<typeof schema>['startsOn'] =
-    props.mode === 'edit' && props.config.strategy === 'issue_event_investigation'
-      ? 'issue_event'
+    props.mode === 'edit' && props.config.strategy === 'triggered_investigation'
+      ? 'trigger'
       : 'schedule';
   const savedIssueTriggers: Array<z.infer<typeof schema>['issueTriggers'][number]> =
     props.mode === 'edit' ? (props.config.triggers ?? []) : ['issue.created'];
@@ -234,13 +234,13 @@ export function ScheduledInvestigationForm(
     const environments = value.environment ? [value.environment] : [];
     if (props.mode === 'create') {
       const config = await createConfig.mutateAsync(
-        value.startsOn === 'issue_event'
+        value.startsOn === 'trigger'
           ? {
               ...sharedFields,
               actionSettings: {prompt: value.prompt},
               triggers: value.issueTriggers,
               enabled: value.enabled,
-              strategy: 'issue_event_investigation',
+              strategy: 'triggered_investigation',
               name: value.name,
             }
           : {
@@ -259,7 +259,7 @@ export function ScheduledInvestigationForm(
       return config;
     }
     const config = await updateConfig.mutateAsync({
-      ...(value.startsOn === 'issue_event'
+      ...(value.startsOn === 'trigger'
         ? {...sharedFields, triggers: value.issueTriggers}
         : {...fields, environments}),
       ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
@@ -304,14 +304,14 @@ export function ScheduledInvestigationForm(
         });
         return;
       }
-      if (value.startsOn === 'issue_event') {
+      if (value.startsOn === 'trigger') {
         if (value.issueTriggers.length === 0) {
           setFieldErrors(formApi, {
             issueTriggers: {message: t('Choose at least one trigger.')},
           });
           return;
         }
-        // Issue events can't cover every project until all-project detectors roll out
+        // Triggers can't cover every project until all-project detectors roll out
         if (value.projects.allProjects) {
           setFieldErrors(formApi, {
             projects: {message: t('Choose the projects whose issues start a run.')},
@@ -396,8 +396,8 @@ export function ScheduledInvestigationForm(
                   <Text variant="muted">
                     {
                       STRATEGY_META[
-                        startsOn === 'issue_event'
-                          ? 'issue_event_investigation'
+                        startsOn === 'trigger'
+                          ? 'triggered_investigation'
                           : 'scheduled_investigation'
                       ].description
                     }
@@ -409,7 +409,7 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
-              {canStartOnIssueEvents && (
+              {canStartOnTrigger && (
                 <form.AppField name="startsOn">
                   {field => (
                     <field.Layout.Row label={t('Starts')}>
@@ -424,7 +424,7 @@ export function ScheduledInvestigationForm(
                             }}
                             options={[
                               {value: 'schedule' as const, label: t('On a schedule')},
-                              {value: 'issue_event' as const, label: t('On a trigger')},
+                              {value: 'trigger' as const, label: t('On a trigger')},
                             ]}
                           />
                         </Container>
@@ -433,7 +433,7 @@ export function ScheduledInvestigationForm(
                   )}
                 </form.AppField>
               )}
-              {startsOn === 'issue_event' ? (
+              {startsOn === 'trigger' ? (
                 <form.AppField name="issueTriggers">
                   {field => (
                     <field.Layout.Row

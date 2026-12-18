@@ -139,12 +139,12 @@ describe('ScheduledInvestigationForm', () => {
   );
 
   it.snapshot(
-    'edit-issue-events',
+    'edit-triggered',
     () =>
       renderEdit(1024, {
         readOnly: false,
         config: makeConfig({
-          strategy: 'issue_event_investigation',
+          strategy: 'triggered_investigation',
           actionSettings: {prompt: 'Triage this issue and suggest an owner.'},
           triggers: ['issue.created', 'issue.unresolved'],
           cronSchedules: null,

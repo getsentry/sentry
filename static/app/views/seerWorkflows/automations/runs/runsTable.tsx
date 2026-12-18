@@ -351,7 +351,7 @@ function IssueTriggerCell({trigger}: {trigger: IssueRunTrigger}) {
 
   return (
     <Stack gap="xs" minWidth="0">
-      <Text>{ISSUE_TRIGGER_LABELS[trigger.event] ?? trigger.event}</Text>
+      <Text>{ISSUE_TRIGGER_LABELS[trigger.trigger] ?? trigger.trigger}</Text>
       <Flex gap="sm" align="center">
         {project && (
           <ProjectBadge project={project} avatarSize={14} hideName disableLink />
