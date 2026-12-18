@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from rest_framework import status
 from rest_framework.request import Request
@@ -20,9 +20,20 @@ from sentry.integrations.slack.utils.auth import is_valid_role
 from sentry.integrations.slack.views.link_team import build_team_linking_url
 from sentry.integrations.slack.views.unlink_team import build_team_unlinking_url
 from sentry.integrations.types import ExternalProviders
-from sentry.models.organization import OrganizationStatus
+from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
+from sentry.seer.agent.model_selection import (
+    can_pick_chat_model,
+    get_org_default_chat_model_selection,
+    set_last_chat_model_selection,
+)
+from sentry.seer.agent.slack_model_picker import (
+    describe_invalid_selection,
+    describe_seer_models,
+    describe_selection,
+    parse_selection,
+)
 
 _logger = logging.getLogger("sentry.integration.slack.bot-commands")
 
@@ -52,6 +63,15 @@ SET_DEFAULT_ORG_NOT_FOUND_PREFIX = (
 SET_DEFAULT_ORG_NOT_FOUND_MESSAGE = SET_DEFAULT_ORG_NOT_FOUND_PREFIX + " `{slug}`."
 SET_DEFAULT_ORG_SUCCESS_MESSAGE = "Got it — your default organization is now `{slug}`."
 UNSET_DEFAULT_ORG_SUCCESS_MESSAGE = "All set — your default organization has been cleared."
+SEER_MODEL_NO_ORG_MESSAGE = (
+    "You aren't in a Sentry organization that can use Seer in this Slack workspace."
+)
+SEER_MODEL_UNAVAILABLE_MESSAGE = "Seer in Slack can't change models for this organization."
+SEER_MODEL_SAVED_MESSAGE = (
+    "New Seer Agent threads in `{slug}` will run on {current}. New Seer chats in Sentry will "
+    "too. Threads that already started keep their model."
+)
+SEER_MODEL_DEFAULT_ARGS = frozenset({"default", "reset"})
 
 
 def get_orgs_with_teams_linked_to_channel(
@@ -238,6 +258,53 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
             identity_service.update_data(identity_id=identity.id, data=new_data)
 
         return self.reply(slack_request, UNSET_DEFAULT_ORG_SUCCESS_MESSAGE)
+
+    def seer_chat_model(self, slack_request: SlackDMRequest, args: Sequence[str]) -> Response:
+        identity_user = slack_request.get_identity_user()
+        if not identity_user:
+            return self.reply(slack_request, LINK_USER_FIRST_MESSAGE)
+        if not isinstance(slack_request, SlackCommandRequest):
+            return self.reply(slack_request, SEER_MODEL_NO_ORG_MESSAGE)
+
+        organization_id, _ = slack_request.resolve_seer_organization()
+        if organization_id is None:
+            return self.reply(slack_request, SEER_MODEL_NO_ORG_MESSAGE)
+        try:
+            # The control silo routes this command to the organization's cell.
+            organization = Organization.objects.get_from_cache(id=organization_id)
+        except Organization.DoesNotExist:
+            _logger.warning(
+                "slack.seer_chat_model.organization_not_in_cell",
+                extra={"organization_id": organization_id},
+            )
+            return self.reply(slack_request, SEER_MODEL_NO_ORG_MESSAGE)
+        if not can_pick_chat_model(organization, identity_user):
+            return self.reply(slack_request, SEER_MODEL_UNAVAILABLE_MESSAGE)
+
+        if not args:
+            return self.reply(slack_request, describe_seer_models(organization, identity_user.id))
+
+        if len(args) == 1 and args[0] in SEER_MODEL_DEFAULT_ARGS:
+            set_last_chat_model_selection(organization.id, identity_user.id, None)
+            return self.reply(
+                slack_request,
+                SEER_MODEL_SAVED_MESSAGE.format(
+                    slug=organization.slug,
+                    current="the org default, "
+                    + describe_selection(get_org_default_chat_model_selection(organization)),
+                ),
+            )
+
+        selection = parse_selection(args)
+        if selection is None:
+            return self.reply(slack_request, describe_invalid_selection(args))
+        set_last_chat_model_selection(organization.id, identity_user.id, selection)
+        return self.reply(
+            slack_request,
+            SEER_MODEL_SAVED_MESSAGE.format(
+                slug=organization.slug, current=describe_selection(selection)
+            ),
+        )
 
     def post(self, request: Request) -> Response:
         try:

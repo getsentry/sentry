@@ -330,3 +330,21 @@ def get_chat_model_selection(organization: Organization, user_id: int) -> ModelS
     pick there, else the organization's default. None when chat offers no models."""
     last_pick = get_last_chat_model_selection(organization.id, user_id)
     return last_pick or get_org_default_chat_model_selection(organization)
+
+
+def get_starting_chat_model_selection(
+    organization: Organization, user_id: int | None
+) -> ModelSelection | None:
+    """What a new chat or Slack thread starts on: the user's last pick, else the organization's
+    default. A failed read of the last pick falls back to the default."""
+    if user_id is not None:
+        try:
+            return get_chat_model_selection(organization, user_id)
+        except Exception:
+            # The pick only chooses the model, so a control silo outage shouldn't fail the
+            # message.
+            logger.exception(
+                "seer.chat_models.read_last_pick_failed",
+                extra={"organization_id": organization.id, "user_id": user_id},
+            )
+    return get_org_default_chat_model_selection(organization)
