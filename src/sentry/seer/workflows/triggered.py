@@ -194,33 +194,34 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         if config.backing_workflow is not None:
             self.set_triggers(config.backing_workflow, self.triggers(config))
 
-    def fired_trigger(
-        self, event_data: WorkflowEventData
-    ) -> tuple[IssueTrigger, EventSource | ActivitySource] | None:
+    def fired_trigger(self, event_data: WorkflowEventData) -> IssueTrigger | None:
+        """Which trigger happened; workflow engine only says that one of the conditions passed."""
         event = event_data.event
-        if isinstance(event, Activity):
-            if event.type not in RESOLVED_ACTIVITIES:
-                return None
-            return IssueTrigger.ISSUE_RESOLVED, ActivitySource(activity_id=event.id)
-        if not isinstance(event, GroupEvent):
-            return None
-        source = EventSource(event_id=event.event_id)
         state = event_data.group_state
-        if state is not None and state["is_new"]:
-            return IssueTrigger.ISSUE_CREATED, source
-        if (state is not None and state["is_regression"]) or event_data.has_escalated:
-            return IssueTrigger.ISSUE_UNRESOLVED, source
+        match event:
+            case Activity() if event.type in RESOLVED_ACTIVITIES:
+                return IssueTrigger.ISSUE_RESOLVED
+            case GroupEvent() if state and state["is_new"]:
+                return IssueTrigger.ISSUE_CREATED
+            case GroupEvent() if (state and state["is_regression"]) or event_data.has_escalated:
+                return IssueTrigger.ISSUE_UNRESOLVED
         return None
 
     def admit_action(self, invocation: ActionInvocation, *, config_id: int) -> ActionAdmission:
         group = invocation.event_data.require_group()
         if not features.has("organizations:seer-automations", group.organization):
             return IgnoredRun("feature_disabled")
-        fired = self.fired_trigger(invocation.event_data)
-        if fired is None:
-            return IgnoredRun("unsupported_trigger")
-        trigger, source = fired
         event = invocation.event_data.event
+        trigger = self.fired_trigger(invocation.event_data)
+        source: EventSource | ActivitySource
+        if trigger is None:
+            return IgnoredRun("unsupported_trigger")
+        elif isinstance(event, GroupEvent):
+            source, environment = EventSource(event_id=event.event_id), event.get_tag("environment")
+        elif isinstance(event, Activity):
+            source, environment = ActivitySource(activity_id=event.id), None
+        else:
+            return IgnoredRun("unsupported_trigger")
         inputs = IssueTriggerInputs(
             trigger=trigger,
             source=source,
@@ -234,7 +235,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             group.organization.id,
             config_id,
             project_id=group.project_id,
-            environment=event.get_tag("environment") if isinstance(event, GroupEvent) else None,
+            environment=environment,
             trigger_key=inputs.trigger_key,
             inputs=inputs,
         )
