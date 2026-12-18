@@ -291,22 +291,16 @@ def iter_segment_data(
         _iter_segment_data_windowed(segments) if bounded else _iter_segment_data_all(segments)
     )
 
-    # Only time spent blocked on downloads counts, not time the consumer spends between
-    # segments, such as streaming the response, so the two readers compare on the same terms.
-    waited = 0.0
+    # The recording segment index streams this after its request span ends, so the request
+    # duration leaves out the read. This times the whole read, consumer included.
+    start = time.monotonic()
     try:
-        while True:
-            start = time.monotonic()
-            item = next(rrweb_segments, None)
-            waited += time.monotonic() - start
-            if item is None:
-                return
-            yield item
+        yield from rrweb_segments
     finally:
         rrweb_segments.close()
         sentry_sdk.metrics.distribution(
-            "replays.reader.iter_segment_data.wait",
-            waited,
+            "replays.reader.iter_segment_data.duration",
+            time.monotonic() - start,
             unit="second",
             attributes={"bounded": bounded},
         )

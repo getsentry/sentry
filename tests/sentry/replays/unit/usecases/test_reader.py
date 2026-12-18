@@ -111,7 +111,7 @@ def test_iter_segment_data_is_ordered_for_both_readers(bounded: bool) -> None:
 
 
 @pytest.mark.parametrize("bounded", [True, False])
-def test_iter_segment_data_reports_wait_by_reader(bounded: bool) -> None:
+def test_iter_segment_data_reports_duration_by_reader(bounded: bool) -> None:
     segments = [_meta(i) for i in range(3)]
     with (
         mock.patch.object(reader, "_download_segment", side_effect=_fake_download),
@@ -120,7 +120,7 @@ def test_iter_segment_data_reports_wait_by_reader(bounded: bool) -> None:
         list(reader.iter_segment_data(segments, bounded=bounded))
 
     distribution.assert_called_once_with(
-        "replays.reader.iter_segment_data.wait",
+        "replays.reader.iter_segment_data.duration",
         mock.ANY,
         unit="second",
         attributes={"bounded": bounded},

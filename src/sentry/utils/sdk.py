@@ -321,7 +321,7 @@ _METRICS_TARGET_PER_SECOND = {
     "dataexport.rows": 5.0,
     "dataexport.completed": 5.0,
     "replays.consumer.recording.invalid": 5.0,
-    "replays.reader.iter_segment_data.wait": 5.0,
+    "replays.reader.iter_segment_data.duration": 5.0,
     "replays.reader.segment_dropped": 5.0,
     "seer.run.manual_continuation": 5.0,
     "seer.entrypoint.slack.start_investigation.unavailable": 5.0,
