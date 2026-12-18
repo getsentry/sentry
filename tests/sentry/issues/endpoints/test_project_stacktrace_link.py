@@ -11,6 +11,7 @@ from sentry.integrations.example.integration import ExampleIntegration
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.issues.endpoints.project_stacktrace_link import StacktraceLinkResponse
+from sentry.shared_integrations.exceptions import ApiRateLimitedError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
@@ -220,6 +221,23 @@ class ProjectStacktraceLinkTest(BaseProjectStacktraceLink):
             qs_params={"file": self.filepath, "commitId": "abc123", "fileRevision": "12345"},
         )
         assert mock_get_stacktrace_link.call_args.args[3] == "12345"
+
+    @patch.object(ExampleIntegration, "get_stacktrace_link")
+    def test_integration_rate_limited(self, mock_get_stacktrace_link: MagicMock) -> None:
+        mock_get_stacktrace_link.side_effect = ApiRateLimitedError("Too Many Requests")
+        cm = self._create_code_mapping(stack_root="usr/src/getsentry/", source_root="")
+        self._create_code_mapping(stack_root="usr/src/", source_root="")
+        response = self.get_success_response(
+            self.organization.slug, self.project.slug, qs_params={"file": self.filepath}
+        )
+        assert mock_get_stacktrace_link.call_count == 1
+        assert response.data["config"] == self.expected_configurations(cm)
+        assert not response.data["sourceUrl"]
+        assert response.data["error"] == "integration_rate_limited"
+        assert (
+            response.data["attemptedUrl"]
+            == f"https://example.com/{self.repo.name}/blob/master/src/sentry/src/sentry/utils/safe.py"
+        )
 
     @patch.object(ExampleIntegration, "get_stacktrace_link")
     def test_file_no_stack_root_match(self, mock_integration: MagicMock) -> None:
