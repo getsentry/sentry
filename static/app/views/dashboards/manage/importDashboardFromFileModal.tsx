@@ -1,12 +1,11 @@
 import {Fragment, useState} from 'react';
+import {useNavigate, type Path} from 'react-router';
 import {css} from '@emotion/react';
 import {IconUpload} from '@sentry/icons/upload';
-import type {Location} from 'history';
 
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {createDashboard} from 'sentry/actionCreators/dashboards';
@@ -14,7 +13,6 @@ import type {Client} from 'sentry/api';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {
   assignDefaultLayout,
   assignTempId,
@@ -25,7 +23,7 @@ import {Wrapper} from 'sentry/views/discover/table/quickContext/styles';
 
 export interface ImportDashboardFromFileModalProps {
   api: Client;
-  location: Location;
+  location: Pick<Path, 'search'>;
   organization: Organization;
 }
 
@@ -92,19 +90,17 @@ export function ImportDashboardFromFileModal({
   };
 
   const loadDashboard = (dashboardId: string) => {
-    navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboards/${dashboardId}/`,
-        query: location.query,
-      })
-    );
+    navigate({
+      pathname: normalizeUrl(
+        `/organizations/${organization.slug}/dashboards/${dashboardId}/`
+      ),
+      search: location.search,
+    });
   };
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Import Dashboard from JSON File')}</Heading>
-      </Header>
+      <Header title={t('Import Dashboard from JSON File')} />
       <Body>
         <Wrapper>
           <input type="file" onChange={handleFileChange} />

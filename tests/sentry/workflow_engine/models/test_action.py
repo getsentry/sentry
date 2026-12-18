@@ -199,13 +199,14 @@ class TestAction(TestCase):
         with pytest.raises(UnsupportedActionEvent, match="project-scoped detector"):
             self.action.trigger(self.mock_event, str(uuid.uuid4()), self.workflow.id)
 
-    @patch("sentry.workflow_engine.processors.detector.get_preferred_detector")
-    def test_rejects_detector_from_another_organization(self, mock_get_detector: MagicMock) -> None:
-        mock_get_detector.return_value = self.create_detector(
+    def test_rejects_detector_from_another_organization(self) -> None:
+        detector = self.create_detector(
             project=self.create_project(organization=self.create_organization())
         )
         with pytest.raises(UnsupportedActionEvent, match="same organization"):
-            self.action.trigger(self.mock_event, str(uuid.uuid4()), self.workflow.id)
+            self.action.trigger(
+                self.mock_event, str(uuid.uuid4()), self.workflow.id, detector=detector
+            )
 
     @patch("sentry.workflow_engine.processors.detector.get_preferred_detector")
     def test_group_less_detector_organization_must_match(

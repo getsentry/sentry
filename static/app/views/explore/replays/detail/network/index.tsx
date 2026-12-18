@@ -6,6 +6,7 @@ import {TABLE_HEADER_ROW_HEIGHT, Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
+import {NoRowRenderer} from 'sentry/components/replays/layout/noRowRenderer';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {
   useJumpButtons,
@@ -23,7 +24,6 @@ import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCu
 import {getFrameMethod, getFrameStatus} from 'sentry/utils/replays/resourceFrame';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {FilterLoadingIndicator} from 'sentry/views/explore/replays/detail/filterLoadingIndicator';
-import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
 import {useVirtualizedGrid} from 'sentry/views/explore/replays/detail/useVirtualizedGrid';
 import {VirtualTable} from 'sentry/views/explore/replays/detail/virtualizedTableLayout';
 import {

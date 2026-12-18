@@ -20,6 +20,7 @@ const HUMAN_RESOURCE_NAMES = {
   org: 'Organization',
   member: 'Member',
   alerts: 'Alerts',
+  seer: 'Seer',
 };
 
 const DEFAULT_RESOURCE_PERMISSIONS: Permissions = {

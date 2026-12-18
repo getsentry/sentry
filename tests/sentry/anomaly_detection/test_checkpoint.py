@@ -51,6 +51,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     OrgEvaluator,
 )
 from sentry.anomaly_detection.evaluation.series import build, samples_key
+from sentry.anomaly_detection.inputs import runs
 from sentry.anomaly_detection.inputs.measurements import MAX_ENVIRONMENTS, MAX_SLICES, SPAN_SLICES
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, SeriesShape, compute, day_of
 from sentry.anomaly_detection.inputs.shapes import store as store_shapes
@@ -966,8 +967,8 @@ class TestDenseWorkerCheckpoint(TestCase):
             # The second run resumes only while its checkpoint is within the resume lag of now.
             freeze_time(second_end + timedelta(minutes=2)),
             self.feature(schedule.FEATURE),
-            patch.object(schedule, "collect", side_effect=collect),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect", side_effect=collect),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(TraceLookup, "footprint", return_value=None),
         ):
             assert not schedule._run_organization(self.organization.id, first_end)

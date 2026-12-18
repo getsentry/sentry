@@ -1,10 +1,16 @@
-import {Component, Fragment, useEffect} from 'react';
-import {useBlocker, useNavigate, type NavigateFunction} from 'react-router';
+import {Component, Fragment, useEffect, useMemo, useRef} from 'react';
+import {
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+  type NavigateFunction,
+  type Path,
+} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {QueryClient, useQueryClient} from '@tanstack/react-query';
-import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import isEqualWith from 'lodash/isEqualWith';
 import {parseAsBoolean, parseAsInteger, useQueryState} from 'nuqs';
@@ -35,9 +41,7 @@ import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
   RELEASES_DRAWER_PARSERS,
@@ -55,7 +59,7 @@ import {
 } from './hooks/useDashboardQueryPriority';
 import {
   isWidgetViewerPath,
-  WidgetViewerQueryField,
+  serializeWidgetViewer,
 } from './modals/widgetViewerModal/utils';
 import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {WidgetQueryQueueProvider} from './utils/widgetQueryQueue';
@@ -122,17 +126,18 @@ type Props = {
   api: Client;
   dashboard: DashboardDetails;
   initialState: DashboardState;
-  isReleasesDrawerOpen: boolean;
-  location: Location;
+  location: Path;
   navigate: NavigateFunction;
   openWidgetTemplatesParam: boolean;
   organization: Organization;
   params: RouteParams;
   projects: Project[];
+  query: qs.ParsedQuery;
   queryClient: QueryClient;
   seerRunIdParam: number | null;
   theme: Theme;
   updateDashboard: (variables: UpdateDashboardVariables) => Promise<DashboardDetails>;
+  widgetLegendState: WidgetLegendSelectionState;
   onDashboardUpdate?: (updatedDashboard: DashboardDetails) => void;
   pageAlerts?: React.ReactNode;
   storageNamespace?: string;
@@ -147,7 +152,6 @@ type State = {
   modifiedDashboard: DashboardDetails | null;
   seerEditApplied: boolean;
   seerRunId: number | null;
-  widgetLegendState: WidgetLegendSelectionState;
   widgetLimitReached: boolean;
   newlyAddedWidget?: Widget;
   openWidgetTemplates?: boolean;
@@ -156,14 +160,14 @@ type State = {
 function getDashboardLocation({
   organization,
   dashboardId,
-  location,
+  query,
 }: {
-  location: Location<any>;
   organization: Organization;
+  query: qs.ParsedQuery;
   dashboardId?: string;
 }) {
   // Preserve important filter params
-  const filterParams = pick(location.query, [
+  const filterParams = pick(query, [
     'release',
     'environment',
     'project',
@@ -188,6 +192,10 @@ function getDashboardLocation({
 function confirmDiscardChanges() {
   // eslint-disable-next-line no-alert
   return window.confirm(t('You have unsaved changes, are you sure you want to leave?'));
+}
+
+function getDashboardPathFromWidget(pathname: string) {
+  return pathname.replace(/widget\/\d+\/$/, '');
 }
 
 function DashboardLeavePrompt({
@@ -235,12 +243,6 @@ class DashboardDetail extends Component<Props, State> {
     dashboardState: this.props.initialState,
     modifiedDashboard: this.updateModifiedDashboard(this.props.initialState),
     widgetLimitReached: this.props.dashboard.widgets.length >= MAX_WIDGETS,
-    widgetLegendState: new WidgetLegendSelectionState({
-      dashboard: this.props.dashboard,
-      organization: this.props.organization,
-      location: this.props.location,
-      navigate: this.props.navigate,
-    }),
     isSavingDashboardFilters: false,
     isWidgetBuilderOpen: false,
     openWidgetTemplates: undefined,
@@ -251,7 +253,6 @@ class DashboardDetail extends Component<Props, State> {
   };
 
   componentDidMount() {
-    this.checkIfShouldMountWidgetViewerModal();
     if (this.isWidgetBuilder()) {
       // oxlint-disable-next-line react/no-did-mount-set-state -- Legacy class lifecycle.
       this.setState({
@@ -263,8 +264,6 @@ class DashboardDetail extends Component<Props, State> {
   }
 
   componentDidUpdate(prevProps: Props) {
-    this.checkIfShouldMountWidgetViewerModal();
-
     if (!this.state.isWidgetBuilderOpen && this.isWidgetBuilder()) {
       // oxlint-disable-next-line react/no-did-update-set-state -- Legacy class lifecycle.
       this.setState({
@@ -287,77 +286,36 @@ class DashboardDetail extends Component<Props, State> {
         widgetLimitReached: this.props.dashboard.widgets.length >= MAX_WIDGETS,
       });
     }
-
-    if (
-      prevProps.organization !== this.props.organization ||
-      // The only part of `location` used by `WidgetLegendSelectionState` is
-      // `unselectedSeries`. However, we also need to make sure all top level dashboard filters are propagated
-      // to the widget legend selection state so it doesn't wipe out previous filters.
-      //  Don't bother comparing anything else besides these top level filters. Once this
-      // component is a functional component, we'll move the selection state
-      // into a hook, and make sure it doesn't re-render too much.
-      prevProps.location.query.unselectedSeries !==
-        this.props.location.query.unselectedSeries ||
-      prevProps.location.query.environment !== this.props.location.query.environment ||
-      prevProps.location.query.project !== this.props.location.query.project ||
-      prevProps.location.query.statsPeriod !== this.props.location.query.statsPeriod ||
-      prevProps.location.query.start !== this.props.location.query.start ||
-      prevProps.location.query.end !== this.props.location.query.end ||
-      prevProps.location.query.interval !== this.props.location.query.interval ||
-      prevProps.location.query.release !== this.props.location.query.release ||
-      prevProps.location.query.globalFilter !== this.props.location.query.globalFilter ||
-      prevProps.navigate !== this.props.navigate ||
-      prevProps.dashboard !== this.props.dashboard
-    ) {
-      // oxlint-disable-next-line react/no-did-update-set-state -- Legacy class lifecycle.
-      this.setState({
-        widgetLegendState: new WidgetLegendSelectionState({
-          organization: this.props.organization,
-          location: this.props.location,
-          navigate: this.props.navigate,
-          dashboard: this.props.dashboard,
-        }),
-      });
-    }
   }
 
   componentWillUnmount(): void {
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
   }
 
-  closeFullScreenView = () => {
+  closeFullScreenView = ({replace = false} = {}) => {
     const {location, navigate} = this.props;
-    // Filter out Widget Viewer Modal query params when exiting the Modal
-    const query = omit(location.query, Object.values(WidgetViewerQueryField));
     navigate(
       {
-        pathname: location.pathname.replace(/widget\/\d+\/$/, ''),
-        search: qs.stringifySearch(query),
+        pathname: getDashboardPathFromWidget(location.pathname),
+        search: serializeWidgetViewer(location.search, null),
       },
-      {preventScrollReset: true}
+      {preventScrollReset: true, replace}
     );
   };
 
-  checkIfShouldMountWidgetViewerModal() {
+  checkIfShouldMountWidgetViewerModal(pathname: string, isDrawerOpen: boolean) {
     const {
       params: {widgetId},
       organization,
       dashboard,
-      isReleasesDrawerOpen,
       location,
       navigate,
     } = this.props;
     const {modifiedDashboard} = this.state;
-    if (isWidgetViewerPath(location.pathname)) {
-      // When the releases drawer is triggered from within the full-screen widget viewer modal, close the modal by navigating away from the widget path.
-      if (isReleasesDrawerOpen) {
-        this.closeFullScreenView();
-        return;
-      }
-      // Same for the dropped-data drawer: opening it closes the full-screen widget.
-      // The param value is the dataset, so any value means a drawer was opened.
-      if (defined(location.query.droppedData)) {
-        this.closeFullScreenView();
+    if (isWidgetViewerPath(pathname)) {
+      // Replace drawer conflicts so Back can leave the viewer.
+      if (isDrawerOpen) {
+        this.closeFullScreenView({replace: true});
         return;
       }
       const widget = (modifiedDashboard ?? dashboard).widgets[Number(widgetId)];
@@ -365,7 +323,7 @@ class DashboardDetail extends Component<Props, State> {
         openWidgetViewerModal({
           organization,
           widget,
-          dashboardFilters: getMergedDashboardFilters(dashboard.filters, location.query),
+          dashboardFilters: dashboard.filters,
           dashboardPermissions: dashboard.permissions,
           dashboardCreator: dashboard.createdBy,
           isPrebuiltDashboard: defined(dashboard.prebuiltId),
@@ -402,8 +360,8 @@ class DashboardDetail extends Component<Props, State> {
         // Replace the URL if the widget isn't found and raise an error in toast
         navigate(
           normalizeUrl({
-            pathname: `/organizations/${organization.slug}/dashboard/${dashboard.id}/`,
-            search: qs.stringifySearch(location.query),
+            pathname: getDashboardPathFromWidget(pathname),
+            search: location.search,
           }),
           {replace: true}
         );
@@ -527,7 +485,7 @@ class DashboardDetail extends Component<Props, State> {
             navigate(
               {
                 pathname: `/organizations/${organization.slug}/dashboards/`,
-                search: qs.stringifySearch(location.query),
+                search: location.search,
               },
               {replace: true}
             );
@@ -571,15 +529,15 @@ class DashboardDetail extends Component<Props, State> {
       navigate(
         normalizeUrl({
           pathname: `/organizations/${organization.slug}/dashboards/`,
-          search: qs.stringifySearch(location.query),
+          search: location.search,
         }),
         {replace: true}
       );
     });
   };
 
-  handleChangeFilter = (activeFilters: DashboardFilters) => {
-    const {dashboard, location, navigate} = this.props;
+  handleChangeFilter = (activeFilters: DashboardFilters, {replace = false} = {}) => {
+    const {dashboard, location, navigate, query} = this.props;
 
     const filterParams: Record<string, string[]> = {};
     filterParams[DashboardFilterKeys.RELEASE] = activeFilters[DashboardFilterKeys.RELEASE]
@@ -596,6 +554,7 @@ class DashboardDetail extends Component<Props, State> {
       : [''];
 
     if (
+      replace ||
       !isEqualWith(activeFilters, dashboard.filters, (a, b) => {
         // This is to handle the case where dashboard filters has release:[] and the new filter is release:""
         if (a.length === 0 && b.length === 0) {
@@ -605,16 +564,19 @@ class DashboardDetail extends Component<Props, State> {
       })
     ) {
       // Not nuqs: it would carry location.state (the optimistic dashboard snapshot) into the new entry.
-      navigate({
-        pathname: location.pathname,
-        hash: location.hash,
-        search: qs.stringifySearch({...location.query, ...filterParams}),
-      });
+      navigate(
+        {
+          pathname: location.pathname,
+          hash: location.hash,
+          search: qs.stringifySearch({...query, ...filterParams}),
+        },
+        {replace}
+      );
     }
   };
 
   handleUpdateWidgetList = (widgets: Widget[]) => {
-    const {organization, dashboard, onDashboardUpdate, location, updateDashboard} =
+    const {organization, dashboard, onDashboardUpdate, query, updateDashboard} =
       this.props;
     const {modifiedDashboard} = this.state;
 
@@ -641,16 +603,13 @@ class DashboardDetail extends Component<Props, State> {
           this.setState({modifiedDashboard: null, isCommittingChanges: false});
         }
         const legendQuery =
-          this.state.widgetLegendState.setMultipleWidgetSelectionStateURL(newDashboard);
+          this.props.widgetLegendState.setMultipleWidgetSelectionStateURL(newDashboard);
 
         if (dashboard && newDashboard.id !== dashboard.id) {
           this.props.navigate(
             normalizeUrl({
               pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-              search: qs.stringifySearch({
-                ...location.query,
-                unselectedSeries: legendQuery,
-              }),
+              search: qs.stringifySearch({...query, unselectedSeries: legendQuery}),
             }),
             {replace: true}
           );
@@ -680,7 +639,7 @@ class DashboardDetail extends Component<Props, State> {
       organization,
       dashboard,
       navigate,
-      location,
+      query,
       params: {dashboardId},
     } = this.props;
     const {modifiedDashboard} = this.state;
@@ -702,7 +661,7 @@ class DashboardDetail extends Component<Props, State> {
             // TODO: Replace with the old widget builder path when swapping over
             pathname,
             search: qs.stringifySearch({
-              ...location.query,
+              ...query,
               ...(openWidgetTemplates
                 ? defaultLibraryWidget
                   ? convertWidgetToQueryParams(defaultLibraryWidget)
@@ -724,7 +683,7 @@ class DashboardDetail extends Component<Props, State> {
     // Start measuring the "onEdit" click handler duration
     const start = performance.now();
 
-    const {navigate, organization, params, location, dashboard} = this.props;
+    const {navigate, organization, params, query, dashboard} = this.props;
     const {modifiedDashboard} = this.state;
     const currentDashboard = modifiedDashboard ?? dashboard;
     const {dashboardId} = params;
@@ -752,10 +711,7 @@ class DashboardDetail extends Component<Props, State> {
     navigate(
       normalizeUrl({
         pathname: path,
-        search: qs.stringifySearch({
-          ...location.query,
-          ...convertWidgetToQueryParams(widget),
-        }),
+        search: qs.stringifySearch({...query, ...convertWidgetToQueryParams(widget)}),
       }),
       {preventScrollReset: true}
     );
@@ -874,7 +830,7 @@ class DashboardDetail extends Component<Props, State> {
   };
 
   handleCloseWidgetBuilder = (newWidgets?: Widget[]) => {
-    const {organization, navigate, location, params, dashboard} = this.props;
+    const {organization, navigate, query, params, dashboard} = this.props;
     const {dashboardState, modifiedDashboard} = this.state;
 
     this.setState({isWidgetBuilderOpen: false, openWidgetTemplates: undefined});
@@ -896,7 +852,7 @@ class DashboardDetail extends Component<Props, State> {
     cleanupWidgetBuilderSessionStorage();
 
     navigate(
-      getDashboardLocation({organization, dashboardId: params.dashboardId, location}),
+      getDashboardLocation({organization, dashboardId: params.dashboardId, query}),
       {preventScrollReset: true, state: navigationState}
     );
   };
@@ -911,6 +867,7 @@ class DashboardDetail extends Component<Props, State> {
       navigate,
       organization,
       location,
+      query,
       dashboard,
       onDashboardUpdate,
       seerRunIdParam,
@@ -922,13 +879,13 @@ class DashboardDetail extends Component<Props, State> {
       case DashboardState.PREVIEW:
       case DashboardState.CREATE: {
         if (modifiedDashboard) {
-          const queryPriority = isDashboardQueryPriority(location.query.queryPriority)
-            ? location.query.queryPriority
+          const queryPriority = isDashboardQueryPriority(query.queryPriority)
+            ? query.queryPriority
             : modifiedDashboard.queryPriority;
           const newModifiedDashboard = {
             ...cloneDashboard(modifiedDashboard),
-            ...getCurrentPageFilters(location.query),
-            filters: getMergedDashboardFilters(modifiedDashboard.filters, location.query),
+            ...getCurrentPageFilters(query),
+            filters: getMergedDashboardFilters(modifiedDashboard.filters, query),
             ...(queryPriority ? {queryPriority} : {}),
           };
           createDashboard(api, organization.slug, newModifiedDashboard).then(
@@ -950,7 +907,7 @@ class DashboardDetail extends Component<Props, State> {
                   normalizeUrl({
                     pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
                     search: qs.stringifySearch(
-                      omit(location.query, Object.values(DashboardFilterKeys))
+                      omit(query, Object.values(DashboardFilterKeys))
                     ),
                   }),
                   {replace: true}
@@ -1041,7 +998,7 @@ class DashboardDetail extends Component<Props, State> {
                     navigate(
                       normalizeUrl({
                         pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
-                        search: qs.stringifySearch({...location.query}),
+                        search: location.search,
                       }),
                       {replace: true}
                     );
@@ -1129,6 +1086,7 @@ class DashboardDetail extends Component<Props, State> {
       organization,
       dashboard,
       location,
+      query,
       onDashboardUpdate,
       pageAlerts,
       theme,
@@ -1144,7 +1102,7 @@ class DashboardDetail extends Component<Props, State> {
 
     const hasUnsavedFilters =
       dashboardState !== DashboardState.CREATE &&
-      hasUnsavedFilterChanges(dashboard, location.query);
+      hasUnsavedFilterChanges(dashboard, query);
 
     const pageContent = (
       <Stack flex={1}>
@@ -1183,7 +1141,6 @@ class DashboardDetail extends Component<Props, State> {
                       filters={(modifiedDashboard ?? dashboard).filters}
                       dashboardPermissions={dashboard.permissions}
                       dashboardCreator={dashboard.createdBy}
-                      location={location}
                       hasUnsavedChanges={!this.isEmbedded && hasUnsavedFilters}
                       isEditingDashboard={
                         dashboardState !== DashboardState.CREATE &&
@@ -1216,10 +1173,10 @@ class DashboardDetail extends Component<Props, State> {
                       onSave={async () => {
                         const newModifiedDashboard = {
                           ...cloneDashboard(modifiedDashboard ?? dashboard),
-                          ...getCurrentPageFilters(location.query),
+                          ...getCurrentPageFilters(query),
                           filters: getMergedDashboardFilters(
                             (modifiedDashboard ?? dashboard).filters,
-                            location.query
+                            query
                           ),
                           ...(defined(dashboard.prebuiltId) && {widgets: undefined}),
                         };
@@ -1235,10 +1192,7 @@ class DashboardDetail extends Component<Props, State> {
                                 normalizeUrl({
                                   pathname: `/organizations/${organization.slug}/dashboard/${newDashboard.id}/`,
                                   search: qs.stringifySearch(
-                                    omit(
-                                      location.query,
-                                      Object.values(DashboardFilterKeys)
-                                    )
+                                    omit(query, Object.values(DashboardFilterKeys))
                                   ),
                                 }),
                                 {replace: true}
@@ -1301,7 +1255,7 @@ class DashboardDetail extends Component<Props, State> {
                           onAddWidget={this.onAddWidget}
                           isEmbedded={this.isEmbedded}
                           isPreview={this.isPreview}
-                          widgetLegendState={this.state.widgetLegendState}
+                          widgetLegendState={this.props.widgetLegendState}
                           onEditWidget={this.onEditWidget}
                           newlyAddedWidget={newlyAddedWidget}
                           onNewWidgetScrollComplete={this.handleScrollToNewWidgetComplete}
@@ -1317,10 +1271,7 @@ class DashboardDetail extends Component<Props, State> {
                     openWidgetTemplates={this.state.openWidgetTemplates ?? false}
                     setOpenWidgetTemplates={this.handleChangeWidgetBuilderView}
                     onClose={this.handleCloseWidgetBuilder}
-                    dashboardFilters={getMergedDashboardFilters(
-                      dashboard.filters,
-                      location.query
-                    )}
+                    dashboardFilters={getMergedDashboardFilters(dashboard.filters, query)}
                     dashboard={modifiedDashboard ?? dashboard}
                     onSave={this.handleSaveWidget}
                   />
@@ -1367,10 +1318,11 @@ interface DashboardDetailWithInjectedPropsProps extends Omit<
   | 'organization'
   | 'projects'
   | 'location'
+  | 'query'
+  | 'widgetLegendState'
   | 'params'
   | 'queryClient'
   | 'updateDashboard'
-  | 'isReleasesDrawerOpen'
   | 'openWidgetTemplatesParam'
   | 'seerRunIdParam'
 > {}
@@ -1384,6 +1336,17 @@ export function DashboardDetailWithInjectedProps(
   const organization = useOrganization();
   const {projects} = useProjects();
   const location = useLocation();
+  const query = useMemo(() => qs.parse(location.search), [location.search]);
+  const widgetLegendState = useMemo(
+    () =>
+      new WidgetLegendSelectionState({
+        dashboard: props.dashboard,
+        organization,
+        location,
+        navigate,
+      }),
+    [props.dashboard, organization, location, navigate]
+  );
   const params = useParams<RouteParams>();
   const [chartInterval] = useDashboardChartInterval();
   const queryClient = useQueryClient();
@@ -1401,10 +1364,20 @@ export function DashboardDetailWithInjectedProps(
   // requests stay in sync. chartInterval is validated against the current page
   // filter period (e.g. won't return 1m for a 30d range) and always has a value.
   const widgetInterval = chartInterval;
+  const detailRef = useRef<DashboardDetail>(null);
+  const isDrawerOpen = releasesDrawer === 'show' || defined(query.droppedData);
+
+  useEffect(() => {
+    detailRef.current?.checkIfShouldMountWidgetViewerModal(
+      location.pathname,
+      isDrawerOpen
+    );
+  }, [location.pathname, isDrawerOpen]);
 
   return (
     <SavedDashboardQueryPriorityProvider priority={props.dashboard.queryPriority}>
       <DashboardDetail
+        ref={detailRef}
         {...props}
         theme={theme}
         navigate={navigate}
@@ -1412,13 +1385,14 @@ export function DashboardDetailWithInjectedProps(
         organization={organization}
         projects={projects}
         location={location}
+        query={query}
+        widgetLegendState={widgetLegendState}
         params={params}
         widgetInterval={widgetInterval}
         queryClient={queryClient}
         updateDashboard={variables =>
           enqueueDashboardWrite(() => updateDashboard.mutateAsync(variables))
         }
-        isReleasesDrawerOpen={releasesDrawer === 'show'}
         openWidgetTemplatesParam={openWidgetTemplatesParam}
         seerRunIdParam={seerRunIdParam}
       />

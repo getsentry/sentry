@@ -57,6 +57,7 @@ class OrgMonitoringProvider(abc.ABC):
         encrypted_auth_headers: dict[str, str],
         auth_method: str,
         integration_id: int | None = None,
+        provider_organizations: list[str] | None = None,
     ) -> HeaderAuthConnectionData:
         return HeaderAuthConnectionData(
             provider_key=self.provider_key,
@@ -66,6 +67,7 @@ class OrgMonitoringProvider(abc.ABC):
             integration_id=integration_id,
             auth_method=auth_method,
             refreshable=self.supports_refresh,
+            provider_organizations=provider_organizations,
         )
 
     def is_verified(self, organization: Organization) -> bool:

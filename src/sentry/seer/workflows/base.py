@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
 
 from django.db import router, transaction
@@ -14,6 +15,7 @@ from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
 
 from sentry.constants import ObjectStatus
+from sentry.issues.grouptype import GroupType
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -36,7 +38,16 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
-from sentry.workflow_engine.models import Action, Workflow
+from sentry.workflow_engine.models import (
+    Action,
+    DataCondition,
+    DataConditionGroup,
+    DataConditionGroupAction,
+    DetectorWorkflow,
+    Workflow,
+    WorkflowDataConditionGroup,
+)
+from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowType
 
 logger = logging.getLogger(__name__)
@@ -78,6 +89,10 @@ def validate_project_ids(organization_id: int, project_ids: set[int]) -> None:
     )
     if project_ids != valid_project_ids:
         raise WorkflowUpdateError("Selected projects must exist in the workflow's organization")
+
+
+# Every investigation an automation starts creates a notebook, which needs seer:write.
+REQUIRED_SERVICE_ACCOUNT_SCOPES = frozenset({"seer:write"})
 
 
 @dataclass(frozen=True)
@@ -188,6 +203,19 @@ class IgnoredRun:
 type ActionAdmission = AcceptedRun | RejectedRun | IgnoredRun
 
 
+class IssueTrigger(StrEnum):
+    ISSUE_CREATED = "issue.created"
+    ISSUE_RESOLVED = "issue.resolved"
+    ISSUE_UNRESOLVED = "issue.unresolved"
+
+
+TRIGGER_CONDITIONS = {
+    IssueTrigger.ISSUE_CREATED: [Condition.FIRST_SEEN_EVENT],
+    IssueTrigger.ISSUE_RESOLVED: [Condition.ISSUE_RESOLVED_TRIGGER],
+    IssueTrigger.ISSUE_UNRESOLVED: [Condition.REGRESSION_EVENT, Condition.REAPPEARED_EVENT],
+}
+
+
 class AutomationDefinition[Inputs: BaseModel](Protocol):
     """An automation: how its runs start, and which projects those runs cover."""
 
@@ -224,6 +252,14 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
     def teardown(self, config: SeerWorkflowConfig) -> None:
         """Remove anything the trigger keeps outside the config, before it is deleted."""
         return None
+
+    def add_investigation_action(self, workflow: Workflow) -> None:
+        action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
+        filters = DataConditionGroup.objects.create(
+            organization_id=workflow.organization_id, logic_type=DataConditionGroup.Type.ALL
+        )
+        WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=filters)
+        DataConditionGroupAction.objects.create(condition_group=filters, action=action)
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))
@@ -330,6 +366,114 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             )
             return AdmittedRun(lifecycle=lifecycle, created=True, rejection=admission.reason)
         return AdmittedRun(lifecycle=lifecycle, created=True)
+
+
+class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
+    """An automation that starts when a trigger happens to an issue."""
+
+    def set_triggers(
+        self,
+        workflow: Workflow,
+        triggers: Collection[IssueTrigger],
+        *,
+        issue_type: type[GroupType] | None = None,
+    ) -> None:
+        """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given."""
+        group = workflow.when_condition_group
+        if group is None:
+            group = DataConditionGroup.objects.create(
+                organization_id=workflow.organization_id,
+                logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
+            )
+            workflow.when_condition_group = group
+            workflow.save(update_fields=["when_condition_group", "date_updated"])
+        self._set_conditions(
+            group,
+            {condition: True for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]},
+        )
+        # Workflow engine keeps what an issue must match on the action, apart from what happened.
+        for filters in DataConditionGroup.objects.filter(
+            workflowdataconditiongroup__workflow=workflow
+        ):
+            self._set_conditions(
+                filters, {Condition.ISSUE_TYPE: {"value": issue_type.slug}} if issue_type else {}
+            )
+
+    def _set_conditions(self, group: DataConditionGroup, wanted: Mapping[Condition, Any]) -> None:
+        existing = DataCondition.objects.filter(condition_group=group)
+        if dict(existing.values_list("type", "comparison")) == wanted:
+            return
+        existing.delete()
+        DataCondition.objects.bulk_create(
+            [
+                DataCondition(
+                    condition_group=group,
+                    type=condition,
+                    comparison=comparison,
+                    condition_result=True,
+                )
+                for condition, comparison in sorted(wanted.items())
+            ]
+        )
+
+    @staticmethod
+    def connect_monitors(workflow_id: int, monitor_ids: set[int]) -> set[int]:
+        """Replace the monitors the backing workflow listens to, returning the ones it had."""
+        connections = DetectorWorkflow.objects.filter(workflow_id=workflow_id)
+        existing = set(connections.values_list("detector_id", flat=True))
+        connections.exclude(detector_id__in=monitor_ids).delete()
+        DetectorWorkflow.objects.bulk_create(
+            [
+                DetectorWorkflow(workflow_id=workflow_id, detector_id=monitor_id)
+                for monitor_id in sorted(monitor_ids - existing)
+            ]
+        )
+        return existing
+
+    def accepts(self, config: SeerWorkflowConfig, inputs: Inputs) -> bool:
+        return True
+
+    def dispatch(
+        self, config: SeerWorkflowConfig, run: SeerWorkflowRunLifecycle, inputs: Inputs
+    ) -> None:
+        raise NotImplementedError
+
+    def admit_issue_run(
+        self,
+        organization_id: int,
+        config_id: int,
+        *,
+        project_id: int,
+        environment: str | None,
+        trigger_key: str,
+        inputs: Inputs,
+    ) -> ActionAdmission:
+        """Start at most one run per ``trigger_key`` for an enabled config that covers the issue."""
+        try:
+            with lock_config(organization_id, config_id) as config:
+                if not self.is_enabled(config):
+                    return IgnoredRun("config_disabled")
+                if not self.accepts(config, inputs):
+                    return IgnoredRun("unsupported_trigger")
+                if not self.covers(config, project_id, environment):
+                    return IgnoredRun("out_of_scope")
+
+                run = self.admit_run(
+                    config,
+                    trigger_key=trigger_key,
+                    source=SeerWorkflowRunSource.EVENT,
+                    inputs=inputs,
+                )
+                if run.rejection is not None:
+                    return RejectedRun(
+                        run=run.lifecycle.get_run(), reason=run.rejection, created=run.created
+                    )
+                if run.created:
+                    run.lifecycle.start()
+                    self.dispatch(config, run.lifecycle, inputs)
+                return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
+        except SeerWorkflowConfig.DoesNotExist:
+            return IgnoredRun("configuration_unavailable")
 
 
 @dataclass

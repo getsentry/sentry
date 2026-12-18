@@ -2,12 +2,7 @@ import {DocIntegrationFixture} from 'getsentry-test/fixtures/docIntegration';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
 
@@ -16,7 +11,6 @@ const modalProps = {
   Header: makeClosableHeader(closeModal),
   Body: ModalBody,
   Footer: ModalFooter,
-  CloseButton: makeCloseButton(closeModal),
   closeModal,
 };
 

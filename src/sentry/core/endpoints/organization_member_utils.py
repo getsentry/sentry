@@ -64,7 +64,13 @@ class MemberConflictValidationError(serializers.ValidationError):
 
 class RelaxedMemberPermission(OrganizationPermission):
     scope_map = {
-        "GET": ["member:read", "member:write", "member:admin", "membership:read"],
+        "GET": [
+            "member:read",
+            "member:write",
+            "member:admin",
+            "membership:read",
+            "member_directory:read",
+        ],
         "POST": ["member:write", "member:admin", "membership:write"],
         "PUT": ["member:invite", "member:write", "member:admin", "membership:invite"],
         # DELETE checks for role comparison as you can either remove a member

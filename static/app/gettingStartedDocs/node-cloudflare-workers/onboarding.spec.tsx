@@ -40,17 +40,97 @@ describe('cloudflare onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    CloudflareSetupType.VITE,
+    CloudflareSetupType.VITE_WRANGLER,
+    CloudflareSetupType.MANUAL,
+    CloudflareSetupType.PAGES,
+  ])('sets no nodejs_compat flag in the config snippets for the %s setup', setupType => {
+    renderWithOnboardingLayout(docs, {selectedOptions: {setupType}});
+
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/compatibilityFlags|compatibility_flags/))
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Node.js compatibility'})).toHaveAttribute(
+      'href',
+      'https://developers.cloudflare.com/workers/runtime-apis/nodejs/'
+    );
+  });
+
+  it('shows only cloudflare.config.ts and the cf commands for the default setup', () => {
+    renderWithOnboardingLayout(docs);
+
+    expect(
+      screen.getByText(textWithMarkupMatcher(/compatibilityDate: "/))
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/"compatibility_date": "/))
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        textWithMarkupMatcher(/wrangler\.(jsonc|toml)|wrangler (dev|deploy)|cf migrate/)
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it('builds with Vite and deploys with Wrangler for the Vite and Wrangler setup', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedOptions: {setupType: CloudflareSetupType.VITE_WRANGLER},
+    });
+
+    expect(
+      screen.getByText(textWithMarkupMatcher(/"compatibility_date": "/))
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(/after version 1 of the Cloudflare Vite plugin/)
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(textWithMarkupMatcher(/vite build && wrangler deploy/))
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /import \{ sentryCloudflareVitePlugin \} from "@sentry\/cloudflare\/vite"/
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/compatibilityDate: "/))
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/cf deploy {2}# build and deploy/))
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([CloudflareSetupType.MANUAL, CloudflareSetupType.PAGES])(
+    'only shows the wrangler config for the %s setup',
+    setupType => {
+      renderWithOnboardingLayout(docs, {selectedOptions: {setupType}});
+
+      expect(
+        screen.getByText(textWithMarkupMatcher(/"compatibility_date": "/))
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(textWithMarkupMatcher(/compatibilityDate: "/))
+      ).not.toBeInTheDocument();
+    }
+  );
+
   it('wraps the handler manually when the manual setup type is selected', () => {
     renderWithOnboardingLayout(docs, {
       selectedOptions: {setupType: CloudflareSetupType.MANUAL},
     });
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/Sentry\.withSentry\(/))
-    ).toBeInTheDocument();
-    expect(
       screen.getByText(
-        textWithMarkupMatcher(/import \* as Sentry from "@sentry\/cloudflare"/)
+        textWithMarkupMatcher(
+          /import \* as Sentry from "@sentry\/cloudflare";\s+export default Sentry\.withSentry\(\s+\(env: Env\) => \(\{\s+dsn:/
+        )
       )
     ).toBeInTheDocument();
     expect(
@@ -73,6 +153,66 @@ describe('cloudflare onboarding docs', () => {
       screen.queryByText(textWithMarkupMatcher(/Sentry\.withSentry\(/))
     ).not.toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'migrate to Workers'})).toBeInTheDocument();
+  });
+
+  it('throws the verify error inside the fetch handler for the Vite setup', () => {
+    renderWithOnboardingLayout(docs);
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /async fetch\(request\) \{\s+const url = new URL\(request\.url\);\s+if \(url\.pathname === "\/debug-sentry"\) \{\s+throw new Error\("Sentry Test Error"\);/
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/setTimeout/))
+    ).not.toBeInTheDocument();
+  });
+
+  it('throws the verify error inside the wrapped fetch handler for the manual setup', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedOptions: {setupType: CloudflareSetupType.MANUAL},
+    });
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /async fetch\(request, env, ctx\) \{\s+const url = new URL\(request\.url\);\s+if \(url\.pathname === "\/debug-sentry"\) \{\s+throw new Error\("Sentry Test Error"\);/
+        )
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('imports Sentry in the verify snippet when logs are selected', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedProducts: [ProductSolution.ERROR_MONITORING, ProductSolution.LOGS],
+    });
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /import \* as Sentry from "@sentry\/cloudflare";\s+export default \{\s+async fetch\(request\)/
+        )
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('throws the verify error directly in the Pages function', () => {
+    renderWithOnboardingLayout(docs, {
+      selectedOptions: {setupType: CloudflareSetupType.PAGES},
+    });
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /export function onRequest\(context\) \{\s+throw new Error\("Sentry Test Error"\);/
+        )
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(textWithMarkupMatcher(/setTimeout/))
+    ).not.toBeInTheDocument();
   });
 
   it('tells Pages users where to put and how to trigger the verify snippet', () => {

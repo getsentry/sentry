@@ -19,7 +19,6 @@ describe('ViewCodeOwnerModal', () => {
         Header={mockComponent}
         Footer={mockComponent}
         Body={mockComponent}
-        CloseButton={mockComponent}
       />
     );
 

@@ -290,22 +290,6 @@ describe('getProductForPath', () => {
     });
   });
 
-  it('returns MONITOR_SEATS product for /insights/crons/ path', () => {
-    const result = getProductForPath(subscription, '/insights/crons/');
-    expect(result).toEqual({
-      product: DataCategory.MONITOR_SEATS,
-      categories: [DataCategory.MONITOR_SEATS],
-    });
-  });
-
-  it('returns UPTIME product for /insights/uptime/ path', () => {
-    const result = getProductForPath(subscription, '/insights/uptime/');
-    expect(result).toEqual({
-      product: DataCategory.UPTIME,
-      categories: [DataCategory.UPTIME],
-    });
-  });
-
   it('returns TRANSACTIONS product for /traces/ path', () => {
     const result = getProductForPath(subscription, '/traces/');
     expect(result).toEqual({

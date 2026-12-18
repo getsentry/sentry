@@ -141,6 +141,7 @@ export function BillingDetailsPanel({
                   {taxFieldInfo.label}: {billingDetails.taxNumber}
                 </Text>
                 <InfoTip
+                  aria-label={t('Tax number')}
                   title={tct(
                     "Your company's [taxNumberName] will appear on all receipts. You may be subject to taxes depending on country specific tax policies.",
                     {taxNumberName: <Text bold>{taxFieldInfo.taxNumberName}</Text>}

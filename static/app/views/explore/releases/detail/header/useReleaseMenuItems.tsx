@@ -1,20 +1,19 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {InfoText} from '@sentry/scraps/info';
 import {Grid} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
 
 import {archiveRelease, restoreRelease} from 'sentry/actionCreators/release';
 import {Client} from 'sentry/api';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {t, tct, tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {Release, ReleaseMeta, ReleaseProject} from 'sentry/types/release';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {isReleaseArchived} from 'sentry/views/explore/releases/utils';
@@ -57,14 +56,6 @@ function ProjectList({projects}: {projects: ReleaseProject[]}) {
         </InfoText>
       )}
     </Grid>
-  );
-}
-
-function ModalHeader({children}: {children: React.ReactNode}) {
-  return (
-    <Heading as="h4" ellipsis>
-      {children}
-    </Heading>
   );
 }
 
@@ -147,13 +138,9 @@ export function useReleaseMenuItems({
         onAction: () =>
           openConfirmModal({
             onConfirm: handleRestore,
-            header: (
-              <ModalHeader>
-                {tct('Restore Release [release]', {
-                  release: formatVersion(release.version),
-                })}
-              </ModalHeader>
-            ),
+            header: t('Restore Release %(release)s', {
+              release: formatVersion(release.version),
+            }),
             message: (
               <ModalMessage projects={releaseMeta.projects}>
                 {tn(
@@ -173,13 +160,9 @@ export function useReleaseMenuItems({
         onAction: () =>
           openConfirmModal({
             onConfirm: handleArchive,
-            header: (
-              <ModalHeader>
-                {tct('Archive Release [release]', {
-                  release: formatVersion(release.version),
-                })}
-              </ModalHeader>
-            ),
+            header: t('Archive Release %(release)s', {
+              release: formatVersion(release.version),
+            }),
             message: (
               <ModalMessage projects={releaseMeta.projects}>
                 {tn(
