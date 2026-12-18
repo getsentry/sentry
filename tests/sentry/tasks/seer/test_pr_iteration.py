@@ -73,8 +73,9 @@ from sentry.seer.autofix.pr_iteration.pause import (
 from sentry.seer.autofix.pr_iteration.queue import (
     QueuedAutofixFeedback,
     enqueue_autofix_feedback,
-    peek_in_flight_autofix_feedback,
+    peek_queued_and_in_flight_autofix_feedback,
     peek_queued_autofix_feedback,
+    pop_queued_autofix_feedback,
 )
 from sentry.seer.autofix.pr_iteration.run_markers import record_run_extras
 from sentry.seer.autofix.pr_iteration.ui_state import get_pr_iteration_state_fields
@@ -1776,7 +1777,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
 
         # The batch is dropped and the run stops iterating.
         assert peek_queued_autofix_feedback(67890) == []
-        assert peek_in_flight_autofix_feedback(67890) == []
+        assert peek_queued_and_in_flight_autofix_feedback(67890)[1] == []
         assert (
             get_pause_reason(run_id=67890, organization_id=self.organization.id)
             == PauseReason.DRAIN_FAILED
@@ -1792,6 +1793,21 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         assert error_call.args[0] == "autofix.pr_iteration.consume_feedback.failed"
         assert error_call.kwargs["exc_info"] is True
 
+    @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerApiError("boom", 500))
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_an_unexpected_trigger_failure_on_a_legacy_run_drops_the_batch(
+        self,
+        mock_fetch: MagicMock,
+        _mock_trigger: MagicMock,
+    ) -> None:
+        mock_fetch.return_value = self._state()
+        self._enqueue_ui_feedback("fix it")
+
+        with pytest.raises(SeerApiError):
+            self._call()
+
+        assert peek_queued_and_in_flight_autofix_feedback(67890) == ([], [])
+
     @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=PrIterationNoPullRequestException())
     @patch(f"{TASK_PATH}.fetch_run_status")
     def test_a_trigger_that_cannot_succeed_drops_the_batch(
@@ -1805,7 +1821,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert peek_queued_autofix_feedback(67890) == []
-        assert peek_in_flight_autofix_feedback(67890) == []
+        assert peek_queued_and_in_flight_autofix_feedback(67890)[1] == []
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerOutOfCreditsException())
     @patch(f"{TASK_PATH}.fetch_run_status")
@@ -1823,7 +1839,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert [item.feedback.text for item in peek_queued_autofix_feedback(67890)] == ["fix it"]
-        assert peek_in_flight_autofix_feedback(67890) == []
+        assert peek_queued_and_in_flight_autofix_feedback(67890)[1] == []
         assert get_out_of_credits(
             run_id=67890, organization_id=self.organization.id
         ) == OutOfCreditsMarker(stranded_action=None)
@@ -1983,9 +1999,30 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert mock_trigger.call_count == 1
-        assert [item.feedback.source.type for item in peek_in_flight_autofix_feedback(67890)] == [
-            "user-ui"
-        ]
+        assert [
+            item.feedback.source.type
+            for item in peek_queued_and_in_flight_autofix_feedback(67890)[1]
+        ] == ["user-ui"]
+
+    def test_a_check_suite_rerun_stays_visible_while_seer_has_the_earlier_attempt(self) -> None:
+        first_attempt = self._check_suite_feedback(updated_at="2024-01-01T00:00:00Z")
+        rerun = self._check_suite_feedback(updated_at="2024-01-02T00:00:00Z")
+        self._enqueue_feedback(rerun, AutofixReferrer.GITHUB_PR_COMMENT)
+        pop_queued_autofix_feedback(67890)
+        block = MemoryBlock(
+            id="iter0",
+            message=Message(
+                role="assistant", metadata={"feedback": serialize_feedback([first_attempt])}
+            ),
+            timestamp="2024-01-01T00:00:00Z",
+        )
+
+        fields = get_pr_iteration_state_fields(self.organization, self._state(blocks=[block]), None)
+
+        assert [
+            item["source"]["event"]["check_suite"]["updated_at"]
+            for item in fields["queued_feedback"]
+        ] == ["2024-01-02T00:00:00Z"]
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")

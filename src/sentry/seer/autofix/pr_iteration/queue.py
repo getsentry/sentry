@@ -175,17 +175,9 @@ def _parse_queued_items(raw_items: Sequence[str]) -> list[QueuedAutofixFeedback]
     return [item for item in (_parse_queued_item(raw) for raw in raw_items) if item is not None]
 
 
-def _read_list(key: str) -> list[QueuedAutofixFeedback]:
-    return _parse_queued_items(redis_clusters.get(_REDIS_CLUSTER).lrange(key, 0, -1))
-
-
 def peek_queued_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
-    return _read_list(_feedback_queue_key(run_id))
-
-
-def peek_in_flight_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
-    """Popped feedback that Seer may not have recorded yet. For display only."""
-    return _read_list(_in_flight_key(run_id))
+    client = redis_clusters.get(_REDIS_CLUSTER)
+    return _parse_queued_items(client.lrange(_feedback_queue_key(run_id), 0, -1))
 
 
 def peek_queued_and_in_flight_autofix_feedback(
