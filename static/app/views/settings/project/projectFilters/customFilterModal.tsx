@@ -29,10 +29,9 @@ import {
 import {
   defaultConfig,
   InvalidReason,
-  TermOperator,
-  Token,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {android, gaming, sourceMaps} from 'sentry/data/platformCategories';
 import {t, tct} from 'sentry/locale';
@@ -45,7 +44,7 @@ import type {Project} from 'sentry/types/project';
 import type {AvatarUser} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';

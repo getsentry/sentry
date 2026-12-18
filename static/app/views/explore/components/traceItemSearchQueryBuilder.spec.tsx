@@ -16,7 +16,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {useSpanSearchQueryBuilderProps} from 'sentry/components/performance/spanSearchQueryBuilder';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {TraceItemDataset} from 'sentry/types/traceItem';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {
   TraceItemSearchQueryBuilder,

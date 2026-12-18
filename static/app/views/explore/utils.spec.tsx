@@ -6,7 +6,7 @@ import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import * as qs from 'sentry/utils/url/qs';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';

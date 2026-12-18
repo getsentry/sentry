@@ -11,14 +11,9 @@ import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import {InvalidReason} from 'sentry/components/searchSyntax/parser';
 import * as Storybook from 'sentry/stories';
 import type {Tag, TagCollection} from 'sentry/types/group';
-import {
-  FieldKind,
-  FieldValueType,
-  getFieldDefinition,
-  MobileVital,
-  WebVital,
-} from 'sentry/utils/fields';
+import {getFieldDefinition, MobileVital, WebVital} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {SearchQueryBuilderProvider, useSearchQueryBuilderState} from './context';
 import {ProvidedFormattedQuery} from './formattedQuery';

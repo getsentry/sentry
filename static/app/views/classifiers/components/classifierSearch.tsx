@@ -2,7 +2,8 @@ import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import {type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {CLASSIFIER_DATASETS} from 'sentry/views/classifiers/constants';
 
 const CLASSIFIER_FIELD_DEFINITIONS: Record<string, FieldDefinition> = {

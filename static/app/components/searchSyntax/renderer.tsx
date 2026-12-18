@@ -9,7 +9,7 @@ import {resolveTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {ParseResult, TokenResult} from './parser';
-import {Token} from './parser';
+import {Token} from './tokens';
 import {isWithinToken} from './utils';
 
 type Props = {

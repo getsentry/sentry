@@ -30,10 +30,10 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
 import {
-  ALLOWED_SCOPES,
   CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
 } from 'sentry/constants';
+import {ALLOWED_SCOPES} from 'sentry/constants/scopes';
 import {t, tct} from 'sentry/locale';
 import type {Avatar, Scope} from 'sentry/types/core';
 import type {

@@ -33,7 +33,8 @@ import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent
 import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
-import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDimensions} from 'sentry/utils/useDimensions';

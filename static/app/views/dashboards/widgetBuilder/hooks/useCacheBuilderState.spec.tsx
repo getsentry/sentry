@@ -1,15 +1,17 @@
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
-import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
+import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
+import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder/utils/convertBuilderStateToWidget';
 
 import {useCacheBuilderState} from './useCacheBuilderState';
-import {BuilderStateAction, type WidgetBuilderState} from './useWidgetBuilderState';
+import {type WidgetBuilderState} from './useWidgetBuilderState';
 
-jest.mock('sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext', () => ({
-  useWidgetBuilderContext: jest.fn(),
-}));
+jest.mock(
+  'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext',
+  () => ({useWidgetBuilderContext: jest.fn()})
+);
 
 const mockUseWidgetBuilderContext = jest.mocked(useWidgetBuilderContext);
 

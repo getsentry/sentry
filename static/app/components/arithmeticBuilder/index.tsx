@@ -14,7 +14,7 @@ import {
 export type {ComboBoxMenuPresentation} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import {QueryBuilderPanel} from 'sentry/components/tokenizedInput/token/queryBuilderPanel';
 import type {FieldDefinition} from 'sentry/utils/fields';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {TokenGrid} from './token/grid';
 import {useArithmeticBuilderAction, type ArithmeticBuilderAction} from './action';

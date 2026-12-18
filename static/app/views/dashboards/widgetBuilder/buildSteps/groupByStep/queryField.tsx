@@ -11,7 +11,8 @@ import type {SelectValue} from '@sentry/scraps/select';
 import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
 import {t} from 'sentry/locale';
 import {DEPRECATED_FIELDS, type QueryFieldValue} from 'sentry/utils/discover/fields';
-import {prettifyTagKey, type FieldValueType} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import {type FieldValueType} from 'sentry/utils/fields/types';
 import {FieldValueKind, type FieldValue} from 'sentry/views/discover/table/types';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 

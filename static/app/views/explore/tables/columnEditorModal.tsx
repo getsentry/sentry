@@ -20,12 +20,8 @@ import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
-import {
-  classifyTagKey,
-  FieldKind,
-  FieldValueType,
-  prettifyTagKey,
-} from 'sentry/utils/fields';
+import {classifyTagKey, prettifyTagKey} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {buildAttributeOptions} from 'sentry/views/explore/components/attributeOption';
 import {

@@ -10,7 +10,8 @@ import * as Sentry from '@sentry/react';
 import {toast} from '@sentry/scraps/toast';
 
 import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
-import {DEPLOY_PREVIEW_CONFIG, NODE_ENV} from 'sentry/constants';
+import {DEPLOY_PREVIEW_CONFIG} from 'sentry/constants';
+import {NODE_ENV} from 'sentry/constants/env';
 import {t, toggleLocaleDebug} from 'sentry/locale';
 import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
 import {

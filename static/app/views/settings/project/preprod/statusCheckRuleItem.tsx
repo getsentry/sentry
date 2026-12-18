@@ -5,11 +5,8 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {
-  parseSearch,
-  Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import {parseSearch, type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 
 import {type RuleFormCopy, StatusCheckRuleForm} from './statusCheckRuleForm';
 import type {StatusCheckFilter, StatusCheckRule} from './types';

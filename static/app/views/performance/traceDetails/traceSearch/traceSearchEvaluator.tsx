@@ -4,12 +4,12 @@ import {
   toPostFix,
   type ProcessedTokenResult,
 } from 'sentry/components/searchSyntax/evaluator';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
 import {
   BooleanOperator,
   TermOperator,
   Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+} from 'sentry/components/searchSyntax/tokens';
 import {defined} from 'sentry/utils/defined';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';

@@ -21,7 +21,8 @@ import type {
   ValidateColumnTypes,
 } from 'sentry/utils/discover/fields';
 import {DEPRECATED_FIELDS} from 'sentry/utils/discover/fields';
-import {classifyTagKey, type FieldValueType} from 'sentry/utils/fields';
+import {classifyTagKey} from 'sentry/utils/fields';
+import {type FieldValueType} from 'sentry/utils/fields/types';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 
 import {ArithmeticInput} from './arithmeticInput';

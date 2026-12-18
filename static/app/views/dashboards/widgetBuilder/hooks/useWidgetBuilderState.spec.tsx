@@ -6,11 +6,12 @@ import {
   type Column,
 } from 'sentry/utils/discover/fields';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {serializeFields} from 'sentry/views/dashboards/widgetBuilder/utils/serialization.ts';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 
-import {BuilderStateAction, useWidgetBuilderState} from './useWidgetBuilderState';
+import {useWidgetBuilderState} from './useWidgetBuilderState';
 
 type Query = Record<string, string | number | string[]>;
 

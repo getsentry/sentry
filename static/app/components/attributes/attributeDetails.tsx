@@ -7,7 +7,7 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
-import type {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import type {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 
 import {AttributeDescription} from './attributeDescription';

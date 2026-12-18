@@ -22,7 +22,7 @@ import type {
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import type {FieldDefinition} from 'sentry/utils/fields';
-import {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {FunctionDescription} from './functionDescription';
 import {replaceCommaSeparatedValue} from './replaceCommaSeparatedValue';

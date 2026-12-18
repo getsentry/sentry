@@ -9,8 +9,8 @@ import {stripArrayMembershipOperator} from 'sentry/components/searchSyntax/utils
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
-import {FieldKind} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {useFuzzySearch} from 'sentry/utils/fuzzySearch';
 
 import type {KeySectionItem, SearchKeyItem} from './filterKeyListBox/types';

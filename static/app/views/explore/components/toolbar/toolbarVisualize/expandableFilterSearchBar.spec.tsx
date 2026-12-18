@@ -3,7 +3,8 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 import {ArithmeticBuilder} from 'sentry/components/arithmeticBuilder';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import {SavedSearchType} from 'sentry/types/group';
-import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {ExpandableFilterSearchBar} from './expandableFilterSearchBar';
 

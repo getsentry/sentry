@@ -9,13 +9,12 @@ import {defined} from 'sentry/utils/defined';
 import type {ParsedFunction} from 'sentry/utils/discover/fields';
 import {
   AggregationKey,
-  FieldKind,
-  FieldValueType,
   getFieldDefinition,
   NO_ARGUMENT_LOG_AGGREGATES,
   NO_ARGUMENT_SPAN_AGGREGATES,
   prettifyTagKey,
 } from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {optionFromTag} from 'sentry/views/explore/components/attributeOption';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {sortKnownAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';

@@ -1,7 +1,7 @@
 import type {LocationDescriptor} from 'history';
 
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {pick} from 'sentry/utils/object/pick';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';

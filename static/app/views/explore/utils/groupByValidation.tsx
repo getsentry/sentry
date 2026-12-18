@@ -1,5 +1,5 @@
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
 
 import type {EventValidationData} from './validateEventParamsOptions';

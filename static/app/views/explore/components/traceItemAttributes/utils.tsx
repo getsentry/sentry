@@ -1,4 +1,5 @@
-import {classifyTagKey, FieldKind, prettifyTagKey} from 'sentry/utils/fields';
+import {classifyTagKey, prettifyTagKey} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 
 function removePrefixes(key: string) {

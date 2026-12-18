@@ -12,7 +12,6 @@ import {
   AGGREGATION_FIELDS,
   AggregationKey,
   DISCOVER_FIELDS,
-  FieldValueType,
   getFieldDefinition,
   MEASUREMENT_FIELDS,
   MobileVital,
@@ -21,6 +20,7 @@ import {
   WebVital,
 } from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {
   SESSIONS_FIELDS,
   SESSIONS_OPERATIONS,

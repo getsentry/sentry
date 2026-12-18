@@ -1,4 +1,4 @@
-import {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 
 import {getColumnFieldsForValidation, getValidatedColumnData} from './columnValidation';

@@ -23,8 +23,9 @@ import {
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {type TagCollection} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
-import {FieldKind, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {defaultProps, getLastInput, prepareSearchQueryBuilderTest} from './testUtils';
 import {type FieldDefinitionGetter} from './types';

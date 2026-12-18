@@ -1,7 +1,7 @@
 import {renderHook} from 'sentry-test/reactTestingLibrary';
 
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {useExploreSuggestedAttribute} from './useExploreSuggestedAttribute';
 

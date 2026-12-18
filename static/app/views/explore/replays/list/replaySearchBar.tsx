@@ -15,13 +15,13 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {isAggregateField} from 'sentry/utils/discover/fields';
 import {
-  FieldKind,
   getFieldDefinition,
   REPLAY_CLICK_FIELDS,
   REPLAY_FIELDS,
   REPLAY_TAG_ALIASES,
   REPLAY_TAP_FIELDS,
 } from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useApi} from 'sentry/utils/useApi';

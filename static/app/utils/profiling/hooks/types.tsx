@@ -1,5 +1,5 @@
 import type {DurationUnitName, SizeUnitName} from 'sentry/utils/discover/fieldUnits';
-import type {FieldValueType} from 'sentry/utils/fields';
+import type {FieldValueType} from 'sentry/utils/fields/types';
 
 type Unit = DurationUnitName | SizeUnitName | null;
 

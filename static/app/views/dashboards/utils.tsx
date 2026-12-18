@@ -30,7 +30,7 @@ import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import type {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 import {DisplayModes} from 'sentry/utils/discover/types';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import {omit} from 'sentry/utils/object/omit';
 import {decodeList, type QueryValue} from 'sentry/utils/queryString';

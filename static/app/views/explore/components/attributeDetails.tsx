@@ -3,8 +3,8 @@ import styled from '@emotion/styled';
 
 import {AttributeDescription} from 'sentry/components/attributes/attributeDescription';
 import {TraceItemDataset} from 'sentry/types/traceItem';
-import type {FieldKind} from 'sentry/utils/fields';
 import {DEFAULT_ATTRIBUTE_DESCRIPTION, getFieldDefinition} from 'sentry/utils/fields';
+import type {FieldKind} from 'sentry/utils/fields/types';
 
 interface AttributeDetailsProps {
   column: string;

@@ -12,7 +12,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {parseSearch} from 'sentry/components/searchSyntax/parser';
 import {HighlightQuery} from 'sentry/components/searchSyntax/renderer';
 import {t, tct} from 'sentry/locale';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {SearchInvalidTag} from './searchInvalidTag';
 import type {SearchGroup, SearchItem} from './types';

@@ -8,7 +8,7 @@ import {
 import {isPlainObject, type Event} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 
-import {NODE_ENV} from 'sentry/constants';
+import {NODE_ENV} from 'sentry/constants/env';
 import {
   IGNORED_BREADCRUMB_FETCH_HOSTS,
   IGNORED_SPAN_NAMES,

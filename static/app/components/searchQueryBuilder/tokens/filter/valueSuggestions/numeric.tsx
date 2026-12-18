@@ -1,4 +1,4 @@
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 
 import type {SuggestionSection} from './types';
 

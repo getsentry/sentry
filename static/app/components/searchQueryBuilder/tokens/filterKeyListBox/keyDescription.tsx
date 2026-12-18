@@ -7,10 +7,9 @@ import type {Tag} from 'sentry/types/group';
 import {
   DEFAULT_ATTRIBUTE_DESCRIPTION,
   DEFAULT_TAG_DESCRIPTION,
-  FieldKind,
-  FieldValueType,
   type FieldDefinition,
 } from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {getKeyLabel} from './getKeyLabel';

@@ -7,9 +7,9 @@ import type {TraceItemDataset} from 'sentry/types/traceItem';
 import type {FieldDefinition} from 'sentry/utils/fields';
 import {
   ALLOWED_EXPLORE_EQUATION_AGGREGATES,
-  FieldKind,
   getExploreEquationFieldDefinition,
 } from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {useExploreSuggestedAttribute} from './useExploreSuggestedAttribute';
 import {useGetTraceItemAttributeValues} from './useGetTraceItemAttributeValues';

@@ -4,8 +4,6 @@ import {useWidgetBuilderState} from 'sentry/views/dashboards/widgetBuilder/hooks
 
 import {WidgetBuilderContext} from './useWidgetBuilderContext';
 
-export {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
-
 interface WidgetBuilderProviderProps {
   children: React.ReactNode;
 }

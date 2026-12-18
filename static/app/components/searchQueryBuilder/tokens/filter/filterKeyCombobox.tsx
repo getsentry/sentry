@@ -15,15 +15,12 @@ import {
   getInitialFilterText,
   resolveFilterKey,
 } from 'sentry/components/searchQueryBuilder/tokens/utils';
-import type {
-  ParseResultToken,
-  Token,
-  TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import type {ParseResultToken, TokenResult} from 'sentry/components/searchSyntax/parser';
+import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyLabel, getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
-import {FieldKind} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {getFilterValueType} from './utils';
 

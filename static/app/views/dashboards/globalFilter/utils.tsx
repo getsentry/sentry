@@ -6,12 +6,8 @@ import {getFilterValueType} from 'sentry/components/searchQueryBuilder/tokens/fi
 import {cleanFilterValue} from 'sentry/components/searchQueryBuilder/tokens/filter/valueSuggestions/utils';
 import {getInitialFilterText} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
-import {
-  FilterType,
-  TermOperator,
-  Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {FilterType, TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import type {Tag} from 'sentry/types/group';
 import {getFieldDefinition, type FieldDefinition} from 'sentry/utils/fields';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';

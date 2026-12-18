@@ -1,9 +1,6 @@
 import {parse} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/grammar.pegjs';
-import {
-  TokenConverter,
-  type Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import {TokenConverter, type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {type Token} from 'sentry/components/searchSyntax/tokens';
 
 /**
  * Parses the user input value of a multi select filter.

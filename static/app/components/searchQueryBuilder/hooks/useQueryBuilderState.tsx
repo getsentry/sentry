@@ -16,14 +16,12 @@ import {
 } from 'sentry/components/searchQueryBuilder/types';
 import {isDateToken, makeTokenKey} from 'sentry/components/searchQueryBuilder/utils';
 import {
-  FilterType,
-  TermOperator,
-  Token,
   type AggregateFilter,
   type ParseResult,
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {FilterType, TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {
   escapeRegexDelimiters,
   getKeyName,

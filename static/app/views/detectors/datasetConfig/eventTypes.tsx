@@ -1,9 +1,5 @@
-import {
-  FilterType,
-  joinQuery,
-  parseSearch,
-  Token,
-} from 'sentry/components/searchSyntax/parser';
+import {joinQuery, parseSearch} from 'sentry/components/searchSyntax/parser';
+import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import type {EventTypes} from 'sentry/views/alerts/rules/metric/types';
 
 // TODO: It is possible this creates a invalid query if they've used event.type inside parenthesis

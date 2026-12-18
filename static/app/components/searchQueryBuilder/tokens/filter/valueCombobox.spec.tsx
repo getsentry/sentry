@@ -1,6 +1,7 @@
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
-import {Token} from 'sentry/components/searchSyntax/parser';
-import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import {Token} from 'sentry/components/searchSyntax/tokens';
+import {type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {
   getSelectedValuesFromText,

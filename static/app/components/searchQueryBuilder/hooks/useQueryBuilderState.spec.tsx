@@ -2,13 +2,11 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import type {FocusOverride} from 'sentry/components/searchQueryBuilder/types';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
-import {
-  TermOperator,
-  Token,
-  type ParseResult,
-} from 'sentry/components/searchSyntax/parser';
+import {type ParseResult} from 'sentry/components/searchSyntax/parser';
+import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
-import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import {type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {
   modifyFilterOperatorQuery,

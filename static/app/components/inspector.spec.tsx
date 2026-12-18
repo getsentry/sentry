@@ -2,12 +2,12 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import * as constants from 'sentry/constants';
+import * as constantsEnv from 'sentry/constants/env';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {SentryComponentInspector, serializeTraceForLLM} from './inspector';
 
-jest.mock('sentry/constants');
+jest.mock('sentry/constants/env');
 
 describe('SentryComponentInspector', () => {
   it.each([
@@ -15,7 +15,7 @@ describe('SentryComponentInspector', () => {
     ['production', false],
     ['test', false],
   ])('adds event listener for ENV=%s', (env, expectCalled) => {
-    jest.mocked(constants).NODE_ENV = env;
+    jest.mocked(constantsEnv).NODE_ENV = env;
 
     const mockUser = UserFixture();
     ConfigStore.set('user', mockUser);
@@ -54,7 +54,7 @@ describe('SentryComponentInspector', () => {
       'packages/scraps/src/layout/stack.tsx',
     ],
   ])('renders a preview trace of %s', async (sourcePath, displayPath) => {
-    jest.mocked(constants).NODE_ENV = 'development';
+    jest.mocked(constantsEnv).NODE_ENV = 'development';
 
     const mockUser = UserFixture({isSuperuser: true});
     ConfigStore.set('user', mockUser);

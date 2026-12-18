@@ -12,7 +12,8 @@ import {DisplayType, WidgetType, type WidgetQuery} from 'sentry/views/dashboards
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 
-import {formatTraceMetricsFunction, TraceMetricsConfig} from './traceMetrics';
+import {formatTraceMetricsFunction} from './formatTraceMetricsFunction';
+import {TraceMetricsConfig} from './traceMetrics';
 
 const mockUseTraceItemSearchQueryBuilderProps = jest.fn(() => ({
   filterKeys: {},

@@ -9,10 +9,10 @@ import {
   AggregationKey,
   ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
   ALLOWED_EXPLORE_VISUALIZE_FIELDS,
-  FieldValueType,
   getFieldDefinition,
   NO_ARGUMENT_SPAN_AGGREGATES,
 } from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {
   HEATMAP_AGGREGATE,
   HEATMAP_FIELD_DEFINITION,

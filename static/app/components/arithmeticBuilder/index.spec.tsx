@@ -7,7 +7,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ArithmeticBuilder} from 'sentry/components/arithmeticBuilder';
-import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 const aggregations = ['avg', 'sum', 'count', 'count_unique'];
 
