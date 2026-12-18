@@ -994,7 +994,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     environments is not None and environments != config_filters.environments
                 )
                 # Nor is resending the stored cron schedules or triggers.
-                trigger_settings = None
+                trigger_settings: dict[str, Any] | None = None
                 if cron_schedules is not None:
                     trigger_settings = ScheduleSettings(cron_schedules=cron_schedules).dict()
                 elif triggers is not None:
