@@ -700,7 +700,7 @@ def resume_after_scm_connect(organization_id: int, chat: str) -> None:
         response = make_agent_update_request(
             {"run_id": run_id, "organization_id": organization_id, "payload": answer}
         )
-    if response.status != 409:
+    if response.status not in (404, 409):
         if response.status >= 400:
             raise SeerApiError("Seer request failed", response.status)
         SeerOperatorAgentCache.set(

@@ -1373,6 +1373,15 @@ class ResumeAfterScmConnectTest(TestCase):
         assert self._cached_payload() is None
         assert SlackScmWaitingChats.get(self.organization.id) == []
 
+    def test_drops_a_chat_that_was_deleted(self, mock_seer: MagicMock) -> None:
+        mock_seer.return_value.status = 404
+        self._wait()
+        self._connect_repo()
+
+        mock_seer.assert_called_once()
+        assert self._cached_payload() is None
+        assert SlackScmWaitingChats.get(self.organization.id) == []
+
     def test_keeps_waiting_when_seer_fails(self, mock_seer: MagicMock) -> None:
         mock_seer.return_value.status = 500
         chat = self._wait()
