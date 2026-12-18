@@ -1,0 +1,43 @@
+# Posts a PR to the design-engineering team's Slack channel when it gets the
+# `Trigger: Design Engineering review` label. This asks the team to review a
+# draft or agent PR without requesting reviewers, which would notify every
+# CODEOWNERS team.
+name: design engineering review
+
+on:
+  # pull_request_target so the label works on any PR, including forks, and the
+  # workflow and its secret always come from master. It never checks out PR code.
+  pull_request_target:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Ask design engineering for review
+    if: "github.event.label.name == 'Trigger: Design Engineering review'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # used to check out the script from the base branch
+    steps:
+      # the base branch's scripts, never the PR's
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
+      - name: Post the PR to Slack
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          WEBHOOK_URL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_WEBHOOK }}
+        with:
+          script: |
+            const {postDesignEngineeringReview} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
+            );
+            await postDesignEngineeringReview({
+              context,
+              core,
+              webhookUrl: process.env.WEBHOOK_URL,
+            });
