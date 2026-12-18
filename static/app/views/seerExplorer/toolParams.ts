@@ -1,6 +1,8 @@
 import {isRecord} from 'sentry/utils/object/isRecord';
 
-export function parseToolArgs(args: string): Record<string, unknown> {
+export type ToolParams = Record<string, unknown>;
+
+export function parseToolArgs(args: string): ToolParams {
   try {
     const parsed: unknown = JSON.parse(args);
     return isRecord(parsed) ? parsed : {};

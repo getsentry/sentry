@@ -20,7 +20,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
 
-import {getStringArray, getText, parseToolArgs} from './toolParams';
+import {getStringArray, getText, parseToolArgs, type ToolParams} from './toolParams';
 import type {
   Artifact,
   Block,
@@ -36,9 +36,9 @@ import type {
  * Implement one for each tool that needs custom display.
  */
 type ToolFormatter = (
-  args: Record<string, unknown>,
+  args: ToolParams,
   isLoading: boolean,
-  toolLinkParams?: ToolLink['params'] | null
+  toolLinkParams?: ToolParams | null
 ) => string;
 
 export const seerExplorerApiOptions = (
@@ -60,7 +60,7 @@ export const makeSeerExplorerQueryKey = (
   runId: SeerExplorerRunId | null
 ) => seerExplorerApiOptions(orgSlug, runId).queryKey;
 
-function getIssueArgs(args: Record<string, unknown>) {
+function getIssueArgs(args: ToolParams) {
   return {
     issue_id: getText(args.issue_id),
     event_id: getText(args.event_id),
@@ -404,31 +404,38 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 };
 
+// Links align with results by index, but results can arrive in a different order than calls.
+export function getToolLinksByCallId(
+  results: Block['tool_results'],
+  links: Block['tool_links']
+) {
+  const byCallId = new Map<string, ToolLink>();
+  results?.forEach((result, idx) => {
+    const link = links?.[idx];
+    if (result?.tool_call_id && link) {
+      byCallId.set(result.tool_call_id, link);
+    }
+  });
+  return byCallId;
+}
+
 /**
  * Get display strings for all tool calls in a block.
  * Uses custom formatters from TOOL_FORMATTERS registry, falls back to generic message.
- * Tool links are aligned with tool calls by index and contain metadata like rejection status.
  */
-export function getToolsStringFromBlock(block: Block): string[] {
+export function getToolsStringFromBlock(
+  block: Block,
+  toolLinkByCallId = getToolLinksByCallId(block.tool_results, block.tool_links)
+): string[] {
   const tools: string[] = [];
   const isLoading = block.loading ?? false;
   const toolCalls = block.message.tool_calls || [];
-  const toolLinks = block.tool_links || [];
-  const toolResults = block.tool_results || [];
-
-  const toolLinkByCallId = new Map<string, ToolLink | null>();
-  toolResults.forEach((result, idx) => {
-    if (result?.tool_call_id) {
-      toolLinkByCallId.set(result.tool_call_id, toolLinks[idx] ?? null);
-    }
-  });
 
   for (const tool of toolCalls) {
-    const toolLink = (tool.id ? toolLinkByCallId.get(tool.id) : undefined) ?? null;
     const formatter = TOOL_FORMATTERS[tool.function];
 
     if (formatter) {
-      // Use custom formatter with tool link params for metadata like rejection status
+      const toolLink = tool.id ? toolLinkByCallId.get(tool.id) : undefined;
       const args = parseToolArgs(tool.args);
       tools.push(formatter(args, isLoading, toolLink?.params));
     } else if (tool.function.startsWith('artifact_write_')) {

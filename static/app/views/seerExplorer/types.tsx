@@ -5,6 +5,7 @@ import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck'
 import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import type {SeerModelSelection} from './chatModels';
+import type {ToolParams} from './toolParams';
 
 /**
  * Where the Seer Explorer sidebar docks. `auto` picks right/bottom based on
@@ -83,7 +84,7 @@ export interface TodoItem {
 
 export interface ToolLink {
   kind: string;
-  params: Record<string, unknown>;
+  params: ToolParams;
 }
 
 export type AgentWriteApproval = EmbedOutput<'agentWriteApproval'>;
@@ -133,7 +134,7 @@ export interface CallRecord {
    * (e.g. a translated search query). Scalars name the subject at call time; richer values arrive
    * later when the call itself produced them. Untyped wire JSON — narrow at the use site.
    */
-  params?: Record<string, unknown>;
+  params?: ToolParams;
   parent?: number | null;
   path?: string;
   path_params?: Record<string, string>;

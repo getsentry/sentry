@@ -515,7 +515,7 @@ describe('entity links added for Code Mode API coverage', () => {
   });
 });
 
-describe('continuous profile links', () => {
+describe('profile links', () => {
   const params = {
     profile_id: 'profile1',
     project_id: '2',
@@ -533,10 +533,21 @@ describe('continuous profile links', () => {
         start: '2024-01-01T00:00:00.000Z',
         end: '2024-01-01T00:01:00.000Z',
         profilerId: 'profile1',
-        tid: 12,
+        tid: '12',
       },
     });
   });
+
+  it.each([true, false])(
+    'keeps numeric thread ID zero when is_continuous is %p',
+    isContinuous => {
+      const link = subjectFromToolLink({
+        kind: 'get_profile_flamegraph',
+        params: {...params, is_continuous: isContinuous, thread_id: 0},
+      });
+      expect(resolveLink(link, ctx)?.url).toMatchObject({query: {tid: '0'}});
+    }
+  );
 
   it.each(['invalid', 1e20, null])(
     'skips a link with an invalid start time of %p',

@@ -23,6 +23,28 @@ import {
 // cases used to cover) live in `links.spec.tsx`.
 
 describe('getToolsStringFromBlock', () => {
+  it('matches summaries to calls when results arrive out of order', () => {
+    const labels = getToolsStringFromBlock({
+      id: 'block-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      message: {
+        role: 'tool_use',
+        content: null,
+        tool_calls: [
+          {id: 'first', function: 'todo_write', args: '{}'},
+          {id: 'second', function: 'todo_write', args: '{}'},
+        ],
+      },
+      tool_results: [
+        {tool_call_id: 'second', tool_call_function: 'todo_write', content: '{}'},
+        {tool_call_id: 'first', tool_call_function: 'todo_write', content: '{}'},
+      ],
+      tool_links: [{kind: 'todo_write', params: {summary: 'Finished review'}}, null],
+    });
+
+    expect(labels).toEqual(['Updated todo list', 'Finished review']);
+  });
+
   it('keeps valid labels when another tool sends malformed arguments', () => {
     const labels = getToolsStringFromBlock({
       id: 'block-1',

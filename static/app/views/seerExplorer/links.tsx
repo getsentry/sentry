@@ -41,7 +41,7 @@ import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {callRecordLabel} from './callRecords';
-import {getStringArray, getText} from './toolParams';
+import {getStringArray, getText, type ToolParams} from './toolParams';
 import type {CallRecord, ToolCall, ToolLink, ToolResult} from './types';
 
 /**
@@ -100,7 +100,7 @@ export type LinkSubject = {
    */
   kind: 'api' | 'lib' | 'link';
   /** Path params for an api call, or the params attached to a seer-emitted link. */
-  params: ToolLink['params'];
+  params: ToolParams;
   method?: string;
   /** A lib method name, or the kind of a seer-emitted link. Matched against a rule's `id`. */
   name?: string;
@@ -320,10 +320,7 @@ export const LINK_RULES: LinkRule[] = [
     prefix: /\/profiles\/\{profile_id\}/,
     resolve: ({params, title}, {projects}) => {
       const {is_continuous, start_ts, end_ts, thread_id} = params;
-      const threadId =
-        typeof thread_id === 'number' || typeof thread_id === 'string'
-          ? thread_id
-          : undefined;
+      const threadId = getText(thread_id);
       const profileId = asUrlSegment(params.profile_id);
       if (!profileId) {
         return null;
@@ -959,7 +956,7 @@ function getApiScalar(value: qs.ParsedQuery[string] | undefined): string | undef
 function searchParamsFromApiCall(
   subject: LinkSubject,
   projects: LinkContext['projects']
-): Record<string, unknown> | null {
+): ToolParams | null {
   const {query = {}, path} = subject;
   const projectIds = projectIdsFromApiCall(subject, projects);
   if (projectIds === null) {
@@ -1038,7 +1035,7 @@ function projectIdsFromApiCall(
  * filters are built once and the dataset branch translates from there.
  */
 function searchUrl(
-  params: LinkSubject['params'],
+  params: ToolParams,
   projects?: Array<{id: string; slug: string}>
 ): LocationDescriptor | null {
   const {dataset, query, sort, stats_period} = params;
@@ -1106,10 +1103,7 @@ function searchUrl(
   return null;
 }
 
-function errorsQuery(
-  queryParams: qs.ParsedQuery,
-  params: LinkSubject['params']
-): qs.ParsedQuery {
+function errorsQuery(queryParams: qs.ParsedQuery, params: ToolParams): qs.ParsedQuery {
   const {y_axes, group_by} = params;
   const next: qs.ParsedQuery = {
     ...queryParams,
@@ -1145,10 +1139,7 @@ function errorsQuery(
   return next;
 }
 
-function logsQuery(
-  queryParams: qs.ParsedQuery,
-  params: LinkSubject['params']
-): qs.ParsedQuery {
+function logsQuery(queryParams: qs.ParsedQuery, params: ToolParams): qs.ParsedQuery {
   const {y_axes, group_by, mode} = params;
   const {query, sort, ...rest} = queryParams;
   const next: qs.ParsedQuery = {...rest, [LOGS_QUERY_KEY]: query || ''};
@@ -1177,10 +1168,7 @@ function logsQuery(
   return next;
 }
 
-function spansQuery(
-  queryParams: qs.ParsedQuery,
-  params: LinkSubject['params']
-): qs.ParsedQuery {
+function spansQuery(queryParams: qs.ParsedQuery, params: ToolParams): qs.ParsedQuery {
   const {y_axes, group_by, mode} = params;
   const {sort, ...rest} = queryParams;
   const next: qs.ParsedQuery = {...rest};
@@ -1224,7 +1212,7 @@ function spansQuery(
   return next;
 }
 
-function getTraceMetricFromParams(params: LinkSubject['params']): TraceMetric | null {
+function getTraceMetricFromParams(params: ToolParams): TraceMetric | null {
   const rawTraceMetric = params.trace_metric;
   if (
     !isRecord(rawTraceMetric) ||
@@ -1269,7 +1257,7 @@ function parseMetricsSort(
   return {field: sortField, kind};
 }
 
-function buildMetricsQueryParam(params: LinkSubject['params']): string[] | undefined {
+function buildMetricsQueryParam(params: ToolParams): string[] | undefined {
   const traceMetric = getTraceMetricFromParams(params);
   if (!traceMetric) {
     return undefined;
