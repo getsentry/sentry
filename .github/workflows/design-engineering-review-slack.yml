@@ -1,21 +1,27 @@
 # Posts a PR to the design-engineering team's Slack channel when it gets the
-# `Trigger: Design Engineering review` label. This asks the team to review a
-# draft or agent PR without requesting reviewers, which would notify every
-# CODEOWNERS team.
+# `Trigger: Design Engineering review` label, or when a Junior PR assigned to a
+# design engineer is ready for review. This asks the team to review a draft or
+# agent PR without requesting reviewers, which would notify every CODEOWNERS
+# team. The script decides which events post.
 name: design engineering review
 
 on:
   # pull_request_target so the label works on any PR, including forks, and the
   # workflow and its secret always come from master. It never checks out PR code.
   pull_request_target:
-    types: [labeled]
+    types: [labeled, assigned, ready_for_review]
 
 permissions: {}
 
 jobs:
   notify:
     name: Ask design engineering for review
-    if: "github.event.label.name == 'Trigger: Design Engineering review'"
+    # skips the job for most PRs; the script checks the rest
+    if: >-
+      github.event.label.name == 'Trigger: Design Engineering review' ||
+      (github.event.action != 'labeled' &&
+      github.event.pull_request.user.login == 'sentry-junior[bot]' &&
+      !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
