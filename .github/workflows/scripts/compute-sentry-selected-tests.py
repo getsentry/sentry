@@ -78,6 +78,9 @@ EXTRA_DIR_TO_TEST_MAPPING: dict[str, list[str]] = {
     "src/sentry/integrations/aws/cloudformation/": ["tests/sentry/integrations/aws/test_client.py"],
     # 74 parametrized JSON fixtures loaded via os.listdir(); coverage won't see them
     "fixtures/search-syntax/": ["tests/sentry/api/test_event_search.py"],
+    # test_types.py freezes the inbox event type registry, which modules here fill
+    # at import time, before any per-test coverage context is active.
+    "src/sentry/inbox/": ["tests/sentry/inbox/test_types.py"],
 }
 
 EXCLUDED_TEST_PATTERNS: list[re.Pattern[str]] = [
