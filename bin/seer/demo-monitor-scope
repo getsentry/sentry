@@ -7,9 +7,11 @@ from sentry.runner import configure
 configure()
 
 import sys
+from urllib.parse import urlparse
 
 from rest_framework.test import APIClient
 
+from sentry import options
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.workflows.base import REQUIRED_SERVICE_ACCOUNT_SCOPES
@@ -34,7 +36,7 @@ def describe(monitor_ids: list[int]) -> list[str]:
 def main() -> None:
     organization = Organization.objects.get(slug="sentry")
     first, second = Project.objects.filter(organization=organization, slug__in=sys.argv[1:3] or ["devserver", "internal"]).order_by("id")
-    client = APIClient()
+    client = APIClient(HTTP_HOST=urlparse(options.get("system.url-prefix")).netloc)
     client.force_authenticate(User.objects.filter(is_superuser=True).order_by("id").first())
     url = f"/api/0/organizations/{organization.slug}/seer/workflows/configs/"
 
@@ -53,7 +55,7 @@ def main() -> None:
     )
     write(f"POST with projectIds=[{first.slug}] -> {response.status_code}")
     if response.status_code >= 300:
-        sys.exit(f"> {response.data}")
+        sys.exit(f"> {getattr(response, 'data', response)}")
     config = response.data["workflow"] if "workflow" in response.data else response.data
     write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} issueFilters={config['issueFilters']}")
 
@@ -61,11 +63,11 @@ def main() -> None:
     other = other or Detector.objects.filter(project=second, status=0).order_by("id").first()
     detail = f"{url}{config['id']}/"
     response = client.put(detail, {"projectIds": [second.id]}, format="json")
-    write(f"PUT with projectIds -> {response.status_code} {response.data}")
+    write(f"PUT with projectIds -> {response.status_code} {getattr(response, 'data', response)}")
     response = client.put(detail, {"monitorIds": [*config["monitorIds"], other.id]}, format="json")
     write(f"PUT adding monitor {describe([other.id])} -> {response.status_code}")
     if response.status_code >= 300:
-        sys.exit(f"> {response.data}")
+        sys.exit(f"> {getattr(response, 'data', response)}")
     config = response.data["workflow"] if "workflow" in response.data else response.data
     write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} version={config['version']}")
     write(f"  edit it at /organizations/{organization.slug}/seer/automations/{config['id']}/")
