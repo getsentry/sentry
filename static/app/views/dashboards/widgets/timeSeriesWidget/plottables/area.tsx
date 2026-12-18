@@ -4,7 +4,10 @@ import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes'
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
-import {LOW_CONFIDENCE_OPACITY} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {
+  LINE_SERIES_Z,
+  LOW_CONFIDENCE_OPACITY,
+} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
 
@@ -13,12 +16,9 @@ import {
   DEFAULT_SEGMENT_BY,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
-import {
-  findLowConfidenceStretches,
-  LINE_SERIES_Z,
-  stretchVertices,
-} from './lowConfidenceStretches';
+import {findLowConfidenceStretches} from './findLowConfidenceStretches';
 import type {Plottable} from './plottable';
+import {stretchVertices} from './stretchVertices';
 import {YAxisOffsets} from './yAxisOffsets';
 
 type AreaPlottingOptions = ContinuousTimeSeriesPlottingOptions & {
