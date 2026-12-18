@@ -54,6 +54,7 @@ from sentry.shared_integrations.exceptions import ApiPaginationTruncated, Integr
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
+from .forge.migration import is_linked_through_forge
 from .forge.pipeline import (
     FORGE_LINK_STATE_KEY,
     BitbucketForgeConfirmInstallStep,
@@ -311,6 +312,14 @@ class BitbucketAuthorizeApiStep:
             )
         except AtlassianConnectValidationError:
             return PipelineStepResult.error("Unable to verify installation.")
+        if pipeline.organization is not None and is_linked_through_forge(
+            integration.metadata.get("uuid"), pipeline.organization.id
+        ):
+            return PipelineStepResult.error(
+                "This Bitbucket workspace is already connected to this organization through "
+                "the Sentry app for Bitbucket. Manage it from the app's settings page in "
+                "Bitbucket."
+            )
         pipeline.bind_state("external_id", integration.external_id)
         return PipelineStepResult.advance()
 
