@@ -1,8 +1,8 @@
 import type * as React from 'react';
 import styled from '@emotion/styled';
 import type {Placement} from '@floating-ui/react-dom';
-import type {HTMLMotionProps, MotionProps, MotionStyle} from 'framer-motion';
-import {motion, useIsPresent} from 'framer-motion';
+import type {HTMLMotionProps, MotionProps, MotionStyle} from 'motion/react';
+import {motion, useIsPresent} from 'motion/react';
 
 import type {OverlayArrowProps} from '@sentry/scraps/overlayArrow';
 import {OverlayArrow} from '@sentry/scraps/overlayArrow';

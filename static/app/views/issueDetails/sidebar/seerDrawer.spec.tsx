@@ -12,7 +12,7 @@ import {
   waitForElementToBeRemoved,
 } from 'sentry-test/reactTestingLibrary';
 
-import {SeerDrawer} from 'sentry/components/events/autofix/v3/drawer';
+import {SeerDrawer} from 'sentry/views/seer/autofix/drawer';
 
 function makeExplorerBlock({
   id = 'block-1',
@@ -332,8 +332,7 @@ describe('SeerDrawer', () => {
     });
 
     afterEach(() => {
-      // @ts-expect-error removing the jsdom stub added above
-      delete Element.prototype.scrollTo;
+      delete (Element.prototype as Partial<Element>).scrollTo;
     });
 
     it('scrolls the drawer body to the bottom on open for a completed run', async () => {

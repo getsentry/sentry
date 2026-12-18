@@ -236,12 +236,10 @@ describe('AutomationsList', () => {
       });
     }
 
-    // The tooltip stays disabled until monitors load, and enabling it remounts
-    // the trigger, so query the trigger fresh once it is enabled
-    async function hoverMonitors(text: string) {
-      await waitFor(() =>
-        expect(screen.getByText(text).closest('[aria-describedby]')).not.toBeNull()
-      );
+    // The tooltip stays disabled until monitors load, so hover only once
+    // they have been fetched
+    async function hoverMonitors(text: string, detectorsRequest: jest.Mock) {
+      await waitFor(() => expect(detectorsRequest).toHaveBeenCalled());
       await userEvent.hover(screen.getByText(text));
     }
 
@@ -276,7 +274,7 @@ describe('AutomationsList', () => {
 
     it('lists monitor names as links on hover', async () => {
       mockConfigs([metricConfig('1', 'metrics', [1, 2])]);
-      MockApiClient.addMockResponse({
+      const detectorsRequest = MockApiClient.addMockResponse({
         url: detectorsUrl,
         body: [
           MetricDetectorFixture({id: '1', name: 'Error rate'}),
@@ -286,7 +284,7 @@ describe('AutomationsList', () => {
 
       render(<AutomationsList />, {organization});
 
-      await hoverMonitors('2 monitors');
+      await hoverMonitors('2 monitors', detectorsRequest);
       expect((await screen.findByText('Error rate')).closest('a')).toHaveAttribute(
         'href',
         '/organizations/org-slug/monitors/1/'
@@ -300,7 +298,7 @@ describe('AutomationsList', () => {
     it('shows five monitors and a remainder count for six or more', async () => {
       const ids = [1, 2, 3, 4, 5, 6, 7];
       mockConfigs([metricConfig('1', 'metrics', ids)]);
-      MockApiClient.addMockResponse({
+      const detectorsRequest = MockApiClient.addMockResponse({
         url: detectorsUrl,
         body: ids.map(id =>
           MetricDetectorFixture({id: String(id), name: `Monitor ${id}`})
@@ -309,7 +307,7 @@ describe('AutomationsList', () => {
 
       render(<AutomationsList />, {organization});
 
-      await hoverMonitors('7 monitors');
+      await hoverMonitors('7 monitors', detectorsRequest);
       expect(await screen.findByText('Monitor 5')).toBeInTheDocument();
       expect(screen.queryByText('Monitor 6')).not.toBeInTheDocument();
       expect(screen.getByText('+2 more')).toBeInTheDocument();
@@ -327,7 +325,7 @@ describe('AutomationsList', () => {
 
       await userEvent.hover(await screen.findByText('1 monitor'));
       expect(screen.queryByText('Error rate')).not.toBeInTheDocument();
-      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', {name: 'Monitors'})).not.toBeInTheDocument();
     });
   });
 });

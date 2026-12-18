@@ -14,5 +14,5 @@ const transform = {
   },
 };
 
-// eslint-disable-next-line @sentry/no-default-exports -- Jest loads transforms through their default export.
+// eslint-disable-next-line @sentry/no-default-exports-outside-routes -- Jest loads transforms through their default export.
 export default transform;

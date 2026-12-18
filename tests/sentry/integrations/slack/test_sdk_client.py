@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from slack_sdk.errors import SlackApiError
 

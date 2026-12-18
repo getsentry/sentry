@@ -1,4 +1,7 @@
-import styled from '@emotion/styled';
+import {useTheme} from '@emotion/react';
+
+import {Flex} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 /**
  * Used in new inbox
@@ -8,28 +11,27 @@ import styled from '@emotion/styled';
 type Props = {shortId: string; avatar?: React.ReactNode; className?: string};
 
 export function ShortId({shortId, avatar, className}: Props) {
+  const theme = useTheme();
   return (
-    <Wrapper className={className}>
-      <AvatarWrapper>{avatar}</AvatarWrapper>
-      <IdWrapper>{shortId}</IdWrapper>
-    </Wrapper>
+    <Flex align="center" gap="xs" className={className}>
+      {avatar && (
+        <Flex align="center" flexShrink={0}>
+          {avatar}
+        </Flex>
+      )}
+      <Text
+        size="xs"
+        variant="inherit"
+        ellipsis
+        // Short IDs are all caps. Text trims to the font's ascent and descent,
+        // and Rubik's descent is taller than the space above its caps, so the
+        // caps sit above the avatar's center. Trimming to the cap height centers
+        // them, and the equal padding keeps overshoot like Q's tail from being
+        // clipped by the ellipsis overflow.
+        style={{textBoxEdge: 'cap alphabetic', paddingBlock: theme.space['2xs']}}
+      >
+        {shortId}
+      </Text>
+    </Flex>
   );
 }
-
-const Wrapper = styled('div')`
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: ${p => p.theme.font.size.xs};
-`;
-const AvatarWrapper = styled('div')`
-  margin-right: 3px;
-  flex-shrink: 0;
-`;
-
-const IdWrapper = styled('div')`
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`;

@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.slack.webhooks.action import (
     ENABLE_SLACK_SUCCESS_MESSAGE,
@@ -71,6 +71,12 @@ class EnableNotificationsActionTest(BaseEventTest):
                 provider="slack",
             )
             assert provider.value == "always"
+            assert NotificationSettingProvider.objects.filter(
+                user_id=self.user.id, type="inboxInvestigations", provider="slack"
+            ).exists()
+            assert not NotificationSettingProvider.objects.filter(
+                user_id=self.user.id, type="inboxCompletionStatus"
+            ).exists()
 
     def test_enable_all_slack_block_kit(self) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):

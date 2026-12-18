@@ -62,6 +62,7 @@ export function ReleaseCommit({commit}: ReleaseCommitProps) {
           {commit.author ? <UserAvatar size={16} user={commit.author} /> : null}
           <Meta>
             <Tooltip
+              aria-label={t('Commit author')}
               title={tct(
                 'The email [actorEmail] is not a member of your organization. [inviteUser:Invite] them or link additional emails in [accountSettings:account settings].',
                 {
@@ -134,7 +135,7 @@ const StyledLink = styled(Link)`
 
 const Message = styled(TextOverflow)`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Meta = styled(TextOverflow)`
@@ -169,7 +170,7 @@ const MetaWrapper = styled('div')`
   gap: ${p => p.theme.space.xs};
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const AuthorWrapper = styled('span')`

@@ -45,7 +45,6 @@ from sentry.seer.workflows.base import (
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.executions import finish_execution_if_outputs_done
-from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.services.eventstore.models import GroupEvent
 from sentry.viewer_context import ActorId, ActorType
 from sentry.workflow_engine.models import (
@@ -270,8 +269,11 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
                         resolved_source=source,
                         project_ids=[source.project_id],
                         filters={},
+                        workflow_launch="background",
                     )
-                SeerWorkflowOutputLink.objects.get_or_create(execution=execution, notebook=notebook)
+                SeerWorkflowRunLifecycle(
+                    run_id=execution.run_id, organization_id=config.organization_id
+                ).link_output(execution_id=execution.id, notebook_id=notebook.id)
         except Exception:
             logger.exception(
                 "seer.workflow.investigation_dispatch_failed",

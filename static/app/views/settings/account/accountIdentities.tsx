@@ -131,7 +131,7 @@ function IdentityItem({identity, onDisconnect}: IdentityItemProps) {
   );
 }
 
-function AccountIdentities() {
+export default function AccountIdentities() {
   const queryClient = useQueryClient();
   const {
     data: identities = EMPTY_ARRAY,
@@ -246,5 +246,3 @@ const IdentityDateTime = styled(DateTime)`
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
 `;
-
-export default AccountIdentities;

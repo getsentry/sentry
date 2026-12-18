@@ -1,21 +1,16 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
-
-import {ConfigStore} from 'sentry/stores/configStore';
 
 import {ReplayAccess, ReplayAccessFallbackAlert} from './replayAccess';
 
 describe('ReplayAccess', () => {
-  const user = UserFixture({id: '1'});
-
-  beforeEach(() => {
-    ConfigStore.set('user', user);
+  const organizationWithoutReplayAccess = OrganizationFixture({
+    access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
   });
 
-  it('renders children when hasGranularReplayPermissions is false', () => {
-    const organization = OrganizationFixture({hasGranularReplayPermissions: false});
+  it('renders children when the user has the replay:read scope', () => {
+    const organization = OrganizationFixture();
 
     render(
       <ReplayAccess fallback={<div>No access</div>}>
@@ -28,34 +23,12 @@ describe('ReplayAccess', () => {
     expect(screen.queryByText('No access')).not.toBeInTheDocument();
   });
 
-  it('renders children when user is in replayAccessMembers', () => {
-    const organization = OrganizationFixture({
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [1],
-    });
-
+  it('renders fallback when the user lacks the replay:read scope', () => {
     render(
       <ReplayAccess fallback={<div>No access</div>}>
         <div>Has access</div>
       </ReplayAccess>,
-      {organization}
-    );
-
-    expect(screen.getByText('Has access')).toBeInTheDocument();
-    expect(screen.queryByText('No access')).not.toBeInTheDocument();
-  });
-
-  it('renders fallback when user is not in replayAccessMembers', () => {
-    const organization = OrganizationFixture({
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999],
-    });
-
-    render(
-      <ReplayAccess fallback={<div>No access</div>}>
-        <div>Has access</div>
-      </ReplayAccess>,
-      {organization}
+      {organization: organizationWithoutReplayAccess}
     );
 
     expect(screen.queryByText('Has access')).not.toBeInTheDocument();
@@ -63,16 +36,11 @@ describe('ReplayAccess', () => {
   });
 
   it('renders null fallback by default when user does not have access', () => {
-    const organization = OrganizationFixture({
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999],
-    });
-
     const {container} = render(
       <ReplayAccess>
         <div>Has access</div>
       </ReplayAccess>,
-      {organization}
+      {organization: organizationWithoutReplayAccess}
     );
 
     expect(screen.queryByText('Has access')).not.toBeInTheDocument();

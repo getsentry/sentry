@@ -8,7 +8,7 @@
  * and tests for optional props are in index.props.spec.tsx.
  */
 
-import {Fragment, useState} from 'react';
+import {Fragment, useLayoutEffect, useState} from 'react';
 
 import {
   act,
@@ -23,7 +23,10 @@ import {
 import {GlobalModal} from '@sentry/scraps/modal';
 
 import {CommandPaletteHotkeys} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
-import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
+import {
+  SearchQueryBuilder,
+  type SearchQueryBuilderProps,
+} from 'sentry/components/searchQueryBuilder';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
 import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
 
@@ -424,6 +427,25 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('rendering search query builder', () => {
+    it('offers suggestions when focusing a gap between filters without sections', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="is:unresolved assigned:me"
+          filterKeySections={[]}
+        />
+      );
+
+      const inputs = screen.getAllByRole('combobox', {name: 'Add a search term'});
+      await userEvent.click(inputs[1]!);
+      await userEvent.click(await screen.findByRole('option', {name: 'browser.name'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Chrome'}));
+
+      expect(
+        await screen.findByRole('row', {name: 'browser.name:Chrome'})
+      ).toBeInTheDocument();
+    });
+
     it('does not show the size-limit prompt after the user searches filter keys', async () => {
       const manyMatchingFilterKeys = Object.fromEntries(
         Array.from({length: 20}, (_, index) => [
@@ -611,6 +633,358 @@ describe('SearchQueryBuilder', () => {
       });
       expect(mockOnBlur).toHaveBeenCalledWith('ab', expectedQueryState);
     });
+
+    it('does not call onChange or onSearch when initialQuery changes', async () => {
+      const mockOnChange = jest.fn();
+      const mockOnSearch = jest.fn();
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="a"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="browser.name:firefox"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await screen.findByRole('row', {name: 'browser.name:firefox'});
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery=""
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('row', {name: 'browser.name:firefox'})
+        ).not.toBeInTheDocument();
+      });
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockOnSearch).not.toHaveBeenCalled();
+    });
+
+    it('calls onChange and onSearch once when the user commits after initialQuery changes', async () => {
+      const mockOnChange = jest.fn();
+      const mockOnSearch = jest.fn();
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery=""
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="a"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await screen.findByRole('row', {name: 'a'});
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('b{enter}');
+
+      await waitFor(() => {
+        expect(mockOnSearch).toHaveBeenCalledTimes(1);
+      });
+      expect(mockOnSearch).toHaveBeenCalledWith('ab', expect.anything());
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(mockOnChange).toHaveBeenCalledWith('ab', expect.anything());
+    });
+
+    it('does not call onChange or onSearch when initialQuery changes to the displayed uncommitted query', async () => {
+      const mockOnChange = jest.fn();
+      const mockOnSearch = jest.fn();
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="browser.name:firefox"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('foo{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+      await screen.findByRole('row', {name: 'foo'});
+
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="browser.name:firefox foo"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await userEvent.click(document.body);
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockOnSearch).not.toHaveBeenCalled();
+    });
+
+    it('calls onSearch when it remounts inside a provider holding a different query', async () => {
+      const mockOnSearch = jest.fn();
+      const {rerender} = render(
+        <SearchQueryBuilderProvider {...defaultProps} onSearch={mockOnSearch}>
+          <SearchQueryBuilder {...defaultProps} onSearch={mockOnSearch} />
+        </SearchQueryBuilderProvider>
+      );
+      rerender(
+        <SearchQueryBuilderProvider {...defaultProps} onSearch={mockOnSearch}>
+          {null}
+        </SearchQueryBuilderProvider>
+      );
+      rerender(
+        <SearchQueryBuilderProvider {...defaultProps} onSearch={mockOnSearch}>
+          <SearchQueryBuilder
+            {...defaultProps}
+            initialQuery="browser.name:firefox"
+            onSearch={mockOnSearch}
+          />
+        </SearchQueryBuilderProvider>
+      );
+
+      await waitFor(() => {
+        expect(mockOnSearch).toHaveBeenCalledTimes(1);
+      });
+      expect(mockOnSearch).toHaveBeenCalledWith(
+        'browser.name:firefox',
+        expect.anything()
+      );
+    });
+
+    it('calls onChange when the user types back to the initialQuery', async () => {
+      const mockOnChange = jest.fn();
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="a"
+          onChange={mockOnChange}
+          queryInterface={QueryInterfaceType.TEXT}
+        />
+      );
+
+      await userEvent.type(screen.getByRole('textbox'), '{backspace}a');
+
+      await waitFor(() => {
+        expect(mockOnChange).toHaveBeenCalledTimes(2);
+      });
+      expect(mockOnChange).toHaveBeenNthCalledWith(1, '', expect.anything());
+      expect(mockOnChange).toHaveBeenNthCalledWith(2, 'a', expect.anything());
+    });
+
+    describe('with a parent that feeds onSearch back into initialQuery', () => {
+      function ParentControlledSearchQueryBuilder({
+        onChange,
+        onSearch,
+      }: Pick<SearchQueryBuilderProps, 'onChange' | 'onSearch'>) {
+        const [query, setQuery] = useState('browser.name:firefox');
+
+        return (
+          <Fragment>
+            <button type="button" onClick={() => setQuery('a')}>
+              Change query externally
+            </button>
+            <SearchQueryBuilder
+              {...defaultProps}
+              initialQuery={query}
+              onChange={onChange}
+              onSearch={(newQuery, state) => {
+                onSearch?.(newQuery, state);
+                setQuery(newQuery);
+              }}
+            />
+          </Fragment>
+        );
+      }
+
+      it('calls onChange once when the user clears the query', async () => {
+        const mockOnChange = jest.fn();
+        const mockOnSearch = jest.fn();
+        render(
+          <ParentControlledSearchQueryBuilder
+            onChange={mockOnChange}
+            onSearch={mockOnSearch}
+          />
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Clear search query'}));
+
+        await waitFor(() => {
+          expect(mockOnChange).toHaveBeenCalledTimes(1);
+        });
+        expect(mockOnChange).toHaveBeenCalledWith('', expect.anything());
+        expect(mockOnSearch).toHaveBeenLastCalledWith('', expect.anything());
+      });
+
+      it('calls onChange when the user presses enter on uncommitted free text', async () => {
+        const mockOnChange = jest.fn();
+        const mockOnSearch = jest.fn();
+        render(
+          <ParentControlledSearchQueryBuilder
+            onChange={mockOnChange}
+            onSearch={mockOnSearch}
+          />
+        );
+        const getInputs = () =>
+          screen.getAllByRole<HTMLInputElement>('combobox', {name: 'Add a search term'});
+
+        await userEvent.click(getInputs().at(-1)!);
+        await userEvent.keyboard('foo{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+        await screen.findByRole('row', {name: 'foo'});
+        await userEvent.click(getInputs().find(input => input.value === 'foo')!);
+        await userEvent.keyboard('{enter}');
+
+        await waitFor(() => {
+          expect(mockOnChange).toHaveBeenCalledTimes(1);
+        });
+        expect(mockOnChange).toHaveBeenCalledWith(
+          'browser.name:firefox foo',
+          expect.anything()
+        );
+        expect(mockOnSearch).toHaveBeenLastCalledWith(
+          'browser.name:firefox foo',
+          expect.anything()
+        );
+      });
+
+      it('calls onChange and onSearch once when the user commits after an external change', async () => {
+        const mockOnChange = jest.fn();
+        const mockOnSearch = jest.fn();
+        render(
+          <ParentControlledSearchQueryBuilder
+            onChange={mockOnChange}
+            onSearch={mockOnSearch}
+          />
+        );
+
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Change query externally'})
+        );
+        await screen.findByRole('row', {name: 'a'});
+        await userEvent.click(getLastInput());
+        await userEvent.keyboard('b{enter}');
+
+        await waitFor(() => {
+          expect(mockOnSearch).toHaveBeenCalledTimes(1);
+        });
+        expect(mockOnSearch).toHaveBeenCalledWith('ab', expect.anything());
+        expect(mockOnChange).toHaveBeenCalledTimes(1);
+        expect(mockOnChange).toHaveBeenCalledWith('ab', expect.anything());
+      });
+    });
+
+    describe('with a parent that replaces a cleared query', () => {
+      function ParentReplacingSearchQueryBuilder({
+        onChange,
+        onSearch,
+      }: Pick<SearchQueryBuilderProps, 'onChange' | 'onSearch'>) {
+        const [query, setQuery] = useState('browser.name:firefox');
+
+        return (
+          <SearchQueryBuilder
+            {...defaultProps}
+            initialQuery={query}
+            onChange={onChange}
+            onSearch={(newQuery, state) => {
+              onSearch?.(newQuery, state);
+              setQuery(newQuery || 'browser.name:chrome');
+            }}
+          />
+        );
+      }
+
+      it('does not call onChange or onSearch for the replacement when the user clears the query', async () => {
+        const mockOnChange = jest.fn();
+        const mockOnSearch = jest.fn();
+        render(
+          <ParentReplacingSearchQueryBuilder
+            onChange={mockOnChange}
+            onSearch={mockOnSearch}
+          />
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Clear search query'}));
+        await screen.findByRole('row', {name: 'browser.name:chrome'});
+
+        expect(mockOnChange.mock.calls.map(([query]) => query)).toEqual(['']);
+        expect(mockOnSearch).not.toHaveBeenCalledWith(
+          'browser.name:chrome',
+          expect.anything()
+        );
+      });
+    });
+
+    describe('with a parent that remaps initialQuery in a layout effect', () => {
+      function QueryRemapper({
+        query,
+        onRemap,
+      }: {
+        onRemap: (query: string) => void;
+        query: string;
+      }) {
+        useLayoutEffect(() => {
+          if (query === 'browser.name:safari') {
+            onRemap('browser.name:chrome');
+          }
+        }, [onRemap, query]);
+
+        return null;
+      }
+
+      function ParentRemappingSearchQueryBuilder({
+        onChange,
+        onSearch,
+      }: Pick<SearchQueryBuilderProps, 'onChange' | 'onSearch'>) {
+        const [query, setQuery] = useState('browser.name:firefox');
+
+        return (
+          <Fragment>
+            <QueryRemapper query={query} onRemap={setQuery} />
+            <button type="button" onClick={() => setQuery('browser.name:safari')}>
+              Change query externally
+            </button>
+            <SearchQueryBuilder
+              {...defaultProps}
+              initialQuery={query}
+              onChange={onChange}
+              onSearch={onSearch}
+            />
+          </Fragment>
+        );
+      }
+
+      it('does not call onChange or onSearch when initialQuery changes in consecutive commits', async () => {
+        const mockOnChange = jest.fn();
+        const mockOnSearch = jest.fn();
+        render(
+          <ParentRemappingSearchQueryBuilder
+            onChange={mockOnChange}
+            onSearch={mockOnSearch}
+          />
+        );
+
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Change query externally'})
+        );
+        await screen.findByRole('row', {name: 'browser.name:chrome'});
+
+        expect(mockOnChange).not.toHaveBeenCalled();
+        expect(mockOnSearch).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('actions', () => {
@@ -667,6 +1041,9 @@ describe('SearchQueryBuilder', () => {
         fireEvent.click(clearButton);
       });
 
+      expect(
+        await screen.findByRole('combobox', {name: 'Add a search term'})
+      ).toHaveValue('');
       expect(mockOnSearch.mock.calls).toEqual([['']]);
       expect(screen.queryByRole('row', {name: /browser\.name/})).not.toBeInTheDocument();
     });
@@ -774,6 +1151,48 @@ describe('SearchQueryBuilder', () => {
       });
       expect(screen.getByRole('row', {name: 'browser.name:firefox'})).toBeInTheDocument();
     });
+
+    it.each([
+      [
+        'Backspace',
+        'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
+        3,
+        'browser.name:chrome',
+      ],
+      [
+        'Delete',
+        'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
+        2,
+        'browser.name:firefox',
+      ],
+      [
+        'Backspace',
+        '(browser.name:firefox (custom_tag_name:123) browser.name:chrome)',
+        3,
+        'custom_tag_name:123 browser.name:chrome',
+      ],
+    ])(
+      'removes the matching paren of each deleted paren with Ctrl+%s in %s',
+      async (key, initialQuery, inputIndex, expectedQuery) => {
+        const mockOnChange = jest.fn();
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            onChange={mockOnChange}
+            initialQuery={initialQuery}
+          />
+        );
+
+        await userEvent.click(
+          screen.getAllByRole('combobox', {name: 'Add a search term'})[inputIndex]!
+        );
+        await userEvent.keyboard(`{Control>}{${key}}{/Control}`);
+
+        await waitFor(() => {
+          expect(mockOnChange).toHaveBeenCalledWith(expectedQuery, expect.anything());
+        });
+      }
+    );
 
     it('clears the query with Ctrl+Backspace from an empty trailing input', async () => {
       const mockOnSearch = jest.fn();
@@ -1328,7 +1747,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('Error message or transaction name')
       ).toBeInTheDocument();
-      expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+      expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
     });
 
     it('shows attribute details when hovering over a filter key for a tag', async () => {
@@ -1343,7 +1762,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('shows the tag details when hovering over an explicit tag key that shares a field name', async () => {
@@ -1365,7 +1784,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('can remove a token by clicking the delete button', async () => {
@@ -1615,6 +2034,37 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('filter key suggestions', () => {
+    it('can search for and select a key beyond the visible sections with the keyboard', async () => {
+      const keys = Array.from({length: 101}, (_, index) => 'field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[
+            {label: 'First', value: 'first', children: keys.slice(0, 50)},
+            {label: 'Second', value: 'second', children: keys.slice(50)},
+          ]}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      expect(
+        await screen.findByText('Use search to find more options…')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'field.99'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'field.100'})).not.toBeInTheDocument();
+
+      await userEvent.keyboard('field.');
+      await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(8));
+      await userEvent.keyboard('100');
+      expect(await screen.findByRole('option', {name: 'field.100'})).toBeInTheDocument();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(await screen.findByRole('row', {name: /field\.100:/})).toBeInTheDocument();
+    });
+
     it('highlights typed substrings in filter key suggestions', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="" />);
       await userEvent.click(getLastInput());
@@ -1637,6 +2087,28 @@ describe('SearchQueryBuilder', () => {
       expect(
         within(browserNameOption).getByTestId('sqb-highlighted-match')
       ).toHaveTextContent('bro');
+    });
+
+    it('promotes a key below the search result limit before trimming the menu', async () => {
+      const keys = Array.from({length: 12}, (_, index) => 'custom.field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[]}
+          prioritizedFilterKeys={['custom.field.11']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('custom');
+      const options = await screen.findAllByRole('option');
+      expect(options).toHaveLength(8);
+      expect(options[0]).toHaveAccessibleName('custom.field.11');
+      expect(options[1]).toHaveAccessibleName('custom.field.0');
     });
 
     it('sorts prioritized filter keys above better scoring matches', async () => {

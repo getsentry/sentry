@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
+from django.db import router, transaction
 from django.db.models import Q, QuerySet
 from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
@@ -42,10 +43,13 @@ from sentry.seer.autofix.feature.models import (
 from sentry.seer.autofix.open_prs import get_open_prs
 from sentry.seer.autofix.pr_iteration.feedback import (
     Feedback,
-    feedback_text,
     serialize_feedback,
 )
-from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, hands_off_to_coding_agent
+from sentry.seer.autofix.single_run import (
+    CODING_AGENT_HANDOFF_KEY,
+    SINGLE_RUN_ENABLE_CODING_KEY,
+    hands_off_to_coding_agent,
+)
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
     AgenticTriageCohort,
@@ -251,6 +255,8 @@ def continue_single_run(
     billing_feature: int,
     user: User | RpcUser,
     can_publish: bool,
+    retry_block_id: str | None = None,
+    retry_input_revision: int | None = None,
 ) -> SeerRun:
     # A run handing off to the project's coding agent never gets code tools, so Seer doesn't
     # write a fix the agent is also writing.
@@ -268,6 +274,8 @@ def continue_single_run(
         referrer=referrer,
         billing_feature=billing_feature,
         operation=SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
+        retry_block_id=retry_block_id,
+        retry_input_revision=retry_input_revision,
     )
 
 
@@ -275,6 +283,7 @@ def continue_single_run_from_pr_feedback(
     agent_run: SeerAgentRun,
     group: Group,
     *,
+    reply: str,
     feedback: Sequence[Feedback],
     iteration_index: int,
     iteration_id: int | None,
@@ -286,7 +295,7 @@ def continue_single_run_from_pr_feedback(
     return _continue_single_run(
         agent_run,
         group,
-        reply=feedback_text(feedback),
+        reply=reply,
         user=None,
         enable_coding=enable_coding,
         pr_internal_settings=(
@@ -317,6 +326,8 @@ def _continue_single_run(
     billing_feature: int,
     operation: SeerOperation,
     pr_feedback: PrIterationStepArgs | None = None,
+    retry_block_id: str | None = None,
+    retry_input_revision: int | None = None,
 ) -> SeerRun:
     from sentry.seer.autofix.on_completion_hook import AutofixOnCompletionHook
 
@@ -337,6 +348,13 @@ def _continue_single_run(
         )
         raise
 
+    if enable_coding and agent_run.extras.get(SINGLE_RUN_ENABLE_CODING_KEY) is not True:
+        with transaction.atomic(router.db_for_write(SeerAgentRun)):
+            locked = SeerAgentRun.objects.select_for_update().get(id=agent_run.id)
+            extras = {**locked.extras, SINGLE_RUN_ENABLE_CODING_KEY: True}
+            locked.update(extras=extras)
+        agent_run.extras = extras
+
     payload = AutofixSingleRunFeaturePayload(
         group_id=group.id,
         project_id=group.project_id,
@@ -347,6 +365,8 @@ def _continue_single_run(
         should_run_repo_checks=True,
         existing_run_id=agent_run.run.seer_run_state_id,
         reply=reply,
+        retry_block_id=retry_block_id,
+        retry_input_revision=retry_input_revision,
         pr_internal_settings=pr_internal_settings,
         coding_agent_handoff=hands_off_to_coding_agent(agent_run),
         pr_feedback=pr_feedback,
@@ -536,6 +556,8 @@ def trigger_autofix_feature(
     # even if the project's handoff settings change mid-run.
     if hand_off:
         extras[CODING_AGENT_HANDOFF_KEY] = True
+    if single_run:
+        extras[SINGLE_RUN_ENABLE_CODING_KEY] = enable_coding
 
     user_org_context = collect_user_org_context(
         args.user,
@@ -553,6 +575,9 @@ def trigger_autofix_feature(
             title=f"Autofix — {short_id}" if single_run else f"Autofix RCA — {short_id}",
             flush=args.flush,
             extras=extras,
+            enable_turn_queue=features.has(
+                "organizations:seer-explorer-turn-queue", group.organization, actor=args.user
+            ),
         )
     elif existing_agent_run is not None:
         run = client.continue_feature_run(

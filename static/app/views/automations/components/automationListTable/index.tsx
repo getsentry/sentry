@@ -7,11 +7,10 @@ import NoAlertsImage from 'sentry-images/features/alerts-not-found.svg';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {getNextSort} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {SelectAllHeaderCheckbox} from 'sentry/components/workflowEngine/ui/selectAllHeaderCheckbox';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
@@ -54,7 +53,7 @@ function HeaderCell({
   sort: Sort | undefined;
   className?: string;
   sortKey?: string;
-} & Omit<ComponentProps<typeof SimpleTable.HeaderCell>, 'sort'>) {
+} & Omit<ComponentProps<typeof Table.HeaderCell>, 'sort'>) {
   const [, setSortQuery] = useQueryStates(sortQueryParsers);
   const handleSort = () => {
     if (!sortKey) {
@@ -67,13 +66,13 @@ function HeaderCell({
   };
 
   return (
-    <SimpleTable.HeaderCell
+    <Table.HeaderCell
       {...props}
       sort={sort && sortKey === sort?.field ? sort.kind : undefined}
       handleSortClick={sortKey ? handleSort : undefined}
     >
       {children}
-    </SimpleTable.HeaderCell>
+    </Table.HeaderCell>
   );
 }
 
@@ -153,7 +152,7 @@ export function AutomationListTable({
       columns={AUTOMATION_COLUMNS}
       header={
         !canEditAutomations || selected.size === 0 ? (
-          <SimpleTable.HeaderRow key="header">
+          <Table.HeaderRow key="header">
             <HeaderCell sort={sort} sortKey="name">
               <Flex gap="md" align="center">
                 {canEditAutomations && (
@@ -175,7 +174,7 @@ export function AutomationListTable({
             <HeaderCell sort={sort} sortKey="connectedDetectors">
               {t('Monitors')}
             </HeaderCell>
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         ) : (
           <AutomationsTableActions
             key="actions"
@@ -202,7 +201,7 @@ export function AutomationListTable({
         />
       )}
       {isSuccess && automations.length === 0 && (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <StyledFlex gap="xl" direction="column" align="center">
             <img src={NoAlertsImage} />
             <Heading as="h3">{t('No alerts found.')}</Heading>
@@ -218,9 +217,9 @@ export function AutomationListTable({
               {t('Search Monitors')}
             </LinkButton>
           </StyledFlex>
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
-      {isError && <SimpleTable.Error message={t('Error loading alerts')} />}
+      {isError && <Table.Error message={t('Error loading alerts')} />}
       {isPending && <LoadingSkeletons />}
       {isSuccess &&
         automations.map(automation => (
@@ -248,7 +247,7 @@ const AUTOMATION_COLUMNS: TableColumnConfig[] = [
   {key: 'connected-monitors', visible: {'4xl': true}, width: '1fr'},
 ];
 
-const AutomationsSimpleTable = styled(SimpleTable)`
+const AutomationsSimpleTable = styled(Table)`
   margin-bottom: ${p => p.theme.space.xl};
 `;
 

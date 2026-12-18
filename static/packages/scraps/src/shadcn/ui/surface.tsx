@@ -1,6 +1,2 @@
-import type {ComponentProps} from 'react';
-
-import {Surface} from '@sentry/scraps/layout';
-
-export {Surface};
-export type SurfaceProps = ComponentProps<typeof Surface>;
+// Layered backgrounds and overlay elevation.
+export {Surface, type SurfaceProps} from '@sentry/scraps/layout';

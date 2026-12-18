@@ -35,7 +35,7 @@ const themeMutationOptions = mutationOptions({
   },
 });
 
-function AccountAppearance() {
+export default function AccountAppearance() {
   const organization = useOrganization({allowNull: true});
   const user = useUser();
 
@@ -74,5 +74,3 @@ function AccountAppearance() {
     </Fragment>
   );
 }
-
-export default AccountAppearance;

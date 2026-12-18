@@ -46,18 +46,6 @@
   }
 
   /*
-  // Open dropdowns
-  */
-  .open > a {
-    &,
-    &:hover,
-    &:focus {
-      background-color: #afa3bb;
-      border-color: #3b6ecc;
-    }
-  }
-
-  /*
   // Prevent IE8 from misplacing imgs
   //
   // See https://github.com/h5bp/html5-boilerplate/issues/984#issuecomment-3985989
@@ -125,22 +113,4 @@
   > .active {
     display: block;
   }
-}
-
-/*
-// Dropdowns
-// -------------------------
-
-// Specific dropdowns
-*/
-.nav-tabs .dropdown-menu {
-  /*
-  // make dropdown border overlap tab border
-  */
-  margin-top: -1px;
-  /*
-  // Remove the top rounded corners here since there is a hard edge above the menu
-  */
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
 }

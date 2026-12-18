@@ -1,7 +1,17 @@
 import type {Location, LocationDescriptor} from 'history';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 
-import type {PlainRoute} from 'sentry/types/legacyReactRouter';
+/**
+ * Vendored from react-router v3 for the legacy router fixtures.
+ */
+export interface PlainRoute<Props = any> {
+  childRoutes?: PlainRoute[] | undefined;
+  children?: React.ReactNode;
+  component?: React.ComponentType<any> | undefined;
+  indexRoute?: PlainRoute | undefined;
+  path?: string | undefined;
+  props?: Props | undefined;
+}
 
 export interface InjectedRouter<P = Record<string, string | undefined>, Q = any> {
   go: (n: number) => void;

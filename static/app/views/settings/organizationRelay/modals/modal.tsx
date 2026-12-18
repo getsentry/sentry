@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {t} from 'sentry/locale';
@@ -27,24 +26,22 @@ export function Modal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>{title}</Header>
+      <Header title={title} />
       <Body>{content}</Body>
       <Footer>
-        <Grid flow="column" align="center" gap="lg">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            onClick={event => {
-              event.preventDefault();
-              onSave();
-            }}
-            disabled={disabled}
-            type="submit"
-            variant="primary"
-            form="relay-form"
-          >
-            {btnSaveLabel}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          onClick={event => {
+            event.preventDefault();
+            onSave();
+          }}
+          disabled={disabled}
+          type="submit"
+          variant="primary"
+          form="relay-form"
+        >
+          {btnSaveLabel}
+        </Button>
       </Footer>
     </Fragment>
   );

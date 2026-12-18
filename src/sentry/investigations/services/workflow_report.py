@@ -1,5 +1,6 @@
 """Read the public investigation artifacts from a notebook's latest workflow."""
 
+import re
 from typing import Any
 
 from django.db.models import F, Q
@@ -8,7 +9,25 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.types import (
+    PARTICIPANTS_NODE,
+    InvestigationParticipant,
+    parse_participants_artifact,
+)
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
+
+TRACE_ID_RE = re.compile(r"[0-9a-f]{32}")
+
+
+def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
+    """The people Seer found to tag for the run, strongest match first."""
+    if run is None:
+        return []
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    artifact = parse_participants_artifact(next(iter(outputs), None))
+    return artifact["participants"] if artifact else []
 
 
 def work_status(status: str) -> str:
@@ -20,13 +39,15 @@ def work_status(status: str) -> str:
     }.get(status, status)
 
 
-def public_activity(node_id: str, attempt: dict[str, Any]) -> list[tuple[str, dict[str, str]]]:
+def public_activity(
+    node_id: str, child: str, attempt: dict[str, Any]
+) -> list[tuple[str, dict[str, str]]]:
     """Only display the public messages and tool labels from the current Explorer attempt."""
     entries: list[tuple[str, dict[str, str]]] = []
     if not attempt:
         return entries
     for index, block in enumerate(attempt["session"]["blocks"]):
-        prefix = f"{node_id}:{attempt['explorer_run_id']}:{block.get('id') or index}"
+        prefix = f"{node_id}:{child}:{block.get('id') or index}"
         when = block.get("timestamp") or attempt["updatedAt"]
         msg = block["message"]
         if msg.get("role") == "assistant" and msg.get("content"):
@@ -120,6 +141,7 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
         steering=F("checkpoint__steering"),
         report_ready=F("checkpoint__report_ready"),
         error_message=F("checkpoint__error__message"),
+        trace_id=F("checkpoint__trace_id"),
     ).get_or_none(organization_id=notebook.organization_id, uuid=binding.values("run_id")[:1])
     if run is None:
         return None
@@ -150,16 +172,23 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
     transcripts = (
         node_runs.filter(transcript_filter)
         .exclude(activity={})
-        .values_list("uuid", "checkpoint__status", "checkpoint__explorer_run_id", "activity")
+        .values_list(
+            "uuid",
+            "checkpoint__status",
+            "checkpoint__child__id",
+            "checkpoint__explorer_run_id",
+            "activity",
+        )
     )
     prompts = []
     activity = []
     history = {}
-    for node_id, node_status, explorer_id, attempts in transcripts:
+    for node_id, node_status, child_id, explorer_id, attempts in transcripts:
         history[node_id] = attempts
-        attempt = attempts.get(str(explorer_id), {})
+        child = str(child_id or explorer_id)
+        attempt = attempts.get(child, {})
         if status == "running" and node_status == "running":
-            activity.extend(public_activity(str(node_id), attempt))
+            activity.extend(public_activity(str(node_id), child, attempt))
         if node_status == "awaiting_input" and (
             pending := attempt.get("session", {}).get("pendingInput")
         ):
@@ -179,6 +208,13 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
         **workflow_progress(status, nodes),
         "currentActivity": [entry for _, entry in sorted(activity, key=lambda pair: pair[0])[-40:]],
         "runId": str(run["uuid"]),
+        # Seer records the trace its run started in. We drop a malformed one, since the
+        # investigation page links to it.
+        "traceId": (
+            run["trace_id"]
+            if isinstance(run["trace_id"], str) and TRACE_ID_RE.fullmatch(run["trace_id"])
+            else None
+        ),
         "error": run["error_message"],
         "status": status,
         "active": active,
@@ -200,6 +236,7 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
                 ]
             )
             | Q(checkpoint__node_id="notebook/metadata")
+            | Q(checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded")
         )
         .order_by("id")
         .values(
@@ -227,12 +264,19 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
     )
     cards: list[dict[str, Any]] = report["hypotheses"]
     for row in rows:
+        if row["name"] == PARTICIPANTS_NODE:
+            if row["status"] == "succeeded" and (
+                artifact := parse_participants_artifact(row["output"])
+            ):
+                report["participants"] = artifact["participants"]
+            continue
         if row["schema"] != "BroadScanArtifact":
             continue
         output = row["output"] or {}
         report["summary"] = output.get("summary")
         for attempt in sorted(
-            history.get(row["uuid"], {}).values(), key=lambda entry: entry["explorer_run_id"]
+            history.get(row["uuid"], {}).values(),
+            key=lambda entry: (int(entry.get("attempt", 0)), entry.get("explorer_run_id", 0)),
         ):
             for block in attempt["session"]["blocks"]:
                 msg = block["message"]

@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSentry} from '@sentry/icons/sentry';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
@@ -15,7 +16,6 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {t, tct} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -30,7 +30,7 @@ import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/compon
 import {InvoiceDetailsActions} from './actions';
 import {InvoiceDetailsUsage} from './usage';
 
-function InvoiceDetails() {
+export default function InvoiceDetails() {
   const {invoiceGuid} = useParams<{invoiceGuid: string}>();
 
   const organization = useOrganization();
@@ -340,8 +340,6 @@ function InvoiceDetailsContents({billingDetails, invoice}: ContentsProps) {
     </Fragment>
   );
 }
-
-export default InvoiceDetails;
 
 const SenderName = styled('h3')`
   display: flex;

@@ -3,6 +3,7 @@ import {useMemo} from 'react';
 import {Stack} from '@sentry/scraps/layout';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {getStacktracePlatform} from 'sentry/components/events/interfaces/utils';
 import {SuspectCommits} from 'sentry/components/events/suspectCommits';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
 import {supportsAppleCrashReport} from 'sentry/components/stackTrace/native/appleCrashReport';
@@ -23,11 +24,7 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {IssueExceptionStackTrace} from './exceptionStackTrace';
 import {IssueStackTraceActions} from './issueStackTraceActions';
-import {
-  formatExceptionsAsText,
-  getIssueStackTracePlatform,
-  getOrderedExceptions,
-} from './utils';
+import {formatExceptionsAsText, getOrderedExceptions} from './utils';
 
 interface IssueStackTraceBaseProps {
   event: Event;
@@ -35,6 +32,11 @@ interface IssueStackTraceBaseProps {
   groupingCurrentLevel?: Group['metadata']['current_level'];
   /** Use a local initial section state instead of saved collapse preferences. */
   initialCollapse?: boolean;
+  /**
+   * Public shared issue page. Renders only from event data, without frame
+   * actions, banners, or anything else that needs an authenticated request.
+   */
+  isShared?: boolean;
   projectSlug?: Project['slug'];
 }
 
@@ -53,7 +55,7 @@ interface StandaloneStackTraceProps extends IssueStackTraceBaseProps {
 type IssueStackTraceProps = ExceptionStackTraceProps | StandaloneStackTraceProps;
 
 export function IssueStackTrace(props: IssueStackTraceProps) {
-  const {event, group, projectSlug, initialCollapse} = props;
+  const {event, group, projectSlug, initialCollapse, isShared} = props;
   const groupingCurrentLevel =
     props.groupingCurrentLevel ?? group?.metadata.current_level;
   const organization = useOrganization();
@@ -91,15 +93,14 @@ export function IssueStackTrace(props: IssueStackTraceProps) {
   const hasMinifiedStacktrace =
     !isStandalone && values.some(v => v.rawStacktrace !== null);
 
-  const platform = getIssueStackTracePlatform(
-    organization,
+  const platform = getStacktracePlatform(
     event,
     values.find(value => value.stacktrace)?.stacktrace
   );
   const isNative =
     isNativePlatform(platform) ||
     values.some(value =>
-      isNativePlatform(getIssueStackTracePlatform(organization, event, value.stacktrace))
+      isNativePlatform(getStacktracePlatform(event, value.stacktrace))
     );
 
   return (
@@ -109,8 +110,7 @@ export function IssueStackTrace(props: IssueStackTraceProps) {
       platform={platform}
       storageKey={storageKey}
       hasMinifiedStacktrace={hasMinifiedStacktrace}
-      // Matches the legacy native sections, which lock traces without both
-      // app and system frames to the full view.
+      // Traces without both app and system frames only have the full view.
       forceFullView={isNative && !values.some(value => value.stacktrace?.hasSystemFrames)}
     >
       <IssueStackTraceContent
@@ -122,6 +122,7 @@ export function IssueStackTrace(props: IssueStackTraceProps) {
         projectSlug={projectSlug}
         isStandalone={isStandalone}
         isNative={isNative}
+        isShared={isShared}
       />
     </StackTraceDisplayOptionsProvider>
   );
@@ -135,6 +136,7 @@ function IssueStackTraceContent({
   projectSlug,
   isStandalone,
   isNative,
+  isShared,
   groupingCurrentLevel,
 }: IssueStackTraceBaseProps & {
   isNative: boolean;
@@ -200,6 +202,7 @@ function IssueStackTraceContent({
             groupingCurrentLevel={groupingCurrentLevel}
             event={event}
             hasScmSourceContext={hasScmSourceContext}
+            isShared={isShared}
             isStandalone={isStandalone}
             values={values}
           />

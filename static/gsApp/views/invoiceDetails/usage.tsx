@@ -3,12 +3,11 @@ import {useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
 import {Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -139,26 +138,26 @@ export function InvoiceUsagePeriod({usage}: {usage: InvoiceUsage}) {
       <Text variant="muted">
         {moment(usage.periodStart).format('ll')} - {moment(usage.periodEnd).format('ll')}
       </Text>
-      <SimpleTable
+      <Table
         columns={USAGE_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Category')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">{t('Accepted')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Category')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Accepted')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {usage.categories.map(row => (
-          <SimpleTable.Row key={row.category}>
-            <SimpleTable.RowCell>{row.label}</SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+          <Table.Row key={row.category}>
+            <Table.RowCell>{row.label}</Table.RowCell>
+            <Table.RowCell justify="end">
               {formatUsageWithUnits(row.usage, row.category as DataCategory, {
                 useUnitScaling: row.category === DataCategory.ATTACHMENTS,
               })}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
     </UsageSection>
   );
 }

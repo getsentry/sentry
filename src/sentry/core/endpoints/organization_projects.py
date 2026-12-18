@@ -19,7 +19,11 @@ from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.api.bases.organization import (
+    OrganizationEndpoint,
+    OrganizationPermission,
+    OrganizationProjectMetaPermission,
+)
 from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.environments import get_environment_id
 from sentry.api.paginator import OffsetPaginator
@@ -115,7 +119,7 @@ def fetch_slugifed_email_username(email: str) -> str:
 
 class OrganizationProjectsPermission(StaffPermissionMixin, OrganizationPermission):
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin"],
+        "GET": ["org:read", "org:write", "org:admin", "project_meta:read"],
         # Intentionally lowered: org members can create projects when
         # allowMemberProjectCreation is enabled on the org.
         "POST": ["project:read", "project:write", "project:admin"],
@@ -482,6 +486,7 @@ class OrganizationProjectsCountEndpoint(OrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationProjectMetaPermission,)
 
     def get(self, request: Request, organization: Organization) -> Response:
         queryset = Project.objects.filter(organization=organization)

@@ -1,7 +1,7 @@
 import {useState} from 'react';
+import {useLocation} from 'react-router';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {useLocation} from 'sentry/utils/useLocation';
 
 import {EMPTY_DASHBOARD} from './data';
 import {DashboardDetailWithInjectedProps as DashboardDetail} from './detail';

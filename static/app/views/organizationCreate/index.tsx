@@ -56,7 +56,7 @@ const schema = z.object({
   aggregatedDataConsent: z.boolean(),
 });
 
-function OrganizationCreate() {
+export default function OrganizationCreate() {
   const {termsUrl, privacyUrl, isSelfHosted, features, links} = useStore(
     ConfigStore,
     useShallow(state => ({
@@ -295,5 +295,3 @@ function OrganizationCreate() {
     </SentryDocumentTitle>
   );
 }
-
-export default OrganizationCreate;

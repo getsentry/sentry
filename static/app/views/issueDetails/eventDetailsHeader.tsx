@@ -220,6 +220,7 @@ export function EventDetailsHeader({
           <Flex
             direction={{zero: 'column', md: 'row'}}
             gap={{zero: 'sm', md: 'lg'}}
+            // oxlint-disable-next-line react/todo
             css={cssTheme => css`
               & > * {
                 background: ${cssTheme.tokens.background.primary};
@@ -300,7 +301,7 @@ const OccurrenceSummarySection = styled(OccurrenceSummary)`
 const PageErrorBoundary = styled(ErrorBoundary)`
   margin: 0;
   border: 0px solid ${p => p.theme.tokens.border.transparent.neutral.muted};
-  border-width: 0 1px 1px 0;
+  border-width: 0 ${p => p.theme.border.md} ${p => p.theme.border.md} 0;
   border-radius: 0;
   padding: ${p => p.theme.space.lg}
     var(--issue-details-inset, ${p => p.theme.space['2xl']});

@@ -127,7 +127,24 @@ export type SeerServiceAccountResponse = {
   serviceAccountId: string;
 };
 
+export type SeerWorkflowSlackChannel = {
+  channelId: string;
+  channelName: string;
+  integrationId: string;
+};
+
+type SeerWorkflowSlackChannelRequest = {integrationId: string} & (
+  | {channelId: string; channelName?: string}
+  | {channelName: string; channelId?: string}
+);
+
+type SeerWorkflowActionSettings =
+  | {prompt: string}
+  | {skill: 'agentic_triage'}
+  | Record<string, never>;
+
 export type SeerWorkflowConfigResponse = {
+  actionSettings: SeerWorkflowActionSettings;
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
    */
@@ -154,6 +171,7 @@ export type SeerWorkflowConfigResponse = {
   projects: number[];
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
+  slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
   version: number;
   /**
@@ -201,43 +219,66 @@ export type WorkflowCronSchedule = {
   timezone: string;
 };
 
-export type SeerWorkflowConfigCreateRequest = {
+type SeerWorkflowConfigCreateFields = {
   serviceAccount: SeerServiceAccountRequest;
-  strategy: WorkflowStrategy;
-  cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
    * Empty means all environments
    */
   environments?: string[];
-  /**
-   * Metric automations only; their projects come from the connected monitors
-   */
-  monitorIds?: number[];
   name?: string | null;
-  /**
-   * [-1] for all projects, otherwise selected project IDs. Omitted means none
-   */
-  projectIds?: number[];
+  slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
 
-/**
- * Body of a PUT to a workflow config. Send at most one of projectIds or monitorIds
- */
-export type SeerWorkflowConfigUpdateRequest = {
-  cronSchedules?: WorkflowCronSchedule[];
+export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
+  (
+    | {
+        cronSchedules: WorkflowCronSchedule[];
+        strategy: 'scheduled_investigation';
+        actionSettings?: SeerWorkflowActionSettings;
+        /**
+         * [-1] for all projects, otherwise selected project IDs. Omitted means none
+         */
+        projectIds?: number[];
+      }
+    | {
+        strategy: 'breached_metric_investigation';
+        /**
+         * Their projects come from the connected monitors
+         */
+        monitorIds?: number[];
+      }
+  );
+
+type SeerWorkflowConfigUpdateFields = {
   enabled?: boolean;
   /**
    * Empty means all environments
    */
   environments?: string[];
-  monitorIds?: number[];
   name?: string;
-  /**
-   * [-1] for all projects, otherwise selected project IDs
-   */
-  projectIds?: number[];
   serviceAccount?: SeerServiceAccountRequest;
+  slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
+
+// A PUT body has no strategy to key on, so each side rules out the other's fields
+export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
+  (
+    | {
+        actionSettings?: SeerWorkflowActionSettings;
+        cronSchedules?: WorkflowCronSchedule[];
+        monitorIds?: never;
+        /**
+         * [-1] for all projects, otherwise selected project IDs
+         */
+        projectIds?: number[];
+      }
+    | {
+        actionSettings?: never;
+        cronSchedules?: never;
+        monitorIds?: number[];
+        projectIds?: never;
+      }
+  );
 
 export type SeerWorkflowConfigsResponse = {configs: SeerWorkflowConfigResponse[]};
