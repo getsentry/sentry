@@ -13,6 +13,7 @@ import {t} from 'sentry/locale';
 import {userDisplayName} from 'sentry/utils/formatters';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {getInvestigationAnomalyPath} from 'sentry/views/investigations/anomaly/paths';
 import {getInvestigationSource} from 'sentry/views/investigations/source';
 import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
@@ -20,7 +21,6 @@ import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   formatSourceType,
   getInvestigationDisplayTitle,
-  getInvestigationPath,
 } from 'sentry/views/investigations/utils';
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
@@ -147,7 +147,7 @@ export function InvestigationEntityHeader({
                   type: 'link',
                   label: t('Source'),
                   value: t('View anomaly'),
-                  to: `${getInvestigationPath(organization.slug, investigation.id)}anomaly/`,
+                  to: getInvestigationAnomalyPath(organization.slug, investigation.id),
                 }
               : {
                   type: 'text',

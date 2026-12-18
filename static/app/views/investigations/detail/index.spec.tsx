@@ -454,7 +454,7 @@ describe('Investigation detail', () => {
       await screen.findByRole('link', {name: 'Source View anomaly'})
     ).toHaveAttribute(
       'href',
-      '/organizations/org-slug/seer/investigations/investigation-1/anomaly/'
+      '/organizations/org-slug/explore/anomalies/investigation/investigation-1/'
     );
   });
 

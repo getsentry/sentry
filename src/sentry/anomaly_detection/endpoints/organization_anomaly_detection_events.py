@@ -127,7 +127,7 @@ def _serialize_all(
 ) -> list[EventResponse]:
     investigations = _investigation_ids(
         organization,
-        {e.group_key for e in events if e.status != AnomalyEventStatus.RULED_OUT},
+        {e.group_key for e in events},
     )
     return [_serialize(event, investigations.get(event.group_key)) for event in events]
 

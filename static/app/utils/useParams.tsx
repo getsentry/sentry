@@ -41,6 +41,7 @@ type ParamKeys =
   | 'installationId'
   | 'integrationId'
   | 'integrationSlug'
+  | 'anomalyId'
   | 'investigationId'
   | 'invoiceGuid'
   | 'invoiceId'

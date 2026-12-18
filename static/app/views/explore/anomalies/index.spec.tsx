@@ -64,10 +64,7 @@ describe('Anomalies', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', {name: 'Endpoint latency increased · /api/checkout'})
-    ).toHaveAttribute(
-      'href',
-      `/organizations/${organization.slug}/seer/investigations/77/anomaly/`
-    );
+    ).toHaveAttribute('href', `/organizations/${organization.slug}/explore/anomalies/1/`);
     expect(screen.getByRole('tab', {name: /Ongoing 1/})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: /Ruled out 1/})).toBeInTheDocument();
   });

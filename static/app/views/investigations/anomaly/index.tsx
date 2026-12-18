@@ -1,4 +1,4 @@
-import {useQueries, useQuery} from '@tanstack/react-query';
+import {useQueries, useQuery, type UseQueryResult} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
@@ -13,12 +13,12 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {InvestigationAccess} from 'sentry/views/investigations/detail/investigationAccess';
-import {getInvestigationsPath} from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {AnomalyDetails} from './anomalyDetails';
 import {evaluationOptions, replayRetry} from './evaluation';
 import {AnomalyIssues} from './issues';
+import {getAnomaliesPath} from './paths';
 import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
 // The replay includes every open in the project, not the correlator's members.
@@ -64,7 +64,7 @@ function AnomalyPage({anomaly}: {anomaly: Anomaly}) {
   const results = useQueries({
     queries: comparisons.map(open => evaluationOptions(slug, anomaly, open.series)),
   });
-  const title = t('Anomaly #%s', anomaly.investigationId);
+  const title = t('Anomaly #%s', anomaly.investigationId ?? anomaly.eventId);
 
   return (
     <SentryDocumentTitle title={title} orgSlug={slug}>
@@ -72,7 +72,8 @@ function AnomalyPage({anomaly}: {anomaly: Anomaly}) {
         name="breadcrumbs"
         title={{type: 'page-title', label: title}}
         items={[
-          {type: 'link', label: t('Investigations'), to: getInvestigationsPath(slug)},
+          {type: 'link', label: t('Explore'), to: getAnomaliesPath(slug)},
+          {type: 'link', label: t('Anomalies'), to: getAnomaliesPath(slug)},
         ]}
       />
       <AnomalyDetails
@@ -97,16 +98,12 @@ function AnomalyPage({anomaly}: {anomaly: Anomaly}) {
   );
 }
 
-function AnomalyLoader() {
-  const {investigationId} = useParams<{investigationId: string}>();
-  const {slug} = useOrganization();
-  const {data, isPending, error, refetch} = useQuery({
-    ...apiOptions.as<Anomaly>()(
-      '/organizations/$organizationIdOrSlug/anomaly-detection/anomaly/',
-      {path: {organizationIdOrSlug: slug}, query: {investigationId}, staleTime: 30_000}
-    ),
-    refetchInterval: query => (query.state.data?.json.isOpen ? 60_000 : false),
-  });
+type AnomalyResult = Pick<
+  UseQueryResult<Anomaly>,
+  'data' | 'error' | 'isPending' | 'refetch'
+>;
+
+export function AnomalyContent({data, isPending, error, refetch}: AnomalyResult) {
   if (isPending) {
     return <LoadingIndicator />;
   }
@@ -136,6 +133,19 @@ function AnomalyLoader() {
       <AnomalyPage anomaly={data} />
     </Stack>
   );
+}
+
+function AnomalyLoader() {
+  const {investigationId} = useParams<{investigationId: string}>();
+  const {slug} = useOrganization();
+  const result = useQuery({
+    ...apiOptions.as<Anomaly>()(
+      '/organizations/$organizationIdOrSlug/anomaly-detection/anomaly/',
+      {path: {organizationIdOrSlug: slug}, query: {investigationId}, staleTime: 30_000}
+    ),
+    refetchInterval: query => (query.state.data?.json.isOpen ? 60_000 : false),
+  });
+  return <AnomalyContent {...result} />;
 }
 
 export default function AnomalyView() {

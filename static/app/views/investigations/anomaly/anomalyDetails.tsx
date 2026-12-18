@@ -134,7 +134,9 @@ export function AnomalyDetails({
               </Flex>
             )}
             <Text size="sm" variant="muted">
-              {t('Investigation #%s', anomaly.investigationId)}
+              {anomaly.investigationId
+                ? t('Investigation #%s', anomaly.investigationId)
+                : t('No investigation')}
             </Text>
           </Flex>
           {detectedAt && (
@@ -151,7 +153,11 @@ export function AnomalyDetails({
             <Heading as="h1" size="2xl" wordBreak="break-word">
               {service} · {name}
             </Heading>
-            {isOpen === true ? (
+            {anomaly.status === 'ruled_out' ? (
+              <Text size="sm" bold variant="muted">
+                {t('Ruled out')}
+              </Text>
+            ) : isOpen === true ? (
               <Flex align="center" gap="xs">
                 <IconExclamation size="sm" variant="warning" />
                 <Text size="sm" bold variant="warning">
@@ -205,6 +211,17 @@ export function AnomalyDetails({
                 )}
             </Text>
           </Stack>
+          {anomaly.status === 'ruled_out' && (
+            <Text density="comfortable" variant="muted">
+              {anomaly.reason === 'low_evidence'
+                ? t(
+                    'The evaluator ruled this out: too few independent signals backed it, so it was never reported and no investigation was started.'
+                  )
+                : t(
+                    'The evaluator ruled this out: similar changes are routine for this series, so it was never reported and no investigation was started.'
+                  )}
+            </Text>
+          )}
           <Spread
             anomaly={anomaly}
             changes={changes}
@@ -215,7 +232,7 @@ export function AnomalyDetails({
             <AffectedUsers anomaly={anomaly} />
           ) : (
             <Changes
-              key={anomaly.investigationId}
+              key={anomaly.investigationId ?? anomaly.eventId}
               changes={changes}
               projectId={anomaly.projectId}
               series={series}

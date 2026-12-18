@@ -96,7 +96,7 @@ describe('Anomaly detail', () => {
     expect(screen.getAllByText('payments.example.com')).toHaveLength(1);
     expect(screen.getAllByText('Concurrent')).toHaveLength(4);
     expect(replay).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', {name: 'Open investigation'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'View investigation'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/seer/investigations/42/'
     );

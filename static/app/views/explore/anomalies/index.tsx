@@ -16,7 +16,7 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getInvestigationPath} from 'sentry/views/investigations/utils';
+import {getAnomaliesPath} from 'sentry/views/investigations/anomaly/paths';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import type {AnomalyEvent, AnomalyStatus} from './types';
@@ -315,17 +315,11 @@ function EventCard({event}: {event: AnomalyEvent}) {
             </Text>
           ) : null}
         </Flex>
-        {event.investigationId ? (
-          <Link to={`${getInvestigationPath(slug, event.investigationId)}anomaly/`}>
-            <Text size="lg" bold>
-              {`${event.title}${target}`}
-            </Text>
-          </Link>
-        ) : (
+        <Link to={`${getAnomaliesPath(slug)}${event.id}/`}>
           <Text size="lg" bold>
             {`${event.title}${target}`}
           </Text>
-        )}
+        </Link>
         <Text size="sm" variant="muted">
           {[
             describe(event),

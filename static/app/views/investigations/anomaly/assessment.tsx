@@ -1,4 +1,5 @@
 import {IconChevron} from '@sentry/icons/chevron';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, ButtonBar, LinkButton} from '@sentry/scraps/button';
@@ -7,9 +8,12 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -17,6 +21,7 @@ import {useUser} from 'sentry/utils/useUser';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 
 import {changeLabel, comparison, seriesName} from './format';
+import {getAnomalyPath} from './paths';
 import type {Anomaly, Evaluation} from './types';
 
 export function Assessment({
@@ -31,7 +36,7 @@ export function Assessment({
   const organization = useOrganization();
   const user = useUser();
   const [review, setReview] = useLocalStorageState<'real' | 'noise' | null>(
-    `anomaly-review:${organization.id}:${user.id}:${anomaly.investigationId}`,
+    `anomaly-review:${organization.id}:${user.id}:${anomaly.investigationId ?? anomaly.eventId}`,
     null
   );
   // Publication can lag the root episode, or represent a later reopening of its group.
@@ -150,11 +155,27 @@ export function Assessment({
 
 export function NextSteps({anomaly}: {anomaly: Anomaly}) {
   const organization = useOrganization();
-  const path = getInvestigationPath(organization.slug, anomaly.investigationId);
+  const queryClient = useQueryClient();
+  const {investigationId, eventId} = anomaly;
+  const path = investigationId
+    ? getInvestigationPath(organization.slug, investigationId)
+    : null;
+  const launch = useMutation({
+    mutationFn: () =>
+      fetchMutation({
+        method: 'POST',
+        url: getApiUrl(
+          '/organizations/$organizationIdOrSlug/anomaly-detection/events/$eventId/investigate/',
+          {path: {organizationIdOrSlug: organization.slug, eventId: eventId ?? ''}}
+        ),
+      }),
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError: () => toast.error(t('Could not launch the investigation.')),
+  });
   function sendToClaude() {
     const {evidence} = anomaly;
     const prompt = [
-      `Investigate this Sentry anomaly with the Sentry MCP: ${new URL(path, window.location.origin)}anomaly/`,
+      `Investigate this Sentry anomaly with the Sentry MCP: ${new URL(getAnomalyPath(organization.slug, anomaly), window.location.origin)}`,
       `Project ID: ${anomaly.projectId}, environment: ${anomaly.environment || '(none)'}`,
       `Detected: ${anomaly.detectedAt ?? 'unknown'}`,
       `Observed signal: ${seriesName(evidence)} · ${changeLabel(evidence)} ${comparison(evidence) ?? ''}`,
@@ -169,9 +190,21 @@ export function NextSteps({anomaly}: {anomaly: Anomaly}) {
         {t('Next Steps')}
       </Heading>
       <Flex gap="md" wrap="wrap">
-        <LinkButton size="sm" variant="primary" to={path}>
-          {t('Open investigation')}
-        </LinkButton>
+        {path ? (
+          <LinkButton size="sm" variant="primary" to={path}>
+            {t('View investigation')}
+          </LinkButton>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!eventId || launch.isPending || launch.isSuccess}
+            busy={launch.isPending}
+            onClick={() => launch.mutate()}
+          >
+            {launch.isSuccess ? t('Investigation requested') : t('Launch investigation')}
+          </Button>
+        )}
         <Button
           size="sm"
           onClick={sendToClaude}
@@ -182,6 +215,11 @@ export function NextSteps({anomaly}: {anomaly: Anomaly}) {
           {t('Send to Claude')}
         </Button>
       </Flex>
+      {launch.isSuccess && (
+        <Text size="sm" variant="muted">
+          {t('Seer is starting the investigation. This page links to it once it exists.')}
+        </Text>
+      )}
     </Stack>
   );
 }

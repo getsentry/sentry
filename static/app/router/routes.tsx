@@ -2585,6 +2585,14 @@ export function buildRoutes(): RouteObject[] {
     },
     {path: 'anomalies/', component: make(() => import('sentry/views/explore/anomalies'))},
     {
+      path: 'anomalies/investigation/:investigationId/',
+      component: make(() => import('sentry/views/investigations/anomaly')),
+    },
+    {
+      path: 'anomalies/:anomalyId/',
+      component: make(() => import('sentry/views/explore/anomalies/detail')),
+    },
+    {
       path: 'saved-queries/',
       component: make(() => import('sentry/views/explore/savedQueries')),
     },

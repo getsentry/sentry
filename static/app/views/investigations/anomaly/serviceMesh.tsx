@@ -76,7 +76,7 @@ export function ServiceMesh({
   return (
     <Stack gap="md" minWidth={0}>
       <MeshDiagram
-        key={anomaly.investigationId}
+        key={anomaly.investigationId ?? anomaly.eventId}
         mesh={mesh}
         calls={calls}
         rootChart={rootChart}

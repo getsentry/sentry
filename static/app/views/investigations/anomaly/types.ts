@@ -21,11 +21,16 @@ export type Anomaly = {
     startedAt: string | null;
   };
   groupKey: string | null;
-  investigationId: string;
+  // Null when the anomaly was ruled out and no investigation has been started.
+  investigationId: string | null;
   isOpen: boolean | null;
   projectId: string;
   urgency: string | null;
+  // Set when the anomaly comes from a detector event rather than an investigation.
+  eventId?: string;
+  reason?: string | null;
   seriesQuery?: Record<string, unknown> | null;
+  status?: 'open' | 'resolved' | 'ruled_out';
 };
 
 export type EpisodeOpen = {

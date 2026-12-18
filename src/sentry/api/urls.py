@@ -24,6 +24,10 @@ from sentry.anomaly_detection.endpoints.organization_anomaly_detection_current i
 from sentry.anomaly_detection.endpoints.organization_anomaly_detection_evaluation import (
     OrganizationAnomalyDetectionEvaluationEndpoint,
 )
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_event_details import (
+    OrganizationAnomalyDetectionEventDetailsEndpoint,
+    OrganizationAnomalyDetectionEventInvestigateEndpoint,
+)
 from sentry.anomaly_detection.endpoints.organization_anomaly_detection_events import (
     OrganizationAnomalyDetectionEventsEndpoint,
 )
@@ -2508,6 +2512,16 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/events/$",
         OrganizationAnomalyDetectionEventsEndpoint.as_view(),
         name="sentry-api-0-organization-anomaly-detection-events",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/events/(?P<event_id>\d+)/$",
+        OrganizationAnomalyDetectionEventDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-event-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/events/(?P<event_id>\d+)/investigate/$",
+        OrganizationAnomalyDetectionEventInvestigateEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-event-investigate",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/series/current/$",
