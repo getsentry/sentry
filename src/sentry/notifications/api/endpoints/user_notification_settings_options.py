@@ -1,3 +1,4 @@
+from django.db import router, transaction
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -8,6 +9,7 @@ from sentry.api.base import control_silo_endpoint
 from sentry.api.exceptions import ParameterValidationError
 from sentry.api.serializers import serialize
 from sentry.notifications.api.parsers.notifications import validate_type
+from sentry.notifications.inbox_settings import copy_workflow_settings_to_inbox
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.serializers import NotificationSettingsOptionSerializer
 from sentry.notifications.validators import UserNotificationSettingOptionWithValueSerializer
@@ -53,13 +55,15 @@ class UserNotificationSettingsOptionsEndpoint(UserEndpoint):
             return self.respond(serializer.errors, status=400)
 
         data = serializer.validated_data
-        notification_option, _ = NotificationSettingOption.objects.update_or_create(
-            user_id=user.id,
-            scope_type=data["scope_type"],
-            scope_identifier=data["scope_identifier"],
-            type=data["type"],
-            defaults={"value": data["value"]},
-        )
+        with transaction.atomic(router.db_for_write(NotificationSettingOption)):
+            notification_option, _ = NotificationSettingOption.objects.update_or_create(
+                user_id=user.id,
+                scope_type=data["scope_type"],
+                scope_identifier=data["scope_identifier"],
+                type=data["type"],
+                defaults={"value": data["value"]},
+            )
+            copy_workflow_settings_to_inbox(user, type=data["type"], scope_type=data["scope_type"])
         return Response(
             serialize(notification_option, request.user, NotificationSettingsOptionSerializer()),
             status=status.HTTP_201_CREATED,
