@@ -332,6 +332,31 @@ describe('useConnectScmModalFromUrl', () => {
     await waitFor(() => expect(router.location.query).toEqual({}));
   });
 
+  it("lets a member request access when only the repo isn't in Sentry", async () => {
+    const member = OrganizationFixture({
+      access: ['org:read'],
+      features: ['ask-seer-scm-connect-prompt'],
+    });
+    mockRepoAccess('repo_not_in_sentry', 'acme-labs/app');
+    const request = MockApiClient.addMockResponse({
+      url: `/organizations/${member.slug}/integration-requests/`,
+      method: 'POST',
+    });
+    renderFromUrl({connectScmRepo: 'acme-labs/app'}, member);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Request access'}));
+    expect(await screen.findByRole('button', {name: 'Access requested'})).toBeDisabled();
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          repoName: 'acme-labs/app',
+          failureReason: 'repo_not_in_sentry',
+        }),
+      })
+    );
+  });
+
   it("doesn't open without the Seer chat's source control prompt", async () => {
     const {router} = renderFromUrl({connectScmRepo: 'acme-labs/app'}, organization);
 

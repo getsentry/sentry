@@ -27,13 +27,19 @@ import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
-import {getRequestInstallKey, getTitles, RequestInstallButton} from './connectScmBlock';
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
+import {
+  getRequestInstallKey,
+  getTitles,
+  RequestInstallButton,
+  type RequestFailureReason,
+} from './requestInstallButton';
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
   repoName: string | null;
+  failureReason?: RequestFailureReason;
   inputId?: string;
   /** Whether a link opened the modal, rather than the chat. Its installs are recorded apart. */
   isFromLink?: boolean;
@@ -45,11 +51,10 @@ export function openConnectScmModal({
   organization,
   inputId,
   repoName,
+  failureReason,
   isFromLink,
   onAccess,
-}: Pick<ConnectScmModalProps, 'repoName' | 'inputId' | 'isFromLink' | 'onAccess'> & {
-  organization: Organization;
-}) {
+}: Omit<ConnectScmModalProps, keyof ModalRenderProps> & {organization: Organization}) {
   trackAnalytics('seer.explorer.connect_scm_modal.opened', {
     organization,
     source: isFromLink ? 'link' : 'chat',
@@ -61,6 +66,7 @@ export function openConnectScmModal({
       <ConnectScmModal
         {...modalProps}
         repoName={repoName}
+        failureReason={failureReason}
         inputId={inputId}
         isFromLink={isFromLink}
         onAccess={onAccess}
@@ -119,6 +125,7 @@ export function useConnectScmModalFromUrl() {
           organization,
           repoName,
           isFromLink: true,
+          failureReason: status === 'repo_not_in_sentry' ? status : undefined,
           // In the chat, the chat going on is the sign it worked. Here, nothing else says so.
           onAccess: () =>
             toast.success(
@@ -133,6 +140,7 @@ export function useConnectScmModalFromUrl() {
 
 function ConnectScmModal({
   repoName,
+  failureReason,
   inputId,
   isFromLink,
   onAccess,
@@ -191,9 +199,14 @@ function ConnectScmModal({
         <Header title={t('Connect source control')} />
         <Body>
           <Stack gap="xl" align="start">
-            <Text>{`${requestMessage} ${t('Request source control from your Sentry organization owners.')}`}</Text>
+            <Text>
+              {requestMessage}{' '}
+              {failureReason
+                ? t('Request access from your Sentry organization owners.')
+                : t('Request source control from your Sentry organization owners.')}
+            </Text>
             <RequestInstallButton
-              failureReason={undefined}
+              failureReason={failureReason}
               message={requestMessage}
               repoName={repoName}
               requested={requestedMessages.includes(requestMessage)}
