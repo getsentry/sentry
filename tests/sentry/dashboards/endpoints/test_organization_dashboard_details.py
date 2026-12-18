@@ -4578,6 +4578,8 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
                     "aggregates": ["count()"],
                     "columns": ["project"],
                     "conditions": "event.type:transaction",
+                    "onDemandExtraction": {"enabled": True},
+                    "onDemandExtractionDisabled": False,
                 }
             ],
         }
