@@ -348,7 +348,7 @@ class DashboardDetail extends Component<Props, State> {
       isPrebuiltDashboard: defined(dashboard.prebuiltId),
       queryPriority: (modifiedDashboard ?? dashboard).queryPriority,
       widgetInterval: this.props.widgetInterval,
-      onClose: this.closeFullScreenView,
+      onClose: () => this.closeFullScreenView(),
       onEdit: () => {
         const widgetIndex = dashboard.widgets.findIndex(
           w =>
