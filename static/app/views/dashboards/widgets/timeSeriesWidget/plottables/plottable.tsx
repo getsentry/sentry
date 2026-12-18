@@ -98,11 +98,6 @@ export interface Plottable {
    */
   toSeries(plottingOptions: unknown): SeriesOption[];
   /**
-   * Content shown under the tooltip's rows, or `null` for none. The chart
-   * handles spacing.
-   */
-  extraTooltipContent?: (context: PlottableTooltipContext) => React.ReactNode;
-  /**
    * Data shared with other plottables' tooltip content. See `TooltipBaggage`.
    */
   getBaggage?: (timestamp: number) => TooltipBaggage;
@@ -124,10 +119,15 @@ export interface Plottable {
    */
   onHighlight?: (dataIndex: number) => void;
   /**
+   * Content shown under the tooltip's rows, or `null` for none. The chart
+   * handles spacing.
+   */
+  renderTooltipExtra?: (context: PlottableTooltipContext) => React.ReactNode;
+  /**
    * The tooltip row for a point on one of this plottable's series, with the
    * series' name and value. A plottable without it has no rows in the tooltip.
    */
-  tooltipLine?: (
+  renderTooltipRow?: (
     param: CallbackDataParams,
     context: PlottableTooltipContext
   ) => React.ReactNode;

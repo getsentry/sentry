@@ -384,10 +384,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     utc: utc ?? false,
   });
 
-  const renderExtraTooltipContent = (timestamp: number): string => {
+  const renderTooltipExtras = (timestamp: number): string => {
     const context = getTooltipContext(timestamp);
     const sections = plottables.flatMap(plottable => {
-      const content = plottable.extraTooltipContent?.(context);
+      const content = plottable.renderTooltipExtra?.(context);
       return defined(content) ? [{name: plottable.name, content}] : [];
     });
     if (sections.length === 0) {
@@ -444,7 +444,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       }
 
       const plottable = plottablesBySeriesName.get(seriesName);
-      const row = plottable?.tooltipLine?.(param, getTooltipContext(timestamp));
+      const row = plottable?.renderTooltipRow?.(param, getTooltipContext(timestamp));
       if (row === null || row === undefined) {
         continue;
       }
@@ -504,7 +504,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       renderSeriesDetails: (seriesNames, timestamp) =>
         renderRows(addedRowParams) +
         (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '') +
-        renderExtraTooltipContent(timestamp),
+        renderTooltipExtras(timestamp),
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,

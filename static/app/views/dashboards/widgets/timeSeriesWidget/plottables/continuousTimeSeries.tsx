@@ -272,7 +272,7 @@ export abstract class ContinuousTimeSeries<
     return scaleTimeSeriesData(this.timeSeries, destinationUnit);
   }
 
-  tooltipLine(
+  renderTooltipRow(
     param: CallbackDataParams,
     {baggage, formatValue, showConfidence}: PlottableTooltipContext
   ): React.ReactNode {

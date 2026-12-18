@@ -144,7 +144,7 @@ export class Anomalies implements Plottable {
   /**
    * Only the threshold gets a row; the other anomaly series are shading
    */
-  tooltipLine(
+  renderTooltipRow(
     param: CallbackDataParams,
     {formatValue}: PlottableTooltipContext
   ): React.ReactNode {
@@ -162,7 +162,7 @@ export class Anomalies implements Plottable {
     );
   }
 
-  extraTooltipContent({timestamp, utc}: PlottableTooltipContext): React.ReactNode {
+  renderTooltipExtra({timestamp, utc}: PlottableTooltipContext): React.ReactNode {
     const anomaly = this.getAnomalyAt(timestamp);
     return anomaly ? <AnomalyTooltipDetails anomaly={anomaly} utc={utc} /> : null;
   }

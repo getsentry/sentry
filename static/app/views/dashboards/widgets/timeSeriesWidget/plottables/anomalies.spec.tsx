@@ -184,19 +184,19 @@ describe('Anomalies', () => {
 
       expect(
         renderContent(
-          anomalies.tooltipLine(param('anomalies-upper'), getContext(HOUR_MS))
+          anomalies.renderTooltipRow(param('anomalies-upper'), getContext(HOUR_MS))
         ).trim()
       ).toBe('threshold 11.1M');
       expect(
-        anomalies.tooltipLine(param('anomalies-above'), getContext(HOUR_MS))
+        anomalies.renderTooltipRow(param('anomalies-above'), getContext(HOUR_MS))
       ).toBeNull();
       expect(
-        anomalies.tooltipLine(param('anomalies-areas'), getContext(HOUR_MS))
+        anomalies.renderTooltipRow(param('anomalies-areas'), getContext(HOUR_MS))
       ).toBeNull();
     });
 
     it('shows when the anomaly started and ended', () => {
-      expect(renderContent(anomalies.extraTooltipContent(getContext(HOUR_MS)))).toBe(
+      expect(renderContent(anomalies.renderTooltipExtra(getContext(HOUR_MS)))).toBe(
         'StartedJan 1, 1970 1:00 AMEndedJan 1, 1970 3:00 AM'
       );
     });
@@ -204,13 +204,13 @@ describe('Anomalies', () => {
     it('marks an anomaly that runs to the last bucket as ongoing', () => {
       const ongoing = new Anomalies([bucket(0), bucket(1, true)], config);
 
-      expect(renderContent(ongoing.extraTooltipContent(getContext(HOUR_MS)))).toContain(
+      expect(renderContent(ongoing.renderTooltipExtra(getContext(HOUR_MS)))).toContain(
         'EndedOngoing'
       );
     });
 
     it('shows nothing outside anomalies', () => {
-      expect(anomalies.extraTooltipContent(getContext(0))).toBeNull();
+      expect(anomalies.renderTooltipExtra(getContext(0))).toBeNull();
     });
   });
 });

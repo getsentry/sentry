@@ -251,7 +251,7 @@ export class Samples implements Plottable {
   /**
    * Each row is one sample, labelled by its ID
    */
-  tooltipLine(
+  renderTooltipRow(
     param: CallbackDataParams,
     {formatValue}: PlottableTooltipContext
   ): React.ReactNode {
