@@ -49,6 +49,18 @@ DIRECTORY_GROUPING_CHARS = ("::", "-", "[", "]", "\\")
 
 
 @pytest.fixture(autouse=True)
+def no_pydantic_models_in_cache() -> Generator[None]:
+    from sentry.testutils import pydantic_cache_guard
+
+    pydantic_cache_guard.violations.clear()
+    yield
+    # Raising inside the cache call can be swallowed by the code under test, so check here too.
+    found = list(pydantic_cache_guard.violations)
+    pydantic_cache_guard.violations.clear()
+    assert not found, "\n".join(found)
+
+
+@pytest.fixture(autouse=True)
 def isolated_viewer_context() -> Generator[None]:
     # Tests may call request handlers directly, bypassing the middleware scope
     # that normally restores the viewer context at the end of a request.
