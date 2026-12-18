@@ -89,45 +89,14 @@ class IssueTriggerInputs(BaseModel):
     workflow_id: int
     action_id: int
 
-
-def fired_trigger(
-    event_data: WorkflowEventData,
-) -> tuple[IssueTrigger, EventSource | ActivitySource] | None:
-    event = event_data.event
-    if isinstance(event, Activity):
-        trigger = ACTIVITY_TRIGGERS.get(event.type)
-        return (trigger, ActivitySource(activity_id=event.id)) if trigger else None
-    if not isinstance(event, GroupEvent):
-        return None
-    source = EventSource(event_id=event.event_id)
-    state = event_data.group_state
-    if state is not None and state["is_new"]:
-        return IssueTrigger.ISSUE_CREATED, source
-    if (state is not None and state["is_regression"]) or event_data.has_escalated:
-        return IssueTrigger.ISSUE_UNRESOLVED, source
-    return None
-
-
-def trigger_key_for(inputs: IssueTriggerInputs) -> str:
-    key = f"{inputs.trigger}:{inputs.group_id}"
-    # An issue is created once, but anything else can happen to it again.
-    if inputs.trigger == IssueTrigger.ISSUE_CREATED:
-        return key
-    source = inputs.source
-    return f"{key}:{source.event_id if isinstance(source, EventSource) else source.activity_id}"
-
-
-def prompt_for_issue(prompt: str, trigger: IssueTrigger, group: Group) -> str:
-    return (
-        f"{prompt}\n\n"
-        "<trigger>\n"
-        f"event: {trigger.value}\n"
-        f"issue: {group.qualified_short_id} (id {group.id})\n"
-        f"title: {group.title}\n"
-        f"project: {group.project.slug}\n"
-        f"url: {group.get_absolute_url()}\n"
-        "</trigger>"
-    )
+    @property
+    def trigger_key(self) -> str:
+        key = f"{self.trigger}:{self.group_id}"
+        # An issue is created once, but anything else can happen to it again.
+        if self.trigger == IssueTrigger.ISSUE_CREATED:
+            return key
+        source = self.source
+        return f"{key}:{source.event_id if isinstance(source, EventSource) else source.activity_id}"
 
 
 class TriggeredDefinition(
@@ -177,11 +146,28 @@ class TriggeredDefinition(
             ]
         )
 
+    def fired_trigger(
+        self, event_data: WorkflowEventData
+    ) -> tuple[IssueTrigger, EventSource | ActivitySource] | None:
+        event = event_data.event
+        if isinstance(event, Activity):
+            trigger = ACTIVITY_TRIGGERS.get(event.type)
+            return (trigger, ActivitySource(activity_id=event.id)) if trigger else None
+        if not isinstance(event, GroupEvent):
+            return None
+        source = EventSource(event_id=event.event_id)
+        state = event_data.group_state
+        if state is not None and state["is_new"]:
+            return IssueTrigger.ISSUE_CREATED, source
+        if (state is not None and state["is_regression"]) or event_data.has_escalated:
+            return IssueTrigger.ISSUE_UNRESOLVED, source
+        return None
+
     def admit_action(self, invocation: ActionInvocation, *, config_id: int) -> ActionAdmission:
         group = invocation.event_data.require_group()
         if not features.has("organizations:seer-automations", group.organization):
             return IgnoredRun("feature_disabled")
-        fired = fired_trigger(invocation.event_data)
+        fired = self.fired_trigger(invocation.event_data)
         if fired is None:
             return IgnoredRun("unsupported_trigger")
         trigger, source = fired
@@ -199,19 +185,16 @@ class TriggeredDefinition(
             config_id,
             project_id=group.project_id,
             environment=None,
-            trigger_key=trigger_key_for(inputs),
+            trigger_key=inputs.trigger_key,
             inputs=inputs,
-            dispatch=lambda config, run: self.dispatch(config, run, trigger, group),
-            # A trigger condition can also pass for an event that is another trigger.
-            accepts=lambda config: trigger in self.triggers(config),
         )
 
+    def accepts(self, config: SeerWorkflowConfig, inputs: IssueTriggerInputs) -> bool:
+        # A trigger condition can also pass for an event that is another trigger.
+        return inputs.trigger in self.triggers(config)
+
     def dispatch(
-        self,
-        config: SeerWorkflowConfig,
-        run: SeerWorkflowRunLifecycle,
-        trigger: IssueTrigger,
-        group: Group,
+        self, config: SeerWorkflowConfig, run: SeerWorkflowRunLifecycle, inputs: IssueTriggerInputs
     ) -> None:
         settings = Action.objects.values_list("data", flat=True).get_or_none(
             type=Action.Type.SEER_INVESTIGATION,
@@ -228,6 +211,7 @@ class TriggeredDefinition(
                 ),
             )
             return
+        group = Group.objects.select_related("project").get(id=inputs.group_id)
         name = config.backing_workflow.name if config.backing_workflow else "Seer automation"
         transaction.on_commit(
             partial(
@@ -236,7 +220,16 @@ class TriggeredDefinition(
                 run,
                 execution,
                 uuid4(),
-                prompt_for_issue(prompt, trigger, group),
+                (
+                    f"{prompt}\n\n"
+                    "<trigger>\n"
+                    f"type: {inputs.trigger.value}\n"
+                    f"issue: {group.qualified_short_id} (id {group.id})\n"
+                    f"title: {group.title}\n"
+                    f"project: {group.project.slug}\n"
+                    f"url: {group.get_absolute_url()}\n"
+                    "</trigger>"
+                ),
                 title=f"{name}: {group.qualified_short_id}",
                 project_ids=[group.project_id],
             ),

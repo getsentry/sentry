@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -389,16 +389,16 @@ class ProjectScopedDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         match selection:
-            case SelectedMonitors():
-                raise WorkflowUpdateError(
-                    "This automation type does not support monitor selection."
-                )
             case AllProjects():
                 all_projects = True
                 project_ids: set[int] = set()
             case SelectedProjects(project_ids=selected):
                 all_projects = False
                 project_ids = set(selected)
+            case SelectedMonitors():
+                raise WorkflowUpdateError(
+                    "This automation type does not support monitor selection."
+                )
             case _:
                 assert_never(selection)
 
@@ -454,6 +454,14 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             ]
         )
 
+    def accepts(self, config: SeerWorkflowConfig, inputs: Inputs) -> bool:
+        return True
+
+    def dispatch(
+        self, config: SeerWorkflowConfig, run: SeerWorkflowRunLifecycle, inputs: Inputs
+    ) -> None:
+        raise NotImplementedError
+
     def admit_issue_run(
         self,
         organization_id: int,
@@ -463,15 +471,13 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         environment: str | None,
         trigger_key: str,
         inputs: Inputs,
-        dispatch: Callable[[SeerWorkflowConfig, SeerWorkflowRunLifecycle], None],
-        accepts: Callable[[SeerWorkflowConfig], bool] = lambda config: True,
     ) -> ActionAdmission:
-        """Start at most one run per ``trigger_key`` if the config is enabled and covers the issue."""
+        """Start at most one run per ``trigger_key`` for an enabled config that covers the issue."""
         try:
             with lock_config(organization_id, config_id) as config:
                 if not self.is_enabled(config):
                     return IgnoredRun("config_disabled")
-                if not accepts(config):
+                if not self.accepts(config, inputs):
                     return IgnoredRun("unsupported_trigger")
                 if not self.covers(config, project_id, environment):
                     return IgnoredRun("out_of_scope")
@@ -488,7 +494,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
                     )
                 if run.created:
                     run.lifecycle.start()
-                    dispatch(config, run.lifecycle)
+                    self.dispatch(config, run.lifecycle, inputs)
                 return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
         except SeerWorkflowConfig.DoesNotExist:
             return IgnoredRun("configuration_unavailable")

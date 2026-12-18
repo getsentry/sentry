@@ -174,7 +174,6 @@ class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
             environment=inputs.environment,
             trigger_key=f"issue_created:{group.id}",
             inputs=inputs,
-            dispatch=lambda config, run: self.dispatch(config, run, inputs),
         )
 
     def dispatch(
