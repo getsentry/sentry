@@ -475,6 +475,9 @@ def retire_connect_integration(connect_integration_id: int, forge_integration_id
     Returns whether it was uninstalled. Raises ApiError when Bitbucket fails.
     """
     if not is_migration_enabled():
+        # The moves that queued it are already finished, so nothing else would queue it
+        # again. It stays queued for the hourly sync to retry once moves resume.
+        _set_connect_to_retire(forge_integration_id, connect_integration_id, add=True)
         return False
     integration = Integration.objects.get_or_none(id=connect_integration_id, provider=PROVIDER)
     if (

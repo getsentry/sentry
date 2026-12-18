@@ -410,6 +410,15 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         self.connect.refresh_from_db()
         assert self.connect.status == ObjectStatus.ACTIVE
         assert not responses.calls
+        # Queued for the hourly sync, which uninstalls it once moves resume.
+        assert self.pending_retire() == [self.connect.id]
+
+        responses.delete(ADDON_URL, status=204)
+        assert retire_connect_integration(self.connect.id, self.forge.id)
+
+        self.connect.refresh_from_db()
+        assert self.connect.status == ObjectStatus.DISABLED
+        assert self.pending_retire() == []
 
     @responses.activate
     def test_keeps_connect_while_an_organization_uses_it(self) -> None:
