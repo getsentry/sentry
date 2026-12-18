@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
@@ -17,6 +17,7 @@ from sentry.attachments import (
 from sentry.ingest.consumer import CACHE_TIMEOUT
 from sentry.models.project import Project
 from sentry.utils import metrics
+from sentry.utils.safe import get_path
 
 # See: https://develop.sentry.dev/sdk/telemetry/attachments/#flame-graph-validation-and-limits
 MAX_FLAMEGRAPH_SIZE = 10 * 1024 * 1024
@@ -24,6 +25,8 @@ MAX_SYMBOLICATION_FRAMES = 2500
 MAX_SAMPLE_COUNT = 9007199254740991
 # Bound node allocations independently of the serialized attachment size.
 MAX_EXPANDED_NODES = 100_000
+# Bounds the frames the stack trace rules see, summed over all paths, so deep trees stay linear.
+MAX_STACK_TRACE_RULE_FRAMES = 100_000
 
 
 class Stacktrace(TypedDict):
@@ -129,6 +132,82 @@ class _FlamegraphSerializer(serializers.Serializer):
 def _is_valid_flamegraph(payload: Any) -> bool:
     # Validate without replacing the payload, preserving unknown fields and captured values.
     return _FlamegraphSerializer(data=payload).is_valid()
+
+
+def _paths_heaviest_first(payload: dict[str, Any]) -> list[list[int]]:
+    """Returns the frame ids of every root-to-leaf path, caller first, heaviest path first."""
+    nodes = payload["nodes"]
+    parents: dict[int, int | None] = {}
+    leaves = []
+    pending: list[tuple[int, int | None]] = [
+        (root, None) for tree in payload["trees"] for root in tree["roots"]
+    ]
+    while pending:
+        index, parent = pending.pop()
+        # Nodes may be shared or cyclic: walk each once, under the first parent found.
+        if index in parents:
+            continue
+        parents[index] = parent
+        children = nodes[index].get("children", [])
+        if not children:
+            leaves.append(index)
+        pending.extend((child, index) for child in children)
+
+    paths = []
+    for leaf in sorted(leaves, key=lambda index: nodes[index]["sample_count"], reverse=True):
+        path = []
+        node: int | None = leaf
+        while node is not None:
+            path.append(nodes[node]["frame_id"])
+            node = parents[node]
+        paths.append(path[::-1])
+    return paths
+
+
+def _copy_frame(frame: dict[str, Any]) -> dict[str, Any]:
+    # The rules write `data.category` and `data.orig_in_app`; keep the table's frames unchanged.
+    copy = dict(frame)
+    if isinstance(copy.get("data"), dict):
+        copy["data"] = dict(copy["data"])
+    return copy
+
+
+def apply_stack_trace_rules(
+    project: Project, data: Mapping[str, Any], payload: dict[str, Any]
+) -> None:
+    """
+    Updates `in_app` (and the frame category) of the symbolicated flamegraph frames with the
+    project's grouping enhancements: the built-in rules and the project's stack trace rules.
+
+    Event stack traces get these when the event is saved (`normalize_stacktraces_for_grouping`),
+    but flamegraph frames are only symbolicated, so without this the flame graph only shows the
+    SDK's `in_app`. Runs after symbolication: some rules match on the resolved source path.
+
+    `frames` is a table of unique frames, not a stack, and some rules also change the frames a
+    matched frame calls (e.g. everything under `__cxa_throw`). So the rules run on each
+    root-to-leaf path as its own stack trace, and a frame on several paths keeps the result of
+    the heaviest one. Frames past `MAX_STACK_TRACE_RULE_FRAMES` keep the SDK's `in_app`.
+    """
+    from sentry.grouping.api import get_grouping_config_dict_for_project, load_grouping_config
+
+    enhancements = load_grouping_config(get_grouping_config_dict_for_project(project)).enhancements
+    # As for the event's exception stack trace: some rules match on the exception's type.
+    exception = get_path(data, "exception", "values", -1) or {}
+    frames = payload["frames"]
+    results: dict[int, dict[str, Any]] = {}
+    budget = MAX_STACK_TRACE_RULE_FRAMES
+    for path in _paths_heaviest_first(payload):
+        budget -= len(path)
+        if budget < 0:
+            break
+        stack = [_copy_frame(frames[frame_id]) for frame_id in path]
+        enhancements.apply_category_and_updated_in_app_to_frames(
+            stack, payload["platform"], exception
+        )
+        for frame_id, frame in zip(path, stack):
+            results.setdefault(frame_id, frame)
+    for frame_id, frame in results.items():
+        frames[frame_id] = frame
 
 
 def expand_inline_frames(
