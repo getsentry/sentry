@@ -357,6 +357,36 @@ describe('useConnectScmModalFromUrl', () => {
     );
   });
 
+  it.each([
+    {
+      problem: 'the repo import failed',
+      access: {status: 'repo_not_in_sentry', syncFailure: 'failed'},
+      message: "Sentry couldn't finish importing repositories.",
+    },
+    {
+      problem: 'the repo is ambiguous',
+      access: {status: 'repo_ambiguous'},
+      message: "Seer couldn't open this repository.",
+    },
+  ])(
+    'shows a member an error instead of offering a request when $problem',
+    async ({access, message}) => {
+      const error = jest.spyOn(toast, 'error');
+      const member = OrganizationFixture({
+        access: ['org:read'],
+        features: ['ask-seer-scm-connect-prompt'],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${member.slug}/seer/repo-access/`,
+        body: {connectedAccounts: [], ...access},
+      });
+      renderFromUrl({connectScmRepo: 'acme-labs/app'}, member);
+
+      await waitFor(() => expect(error).toHaveBeenCalledWith(message));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+  );
+
   it("doesn't open without the Seer chat's source control prompt", async () => {
     const {router} = renderFromUrl({connectScmRepo: 'acme-labs/app'}, organization);
 

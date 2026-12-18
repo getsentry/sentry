@@ -99,10 +99,11 @@ export function useConnectScmModalFromUrl() {
     queryClient
       .fetchQuery(repoAccessQueryOptions({orgSlug: organization.slug, repoName}))
       .then(
-        response => response.json.status,
+        response => response.json,
         () => null
       )
-      .then(status => {
+      .then(access => {
+        const status = access?.status;
         if (status === 'found') {
           toast.success(
             repoName
@@ -120,6 +121,16 @@ export function useConnectScmModalFromUrl() {
             )
           );
           return;
+        }
+        if (!canManageIntegrations(organization)) {
+          if (status === 'repo_ambiguous') {
+            toast.error(t("Seer couldn't open this repository."));
+            return;
+          }
+          if (access?.syncFailure) {
+            toast.error(t("Sentry couldn't finish importing repositories."));
+            return;
+          }
         }
         openConnectScmModal({
           organization,
