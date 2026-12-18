@@ -204,6 +204,31 @@ def _extract_link_button_text(element: Any) -> str:
     return f"<{url}|{label}>" if label else f"<{url}>"
 
 
+def _extract_rich_text_container_text(container: Mapping[str, Any]) -> str:
+    return "".join(
+        _extract_rich_text_element_text(el)
+        for el in container.get("elements", [])
+        if isinstance(el, dict)
+    )
+
+
+def _extract_rich_text_list_text(rich_text_list: Mapping[str, Any]) -> str:
+    """Render a rich_text_list as one line per item.
+
+    A list keeps its text one level deeper than other containers: each item is a
+    rich_text_section of its own.
+    """
+    indent = "  " * rich_text_list.get("indent", 0)
+    ordered = rich_text_list.get("style") == "ordered"
+    offset = rich_text_list.get("offset", 0)
+    items = [item for item in rich_text_list.get("elements", []) if isinstance(item, dict)]
+    lines: list[str] = []
+    for number, item in enumerate(items, start=offset + 1):
+        marker = f"{number}." if ordered else "-"
+        lines.append(f"{indent}{marker} {_extract_rich_text_container_text(item)}")
+    return "\n".join(lines)
+
+
 def _extract_block_text(block: Mapping[str, Any]) -> str:
     """Extract readable text from a single Slack Block Kit block."""
     block_type = block.get("type")
@@ -213,10 +238,10 @@ def _extract_block_text(block: Mapping[str, Any]) -> str:
         for container in block.get("elements", []):
             if not isinstance(container, dict):
                 continue
-            container_parts = [
-                _extract_rich_text_element_text(el) for el in container.get("elements", [])
-            ]
-            parts.append("".join(container_parts))
+            if container.get("type") == "rich_text_list":
+                parts.append(_extract_rich_text_list_text(container))
+            else:
+                parts.append(_extract_rich_text_container_text(container))
         return "\n".join(parts)
 
     if block_type == "section":
