@@ -23,7 +23,7 @@ import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
 // The replay includes every open in the project, not the correlator's members.
 // Compare only nearby onsets in this environment. Each replay rescans the project.
-function nearbyChanges(replay: Evaluation, onset: string): EpisodeOpen[] {
+export function nearbyChanges(replay: Evaluation, onset: string): EpisodeOpen[] {
   const root = replay.series;
   const time = Date.parse(onset);
   const seriesKey = ({signal, metric, dimensionValue}: Series) =>

@@ -20,6 +20,7 @@ import {
 } from 'sentry/views/investigations/actionRequests/anchoredActionRequests';
 import {NextStepCard} from 'sentry/views/investigations/actionRequests/nextStepCard';
 import {InvestigationActivity} from 'sentry/views/investigations/activity/investigationActivity';
+import {useAnomalyVariant} from 'sentry/views/investigations/anomaly/variant';
 import {
   getInvestigationDetailQueryOptions,
   investigationCommentCountsQueryOptions,
@@ -50,6 +51,7 @@ import type {
 import {SeerEmbedBlockHeaderBackgroundContext} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
+import {InvestigationAnomaly} from './anomalySection';
 import {
   InvestigationNotebookBlock,
   isBlockWorking,
@@ -125,6 +127,7 @@ export function InvestigationPageContent({
   /** Links the title, e.g. to the investigation's own page from the Inbox preview. */
   titleTo?: LinkProps['to'];
 }) {
+  const [anomalyVariant] = useAnomalyVariant();
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const composerRef = useRef<HTMLDivElement>(null);
@@ -330,6 +333,11 @@ export function InvestigationPageContent({
                     )}
                   </Stack>
                 )}
+                {anomalyVariant === 'notebook' &&
+                  investigation.sourceType === 'detector' &&
+                  investigation.source?.snapshot?.type === 'anomaly' && (
+                    <InvestigationAnomaly investigation={investigation} />
+                  )}
                 {investigation.source?.highlightQuery && (
                   <ErrorBoundary customComponent={null}>
                     <InvestigationHighlight

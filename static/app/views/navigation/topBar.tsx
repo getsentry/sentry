@@ -11,6 +11,7 @@ import {SizeProvider} from '@sentry/scraps/sizeContext';
 
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {AnomalyVariantSwitcher} from 'sentry/views/investigations/anomaly/variant';
 import {AskSeerButton} from 'sentry/views/seerExplorer/components/askSeerButton';
 
 import {
@@ -139,6 +140,8 @@ function TopBarContent() {
           </TopBarSlots.Outlet>
 
           {isSeerExplorerEnabled(organization) ? <AskSeerButton /> : null}
+
+          <AnomalyVariantSwitcher />
 
           <TopBarSlots.Outlet name="feedback">
             {props => (

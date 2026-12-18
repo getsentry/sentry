@@ -14,6 +14,7 @@ import {userDisplayName} from 'sentry/utils/formatters';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getInvestigationAnomalyPath} from 'sentry/views/investigations/anomaly/paths';
+import {useAnomalyVariant} from 'sentry/views/investigations/anomaly/variant';
 import {getInvestigationSource} from 'sentry/views/investigations/source';
 import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
@@ -54,6 +55,7 @@ export function InvestigationEntityHeader({
   titleTo,
 }: InvestigationEntityHeaderProps) {
   const organization = useOrganization();
+  const [anomalyVariant] = useAnomalyVariant();
   const workflow = investigation.workflowReport;
   const status = workflow && getWorkflowStatusBlock(workflow);
   const runSeconds = useRunSeconds(workflow && getWorkflowTiming(workflow));
@@ -142,7 +144,8 @@ export function InvestigationEntityHeader({
                 leadingGraphic: <IconIssues size="md" variant="muted" />,
               }
             : investigation.sourceType === 'detector' &&
-                investigation.source?.snapshot?.type === 'anomaly'
+                investigation.source?.snapshot?.type === 'anomaly' &&
+                anomalyVariant === 'page'
               ? {
                   type: 'link',
                   label: t('Source'),

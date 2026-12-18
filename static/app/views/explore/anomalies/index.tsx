@@ -211,11 +211,15 @@ function Trend({
         <BarChart
           stacked
           height={160}
-          colors={theme => [
-            theme.tokens.graphics.warning.vibrant,
-            theme.tokens.graphics.success.vibrant,
-            theme.tokens.graphics.neutral.moderate,
-          ]}
+          colors={theme => {
+            // Categorical orange and green are the softer chart hues.
+            const palette = theme.tokens.dataviz.categorical[6] ?? [];
+            return [
+              palette[4] ?? '',
+              palette[6] ?? '',
+              theme.tokens.graphics.neutral.muted,
+            ];
+          }}
           grid={{left: 8, right: 8, top: 24, bottom: 8}}
           legend={{show: true, top: 0}}
           xAxis={{type: 'category'}}

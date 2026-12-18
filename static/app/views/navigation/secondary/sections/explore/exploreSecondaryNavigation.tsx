@@ -10,6 +10,7 @@ import {
   getSavedQueryDatasetLabel,
   isExploreSavedQuery,
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
+import {useAnomalyVariant} from 'sentry/views/investigations/anomaly/variant';
 import {
   getInvestigationsPath,
   useInvestigationsEnabled,
@@ -32,6 +33,7 @@ function ExploreSecondaryNavigationImpl() {
   const showSeerTabs = !organization.features.includes('seer-primary-nav');
   const automationsEnabled = useAutomationsEnabled() && showSeerTabs;
   const investigationsEnabled = useInvestigationsEnabled() && showSeerTabs;
+  const [anomalyVariant] = useAnomalyVariant();
   const automationsPath = getAutomationsPath(organization.slug);
   const investigationsPath = getInvestigationsPath(organization.slug);
 
@@ -79,7 +81,9 @@ function ExploreSecondaryNavigationImpl() {
   if (investigationsEnabled) {
     navItems.push({label: 'Investigations', badge: 'alpha', to: investigationsPath});
   }
-  navItems.push({label: 'Anomalies', badge: 'alpha', to: `${baseUrl}/anomalies/`});
+  if (anomalyVariant === 'page') {
+    navItems.push({label: 'Anomalies', badge: 'alpha', to: `${baseUrl}/anomalies/`});
+  }
   if (organization.features.includes('explore-saved-formulas')) {
     navItems.push({
       label: 'Saved Formulas',
@@ -245,15 +249,17 @@ function ExploreSecondaryNavigationImpl() {
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
             )}
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/anomalies/`}
-                analyticsItemName="explore_anomalies"
-                leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
-              >
-                {t('Anomalies')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
+            {anomalyVariant === 'page' && (
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/anomalies/`}
+                  analyticsItemName="explore_anomalies"
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
+                >
+                  {t('Anomalies')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+            )}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
       ),

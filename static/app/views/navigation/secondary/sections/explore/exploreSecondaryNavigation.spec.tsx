@@ -88,7 +88,7 @@ describe('ExploreSecondaryNavigation', () => {
       'href',
       '/organizations/org-slug/seer/investigations/'
     );
-    expect(screen.getAllByLabelText('alpha')).toHaveLength(2);
+    expect(screen.getAllByLabelText('alpha')).toHaveLength(3);
     expect(
       automations.compareDocumentPosition(investigations) &
         Node.DOCUMENT_POSITION_FOLLOWING

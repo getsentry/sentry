@@ -33,33 +33,20 @@ interface Props {
   retry?: () => void;
 }
 
-export function AnomalyDetails({
-  additionalOpens = [],
+export function buildChanges({
   anomaly,
   evaluation,
-  issues,
   loading,
   nearby,
-  project,
   refreshFailed,
   retry,
-  series,
-}: Props) {
-  const {evidence, urgency, environment, isOpen, detectedAt} = anomaly;
-  const startedAt = evidence.startedAt;
-  const projectName = project?.slug ?? t('Project %s', anomaly.projectId);
-  const service = environment ? `${projectName}/${environment}` : projectName;
+}: Pick<
+  Props,
+  'anomaly' | 'evaluation' | 'loading' | 'nearby' | 'refreshFailed' | 'retry'
+>) {
+  const {evidence, detectedAt} = anomaly;
   const name = seriesName(evidence);
   const label = changeLabel(evidence);
-  const values = comparison(evidence);
-  const severity =
-    urgency === 'high'
-      ? t('High')
-      : urgency === 'medium'
-        ? t('Medium')
-        : urgency === 'low'
-          ? t('Low')
-          : null;
   const changes: Change[] = [
     {
       name,
@@ -100,6 +87,45 @@ export function AnomalyDetails({
       dimension: open.series.dimensionValue,
     });
   }
+
+  return changes;
+}
+
+export function AnomalyDetails({
+  additionalOpens = [],
+  anomaly,
+  evaluation,
+  issues,
+  loading,
+  nearby,
+  project,
+  refreshFailed,
+  retry,
+  series,
+}: Props) {
+  const {evidence, urgency, environment, isOpen, detectedAt} = anomaly;
+  const startedAt = evidence.startedAt;
+  const projectName = project?.slug ?? t('Project %s', anomaly.projectId);
+  const service = environment ? `${projectName}/${environment}` : projectName;
+  const name = seriesName(evidence);
+  const label = changeLabel(evidence);
+  const values = comparison(evidence);
+  const severity =
+    urgency === 'high'
+      ? t('High')
+      : urgency === 'medium'
+        ? t('Medium')
+        : urgency === 'low'
+          ? t('Low')
+          : null;
+  const changes = buildChanges({
+    anomaly,
+    evaluation,
+    loading,
+    nearby,
+    refreshFailed,
+    retry,
+  });
 
   return (
     <Stack
