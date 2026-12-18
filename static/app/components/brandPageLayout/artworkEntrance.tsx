@@ -99,25 +99,29 @@ export function entranceAnimation(entrance: ArtworkEntrance, toLength: ToLength)
     }
   `;
 
-  const timing = (frames: number) =>
-    `${framesToSeconds(frames)} linear ${framesToSeconds(startFrame)} 1 backwards`;
+  const timing = `${framesToSeconds(endFrame - startFrame)} linear ${framesToSeconds(startFrame)} 1 backwards`;
 
   if (fadeInFrame === undefined) {
     return css`
-      animation: ${move} ${timing(endFrame - startFrame)};
+      animation: ${move} ${timing};
     `;
   }
 
+  // The fade shares the move's duration so both end together: the first
+  // animationend marks the whole entrance finished.
   const fadeIn = keyframes`
     from {
       opacity: 0;
+    }
+    ${((fadeInFrame - startFrame) / (endFrame - startFrame)) * 100}% {
+      opacity: 1;
     }
   `;
 
   return css`
     animation:
-      ${move} ${timing(endFrame - startFrame)},
-      ${fadeIn} ${timing(fadeInFrame - startFrame)};
+      ${move} ${timing},
+      ${fadeIn} ${timing};
   `;
 }
 
