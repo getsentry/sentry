@@ -9,6 +9,7 @@ export const size = {
      *
      * `border.0` `0px`
      *
+     * Removes a border.
      */
     '0': '0px' as const,
     /**
@@ -17,6 +18,7 @@ export const size = {
      *
      * `border.2xl` `4px`
      *
+     * Thick accent borders.
      */
     '2xl': '4px' as const,
     /**
@@ -25,6 +27,7 @@ export const size = {
      *
      * `border.lg` `1.5px`
      *
+     * Slightly heavier borders.
      */
     lg: '1.5px' as const,
     /**
@@ -33,6 +36,7 @@ export const size = {
      *
      * `border.md` `1px`
      *
+     * Default border width.
      */
     md: '1px' as const,
     /**
@@ -41,81 +45,106 @@ export const size = {
      *
      * `border.xl` `2px`
      *
+     * Emphasized borders, like selected states.
      */
     xl: '2px' as const,
   },
   breakpoints: {
     /**
+     * Min width for ultrawide displays.
      */
     '2xl': '2560px' as const,
     /**
+     * Base styles, for all viewports.
      */
     '2xs': '0px' as const,
     /**
+     * Min width for desktops.
      */
     lg: '1200px' as const,
     /**
+     * Min width for small laptops.
      */
     md: '992px' as const,
     /**
+     * Min width for tablets.
      */
     sm: '800px' as const,
     /**
+     * Min width for large desktops.
      */
     xl: '1440px' as const,
     /**
+     * Min width for large phones.
      */
     xs: '500px' as const,
   },
   container: {
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     '2xl': '896px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     '2xs': '384px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     '3xl': '1024px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     '3xs': '320px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     '4xl': '1152px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     '5xl': '1280px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     lg: '640px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     md: '576px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     sm: '512px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     xl: '768px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     xs: '448px' as const,
     /**
+     * Max width for containers. Pick the smallest that fits the content.
      */
     zero: '0px' as const,
   },
   elevation: {
     /**
+     * Shadow offset for `shadow.high`. Prefer the shadow tokens.
      */
     lg: '4px' as const,
     /**
+     * Shadow offset for `shadow.medium`. Prefer the shadow tokens.
      */
     md: '2px' as const,
     /**
+     * Shadow offset for `shadow.low` and `shadow.medium`. Prefer the shadow
+     * tokens.
      */
     sm: '1px' as const,
     /**
+     * Largest shadow offset. No shadow token uses it yet.
      */
     xl: '6px' as const,
   },
@@ -126,6 +155,7 @@ export const size = {
      *
      * `radius.0` `0px`
      *
+     * Square corners.
      */
     '0': '0px' as const,
     /**
@@ -134,6 +164,7 @@ export const size = {
      *
      * `radius.2xl` `16px`
      *
+     * Large surfaces, like modals.
      */
     '2xl': '16px' as const,
     /**
@@ -142,6 +173,7 @@ export const size = {
      *
      * `radius.2xs` `3px`
      *
+     * Small inline elements, like tags and badges.
      */
     '2xs': '3px' as const,
     /**
@@ -150,6 +182,7 @@ export const size = {
      *
      * `radius.full` `999px`
      *
+     * Pills, avatars, and circular buttons.
      */
     full: '999px' as const,
     /**
@@ -158,6 +191,7 @@ export const size = {
      *
      * `radius.lg` `8px`
      *
+     * md controls.
      */
     lg: '8px' as const,
     /**
@@ -166,6 +200,7 @@ export const size = {
      *
      * `radius.md` `6px`
      *
+     * sm controls.
      */
     md: '6px' as const,
     /**
@@ -174,6 +209,7 @@ export const size = {
      *
      * `radius.sm` `5px`
      *
+     * xs controls.
      */
     sm: '5px' as const,
     /**
@@ -182,6 +218,7 @@ export const size = {
      *
      * `radius.xl` `12px`
      *
+     * Cards and panels.
      */
     xl: '12px' as const,
     /**
@@ -190,6 +227,7 @@ export const size = {
      *
      * `radius.xs` `4px`
      *
+     * Small inline elements, like tags and badges.
      */
     xs: '4px' as const,
   },
@@ -200,6 +238,7 @@ export const size = {
      *
      * `size.2xl` `640px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '2xl': '640px' as const,
     /**
@@ -208,6 +247,7 @@ export const size = {
      *
      * `size.2xs` `48px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '2xs': '48px' as const,
     /**
@@ -216,6 +256,7 @@ export const size = {
      *
      * `size.3xl` `768px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '3xl': '768px' as const,
     /**
@@ -224,6 +265,7 @@ export const size = {
      *
      * `size.4xl` `960px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '4xl': '960px' as const,
     /**
@@ -232,6 +274,7 @@ export const size = {
      *
      * `size.5xl` `1024px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '5xl': '1024px' as const,
     /**
@@ -240,6 +283,7 @@ export const size = {
      *
      * `size.6xl` `1280px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '6xl': '1280px' as const,
     /**
@@ -248,6 +292,7 @@ export const size = {
      *
      * `size.7xl` `1440px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     '7xl': '1440px' as const,
     /**
@@ -256,6 +301,7 @@ export const size = {
      *
      * `size.lg` `256px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     lg: '256px' as const,
     /**
@@ -264,6 +310,7 @@ export const size = {
      *
      * `size.md` `128px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     md: '128px' as const,
     /**
@@ -272,6 +319,7 @@ export const size = {
      *
      * `size.sm` `80px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     sm: '80px' as const,
     /**
@@ -280,6 +328,7 @@ export const size = {
      *
      * `size.xl` `512px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     xl: '512px' as const,
     /**
@@ -288,6 +337,7 @@ export const size = {
      *
      * `size.xs` `64px`
      *
+     * Fixed width or height for boxes and media. Pick the smallest that fits.
      */
     xs: '64px' as const,
   },
@@ -298,7 +348,7 @@ export const size = {
      *
      * `space.0` `0px`
      *
-     * A named spacing value evaluating to “0px”
+     * Removes spacing.
      */
     '0': '0px' as const,
     /**
@@ -307,7 +357,7 @@ export const size = {
      *
      * `space.2xl` `24px`
      *
-     * A named spacing value evaluating to “24px”
+     * Gaps between related groups.
      */
     '2xl': '24px' as const,
     /**
@@ -316,7 +366,7 @@ export const size = {
      *
      * `space.2xs` `2px`
      *
-     * A named spacing value evaluating to “2px”
+     * Tightest gap, for tightly coupled elements.
      */
     '2xs': '2px' as const,
     /**
@@ -325,7 +375,7 @@ export const size = {
      *
      * `space.3xl` `32px`
      *
-     * A named spacing value evaluating to “32px”
+     * Gaps between page sections.
      */
     '3xl': '32px' as const,
     /**
@@ -334,6 +384,7 @@ export const size = {
      *
      * `space.lg` `12px`
      *
+     * Vertical padding in md controls, horizontal in sm.
      */
     lg: '12px' as const,
     /**
@@ -342,6 +393,7 @@ export const size = {
      *
      * `space.md` `8px`
      *
+     * Default gap. Vertical padding in sm controls, horizontal in xs.
      */
     md: '8px' as const,
     /**
@@ -350,7 +402,7 @@ export const size = {
      *
      * `space.sm` `6px`
      *
-     * A named spacing value evaluating to “6px”
+     * Vertical padding in xs controls.
      */
     sm: '6px' as const,
     /**
@@ -359,7 +411,7 @@ export const size = {
      *
      * `space.xl` `16px`
      *
-     * A named spacing value evaluating to “16px”
+     * Horizontal padding in md controls.
      */
     xl: '16px' as const,
     /**
@@ -368,7 +420,7 @@ export const size = {
      *
      * `space.xs` `4px`
      *
-     * A named spacing value evaluating to “4px”
+     * Gaps inside form controls.
      */
     xs: '4px' as const,
   },
