@@ -60,6 +60,8 @@ from sentry.integrations.utils.metrics import (
     IntegrationPipelineViewType,
 )
 from sentry.models.organization import OrganizationStatus
+from sentry.models.organizationmapping import OrganizationMapping
+from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import (
     RpcOrganization,
     RpcUserOrganizationContext,
@@ -223,6 +225,45 @@ def _get_approver_context(
     if user is None:
         return None
     return _get_org_context(session.organization_id, user.id)
+
+
+# Enough to make the notice stand out without turning it into a list.
+MAX_CONNECTED_ORGANIZATIONS_SHOWN = 3
+
+
+def _get_approvers_connected_organizations(
+    request: HttpRequest, session: InstallSession
+) -> list[OrganizationMapping]:
+    """
+    Other Sentry organizations of the approver that the GitHub account is already connected to.
+
+    A lookalike organization could ask them to connect an account their own organization uses, and
+    with the app installed GitHub asks nothing more. Only organizations the approver belongs to
+    count: the page comes before GitHub sign-in, so it mustn't reveal where an account is used.
+    """
+    user = acting_user(request.user) if has_user(request.user) else None
+    if user is None:
+        return []
+    connected_organization_ids = (
+        OrganizationIntegration.objects.filter(
+            # A GitHub integration is named after the account it's installed on.
+            integration__provider=GitHubIntegrationProvider.key,
+            integration__name__iexact=session.github_org,
+            integration__status=ObjectStatus.ACTIVE,
+            status=ObjectStatus.ACTIVE,
+        )
+        .exclude(organization_id=session.organization_id)
+        .values_list("organization_id", flat=True)
+    )
+    member_organization_ids = OrganizationMemberMapping.objects.filter(
+        user_id=user.id, organization_id__in=list(connected_organization_ids)
+    ).values_list("organization_id", flat=True)
+    return list(
+        OrganizationMapping.objects.filter(
+            organization_id__in=list(member_organization_ids),
+            status=OrganizationStatus.ACTIVE,
+        ).order_by("name", "organization_id")[:MAX_CONNECTED_ORGANIZATIONS_SHOWN]
+    )
 
 
 def _has_creator_permission(session: InstallSession) -> bool:
@@ -478,6 +519,9 @@ class GithubInstallSessionView(GithubInstallSessionBaseView):
                     "install_session": session,
                     "organization": organization,
                     "creator": user_service.get_user(user_id=session.creator_id),
+                    "connected_organizations": _get_approvers_connected_organizations(
+                        request, session
+                    ),
                 },
                 request,
             )
@@ -617,7 +661,13 @@ def handle_install_session_callback(request: HttpRequest) -> HttpResponseBase | 
             )
         return None
 
-    match = match_state(request.GET["state"])
+    try:
+        match = match_state(request.GET["state"])
+    except Exception:
+        # Without the session store, leave the callback to the regular install pipeline, which
+        # refuses a session's state on its own.
+        metrics.incr("integrations.github.install_session.match_state_failed", sample_rate=1.0)
+        return None
     if match is None:
         return None
 
@@ -887,11 +937,12 @@ def _check_can_link(
 
     if OrganizationIntegration.objects.filter(
         integration__provider=GitHubIntegrationProvider.key,
+        integration__external_id=str(data["external_id"]),
         organization_id=organization.id,
         status=ObjectStatus.PENDING_DELETION,
     ).exists():
         raise LinkRefused(
-            "A GitHub integration is still being removed from this Sentry organization. "
+            "This GitHub account is still being removed from this Sentry organization. "
             "Try again in a few minutes."
         )
 

@@ -277,6 +277,34 @@ class ConfirmPageTest(InstallSessionBrowserTestCase):
         assert "<b>acme-gh</b>" not in content
         assert self.reload() == self.install_session
 
+    def connect_elsewhere(self, organization: Organization, account: str = "ACME-GH") -> None:
+        self.create_provider_integration(
+            provider="github", external_id="654321", name=account
+        ).add_organization(organization)
+
+    def test_notice_names_approvers_own_connected_organizations(self) -> None:
+        own = self.create_organization(name="Acme Inc", slug="acme-inc", owner=self.owner)
+        self.connect_elsewhere(own)
+
+        content = self.page().content.decode()
+
+        assert "is already connected to your Sentry organization" in content
+        assert "Acme Inc (acme-inc)" in content
+        assert "a different organization, Acme Rockets (acme)" in content
+
+    def test_notice_hides_organizations_of_others(self) -> None:
+        self.connect_elsewhere(self.create_organization(name="Rival Inc", slug="rival"))
+
+        content = self.page().content.decode()
+
+        assert "already connected" not in content
+        assert "Rival" not in content
+
+    def test_notice_ignores_other_accounts(self) -> None:
+        own = self.create_organization(name="Acme Inc", slug="acme-inc", owner=self.owner)
+        self.connect_elsewhere(own, account="other-gh")
+        assert b"already connected" not in self.page().content
+
     @override_settings(CSP_REPORT_ONLY=False)
     def test_enforced_csp_keeps_the_rest_of_the_policy(self) -> None:
         policy = self.page()["Content-Security-Policy"]
@@ -879,16 +907,27 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
     def test_pending_deletion(self) -> None:
         self.create_organization_integration(
             organization_id=self.org.id,
-            integration=self.create_provider_integration(provider="github", external_id="1"),
+            integration=self.create_provider_integration(
+                provider="github", external_id=INSTALLATION_ID
+            ),
             status=ObjectStatus.PENDING_DELETION,
         )
         state = self.reach_install()
         self.stub_installation()
         self.install(state)
-        self.assert_ended(InstallSessionStatus.FAILED)
-        assert not OrganizationIntegration.objects.filter(
-            organization_id=self.org.id, integration__external_id=INSTALLATION_ID
-        ).exists()
+        session = self.assert_ended(InstallSessionStatus.FAILED)
+        assert "still being removed" in (session.detail or "")
+
+    def test_another_installation_pending_deletion(self) -> None:
+        self.create_organization_integration(
+            organization_id=self.org.id,
+            integration=self.create_provider_integration(provider="github", external_id="654321"),
+            status=ObjectStatus.PENDING_DELETION,
+        )
+        state = self.reach_install()
+        self.stub_installation()
+        self.install(state)
+        self.assert_ended(InstallSessionStatus.COMPLETED)
 
     def test_permission_removed_before_callback(self) -> None:
         state = self.reach_install()
@@ -1255,6 +1294,20 @@ class PipelineAdvancerInstallSessionTest(InstallSessionBrowserTestCase):
         request = self.make_request(user=self.owner, GET={"state": "x" * 43})
         assert handle_install_session_callback(request) is None
 
+    def test_session_store_errors_are_left_to_the_ui_pipeline(self) -> None:
+        request = self.make_request(user=self.owner, GET={"state": "x" * 43, "code": "c" * 20})
+        with (
+            mock.patch(
+                "sentry.integrations.github.install_session_views.match_state",
+                side_effect=ConnectionError,
+            ),
+            mock.patch("sentry.integrations.github.install_session_views.metrics.incr") as incr,
+        ):
+            assert handle_install_session_callback(request) is None
+        incr.assert_called_once_with(
+            "integrations.github.install_session.match_state_failed", sample_rate=1.0
+        )
+
 
 class RecordingTransport(Transport):
     items: list[tuple[str, str]] = []
@@ -1330,15 +1383,15 @@ class TelemetryTest(InstallSessionBrowserTestCase):
         assert "ConnectionError" in sent
         self.assert_not_sent(sent, state, self.CODE, *self.get_browser_secrets())
 
-    def test_error_before_the_state_is_matched(self) -> None:
+    def test_session_store_error_leaves_callback_to_the_ui_pipeline(self) -> None:
         state = self.approve()
         self.start_sdk()
         with mock.patch(
             "sentry.integrations.github.install_session.get_install_session",
             side_effect=ConnectionError("redis"),
         ):
-            assert self.send_callback(state=state) == 500
-        self.assert_not_sent(self.get_sent("event", "span"), state, self.CODE)
+            assert self.send_callback(state=state) == 302
+        self.assert_not_sent(self.get_sent("span"), state, self.CODE)
 
     def test_error_with_used_state(self) -> None:
         state = self.approve()
