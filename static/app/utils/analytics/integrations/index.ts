@@ -49,6 +49,10 @@ type IntegrationInstallEventParams = SingleIntegrationEventParams & {is_scm: boo
 
 type MultipleIntegrationsEventParams = {integrations_installed: number} & IntegrationView;
 
+export type IntegrationSetupCtaViewedParams = {
+  integration: 'messaging' | 'github';
+} & IntegrationView;
+
 type IntegrationSearchEventParams = {
   num_results: number;
   search_term: string;
@@ -96,6 +100,7 @@ export type IntegrationEventParameters = {
   'integrations.sentry_app_template_applied': SentryAppTemplateAppliedParams;
   'integrations.serverless_function_action': IntegrationServerlessFunctionActionParams;
   'integrations.serverless_functions_viewed': IntegrationServerlessFunctionsViewedParams;
+  'integrations.setup_cta_viewed': IntegrationSetupCtaViewedParams;
   'integrations.uninstall_clicked': SingleIntegrationEventParams;
   'integrations.uninstall_completed': SingleIntegrationEventParams;
   'project_ownership.modal_opened': ProjectOwnershipModalParams;
@@ -126,6 +131,7 @@ export const integrationEventMap: Record<IntegrationAnalyticsKey, string> = {
   'integrations.installation_input_value_changed':
     'Integrations: Installation Input Value Changed',
   'integrations.sentry_app_template_applied': 'Integrations: Sentry App Template Applied',
+  'integrations.setup_cta_viewed': 'Integrations: Setup CTA Viewed',
   'integrations.serverless_function_action': 'Integrations: Serverless Function Action',
   'integrations.cloudformation_link_clicked': 'Integrations: CloudFormation Link Clicked',
   'project_ownership.modal_opened': 'Project Ownership: Modal Opened',
