@@ -5,25 +5,28 @@ import re
 from collections import defaultdict
 from collections.abc import Mapping, MutableMapping, Sequence
 from http import HTTPStatus
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Any, NotRequired, TypedDict
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import rest_framework
 from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, router, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone as django_timezone
-from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry import analytics, features
 from sentry.analytics.events.manual_issue_assignment import ManualIssueAssignment
 from sentry.api.exceptions import UserRequired
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
+from sentry.api.serializers.rest_framework.error_codes import validation_error_with_code
 from sentry.auth.principal import has_user
+from sentry.deletions.tasks.groups import discard_group
 from sentry.exceptions import InvalidSearchQuery
 from sentry.hybridcloud.rpc import coerce_id_from
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
@@ -36,19 +39,21 @@ from sentry.issues.action_log.read_metrics import activity_read_endpoint
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
 from sentry.issues.action_log.types import MergeIntoOtherAction
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.ignored import handle_archived_until_escalating, handle_ignored
-from sentry.issues.merge import MergedGroup, handle_merge
+from sentry.issues.ignored import (
+    IGNORED_CONDITION_FIELDS,
+    handle_archived_until_escalating,
+    handle_ignored,
+    prepare_ignored,
+)
+from sentry.issues.merge import handle_merge
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
-from sentry.issues.update_inbox import update_inbox
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.commit import Commit
 from sentry.models.group import STATUS_UPDATE_CHOICES, Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
-from sentry.models.grouphash import GroupHash
 from sentry.models.grouphistory import record_group_history_from_activity_type
-from sentry.models.groupinbox import GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.grouprelease import GroupRelease
@@ -73,11 +78,20 @@ from sentry.users.services.user.service import user_service
 from sentry.users.services.user_option import user_option_service
 from sentry.utils import metrics
 
-from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction, delete_group_list
+from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
+from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
+from .validators.error_codes import (
+    NOT_MANUALLY_RESOLVABLE,
+    RESOLVED_STATUS_LOCKED,
+    STATUS_DETAILS_ERROR_CODES,
+)
 
 logger = logging.getLogger(__name__)
+
+# Clients can also send archive conditions as top-level fields.
+STATUS_ONLY_FIELDS = frozenset({"status", "substatus", "statusDetails", *IGNORED_CONDITION_FIELDS})
 
 
 class MultipleProjectsError(Exception):
@@ -106,32 +120,45 @@ def handle_discard(
         raise rest_framework.exceptions.ValidationError(
             detail="Only error issues can be discarded."
         )
+    transaction_id = uuid4().hex
+    discards: list[tuple[Group, GroupTombstone]] = []
     # grouped by project_id
-    groups_to_delete = defaultdict(list)
+    newly_discarded = defaultdict(list)
 
     for group in group_list:
-        with transaction.atomic(router.db_for_write(GroupTombstone)):
-            try:
+        try:
+            with transaction.atomic(router.db_for_write(GroupTombstone)):
                 tombstone = GroupTombstone.objects.create(
                     previous_group_id=group.id,
                     actor_id=coerce_id_from(acting_user),
                     **{name: getattr(group, name) for name in TOMBSTONE_FIELDS_FROM_GROUP},
                 )
-            except IntegrityError:
-                # in this case, a tombstone has already been created
-                # for a group, so no hash updates are necessary
-                pass
-            else:
-                groups_to_delete[group.project_id].append(group)
+        except IntegrityError:
+            # An earlier request already discarded this group, and its task may have stopped
+            # before it finished. Run the task again; it continues where it left off.
+            try:
+                tombstone = GroupTombstone.objects.get(previous_group_id=group.id)
+            except GroupTombstone.DoesNotExist:
+                # An undiscard removed that tombstone after the conflict, so leave the group be.
+                continue
+        else:
+            newly_discarded[group.project_id].append(group)
+        discards.append((group, tombstone))
 
-                GroupHash.objects.filter(group=group).update(
-                    group=None, group_tombstone_id=tombstone.id
-                )
+    projects_by_id = {project.id: project for project in projects}
+    for project_id, groups in newly_discarded.items():
+        create_audit_entries(request, projects_by_id[project_id], groups, "discard", transaction_id)
 
-    for project in projects:
-        delete_group_list(
-            request, project, groups_to_delete.get(project.id, []), delete_type="discard"
-        )
+    for group, tombstone in discards:
+        with project_viewer_context(projects_by_id[group.project_id]):
+            discard_group.apply_async(
+                kwargs={
+                    "group_id": group.id,
+                    "project_id": group.project_id,
+                    "tombstone_id": tombstone.id,
+                    "transaction_id": transaction_id,
+                }
+            )
 
     return Response(status=204)
 
@@ -192,9 +219,18 @@ def get_current_release_version_of_group(group: Group, follows_semver: bool = Fa
         current_release_version = (
             Release.objects.filter(id__in=latest_observation)
             .values_list("version", flat=True)
-            .first()
+            .first()  # noqa: S035
         )
     return current_release_version
+
+
+def _can_update_group(group: Group, result: Mapping[str, Any]) -> bool:
+    issue_type = group.issue_type
+    status = result.get("status")
+    if status and not issue_type.enable_user_resolution:
+        if status in ("resolved", "resolvedInNextRelease") or group.status == GroupStatus.RESOLVED:
+            return False
+    return "priority" not in result or issue_type.enable_user_priority_changes
 
 
 def update_groups(
@@ -202,7 +238,12 @@ def update_groups(
     groups: Sequence[Group],
     user: RpcUser | User | AnonymousUser | ServiceAccountPrincipal | None = None,
     data: Mapping[str, Any] | None = None,
+    skip_ineligible: bool = False,
 ) -> Response:
+    """
+    Apply the update in `data` to all of `groups`. If a group's issue type doesn't allow the
+    update, reject the whole request, or leave that group out when `skip_ineligible` is set.
+    """
     # If `user` and `data` are passed as parameters then they should override
     # the values in `request`.
     user = user or request.user
@@ -230,6 +271,16 @@ def update_groups(
 
     result = dict(serializer.validated_data)
 
+    if skip_ineligible:
+        groups = [group for group in groups if _can_update_group(group, result)]
+        if not groups:
+            return Response(status=204)
+        project_lookup = {g.project_id: g.project for g in groups}
+        projects = list(project_lookup.values())
+
+    # Single-issue callers may reload the group. Sharing and merging need the full list.
+    skip_missing_groups = len(groups) > 1 and result.keys() <= STATUS_ONLY_FIELDS
+
     # Bookmarks and subscriptions belong to a user; checked before any group changes.
     if acting_user is None and ("isBookmarked" in result or "isSubscribed" in result):
         raise UserRequired()
@@ -253,10 +304,32 @@ def update_groups(
         status_details = result.pop("statusDetails", result)
         status = result.get("status")
         res_type = None
+
+        # Run every check before changing anything, so a rejected request changes nothing.
+        if status in ("resolved", "resolvedInNextRelease"):
+            if any(not group.issue_type.enable_user_resolution for group in groups):
+                return Response(
+                    {
+                        "detail": "Cannot manually resolve one or more issues.",
+                        "code": NOT_MANUALLY_RESOLVABLE,
+                    },
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+
+        if status and any(
+            group.status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution
+            for group in groups
+        ):
+            return Response(
+                {
+                    "detail": "Cannot manually change the status of one or more resolved issues.",
+                    "code": RESOLVED_STATUS_LOCKED,
+                },
+                status=HTTPStatus.BAD_REQUEST,
+            )
+
         if "priority" in result:
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
+            if any(not group.issue_type.enable_user_priority_changes for group in groups):
                 return Response(
                     {"detail": "Cannot manually set priority of one or more issues."},
                     status=HTTPStatus.BAD_REQUEST,
@@ -269,14 +342,6 @@ def update_groups(
                 project_lookup=project_lookup,
             )
         if status in ("resolved", "resolvedInNextRelease"):
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
-                return Response(
-                    {"detail": "Cannot manually resolve one or more issues."},
-                    status=HTTPStatus.BAD_REQUEST,
-                )
-
             try:
                 result, res_type = handle_resolve_in_release(
                     status,
@@ -299,6 +364,7 @@ def update_groups(
                 project_lookup,
                 status_details,
                 acting_user,
+                skip_missing_groups=skip_missing_groups,
             )
 
         return prepare_response(
@@ -349,7 +415,8 @@ def update_groups_with_search_fn(
     if not group_list:
         return Response(status=204)
 
-    return update_groups(request, group_list)
+    # People can't see every issue a search matches, so don't fail on the ones we can't update.
+    return update_groups(request, group_list, skip_ineligible=not group_ids)
 
 
 def validate_request(
@@ -377,7 +444,7 @@ def validate_request(
             },
         )
         if not serializer.is_valid():
-            raise serializers.ValidationError(serializer.errors)
+            raise validation_error_with_code(serializer.errors, STATUS_DETAILS_ERROR_CODES)
     return serializer
 
 
@@ -643,8 +710,6 @@ def process_group_resolution(
     group.status = GroupStatus.RESOLVED
     group.substatus = None
     group.resolved_at = now
-    remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=acting_user)
-    result["inbox"] = None
 
     assigned_to = self_subscribe_and_assign_issue(acting_user, group, self_assign_issue)
     if assigned_to is not None:
@@ -684,12 +749,7 @@ def process_group_resolution(
         )
 
 
-def merge_groups(
-    group_list: Sequence[Group],
-    project_lookup: Mapping[int, Project],
-    acting_user: RpcUser | User | None,
-    referer: str,
-) -> MergedGroup:
+def record_merge_metric(group: Group, referer: str) -> None:
     issue_stream_regex = r"^(\/organizations\/[^/]+)?\/issues\/$"
     similar_issues_tab_regex = r"^(\/organizations\/[^/]+)?\/issues\/\d+\/similar\/$"
 
@@ -698,8 +758,8 @@ def merge_groups(
         sample_rate=1.0,
         tags={
             # We assume that if someone's merging groups, they're from the same platform
-            "platform": group_list[0].platform or "unknown",
-            "sdk": group_list[0].sdk or "unknown",
+            "platform": group.platform or "unknown",
+            "sdk": group.sdk or "unknown",
             # TODO: It's probably cleaner to just send this value from the front end
             "referer": (
                 "issue stream"
@@ -712,7 +772,6 @@ def merge_groups(
             ),
         },
     )
-    return handle_merge(group_list, project_lookup, acting_user)
 
 
 def handle_other_status_updates(
@@ -722,6 +781,7 @@ def handle_other_status_updates(
     project_lookup: Mapping[int, Project],
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
+    skip_missing_groups: bool = False,
 ) -> dict[str, Any]:
     group_ids = [group.id for group in group_list]
     queryset = Group.objects.filter(id__in=group_ids)
@@ -730,6 +790,10 @@ def handle_other_status_updates(
     if result.get("substatus"):
         new_substatus = SUBSTATUS_UPDATE_CHOICES[result["substatus"]]
     new_substatus = infer_substatus(new_status, new_substatus, status_details, group_list)
+    is_archive_until_escalating = new_substatus == GroupSubStatus.UNTIL_ESCALATING
+    prepared_ignore = None
+    if new_status == GroupStatus.IGNORED and not is_archive_until_escalating:
+        prepared_ignore = prepare_ignored(group_list, status_details, acting_user)
 
     with transaction.atomic(router.db_for_write(Group)):
         status_updated = queryset.exclude(status=new_status).update_with_returning(
@@ -746,13 +810,12 @@ def handle_other_status_updates(
                 relationship=GroupLink.Relationship.resolves,
             ).delete()
         if new_status == GroupStatus.IGNORED:
-            if new_substatus == GroupSubStatus.UNTIL_ESCALATING:
+            if is_archive_until_escalating or prepared_ignore is None:
                 result["statusDetails"] = handle_archived_until_escalating(
                     group_list, acting_user, projects, sender=update_groups
                 )
             else:
-                result["statusDetails"] = handle_ignored(group_list, status_details, acting_user)
-            result["inbox"] = None
+                result["statusDetails"] = handle_ignored(prepared_ignore)
         else:
             result["statusDetails"] = {}
 
@@ -768,6 +831,7 @@ def handle_other_status_updates(
             acting_user=acting_user,
             status_details=result.get("statusDetails", {}),
             sender=update_groups,
+            skip_missing_groups=skip_missing_groups,
         )
     return result
 
@@ -842,12 +906,8 @@ def prepare_response(
             return Response(
                 {"detail": "Merging across multiple projects is not supported"}, status=400
             )
-        result["merge"] = merge_groups(
-            group_list,
-            project_lookup,
-            acting_user,
-            urlparse(referer).path,
-        )
+        record_merge_metric(group_list[0], urlparse(referer).path)
+        result["merge"] = handle_merge(group_list, project_lookup, get_creator_reference(request))
         ctx = get_action_context()
         if ctx is not None and isinstance(result["merge"], dict):
             merged = result["merge"]
@@ -863,16 +923,6 @@ def prepare_response(
                     project=child.project,
                     actor=ctx.actor,
                 )
-
-    inbox = result.get("inbox", None)
-    if inbox is not None:
-        result["inbox"] = update_inbox(
-            inbox,
-            group_list,
-            project_lookup,
-            acting_user,
-            sender=update_groups,
-        )
 
     # TODO(issues): This type is very fragile since it's fields are updated in quite a few places.
     # Since this is a public API, we are using assuming a shape of MutateIssueResponse, but this
@@ -900,13 +950,10 @@ def most_recent_release(project: Project) -> Release | None:
 def most_recent_release_matching_commit(
     projects: Sequence[Project], commit: Commit
 ) -> Release | None:
-    return cast(
-        "Release | None",
-        (
-            Release.objects.filter(projects__in=projects, releasecommit__commit=commit)
-            .extra(select={"sort": "COALESCE(date_released, date_added)"})
-            .order_by("-sort")[0]
-        ),
+    return (
+        Release.objects.filter(projects__in=projects, releasecommit__commit=commit)
+        .extra(select={"sort": "COALESCE(date_released, date_added)"})
+        .order_by("-sort")[0]
     )
 
 

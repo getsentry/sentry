@@ -44,7 +44,7 @@ interface FlamegraphZoomViewMinimapProps {
   >;
 }
 
-function FlamegraphZoomViewMinimap({
+export function FlamegraphZoomViewMinimap({
   canvasPoolManager,
   flamegraph,
   flamegraphMiniMapCanvas,
@@ -169,10 +169,7 @@ function FlamegraphZoomViewMinimap({
     positionIndicatorRenderer,
   ]);
 
-  useInteractionViewCheckPoint({
-    view: flamegraphMiniMapView,
-    lastInteraction,
-  });
+  useInteractionViewCheckPoint({view: flamegraphMiniMapView, lastInteraction});
 
   const onMouseDrag = useCallback(
     (evt: React.MouseEvent<HTMLCanvasElement>) => {
@@ -449,5 +446,3 @@ const Canvas = styled('canvas')<{cursor?: CSS['cursor']}>`
 const OverlayCanvas = styled(Canvas)`
   pointer-events: none;
 `;
-
-export {FlamegraphZoomViewMinimap};

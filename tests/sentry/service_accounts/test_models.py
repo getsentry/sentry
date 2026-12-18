@@ -15,12 +15,15 @@ from sentry.hybridcloud.services.replica import cell_replica_service
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.project import Project
 from sentry.service_accounts.models import (
+    InvalidScopeError,
     ServiceAccount,
     ServiceAccountProject,
     ServiceAccountProjectReplica,
     ServiceAccountReplica,
     ServiceAccountToken,
     ServiceAccountTokenReplica,
+    parse_grantable_scopes,
+    reserve_public_user_id,
     validate_grantable_scopes,
 )
 from sentry.service_accounts.services.service_account import service_account_service
@@ -30,6 +33,7 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode, control_silo_test
+from sentry.users.models.user import User
 
 
 def test_validate_grantable_scopes_accepts_api_scopes() -> None:
@@ -40,6 +44,74 @@ def test_validate_grantable_scopes_accepts_api_scopes() -> None:
 def test_validate_grantable_scopes_rejects_non_grantable(scope: str) -> None:
     with pytest.raises(ValidationError):
         validate_grantable_scopes(["org:read", scope])
+
+
+@pytest.mark.parametrize("scopes", [["project:write", "org:read", "project:write"], []])
+def test_parse_grantable_scopes_preserves_values(scopes: list[str]) -> None:
+    assert parse_grantable_scopes(scopes) == scopes
+
+
+def test_parse_grantable_scopes_preserves_one_shot_iterable() -> None:
+    scopes = ["org:read", "project:write", "event:admin"]
+    assert parse_grantable_scopes(scope for scope in scopes) == scopes
+
+
+@pytest.mark.parametrize("scope", ["openid", "profile", "email", "not:a-scope"])
+def test_parse_grantable_scopes_rejects_non_grantable(scope: str) -> None:
+    with pytest.raises(InvalidScopeError) as excinfo:
+        parse_grantable_scopes(["org:read", scope])
+    assert excinfo.value.messages == [f"{scope} is not a scope a service account can hold."]
+
+
+@control_silo_test
+class ServiceAccountPublicUserIdTest(TestCase):
+    """
+    The API shows a service account as a user with `public_user_id` as its id, so that id
+    must never belong to a user.
+    """
+
+    def test_users_and_accounts_share_a_database(self) -> None:
+        # The id comes from the user id sequence through the account's connection.
+        assert router.db_for_write(User) == router.db_for_write(ServiceAccount)
+
+    def test_new_account_takes_an_id_from_the_user_sequence(self) -> None:
+        before = self.create_user()
+        first = self.create_service_account(organization=self.organization, name="first")
+        second = self.create_service_account(organization=self.organization, name="second")
+        after = self.create_user()
+
+        assert first.public_user_id is not None and second.public_user_id is not None
+        assert before.id < first.public_user_id < second.public_user_id < after.id
+        assert not User.objects.filter(
+            id__in=[first.public_user_id, second.public_user_id]
+        ).exists()
+
+    def test_saving_keeps_the_id(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        public_user_id = account.public_user_id
+
+        account.name = "renamed"
+        account.save()
+
+        account.refresh_from_db()
+        assert account.public_user_id == public_user_id
+
+    def test_saving_an_account_without_an_id_assigns_one(self) -> None:
+        # As for an account the backfill hasn't reached yet.
+        account = self.create_service_account(organization=self.organization)
+        ServiceAccount.objects.filter(id=account.id).update(public_user_id=None)
+        account.refresh_from_db()
+
+        account.name = "renamed"
+        account.save(update_fields=["name"])
+
+        account.refresh_from_db()
+        assert account.public_user_id is not None
+        assert not User.objects.filter(id=account.public_user_id).exists()
+
+    def test_reserved_ids_are_never_reused(self) -> None:
+        reserved = reserve_public_user_id(router.db_for_write(ServiceAccount))
+        assert self.create_user().id > reserved
 
 
 @control_silo_test
@@ -174,6 +246,8 @@ class ServiceAccountReplicationTest(TestCase):
         assert replica.scope_list == ["org:read", "project:read"]
         assert replica.is_active
         assert not replica.all_projects
+        assert replica.account_date_added == self.service_account.date_added
+        assert replica.public_user_id == self.service_account.public_user_id
         assert self.get_replica_project_ids() == {project.id for project in self.projects}
 
     def test_update_replicates(self) -> None:
@@ -185,6 +259,20 @@ class ServiceAccountReplicationTest(TestCase):
         assert not replica.is_active
         assert replica.scope_list == ["org:read"]
         assert replica.all_projects
+
+    def test_update_copies_new_fields_to_an_existing_replica(self) -> None:
+        # As for replicas the migration gave its own time, until the backfill rewrites them.
+        with assume_test_silo_mode(SiloMode.CELL):
+            ServiceAccountReplica.objects.filter(service_account_id=self.service_account_id).update(
+                account_date_added=timezone.now() + timedelta(days=1), public_user_id=None
+            )
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            self.service_account.update(name="renamed")
+
+        replica = self.get_replica()
+        assert replica is not None
+        assert replica.account_date_added == self.service_account.date_added
+        assert replica.public_user_id == self.service_account.public_user_id
 
     def test_project_link_changes_replicate(self) -> None:
         new_project = self.create_project(organization=self.organization)

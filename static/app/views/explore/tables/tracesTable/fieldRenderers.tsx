@@ -109,6 +109,7 @@ export function ProjectsRenderer({
       {numCollapsedProjects > 0 && (
         <Tooltip
           skipWrapper
+          aria-label={t('Trace projects')}
           title={
             <Stack gap="xs" width="200px">
               {tn(
@@ -147,7 +148,7 @@ const ProjectList = styled('div')`
   align-items: center;
   flex-direction: row-reverse;
   justify-content: flex-end;
-  padding-right: 8px;
+  padding-right: ${p => p.theme.space.md};
 `;
 
 const AvatarStyle = css`
@@ -217,8 +218,8 @@ const WrappingText = styled('div')`
 const SpanDescriptionHighlight = styled(MultiHighlight)`
   font-weight: ${p => p.theme.font.weight.sans.medium};
   background-color: ${p => p.theme.colors.gray200};
-  margin-right: 2px;
-  margin-left: 2px;
+  margin-right: ${p => p.theme.space['2xs']};
+  margin-left: ${p => p.theme.space['2xs']};
 `;
 
 export const TraceBreakdownContainer = styled('div')<{hoveredIndex?: number}>`
@@ -370,6 +371,7 @@ export function SpanBreakdownSliceRenderer({
       onMouseEnter={onMouseEnter}
     >
       <Tooltip
+        aria-label={t('Trace details')}
         title={
           <div>
             <FlexContainer>
@@ -466,6 +468,7 @@ export function SpanIdRenderer({
     return (
       <InfoText
         variant="muted"
+        aria-label={t('Similar spans')}
         title={
           <Text>
             {tct('Span is older than 30 days. [similarSpans] in the past 24 hours.', {
@@ -555,6 +558,7 @@ export function TraceIdRenderer({
     return (
       <Tooltip
         showUnderline
+        aria-label={t('Similar traces')}
         title={
           <Text>
             {tct('Trace is older than 30 days. [similarTraces] in the past 24 hours.', {
@@ -616,17 +620,13 @@ export function SpanTimeRenderer({
 }) {
   const date = new Date(timestamp);
   return (
-    <TimeSince
-      unitStyle="extraShort"
-      date={date}
-      tooltipShowSeconds={tooltipShowSeconds}
-    />
+    <TimeSince unitStyle="narrow" date={date} tooltipShowSeconds={tooltipShowSeconds} />
   );
 }
 
 type SpanStatus = SpanResponse[SpanFields.SPAN_STATUS];
 
-const STATUS_TO_TAG_TYPE: Record<SpanStatus, TagProps['variant']> = {
+const STATUS_TO_TAG_TYPE: Record<string, TagProps['variant']> = {
   ok: 'success',
   cancelled: 'warning',
   unknown: 'info',
@@ -645,10 +645,9 @@ const STATUS_TO_TAG_TYPE: Record<SpanStatus, TagProps['variant']> = {
   unavailable: 'danger',
   data_loss: 'danger',
   unauthenticated: 'warning',
-};
+} satisfies Record<SpanStatus, TagProps['variant']>;
 
 function statusToTagType(status: string) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return STATUS_TO_TAG_TYPE[status];
 }
 

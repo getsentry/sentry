@@ -72,6 +72,7 @@ class Condition(StrEnum):
     PERCENT_SESSIONS_PERCENT = "percent_sessions_percent"
 
     # Activity trigger conditions
+    ACTIVITY_TYPE_IN = "activity_type_in"
     SEER_ACTIVITY_TRIGGER = "seer_activity_trigger"
 
 
@@ -95,6 +96,19 @@ SLOW_CONDITIONS = [
     Condition.EVENT_UNIQUE_USER_FREQUENCY_COUNT,
     Condition.PERCENT_SESSIONS_COUNT,
 ] + PERCENT_CONDITIONS
+
+# Only these frequency conditions were triggers in legacy issue alerts. Adding a
+# new slow condition must not make it eligible for legacy trigger validation.
+LEGACY_FREQUENCY_TRIGGERS = frozenset(
+    {
+        Condition.EVENT_FREQUENCY_COUNT,
+        Condition.EVENT_FREQUENCY_PERCENT,
+        Condition.EVENT_UNIQUE_USER_FREQUENCY_COUNT,
+        Condition.EVENT_UNIQUE_USER_FREQUENCY_PERCENT,
+        Condition.PERCENT_SESSIONS_COUNT,
+        Condition.PERCENT_SESSIONS_PERCENT,
+    }
+)
 
 # Conditions that are not supported in the UI
 LEGACY_CONDITIONS = [
@@ -271,6 +285,14 @@ def get_condition_handler(
             pass
 
     return None
+
+
+def get_internal_condition_types() -> set[str]:
+    return {
+        condition_type
+        for condition_type, handler in condition_handler_registry.registrations.items()
+        if handler.is_internal
+    }
 
 
 def is_slow_condition(condition: DataCondition) -> bool:

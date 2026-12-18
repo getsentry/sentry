@@ -1,3 +1,4 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReplayListFixture} from 'sentry-fixture/replayList';
 import {UserFixture} from 'sentry-fixture/user';
@@ -8,24 +9,15 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {
-  SPAN_OP_BREAKDOWN_FIELDS,
-  SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
-} from 'sentry/utils/discover/fields';
+import type {Scope} from 'sentry/types/core';
+import {SPAN_OP_BREAKDOWN_FIELDS} from 'sentry/utils/discover/fields';
 import TransactionSummaryLayout from 'sentry/views/performance/transactionSummary/layout';
 import {Tab as TransactionSummaryTab} from 'sentry/views/performance/transactionSummary/tabs';
 import TransactionReplays from 'sentry/views/performance/transactionSummary/transactionReplays';
 
 type InitializeOrgProps = {
-  location?: {
-    pathname?: string;
-    query?: Record<string, string>;
-  };
-  organizationProps?: {
-    features?: string[];
-    hasGranularReplayPermissions?: boolean;
-    replayAccessMembers?: number[];
-  };
+  location?: {pathname?: string; query?: Record<string, string>};
+  organizationProps?: {access?: Scope[]; features?: string[]};
 };
 
 const mockEventsUrl = '/organizations/org-slug/events/';
@@ -33,12 +25,10 @@ const mockReplaysUrl = '/organizations/org-slug/replays/';
 
 const renderComponent = ({
   location,
-  organizationProps = {features: ['performance-view', 'session-replay']},
+  organizationProps = {features: ['session-replay']},
 }: InitializeOrgProps = {}) => {
   const {organization, projects} = initializeOrg({
-    organization: {
-      ...organizationProps,
-    },
+    organization: {...organizationProps},
     projects: [ProjectFixture()],
   });
 
@@ -89,16 +79,12 @@ describe('TransactionReplays', () => {
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/replay-count/',
-      body: {
-        data: [],
-      },
+      body: {data: []},
       statusCode: 200,
     });
     eventsMockApi = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-      },
+      body: {data: []},
       statusCode: 200,
     });
   });
@@ -123,14 +109,14 @@ describe('TransactionReplays', () => {
             field: expect.arrayContaining([
               'replayId',
               'count()',
-              'transaction.duration',
+              'span.duration',
               'trace',
               'timestamp',
               ...SPAN_OP_BREAKDOWN_FIELDS,
-              SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
             ]),
             per_page: 50,
-            query: 'event.type:transaction transaction:"Settings Page" !replayId:""',
+            dataset: 'spans',
+            query: 'is_transaction:true transaction:"Settings Page" !replayId:""',
           }),
         })
       );
@@ -147,9 +133,7 @@ describe('TransactionReplays', () => {
     const mockApi = MockApiClient.addMockResponse({
       url: mockEventsUrl,
       statusCode: 200,
-      body: {
-        data: [],
-      },
+      body: {data: []},
     });
 
     renderComponent();
@@ -160,7 +144,7 @@ describe('TransactionReplays', () => {
         mockEventsUrl,
         expect.objectContaining({
           query: expect.objectContaining({
-            query: 'event.type:transaction transaction:"Settings Page" !replayId:""',
+            query: 'is_transaction:true transaction:"Settings Page" !replayId:""',
           }),
         })
       );
@@ -264,11 +248,7 @@ describe('TransactionReplays', () => {
   });
 
   it("should show a message when the organization doesn't have access to the replay feature", async () => {
-    renderComponent({
-      organizationProps: {
-        features: ['performance-view'],
-      },
-    });
+    renderComponent({organizationProps: {}});
 
     await waitFor(() => {
       expect(
@@ -280,9 +260,8 @@ describe('TransactionReplays', () => {
   it('should hide replay content when user does not have granular replay permissions', async () => {
     renderComponent({
       organizationProps: {
-        features: ['performance-view', 'session-replay'],
-        hasGranularReplayPermissions: true,
-        replayAccessMembers: [999], // User ID 1 is not in this list
+        features: ['session-replay'],
+        access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
       },
     });
 

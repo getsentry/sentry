@@ -20,10 +20,6 @@ export function globalFilterKeysAreEqual(a: GlobalFilter, b: GlobalFilter): bool
   return a.tag.key === b.tag.key && a.dataset === b.dataset;
 }
 
-export function globalFiltersAreEqual(a: GlobalFilter, b: GlobalFilter): boolean {
-  return a.tag.key === b.tag.key && a.dataset === b.dataset && a.value === b.value;
-}
-
 /**
  * Merges two lists of global filters. Walks `baseFilters` in order and
  * replaces each entry with its match from `overrideFilters` (by tag key +
@@ -99,11 +95,7 @@ export function parseFilterValue(
   const parsedResult = parseQueryBuilderValue(
     filterValue,
     () => getFieldDefinitionForDataset(globalFilter.tag, globalFilter.dataset),
-    {
-      filterKeys: {
-        [globalFilter.tag.key]: globalFilter.tag,
-      },
-    }
+    {filterKeys: {[globalFilter.tag.key]: globalFilter.tag}}
   );
   if (!parsedResult) {
     return [];
@@ -134,13 +126,7 @@ export function isValidNumericFilterValue(
     globalFilter.dataset
   );
   const valueType = getFilterValueType(filterToken, fieldDefinition);
-  return (
-    cleanFilterValue({
-      value,
-      valueType,
-      token: filterToken,
-    }) !== null
-  );
+  return cleanFilterValue({value, valueType, token: filterToken}) !== null;
 }
 
 export function newNumericFilterQuery(
@@ -155,11 +141,7 @@ export function newNumericFilterQuery(
     globalFilter.dataset
   );
   const valueType = getFilterValueType(filterToken, fieldDefinition);
-  const cleanedValue = cleanFilterValue({
-    value: newValue,
-    valueType,
-    token: filterToken,
-  });
+  const cleanedValue = cleanFilterValue({value: newValue, valueType, token: filterToken});
   if (!cleanedValue) {
     return '';
   }

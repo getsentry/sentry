@@ -38,7 +38,12 @@ export interface CommitRowProps {
   project?: AvatarProject;
 }
 
-function CommitRow({commit, onPullRequestClick, onCommitClick, project}: CommitRowProps) {
+export function CommitRow({
+  commit,
+  onPullRequestClick,
+  onCommitClick,
+  project,
+}: CommitRowProps) {
   const user = useUser();
   const organization = useOrganization();
   const handleInviteClick = useCallback(() => {
@@ -55,11 +60,7 @@ function CommitRow({commit, onPullRequestClick, onCommitClick, project}: CommitR
     });
 
     openInviteMembersModal({
-      initialData: [
-        {
-          emails: new Set([commit.author.email]),
-        },
-      ],
+      initialData: [{emails: new Set([commit.author.email])}],
       source: 'suspect_commit',
     });
   }, [commit.author, organization]);
@@ -84,6 +85,7 @@ function CommitRow({commit, onPullRequestClick, onCommitClick, project}: CommitR
         {commit.author ? <UserAvatar size={16} user={commit.author} /> : null}
         <Meta>
           <Tooltip
+            aria-label={t('Commit author')}
             title={tct(
               'The email [actorEmail] is not a member of your organization. [inviteUser:Invite] them or link additional emails in [accountSettings:account settings].',
               {
@@ -166,7 +168,7 @@ const StyledLink = styled(Link)`
 
 const Message = styled(TextOverflow)`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Meta = styled(TextOverflow)`
@@ -223,5 +225,3 @@ const AuthorWrapper = styled('span')`
     }
   }
 `;
-
-export {CommitRow};

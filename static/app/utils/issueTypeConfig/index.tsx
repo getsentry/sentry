@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {IssueCategory, IssueType} from 'sentry/types/group';
+import {IssueCategory, IssueType, VALID_ISSUE_CATEGORIES} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {Tab} from 'sentry/views/issueDetails/types';
 
@@ -50,10 +50,7 @@ const BASE_CONFIG: IssueTypeConfig = {
     tagDistribution: {enabled: true},
     occurrenceSummary: {enabled: false},
   },
-  customCopy: {
-    resolution: t('Resolved'),
-    eventUnits: t('Events'),
-  },
+  customCopy: {resolution: t('Resolved'), eventUnits: t('Events')},
   pages: {
     landingPage: Tab.DETAILS,
     events: {enabled: true},
@@ -110,6 +107,16 @@ const issueTypeConfig: Config = {
   [IssueCategory.CONFIGURATION]: configurationIssuesConfig,
 };
 
+// A category filter must be safe for every issue type, including off-page results.
+export const BULK_DELETE_CATEGORIES = [
+  ...VALID_ISSUE_CATEGORIES,
+  IssueCategory.AI_DETECTED,
+].filter(category =>
+  Object.values(issueTypeConfig[category]).every(
+    config => config.actions?.delete.enabled ?? BASE_CONFIG.actions.delete.enabled
+  )
+);
+
 /**
  * For some errors, we've written custom resources to help users understand
  * errors that may otherwise be difficult to debug. For example, common framework
@@ -140,9 +147,7 @@ const eventOccurrenceTypeToIssueCategory = (eventOccurrenceType: number) => {
 export const getIssueCategoryAndTypeFromOccurrenceType = (
   eventOccurrenceType: number
 ): IssueCategoryAndType => {
-  return {
-    issueCategory: eventOccurrenceTypeToIssueCategory(eventOccurrenceType),
-  };
+  return {issueCategory: eventOccurrenceTypeToIssueCategory(eventOccurrenceType)};
 };
 
 /**
@@ -176,10 +181,5 @@ export const getConfigForIssueType = (
     ? getErrorHelpResource({title: title!, project})
     : null;
 
-  return {
-    ...BASE_CONFIG,
-    ...categoryConfig,
-    ...overrideConfig,
-    ...errorResourceConfig,
-  };
+  return {...BASE_CONFIG, ...categoryConfig, ...overrideConfig, ...errorResourceConfig};
 };

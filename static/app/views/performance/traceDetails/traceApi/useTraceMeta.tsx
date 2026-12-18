@@ -1,42 +1,23 @@
-import {
-  useQuery,
-  type QueryStatus,
-  type QueryFunctionContext,
-} from '@tanstack/react-query';
+import {useQuery, type QueryClient, type QueryStatus} from '@tanstack/react-query';
 import {createLoader} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
-import type {PageFilters} from 'sentry/types/core';
-import type {Organization} from 'sentry/types/organization';
-import {apiFetch} from 'sentry/utils/api/apiFetch';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useDefaultMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {traceDateTimeParsers} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
+import {
+  getTraceTimeRange,
+  traceDateTimeParsers,
+} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
 
 import type {EAPTraceMeta, ResponseEAPTraceMeta} from './types';
 
-export type TraceMetaTrace = {
-  timestamp: number | undefined;
-  traceSlug: string;
-};
+export type TraceMetaTrace = {timestamp: number | undefined; traceSlug: string};
 
 type UseTraceMetaOptions = TraceMetaTrace | TraceMetaTrace[];
 
 const loadTraceMetaQueryParams = createLoader(traceDateTimeParsers);
-
-type TraceMetaQueryParams =
-  | {
-      include_uptime: string;
-      statsPeriod: string;
-    }
-  | {
-      include_uptime: string;
-      timestamp: number;
-    };
 
 function isEmptyMeta(meta: EAPTraceMeta): boolean {
   return (
@@ -49,27 +30,6 @@ function isEmptyMeta(meta: EAPTraceMeta): boolean {
   );
 }
 
-function getMetaQueryParams(
-  trace: TraceMetaTrace,
-  normalizedParams: any,
-  filters: Partial<PageFilters> = {},
-  statsPeriodOverride?: string
-): TraceMetaQueryParams {
-  const statsPeriod = decodeScalar(normalizedParams.statsPeriod);
-
-  return {
-    include_uptime: '1',
-    ...(trace.timestamp
-      ? {timestamp: trace.timestamp}
-      : {
-          statsPeriod:
-            statsPeriodOverride ??
-            (statsPeriod || filters?.datetime?.period) ??
-            DEFAULT_STATS_PERIOD,
-        }),
-  };
-}
-
 function mergeCountMap(acc: Record<string, number>, value: Record<string, number>): void {
   Object.entries(value).forEach(([key, count]) => {
     acc[key] = (acc[key] ?? 0) + count;
@@ -77,12 +37,10 @@ function mergeCountMap(acc: Record<string, number>, value: Record<string, number
 }
 
 async function fetchTraceMetaInBatches(
-  organization: Organization,
+  queryClient: QueryClient,
+  organizationSlug: string,
   traces: TraceMetaTrace[],
-  normalizedParams: any,
-  fetchContext: QueryFunctionContext,
-  filters: Partial<PageFilters> = {},
-  statsPeriodOverride?: string
+  range: ReturnType<typeof getTraceTimeRange>
 ) {
   const pendingTraces = [...traces];
   const meta: EAPTraceMeta = {
@@ -100,34 +58,25 @@ async function fetchTraceMetaInBatches(
   while (pendingTraces.length > 0) {
     const batch = pendingTraces.splice(0, 3);
     const results = await Promise.allSettled<ResponseEAPTraceMeta>(
-      batch.map(trace => {
-        const url = getApiUrl(
-          '/organizations/$organizationIdOrSlug/trace-meta/$traceId/',
-          {
-            path: {
-              organizationIdOrSlug: organization.slug,
-              traceId: trace.traceSlug,
-            },
-          }
-        );
-
-        return apiFetch<ResponseEAPTraceMeta>({
-          ...fetchContext,
-          queryKey: [
-            url,
-            {
-              method: 'GET',
-              data: getMetaQueryParams(
-                trace,
-                normalizedParams,
-                filters,
-                statsPeriodOverride
-              ),
-            },
-            {infinite: false},
-          ],
-        }).then(response => response.json);
-      })
+      batch.map(trace =>
+        queryClient
+          .fetchQuery({
+            ...apiOptions.as<ResponseEAPTraceMeta>()(
+              '/organizations/$organizationIdOrSlug/trace-meta/$traceId/',
+              {
+                path: {organizationIdOrSlug: organizationSlug, traceId: trace.traceSlug},
+                method: 'GET',
+                data: {
+                  include_uptime: '1',
+                  ...(trace.timestamp ? {timestamp: trace.timestamp} : range),
+                },
+                staleTime: 0,
+              }
+            ),
+            retry: false,
+          })
+          .then(response => response.json)
+      )
     );
 
     results.reduce((acc, result) => {
@@ -170,8 +119,7 @@ export function useTraceMeta(
    */
   {disableUrlSync = false}: {disableUrlSync?: boolean} = {}
 ): TraceMetaQueryResults {
-  const filters = usePageFilters();
-  const organization = useOrganization();
+  const {slug: organizationSlug} = useOrganization();
   const maxPickableDays = useDefaultMaxPickableDays();
   const traces = getTraceMetaTraces(options);
 
@@ -180,19 +128,26 @@ export function useTraceMeta(
     {allowAbsolutePageDatetime: true}
   );
 
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const range = getTraceTimeRange(normalizedParams);
   const {data, isLoading, status} = useQuery({
-    queryKey: ['traceData', traces.map(trace => trace.traceSlug), disableUrlSync],
-    queryFn: async context => {
+    queryKey: [
+      'traceData',
+      organizationSlug,
+      traces,
+      range,
+      disableUrlSync,
+      maxPickableDays,
+    ],
+    queryFn: async ({client}) => {
       const result = await fetchTraceMetaInBatches(
-        organization,
+        client,
+        organizationSlug,
         traces,
-        normalizedParams,
-        context,
-        filters.selection
+        range
       );
 
-      const hasStatsPeriodTrace = traces.some(t => !t.timestamp);
+      const hasStatsPeriodTrace =
+        'statsPeriod' in range && traces.some(t => !t.timestamp);
       const defaultStatsDays = parseInt(DEFAULT_STATS_PERIOD, 10);
       if (
         result.apiErrors.length === 0 &&
@@ -200,14 +155,9 @@ export function useTraceMeta(
         hasStatsPeriodTrace &&
         maxPickableDays > defaultStatsDays
       ) {
-        return fetchTraceMetaInBatches(
-          organization,
-          traces,
-          normalizedParams,
-          context,
-          filters.selection,
-          `${maxPickableDays}d`
-        );
+        return fetchTraceMetaInBatches(client, organizationSlug, traces, {
+          statsPeriod: `${maxPickableDays}d`,
+        });
       }
 
       return result;

@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -9,7 +10,6 @@ import * as Storybook from 'sentry/stories';
 import type {MetaType} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {Sort} from 'sentry/utils/discover/fields';
-import {useLocation} from 'sentry/utils/useLocation';
 import type {
   TabularColumn,
   TabularData,
@@ -22,14 +22,8 @@ import {TableWidgetVisualization} from './tableWidgetVisualization';
 
 export default Storybook.story('TableWidgetVisualization', story => {
   const customColumns: TabularColumn[] = [
-    {
-      key: 'count(span.duration)',
-      type: 'number',
-    },
-    {
-      key: 'http.request_method',
-      type: 'string',
-    },
+    {key: 'count(span.duration)', type: 'number'},
+    {key: 'http.request_method', type: 'string'},
   ];
 
   story('Getting Started', () => {
@@ -53,10 +47,7 @@ export default Storybook.story('TableWidgetVisualization', story => {
   });
 
   story('Table Data and Optional Columns', () => {
-    const tableWithEmptyData: TabularData = {
-      ...sampleHTTPRequestTableData,
-      data: [],
-    };
+    const tableWithEmptyData: TabularData = {...sampleHTTPRequestTableData, data: []};
     const aliases = {
       'count(span.duration)': 'Count of Span Duration',
       'http.request_method': 'HTTP Request Method',
@@ -116,7 +107,9 @@ ${JSON.stringify(aliases)}
   });
 
   story('Sorting', () => {
-    const location = useLocation();
+    const {search, hash} = useLocation();
+    const params = new URLSearchParams(search);
+    params.delete('sort');
     const [data, setData] = useState(sampleHTTPRequestTableData);
     const [sort, setSort] = useState<Sort>();
     function onChangeSort(newSort: Sort) {
@@ -189,7 +182,7 @@ columns={[{
           parameter in the URL. Use the button to reset the parameter.
         </p>
         <ButtonContainer>
-          <LinkButton to={{...location, query: {...location.query, sort: undefined}}}>
+          <LinkButton to={{search: params.toString(), hash}}>
             Clear sort parameter
           </LinkButton>
         </ButtonContainer>
@@ -262,7 +255,9 @@ function onChangeSort(newSort: Sort) {
   });
 
   story('Column Widths and Resizing', () => {
-    const location = useLocation();
+    const {search, hash} = useLocation();
+    const params = new URLSearchParams(search);
+    params.delete('width');
     const noWidthColumns = customColumns.map(column => ({...column, width: undefined}));
     const customWidthsColumns = customColumns.map(column => ({...column, width: 200}));
     const [columns, setColumns] = useState<TabularColumn[]>(noWidthColumns);
@@ -309,7 +304,7 @@ function onChangeSort(newSort: Sort) {
           button to clear the width parameters.
         </p>
         <ButtonContainer>
-          <LinkButton to={{...location, query: {...location.query, width: undefined}}}>
+          <LinkButton to={{search: params.toString(), hash}}>
             Clear width parameters
           </LinkButton>
         </ButtonContainer>
@@ -337,7 +332,9 @@ function onChangeSort(newSort: Sort) {
   });
 
   story('Cell Actions', () => {
-    const [filter, setFilter] = useState<Array<string | number>>([]);
+    const [filter, setFilter] = useState<
+      Array<string | number | string[] | null | undefined>
+    >([]);
     return (
       <Fragment>
         <p>
@@ -363,7 +360,7 @@ function onChangeSort(newSort: Sort) {
         <TableWidgetVisualization
           tableData={sampleHTTPRequestTableData}
           allowedCellActions={[Actions.ADD, Actions.EXCLUDE]}
-          onTriggerCellAction={(actions: Actions, value: string | number) => {
+          onTriggerCellAction={(actions, value) => {
             switch (actions) {
               case Actions.ADD:
                 if (!filter.includes(value)) {
@@ -380,9 +377,14 @@ function onChangeSort(newSort: Sort) {
         />
         <StyledCodeBlock language="tsx">
           {`
-const [filter, setFilter] = useState<Array<string | number>>([]);
+const [filter, setFilter] = useState<
+  Array<string | number | string[] | null | undefined>
+>([]);
 
-function onTriggerCellAction(actions: Actions, value: string | number) {
+function onTriggerCellAction(
+  actions: Actions,
+  value: string | number | string[] | null | undefined
+) {
   switch (actions) {
     case Actions.ADD:
       if (!filter.includes(value)) setFilter([...filter, value]);

@@ -307,7 +307,7 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         return response
 
     def search_projects(
-        self, group: str | None = None, query: str | None = None, simple: bool = True
+        self, group: str | int | None = None, query: str | None = None, simple: bool = True
     ) -> list[Mapping[str, Any]]:
         """Get projects
 
@@ -376,44 +376,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         )
         return response
 
-    def get_issue_awards(self, project_id: str | int, issue_id: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.issue_awards.format(
-                project_id=safe_quote(project_id), issue_id=issue_id
-            )
-        )
-        return response
-
-    def create_issue_award(
-        self, project_id: str | int, issue_id: str, emoji: str
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.issue_awards.format(
-                project_id=safe_quote(project_id), issue_id=issue_id
-            ),
-            params={"name": emoji},
-        )
-        return response
-
-    def delete_issue_award(
-        self, project_id: str | int, issue_id: str, award_id: str
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.issue_award.format(
-                project_id=safe_quote(project_id), issue_id=issue_id, award_id=award_id
-            )
-        )
-        return response
-
-    def get_issue_notes(self, project_id: str | int, issue_id: str) -> SequenceApiResponse:
-        """https://docs.gitlab.com/api/notes/#list-all-issue-notes"""
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.issue_notes.format(
-                project_id=safe_quote(project_id), issue_id=issue_id
-            )
-        )
-        return response
-
     def create_comment(self, repo: str, issue_id: str, data: dict[str, Any]) -> MappingApiResponse:
         """Create an issue note/comment
 
@@ -437,135 +399,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
                 project_id=safe_quote(repo), issue_id=issue_id, note_id=comment_id
             ),
             data=data,
-        )
-        return response
-
-    def delete_issue_note(self, repo: str, issue_id: str, comment_id: str) -> dict[str, object]:
-        """https://docs.gitlab.com/api/notes/#delete-an-issue-note"""
-
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.issue_note.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=comment_id
-            )
-        )
-        return response
-
-    def get_issue_note_awards(self, repo: str, issue_id: str, note_id: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.issue_note_awards.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=note_id
-            )
-        )
-        return response
-
-    def create_issue_note_award(
-        self, repo: str, issue_id: str, note_id: str, emoji: str
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.issue_note_awards.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=note_id
-            ),
-            params={"name": emoji},
-        )
-        return response
-
-    def delete_issue_note_award(
-        self, repo: str, issue_id: str, note_id: str, award_id: str
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.issue_note_award.format(
-                project_id=safe_quote(repo), issue_id=issue_id, note_id=note_id, award_id=award_id
-            )
-        )
-        return response
-
-    def get_merge_request(self, project_id: str, pr_key: str) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            GitLabApiClientPath.merge_request.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            )
-        )
-        return response
-
-    def get_merge_requests(self, project_id: str, state: str | None = None) -> SequenceApiResponse:
-        if state is None:
-            params = None
-        else:
-            params = {"state": state}
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.merge_requests.format(project_id=safe_quote(project_id)),
-            params=params,
-        )
-        return response
-
-    def create_merge_request(self, project_id: str, data: dict[str, Any]) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.merge_requests.format(project_id=safe_quote(project_id)),
-            data=data,
-        )
-        return response
-
-    def update_merge_request(
-        self, project_id: str, pr_key: str, data: dict[str, Any]
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.put_mapping(
-            GitLabApiClientPath.merge_request.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            ),
-            data=data,
-        )
-        return response
-
-    def get_merge_request_notes(self, project_id: str, pr_key: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.merge_request_notes.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            )
-        )
-        return response
-
-    def get_merge_request_versions(self, project_id: str, pr_key: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.merge_request_versions.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            )
-        )
-        return response
-
-    def create_merge_request_discussion(
-        self, project_id: str, pr_key: str, data: dict[str, Any]
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.merge_request_discussions.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            ),
-            data=data,
-        )
-        return response
-
-    def create_merge_request_discussion_note(
-        self, project_id: str, pr_key: str, discussion_id: str, data: dict[str, Any]
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.merge_request_discussion_notes.format(
-                project_id=safe_quote(project_id),
-                pr_key=pr_key,
-                discussion_id=discussion_id,
-            ),
-            data=data,
-        )
-        return response
-
-    def resolve_merge_request_discussion(
-        self, project_id: str, pr_key: str, discussion_id: str, resolved: bool = True
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.put_mapping(
-            GitLabApiClientPath.merge_request_discussion.format(
-                project_id=safe_quote(project_id),
-                pr_key=pr_key,
-                discussion_id=discussion_id,
-            ),
-            params={"resolved": resolved},
         )
         return response
 
@@ -601,82 +434,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
             note_id=pr_comment.external_id,
         )
         response: MappingApiResponse = self.put_mapping(url, data=data)
-        return response
-
-    def delete_merge_request_note(
-        self,
-        project_id: str,
-        pr_key: str,
-        note_id: str,
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.merge_request_note.format(
-                project_id=safe_quote(project_id), pr_key=pr_key, note_id=note_id
-            )
-        )
-        return response
-
-    def get_merge_request_awards(self, project_id: str, pr_key: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.merge_request_awards.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            )
-        )
-        return response
-
-    def create_merge_request_award(
-        self, project_id: str, pr_key: str, emoji: str
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.merge_request_awards.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            ),
-            params={"name": emoji},
-        )
-        return response
-
-    def delete_merge_request_award(
-        self, project_id: str, pr_key: str, award_id: str
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.merge_request_award.format(
-                project_id=safe_quote(project_id), pr_key=pr_key, award_id=award_id
-            )
-        )
-        return response
-
-    def get_merge_request_note_awards(
-        self, project_id: str, pr_key: str, note_id: str
-    ) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.merge_request_note_awards.format(
-                project_id=safe_quote(project_id), pr_key=pr_key, note_id=note_id
-            )
-        )
-        return response
-
-    def create_merge_request_note_award(
-        self, project_id: str, pr_key: str, note_id: str, emoji: str
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.merge_request_note_awards.format(
-                project_id=safe_quote(project_id), pr_key=pr_key, note_id=note_id
-            ),
-            params={"name": emoji},
-        )
-        return response
-
-    def delete_merge_request_note_award(
-        self, project_id: str, pr_key: str, note_id: str, award_id: str
-    ) -> dict[str, object]:
-        response: dict[str, object] = self.delete_mapping(
-            GitLabApiClientPath.merge_request_note_award.format(
-                project_id=safe_quote(project_id),
-                pr_key=pr_key,
-                note_id=note_id,
-                award_id=award_id,
-            )
-        )
         return response
 
     def search_project_issues(
@@ -857,23 +614,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         )
         return response
 
-    def create_branch(self, project_id: str | int, branch: str, ref: str) -> MappingApiResponse:
-        """https://docs.gitlab.com/api/branches/#create-repository-branch"""
-        response: MappingApiResponse = self.post_mapping(
-            GitLabApiClientPath.branches.format(project_id=safe_quote(project_id)),
-            params={"branch": branch, "ref": ref},
-        )
-        return response
-
-    def get_branch(self, project_id: str | int, branch: str) -> MappingApiResponse:
-        """https://docs.gitlab.com/api/branches/#retrieve-a-repository-branch"""
-        response: MappingApiResponse = self.get_mapping(
-            GitLabApiClientPath.branch.format(
-                project_id=safe_quote(project_id), branch=quote(branch, safe="")
-            )
-        )
-        return response
-
     def get_last_commits(
         self, project_id: str | int, end_sha: str
     ) -> SequenceApiResponse | list[object]:
@@ -903,24 +643,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         """
         response: MappingApiResponse = self.get_cached_mapping(
             GitLabApiClientPath.commit.format(project=safe_quote(project_id), sha=sha)
-        )
-        return response
-
-    def get_commits(
-        self, project_id: str | int, ref: str | None, path: str | None
-    ) -> SequenceApiResponse:
-        """
-        Get the set of commits ending at ref.
-        See https://docs.gitlab.com/ee/api/commits.html#list-repository-commits
-        """
-        params: dict[str, str] = {}
-        if ref:
-            params["ref_name"] = ref
-        if path:
-            params["path"] = path
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.commits.format(project=safe_quote(project_id)),
-            params=params,
         )
         return response
 
@@ -990,17 +712,6 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         # Gitlab can return 404 or 400 if the file doesn't exist
         return self.head_cached(request_path, params={"ref": version})
 
-    def get_file_content(
-        self, project_id: str | int, path: str, ref: str | None
-    ) -> MappingApiResponse:
-        response: MappingApiResponse = self.get_mapping(
-            GitLabApiClientPath.file.format(
-                project=safe_quote(project_id), path=quote(path, safe="")
-            ),
-            params={"ref": ref},
-        )
-        return response
-
     def get_file(
         self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
     ) -> str:
@@ -1035,40 +746,3 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
                 "org_integration_id": self.org_integration_id,
             },
         )
-
-    def get_pr_diffs(self, repo: Repository, pr: PullRequest) -> SequenceApiResponse:
-        project_id = repo.config["project_id"]
-        path = GitLabApiClientPath.build_pr_diffs(
-            project=safe_quote(project_id), pr_key=pr.key, unidiff=True
-        )
-        response: SequenceApiResponse = self.get_sequence(path)
-        return response
-
-    def get_repository_tree(
-        self, project_id: str, ref: str, recursive: bool = True
-    ) -> SequenceApiResponse:
-        """List repository tree at a given ref.
-
-        See https://docs.gitlab.com/ee/api/repositories.html#list-repository-tree
-        """
-        params: dict[str, str] = {"ref": ref, "per_page": "100"}
-        if recursive:
-            params["recursive"] = "true"
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.tree.format(project=safe_quote(project_id)), params=params
-        )
-        return response
-
-    def get_merge_request_diffs(self, project_id: str, pr_key: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.pr_diffs.format(project=safe_quote(project_id), pr_key=pr_key)
-        )
-        return response
-
-    def get_merge_request_commits(self, project_id: str, pr_key: str) -> SequenceApiResponse:
-        response: SequenceApiResponse = self.get_sequence(
-            GitLabApiClientPath.merge_request_commits.format(
-                project_id=safe_quote(project_id), pr_key=pr_key
-            )
-        )
-        return response

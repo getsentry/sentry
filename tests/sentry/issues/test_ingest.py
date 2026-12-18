@@ -31,13 +31,15 @@ from sentry.issues.ingest import (
 )
 from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.models.environment import Environment
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphash import GroupHash
+from sentry.models.grouplink import GroupLink
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity, OpenPeriodActivityType
 from sentry.models.grouprelease import GroupRelease
+from sentry.models.groupresolution import GroupResolution
 from sentry.models.release import Release
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
@@ -321,6 +323,10 @@ class SaveIssueOccurrenceTest(OccurrenceTestMixin, TestCase):
         occurrence_dict = occurrence.to_dict()
         occurrence_dict["event_id"] = event.event_id
 
+        # Avoid DB length errors by hashing fingerprint, which is what
+        # happens in production anyways
+        occurrence_dict["fingerprint"] = hash_fingerprint(occurrence_dict["fingerprint"])
+
         with self.tasks(), mock.patch("sentry.issues.ingest.eventstream") as _:
             saved_occurrence, group_info = save_issue_occurrence(occurrence_dict, event)
             assert group_info is not None
@@ -466,6 +472,57 @@ class SaveIssueFromOccurrenceTest(OccurrenceTestMixin, TestCase):
         assert updated_group.location() == event.location
         assert updated_group.times_seen == 2
         assert updated_group.message == "<unlabeled event> new title new subtitle api/123"
+
+    def _resolve_group_of_type(self, group_type: type[GroupType]) -> Group:
+        occurrence = self.build_occurrence(
+            fingerprint=["some-fingerprint"], type=group_type.type_id
+        )
+        event = self.store_event(data={}, project_id=self.project.id)
+        group_info = save_issue_from_occurrence(occurrence, event, None)
+        assert group_info is not None
+        group = group_info.group
+        group.update(
+            status=GroupStatus.RESOLVED,
+            substatus=None,
+            active_at=timezone.now() - timedelta(hours=1),
+        )
+        return group
+
+    def _is_regressed_by_new_occurrence(self, group: Group) -> bool:
+        occurrence = self.build_occurrence(fingerprint=["some-fingerprint"], type=group.type)
+        event = self.store_event(data={}, project_id=self.project.id)
+        with self.tasks():
+            group_info = save_issue_from_occurrence(occurrence, event, None)
+        assert group_info is not None
+        assert group_info.group.id == group.id
+        group.refresh_from_db()
+        return group.status == GroupStatus.UNRESOLVED
+
+    def test_release_resolution_does_not_block_cron_regression(self) -> None:
+        group = self._resolve_group_of_type(MonitorIncidentType)
+        self.create_group_resolution(group=group, release=self.create_release())
+
+        assert self._is_regressed_by_new_occurrence(group)
+        assert not GroupResolution.objects.filter(group=group).exists()
+
+    def test_release_resolution_blocks_regression_without_release(self) -> None:
+        group = self._resolve_group_of_type(ErrorGroupType)
+        self.create_group_resolution(group=group, release=self.create_release())
+
+        assert not self._is_regressed_by_new_occurrence(group)
+
+    def test_pending_commit_does_not_block_cron_regression(self) -> None:
+        group = self._resolve_group_of_type(MonitorIncidentType)
+        commit = self.create_commit(repo=self.create_repo(project=self.project))
+        GroupLink.objects.create(
+            group_id=group.id,
+            project_id=group.project_id,
+            linked_type=GroupLink.LinkedType.commit,
+            linked_id=commit.id,
+            relationship=GroupLink.Relationship.resolves,
+        )
+
+        assert self._is_regressed_by_new_occurrence(group)
 
     def test_existing_group_multiple_fingerprints(self) -> None:
         fingerprint = ["some-fingerprint"]

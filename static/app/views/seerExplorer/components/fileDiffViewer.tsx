@@ -13,7 +13,7 @@ import {
   type DiffLine,
   type FilePatch,
 } from 'sentry/components/events/autofix/types';
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {DIFF_COLORS} from 'sentry/components/splitDiff';
 import {t} from 'sentry/locale';
 import {usePrismTokens} from 'sentry/utils/usePrismTokens';
@@ -42,6 +42,11 @@ interface FileDiffViewerProps {
    * their own. Default: false
    */
   hideHeader?: boolean;
+  /**
+   * Hides the line number gutter and the hunk headers, for a diff whose position
+   * in the file is unknown. Default: false
+   */
+  hideLineNumbers?: boolean;
   /**
    * Optional repo name to display in the file header.
    * If provided, will show as "repoName:filePath", otherwise just "filePath"
@@ -126,6 +131,7 @@ export function FileDiffViewer({
   collapsible = false,
   defaultExpanded = false,
   hideHeader = false,
+  hideLineNumbers = false,
 }: FileDiffViewerProps) {
   const [isExpanded, setIsExpanded] = useState(collapsible ? defaultExpanded : true);
   const isDelete = patch.type === DiffFileType.DELETED;
@@ -163,25 +169,36 @@ export function FileDiffViewer({
               <DeletedFileMessage>{t('This file will be deleted.')}</DeletedFileMessage>
             )
           ) : (
-            <DiffContainer>
+            <DiffContainer
+              hasTopBorder={!(hideHeader && showBorder)}
+              hideLineNumbers={hideLineNumbers}
+            >
               {patch.hunks.map((hunk, hunkIndex) => (
                 <Fragment key={hunkIndex}>
-                  <Container background="secondary" column="1 / 3" />
-                  <HunkHeader
-                    sourceStart={hunk.source_start}
-                    sourceLength={hunk.source_length}
-                    targetStart={hunk.target_start}
-                    targetLength={hunk.target_length}
-                    sectionHeader={hunk.section_header}
-                  />
+                  {!hideLineNumbers && (
+                    <Fragment>
+                      <Container background="secondary" column="1 / 3" />
+                      <HunkHeader
+                        sourceStart={hunk.source_start}
+                        sourceLength={hunk.source_length}
+                        targetStart={hunk.target_start}
+                        targetLength={hunk.target_length}
+                        sectionHeader={hunk.section_header}
+                      />
+                    </Fragment>
+                  )}
                   {hunk.lines.map((line, lineIndex) => (
                     <Fragment key={`${hunkIndex}-${lineIndex}`}>
-                      <LineNumber lineType={line.line_type}>
-                        {line.source_line_no}
-                      </LineNumber>
-                      <LineNumber lineType={line.line_type}>
-                        {line.target_line_no}
-                      </LineNumber>
+                      {!hideLineNumbers && (
+                        <Fragment>
+                          <LineNumber lineType={line.line_type}>
+                            {line.source_line_no}
+                          </LineNumber>
+                          <LineNumber lineType={line.line_type}>
+                            {line.target_line_no}
+                          </LineNumber>
+                        </Fragment>
+                      )}
                       <DiffContent lineType={line.line_type}>
                         <DiffLineContent line={line} fileName={patch.path} />
                       </DiffContent>
@@ -265,10 +282,11 @@ const DeletedFileMessage = styled('div')`
   color: ${p => p.theme.tokens.content.secondary};
 `;
 
-const DiffContainer = styled('div')`
-  border-top: 1px solid ${p => p.theme.tokens.border.secondary};
+const DiffContainer = styled('div')<{hasTopBorder: boolean; hideLineNumbers: boolean}>`
+  border-top: ${p =>
+    p.hasTopBorder ? `1px solid ${p.theme.tokens.border.secondary}` : 'none'};
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: ${p => (p.hideLineNumbers ? '1fr' : 'auto auto 1fr')};
   overflow-x: auto;
 `;
 
@@ -308,6 +326,7 @@ const LineNumber = styled('div')<{lineType: DiffLineType}>`
 
 const DiffContent = styled('div')<{lineType: DiffLineType}>`
   position: relative;
+  min-height: 1lh;
   padding-left: ${p => p.theme.space['3xl']};
   padding-right: ${p => p.theme.space['3xl']};
   white-space: pre-wrap;

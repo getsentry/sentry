@@ -1,15 +1,15 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import moment from 'moment-timezone';
 
+import {DateTime, useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {Container} from '@sentry/scraps/layout';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 
 import {useTimelineCursor, type CursorOffsets} from './timelineCursor';
 import {useTimelineZoom} from './timelineZoom';
@@ -81,7 +81,7 @@ function getTimeMarkersFromConfig(config: TimeWindowConfig) {
     {
       date: periodStart,
       position: startOffset,
-      dateTimeProps: {timeZone: true},
+      dateTimeProps: {showTimezone: true, timezone},
     },
   ];
 
@@ -230,9 +230,10 @@ export function GridLineOverlay({
   labelPosition = 'left-top',
   resetPaginationOnZoom,
 }: GridLineOverlayProps) {
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
-  const {periodStart, timelineWidth, dateLabelFormat, rollupConfig, timezone} =
+  const formatDateTime = useDateTimeFormatter();
+  const {periodStart, timelineWidth, dateLabelOptions, rollupConfig, timezone} =
     timeWindowConfig;
   const {timelineUnderscanWidth} = rollupConfig;
 
@@ -250,8 +251,12 @@ export function GridLineOverlay({
   );
 
   const makeCursorLabel = useCallback(
-    (position: number) => dateFromPosition(position).format(dateLabelFormat),
-    [dateFromPosition, dateLabelFormat]
+    (position: number) =>
+      formatDateTime(dateFromPosition(position).valueOf(), {
+        ...dateLabelOptions,
+        timezone,
+      }),
+    [dateFromPosition, dateLabelOptions, formatDateTime, timezone]
   );
 
   const handleZoom = useCallback(
@@ -261,11 +266,11 @@ export function GridLineOverlay({
           start: dateFromPosition(startX).startOf('minute').toDate(),
           end: dateFromPosition(endX).add(1, 'minute').startOf('minute').toDate(),
         },
-        location,
+        getLocation,
         navigate,
         {keepCursor: !resetPaginationOnZoom}
       ),
-    [dateFromPosition, resetPaginationOnZoom, location, navigate]
+    [dateFromPosition, resetPaginationOnZoom, getLocation, navigate]
   );
 
   const {

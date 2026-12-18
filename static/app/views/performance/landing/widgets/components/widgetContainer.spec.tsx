@@ -1,14 +1,20 @@
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
+
 import type {InitializeDataSettings} from 'sentry-test/performance/initializePerformanceData';
 import {initializeData as _initializeData} from 'sentry-test/performance/initializePerformanceData';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {MetricsCardinalityProvider} from 'sentry/utils/performance/contexts/metricsCardinality';
 import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {PageAlert, PageAlertProvider} from 'sentry/utils/performance/contexts/pageAlert';
 import {PerformanceDisplayContext} from 'sentry/utils/performance/contexts/performanceDisplayContext';
+import {
+  generateGenericPerformanceEventView,
+  generateMobilePerformanceEventView,
+} from 'sentry/views/performance/data';
 import {QUERY_LIMIT_PARAM} from 'sentry/views/performance/landing/widgets/utils';
 import {PerformanceWidgetSetting} from 'sentry/views/performance/landing/widgets/widgetDefinitions';
 import {ProjectPerformanceType} from 'sentry/views/performance/utils';
@@ -29,7 +35,7 @@ const initializeData = (query = {}, rest: InitializeDataSettings = {}) => {
 const DEFAULT_ALLOWED_CHARTS = [
   PerformanceWidgetSetting.TPM_AREA,
   PerformanceWidgetSetting.FAILURE_RATE_AREA,
-  PerformanceWidgetSetting.USER_MISERY_AREA,
+  PerformanceWidgetSetting.APDEX_AREA,
 ];
 
 function WrappedComponent({data, withStaticFilters = false, ...rest}: any) {
@@ -41,25 +47,18 @@ function WrappedComponent({data, withStaticFilters = false, ...rest}: any) {
 
   return (
     <OrganizationContext value={data.organization}>
-      <MetricsCardinalityProvider
-        location={data.router.location}
-        organization={data.organization}
-      >
-        <MEPSettingProvider forceTransactions>
-          <PerformanceDisplayContext
-            value={{performanceType: ProjectPerformanceType.ANY}}
-          >
-            <WidgetContainer
-              chartHeight={100}
-              allowedCharts={allowedCharts}
-              rowChartSettings={[]}
-              withStaticFilters={withStaticFilters}
-              {...data}
-              {...rest}
-            />
-          </PerformanceDisplayContext>
-        </MEPSettingProvider>
-      </MetricsCardinalityProvider>
+      <MEPSettingProvider forceTransactions>
+        <PerformanceDisplayContext value={{performanceType: ProjectPerformanceType.ANY}}>
+          <WidgetContainer
+            chartHeight={100}
+            allowedCharts={allowedCharts}
+            rowChartSettings={[]}
+            withStaticFilters={withStaticFilters}
+            {...data}
+            {...rest}
+          />
+        </PerformanceDisplayContext>
+      </MEPSettingProvider>
     </OrganizationContext>
   );
 }
@@ -78,6 +77,11 @@ describe('Performance > Widgets > WidgetContainer', () => {
   beforeEach(() => {
     localStorageWrapper.removeItem('landing-chart-container');
     ConfigStore.init();
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sdk-updates/',
+      body: [],
+    });
     eventStatsMock = MockApiClient.addMockResponse({
       method: 'GET',
       url: '/organizations/org-slug/events-stats/',
@@ -91,10 +95,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     eventsMock = MockApiClient.addMockResponse({
       method: 'GET',
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [{}],
-        meta: {},
-      },
+      body: {data: [{}], meta: {}},
       match: [(...args) => !issuesPredicate(...args)],
     });
     issuesListMock = MockApiClient.addMockResponse({
@@ -113,18 +114,6 @@ describe('Performance > Widgets > WidgetContainer', () => {
         ],
       },
       match: [(...args) => issuesPredicate(...args)],
-    });
-
-    MockApiClient.addMockResponse({
-      method: 'GET',
-      url: '/organizations/org-slug/metrics-compatibility/',
-      body: [],
-    });
-
-    MockApiClient.addMockResponse({
-      method: 'GET',
-      url: '/organizations/org-slug/metrics-compatibility-sums/',
-      body: [],
     });
   });
 
@@ -164,9 +153,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     });
 
     // Change eventView statsperiod
-    const modifiedData = initializeData({
-      statsPeriod: '14d',
-    });
+    const modifiedData = initializeData({statsPeriod: '14d'});
 
     wrapper.rerender(
       <WrappedComponent
@@ -201,17 +188,13 @@ describe('Performance > Widgets > WidgetContainer', () => {
       method: 'GET',
       url: '/organizations/org-slug/events-stats/',
       statusCode: 400,
-      body: {
-        detail: 'Request did not work :(',
-      },
+      body: {detail: 'Request did not work :('},
     });
     MockApiClient.addMockResponse({
       method: 'GET',
       url: '/organizations/org-slug/events-timeseries/',
       statusCode: 400,
-      body: {
-        detail: 'Request did not work :(',
-      },
+      body: {detail: 'Request did not work :('},
     });
 
     wrapper = render(
@@ -293,66 +276,6 @@ describe('Performance > Widgets > WidgetContainer', () => {
     );
   });
 
-  it('User misery Widget', async () => {
-    const data = initializeData();
-
-    wrapper = render(
-      <WrappedComponent
-        data={data}
-        defaultChartSetting={PerformanceWidgetSetting.USER_MISERY_AREA}
-      />
-    );
-
-    expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
-      'User Misery'
-    );
-    expect(eventStatsMock).toHaveBeenCalledTimes(1);
-    expect(eventStatsMock).toHaveBeenNthCalledWith(
-      1,
-      expect.anything(),
-      expect.objectContaining({
-        query: expect.objectContaining({
-          interval: '1h',
-          partial: '1',
-          query: 'transaction.op:pageload',
-          statsPeriod: '14d',
-          yAxis: 'user_misery()',
-        }),
-      })
-    );
-  });
-
-  it('Most errors widget', async () => {
-    const data = initializeData();
-
-    wrapper = render(
-      <WrappedComponent
-        data={data}
-        defaultChartSetting={PerformanceWidgetSetting.MOST_RELATED_ERRORS}
-      />
-    );
-
-    expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
-      'Most Related Errors'
-    );
-    expect(eventsMock).toHaveBeenCalledTimes(1);
-    expect(eventsMock).toHaveBeenNthCalledWith(
-      1,
-      expect.anything(),
-      expect.objectContaining({
-        query: expect.objectContaining({
-          environment: ['prod'],
-          field: ['transaction', 'project.id', 'failure_count()'],
-          per_page: QUERY_LIMIT_PARAM,
-          project: ['-42'],
-          query: 'transaction.op:pageload failure_count():>0',
-          sort: '-failure_count()',
-          statsPeriod: '7d',
-        }),
-      })
-    );
-  });
-
   it('Most related issues widget', async () => {
     const data = initializeData();
 
@@ -384,7 +307,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     );
   });
 
-  it('Switching from issues to errors widget', async () => {
+  it('Switching from issues to slow HTTP ops widget', async () => {
     const data = initializeData();
 
     wrapper = render(
@@ -406,15 +329,15 @@ describe('Performance > Widgets > WidgetContainer', () => {
     wrapper.rerender(
       <WrappedComponent
         data={data}
-        defaultChartSetting={PerformanceWidgetSetting.MOST_RELATED_ERRORS}
+        defaultChartSetting={PerformanceWidgetSetting.SLOW_HTTP_OPS}
       />
     );
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
-      'Most Related Errors'
+      'Slow HTTP Ops'
     );
     expect(eventsMock).toHaveBeenCalledTimes(1);
-    // Leftover issues list data must not trigger a chart request for errors
+    // Leftover issues list data must not trigger a chart request for slow HTTP ops
     expect(eventStatsMock).toHaveBeenCalledTimes(1);
   });
 
@@ -707,12 +630,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
   });
 
   it('Most slow frames widget - MEP', async () => {
-    const data = initializeData(
-      {},
-      {
-        features: ['dynamic-sampling'],
-      }
-    );
+    const data = initializeData({}, {features: ['dynamic-sampling']});
 
     wrapper = render(
       <WrappedComponent
@@ -788,6 +706,169 @@ describe('Performance > Widgets > WidgetContainer', () => {
     expect(await screen.findByTestId('empty-state')).toBeInTheDocument();
   });
 
+  it('loads the slow screens by TTID list when a primary release is selected', async () => {
+    const data = initializeData({primaryRelease: '1.0.0'});
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/releases/',
+      body: [{version: '1.0.0', dateCreated: '2024-01-01T00:00:00Z'}],
+    });
+    const listMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {
+        data: [
+          {
+            transaction: 'MainActivity',
+            'project.id': 1,
+            'avg(measurements.time_to_initial_display)': 100,
+            'count()': 10,
+          },
+        ],
+        meta: {},
+      },
+      match: [
+        MockApiClient.matchQuery({
+          referrer: 'api.insights.generic-widget-chart.slow-screens-by-ttid',
+        }),
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {'1.0.0': {data: [[1704067200, [{count: 100}]]], order: 0}},
+      match: [MockApiClient.matchQuery({referrer: 'performance-line-chart-widget'})],
+    });
+
+    render(
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.SLOW_SCREENS_BY_TTID}
+      />,
+      {initialRouterConfig: data.initialRouterConfig}
+    );
+
+    expect(await screen.findByText('MainActivity')).toBeInTheDocument();
+    expect(listMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({query: expect.stringContaining('release:1.0.0')}),
+      })
+    );
+  });
+
+  it('loads the slow screens by TTID list when no primary release is selected', async () => {
+    const data = initializeData();
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/releases/',
+      body: [{version: '1.0.0', dateCreated: '2024-01-01T00:00:00Z'}],
+    });
+    const listMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {
+        data: [
+          {
+            transaction: 'MainActivity',
+            'project.id': 1,
+            'avg(measurements.time_to_initial_display)': 100,
+            'count()': 10,
+          },
+        ],
+        meta: {},
+      },
+      match: [
+        MockApiClient.matchQuery({
+          referrer: 'api.insights.generic-widget-chart.slow-screens-by-ttid',
+        }),
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {'1.0.0': {data: [[1704067200, [{count: 100}]]], order: 0}},
+      match: [MockApiClient.matchQuery({referrer: 'performance-line-chart-widget'})],
+    });
+
+    render(
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.SLOW_SCREENS_BY_TTID}
+      />,
+      {initialRouterConfig: data.initialRouterConfig}
+    );
+
+    expect(await screen.findByText('MainActivity')).toBeInTheDocument();
+    expect(listMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({query: expect.not.stringContaining('release:')}),
+      })
+    );
+  });
+
+  it('queries slow screens by TTID spans without the transaction event type when the event view is for AM1', async () => {
+    const data = initializeData();
+    data.eventView = generateMobilePerformanceEventView(
+      data.location,
+      data.projects,
+      generateGenericPerformanceEventView(data.location, false),
+      false
+    );
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/releases/',
+      body: [{version: '1.0.0', dateCreated: '2024-01-01T00:00:00Z'}],
+    });
+    const listMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {
+        data: [
+          {
+            transaction: 'MainActivity',
+            'project.id': 1,
+            'avg(measurements.time_to_initial_display)': 100,
+            'count()': 10,
+          },
+        ],
+        meta: {},
+      },
+      match: [
+        MockApiClient.matchQuery({
+          referrer: 'api.insights.generic-widget-chart.slow-screens-by-ttid',
+        }),
+      ],
+    });
+    const chartMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {'1.0.0': {data: [[1704067200, [{count: 100}]]], order: 0}},
+      match: [MockApiClient.matchQuery({referrer: 'performance-line-chart-widget'})],
+    });
+
+    render(
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.SLOW_SCREENS_BY_TTID}
+      />,
+      {initialRouterConfig: data.initialRouterConfig}
+    );
+
+    expect(await screen.findByText('MainActivity')).toBeInTheDocument();
+    await waitFor(() => expect(chartMock).toHaveBeenCalled());
+    expect(listMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'spans',
+          query: 'span.op:ui.load is_transaction:true',
+        }),
+      })
+    );
+    expect(chartMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'spans',
+          query: 'span.op:ui.load transaction:MainActivity is_transaction:true',
+        }),
+      })
+    );
+  });
+
   it('Able to change widget type from dropdown', async () => {
     const data = initializeData();
 
@@ -810,10 +891,10 @@ describe('Performance > Widgets > WidgetContainer', () => {
 
     // Open the interactive title dropdown and select a different widget type
     await userEvent.click(await screen.findByRole('button', {name: 'Failure Rate'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'User Misery'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'Apdex'}));
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
-      'User Misery'
+      'Apdex'
     );
     expect(eventStatsMock).toHaveBeenCalledTimes(2);
     expect(setRowChartSettings).toHaveBeenCalledTimes(1);
@@ -831,7 +912,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
         setRowChartSettings={setRowChartSettings}
         rowChartSettings={[
           PerformanceWidgetSetting.FAILURE_RATE_AREA,
-          PerformanceWidgetSetting.USER_MISERY_AREA,
+          PerformanceWidgetSetting.APDEX_AREA,
         ]}
       />
     );
@@ -843,10 +924,10 @@ describe('Performance > Widgets > WidgetContainer', () => {
     // Open the interactive title dropdown
     await userEvent.click(await screen.findByRole('button', {name: 'Failure Rate'}));
 
-    // Check that the "User Misery" option is disabled by clicking on it,
+    // Check that the "Apdex" option is disabled by clicking on it,
     // expecting that the selected option doesn't change
-    const userMiseryOption = await screen.findByRole('option', {name: 'User Misery'});
-    await userEvent.click(userMiseryOption);
+    const apdexOption = await screen.findByRole('option', {name: 'Apdex'});
+    await userEvent.click(apdexOption);
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
       'Failure Rate'
     );

@@ -1,5 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
-import uniqBy from 'lodash/uniqBy';
+import {useEffect, useState} from 'react';
+import * as Sentry from '@sentry/react';
 import {useStore} from 'zustand';
 
 import type {Client} from 'sentry/api';
@@ -8,6 +8,7 @@ import type {AvatarProject, Project} from 'sentry/types/project';
 
 import {getApiUrl} from './api/getApiUrl';
 import type {RequestError} from './requestError/requestError';
+import {getErrorLogAttributes} from './getErrorLogAttributes';
 import {parseLinkHeader} from './parseLinkHeader';
 import {useApi} from './useApi';
 import {useOrganization} from './useOrganization';
@@ -38,6 +39,10 @@ type State = {
    * The last query we searched. Used to validate the cursor
    */
   lastSearch: null | string;
+  /**
+   * The sorted, comma-joined slugs of the last slug fetch that finished
+   */
+  loadedSlugsKey: null | string;
   /**
    * Pagination
    */
@@ -133,10 +138,7 @@ async function fetchProjects(
     getApiUrl('/organizations/$organizationIdOrSlug/projects/', {
       path: {organizationIdOrSlug: orgId},
     }),
-    {
-      includeAllArgs: true,
-      query,
-    }
+    {includeAllArgs: true, query}
   );
 
   const pageLinks = resp?.getResponseHeader('Link');
@@ -171,36 +173,33 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
   const slugsToLoad = slugs?.filter(slug => !storeSlugs.has(slug)) ?? [];
   const shouldLoadSlugs = slugsToLoad.length > 0;
 
+  // Compares requested slugs as a set, so callers can pass a new array every render
+  const slugsKey = slugs === undefined ? null : [...new Set(slugs)].sort().join(',');
+
   const [state, setState] = useState<State>({
     initiallyLoaded: !store.loading && !shouldLoadSlugs,
-    fetching: shouldLoadSlugs,
+    fetching: false,
     hasMore: null,
     lastSearch: null,
+    loadedSlugsKey: null,
     nextCursor: null,
     fetchError: null,
   });
 
-  const slugsRef = useRef<Set<string> | null>(null);
-
-  // Only initialize slugsRef.current once and modify it when we receive new
-  // slugs determined through set equality
-  if (slugs !== undefined) {
-    if (slugsRef.current === null) {
-      slugsRef.current = new Set(slugs);
-    }
-
-    if (
-      slugs.length !== slugsRef.current.size ||
-      slugs.some(slug => !slugsRef.current?.has(slug))
-    ) {
-      slugsRef.current = new Set(slugs);
+  // Update initiallyLoaded when we finish loading within the projectStore
+  const [prevStoreLoading, setPrevStoreLoading] = useState(store.loading);
+  if (prevStoreLoading !== store.loading) {
+    setPrevStoreLoading(store.loading);
+    if (!shouldLoadSlugs && state.initiallyLoaded === store.loading) {
+      setState(prev => ({...prev, initiallyLoaded: !store.loading}));
     }
   }
 
   async function loadProjectsBySlug() {
     if (orgId === undefined) {
-      // eslint-disable-next-line no-console
-      console.error('Cannot use useProjects({slugs}) without an organization in context');
+      Sentry.logger.error(
+        'Cannot use useProjects({slugs}) without an organization in context'
+      );
       return;
     }
 
@@ -211,24 +210,25 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         limit,
       });
 
-      // Note the order of uniqBy: we prioritize project data recently fetched over previously cached data
-      const fetchedProjects = uniqBy([...results, ...store.projects], ({slug}) => slug);
-      ProjectsStore.loadInitialData(fetchedProjects);
+      // Freshly fetched projects replace any cached copies
+      ProjectsStore.mergeProjects(results);
 
       setState(prev => ({
         ...prev,
         hasMore,
         fetching: false,
         initiallyLoaded: true,
+        loadedSlugsKey: slugsKey,
         nextCursor,
       }));
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to fetch projects by slug', getErrorLogAttributes(err));
 
       setState(prev => ({
         ...prev,
         fetching: false,
-        initiallyLoaded: !store.loading,
+        initiallyLoaded: true,
+        loadedSlugsKey: slugsKey,
         fetchError: err as RequestError,
       }));
     }
@@ -243,8 +243,9 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
     }
 
     if (orgId === undefined) {
-      // eslint-disable-next-line no-console
-      console.error('Cannot use useProjects.onSearch without an organization in context');
+      Sentry.logger.error(
+        'Cannot use useProjects.onSearch without an organization in context'
+      );
       return;
     }
 
@@ -259,11 +260,11 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         cursor,
       });
 
-      const fetchedProjects = uniqBy([...store.projects, ...results], ({slug}) => slug);
-
-      // Only update the store if we have more items
-      if (fetchedProjects.length > store.projects.length) {
-        ProjectsStore.loadInitialData(fetchedProjects);
+      // Only add projects the store doesn't have yet
+      const knownIds = new Set(ProjectsStore.getState().projects.map(({id}) => id));
+      const newProjects = results.filter((project: Project) => !knownIds.has(project.id));
+      if (newProjects.length > 0) {
+        ProjectsStore.mergeProjects(newProjects);
       }
 
       setState(prev => ({
@@ -274,40 +275,76 @@ export function useProjects({limit, slugs, orgId: propOrgId}: Options = {}) {
         nextCursor,
       }));
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to search projects', getErrorLogAttributes(err));
 
       setState(prev => ({...prev, fetching: false, fetchError: err as RequestError}));
     }
   }
 
   useEffect(() => {
-    // Load specified team slugs
-    if (shouldLoadSlugs) {
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
-      loadProjectsBySlug();
-      return;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slugsRef.current]);
-
-  // Update initiallyLoaded when we finish loading within the projectStore
-  useEffect(() => {
-    const storeLoaded = !store.loading;
-
-    if (state.initiallyLoaded === storeLoaded) {
+    const knownSlugs = new Set(ProjectsStore.getState().projects.map(t => t.slug));
+    const requestedSlugs = slugsKey ? slugsKey.split(',') : [];
+    const missingSlugs = requestedSlugs.filter(slug => !knownSlugs.has(slug));
+    if (slugsKey === null || missingSlugs.length === 0) {
       return;
     }
 
-    if (shouldLoadSlugs) {
+    if (orgId === undefined) {
+      Sentry.logger.error(
+        'Cannot use useProjects({slugs}) without an organization in context'
+      );
       return;
     }
 
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
-    setState(prev => ({...prev, initiallyLoaded: storeLoaded}));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.loading]);
+    // A response for slugs the hook no longer asks for must not mark the
+    // current ones loaded.
+    let stale = false;
+    fetchProjects(api, orgId, {slugs: missingSlugs, limit}).then(
+      ({results, hasMore, nextCursor}) => {
+        // Freshly fetched projects replace any cached copies
+        ProjectsStore.mergeProjects(results);
 
-  const {initiallyLoaded, fetching, fetchError, hasMore} = state;
+        if (stale) {
+          return;
+        }
+        setState(prev => ({
+          ...prev,
+          hasMore,
+          fetching: false,
+          initiallyLoaded: true,
+          loadedSlugsKey: slugsKey,
+          nextCursor,
+        }));
+      },
+      err => {
+        Sentry.logger.error(
+          'Failed to fetch projects by slug',
+          getErrorLogAttributes(err)
+        );
+
+        if (stale) {
+          return;
+        }
+        setState(prev => ({
+          ...prev,
+          fetching: false,
+          initiallyLoaded: true,
+          loadedSlugsKey: slugsKey,
+          fetchError: err as RequestError,
+        }));
+      }
+    );
+    return () => {
+      stale = true;
+    };
+  }, [api, limit, orgId, slugsKey]);
+
+  const {fetchError, hasMore} = state;
+  // Projects that another loader put in the store need no request of their own
+  const initiallyLoaded = state.initiallyLoaded || (!store.loading && !shouldLoadSlugs);
+  const fetching =
+    state.fetching ||
+    (orgId !== undefined && shouldLoadSlugs && state.loadedSlugsKey !== slugsKey);
 
   const filteredProjects = slugs
     ? store.projects.filter(t => slugs.includes(t.slug))

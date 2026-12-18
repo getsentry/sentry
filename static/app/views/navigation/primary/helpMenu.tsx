@@ -199,11 +199,7 @@ export function PrimaryNavigationHelpMenu({
             </MenuIcon>
           ),
           onAction() {
-            openForm?.({
-              tags: {
-                'feedback.source': 'navigation_sidebar',
-              },
-            });
+            openForm?.({tags: {'feedback.source': 'navigation_sidebar'}});
           },
           hidden: !openForm,
         },
@@ -238,7 +234,7 @@ export function useWhatsNewHelpMenuItem(): PrimaryNavigationHelpMenuProps {
         onAction() {
           openModal(({Header, Body}) => (
             <Fragment>
-              <Header closeButton>{t("What's New")}</Header>
+              <Header title={t("What's New")} />
               <Body>
                 <ErrorBoundary customComponent={null}>
                   <WhatsNewContent />
@@ -265,10 +261,7 @@ function getContactSupportItem(organization: Organization): MenuItemProps | null
     key: 'support',
     label: t('Contact Support'),
     async onAction() {
-      trackAnalytics('intercom_link.clicked', {
-        organization,
-        source: 'sidebar',
-      });
+      trackAnalytics('intercom_link.clicked', {organization, source: 'sidebar'});
       try {
         await showIntercom(organization.slug);
       } catch {

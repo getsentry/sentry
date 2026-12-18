@@ -6,7 +6,6 @@ from collections.abc import Callable
 from typing import TypeVar
 
 from django.db.models import Model
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.registry import TaskNamespace
 from taskbroker_client.retry import Retry
 from taskbroker_client.task import P, R, Task
@@ -39,9 +38,9 @@ def instrumented_task(
     retry: Retry | None = None,
     expires: int | datetime.timedelta | None = None,
     processing_deadline_duration: int | datetime.timedelta | None = None,
+    heartbeat: int | datetime.timedelta | None = None,
     at_most_once: bool = False,
     wait_for_delivery: bool = False,
-    compression_type: CompressionType = CompressionType.PLAINTEXT,
     report_timeout_errors: bool = True,
     silenced_exceptions: tuple[type[BaseException], ...] | None = None,
     silo_mode: SiloMode | None = None,
@@ -100,6 +99,10 @@ def instrumented_task(
         When a taskbroker gives an activation to the taskworker to execute, a result is expected
         in this many seconds. If not provided, the default task duration of
         DEFAULT_PROCESSING_DEADLINE will be used.
+    heartbeat : int | datetime.timedelta | None
+        How often in seconds that the worker should send a heartbeat to the taskbroker. If the taskbroker
+        does not receive a heartbeat within the heartbeat interval, the task will be restarted. Note that
+        a heartbeat that is longer than the processing deadline duration will be ignored.
     at_most_once : bool
         Enable at-most-once execution. Tasks with `at_most_once` cannot
         define retry policies, and use a worker side idempotency key to
@@ -107,8 +110,6 @@ def instrumented_task(
     wait_for_delivery : bool
         If true, the task will wait for the delivery report to be received
         before returning.
-    compression_type : CompressionType
-        The compression type to use to compress the task parameters.
     report_timeout_errors : bool
         Enable reporting of ProcessingDeadlineExceededError to Sentry.
     silenced_exceptions : tuple[type[BaseException], ...] | None
@@ -123,9 +124,9 @@ def instrumented_task(
             retry=retry,
             expires=expires,
             processing_deadline_duration=processing_deadline_duration,
+            heartbeat=heartbeat,
             at_most_once=at_most_once,
             wait_for_delivery=wait_for_delivery,
-            compression_type=compression_type,
             report_timeout_errors=report_timeout_errors,
             silenced_exceptions=silenced_exceptions,
             pass_headers=pass_headers,
@@ -147,9 +148,9 @@ def instrumented_task(
                 retry=retry,
                 expires=expires,
                 processing_deadline_duration=processing_deadline_duration,
+                heartbeat=heartbeat,
                 at_most_once=at_most_once,
                 wait_for_delivery=wait_for_delivery,
-                compression_type=compression_type,
                 report_timeout_errors=report_timeout_errors,
                 silenced_exceptions=silenced_exceptions,
                 pass_headers=pass_headers,

@@ -205,7 +205,7 @@ class OrganizationCodeMappingsBulkEndpoint(OrganizationEndpoint):
                 organization_id=organization.id,
                 provider=repo_provider,
                 status=ObjectStatus.ACTIVE,
-            ).first()
+            ).first()  # noqa: S035
             return existing, None
 
     @extend_schema(
@@ -414,7 +414,7 @@ class OrganizationCodeMappingsBulkEndpoint(OrganizationEndpoint):
                 with transaction.atomic(using=router.db_for_write(RepositoryProjectPathConfig)):
                     try:
                         config = RepositoryProjectPathConfig.objects.select_for_update().get(
-                            project_repository__project=project,
+                            project_repository=project_repo,
                             stack_root=mapping["stack_root"],
                             source_root=mapping["source_root"],
                         )

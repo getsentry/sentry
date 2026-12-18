@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme, type Theme} from '@emotion/react';
 import {IconStar} from '@sentry/icons/star';
 import type {Location} from 'history';
@@ -12,13 +13,15 @@ import {useQueryBasedColumnResize} from 'sentry/components/tables/dataGrid/useQu
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
-import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
+import {
+  getFieldRenderer,
+  type RenderFunctionBaggage,
+} from 'sentry/utils/discover/fieldRenderers';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SPAN_HEADER_TOOLTIPS} from 'sentry/views/insights/common/components/headerTooltips/headerTooltips';
 import {getColumnSort} from 'sentry/views/insights/common/components/tableCells/renderHeadCell';
@@ -54,21 +57,9 @@ type Column = GridColumnHeader<
 >;
 
 const COLUMN_ORDER: Column[] = [
-  {
-    key: 'transaction',
-    name: t('Transaction'),
-    width: COL_WIDTH_UNDEFINED,
-  },
-  {
-    key: 'span.op',
-    name: t('Operation'),
-    width: COL_WIDTH_UNDEFINED,
-  },
-  {
-    key: 'project',
-    name: t('Project'),
-    width: COL_WIDTH_UNDEFINED,
-  },
+  {key: 'transaction', name: t('Transaction'), width: COL_WIDTH_UNDEFINED},
+  {key: 'span.op', name: t('Operation'), width: COL_WIDTH_UNDEFINED},
+  {key: 'project', name: t('Project'), width: COL_WIDTH_UNDEFINED},
   {
     key: 'epm()',
     name: t('TPM'),
@@ -85,11 +76,7 @@ const COLUMN_ORDER: Column[] = [
     name: t('Frozen Frame %'),
     width: COL_WIDTH_UNDEFINED,
   },
-  {
-    key: 'count_unique(user)',
-    name: t('Users'),
-    width: COL_WIDTH_UNDEFINED,
-  },
+  {key: 'count_unique(user)', name: t('Users'), width: COL_WIDTH_UNDEFINED},
   {
     key: 'sum(span.duration)',
     name: DataTitles.timeSpent,
@@ -110,9 +97,7 @@ const SORTABLE_FIELDS = [
   'sum(span.duration)',
 ] as const;
 
-export type ValidSort = Sort & {
-  field: (typeof SORTABLE_FIELDS)[number];
-};
+export type ValidSort = Sort & {field: (typeof SORTABLE_FIELDS)[number]};
 
 export function isAValidSort(sort: Sort): sort is ValidSort {
   return (SORTABLE_FIELDS as readonly string[]).includes(sort.field);
@@ -139,7 +124,10 @@ export function MobileOverviewTable({response, sort}: Props) {
     const {pathname, query} = location;
     navigate({
       pathname,
-      query: {...query, [QueryParameterNames.PAGES_CURSOR]: newCursor},
+      search: qs.stringifySearch({
+        ...query,
+        [QueryParameterNames.PAGES_CURSOR]: newCursor,
+      }),
     });
   };
   const {columns, handleResizeColumn} = useQueryBasedColumnResize({
@@ -197,7 +185,7 @@ function renderBodyCell(
   row: Row,
   meta: EventsMetaType | undefined,
   location: Location,
-  navigate: ReactRouter3Navigate,
+  navigate: RenderFunctionBaggage['navigate'],
   organization: Organization,
   theme: Theme
 ) {

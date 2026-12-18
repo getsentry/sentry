@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections import Counter
 from typing import TYPE_CHECKING, Any, Literal
 
 import sentry_sdk
@@ -19,6 +18,7 @@ from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.analytics import record_autofix_event
 from sentry.seer.autofix.autofix_agent import (
     STEP_CONFIGS,
+    can_write_any_repo,
     fetch_run_group,
     get_current_step,
     resolve_run_group_id,
@@ -30,6 +30,7 @@ from sentry.seer.autofix.autofix_agent import (
 from sentry.seer.autofix.coding_agent import IntegrationNotFound
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
+from sentry.seer.autofix.feature.dispatch import get_run_billing_feature
 from sentry.seer.autofix.feature.models import FEATURE_ID as AUTOFIX_FEATURE_ID
 from sentry.seer.autofix.feature.models import LEGACY_FEATURE_ID as LEGACY_AUTOFIX_FEATURE_ID
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
@@ -38,14 +39,16 @@ from sentry.seer.autofix.pr_iteration.completion import (
     drain_single_run_feedback_queue,
     fail_pr_iteration,
     fail_pr_iteration_missing_group,
-    is_pr_feedback_turn,
     iteration_completed_webhook_fields,
     iteration_terminal_errored_repos,
     log_completion_received,
     record_failed_tool_calls,
 )
-from sentry.seer.autofix.pr_iteration.completion_reactions import react_to_completed_iteration
-from sentry.seer.autofix.pr_iteration.iterations import get_latest_iteration_index
+from sentry.seer.autofix.pr_iteration.feedback_reactions import record_finished_feedback
+from sentry.seer.autofix.pr_iteration.iterations import (
+    get_latest_iteration_index,
+    is_pr_feedback_turn,
+)
 from sentry.seer.autofix.pr_iteration.run_markers import record_run_extras
 from sentry.seer.autofix.pr_iteration.tracing import set_pr_iteration_attributes
 from sentry.seer.autofix.pr_ready_for_review import (
@@ -56,6 +59,7 @@ from sentry.seer.autofix.single_run import (
     SingleRunStop,
     hands_off_to_coding_agent,
     is_single_run,
+    single_run_had_coding,
     single_run_relevant_repos,
     single_run_root_cause_payload,
     single_run_stop_payload,
@@ -66,7 +70,7 @@ from sentry.seer.autofix.utils import (
     clear_preference_automation_handoff,
     get_automation_handoff,
 )
-from sentry.seer.credits import OUT_OF_CREDITS
+from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason, get_run_denial_reason
 from sentry.seer.entrypoints.operator import (
     SeerActivityAttribution,
     SeerAutofixOperator,
@@ -83,6 +87,7 @@ from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.sentry_apps.tasks.sentry_apps import broadcast_webhooks_for_organization
 from sentry.sentry_apps.utils.webhooks import SeerActionType
 from sentry.utils import metrics
+from sentry.utils.hashlib import hash_values
 from sentry.viewer_context import get_acting_user_id, get_viewer_context
 
 if TYPE_CHECKING:
@@ -116,7 +121,7 @@ def _stopping_point_from_run(organization: Organization, run_id: int) -> str | N
             source__in=(AUTOFIX_FEATURE_ID, LEGACY_AUTOFIX_FEATURE_ID),
         )
         .values_list("extras__stopping_point", flat=True)
-        .first()
+        .first()  # noqa: S035
     )
 
 
@@ -131,8 +136,15 @@ def get_run_stopping_point(
     )
 
 
-SingleRunStage = Literal["root_cause", "coding", "pr_created", "stopped"]
+def _pr_failure_reason(state: SeerRunState) -> str:
+    if any(pr.pr_creation_error_code == OUT_OF_CREDITS for pr in state.repo_pr_states.values()):
+        return OUT_OF_CREDITS
+    return PR_CREATION_FAILED_REASON
+
+
+SingleRunStage = Literal["root_cause", "coding", "pr_created", "pr_failed", "stopped"]
 SINGLE_RUN_ANNOUNCED_STAGES_KEY = "single_run_announced_stages"
+SINGLE_RUN_ROOT_CAUSE_HASH_KEY = "single_run_root_cause_hash"
 # Set once the completion hook has launched a single run's coding agent, so later
 # completions (replies) don't launch it again.
 SINGLE_RUN_HANDED_OFF_KEY = "single_run_handed_off"
@@ -215,8 +227,11 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         if not cls._run_completed(organization, run_id, state):
             if state.status == "error":
-                cls._notify_entrypoints_of_failure(
-                    organization, run_id, group, state.failure_reason
+                seer_run = SeerRun.objects.get_or_none(
+                    organization_id=organization.id, seer_run_state_id=run_id
+                )
+                cls._announce_failure(
+                    organization, run_id, group, seer_run, state, state.failure_reason
                 )
             return
 
@@ -245,6 +260,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         feedback_turn = is_pr_feedback_turn(state)
         if feedback_turn and state.status == "error":
             fail_pr_iteration(organization, run_id, state, group_id)
+            record_finished_feedback(run_id, organization.id, state)
             return
         group = cls._fetch_group(organization, run_id, group_id)
         if group is None:
@@ -253,6 +269,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             return
         if state.status == "completed":
             if feedback_turn:
+                record_finished_feedback(run_id, organization.id, state)
                 _, referrer = get_current_step(state)
                 continue_pr_iteration(
                     organization,
@@ -261,21 +278,22 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     state,
                     referrer or run_referrer or AutofixReferrer.ON_COMPLETION_HOOK,
                 )
-                cls._log_reaction_outcomes(
-                    organization, run_id, react_to_completed_iteration(organization, run_id, state)
-                )
             else:
                 drain_single_run_feedback_queue(organization, group, run_id, state)
         paused = state.status == "awaiting_user_input"
-        if not cls._run_completed(organization, run_id, state) and not paused:
+        seer_run = SeerRun.objects.get_or_none(
+            organization_id=organization.id, seer_run_state_id=run_id
+        )
+        if seer_run is not None:
+            reconcile_milestones(seer_run, state)
+        if state.status == "processing" or (
+            not cls._run_completed(organization, run_id, state) and not paused
+        ):
             if state.status == "error":
-                cls._notify_entrypoints_of_failure(
-                    organization, run_id, group, state.failure_reason
+                cls._announce_failure(
+                    organization, run_id, group, seer_run, state, state.failure_reason
                 )
             return
-        seer_run = SeerRun.objects.filter(
-            organization_id=organization.id, seer_run_state_id=run_id
-        ).first()
         if seer_run is None:
             logger.warning(
                 "autofix.on_completion_hook.single_run_missing_seer_run",
@@ -289,22 +307,24 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             for pr in format_pull_requests_payload(state)
             if pr["pull_request"]["pr_number"] is not None
         ]
+        agent_run = SeerAgentRun.objects.get_or_none(run=seer_run, source=SINGLE_RUN_FEATURE_ID)
         reached: list[SingleRunStage] = []
         if root_cause is not None:
             reached.append("root_cause")
-        if state.get_diffs_by_repo():
+        if state.get_diffs_by_repo() and single_run_had_coding(agent_run):
             reached.append("coding")
         if pull_requests:
             reached.append("pr_created")
+        elif state.repo_pr_states and all(
+            pr.pr_creation_status == "error" for pr in state.repo_pr_states.values()
+        ):
+            reached.append("pr_failed")
         stop = single_run_stop_payload(state)
         if stop is not None and not {"coding", "pr_created"} & set(reached):
             reached.append("stopped")
 
-        reconcile_milestones(seer_run, state)
-
         # The coding agent writes the fix once Seer names a root cause and a repo for it.
         # A stopped run (transient, ambiguous, not a code fix) never hands off.
-        agent_run = SeerAgentRun.objects.filter(run=seer_run, source=SINGLE_RUN_FEATURE_ID).first()
         ready_to_hand_off = (
             not paused
             and stop is None
@@ -316,6 +336,12 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         with record_run_extras(seer_run) as extras:
             announced = extras.get(SINGLE_RUN_ANNOUNCED_STAGES_KEY) or []
             new_stages = [stage for stage in reached if stage not in announced]
+            if root_cause is not None:
+                root_cause_hash = hash_values([root_cause])
+                previous_hash = extras.get(SINGLE_RUN_ROOT_CAUSE_HASH_KEY, root_cause_hash)
+                if "root_cause" not in new_stages and root_cause_hash != previous_hash:
+                    new_stages.insert(0, "root_cause")
+                extras[SINGLE_RUN_ROOT_CAUSE_HASH_KEY] = root_cause_hash
             extras[SINGLE_RUN_ANNOUNCED_STAGES_KEY] = [*announced, *new_stages]
             hand_off = ready_to_hand_off and not extras.get(SINGLE_RUN_HANDED_OFF_KEY)
             if hand_off:
@@ -377,12 +403,28 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         cls._record_triggered(organization, run_id, group)
         base = {"run_id": run_id, "sentry_run_id": str(seer_run.uuid), "group_id": group.id}
         actor_user_id = get_acting_user_id(get_viewer_context())
+        last = stages[-1] if stages else None
+        earlier_stages: list[dict[str, object]] = []
         for stage in stages:
             if stage == "stopped":
-                cls._notify_entrypoints(
+                cls._announce_run_end(
                     organization,
-                    SentryAppEventType.SEER_STOPPED,
-                    {"run_id": run_id, "group_id": group.id, "stop": stop},
+                    SeerActionType.STOPPED,
+                    {**base, "stop": stop},
+                    entrypoint_payload={"earlier_stages": earlier_stages}
+                    if earlier_stages
+                    else None,
+                )
+                continue
+            if stage == "pr_failed":
+                cls._announce_failure(
+                    organization,
+                    run_id,
+                    group,
+                    seer_run,
+                    state,
+                    _pr_failure_reason(state),
+                    earlier_stages=earlier_stages,
                 )
                 continue
             if stage == "root_cause":
@@ -409,7 +451,13 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 referrer=referrer,
                 actor_user_id=actor_user_id,
                 mode="single_run",
+                earlier_stages=earlier_stages if stage == last else None,
+                notify_entrypoints=stage == last,
             )
+            earlier_stages = [
+                *earlier_stages,
+                {"event_type": f"seer.{action_type.value}", "event_payload": payload},
+            ]
 
     @classmethod
     def _complete_pr_iteration(
@@ -422,6 +470,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
     ) -> None:
         if state.status == "error":
             fail_pr_iteration(organization, run_id, state, group_id)
+            record_finished_feedback(run_id, organization.id, state)
             return
 
         group = cls._fetch_group(organization, run_id, group_id)
@@ -434,6 +483,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         cls._record_triggered(organization, run_id, group)
         log_completion_received(organization, group, state)
+        record_finished_feedback(run_id, organization.id, state)
 
         # Push first: only the push knows whether another turn of the iteration runs, and that
         # turn's completion emits the webhook instead.
@@ -462,24 +512,6 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
 
         record_failed_tool_calls(organization, group, state)
 
-        cls._log_reaction_outcomes(
-            organization, run_id, react_to_completed_iteration(organization, run_id, state)
-        )
-
-    @classmethod
-    def _log_reaction_outcomes(
-        cls, organization: Organization, run_id: int, reaction_outcomes: Counter[str]
-    ) -> None:
-        if reaction_outcomes:
-            logger.info(
-                "autofix.on_completion_hook.completion_reaction.summary",
-                extra={
-                    "run_id": run_id,
-                    "organization_id": organization.id,
-                    "outcomes": dict(reaction_outcomes),
-                },
-            )
-
     @classmethod
     def _run_completed(cls, organization: Organization, run_id: int, state: SeerRunState) -> bool:
         if state.status == "completed":
@@ -500,43 +532,103 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         return False
 
     @classmethod
-    def _notify_entrypoints_of_failure(
+    def _announce_failure(
         cls,
         organization: Organization,
         run_id: int,
         group: Group,
+        seer_run: SeerRun | None,
+        state: SeerRunState,
         failure_reason: str | None,
+        earlier_stages: list[dict[str, object]] | None = None,
     ) -> None:
-        cls._notify_entrypoints(
+        entrypoint_payload: dict[str, object] = {}
+        if failure_reason == OUT_OF_CREDITS:
+            entrypoint_payload["denial_reason"] = get_run_denial_reason(state)
+        if earlier_stages:
+            entrypoint_payload["earlier_stages"] = earlier_stages
+        cls._announce_run_end(
             organization,
-            SentryAppEventType.SEER_ERRORED,
-            {"run_id": run_id, "group_id": group.id, "failure_reason": failure_reason},
+            SeerActionType.ERRORED,
+            {
+                "run_id": run_id,
+                "sentry_run_id": str(seer_run.uuid) if seer_run is not None else None,
+                "group_id": group.id,
+                "failure_reason": failure_reason,
+            },
+            entrypoint_payload=entrypoint_payload,
         )
 
     @classmethod
-    def _notify_entrypoints(
+    def _announce_credit_refusal(
         cls,
         organization: Organization,
-        event_type: SentryAppEventType,
-        event_payload: dict[str, Any],
+        run_id: int,
+        group: Group,
+        denial_reason: SeerCreditDenialReason | None,
     ) -> None:
-        """
-        Tells entrypoints (e.g. a Slack thread waiting on the run) about the run.
-        No Sentry App webhook; mapped event types also get an issue activity.
-        """
-        if not SeerAutofixOperator.has_access(organization=organization):
-            return
-        metrics.incr(
-            "autofix.on_completion_hook.process_autofix_updates",
-            tags={"event_type": str(event_type)},
+        """Announces a step that Sentry's credit check refused to start like a run that ran out
+        of credits in Seer, so the run doesn't just stop with no word to anyone following it.
+        The reason is the refusal's own: the run state only records Seer's refusals."""
+        seer_run = SeerRun.objects.get_or_none(
+            organization_id=organization.id, seer_run_state_id=run_id
         )
-        process_autofix_updates.apply_async(
-            kwargs={
-                "event_type": event_type,
-                "event_payload": event_payload,
-                "organization_id": organization.id,
-            }
+        cls._announce_run_end(
+            organization,
+            SeerActionType.ERRORED,
+            {
+                "run_id": run_id,
+                "sentry_run_id": str(seer_run.uuid) if seer_run is not None else None,
+                "group_id": group.id,
+                "failure_reason": OUT_OF_CREDITS,
+            },
+            entrypoint_payload={"denial_reason": denial_reason},
         )
+
+    @classmethod
+    def _announce_run_end(
+        cls,
+        organization: Organization,
+        action_type: SeerActionType,
+        event_payload: dict[str, object],
+        entrypoint_payload: dict[str, object] | None = None,
+    ) -> None:
+        """Tells entrypoints and Sentry Apps that the run stopped or errored."""
+        event_type = SentryAppEventType(f"seer.{action_type}")
+        if SeerAutofixOperator.has_access(organization=organization):
+            metrics.incr(
+                "autofix.on_completion_hook.process_autofix_updates",
+                tags={"event_type": str(event_type)},
+            )
+            process_autofix_updates.apply_async(
+                kwargs={
+                    "event_type": event_type,
+                    "event_payload": {**event_payload, **(entrypoint_payload or {})},
+                    "organization_id": organization.id,
+                }
+            )
+        cls._broadcast(organization, action_type.value, event_payload)
+
+    @classmethod
+    def _broadcast(
+        cls, organization: Organization, event_name: str, payload: dict[str, object]
+    ) -> None:
+        try:
+            broadcast_webhooks_for_organization.delay(
+                resource_name="seer",
+                event_name=event_name,
+                organization_id=organization.id,
+                payload=payload,
+            )
+        except Exception:
+            logger.exception(
+                "autofix.on_completion_hook.webhook_failed",
+                extra={
+                    "run_id": payload.get("run_id"),
+                    "organization_id": organization.id,
+                    "webhook_event": event_name,
+                },
+            )
 
     @classmethod
     def _record_triggered(cls, organization: Organization, run_id: int, group: Group) -> None:
@@ -593,7 +685,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         seer_run = SeerRun.objects.filter(
             organization_id=organization.id,
             seer_run_state_id=run_id,
-        ).first()
+        ).first()  # noqa: S035
 
         sentry_run_id = str(seer_run.uuid) if seer_run is not None else None
         webhook_payload: dict[str, object] = {
@@ -620,15 +712,8 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             if state.repo_pr_states and not pull_requests:
                 # Seer adds one entry per repository before asking the provider to open
                 # a PR. If every request fails, the entries remain but there is no PR.
-                out_of_credits = any(
-                    pr.pr_creation_error_code == OUT_OF_CREDITS
-                    for pr in state.repo_pr_states.values()
-                )
-                cls._notify_entrypoints_of_failure(
-                    organization,
-                    run_id,
-                    group,
-                    OUT_OF_CREDITS if out_of_credits else PR_CREATION_FAILED_REASON,
+                cls._announce_failure(
+                    organization, run_id, group, seer_run, state, _pr_failure_reason(state)
                 )
                 return
 
@@ -679,6 +764,8 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         referrer: AutofixReferrer | None,
         actor_user_id: int | None,
         mode: str = "steps",
+        earlier_stages: list[dict[str, object]] | None = None,
+        notify_entrypoints: bool = True,
     ) -> None:
         is_pr_created = action_type == SeerActionType.PR_CREATED
         sentry_run_id = str(seer_run.uuid) if seer_run is not None else None
@@ -704,36 +791,26 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     event_payload=payload,
                     activity_attribution=activity_attribution,
                 )
-                process_autofix_updates.apply_async(
-                    kwargs={
-                        "event_type": sentry_app_event_type,
-                        "event_payload": payload,
-                        "organization_id": organization.id,
-                        "activity_already_recorded": True,
-                    }
-                )
+                if notify_entrypoints:
+                    process_autofix_updates.apply_async(
+                        kwargs={
+                            "event_type": sentry_app_event_type,
+                            "event_payload": (
+                                {**payload, "earlier_stages": earlier_stages}
+                                if earlier_stages
+                                else payload
+                            ),
+                            "organization_id": organization.id,
+                            "activity_already_recorded": True,
+                        }
+                    )
         except ValueError:
             logger.exception(
                 "autofix.on_completion_hook.webhook_invalid_event_type",
                 extra={"event_type": event_type},
             )
 
-        try:
-            broadcast_webhooks_for_organization.delay(
-                resource_name="seer",
-                event_name=event_name,
-                organization_id=organization.id,
-                payload=payload,
-            )
-        except Exception:
-            logger.exception(
-                "autofix.on_completion_hook.webhook_failed",
-                extra={
-                    "run_id": run_id,
-                    "organization_id": organization.id,
-                    "webhook_event": event_name,
-                },
-            )
+        cls._broadcast(organization, event_name, payload)
 
         # If this PR is not opened in draft mode, we should immediately emit the ready signal
         if is_pr_created and not should_open_autofix_pr_as_draft(organization):
@@ -844,7 +921,13 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             return
 
         stopping_point = AutofixStoppingPoint(raw_stopping_point)
-        if current_step == STOPPING_POINT_TO_STEP.get(stopping_point):
+        stopping_step = STOPPING_POINT_TO_STEP.get(stopping_point)
+        # A manual continue can take an automated run past its stopping point; don't advance it.
+        if (
+            stopping_step is not None
+            and current_step in PIPELINE_ORDER
+            and PIPELINE_ORDER.index(current_step) >= PIPELINE_ORDER.index(stopping_step)
+        ):
             return
 
         # Check if we should trigger coding agent handoff instead of continuing
@@ -904,16 +987,19 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 step=next_step,
                 referrer=referrer,
                 run_id=run_id,
+                billing_feature=get_run_billing_feature(state),
             )
-        except SeerOutOfCreditsException:
+        except SeerOutOfCreditsException as e:
             logger.info(
                 "autofix.on_completion_hook.next_step_out_of_credits",
                 extra={
                     "run_id": run_id,
                     "organization_id": organization.id,
                     "next_step": next_step,
+                    "denial_reason": e.denial_reason,
                 },
             )
+            cls._announce_credit_refusal(organization, run_id, group, e.denial_reason)
 
     @classmethod
     def _push_changes(
@@ -950,6 +1036,13 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
             )
             return False
 
+        if not can_write_any_repo(group, run_id):
+            logger.info(
+                "autofix.on_completion_hook.skip_no_write_access",
+                extra={"run_id": run_id, "organization_id": group.organization.id},
+            )
+            return False
+
         logger.info(
             "autofix.on_completion_hook.pushing_changes",
             extra={"run_id": run_id, "organization_id": group.organization.id},
@@ -963,11 +1056,16 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 state=state,
                 verify_content=True,
             )
-        except SeerOutOfCreditsException:
+        except SeerOutOfCreditsException as e:
             logger.info(
                 "autofix.on_completion_hook.push_changes_out_of_credits",
-                extra={"run_id": run_id, "organization_id": group.organization.id},
+                extra={
+                    "run_id": run_id,
+                    "organization_id": group.organization.id,
+                    "denial_reason": e.denial_reason,
+                },
             )
+            cls._announce_credit_refusal(group.organization, run_id, group, e.denial_reason)
             return False
         except Exception:
             logger.exception(

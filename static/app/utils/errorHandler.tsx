@@ -1,20 +1,15 @@
 import {Component} from 'react';
+import * as Sentry from '@sentry/react';
 
 import {RouteError} from 'sentry/views/routeError';
 
-type State = {
-  error: Error | undefined;
-  hasError: boolean;
-};
+type State = {error: Error | undefined; hasError: boolean};
 
 export function errorHandler<P>(WrappedComponent: React.ComponentType<P>) {
   class ErrorHandler extends Component<P, State> {
     static getDerivedStateFromError(error: Error) {
       // Update state so the next render will show the fallback UI.
-      return {
-        hasError: true,
-        error,
-      };
+      return {hasError: true, error};
     }
 
     state: State = {
@@ -25,11 +20,9 @@ export function errorHandler<P>(WrappedComponent: React.ComponentType<P>) {
     };
 
     componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-      // eslint-disable-next-line no-console
-      console.error(
-        'Component stack trace caught in <ErrorHandler />:',
-        errorInfo.componentStack
-      );
+      Sentry.logger.error('Component stack trace caught in <ErrorHandler />', {
+        componentStack: errorInfo.componentStack,
+      });
 
       try {
         // Based on https://github.com/getsentry/sentry-javascript/blob/6f4ad562c469f546f1098136b65583309d03487b/packages/react/src/errorboundary.tsx#L75-L85

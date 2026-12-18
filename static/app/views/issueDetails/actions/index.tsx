@@ -1,10 +1,11 @@
 import type {MouseEvent} from 'react';
 import {Fragment, useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClock} from '@sentry/icons/clock';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {IconFilter} from '@sentry/icons/filter';
+import {IconMerge} from '@sentry/icons/merge';
 import {IconSubscribed} from '@sentry/icons/subscribed';
 import {IconUnsubscribed} from '@sentry/icons/unsubscribed';
 import {IconUpload} from '@sentry/icons/upload';
@@ -21,31 +22,33 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {toast} from '@sentry/scraps/toast';
 
-import {bulkDelete, bulkUpdate} from 'sentry/actionCreators/group';
+import {bulkDelete, bulkUpdate, mergeGroups} from 'sentry/actionCreators/group';
 import {openReprocessEventModal} from 'sentry/actionCreators/modal';
 import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {ArchiveActions} from 'sentry/components/actions/archive';
+import {MergeIssueModal} from 'sentry/components/actions/mergeIssueModal';
 import {ResolveActions} from 'sentry/components/actions/resolve';
 import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {useAssessImpact} from 'sentry/components/issues/impact/assessImpact';
+import {useHasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {t} from 'sentry/locale';
 import {IssueListCacheStore} from 'sentry/stores/IssueListCacheStore';
 import type {Event} from 'sentry/types/event';
-import type {Group, GroupStatusResolution, MarkReviewed} from 'sentry/types/group';
+import {EventOrGroupType} from 'sentry/types/event';
+import type {Group, GroupStatusResolution} from 'sentry/types/group';
 import {GroupStatus, GroupSubstatus} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {displayReprocessEventAction} from 'sentry/utils/displayReprocessEventAction';
 import {getAnalyticsDataForGroup, getMessage, getTitle} from 'sentry/utils/events';
 import {getStacktraceBody} from 'sentry/utils/getStacktraceBody';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {getAnalyicsDataForProject} from 'sentry/utils/projects';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {useApi} from 'sentry/utils/useApi';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -55,12 +58,13 @@ import {discardIssueMutationOptions} from 'sentry/views/issueDetails/discardIssu
 import {Divider} from 'sentry/views/issueDetails/divider';
 import {GroupPriorityCommandPaletteAction} from 'sentry/views/issueDetails/groupPriority';
 import {GroupHeaderAssigneeCommandPaletteAction} from 'sentry/views/issueDetails/header/assigneeSelector';
-import {groupQueryKey} from 'sentry/views/issueDetails/useGroup';
+import {groupQueryFilter} from 'sentry/views/issueDetails/useGroup';
 import {useProjectReleaseVersionIsSemver} from 'sentry/views/issueDetails/useProjectReleaseVersionIsSemver';
 import {
   getGroupReprocessingStatus,
   ReprocessingStatus,
 } from 'sentry/views/issueDetails/utils';
+import {getAddInboundFilterAvailability} from 'sentry/views/settings/project/projectFilters/addInboundFilterAvailability';
 
 import {SeerCommandPaletteActions} from './seerCommandPaletteActions';
 import {ShareIssueModal} from './shareModal';
@@ -68,9 +72,8 @@ import {StatusBanner} from './statusBanner';
 import {SubscribeAction} from './subscribeAction';
 
 type UpdateData =
-  | {isBookmarked: boolean; inbox?: boolean}
-  | {isSubscribed: boolean; inbox?: boolean}
-  | MarkReviewed
+  | {isBookmarked: boolean}
+  | {isSubscribed: boolean}
   | GroupStatusResolution;
 
 const isResolutionStatus = (data: UpdateData): data is GroupStatusResolution => {
@@ -91,10 +94,6 @@ const getUpdateSuccessMessage = (group: Group, data: UpdateData) => {
       default:
         return;
     }
-  }
-
-  if (data.inbox === false) {
-    return t('Issue marked reviewed');
   }
 
   return;
@@ -188,15 +187,29 @@ export function GroupResolutionActions({
   );
 }
 
+// The modal and its form live with the project settings, so the issue page only
+// loads them once the action runs.
+async function openCustomFilterModalFromEvent(project: Project, event: Event) {
+  const {getFilterDraftFromEvent, openCustomFilterModal} =
+    await import('sentry/views/settings/project/projectFilters/customFilterModal');
+  openCustomFilterModal({
+    project,
+    initialValues: getFilterDraftFromEvent(event),
+    draftSource: 'event',
+  });
+}
+
 export function GroupActions({
   group,
   project,
   event,
   onUpdateSuccess,
   resolveVariant = 'primary',
+  showMerge = false,
 }: GroupActionsProps & {
   onUpdateSuccess?: () => void;
   resolveVariant?: 'primary' | 'secondary';
+  showMerge?: boolean;
 }) {
   const disabled = [
     ReprocessingStatus.REPROCESSING,
@@ -204,7 +217,6 @@ export function GroupActions({
   ].includes(getGroupReprocessingStatus(group));
   const {openModal} = useModal();
 
-  const theme = useTheme();
   const api = useApi({persistInFlight: true});
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -215,32 +227,8 @@ export function GroupActions({
   });
   const queryClient = useQueryClient();
   const {mutate: discardIssue} = useMutation(discardIssueMutationOptions({navigate}));
-  const {mutate: assessImpact, isPending: isAssessingImpact} = useMutation({
-    mutationFn: () =>
-      fetchMutation<{runId: string}>({
-        method: 'POST',
-        url: getApiUrl(
-          '/organizations/$organizationIdOrSlug/issues/$issueId/impact/assess/',
-          {
-            path: {
-              organizationIdOrSlug: organization.slug,
-              issueId: group.id,
-            },
-          }
-        ),
-      }),
-    onMutate: () => {
-      toast.loading(t('Starting impact assessment\u2026'));
-    },
-    onSuccess: () => {
-      toast.dismiss();
-      toast.success(t('Impact assessment started'));
-    },
-    onError: () => {
-      toast.dismiss();
-      toast.error(t('Unable to start impact assessment'));
-    },
-  });
+  const {mutate: assessImpact, isPending: isAssessingImpact} = useAssessImpact(group);
+  const hasImpactAssessment = useHasImpactAssessment();
 
   const bookmarkKey = group.isBookmarked ? 'unbookmark' : 'bookmark';
   const bookmarkTitle = group.isBookmarked ? t('Remove bookmark') : t('Bookmark');
@@ -268,20 +256,23 @@ export function GroupActions({
       archiveUntilOccurrence: archiveUntilOccurrenceCap,
       delete: deleteCap,
       deleteAndDiscard: deleteDiscardCap,
+      merge: mergeCap,
       resolve: resolveCap,
       share: shareCap,
     },
     customCopy: {resolution: resolvedCopyCap},
   } = config;
+  const canMerge = showMerge && mergeCap.enabled;
 
   const trackIssueAction = (
     action:
       | 'shared'
       | 'deleted'
+      | 'merged'
       | 'bookmarked'
       | 'subscribed'
-      | 'mark_reviewed'
       | 'discarded'
+      | 'add_inbound_filter'
       | GroupStatus,
     substatus?: GroupSubstatus | null,
     statusDetailsKey?: string
@@ -299,6 +290,44 @@ export function GroupActions({
       ...getAnalyicsDataForProject(project),
       org_streamline_only: organization.streamlineOnly ?? undefined,
     });
+  };
+
+  const {mutate: mergeIssue, isPending: isMerging} = useMutation({
+    mutationFn: async (itemIds: [string, string]): Promise<string | undefined> => {
+      const response = await mergeGroups(api, {
+        orgId: organization.slug,
+        projectId: project.slug,
+        itemIds,
+      });
+      return response?.merge?.parent;
+    },
+    onSuccess: (parentId, itemIds) => {
+      IssueListCacheStore.reset();
+      for (const groupId of itemIds) {
+        queryClient.invalidateQueries({
+          ...groupQueryFilter({organizationSlug: organization.slug, groupId}),
+          refetchType: parentId && groupId !== parentId ? 'none' : 'active',
+        });
+      }
+    },
+  });
+
+  const onMerge = (otherId: string) => {
+    trackIssueAction('merged');
+    mergeIssue([group.id, otherId], {
+      // Per-call callbacks only run while the originating page is still mounted.
+      onSuccess: parentId => {
+        if (parentId && parentId !== group.id) {
+          navigate(`/organizations/${organization.slug}/issues/${parentId}/`, {
+            replace: true,
+          });
+        }
+      },
+    });
+  };
+
+  const openMergeModal = () => {
+    openModal(props => <MergeIssueModal {...props} issue={group} onMerge={onMerge} />);
   };
 
   const onDelete = async () => {
@@ -334,9 +363,6 @@ export function GroupActions({
         Object.keys(data.statusDetails || {})[0]
       );
     }
-    if ((data as {inbox: boolean}).inbox !== undefined) {
-      trackIssueAction('mark_reviewed');
-    }
     IssueListCacheStore.reset();
 
     try {
@@ -356,12 +382,9 @@ export function GroupActions({
       // GroupStore already shows the error
       // oxlint-disable-next-line react/todo
     } finally {
-      queryClient.invalidateQueries({
-        queryKey: groupQueryKey({
-          organizationSlug: organization.slug,
-          groupId: group.id,
-        }),
-      });
+      queryClient.invalidateQueries(
+        groupQueryFilter({organizationSlug: organization.slug, groupId: group.id})
+      );
     }
   };
 
@@ -369,12 +392,30 @@ export function GroupActions({
     openReprocessEventModal({organization, groupId: group.id});
   };
 
+  // The "Add Inbound Filter" menu item drafts a filter from the fields of the
+  // error event on screen, so it needs one.
+  const addInboundFilterAvailability = getAddInboundFilterAvailability(
+    organization,
+    project
+  );
+  const canAddInboundFilter =
+    addInboundFilterAvailability.isVisible &&
+    (event?.type === EventOrGroupType.ERROR || event?.type === EventOrGroupType.DEFAULT);
+  const addInboundFilterDisabledReason = addInboundFilterAvailability.disabledReason;
+  const isInboundFilterAllowed = addInboundFilterDisabledReason === undefined;
+
+  const onAddInboundFilter = () => {
+    if (!event) {
+      return;
+    }
+    trackIssueAction('add_inbound_filter');
+    openCustomFilterModalFromEvent(project, event);
+  };
+
   const onTogglePublicShare = () => {
     const newIsPublic = !group.isPublic;
     if (newIsPublic) {
-      trackAnalytics('issue.shared_publicly', {
-        organization,
-      });
+      trackAnalytics('issue.shared_publicly', {organization});
     }
     trackIssueAction('shared');
   };
@@ -399,14 +440,10 @@ export function GroupActions({
 
   const onDiscard = () => {
     trackIssueAction('discarded');
-    discardIssue({
-      groupId: group.id,
-      orgSlug: organization.slug,
-      projectId: project.id,
-    });
+    discardIssue({groupId: group.id, orgSlug: organization.slug, projectId: project.id});
   };
 
-  const renderDiscardModal = ({Body, Footer, closeModal}: ModalRenderProps) => {
+  const renderDiscardModal = ({Header, Body, Footer, closeModal}: ModalRenderProps) => {
     function renderDiscardDisabled({children, ...innerProps}: any) {
       return children({
         ...innerProps,
@@ -430,6 +467,7 @@ export function GroupActions({
       >
         {({hasFeature, renderDisabled, ...innerProps}) => (
           <Fragment>
+            <Header aria-label={t('Discard future events')} />
             <Body>
               {!hasFeature &&
                 typeof renderDisabled === 'function' &&
@@ -440,12 +478,7 @@ export function GroupActions({
             </Body>
             <Footer>
               <Button onClick={closeModal}>{t('Cancel')}</Button>
-              <Button
-                style={{marginLeft: theme.space.md}}
-                variant="primary"
-                onClick={onDiscard}
-                disabled={!hasFeature}
-              >
+              <Button variant="primary" onClick={onDiscard} disabled={!hasFeature}>
                 {t('Discard Future Events')}
               </Button>
             </Footer>
@@ -507,10 +540,7 @@ export function GroupActions({
           >
             {resolveCap.enabled && !isResolved && !isIgnored && (
               <CMDKAction
-                display={{
-                  label: t('Resolve'),
-                  icon: <IconCheckmark />,
-                }}
+                display={{label: t('Resolve'), icon: <IconCheckmark />}}
                 onAction={() =>
                   onUpdate({
                     status: GroupStatus.RESOLVED,
@@ -556,12 +586,23 @@ export function GroupActions({
                 }
               />
             )}
+            {canMerge && !isMerging && (
+              <CMDKAction
+                display={{label: t('Merge with...'), icon: <IconMerge />}}
+                keywords={['merge issues', 'duplicate', 'combine']}
+                onAction={openMergeModal}
+              />
+            )}
+            {canAddInboundFilter && isInboundFilterAllowed && (
+              <CMDKAction
+                display={{label: t('Add Inbound Filter'), icon: <IconFilter />}}
+                keywords={['inbound', 'filter', 'drop', 'custom filter', 'data filter']}
+                onAction={onAddInboundFilter}
+              />
+            )}
             {stacktraceBody && (
               <CMDKAction
-                display={{
-                  label: t('Copy Stack Trace'),
-                  icon: <IconCopy />,
-                }}
+                display={{label: t('Copy Stack Trace'), icon: <IconCopy />}}
                 keywords={['stacktrace', 'exception', 'error', 'trace', 'copy']}
                 onAction={() => copyToClipboard(stacktraceBody)}
               />
@@ -646,31 +687,34 @@ export function GroupActions({
               key: 'impact-assessment',
               label: t('Assess impact'),
               trailingItems: <FeatureBadge type="alpha" />,
-              hidden: !organization.features.includes('seer-impact-assessment'),
+              hidden: !hasImpactAssessment,
               disabled: disabled || isAssessingImpact,
               details: isAssessingImpact
                 ? t('Impact assessment is being started')
                 : undefined,
               onAction: () => assessImpact(),
             },
+            {key: bookmarkKey, label: bookmarkTitle, onAction: onToggleBookmark},
             {
-              key: 'mark-review',
-              label: t('Mark reviewed'),
-              disabled: !group.inbox || disabled,
-              details:
-                !group.inbox || disabled ? t('Issue has been reviewed') : undefined,
-              onAction: () => onUpdate({inbox: false}),
-            },
-            {
-              key: bookmarkKey,
-              label: bookmarkTitle,
-              onAction: onToggleBookmark,
+              key: 'merge',
+              label: t('Merge with...'),
+              hidden: !canMerge,
+              disabled: disabled || isMerging,
+              onAction: openMergeModal,
             },
             {
               key: 'reprocess',
               label: t('Reprocess events'),
               hidden: !displayReprocessEventAction(event),
               onAction: onReprocessEvent,
+            },
+            {
+              key: 'add-inbound-filter',
+              label: t('Add Inbound Filter'),
+              hidden: !canAddInboundFilter,
+              disabled: !isInboundFilterAllowed,
+              details: addInboundFilterDisabledReason,
+              onAction: onAddInboundFilter,
             },
             {
               key: 'delete-issue',

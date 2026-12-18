@@ -1,4 +1,3 @@
-import {Children} from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -15,39 +14,20 @@ interface PageFilterBarProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const PageFilterBar = styled(({children, ...props}: PageFilterBarProps) => {
   return (
-    <StyledPageFilterBar
-      listSize={Children.count(children)}
-      position="relative"
-      {...props}
-    >
+    <StyledPageFilterBar position="relative" {...props}>
       {children}
     </StyledPageFilterBar>
   );
 })``;
 
-const StyledPageFilterBar = styled(Flex, {
-  shouldForwardProp: prop => prop !== 'size',
-})<{
-  listSize: number;
+const StyledPageFilterBar = styled(Flex, {shouldForwardProp: prop => prop !== 'size'})<{
   condensed?: boolean;
   size?: PageFilterBarProps['size'];
 }>`
   ${p => pageFilterBarStyles(p)};
 `;
 
-const getChildTransforms = (count: number) => {
-  return Array.from(
-    {length: count},
-    (_, index) => css`
-      div:nth-of-type(${index + 1}) > button {
-        transform: translateX(-${index}px);
-      }
-    `
-  );
-};
-
 const pageFilterBarStyles = (p: {
-  listSize: number;
   theme: Theme;
   condensed?: boolean;
   size?: PageFilterBarProps['size'];
@@ -65,6 +45,10 @@ const pageFilterBarStyles = (p: {
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: max-content;
+
+    &:not(:first-child) {
+      margin-left: -1px;
+    }
 
     /* Prevent project filter from shrinking (it has in-built max character count)
 except in mobile */
@@ -114,6 +98,4 @@ except in mobile */
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
   }
-
-  ${getChildTransforms(p.listSize)}
 `;

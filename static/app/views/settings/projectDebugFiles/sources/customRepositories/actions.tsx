@@ -20,7 +20,7 @@ export function Actions({onEdit, onDelete, hasFeature, hasAccess}: Props) {
 
   return (
     <DropdownMenu
-      isDisabled={actionsDisabled}
+      disabled={actionsDisabled}
       trigger={triggerProps => (
         <OverlayTrigger.IconButton
           size="xs"
@@ -41,11 +41,7 @@ export function Actions({onEdit, onDelete, hasFeature, hasAccess}: Props) {
       )}
       position="bottom-end"
       items={[
-        {
-          key: 'configure',
-          label: t('Configure'),
-          onAction: onEdit,
-        },
+        {key: 'configure', label: t('Configure'), onAction: onEdit},
         {
           key: 'delete',
           label: t('Delete'),

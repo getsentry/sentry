@@ -66,6 +66,7 @@ export function Version({
 
   return (
     <Tooltip
+      aria-label={t('Version details')}
       title={
         <Flex as="span" align="center">
           <TooltipVersionWrapper>{version}</TooltipVersionWrapper>
@@ -84,7 +85,7 @@ export function Version({
       {anchor && organization?.slug ? (
         <Link
           to={makeReleaseDrawerPathname({
-            location,
+            query: location.query,
             release: version,
             projectId: releaseDetailProjectId,
             source: 'release-version-link',
@@ -116,10 +117,7 @@ const truncateStyles = css`
   text-overflow: ellipsis;
 `;
 
-const VersionText = styled('span')<{
-  shouldWrapText?: boolean;
-  truncate?: boolean;
-}>`
+const VersionText = styled('span')<{shouldWrapText?: boolean; truncate?: boolean}>`
   ${p => p.truncate && truncateStyles}
   white-space: ${p => (p.shouldWrapText ? 'normal' : 'nowrap')};
 `;

@@ -1,5 +1,6 @@
 import {LinkButton} from '@sentry/scraps/button';
 
+import {t} from 'sentry/locale';
 import type {
   TraceItemResponseAttribute,
   TraceItemResponseLink,
@@ -36,6 +37,7 @@ export function TraceLinkNavigationButton({
       tooltipProps={{
         position: 'top',
         delay: 400,
+        'aria-label': t('Trace navigation'),
         title: tooltip,
       }}
       onClick={onClick}

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 import urllib3.exceptions
 from cryptography.fernet import Fernet
@@ -34,6 +34,7 @@ from sentry.backup.imports import (
 )
 from sentry.backup.scopes import ExportScope, ImportScope, RelocationScope
 from sentry.backup.services.import_export.model import RpcImportErrorKind
+from sentry.integrations.models.integration import Integration
 from sentry.models.apitoken import DEFAULT_EXPIRATION, ApiToken, generate_token
 from sentry.models.importchunk import (
     ControlImportChunk,
@@ -69,6 +70,7 @@ from sentry.service_accounts.models import (
     ServiceAccount,
     ServiceAccountProjectReplica,
     ServiceAccountReplica,
+    reserve_public_user_id,
 )
 from sentry.silo.base import SiloMode
 from sentry.snuba.models import QuerySubscription, SnubaQuery
@@ -813,8 +815,10 @@ class ScopingTests(ImportTestCase):
             lambda mr: len(mr.get_possible_relocation_scopes() & scope.value) > 0
         )
         excluded_models = get_matching_exportable_models(
-            lambda mr: mr.get_possible_relocation_scopes() != {RelocationScope.Excluded}
-            and not (mr.get_possible_relocation_scopes() & scope.value)
+            lambda mr: (
+                mr.get_possible_relocation_scopes() != {RelocationScope.Excluded}
+                and not (mr.get_possible_relocation_scopes() & scope.value)
+            )
         )
 
         for model in included_models:
@@ -1572,6 +1576,67 @@ class CollisionTests(ImportTestCase):
 
             with open(tmp_path, "rb") as tmp_file:
                 verify_models_in_output(expected_models, orjson.loads(tmp_file.read()))
+
+    @expect_models(COLLISION_TESTED, ServiceAccount)
+    def test_colliding_service_account(self, expected_models: list[type[Model]]) -> None:
+        owner = self.create_exhaustive_user("owner")
+        invited = self.create_exhaustive_user("invited")
+        member = self.create_exhaustive_user("member")
+        self.create_exhaustive_organization("some-org", owner, invited, [member])
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            exported_ids = set(ServiceAccount.objects.values_list("public_user_id", flat=True))
+            colliding = ServiceAccount.objects.filter(is_active=True).first()
+            assert colliding is not None and None not in exported_ids
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+
+            # After clearing the database, an account in another org already holds one of the
+            # public user ids in the export.
+            org = self.create_organization()
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                colliding.id = None
+                colliding.organization_id = org.id
+                colliding.created_by = None
+                colliding.save()
+                assert ServiceAccount.objects.get().public_user_id in exported_ids
+
+            with open(tmp_path, "rb") as tmp_file:
+                import_in_organization_scope(tmp_file, printer=NOOP_PRINTER)
+
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                imported = ServiceAccount.objects.exclude(organization_id=org.id)
+                imported_ids = list(imported.values_list("public_user_id", flat=True))
+                assert len(imported_ids) == len(exported_ids)
+                # Each imported account draws a new id, so none repeats an exported one, the
+                # existing account's, or a user's.
+                assert None not in imported_ids
+                assert len(set(imported_ids)) == len(imported_ids)
+                assert not exported_ids & set(imported_ids)
+                assert not User.objects.filter(id__in=imported_ids).exists()
+
+            with open(tmp_path, "rb") as tmp_file:
+                verify_models_in_output(expected_models, orjson.loads(tmp_file.read()))
+
+    def test_import_never_rewinds_the_user_id_sequence(self) -> None:
+        self.create_exhaustive_user(username="owner")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            self.create_exhaustive_user(username="owner")
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                # As a service account created after the newest user does.
+                reserved = reserve_public_user_id(router.db_for_write(User))
+
+            # Merging reuses the existing user, so no user is inserted.
+            with open(tmp_path, "rb") as tmp_file:
+                import_in_user_scope(
+                    tmp_file, flags=ImportFlags(merge_users=True), printer=NOOP_PRINTER
+                )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert self.create_user().id > reserved
 
     @expect_models(COLLISION_TESTED, ProjectKey)
     def test_colliding_project_key(self, expected_models: list[type[Model]]) -> None:
@@ -2536,7 +2601,7 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert ServiceAccountReplica.objects.get(service_account_id=account.id).id != account.id
         config = Factories.create_seer_workflow_config(
             org,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             service_account_id=account.id,
             enabled=True,
             filters={"environments": ["production"]},
@@ -2546,10 +2611,12 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         Factories.create_seer_workflow_config_project(config, project)
         Factories.create_seer_workflow_config(
             org,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             service_account_id=inactive.id,
         )
-        Factories.create_seer_workflow_config(org, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2)
+        Factories.create_seer_workflow_config(
+            org, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
         return config
 
     def test_account_identity_remapped_before_replication(self) -> None:
@@ -2620,6 +2687,48 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert SeerWorkflowConfig.objects.count() == 3
         assert SeerWorkflowConfig.objects.filter(service_account_id__isnull=True).count() == 3
         assert SeerWorkflowConfigProject.objects.count() == 1
+
+
+class SeerWorkflowSlackDestinationTests(ImportTestCase):
+    def restore_workflow(self, import_fn: Callable[..., object]) -> SeerWorkflowConfig:
+        organization = self.create_organization()
+        integration = Factories.create_integration(
+            organization, provider="slack", external_id="T123"
+        )
+        Factories.create_seer_workflow_config(
+            organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            extras={
+                "slack_destination": {
+                    "integration_id": integration.id,
+                    "channel_id": "C123",
+                    "channel_name": "ops",
+                }
+            },
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            with open(tmp_path, "rb") as tmp_file:
+                import_fn(tmp_file, printer=NOOP_PRINTER)
+
+        return SeerWorkflowConfig.objects.get()
+
+    def test_global_restore_preserves_slack_destination(self) -> None:
+        config = self.restore_workflow(import_in_global_scope)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            integration = Integration.objects.get(provider="slack", external_id="T123")
+
+        assert config.extras["slack_destination"] == {
+            "integration_id": integration.id,
+            "channel_id": "C123",
+            "channel_name": "ops",
+        }
+
+    def test_organization_restore_clears_unmapped_slack_destination(self) -> None:
+        config = self.restore_workflow(import_in_organization_scope)
+
+        assert "slack_destination" not in config.extras
 
 
 class BatchingTests(TestCase):

@@ -17,6 +17,8 @@
   "files.trimTrailingWhitespace": true,
   "files.trimFinalNewlines": true,
   "files.insertFinalNewline": true,
+  "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "./node_modules/tsrs/tsdk",
 
   "[javascript][typescript][javascriptreact][typescriptreact]": {
     "editor.formatOnSave": true,
@@ -91,8 +93,10 @@
   "python.testing.pytestPath": "${workspaceFolder}/.venv/bin/pytest",
   "python.testing.pytestArgs": ["tests"],
   "python.analysis.autoImportCompletions": true,
+  "python.analysis.stubPath": "fixtures/stubs-for-mypy",
   "biome.enabled": false,
   "cursorpyright.analysis.autoImportCompletions": true,
+  "cursorpyright.analysis.stubPath": "fixtures/stubs-for-mypy",
   "mypy-type-checker.path": ["${workspaceFolder}/.venv/bin/mypy"],
   "mypy-type-checker.args": [
     "--config-file=${workspaceFolder}/pyproject.toml"

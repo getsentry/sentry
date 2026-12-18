@@ -1,29 +1,49 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {setWindowLocation} from 'sentry-test/utils';
 
 import {useTraceMeta, type TraceMetaTrace} from './useTraceMeta';
 
 const organization = OrganizationFixture();
 
 const mockedTraces: TraceMetaTrace[] = [
-  {
-    traceSlug: 'slug1',
-    timestamp: 1,
-  },
-  {
-    traceSlug: 'slug2',
-    timestamp: 2,
-  },
-  {
-    traceSlug: 'slug3',
-    timestamp: 3,
-  },
+  {traceSlug: 'slug1', timestamp: 1},
+  {traceSlug: 'slug2', timestamp: 2},
+  {traceSlug: 'slug3', timestamp: 3},
 ];
 
 describe('useTraceMeta', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => setWindowLocation('http://localhost/'));
+
+  it('requests the absolute range from a trace link without widening it', async () => {
+    const start = '2026-01-01T00:00:00.000';
+    const end = '2026-01-02T00:00:00.000';
+    setWindowLocation(`http://localhost/?pageStart=${start}&pageEnd=${end}`);
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-meta/range-id/',
+      body: {
+        errorsCount: 0,
+        logsCount: 0,
+        metricsCount: 0,
+        performanceIssuesCount: 0,
+        spansCount: 0,
+        spansCountMap: {},
+        uptimeCount: 0,
+      },
+    });
+
+    const {result} = renderHookWithProviders(useTraceMeta, {
+      initialProps: {traceSlug: 'range-id', timestamp: undefined},
+    });
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]![1].data).toEqual(expect.objectContaining({start, end}));
+    expect(request.mock.calls[0]![1].data).not.toHaveProperty('statsPeriod');
   });
 
   it('returns merged meta results', async () => {
@@ -36,9 +56,7 @@ describe('useTraceMeta', () => {
         metricsCount: 1,
         performanceIssuesCount: 1,
         spansCount: 1,
-        spansCountMap: {
-          op1: 1,
-        },
+        spansCountMap: {op1: 1},
         uptimeCount: 0,
       },
     });
@@ -51,10 +69,7 @@ describe('useTraceMeta', () => {
         metricsCount: 2,
         performanceIssuesCount: 1,
         spansCount: 1,
-        spansCountMap: {
-          op1: 1,
-          op2: 1,
-        },
+        spansCountMap: {op1: 1, op2: 1},
         uptimeCount: 0,
       },
     });
@@ -67,9 +82,7 @@ describe('useTraceMeta', () => {
         metricsCount: 3,
         performanceIssuesCount: 1,
         spansCount: 1,
-        spansCountMap: {
-          op3: 1,
-        },
+        spansCountMap: {op3: 1},
         uptimeCount: 1,
       },
     });
@@ -95,11 +108,7 @@ describe('useTraceMeta', () => {
         metricsCount: 6,
         performanceIssuesCount: 3,
         spansCount: 3,
-        spansCountMap: {
-          op1: 2,
-          op2: 1,
-          op3: 1,
-        },
+        spansCountMap: {op1: 2, op2: 1, op3: 1},
         uptimeCount: 1,
       },
       errors: [],
@@ -110,10 +119,7 @@ describe('useTraceMeta', () => {
   });
 
   it('accepts trace metadata with span counts', async () => {
-    const trace = {
-      traceSlug: 'slug-without-transactions-count',
-      timestamp: 1,
-    };
+    const trace = {traceSlug: 'slug-without-transactions-count', timestamp: 1};
 
     MockApiClient.addMockResponse({
       method: 'GET',
@@ -124,9 +130,7 @@ describe('useTraceMeta', () => {
         metricsCount: 1,
         performanceIssuesCount: 0,
         spansCount: 529,
-        spansCountMap: {
-          processor: 113,
-        },
+        spansCountMap: {processor: 113},
         uptimeCount: 0,
       },
     });
@@ -144,9 +148,7 @@ describe('useTraceMeta', () => {
       metricsCount: 1,
       performanceIssuesCount: 0,
       spansCount: 529,
-      spansCountMap: {
-        processor: 113,
-      },
+      spansCountMap: {processor: 113},
       uptimeCount: 0,
     });
   });
@@ -393,9 +395,7 @@ describe('useTraceMeta', () => {
         metricsCount: 1,
         performanceIssuesCount: 1,
         spansCount: 1,
-        spansCountMap: {
-          op1: 1,
-        },
+        spansCountMap: {op1: 1},
         uptimeCount: 0,
       },
     });
@@ -408,9 +408,7 @@ describe('useTraceMeta', () => {
         metricsCount: 1,
         performanceIssuesCount: 1,
         spansCount: 1,
-        spansCountMap: {
-          op2: 1,
-        },
+        spansCountMap: {op2: 1},
         uptimeCount: 0,
       },
     });
@@ -436,10 +434,7 @@ describe('useTraceMeta', () => {
         metricsCount: 2,
         performanceIssuesCount: 2,
         spansCount: 2,
-        spansCountMap: {
-          op1: 1,
-          op2: 1,
-        },
+        spansCountMap: {op1: 1, op2: 1},
         uptimeCount: 0,
       },
       errors: [expect.any(Error)],

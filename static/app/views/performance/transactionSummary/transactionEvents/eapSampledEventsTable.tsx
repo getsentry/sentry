@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPlay} from '@sentry/icons/play';
@@ -6,6 +7,7 @@ import {IconProfiling} from '@sentry/icons/profiling';
 import type {Location} from 'history';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination, type CursorHandler} from '@sentry/scraps/pagination';
@@ -18,14 +20,16 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {RowRectangle} from 'sentry/components/performance/waterfall/rowBar';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {ColumnLabel} from 'sentry/components/tables/columnLabel';
 import {DataGrid, type GridColumnHeader} from 'sentry/components/tables/dataGrid';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import type {EventsMetaType, EventView} from 'sentry/utils/discover/eventView';
-import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
+import {
+  getFieldRenderer,
+  type RenderFunctionBaggage,
+} from 'sentry/utils/discover/fieldRenderers';
 import {
   getSpanOperationName,
   SPAN_OP_BREAKDOWN_FIELDS,
@@ -34,15 +38,13 @@ import {toPercent} from 'sentry/utils/number/toPercent';
 import {isEmptyObject} from 'sentry/utils/object/isEmptyObject';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {decodeScalar, decodeSorts} from 'sentry/utils/queryString';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {projectSupportsReplay} from 'sentry/utils/replays/projectSupportsReplay';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {getColumnSort} from 'sentry/views/insights/common/components/tableCells/renderHeadCell';
 import {SpanIdCell} from 'sentry/views/insights/common/components/tableCells/spanIdCell';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
@@ -176,12 +178,7 @@ export function SampledEventsTable({
   }
 
   const {data: numEvents, error: numEventsError} = useSpans(
-    {
-      search,
-      fields: ['count()'],
-      pageFilters: selection,
-      enabled: !isMaxDurationLoading,
-    },
+    {search, fields: ['count()'], pageFilters: selection, enabled: !isMaxDurationLoading},
     'api.insights.segment-spans-table-count'
   );
 
@@ -217,10 +214,7 @@ export function SampledEventsTable({
   const consolidatedData = tableData?.map(row => {
     const user =
       row['user.username'] || row['user.email'] || row['user.ip'] || row['user.id'];
-    return {
-      ...row,
-      'user.display': user,
-    };
+    return {...row, 'user.display': user};
   });
 
   return (
@@ -244,7 +238,7 @@ export function SampledEventsTable({
               return (
                 <Fragment>
                   <span>{column.name}</span>
-                  <StyledQuestionTooltip
+                  <StyledInfoTip
                     size="xs"
                     position="top"
                     title={t(
@@ -275,7 +269,7 @@ function renderBodyCell(
   row: Record<string, any>,
   meta: EventsMetaType | undefined,
   location: Location,
-  navigate: ReactRouter3Navigate,
+  navigate: RenderFunctionBaggage['navigate'],
   organization: Organization,
   theme: Theme
 ) {
@@ -352,13 +346,8 @@ function renderBodyCell(
           size="xs"
           icon={<IconPlay size="xs" />}
           to={{
-            pathname: makeReplaysPathname({
-              path: `/${row.replayId}/`,
-              organization,
-            }),
-            query: {
-              referrer: 'performance',
-            },
+            pathname: makeReplaysPathname({path: `/${row.replayId}/`, organization}),
+            query: {referrer: 'performance'},
           }}
           disabled={!row.replayId}
           aria-label={t('View Replay')}
@@ -430,6 +419,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
         return (
           <div key={operationName} style={{width: toPercent(widthPercentage || 0)}}>
             <Tooltip
+              aria-label={t('Operation duration')}
               title={
                 <Fragment>
                   {operationName}
@@ -444,16 +434,14 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
               containerDisplayMode="block"
             >
               <RectangleRelativeOpsBreakdown
-                style={{
-                  backgroundColor: pickBarColor(operationName, theme),
-                }}
+                style={{backgroundColor: pickBarColor(operationName, theme)}}
               />
             </Tooltip>
           </div>
         );
       })}
       <div key="other" style={{width: toPercent(Math.max(otherPercentage, 0))}}>
-        <Tooltip title={<div>{t('Other')}</div>} containerDisplayMode="block">
+        <Tooltip title={t('Other')} containerDisplayMode="block">
           <OtherRelativeOpsBreakdown />
         </Tooltip>
       </div>
@@ -461,7 +449,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
   );
 }
 
-const StyledQuestionTooltip = styled(QuestionTooltip)`
+const StyledInfoTip = styled(InfoTip)`
   position: relative;
   top: 1px;
   left: 4px;

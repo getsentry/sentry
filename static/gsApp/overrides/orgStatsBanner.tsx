@@ -10,8 +10,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {AddEventsCTA} from 'getsentry/components/addEventsCTA';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {
   getBestActionToIncreaseEventLimits,
   hasPerformance,
@@ -19,13 +18,15 @@ import {
 import {ButtonWrapper, SubscriptionBody} from 'getsentry/views/subscriptionPage/styles';
 import {TrialBadge} from 'getsentry/views/subscriptionPage/trial/badge';
 
-type Props = {
-  organization: Organization;
-  subscription: Subscription;
-  referrer?: string;
-};
+type Props = {organization: Organization; referrer?: string};
 
-function OrgStatsBanner({organization, subscription, referrer}: Props) {
+export function OrgStatsBanner({organization, referrer}: Props) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return null;
+  }
+
   if (!subscription.canSelfServe || !hasPerformance(subscription.planDetails)) {
     return null;
   }
@@ -37,9 +38,7 @@ function OrgStatsBanner({organization, subscription, referrer}: Props) {
     subscription,
     referrer,
     source: referrer,
-    buttonProps: {
-      size: 'sm' as const,
-    },
+    buttonProps: {size: 'sm' as const},
   };
   const isPaidPlan = subscription.planDetails.totalPrice > 0;
   // only show start trial if on a free plan and trial available
@@ -67,9 +66,7 @@ function OrgStatsBanner({organization, subscription, referrer}: Props) {
           t('Request an Upgrade to Business'),
           tct(
             '[italicized] your Organization’s owner to upgrade Sentry (See what I did there?).',
-            {
-              italicized: <i>{t('Bug')}</i>,
-            }
+            {italicized: <i>{t('Bug')}</i>}
           ),
         ];
       case 'send_to_checkout':
@@ -119,7 +116,7 @@ function OrgStatsBanner({organization, subscription, referrer}: Props) {
 }
 
 const Heading = styled('span')`
-  font-weight: 400;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.font.size.xl};
   margin-right: ${p => p.theme.space.md};
 `;
@@ -128,5 +125,3 @@ const SubText = styled(TextBlock)`
   color: ${p => p.theme.tokens.content.secondary};
   margin: 0;
 `;
-
-export default withSubscription(OrgStatsBanner, {noLoader: true});

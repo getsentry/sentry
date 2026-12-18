@@ -19,8 +19,6 @@ from sentry import options
 from sentry.conf.types.kafka_definition import Topic, get_topic_codec
 from sentry.issues.issue_occurrence import IssueEvidence, IssueOccurrence
 from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
-from sentry.issues.status_change_message import StatusChangeMessage
-from sentry.models.group import GroupStatus
 from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.monitors.models import (
     CheckInStatus,
@@ -138,11 +136,8 @@ def send_incident_occurrence(
     """
     monitor_env = failed_checkin.monitor_environment
 
-    # Get last successful check-in to show in evidence display
-    last_successful_checkin_timestamp = "Never"
-    last_successful_checkin = monitor_env.get_last_successful_checkin()
-    if last_successful_checkin:
-        last_successful_checkin_timestamp = last_successful_checkin.date_added.isoformat()
+    last_successful = incident.last_successful_timestamp
+    last_successful_checkin_timestamp = last_successful.isoformat() if last_successful else "Never"
 
     detector = get_detector_for_monitor(monitor_env.monitor)
     evidence_data = {}
@@ -285,20 +280,6 @@ def get_monitor_environment_context(
         "id": str(monitor_environment.monitor.guid),
         "slug": str(monitor_environment.monitor.slug),
         "name": monitor_environment.monitor.name,
-        "config": monitor_environment.monitor.config,
+        "config": config,
         "status": monitor_environment.get_status_display(),
     }
-
-
-def resolve_incident_group(incident: MonitorIncident, project_id: int) -> None:
-    status_change = StatusChangeMessage(
-        fingerprint=[incident.grouphash],
-        project_id=project_id,
-        new_status=GroupStatus.RESOLVED,
-        new_substatus=None,
-        update_date=incident.resolving_timestamp,
-    )
-    produce_occurrence_to_kafka(
-        payload_type=PayloadType.STATUS_CHANGE,
-        status_change=status_change,
-    )

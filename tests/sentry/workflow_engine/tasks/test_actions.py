@@ -13,7 +13,7 @@ from sentry.shared_integrations.exceptions import ApiUnauthorized
 from sentry.testutils.cases import TestCase
 from sentry.workflow_engine.models import Action
 from sentry.workflow_engine.tasks.actions import build_trigger_action_task_params, trigger_action
-from sentry.workflow_engine.types import WorkflowEventData
+from sentry.workflow_engine.types import UnsupportedActionEvent, WorkflowEventData
 
 
 class TestBuildTriggerActionTaskParams(TestCase):
@@ -79,11 +79,9 @@ class TestBuildTriggerActionTaskParams(TestCase):
         assert "notification_uuid" not in params
 
 
-# The broker stores `times + 1` as max_attempts once the worker schedules a retry, so later
-# attempts see max_attempts=4 for Retry(times=3).
 FIRST_ATTEMPT = RetryState(attempts=0, max_attempts=3)
-SECOND_ATTEMPT = RetryState(attempts=1, max_attempts=4)
-FINAL_ATTEMPT = RetryState(attempts=2, max_attempts=4)
+SECOND_ATTEMPT = RetryState(attempts=1, max_attempts=3)
+FINAL_ATTEMPT = RetryState(attempts=2, max_attempts=3)
 
 
 class TestTriggerAction(TestCase):
@@ -201,3 +199,9 @@ class TestTriggerAction(TestCase):
             self.call_trigger_action(action, retry_state=SECOND_ATTEMPT)
 
         mock_capture_exception.assert_not_called()
+
+    def test_unsupported_event_is_not_retried(self) -> None:
+        action = Mock(id=1, type=Action.Type.SLACK)
+        action.trigger.side_effect = UnsupportedActionEvent("This action requires an issue group")
+        self.call_trigger_action(action, retry_state=FIRST_ATTEMPT)
+        action.trigger.assert_called_once()

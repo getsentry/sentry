@@ -8,11 +8,11 @@ import {LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {COLLAPSE_COUNT, CollapsePanel} from 'sentry/components/collapsePanel';
 import {LoadingError} from 'sentry/components/loadingError';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization, SavedQueryVersions} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -21,11 +21,14 @@ import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {QueryError} from 'sentry/utils/discover/genericDiscoverQuery';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {transactionSummaryRouteWithQuery} from 'sentry/views/performance/transactionSummary/utils';
 
 import {ProjectBadge, ProjectBadgeContainer, TeamInsightsTable} from './styles';
 import {groupByTrend} from './utils';
+
+const USER_MISERY_FIELD = 'user_misery(span.duration,300)';
 
 type TeamMiseryProps = {
   isLoading: boolean;
@@ -52,7 +55,7 @@ function TeamMisery({
   const theme = useTheme();
   const miseryRenderer =
     periodTableData?.meta &&
-    getFieldRenderer('user_misery()', periodTableData.meta, false);
+    getFieldRenderer(USER_MISERY_FIELD, periodTableData.meta, false);
 
   // Calculate trend, so we can sort based on it
   const sortedTableData = (periodTableData?.data ?? [])
@@ -62,14 +65,12 @@ function TeamMisery({
       );
 
       const trend = weekRow
-        ? ((dataRow['user_misery()'] as number) - (weekRow['user_misery()'] as number)) *
+        ? ((dataRow[USER_MISERY_FIELD] as number) -
+            (weekRow[USER_MISERY_FIELD] as number)) *
           100
         : null;
 
-      return {
-        ...dataRow,
-        trend,
-      } as TableDataRow & {trend: number};
+      return {...dataRow, trend} as TableDataRow & {trend: number};
     })
     .filter(x => x.trend !== null)
     .sort((a, b) => Math.abs(b.trend) - Math.abs(a.trend));
@@ -86,27 +87,25 @@ function TeamMisery({
         <Fragment>
           <StyledSimpleTable
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>
                   <Flex align="center">
                     <StyledIconStar isSolid variant="warning" /> {t('Key transaction')}
                   </Flex>
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
-                  {tct('Last [period]', {period})}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Last 7 Days')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+                <Table.HeaderCell>{tct('Last [period]', {period})}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Last 7 Days')}</Table.HeaderCell>
+                <Table.HeaderCell>
                   <RightAligned>{t('Change')}</RightAligned>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
-            {isLoading && <SimpleTable.Loading />}
+            {isLoading && <Table.Loading />}
             {!isLoading &&
               (projects.length === 0 || periodTableData?.data?.length === 0) && (
-                <SimpleTable.Empty>
+                <Table.Empty>
                   <EmptyState
                     title={t('No key transactions starred by this team')}
                     action={
@@ -119,7 +118,7 @@ function TeamMisery({
                       </LinkButton>
                     }
                   />
-                </SimpleTable.Empty>
+                </Table.Empty>
               )}
             {!isLoading &&
               groupedData.map((dataRow, idx) => {
@@ -149,8 +148,8 @@ function TeamMisery({
                 }
 
                 return (
-                  <SimpleTable.Row key={idx}>
-                    <SimpleTable.RowCell>
+                  <Table.Row key={idx}>
+                    <Table.RowCell>
                       <KeyTransactionTitleWrapper>
                         <div>
                           <StyledIconStar isSolid variant="warning" />
@@ -168,15 +167,15 @@ function TeamMisery({
                           </Link>
                         </TransactionWrapper>
                       </KeyTransactionTitleWrapper>
-                    </SimpleTable.RowCell>
-                    <SimpleTable.RowCell>
+                    </Table.RowCell>
+                    <Table.RowCell>
                       <ProjectBadgeContainer>
                         {project && <ProjectBadge avatarSize={18} project={project} />}
                       </ProjectBadgeContainer>
-                    </SimpleTable.RowCell>
-                    <SimpleTable.RowCell>{periodMisery}</SimpleTable.RowCell>
-                    <SimpleTable.RowCell>{weekMisery ?? '\u2014'}</SimpleTable.RowCell>
-                    <SimpleTable.RowCell justify="end">
+                    </Table.RowCell>
+                    <Table.RowCell>{periodMisery}</Table.RowCell>
+                    <Table.RowCell>{weekMisery ?? '\u2014'}</Table.RowCell>
+                    <Table.RowCell justify="end">
                       {trendValue === 0 ? (
                         <SubText>
                           {'0\u0025 '}
@@ -194,8 +193,8 @@ function TeamMisery({
                           {trend >= 0 ? t('better') : t('worse')}
                         </TrendText>
                       )}
-                    </SimpleTable.RowCell>
-                  </SimpleTable.Row>
+                    </Table.RowCell>
+                  </Table.Row>
                 );
               })}
           </StyledSimpleTable>
@@ -241,19 +240,13 @@ export function TeamMiseryWrapper({
 
   const commonEventView = {
     id: undefined,
-    query: 'transaction.duration:<15m team_key_transaction:true',
+    query: 'span.duration:<15m is_starred_transaction:true is_transaction:true',
+    dataset: DiscoverDatasets.SPANS,
     projects: [],
     version: 2 as SavedQueryVersions,
-    orderby: '-tpm',
+    orderby: '-epm',
     teams: [Number(teamId)],
-    fields: [
-      'transaction',
-      'project',
-      'tpm()',
-      'count_unique(user)',
-      'count_miserable(user)',
-      'user_misery()',
-    ],
+    fields: ['transaction', 'project', 'epm()', 'count_unique(user)', USER_MISERY_FIELD],
   };
   const periodEventView = EventView.fromSavedQuery({
     ...commonEventView,

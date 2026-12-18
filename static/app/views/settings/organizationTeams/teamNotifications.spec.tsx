@@ -22,15 +22,12 @@ const EXAMPLE_EXTERNAL_TEAM: ExternalTeam = {
 };
 const EXAMPLE_INTEGRATION = {
   id: '1',
-  provider: {
-    key: 'slack',
-  },
+  name: 'Example Workspace',
+  provider: {key: 'slack'},
 };
 
 describe('TeamNotificationSettings', () => {
-  const teamWithExternalTeam = TeamFixture({
-    externalTeams: [EXAMPLE_EXTERNAL_TEAM],
-  });
+  const teamWithExternalTeam = TeamFixture({externalTeams: [EXAMPLE_EXTERNAL_TEAM]});
   const teamWithoutExternalTeam = TeamFixture();
   const organization = OrganizationFixture();
 
@@ -56,10 +53,7 @@ describe('TeamNotificationSettings', () => {
       body: [],
     });
 
-    render(<TeamNotificationSettings />, {
-      organization,
-      initialRouterConfig,
-    });
+    render(<TeamNotificationSettings />, {organization, initialRouterConfig});
 
     expect(
       await screen.findByText('No Notification Integrations have been installed yet.')
@@ -77,10 +71,7 @@ describe('TeamNotificationSettings', () => {
       body: [EXAMPLE_INTEGRATION],
     });
 
-    render(<TeamNotificationSettings />, {
-      organization,
-      initialRouterConfig,
-    });
+    render(<TeamNotificationSettings />, {organization, initialRouterConfig});
 
     expect(await screen.findByText('No teams have been linked yet.')).toBeInTheDocument();
   });
@@ -96,17 +87,12 @@ describe('TeamNotificationSettings', () => {
       body: [EXAMPLE_INTEGRATION],
     });
 
-    render(<TeamNotificationSettings />, {
-      organization,
-      initialRouterConfig,
-    });
+    render(<TeamNotificationSettings />, {organization, initialRouterConfig});
 
-    const input = await screen.findByRole('textbox', {
-      name: 'Unlink this channel in slack with `/slack unlink team`',
-    });
-
-    expect(input).toBeDisabled();
-    expect(input).toHaveValue(EXTERNAL_NAME);
+    expect(await screen.findByRole('term')).toHaveTextContent(
+      `Slack:${EXAMPLE_INTEGRATION.name}`
+    );
+    expect(screen.getByRole('definition')).toHaveTextContent(EXTERNAL_NAME);
     expect(screen.getByRole('button', {name: 'Unlink'})).toBeInTheDocument();
   });
 
@@ -127,10 +113,7 @@ describe('TeamNotificationSettings', () => {
       method: 'DELETE',
     });
 
-    render(<TeamNotificationSettings />, {
-      organization,
-      initialRouterConfig,
-    });
+    render(<TeamNotificationSettings />, {organization, initialRouterConfig});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Unlink'}));
 

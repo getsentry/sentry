@@ -11,6 +11,10 @@ packages:
   - tests/js/getsentry-test
   - static/oxlint/eslintPluginScraps
   - static/oxlint/eslintPluginSentry
+catalog:
+  '@oxlint/plugins': 1.98.0
+  oxlint: 1.98.0
+  oxlint-plugin-eslint: 1.98.0
 disallowWorkspaceCycles: true
 shamefullyHoist: true
 minimumReleaseAge: 720
@@ -19,11 +23,10 @@ minimumReleaseAgeExclude:
   - '@sentry-internal/*'
   - platformicons
 overrides:
-  '@isaacs/brace-expansion': 5.0.1
+  oxlint>oxlint-tsgolint: '-'
   '@testing-library/jest-dom>aria-query': 5.3.0
-  diff@>=4.0.0 <4.0.4: 4.0.4
-  diff@>=5.0.0 <5.2.2: 5.2.2
   js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 packageExtensions:
   compression-webpack-plugin@12.0.0:
     peerDependenciesMeta:
@@ -34,6 +37,7 @@ patchedDependencies:
   css-tree@3.2.1: patches/css-tree@3.2.1.patch
   jest-runtime@30.5.1: patches/jest-runtime@30.5.1.patch
   jest-resolve@30.5.1: patches/jest-resolve@30.5.1.patch
+  '@mdx-js/content-mapper@0.1.0': patches/@mdx-js__content-mapper@0.1.0.patch
 allowBuilds:
   '@sentry-internal/node-cpu-profiler': true
   '@swc/core': true

@@ -4,35 +4,22 @@ import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
 import {ReprocessingEventModal} from './reprocessEventModal';
 
-const group = GroupFixture({
-  id: '1337',
-});
+const group = GroupFixture({id: '1337'});
 
 describe('ReprocessEventModal', () => {
   it('form fields & info', () => {
-    const {organization} = initializeOrg({
-      organization: {
-        id: '4660',
-        slug: 'org',
-      },
-    });
+    const {organization} = initializeOrg({organization: {id: '4660', slug: 'org'}});
 
     render(
       <ReprocessingEventModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         groupId="1337"
@@ -69,12 +56,7 @@ describe('ReprocessEventModal', () => {
   });
 
   it('reprocess all events', async () => {
-    const {organization} = initializeOrg({
-      organization: {
-        id: '4660',
-        slug: 'org',
-      },
-    });
+    const {organization} = initializeOrg({organization: {id: '4660', slug: 'org'}});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/reprocessing/`,
@@ -88,7 +70,6 @@ describe('ReprocessEventModal', () => {
       <ReprocessingEventModal
         Body={ModalBody}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         groupId="1337"

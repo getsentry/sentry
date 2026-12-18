@@ -169,13 +169,8 @@ export function useReplaySummary(
         ),
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          data: {
-            num_segments: segmentCount,
-            temperature: ReplaySummaryTemp.MED,
-          },
+          headers: {'Content-Type': 'application/json'},
+          data: {num_segments: segmentCount, temperature: ReplaySummaryTemp.MED},
         }
       );
     },
@@ -189,7 +184,6 @@ export function useReplaySummary(
           replayRecord?.id ?? ''
         ).queryKey,
       });
-      // oxlint-disable-next-line react/purity
       startSummaryRequestTime.current = Date.now();
     },
   });

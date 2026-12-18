@@ -273,7 +273,7 @@ class Actor(RpcModel):
         from sentry.users.services.user.service import user_service
 
         if self.is_team:
-            team = Team.objects.filter(id=self.id).first()
+            team = Team.objects.get_or_none(id=self.id)
             if team:
                 return team
             raise Actor.InvalidActor(f"Cannot find a team with id={self.id}")
@@ -326,10 +326,16 @@ def parse_and_validate_actor(actor_identifier: str | None, organization_id: int)
 def validate_actor(actor: Actor, organization_id: int) -> None:
     from sentry.models.organizationmember import OrganizationMember
     from sentry.models.team import Team
+    from sentry.service_accounts.identity import is_service_account_user_id
 
     try:
         obj = actor.resolve()
     except Actor.InvalidActor:
+        # No user has an account's public id, so only an unknown user can be one.
+        if actor.is_user and is_service_account_user_id(actor.id, organization_id):
+            raise serializers.ValidationError(
+                "Service accounts can't be assigned, mentioned or set as owners."
+            )
         raise serializers.ValidationError(f"{actor.actor_type} does not exist")
 
     if isinstance(obj, Team):
@@ -338,7 +344,7 @@ def validate_actor(actor: Actor, organization_id: int) -> None:
     elif isinstance(obj, RpcUser):
         membership = OrganizationMember.objects.filter(
             organization_id=organization_id, user_id=obj.id
-        ).first()
+        ).first()  # noqa: S035
         if not membership:
             raise serializers.ValidationError("User is not a member of this organization")
         if not membership.user_is_active:

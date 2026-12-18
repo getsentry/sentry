@@ -1,0 +1,163 @@
+import styled from '@emotion/styled';
+
+import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
+import {BuildDetailsState} from 'sentry/views/preprod/types/buildDetailsTypes';
+
+import {PreprodBuildsSnapshotTable} from './preprodBuildsSnapshotTable';
+
+jest.mock('@sentry/scraps/badge', () => ({
+  ...jest.requireActual('@sentry/scraps/badge'),
+}));
+
+jest.mock('./preprodBuildsTableStyles', () => ({
+  ...jest.requireActual('./preprodBuildsTableStyles'),
+  FullRowLink: ({to, children, ...props}: any) => (
+    <a
+      href={typeof to === 'string' ? to : '#'}
+      {...props}
+      style={{color: 'inherit', textDecoration: 'none'}}
+    >
+      {children}
+    </a>
+  ),
+}));
+
+jest.mock('sentry/components/timeSince', () => ({
+  TimeSince: ({date}: {date: string}) => <time dateTime={date}>1 hour ago</time>,
+}));
+
+const TableContainer = styled('div')`
+  width: 960px;
+  color: ${p => p.theme.tokens.content.primary};
+  background: ${p => p.theme.tokens.background.primary};
+`;
+
+function makeBuild(
+  overrides: Partial<BuildDetailsApiResponse> = {}
+): BuildDetailsApiResponse {
+  return {
+    id: 'snap-001',
+    project_id: 1,
+    project_slug: 'mobile-app',
+    state: BuildDetailsState.PROCESSED,
+    app_info: {
+      app_id: 'com.example.app',
+      name: 'Example App',
+      version: '2.1.0',
+      build_number: '87',
+      date_added: '2025-01-15T10:30:00Z',
+    },
+    distribution_info: {
+      is_installable: false,
+      download_count: 0,
+      release_notes: null,
+      install_groups: null,
+    },
+    vcs_info: {
+      head_sha: 'a1b2c3d4e5f6',
+      head_ref: 'feat/new-button',
+      pr_number: 42,
+      base_sha: 'f6e5d4c3b2a1',
+      base_ref: 'main',
+    },
+    snapshot_comparison_info: {
+      image_count: 24,
+      comparison_state: 'success',
+      approval_status: 'approved',
+      comparison_error_message: null,
+      images_added: 2,
+      images_removed: 0,
+      images_changed: 3,
+      images_unchanged: 19,
+      images_skipped: 0,
+    },
+    ...overrides,
+  };
+}
+
+describe('PreprodBuildsSnapshotTable', () => {
+  function renderTable(build: BuildDetailsApiResponse) {
+    return (
+      <TableContainer>
+        <PreprodBuildsSnapshotTable
+          builds={[build]}
+          organizationSlug="test-org"
+          showProjectColumn={false}
+        />
+      </TableContainer>
+    );
+  }
+
+  it.snapshot('status-approved', () => renderTable(makeBuild()), {
+    tags: {area: 'snapshots'},
+  });
+
+  it.snapshot(
+    'status-needs-approval',
+    () =>
+      renderTable(
+        makeBuild({
+          snapshot_comparison_info: {
+            image_count: 24,
+            comparison_state: 'success',
+            approval_status: 'requires_approval',
+            comparison_error_message: null,
+            images_added: 2,
+            images_removed: 0,
+            images_changed: 3,
+            images_unchanged: 19,
+            images_skipped: 0,
+          },
+        })
+      ),
+    {tags: {area: 'snapshots'}}
+  );
+
+  it.snapshot(
+    'status-no-base-build',
+    () =>
+      renderTable(
+        makeBuild({
+          snapshot_comparison_info: {
+            image_count: 24,
+            comparison_state: 'no_base_build',
+            approval_status: null,
+            comparison_error_message: null,
+            images_added: 0,
+            images_removed: 0,
+            images_changed: 0,
+            images_unchanged: 0,
+            images_skipped: 0,
+          },
+        })
+      ),
+    {tags: {area: 'snapshots'}}
+  );
+
+  it.snapshot(
+    'status-no-comparison',
+    () => renderTable(makeBuild({snapshot_comparison_info: undefined})),
+    {tags: {area: 'snapshots'}}
+  );
+
+  it.snapshot(
+    'changes-no-changes',
+    () =>
+      renderTable(
+        makeBuild({
+          snapshot_comparison_info: {
+            image_count: 20,
+            comparison_state: 'success',
+            approval_status: 'approved',
+            comparison_error_message: null,
+            images_added: 0,
+            images_removed: 0,
+            images_changed: 0,
+            images_unchanged: 20,
+            images_skipped: 0,
+          },
+        })
+      ),
+    {tags: {area: 'snapshots'}}
+  );
+});

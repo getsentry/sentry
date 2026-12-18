@@ -1,13 +1,21 @@
-import {useCallback, useEffect, useEffectEvent, useMemo, useRef, useState} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {css, type Theme} from '@emotion/react';
 import type {Span} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
-import {Heading} from '@sentry/scraps/text';
+import {Tabs} from '@sentry/scraps/tabs';
 import {toast} from '@sentry/scraps/toast';
 
 import {BackendJsonSubmitForm} from 'sentry/components/backendJsonFormAdapter/backendJsonSubmitForm';
@@ -18,7 +26,7 @@ import type {
 } from 'sentry/components/backendJsonFormAdapter/types';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {
   GroupIntegration,
@@ -70,10 +78,7 @@ const MESSAGES_BY_ACTION = {
   create: t('Successfully created issue.'),
 };
 
-const SUBMIT_LABEL_BY_ACTION = {
-  link: t('Link Issue'),
-  create: t('Create Issue'),
-};
+const SUBMIT_LABEL_BY_ACTION = {link: t('Link Issue'), create: t('Create Issue')};
 
 interface ExternalIssueFormProps extends ModalRenderProps {
   group: Group;
@@ -95,11 +100,7 @@ function makeIntegrationIssueConfigApiOptions({
   return apiOptions.as<IntegrationIssueConfig>()(
     '/organizations/$organizationIdOrSlug/issues/$issueId/integrations/$integrationId/',
     {
-      path: {
-        organizationIdOrSlug: orgSlug,
-        issueId: groupId,
-        integrationId,
-      },
+      path: {organizationIdOrSlug: orgSlug, issueId: groupId, integrationId},
       query: {action},
       staleTime: Infinity,
     }
@@ -142,7 +143,7 @@ export function ExternalIssueForm({
   integration,
   onChange,
   closeModal,
-  CloseButton,
+  Header,
   Body,
   Footer,
 }: ExternalIssueFormProps) {
@@ -163,7 +164,7 @@ export function ExternalIssueForm({
   const [hasTrackedLoad, setHasTrackedLoad] = useState(false);
   const loadSpanRef = useRef<Span | null>(null);
   const [action, setAction] = useState<ExternalIssueAction>('create');
-  const title = tct('[action] [integration] Issue', {
+  const title = t('%(action)s %(integration)s Issue', {
     action: action === 'create' ? t('Create') : t('Link'),
     integration: integration.provider.name,
   });
@@ -347,10 +348,7 @@ export function ExternalIssueForm({
           c => !existingValues.has(String(c[0]))
         );
         if (missingChoices.length > 0) {
-          return {
-            ...field,
-            choices: [...(field.choices ?? []), ...missingChoices],
-          };
+          return {...field, choices: [...(field.choices ?? []), ...missingChoices]};
         }
       }
       return field;
@@ -361,10 +359,7 @@ export function ExternalIssueForm({
     (fieldName: string, value: unknown) => {
       if (Object.hasOwn(dynamicFieldValues, fieldName)) {
         setDynamicFieldValue(fieldName, value);
-        refetchWithDynamicFields({
-          ...dynamicFieldValues,
-          [fieldName]: value,
-        });
+        refetchWithDynamicFields({...dynamicFieldValues, [fieldName]: value});
       }
     },
     [dynamicFieldValues, refetchWithDynamicFields, setDynamicFieldValue]
@@ -382,63 +377,52 @@ export function ExternalIssueForm({
       : t('An error occurred loading the issue form');
 
   return (
-    <Stack gap="xl">
-      <Grid
-        as="header"
-        columns="minmax(0, 1fr) max-content"
-        /* oxlint-disable-next-line react/jsx-curly-brace-presence -- Keep the template literal expression unchanged. */
-        areas={`"content close" "content loading"`}
-        align="start"
-        gap="0 md"
-        borderBottom="primary"
-      >
-        <Stack area="content" align="stretch" gap="lg" minWidth={0}>
-          <Heading as="h2">{title}</Heading>
-          <Tabs value={action} onChange={handleClick}>
-            <TabList>
-              <TabList.Item key="create">{t('Create')}</TabList.Item>
-              <TabList.Item key="link">{t('Link')}</TabList.Item>
-            </TabList>
-          </Tabs>
-        </Stack>
-        <Container area="close" justifySelf="center">
-          <CloseButton />
-        </Container>
-        <Container area="loading" display="flex" justifySelf="center" minHeight="20px">
-          {isDynamicallyRefetching && <LoadingIndicator size={20} style={{margin: 0}} />}
-        </Container>
-      </Grid>
+    <Fragment>
+      <Header title={title} />
       <Body>
-        {isPending ? (
-          <LoadingIndicator />
-        ) : isError ? (
-          <LoadingError message={errorMessage} />
-        ) : (
-          <BackendJsonSubmitForm
-            key={action}
-            fields={formFields}
-            onSubmit={handleSubmit}
-            submitLabel={SUBMIT_LABEL_BY_ACTION[action]}
-            disabled={isDynamicallyRefetching}
-            dynamicFieldValues={dynamicFieldValues}
-            onAsyncOptionsFetched={handleAsyncOptionsFetched}
-            onFieldChange={onFieldChange}
-            submitDisabled={hasFormErrors}
-            footer={({SubmitButton, disabled}) => (
-              <Footer>
-                <Flex align="center" gap="md">
+        <Stack gap="xl">
+          <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
+            {({TabList}) => (
+              <TabList
+                // oxlint-disable-next-line react/todo
+                css={(theme: Theme) => css`
+                  margin-top: -${theme.space['2xl']};
+                `}
+              >
+                <TabList.Item key="create">{t('Create')}</TabList.Item>
+                <TabList.Item key="link">{t('Link')}</TabList.Item>
+              </TabList>
+            )}
+          </Tabs>
+          {isPending ? (
+            <LoadingIndicator />
+          ) : isError ? (
+            <LoadingError message={errorMessage} />
+          ) : (
+            <BackendJsonSubmitForm
+              key={action}
+              fields={formFields}
+              onSubmit={handleSubmit}
+              submitLabel={SUBMIT_LABEL_BY_ACTION[action]}
+              disabled={isDynamicallyRefetching}
+              dynamicFieldValues={dynamicFieldValues}
+              onAsyncOptionsFetched={handleAsyncOptionsFetched}
+              onFieldChange={onFieldChange}
+              submitDisabled={hasFormErrors}
+              footer={({SubmitButton, disabled}) => (
+                <Footer>
                   {isDynamicallyRefetching && (
                     <LoadingIndicator size={20} style={{margin: 0}} />
                   )}
                   <SubmitButton disabled={disabled}>
                     {SUBMIT_LABEL_BY_ACTION[action]}
                   </SubmitButton>
-                </Flex>
-              </Footer>
-            )}
-          />
-        )}
+                </Footer>
+              )}
+            />
+          )}
+        </Stack>
       </Body>
-    </Stack>
+    </Fragment>
   );
 }

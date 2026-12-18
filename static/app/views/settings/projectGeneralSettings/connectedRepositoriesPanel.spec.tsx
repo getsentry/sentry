@@ -39,11 +39,7 @@ describe('ConnectedRepositoriesPanel', () => {
   });
 
   it('shows a loading spinner while the request is in flight', () => {
-    MockApiClient.addMockResponse({
-      url: repoUrl,
-      method: 'GET',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: repoUrl, method: 'GET', body: []});
 
     renderPanel();
 
@@ -51,11 +47,7 @@ describe('ConnectedRepositoriesPanel', () => {
   });
 
   it('shows empty state when no repositories are connected', async () => {
-    MockApiClient.addMockResponse({
-      url: repoUrl,
-      method: 'GET',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: repoUrl, method: 'GET', body: []});
 
     renderPanel();
 
@@ -254,7 +246,7 @@ describe('ConnectedRepositoriesPanel', () => {
 
     // Both fields are locked in edit mode.
     expect(await screen.findByText('Edit code mappings')).toBeInTheDocument();
-    const [projectSelect, repoSelect] = screen.getAllByRole('textbox');
+    const [projectSelect, repoSelect] = screen.getAllByRole('combobox');
     expect(projectSelect).toBeDisabled();
     expect(repoSelect).toBeDisabled();
 
@@ -332,7 +324,7 @@ describe('ConnectedRepositoriesPanel', () => {
     expect(await screen.findByRole('button', {name: 'Save'})).toBeEnabled();
     await userEvent.click(screen.getByRole('button', {name: 'Add another path'}));
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/'
     );
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
@@ -342,11 +334,7 @@ describe('ConnectedRepositoriesPanel', () => {
 
   it('opens the connect repository modal when the button is clicked', async () => {
     const integration = GitHubIntegrationFixture();
-    MockApiClient.addMockResponse({
-      url: repoUrl,
-      method: 'GET',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: repoUrl, method: 'GET', body: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/`,
       method: 'GET',

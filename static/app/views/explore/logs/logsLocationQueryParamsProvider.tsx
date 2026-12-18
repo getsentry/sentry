@@ -12,7 +12,6 @@ import type {ReadableQueryParamsOptions} from 'sentry/views/explore/queryParams/
 import type {WritableQueryParams} from 'sentry/views/explore/queryParams/writableQueryParams';
 
 import {
-  dropLogAnchorIfQueryChanged,
   getLogsQueryParamsUpdates,
   getReadableLogsQueryParams,
   isDefaultLogsFields,
@@ -41,10 +40,7 @@ export function LogsLocationQueryParamsProvider({
       }
 
       if (!isEmptyObject(toPersist)) {
-        setPersistentParams(prev => ({
-          ...prev,
-          ...toPersist,
-        }));
+        setPersistentParams(prev => ({...prev, ...toPersist}));
       }
     },
     [setPersistentParams]
@@ -54,7 +50,6 @@ export function LogsLocationQueryParamsProvider({
     <ExploreQueryParamsProvider
       frozenParams={frozenParams}
       getQueryParamsUpdates={getLogsQueryParamsUpdates}
-      getTarget={dropLogAnchorIfQueryChanged}
       getReadableQueryParams={getReadableLogsQueryParams}
       isDefaultFields={isDefaultLogsFields}
       onSetWritableQueryParams={onSetWritableQueryParams}

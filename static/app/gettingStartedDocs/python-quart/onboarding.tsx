@@ -3,6 +3,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {
   StepType,
   type DocsParams,
+  type NextStep,
   type OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {logsVerify} from 'sentry/gettingStartedDocs/python/logs';
@@ -61,9 +62,7 @@ export const onboarding: OnboardingConfig = {
       content: [
         {
           type: 'text',
-          text: tct('Install [code:sentry-sdk] from PyPI:', {
-            code: <code />,
-          }),
+          text: tct('Install [code:sentry-sdk] from PyPI:', {code: <code />}),
         },
         getPythonInstallCodeBlock({additionalPackage: 'quart'}),
       ],
@@ -123,9 +122,7 @@ app.run()
           text: [
             tct(
               'When you point your browser to [link:http://localhost:5000/] a trace will be created.',
-              {
-                link: <ExternalLink href="http://localhost:5000/" />,
-              }
+              {link: <ExternalLink href="http://localhost:5000/" />}
             ),
             t(
               'Additionally, an error event will be sent to Sentry and will be connected to the trace.'
@@ -137,7 +134,7 @@ app.run()
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [] as any[];
+    const steps: NextStep[] = [];
     if (params.isLogsSelected) {
       steps.push({
         id: 'logs',

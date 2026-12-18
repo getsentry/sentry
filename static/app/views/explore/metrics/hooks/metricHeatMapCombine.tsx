@@ -75,8 +75,9 @@ export function mergeHeatMapChunks(
     throw new Error('mergeHeatMapChunks requires at least one chunk');
   }
 
-  // Track and extract all known values by the X and Y axis coordinates.
-  const loaded = new Map<string, number>();
+  // Index each column by numeric coordinates to avoid formatting and hashing
+  // a timestamp and a potentially fractional y value for every cell twice.
+  const loaded = new Map<number, Map<number, number>>();
 
   // Keep track of known Y-axis values, so we can fill the final grid.
   const yValueSet = new Set<number>();
@@ -96,14 +97,15 @@ export function mergeHeatMapChunks(
         continue;
       }
 
-      const key = `${xAxis}|${yAxis}`;
+      let column = loaded.get(xAxis);
+      if (!column) {
+        column = new Map();
+        loaded.set(xAxis, column);
+      }
 
-      // If there is more than one values (i.e., different chunks covered the
-      // same coordinates) take the _higher_ value. This works well for
-      // `count()` since a higher value implies that the bucket is more
-      // complete.
-      const prev = loaded.get(key);
-      loaded.set(key, prev === undefined ? zAxis : Math.max(prev, zAxis));
+      // Overlapping windows can contain partial counts. Keep the larger one.
+      const prev = column.get(yAxis);
+      column.set(yAxis, prev === undefined ? zAxis : Math.max(prev, zAxis));
     }
   }
 
@@ -128,8 +130,9 @@ export function mergeHeatMapChunks(
   let zEnd: number | null = null;
 
   for (let x = gridStart; x < gridEnd; x += intervalMs) {
+    const column = loaded.get(x);
     for (const y of yValues) {
-      const zAxis = loaded.get(`${x}|${y}`) ?? null;
+      const zAxis = column?.get(y) ?? null;
 
       values.push({xAxis: x, yAxis: y, zAxis});
 
@@ -154,11 +157,7 @@ export function mergeHeatMapChunks(
         bucketSize: intervalMs / 1000,
       },
       yAxis: first.meta.yAxis,
-      zAxis: {
-        ...first.meta.zAxis,
-        start: zStart ?? 0,
-        end: zEnd ?? 0,
-      },
+      zAxis: {...first.meta.zAxis, start: zStart ?? 0, end: zEnd ?? 0},
     },
   };
 }

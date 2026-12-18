@@ -19,13 +19,7 @@ export function buildFrameTree(frames: StacktraceFrame[]): StacktraceTreeNode[] 
   const nodes = new Map<number, StacktraceTreeNode>();
 
   frames.forEach((frame, index) => {
-    nodes.set(index, {
-      frame,
-      frameIndex: index,
-      children: [],
-      parent: null,
-      depth: 0,
-    });
+    nodes.set(index, {frame, frameIndex: index, children: [], parent: null, depth: 0});
   });
 
   // Build parent-child relationships
@@ -91,8 +85,7 @@ type FrameIndex = Record<string | number, ProfilingFrame>;
 export function createStacktraceFrameIndex(frames: StacktraceFrame[]): FrameIndex {
   const index: FrameIndex = {};
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     index[i] = new ProfilingFrame(
       {
         key: i,

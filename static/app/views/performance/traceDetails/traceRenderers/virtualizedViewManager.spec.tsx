@@ -1,5 +1,9 @@
 import {ThemeFixture} from 'sentry-fixture/theme';
 
+import {
+  CLOCK_DRIFT_ICON_GAP_PX,
+  CLOCK_DRIFT_ICON_SIZE_PX,
+} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 
@@ -11,10 +15,7 @@ import {VirtualizedViewManager} from './virtualizedViewManager';
 describe('VirtualizedViewManger', () => {
   it('initializes space', () => {
     const manager = new VirtualizedViewManager(
-      {
-        list: {width: 0.5},
-        span_list: {width: 0.5},
-      },
+      {list: {width: 0.5}, span_list: {width: 0.5}},
       new TraceScheduler(),
       new TraceView(),
       ThemeFixture()
@@ -28,10 +29,7 @@ describe('VirtualizedViewManger', () => {
 
   it('initializes physical space', () => {
     const manager = new VirtualizedViewManager(
-      {
-        list: {width: 0.5},
-        span_list: {width: 0.5},
-      },
+      {list: {width: 0.5}, span_list: {width: 0.5}},
       new TraceScheduler(),
       new TraceView(),
       ThemeFixture()
@@ -48,10 +46,7 @@ describe('VirtualizedViewManger', () => {
   it('recomputes time compression before redrawing during divider resize', () => {
     const scheduler = new TraceScheduler();
     const manager = new VirtualizedViewManager(
-      {
-        list: {width: 0.5},
-        span_list: {width: 0.5},
-      },
+      {list: {width: 0.5}, span_list: {width: 0.5}},
       scheduler,
       new TraceView(),
       ThemeFixture()
@@ -134,10 +129,7 @@ describe('VirtualizedViewManger', () => {
 
   it('uses explicit time compression options over previously stored options', () => {
     const manager = new VirtualizedViewManager(
-      {
-        list: {width: 0.5},
-        span_list: {width: 0.5},
-      },
+      {list: {width: 0.5}, span_list: {width: 0.5}},
       new TraceScheduler(),
       new TraceView(),
       ThemeFixture()
@@ -165,10 +157,7 @@ describe('VirtualizedViewManger', () => {
   it('re-dispatches the container content box when scrollbar width changes', () => {
     const scheduler = new TraceScheduler();
     const manager = new VirtualizedViewManager(
-      {
-        list: {width: 0.5},
-        span_list: {width: 0.5},
-      },
+      {list: {width: 0.5}, span_list: {width: 0.5}},
       scheduler,
       new TraceView(),
       ThemeFixture()
@@ -182,17 +171,19 @@ describe('VirtualizedViewManger', () => {
     container.style.paddingRight = '10px';
     manager.container = container;
 
-    jest.spyOn(container, 'getBoundingClientRect').mockReturnValue({
-      x: 0,
-      y: 0,
-      top: 0,
-      left: 0,
-      bottom: 238,
-      right: 520,
-      width: 520,
-      height: 238,
-      toJSON: () => ({}),
-    });
+    jest
+      .spyOn(container, 'getBoundingClientRect')
+      .mockReturnValue({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 238,
+        right: 520,
+        width: 520,
+        height: 238,
+        toJSON: () => ({}),
+      });
 
     let dispatchedContainerPhysicalSpace: [number, number, number, number] | null = null;
     scheduler.on('set container physical space', containerPhysicalSpace => {
@@ -209,10 +200,7 @@ describe('VirtualizedViewManger', () => {
   describe('computeSpanCSSMatrixTransform', () => {
     it('enforces min scaling', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -227,10 +215,7 @@ describe('VirtualizedViewManger', () => {
     });
     it('computes width scaling correctly', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -244,10 +229,7 @@ describe('VirtualizedViewManger', () => {
 
     it('computes x position correctly', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -263,10 +245,7 @@ describe('VirtualizedViewManger', () => {
 
     it('computes span x position correctly', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -283,10 +262,7 @@ describe('VirtualizedViewManger', () => {
     describe('when start is not 0', () => {
       it('computes width scaling correctly', () => {
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0},
-            span_list: {width: 1},
-          },
+          {list: {width: 0}, span_list: {width: 1}},
           new TraceScheduler(),
           new TraceView(),
           ThemeFixture()
@@ -301,10 +277,7 @@ describe('VirtualizedViewManger', () => {
       });
       it('computes x position correctly when view is offset', () => {
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0},
-            span_list: {width: 1},
-          },
+          {list: {width: 0}, span_list: {width: 1}},
           new TraceScheduler(),
           new TraceView(),
           ThemeFixture()
@@ -323,10 +296,7 @@ describe('VirtualizedViewManger', () => {
   describe('transformXFromTimestamp', () => {
     it('computes x position correctly', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -340,10 +310,7 @@ describe('VirtualizedViewManger', () => {
 
     it('computes x position correctly when view is offset', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -359,10 +326,7 @@ describe('VirtualizedViewManger', () => {
 
     it('when view is offset and scaled', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -379,10 +343,7 @@ describe('VirtualizedViewManger', () => {
   describe('trace issue icon placement', () => {
     it('does not treat icons away from the physical right edge as end-clamped in a zoomed view', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -398,10 +359,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses current view geometry before the span matrix has been recomputed', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -420,10 +378,7 @@ describe('VirtualizedViewManger', () => {
 
     it('anchors end-clamped icons to the visible trace end in a zoomed view', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -439,15 +394,359 @@ describe('VirtualizedViewManger', () => {
       expect(placement.edge).toBe('end');
       expect(placement.anchorTimestamp).toBe(200);
     });
+
+    it('moves span issue icons with the view', () => {
+      const manager = new VirtualizedViewManager(
+        {list: {width: 0}, span_list: {width: 1}},
+        new TraceScheduler(),
+        new TraceView(),
+        ThemeFixture()
+      );
+
+      manager.view.setTraceSpace([0, 0, 1000, 1]);
+      manager.view.setTracePhysicalSpace([0, 0, 1000, 1], [0, 0, 1000, 1]);
+
+      const error = {
+        event_id: 'error',
+        issue_id: 1,
+        level: 'error',
+        start_timestamp: 0.15,
+      };
+      const node = {
+        value: {errors: [error], occurrences: []},
+        errors: new Set([error]),
+        occurrences: new Set(),
+        space: [100, 100],
+        clockDriftOffsetMs: 0,
+      } as unknown as BaseNode;
+
+      // As placed by its row while the view was zoomed in left of the span
+      const icon = document.createElement('div');
+      icon.className = 'TraceIcon TraceIconEnd';
+      icon.style.left = '0%';
+      const bar = document.createElement('div');
+      bar.appendChild(icon);
+
+      manager.registerColumnRef('list', document.createElement('div'), 0, node);
+      manager.registerSpanBarRef(bar, node.space, 'red', 0);
+      manager.draw();
+
+      expect(icon).toHaveStyle({left: '50%'});
+      expect(icon).not.toHaveClass('TraceIconEnd');
+    });
+  });
+
+  describe('span text placement', () => {
+    function makeNode(clockDriftOffsetMs = 0): BaseNode {
+      return {
+        errors: new Set(),
+        occurrences: new Set(),
+        clockDriftOffsetMs,
+        isClockDriftCorrectionRoot: clockDriftOffsetMs !== 0,
+      } as unknown as BaseNode;
+    }
+
+    function makeManager() {
+      const manager = new VirtualizedViewManager(
+        {list: {width: 0}, span_list: {width: 1}},
+        new TraceScheduler(),
+        new TraceView(),
+        ThemeFixture()
+      );
+
+      manager.view.setTraceSpace([0, 0, 1000, 1]);
+      manager.view.setTracePhysicalSpace([0, 0, 1000, 1], [0, 0, 1000, 1]);
+      manager.recomputeSpanToPXMatrix();
+      return manager;
+    }
+
+    const shifted = makeNode(100);
+
+    it('makes room for the clock drift icon when placing the text left of the span', () => {
+      const manager = makeManager();
+      // The span is in the right half, so the text is placed left of it
+      const span: [number, number] = [800, 100];
+
+      const [insideWithout, withoutIcon] = manager.computeSpanTextPlacement(
+        makeNode(),
+        span,
+        '100.00ms'
+      );
+      const [insideWith, withIcon] = manager.computeSpanTextPlacement(
+        shifted,
+        span,
+        '100.00ms'
+      );
+
+      expect(insideWithout).toBe(0);
+      expect(insideWith).toBe(0);
+      expect(withoutIcon! - withIcon!).toBe(
+        CLOCK_DRIFT_ICON_SIZE_PX + CLOCK_DRIFT_ICON_GAP_PX
+      );
+    });
+
+    it('keeps the text in place when placing it right of the span', () => {
+      const manager = makeManager();
+      // The span is in the left half, so the text is placed right of it, starting with the icon
+      const span: [number, number] = [100, 100];
+
+      expect(manager.computeSpanTextPlacement(shifted, span, '100.00ms')).toEqual(
+        manager.computeSpanTextPlacement(makeNode(), span, '100.00ms')
+      );
+    });
+
+    describe('next to a collapsed gap', () => {
+      const span: [number, number] = [0, 10];
+      // The span is followed by a gap and then by activity until the end of the trace
+      const nodes = [
+        {...shifted, type: 'span', space: span},
+        {type: 'span', space: [400, 600]},
+      ] as BaseNode[];
+
+      function drawGapMarker(manager: VirtualizedViewManager) {
+        manager.recomputeSpanToPXMatrix();
+        const ref = document.createElement('div');
+        Object.defineProperty(ref, 'offsetWidth', {value: 56});
+        manager.collapsed_gap_markers[0] = {gap: manager.time_compression.gaps[0]!, ref};
+        manager.drawCollapsedGapMarkers();
+      }
+
+      it('keeps room for the duration label before the gap', () => {
+        const manager = makeManager();
+        jest.spyOn(manager.text_measurer, 'measure').mockReturnValue(50);
+        manager.recomputeTimeCompression({
+          enabled: true,
+          traceSpace: [0, 1000],
+          nodes,
+          indicators: [],
+        });
+        drawGapMarker(manager);
+
+        const [inside, textTransform] = manager.computeSpanTextPlacement(
+          shifted,
+          span,
+          '100.00ms'
+        );
+
+        expect(inside).toBe(0);
+        expect(textTransform).toBe(manager.transformXFromTimestamp(10) + 3);
+        expect(
+          manager.spanTextOverlapsCollapsedGap(
+            textTransform,
+            50 + CLOCK_DRIFT_ICON_SIZE_PX + CLOCK_DRIFT_ICON_GAP_PX
+          )
+        ).toBe(false);
+      });
+
+      it('does not move the duration label out of the view to avoid the gap marker', () => {
+        const manager = makeManager();
+        jest.spyOn(manager.text_measurer, 'measure').mockReturnValue(50);
+        // Without the label buffer of the manager, the marker leaves no room for the label
+        manager.time_compression = TraceTimeCompression.FromVisibleItems({
+          enabled: true,
+          traceSpace: [0, 1000],
+          physicalWidth: 1000,
+          nodes,
+          indicators: [],
+        });
+        drawGapMarker(manager);
+
+        const [inside, textTransform] = manager.computeSpanTextPlacement(
+          shifted,
+          span,
+          '100.00ms'
+        );
+
+        expect(inside).toBe(0);
+        expect(textTransform).toBe(manager.transformXFromTimestamp(10) + 3);
+      });
+    });
+  });
+
+  describe('clock drift ghost', () => {
+    function makeManager() {
+      const manager = new VirtualizedViewManager(
+        {list: {width: 0}, span_list: {width: 1}},
+        new TraceScheduler(),
+        new TraceView(),
+        ThemeFixture()
+      );
+      manager.view.setTraceSpace([0, 0, 1000, 1]);
+      manager.view.setTracePhysicalSpace([0, 0, 1000, 1], [0, 0, 1000, 1]);
+      manager.recomputeSpanToPXMatrix();
+      return manager;
+    }
+
+    function drawGhost(
+      space: [number, number],
+      offsetMs: number,
+      manager = makeManager()
+    ) {
+      const ghost = {
+        ghostRef: document.createElement('div'),
+        connectorRef: document.createElement('div'),
+        hintRef: document.createElement('div'),
+        index: 0,
+        offsetMs,
+        space,
+      };
+      manager.registerClockDriftGhost(ghost);
+      return ghost;
+    }
+
+    function makeShiftedNode(manager: VirtualizedViewManager) {
+      const node = {
+        errors: new Set(),
+        occurrences: new Set(),
+        clockDriftOffsetMs: 700,
+        isClockDriftCorrectionRoot: true,
+        makeBarTextColor: () => '',
+      } as unknown as BaseNode;
+      manager.columns.list.column_nodes[0] = node;
+      return node;
+    }
+
+    it('connects the recorded position to the start of a span shifted later', () => {
+      const {ghostRef, connectorRef} = drawGhost([400, 50], 300);
+
+      expect(ghostRef).toHaveStyle({display: ''});
+      expect(ghostRef).toHaveStyle({transform: 'translateX(100px)'});
+      expect(ghostRef).toHaveStyle({width: '50px'});
+      expect(connectorRef).toHaveStyle({display: ''});
+      expect(connectorRef.dataset.direction).toBe('right');
+      expect(connectorRef.dataset.fade).toBe('none');
+      expect(connectorRef.dataset.targetClipped).toBe('false');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
+      expect(connectorRef).toHaveStyle({width: '250px'});
+    });
+
+    it('connects the recorded position to the end of a span shifted earlier', () => {
+      const {ghostRef, connectorRef} = drawGhost([100, 50], -300);
+
+      expect(ghostRef).toHaveStyle({transform: 'translateX(400px)'});
+      expect(connectorRef.dataset.direction).toBe('left');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
+      expect(connectorRef).toHaveStyle({width: '250px'});
+    });
+
+    it('only shows the recorded position if it is too close for a connector', () => {
+      const {ghostRef, connectorRef} = drawGhost([400, 50], 55);
+
+      expect(ghostRef).toHaveStyle({display: ''});
+      expect(connectorRef).toHaveStyle({display: 'none'});
+    });
+
+    it('fades in from the left edge if the span was recorded before the trace', () => {
+      const {ghostRef, connectorRef, hintRef} = drawGhost([400, 50], 2000);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef).toHaveStyle({display: ''});
+      expect(connectorRef.dataset.direction).toBe('right');
+      expect(connectorRef.dataset.fade).toBe('left');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(4px)'});
+      expect(connectorRef).toHaveStyle({width: '396px'});
+      // The faded end explains that the recorded position is out of reach
+      expect(hintRef).toHaveStyle({display: ''});
+      expect(hintRef).toHaveStyle({transform: 'translateX(4px)'});
+      expect(hintRef).toHaveStyle({width: '32px'});
+    });
+
+    it('fades in from the right edge if the span was recorded after the trace', () => {
+      const {ghostRef, connectorRef, hintRef} = drawGhost([100, 50], -5000);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef.dataset.direction).toBe('left');
+      expect(connectorRef.dataset.fade).toBe('right');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
+      expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 150}px`});
+      expect(hintRef).toHaveStyle({display: ''});
+      expect(hintRef).toHaveStyle({transform: `translateX(${1000 - 4 - 32}px)`});
+    });
+
+    it('does not explain the faded end if zooming out shows the recorded position', () => {
+      const manager = makeManager();
+      manager.view.setTraceView({x: 500, width: 500});
+      manager.recomputeSpanToPXMatrix();
+
+      // Recorded at 300, inside the trace but left of the view
+      const {connectorRef, hintRef} = drawGhost([700, 50], 400, manager);
+
+      expect(connectorRef.dataset.fade).toBe('left');
+      expect(hintRef).toHaveStyle({display: 'none'});
+    });
+
+    it('hides the connector if a span shifted later was recorded past the right edge', () => {
+      // The span and where it was recorded are both later than the view
+      const {ghostRef, connectorRef} = drawGhost([1500, 50], 300);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef).toHaveStyle({display: 'none'});
+    });
+
+    it('hides the connector if a span shifted earlier was recorded past the left edge', () => {
+      // The span and where it was recorded are both earlier than the view
+      const {ghostRef, connectorRef} = drawGhost([-1500, 50], -300);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef).toHaveStyle({display: 'none'});
+    });
+
+    it('fades out the span end without an arrowhead if the span is out of view', () => {
+      const {ghostRef, connectorRef} = drawGhost([1500, 50], 1000);
+
+      expect(ghostRef).toHaveStyle({display: ''});
+      expect(connectorRef.dataset.direction).toBe('right');
+      // The arrowhead would sit next to the arrow that scrolls to the span
+      expect(connectorRef.dataset.fade).toBe('right');
+      expect(connectorRef.dataset.targetClipped).toBe('true');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(550px)'});
+      expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 550}px`});
+    });
+
+    it('ends the connector before the duration label of the span', () => {
+      const manager = makeManager();
+      const space: [number, number] = [800, 100];
+      const node = makeShiftedNode(manager);
+      manager.registerSpanBarTextRef(document.createElement('div'), '100.00ms', space, 0);
+
+      // The span is in the right half, so its duration label sits left of it
+      const [inside, textX] = manager.computeSpanTextPlacement(node, space, '100.00ms');
+      expect(inside).toBe(0);
+
+      const {connectorRef} = drawGhost(space, 700, manager);
+
+      expect(connectorRef).toHaveStyle({transform: 'translateX(200px)'});
+      expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    it('ends the connector before a duration label registered after the ghost', () => {
+      const manager = makeManager();
+      const space: [number, number] = [800, 100];
+      const node = makeShiftedNode(manager);
+
+      // A row registers its ghost before its duration label
+      const {connectorRef} = drawGhost(space, 700, manager);
+      manager.registerSpanBarTextRef(document.createElement('div'), '100.00ms', space, 0);
+
+      const [, textX] = manager.computeSpanTextPlacement(node, space, '100.00ms');
+      expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    it('keeps the ghost of the newly selected row when the previous row unregisters', () => {
+      const manager = makeManager();
+      const previous = drawGhost([400, 50], 300, manager);
+      const current = drawGhost([400, 50], 300, manager);
+
+      manager.unregisterClockDriftGhost(previous);
+
+      expect(manager.clock_drift_ghost).toBe(current);
+    });
   });
 
   describe('isTimestampInsideCollapsedGap', () => {
     it('only treats timestamps inside collapsed gaps as hidden timeline intervals', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -478,10 +777,7 @@ describe('VirtualizedViewManger', () => {
   describe('drawCollapsedGapMarkers', () => {
     it('centers markers using the actual compressed gap width', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -521,10 +817,7 @@ describe('VirtualizedViewManger', () => {
 
     it('treats nearby timeline labels as overlapping collapsed gap markers', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -572,10 +865,7 @@ describe('VirtualizedViewManger', () => {
   describe('vertical indicator labels', () => {
     function setupIndicator(start: number) {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -713,10 +1003,7 @@ describe('VirtualizedViewManger', () => {
     it('zooms to a fake span from the trace start to the vital timestamp', () => {
       const scheduler = new TraceScheduler();
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0.5},
-          span_list: {width: 0.5},
-        },
+        {list: {width: 0.5}, span_list: {width: 0.5}},
         scheduler,
         new TraceView(),
         ThemeFixture()
@@ -741,10 +1028,7 @@ describe('VirtualizedViewManger', () => {
 
     it('does not zoom again when already at the vital target', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0.5},
-          span_list: {width: 0.5},
-        },
+        {list: {width: 0.5}, span_list: {width: 0.5}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -770,10 +1054,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses compressed viewport width when the real viewport is at max zoom', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0.5},
-          span_list: {width: 0.5},
-        },
+        {list: {width: 0.5}, span_list: {width: 0.5}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -813,10 +1094,7 @@ describe('VirtualizedViewManger', () => {
         wheelOptions => {
           const scheduler = new TraceScheduler();
           const manager = new VirtualizedViewManager(
-            {
-              list: {width: 0.5},
-              span_list: {width: 0.5},
-            },
+            {list: {width: 0.5}, span_list: {width: 0.5}},
             scheduler,
             new TraceView(),
             ThemeFixture()
@@ -848,10 +1126,7 @@ describe('VirtualizedViewManger', () => {
       it('keeps the cursor anchored when zooming a compressed timeline', () => {
         const scheduler = new TraceScheduler();
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           scheduler,
           new TraceView(),
           ThemeFixture()
@@ -903,10 +1178,7 @@ describe('VirtualizedViewManger', () => {
       it('scrolls horizontally with shift + vertical wheel', () => {
         const scheduler = new TraceScheduler();
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           scheduler,
           new TraceView(),
           ThemeFixture()
@@ -940,10 +1212,7 @@ describe('VirtualizedViewManger', () => {
       it('scrolls horizontally with trackpad horizontal swipe', () => {
         const scheduler = new TraceScheduler();
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           scheduler,
           new TraceView(),
           ThemeFixture()
@@ -977,10 +1246,7 @@ describe('VirtualizedViewManger', () => {
       it('does not scroll horizontally with vertical wheel (no shift)', () => {
         const scheduler = new TraceScheduler();
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           scheduler,
           new TraceView(),
           ThemeFixture()
@@ -1014,10 +1280,7 @@ describe('VirtualizedViewManger', () => {
     describe('onSyncedScrollbarScroll (span names list)', () => {
       it('scrolls horizontally with shift + vertical wheel', () => {
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           new TraceScheduler(),
           new TraceView(),
           ThemeFixture()
@@ -1049,10 +1312,7 @@ describe('VirtualizedViewManger', () => {
 
       it('scrolls horizontally with trackpad horizontal swipe', () => {
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           new TraceScheduler(),
           new TraceView(),
           ThemeFixture()
@@ -1083,10 +1343,7 @@ describe('VirtualizedViewManger', () => {
 
       it('does not scroll when content fits within container', () => {
         const manager = new VirtualizedViewManager(
-          {
-            list: {width: 0.5},
-            span_list: {width: 0.5},
-          },
+          {list: {width: 0.5}, span_list: {width: 0.5}},
           new TraceScheduler(),
           new TraceView(),
           ThemeFixture()
@@ -1120,10 +1377,7 @@ describe('VirtualizedViewManger', () => {
   describe('computeSpanTextPlacement', () => {
     it('uses ceil(text_width) when placing text outside on the left', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1147,10 +1401,7 @@ describe('VirtualizedViewManger', () => {
 
     it('keeps right-outside placement behavior unchanged', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1174,10 +1425,7 @@ describe('VirtualizedViewManger', () => {
 
     it('keeps grouped issue pill bounds centered when it does not cross the view edge', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1229,10 +1477,7 @@ describe('VirtualizedViewManger', () => {
 
     it('keeps direct issue icon bounds centered when it does not cross the view edge', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1266,10 +1511,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses the physical viewport edge for issue icon bounds in a zoomed view', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1305,10 +1547,7 @@ describe('VirtualizedViewManger', () => {
 
     it('places right-outside text after a view-edge anchored direct issue icon', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1342,10 +1581,7 @@ describe('VirtualizedViewManger', () => {
 
     it('places right-outside text after a view-edge anchored grouped issue pill', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1391,10 +1627,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses ceil(text_width) when placing text inside on the right', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1422,10 +1655,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses ceil(text_width) for window-right placement when span covers the view', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1453,10 +1683,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses ceil(text_width) for right-window-edge anchoring inside a partial span', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1484,10 +1711,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses ceil(text_width) for near-right-edge fit checks before inside-right placement', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1514,10 +1738,7 @@ describe('VirtualizedViewManger', () => {
 
     it('uses ceil(text_width) for full-span fit checks before placing text inside', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1542,10 +1763,7 @@ describe('VirtualizedViewManger', () => {
 
     it('moves duration text away from collapsed gap markers', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()
@@ -1584,10 +1802,7 @@ describe('VirtualizedViewManger', () => {
 
     it('keeps duration text clear of the right side of collapsed gap markers', () => {
       const manager = new VirtualizedViewManager(
-        {
-          list: {width: 0},
-          span_list: {width: 1},
-        },
+        {list: {width: 0}, span_list: {width: 1}},
         new TraceScheduler(),
         new TraceView(),
         ThemeFixture()

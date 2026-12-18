@@ -1,6 +1,5 @@
 import logging
-from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
@@ -9,7 +8,8 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases import OrganizationAndStaffPermission, OrganizationEndpoint
+from sentry.api.bases import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationTelemetryAndStaffPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.exceptions import InvalidParams
 from sentry.models.organization import Organization
@@ -31,7 +31,7 @@ class OrganizationReleaseHealthDataEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
     }
     owner = ApiOwner.COMMUNITY
-    permission_classes = (OrganizationAndStaffPermission,)
+    permission_classes = (OrganizationTelemetryAndStaffPermission,)
 
     """
     @deprecated This endpoint is not actively maintained
@@ -151,7 +151,7 @@ class MetricsDataSeriesPaginator(GenericOffsetPaginator):
     def get_result(self, limit: int, cursor: Cursor | None = None) -> CursorResult[Any]:
         assert limit > 0
         offset = cursor.offset if cursor is not None else 0
-        data = cast("dict[str, Any]", self.data_fn(offset=offset, limit=limit + 1))
+        data = self.data_fn(offset=offset, limit=limit + 1)
 
         if isinstance(data.get("groups"), list):
             has_more = len(data["groups"]) == limit + 1
@@ -161,7 +161,7 @@ class MetricsDataSeriesPaginator(GenericOffsetPaginator):
             raise NotImplementedError
 
         return CursorResult(
-            cast("Sequence[Any]", data),
+            data,
             prev=Cursor(0, max(0, offset - limit), True, offset > 0),
             next=Cursor(0, max(0, offset + limit), False, has_more),
         )

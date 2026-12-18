@@ -3,24 +3,30 @@ import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconContract} from '@sentry/icons/contract';
 import {IconExpand} from '@sentry/icons/expand';
+import {IconFilter} from '@sentry/icons/filter';
 import {IconGraph} from '@sentry/icons/graph';
 
 import {Button} from '@sentry/scraps/button';
-import {Chip} from '@sentry/scraps/chip';
-import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
+import {getDuration} from '@sentry/scraps/duration';
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, type ContainerProps} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Spinner} from '@sentry/scraps/spinner';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
+import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
-import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
-import {getDuration} from 'sentry/utils/duration/getDuration';
+import {getAnomalyWindow} from 'sentry/utils/timeSeries/anomalyDetection/getAnomalyWindow';
+import {useAnomalies} from 'sentry/utils/timeSeries/anomalyDetection/useAnomalies';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
@@ -38,6 +44,10 @@ import {
   useChartInfosPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -48,7 +58,10 @@ import {
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
 import type {BaseVisualize} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
-import {type SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
+import {
+  type RPCQueryExtras,
+  type SamplingMode,
+} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {Tab, useTab} from 'sentry/views/explore/hooks/useTab';
 import {useTopEvents} from 'sentry/views/explore/hooks/useTopEvents';
 import {useQueryParamsGroupBys} from 'sentry/views/explore/queryParams/context';
@@ -59,7 +72,6 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {CHART_HEIGHT, DEV_CHART_HEIGHT} from 'sentry/views/explore/settings';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import type {RawCounts} from 'sentry/views/explore/useRawCounts';
 import {
   combineConfidenceForSeries,
@@ -77,14 +89,14 @@ import {
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 
 import {ConfidenceFooter} from './confidenceFooter';
+import {getSpansHeatMapYAxis, isSpansHeatMap, SpansHeatMap} from './spansHeatMap';
 import {
-  canUseSpansHeatMap,
-  getSpansHeatMapDisabledReason,
-  getSpansHeatMapYAxis,
-  isSpansHeatMap,
-  SpansHeatMap,
-} from './spansHeatMap';
-import {useSpansHeatMapOutlierBound} from './useSpansHeatMapOutlierBound';
+  OUTLIER_CUTOFFS,
+  useSpansHeatMapOutlierBound,
+  type OutlierCutoff,
+} from './useSpansHeatMapOutlierBound';
+
+const OUTLIERS_OFF = 'off';
 
 interface ExploreChartsProps {
   extrapolate: boolean;
@@ -93,22 +105,14 @@ interface ExploreChartsProps {
   setVisualizes: (visualizes: BaseVisualize[]) => void;
   timeseriesResult: SortedTimeSeries;
   visualizes: readonly Visualize[];
+  queryExtras?: RPCQueryExtras;
   samplingMode?: SamplingMode;
 }
 
 export const EXPLORE_CHART_TYPE_OPTIONS = [
-  {
-    value: ChartType.LINE,
-    label: t('Line'),
-  },
-  {
-    value: ChartType.AREA,
-    label: t('Area'),
-  },
-  {
-    value: ChartType.BAR,
-    label: t('Bar'),
-  },
+  {value: ChartType.LINE, label: t('Line')},
+  {value: ChartType.AREA, label: t('Area')},
+  {value: ChartType.BAR, label: t('Bar')},
 ];
 
 const CHART_TYPE_TO_ICON: Record<ChartType, 'line' | 'area' | 'bar' | 'heatmap'> = {
@@ -132,6 +136,7 @@ export function ExploreCharts({
   visualizes,
   setVisualizes,
   samplingMode,
+  queryExtras,
 }: ExploreChartsProps) {
   const topEvents = useTopEvents();
 
@@ -183,6 +188,7 @@ export function ExploreCharts({
               timeseriesResult={timeseriesResult}
               visualizes={group.visualizes}
               samplingMode={samplingMode}
+              queryExtras={queryExtras}
               topEvents={topEvents}
               rawSpanCounts={rawSpanCounts}
             />
@@ -290,6 +296,7 @@ interface ChartProps {
    * The visualizes plotted on this chart.
    */
   visualizes: readonly Visualize[];
+  queryExtras?: RPCQueryExtras;
   samplingMode?: SamplingMode;
   topEvents?: number;
 }
@@ -305,6 +312,7 @@ function Chart({
   visualizes,
   timeseriesResult,
   samplingMode,
+  queryExtras,
   topEvents,
 }: ChartProps) {
   // Every visualize in a chart shares the chart type and visibility, so the
@@ -312,7 +320,6 @@ function Chart({
   const visualize = visualizes[0]!;
 
   const organization = useOrganization();
-
   const {chartSelection, setChartSelection} = useChartSelection();
   const [tab] = useTab();
   const isAttributeBreakdown = tab === Tab.ATTRIBUTE_BREAKDOWNS;
@@ -324,73 +331,30 @@ function Chart({
   const {
     dismiss: dismissChartSelectionAlert,
     isDismissed: isChartSelectionAlertDismissed,
-  } = useDismissAlert({
-    key: CHART_SELECTION_ALERT_KEY,
-  });
+  } = useDismissAlert({key: CHART_SELECTION_ALERT_KEY});
 
   const chartRef = useRef<ReactEchartsRef>(null);
   const chartWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const isCombinedChart = visualizes.length > 1;
-  const isHeatMapEnabled = canUseSpansHeatMap(organization);
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
-  const droppedData = useDroppedDataLayer(
-    {dataset, interval: chartInterval},
-    {enabled: !isHeatMap}
-  );
-  const showTransformationControls =
-    visualize.visible &&
-    (isHeatMap || visualize.chartType !== ChartType.HEATMAP) &&
-    organization.features.includes('explore-interpolation-and-smoothing');
+  const showTransformationControls = visualize.visible;
   const heatMapOutlierBound = useSpansHeatMapOutlierBound({
     enabled: isHeatMap && visualize.visible,
     query,
     yAxis: heatMapYAxis,
   });
-  // Outliers are hidden by default for an unfiltered query, since a filter may
-  // be narrowing in on exactly those spans. The user's toggle only sticks until
-  // the query, visualizes or page filters change.
-  const outlierToggleKey = [
-    query,
-    visualizes.map(v => v.yAxis).join(','),
-    selection.datetime.period,
-    selection.datetime.start,
-    selection.datetime.end,
-    selection.projects.join(','),
-    selection.environments.join(','),
-  ].join('|');
-  const [outlierToggle, setOutlierToggle] = useState<{
-    isHidden: boolean;
-    key: string;
-  } | null>(null);
-  const areHeatMapOutliersHidden =
-    outlierToggle?.key === outlierToggleKey
-      ? outlierToggle.isHidden
-      : query.trim() === '';
+  const [outlierCutoff, setOutlierCutoff] = useState<OutlierCutoff | typeof OUTLIERS_OFF>(
+    OUTLIER_CUTOFFS[0]
+  );
   const chartHeight = visualize.visible
     ? organization.features.includes('explore-dev-features')
       ? DEV_CHART_HEIGHT
       : CHART_HEIGHT
     : 50;
-  // Heatmaps with unsupported aggregates fall back to line charts.
-  const chartType = isHeatMap
-    ? ChartType.HEATMAP
-    : visualize.chartType === ChartType.HEATMAP
-      ? ChartType.LINE
-      : visualize.chartType;
+  const chartType = isHeatMap ? ChartType.HEATMAP : visualize.chartType;
   const chartIcon = CHART_TYPE_TO_ICON[chartType];
-  const chartTypeOptions = isHeatMapEnabled
-    ? [
-        ...EXPLORE_CHART_TYPE_OPTIONS,
-        {
-          value: ChartType.HEATMAP,
-          label: t('Heatmap'),
-          disabled: defined(getSpansHeatMapDisabledReason(visualize)),
-          tooltip: getSpansHeatMapDisabledReason(visualize),
-        },
-      ]
-    : EXPLORE_CHART_TYPE_OPTIONS;
 
   const chartInfos = useMemo(
     () =>
@@ -409,7 +373,63 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
+
+  const hasAnomalyDetection =
+    organization.features.includes('explore-anomaly-detection') &&
+    organization.features.includes('anomaly-detection-alerts');
+  const anomalyWindow = getAnomalyWindow({
+    datetime: selection.datetime,
+    groupBys,
+    interval: chartInterval,
+    yAxisCount: visualizes.length,
+  });
+
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    isAnnotationsLoading,
+    layerControl,
+    onAnnotationClick,
+    showAnomalies,
+    showConfidence,
+  } = useChartLayers({
+    anomalies: hasAnomalyDetection
+      ? {disabledReason: anomalyWindow.disabledReason}
+      : undefined,
+    dataset,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    enabled: !isHeatMap,
+  });
+
+  const anomaliesResult = useAnomalies({
+    // Wait for the final result, so a faster, less accurate one isn't sent to Seer
+    chartTimeSeries: chartInfo.timeseriesResult.isFetching
+      ? undefined
+      : chartInfo.series[0],
+    dataset,
+    referrer: `api.explore.${dataset}-timeseries`,
+    request: {
+      yAxis: visualize.yAxis,
+      query,
+      extrapolate,
+      sampling: samplingMode,
+      // History has to be filtered like the chart, or Seer compares different data
+      caseInsensitive: Boolean(queryExtras?.caseInsensitive),
+      logQuery: queryExtras?.logQuery,
+      metricQuery: queryExtras?.metricQuery,
+      spanQuery: queryExtras?.spanQuery,
+      transformations: [visualize.transformations],
+    },
+    window: showAnomalies ? anomalyWindow.window : null,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
+    plottables,
+    enabled: !isHeatMap,
+  });
 
   const Title = (
     <Widget.WidgetTitle
@@ -431,67 +451,100 @@ function Chart({
     const reason = getSamplingWarningReason(info.yAxis, info.series, info.dataScanned);
     return reason ? [{yAxis: info.yAxis, reason}] : [];
   });
-  const showOutlierToggle = isHeatMap && visualize.visible;
-  const heatMapOutlierBounds = isHeatMap ? heatMapOutlierBound.bounds : undefined;
-  const heatMapYBounds = areHeatMapOutliersHidden ? heatMapOutlierBounds : undefined;
-  const areHeatMapOutliersHideable =
-    !heatMapOutlierBound.isPending && defined(heatMapOutlierBounds);
-  let outlierToggleTooltip: string;
-  if (!defined(heatMapOutlierBounds)) {
-    outlierToggleTooltip = t('There are no outliers far enough out to hide.');
-  } else if (areHeatMapOutliersHidden) {
-    outlierToggleTooltip = t(
-      'Spans outside %s - %s (fastest span to estimated p99.9 over the last hour) are hidden. Click to show them.',
-      getDuration(heatMapOutlierBounds.yMin / 1000, 2, true),
-      getDuration(heatMapOutlierBounds.yMax / 1000, 2, true)
-    );
-  } else {
-    outlierToggleTooltip = t('Click to hide outliers.');
-  }
+  const appliedOutlierCutoff =
+    outlierCutoff === OUTLIERS_OFF ||
+    heatMapOutlierBound.isPending ||
+    defined(heatMapOutlierBound.bounds[outlierCutoff])
+      ? outlierCutoff
+      : OUTLIERS_OFF;
+  const heatMapYBounds =
+    isHeatMap && appliedOutlierCutoff !== OUTLIERS_OFF
+      ? heatMapOutlierBound.bounds[appliedOutlierCutoff]
+      : undefined;
+  const outlierCutoffOptions: Array<SelectOption<OutlierCutoff | typeof OUTLIERS_OFF>> = [
+    {value: OUTLIERS_OFF, label: t('Show all')},
+    ...OUTLIER_CUTOFFS.map(cutoff => {
+      const bounds = heatMapOutlierBound.bounds[cutoff];
+      const isClippable = heatMapOutlierBound.isPending || defined(bounds);
+      return {
+        value: cutoff,
+        label: cutoff,
+        trailingItems: bounds ? (
+          <Text size="xs" variant="muted" wrap="nowrap">
+            {`> ${getDuration(bounds.yMax / 1000, {precision: 2, style: 'short'})}`}
+          </Text>
+        ) : undefined,
+        disabled: !isClippable,
+        tooltip: isClippable
+          ? undefined
+          : t('No spans are far enough above %s to be worth hiding.', cutoff),
+      };
+    }),
+  ];
+  const outlierCutoffSelect =
+    isHeatMap && visualize.visible ? (
+      <CompactSelect
+        value={appliedOutlierCutoff}
+        options={outlierCutoffOptions}
+        onChange={option => setOutlierCutoff(option.value)}
+        trigger={triggerProps => (
+          <OverlayTrigger.Button
+            {...triggerProps}
+            variant="transparent"
+            size="zero"
+            icon={<IconFilter />}
+          >
+            {appliedOutlierCutoff === OUTLIERS_OFF
+              ? t('Outliers: shown')
+              : t('Outliers: %s', appliedOutlierCutoff)}
+          </OverlayTrigger.Button>
+        )}
+      />
+    ) : null;
   const TitleBadges =
-    samplingWarnings.length || showOutlierToggle ? (
+    samplingWarnings.length || showLowConfidenceTimeSeriesBadge ? (
       <Fragment>
         {samplingWarnings.map(({yAxis, reason}, i) => (
           <SamplingWarning key={`${yAxis}-${i}`} yAxis={yAxis} reason={reason} />
         ))}
-        {showOutlierToggle && (
-          <Tooltip title={outlierToggleTooltip} disabled={heatMapOutlierBound.isPending}>
-            <Chip.Root size="xs" readonly={!areHeatMapOutliersHideable}>
-              <Chip.Value
-                onClick={
-                  areHeatMapOutliersHideable
-                    ? () =>
-                        setOutlierToggle({
-                          key: outlierToggleKey,
-                          isHidden: !areHeatMapOutliersHidden,
-                        })
-                    : undefined
-                }
-              >
-                {areHeatMapOutliersHidden && areHeatMapOutliersHideable
-                  ? t('Outliers hidden')
-                  : t('Outliers shown')}
-              </Chip.Value>
-            </Chip.Root>
-          </Tooltip>
-        )}
+        {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
       </Fragment>
     ) : null;
 
   const Actions = visualize.visible ? (
     <Fragment>
-      {droppedData.layerControl ? (
-        <ChartLayersControl {...droppedData.layerControl} />
+      {showAnomalies && anomaliesResult.isLoading ? (
+        <Flex align="center" gap="xs">
+          <Spinner size={12} relative style={{margin: 0}} />
+          <Text size="xs" variant="muted" wrap="nowrap">
+            {t('Detecting anomalies')}
+          </Text>
+        </Flex>
       ) : null}
+      {showAnomalies && anomaliesResult.historyOutsideRetention ? (
+        <InfoText
+          size="xs"
+          variant="muted"
+          wrap="nowrap"
+          title={t(
+            'Select a more recent time range, required history range falls outside of retention'
+          )}
+        >
+          {t('Not enough history')}
+        </InfoText>
+      ) : null}
+      {layerControl ? <ChartLayersControl {...layerControl} /> : null}
       <Tooltip
         title={
-          isCombinedChart
-            ? t('Charts with multiple aggregates are always displayed as line charts')
-            : t('Type of chart displayed in this visualization (ex. line)')
+          isHeatMap
+            ? t('Heatmaps are always displayed as heatmaps')
+            : isCombinedChart
+              ? t('Charts with multiple aggregates are always displayed as line charts')
+              : t('Type of chart displayed in this visualization (ex. line)')
         }
       >
         <CompactSelect
-          disabled={isCombinedChart}
+          disabled={isCombinedChart || isHeatMap}
           trigger={triggerProps => (
             <OverlayTrigger.Button
               {...triggerProps}
@@ -504,7 +557,7 @@ function Chart({
           )}
           value={chartType}
           menuTitle="Type"
-          options={chartTypeOptions}
+          options={EXPLORE_CHART_TYPE_OPTIONS}
           onChange={option => onChartTypeChange(option.value)}
         />
       </Tooltip>
@@ -558,7 +611,12 @@ function Chart({
   const chartRemountKey = `${isAttributeBreakdown ? 'attribute-breakdown' : 'zoom'}|${period}|${start}|${end}|${query}|${chartType}|${chartInterval}|${topEvents}|${groupBys.join(',')}`;
 
   return (
-    <ChartWrapper ref={chartWrapperRef} border="primary" radius="md" background="primary">
+    <ChartWrapper
+      ref={chartWrapperRef}
+      borderColor="primary"
+      radius="md"
+      background="primary"
+    >
       <Widget
         Title={Title}
         TitleBadges={TitleBadges}
@@ -571,7 +629,9 @@ function Chart({
               query={query}
               yAxis={heatMapYAxis}
               yBounds={heatMapYBounds}
-              isYBoundsPending={areHeatMapOutliersHidden && heatMapOutlierBound.isPending}
+              isYBoundsPending={
+                outlierCutoff !== OUTLIERS_OFF && heatMapOutlierBound.isPending
+              }
               samplingMode={samplingMode}
             />
           ) : (
@@ -580,9 +640,15 @@ function Chart({
               chartInfo={chartInfo}
               chartRef={chartRef}
               plottables={plottables}
+              anomalies={anomaliesResult.anomalies}
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
+              isAnnotationsLoading={isAnnotationsLoading}
+              onAnnotationClick={onAnnotationClick}
+              showConfidence={showConfidence}
               chartXRangeSelection={
                 isAttributeBreakdown
                   ? {
@@ -666,18 +732,23 @@ function Chart({
                     />
                   ) : null}
                 </Flex>
-                {showTransformationControls ? (
-                  <Tooltip
-                    title={t('Heatmaps do not support transformations.')}
-                    disabled={!isHeatMap}
-                  >
-                    <AddTransformationButton
-                      traceItemDataset={TraceItemDataset.SPANS}
-                      transformations={visualize.transformations}
-                      onChange={onTransformationsChange}
-                      disabled={isHeatMap}
-                    />
-                  </Tooltip>
+                {outlierCutoffSelect || showTransformationControls ? (
+                  <Flex align="center" gap="lg" flexShrink={0}>
+                    {outlierCutoffSelect}
+                    {showTransformationControls ? (
+                      <Tooltip
+                        title={t('Heatmaps do not support transformations.')}
+                        disabled={!isHeatMap}
+                      >
+                        <AddTransformationButton
+                          traceItemDataset={TraceItemDataset.SPANS}
+                          transformations={visualize.transformations}
+                          onChange={onTransformationsChange}
+                          disabled={isHeatMap}
+                        />
+                      </Tooltip>
+                    ) : null}
+                  </Flex>
                 ) : null}
               </Flex>
             </Container>

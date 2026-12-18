@@ -223,8 +223,8 @@ class Identity(Model):
         unique_together = (("idp", "external_id"), ("idp", "user"))
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
-        with outbox_context(transaction.atomic(router.db_for_write(Identity))):
-            # Fan out to all cells to ensure HybridCloudForeignKey cascade works even without org memberships
+        # Cells only clean up tombstones from this, so drain async instead of waiting on every cell.
+        with outbox_context(transaction.atomic(router.db_for_write(Identity)), flush=False):
             cell_names = find_all_cell_names()
             for cell_name in cell_names:
                 ControlOutbox(
@@ -266,8 +266,8 @@ def link_provider_identity(
 ) -> Identity | None:
     with transaction.atomic(router.db_for_write(Identity)):
         idp, _ = IdentityProvider.objects.get_or_create(
-            type=cast(str, identity_data["type"]),
-            external_id=cast(str, identity_data["idp_external_id"]),
+            type=identity_data["type"],
+            external_id=identity_data["idp_external_id"],
             defaults={"config": identity_data.get("idp_config", {})},
         )
 

@@ -55,10 +55,7 @@ import {SpanFields} from 'sentry/views/insights/types';
 
 import {tryParseJsonRecursive} from './utils';
 
-type HighlightedAttribute = {
-  name: string;
-  value: React.ReactNode;
-};
+type HighlightedAttribute = {name: string; value: React.ReactNode};
 
 /**
  * Gets AI tool definitions, checking attributes in priority order.
@@ -160,7 +157,7 @@ function ToolResultSize({
           project: [projectId],
           statsPeriod: '24h',
           query: search.formatString(),
-          referrer: 'api.explore.spans-aggregates-table',
+          referrer: Referrer.SPAN_DETAILS,
         },
         staleTime: 60_000,
       }
@@ -242,10 +239,7 @@ function getAISpanAttributes({
 
   const agentName = resolveAgentName(attributes);
   if (agentName) {
-    highlightedAttributes.push({
-      name: t('Agent Name'),
-      value: agentName,
-    });
+    highlightedAttributes.push({name: t('Agent Name'), value: agentName});
   }
 
   const modelField = attributes[SpanFields.GEN_AI_RESPONSE_MODEL]
@@ -435,10 +429,7 @@ function getMemoryHighlightedAttributes(
     attributes[SpanFields.GEN_AI_MEMORY_RECORD_COUNT] !== undefined &&
     Number.isFinite(recordCount)
   ) {
-    highlightedAttributes.push({
-      name: t('Records'),
-      value: recordCount.toLocaleString(),
-    });
+    highlightedAttributes.push({name: t('Records'), value: recordCount.toLocaleString()});
   }
 
   // The query can be long, so it isn't surfaced here; it's shown in full in the
@@ -457,34 +448,22 @@ function getMCPAttributes(attributes: Record<string, string | number | boolean>)
 
   const toolName = attributes['gen_ai.tool.name'];
   if (toolName) {
-    highlightedAttributes.push({
-      name: t('Tool Name'),
-      value: toolName,
-    });
+    highlightedAttributes.push({name: t('Tool Name'), value: toolName});
   }
 
   const resourceUri = attributes['mcp.resource.uri'];
   if (resourceUri) {
-    highlightedAttributes.push({
-      name: t('Resource URI'),
-      value: resourceUri,
-    });
+    highlightedAttributes.push({name: t('Resource URI'), value: resourceUri});
   }
 
   const promptName = attributes['gen_ai.prompt.name'];
   if (promptName) {
-    highlightedAttributes.push({
-      name: t('Prompt Name'),
-      value: promptName,
-    });
+    highlightedAttributes.push({name: t('Prompt Name'), value: promptName});
   }
 
   const transport = attributes['network.transport'];
   if (transport) {
-    highlightedAttributes.push({
-      name: t('Transport'),
-      value: transport,
-    });
+    highlightedAttributes.push({name: t('Transport'), value: transport});
   }
 
   return highlightedAttributes;
@@ -507,7 +486,7 @@ function HighlightedTools({
       fields: [SpanFields.GEN_AI_TOOL_NAME],
       enabled: hasToolNames,
     },
-    Referrer.TRACE_DRAWER_TOOL_USAGE
+    Referrer.SPAN_DETAILS_TOOL_USAGE
   );
 
   const usedTools = new Map<string, number>();
@@ -614,6 +593,7 @@ function HighlightedTokenAttributes({
     return (
       <InfoText
         variant="warning"
+        aria-label={t('Token counts')}
         title={tct(
           'Input and output token counts do not add up to the reported total. This may indicate an error in token reporting. [link:Learn more].',
           {link: <ExternalLink href={TOKEN_TROUBLESHOOTING_URL} />}
@@ -625,7 +605,7 @@ function HighlightedTokenAttributes({
   }
 
   return (
-    <InfoText title={breakdownTooltip}>
+    <InfoText aria-label={t('Token breakdown')} title={breakdownTooltip}>
       <TokenSummary>{tokenSummary}</TokenSummary>
     </InfoText>
   );
@@ -668,7 +648,11 @@ function HighlightedContextUtilization({
     </TokensTooltipTitle>
   );
 
-  return <InfoText title={tooltipContent}>{inlineText}</InfoText>;
+  return (
+    <InfoText aria-label={t('Context window')} title={tooltipContent}>
+      {inlineText}
+    </InfoText>
+  );
 }
 
 const TokenSummary = styled('span')`

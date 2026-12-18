@@ -5,8 +5,10 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.db.models import QuerySet
+from django.test import override_settings
 from slack_sdk.models.blocks import ActionsBlock, ButtonElement, LinkButtonElement, SectionBlock
 from slack_sdk.web import SlackResponse
+from urllib3 import HTTPResponse
 
 from fixtures.seer.webhooks import MOCK_RUN_ID, MOCK_SEER_WEBHOOKS
 from sentry.constants import ObjectStatus
@@ -20,11 +22,7 @@ from sentry.integrations.slack.message_builder.routing import (
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
 from sentry.integrations.types import EventLifecycleOutcome
-from sentry.investigations.models import InvestigationOrchestrationRun
-from sentry.investigations.models.orchestration import (
-    InvestigationOrchestrationPhase,
-    InvestigationOrchestrationStatus,
-)
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.models.group import Group
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.notebooks.models import Notebook, NotebookActionRequestState
@@ -36,14 +34,15 @@ from sentry.notifications.models.notificationthread import (
 from sentry.notifications.platform.service import serialize_notification_data
 from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.templates.seer import (
-    AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE,
-    AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE,
+    AUTOFIX_DAILY_LIMIT_MESSAGE,
+    AUTOFIX_OUT_OF_CREDITS_MESSAGE,
     SeerAgentError,
     SeerAgentOutOfCredits,
     SeerAgentResponse,
     SeerAgentWriteApproval,
     SeerAutofixUpdate,
 )
+from sentry.notifications.platform.threading import ThreadingService
 from sentry.notifications.platform.tracking import NotificationLink, NotificationTrackingContext
 from sentry.notifications.platform.types import (
     NotificationCategory,
@@ -58,12 +57,15 @@ from sentry.seer.agent.client_models import (
     RepoPRState,
     SeerRunState,
 )
+from sentry.seer.autofix.autofix_agent import SeerRepoAccess
+from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
 from sentry.seer.entrypoints.cache import (
     SeerOperatorAutofixCache,
     SeerOperatorInvestigationCache,
 )
 from sentry.seer.entrypoints.operator import SeerAutofixOperator, process_autofix_updates
+from sentry.seer.entrypoints.registry import investigation_entrypoint_registry
 from sentry.seer.entrypoints.slack.cache import (
     SlackSeerAgentMessageCache,
     SlackSeerAgentReply,
@@ -75,12 +77,14 @@ from sentry.seer.entrypoints.slack.entrypoint import (
     SlackAgentEntrypoint,
     SlackAutofixCachePayload,
     SlackAutofixEntrypoint,
+    prepare_slack_thread_for_autofix_updates,
+)
+from sentry.seer.entrypoints.slack.investigation import (
     SlackInvestigationCachePayload,
     SlackInvestigationEntrypoint,
     SlackInvestigationThreadState,
-    SlackThreadDetails,
+    _get_investigation_lock,
     _get_investigation_thread,
-    prepare_slack_thread_for_autofix_updates,
 )
 from sentry.seer.entrypoints.slack.investigation_status import (
     MAX_NEXT_STEP_RATIONALE_LENGTH,
@@ -88,14 +92,17 @@ from sentry.seer.entrypoints.slack.investigation_status import (
 )
 from sentry.seer.entrypoints.slack.messaging import (
     edit_thread_message,
+    get_latest_thread_per_channel,
     process_thread_update,
     replace_investigation_buttons,
     schedule_all_thread_updates,
     send_thread_update,
     update_existing_message,
 )
+from sentry.seer.entrypoints.slack.types import SlackThreadDetails
 from sentry.seer.entrypoints.types import SeerEntrypointKey
 from sentry.seer.models import SeerAutomationHandoffConfiguration, SeerProjectPreference
+from sentry.seer.models.run import SeerRunType
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import (
     IntegrationConfigurationError,
@@ -105,15 +112,20 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_halt_metric
 from sentry.testutils.cases import TestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
 
 SEER_OUT_OF_CREDITS_TEXT = (
     "Your organization doesn't have enough Seer credits for this, so I stopped here. "
     "Add credits to continue."
 )
+
+
+def seer_repos_response(repos: list[SeerRepoAccess]) -> HTTPResponse:
+    return HTTPResponse(body=json.dumps({"repos": repos}).encode(), status=200)
 
 
 class SlackAutofixEntrypointTest(TestCase):
@@ -182,6 +194,48 @@ class SlackAutofixEntrypointTest(TestCase):
             slack_user_id=self.slack_request.user_id,
         )
 
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+        return_value={"ok": True, "ts": "1234567890.000100"},
+    )
+    def test_on_trigger_autofix_out_of_credits_replies_in_thread_for_new_run(
+        self,
+        mock_send_threaded_message: MagicMock,
+        mock_send_threaded_ephemeral_message: MagicMock,
+    ) -> None:
+        ep = self._get_entrypoint()
+        ep.on_trigger_autofix_out_of_credits(started=False, denial_reason=None)
+        mock_send_threaded_message.assert_called_once_with(
+            channel_id=self.channel_id,
+            thread_ts=self.thread_ts,
+            renderable=ANY,
+        )
+        mock_send_threaded_ephemeral_message.assert_not_called()
+        blocks = str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
+        assert AUTOFIX_OUT_OF_CREDITS_MESSAGE in blocks
+        assert "Configure auto-reload" in blocks
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_message")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
+    def test_on_trigger_autofix_out_of_credits_is_ephemeral_for_started_run(
+        self,
+        mock_send_threaded_ephemeral_message: MagicMock,
+        mock_send_threaded_message: MagicMock,
+    ) -> None:
+        ep = self._get_entrypoint()
+        ep.on_trigger_autofix_out_of_credits(started=True, denial_reason=None)
+        mock_send_threaded_ephemeral_message.assert_called_once_with(
+            channel_id=self.channel_id,
+            thread_ts=self.thread_ts,
+            renderable=ANY,
+            slack_user_id=self.slack_request.user_id,
+        )
+        mock_send_threaded_message.assert_not_called()
+        blocks = str(mock_send_threaded_ephemeral_message.call_args.kwargs["renderable"]["blocks"])
+        assert AUTOFIX_OUT_OF_CREDITS_MESSAGE in blocks
+        assert "Configure auto-reload" in blocks
+
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_on_trigger_autofix_success(self, mock_update_message: MagicMock) -> None:
         self.slack_request.data = {
@@ -238,7 +292,6 @@ class SlackAutofixEntrypointTest(TestCase):
         assert cache_payload["group_id"] == self.group.id
         assert cache_payload["threads"] == [self.thread]
         assert cache_payload["handoff_target"] is None
-        assert cache_payload["user_id"] == self.user.id
 
     @patch("sentry.seer.autofix.utils.read_preference_from_sentry_db")
     def test_create_autofix_cache_payload_captures_handoff_target(
@@ -258,8 +311,14 @@ class SlackAutofixEntrypointTest(TestCase):
         cache_payload = ep.create_autofix_cache_payload()
         assert cache_payload["handoff_target"] == CodingAgentProviderType.CURSOR_BACKGROUND_AGENT
 
+    @patch(
+        "sentry.seer.agent.client.make_agent_repos_request",
+        return_value=HTTPResponse(body=b"", status=500),
+    )
     @patch("sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates")
-    def test_on_autofix_update(self, mock_schedule_all_thread_updates: MagicMock) -> None:
+    def test_on_autofix_update(
+        self, mock_schedule_all_thread_updates: MagicMock, _mock_repos: MagicMock
+    ) -> None:
         ep = self._get_entrypoint()
         for event_type, event_payload in MOCK_SEER_WEBHOOKS.items():
             cache_payload = ep.create_autofix_cache_payload()
@@ -272,6 +331,111 @@ class SlackAutofixEntrypointTest(TestCase):
                 organization_id=cache_payload["organization_id"],
                 data=ANY,
             )
+
+    def _update_for(self, event_type: SentryAppEventType) -> SeerAutofixUpdate:
+        ep = self._get_entrypoint()
+        with patch(
+            "sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates"
+        ) as mock_schedule:
+            ep.on_autofix_update(
+                event_type=event_type,
+                event_payload=MOCK_SEER_WEBHOOKS[event_type],
+                cache_payload=ep.create_autofix_cache_payload(),
+            )
+        return mock_schedule.call_args.kwargs["data"]
+
+    def _create_single_run(self, stopping_point: AutofixStoppingPoint) -> None:
+        run = self.create_seer_run(
+            organization=self.organization,
+            type=SeerRunType.FEATURE_RUN,
+            seer_run_state_id=MOCK_RUN_ID,
+        )
+        self.create_seer_agent_run(
+            run=run, source=SINGLE_RUN_FEATURE_ID, extras={"stopping_point": stopping_point.value}
+        )
+
+    def test_single_run_root_cause_hides_plan_a_solution(self) -> None:
+        self._create_single_run(AutofixStoppingPoint.CODE_CHANGES)
+        update = self._update_for(SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED)
+        assert update.has_next_trigger is False
+
+    def test_step_run_root_cause_keeps_plan_a_solution(self) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=MOCK_RUN_ID)
+        update = self._update_for(SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED)
+        assert update.has_next_trigger is True
+
+    def test_single_run_opening_its_own_pr_hides_draft_a_pr(self) -> None:
+        self._create_single_run(AutofixStoppingPoint.OPEN_PR)
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is False
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_single_run_stopping_at_code_changes_keeps_draft_a_pr(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "owner/repo", "has_write_access": True}]
+        )
+        self._create_single_run(AutofixStoppingPoint.CODE_CHANGES)
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is True
+
+    def test_on_autofix_update_combines_earlier_stages(self) -> None:
+        ep = self._get_entrypoint()
+        event_payload = {
+            **MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_PR_CREATED],
+            "earlier_stages": [
+                {"event_type": event_type.value, "event_payload": MOCK_SEER_WEBHOOKS[event_type]}
+                for event_type in (
+                    SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED,
+                    SentryAppEventType.SEER_CODING_COMPLETED,
+                )
+            ],
+        }
+        with patch(
+            "sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates"
+        ) as mock_schedule:
+            ep.on_autofix_update(
+                event_type=SentryAppEventType.SEER_PR_CREATED,
+                event_payload=event_payload,
+                cache_payload=ep.create_autofix_cache_payload(),
+            )
+
+        data = mock_schedule.call_args.kwargs["data"]
+        assert data.current_point == AutofixStoppingPoint.OPEN_PR
+        root_cause, coding = data.earlier_stages
+        assert root_cause.current_point == AutofixStoppingPoint.ROOT_CAUSE
+        assert root_cause.summary == "Test description"
+        assert coding.current_point == AutofixStoppingPoint.CODE_CHANGES
+        assert (
+            coding.changes
+            == MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_CODING_COMPLETED]["changes"]
+        )
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_coding_completed_hides_draft_a_pr_without_write_access(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = seer_repos_response(
+            [{"repo_name": "owner/repo", "has_write_access": False}]
+        )
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is False
+        assert mock_repos.call_args.args[0] == {
+            "run_id": MOCK_RUN_ID,
+            "organization_id": self.organization.id,
+        }
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @patch("sentry.seer.agent.client.make_agent_repos_request")
+    def test_coding_completed_keeps_draft_a_pr_when_seer_cannot_report_access(
+        self, mock_repos: MagicMock
+    ) -> None:
+        mock_repos.return_value = HTTPResponse(body=b"", status=500)
+        update = self._update_for(SentryAppEventType.SEER_CODING_COMPLETED)
+        assert update.has_next_trigger is True
 
     @patch.object(SeerAutofixOperator, "has_access", return_value=True)
     @patch(
@@ -381,6 +545,86 @@ class SlackAutofixEntrypointTest(TestCase):
         "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
         return_value={"ok": True, "ts": "1234567890.000100"},
     )
+    def test_stopped_run_posts_earlier_stages_and_stop_as_one_message(
+        self, mock_send_threaded_message: MagicMock, _mock_has_access: MagicMock
+    ) -> None:
+        SeerOperatorAutofixCache.populate_post_autofix_cache(
+            entrypoint_key=SeerEntrypointKey.SLACK,
+            run_id=MOCK_RUN_ID,
+            cache_payload=self._get_entrypoint().create_autofix_cache_payload(),
+        )
+        root_cause = SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED
+        stop = {"reason": "The API key expired.", "suggestion": "Rotate the key."}
+
+        with self.tasks():
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_STOPPED,
+                event_payload={
+                    "run_id": MOCK_RUN_ID,
+                    "group_id": self.group.id,
+                    "stop": stop,
+                    "earlier_stages": [
+                        {
+                            "event_type": root_cause.value,
+                            "event_payload": MOCK_SEER_WEBHOOKS[root_cause],
+                        }
+                    ],
+                },
+                organization_id=self.organization.id,
+            )
+
+        mock_send_threaded_message.assert_called_once()
+        blocks = str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
+        assert blocks.index("Root Cause Analysis") < blocks.index("The API key expired.")
+        assert "Rotate the key." in blocks
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
+    def test_on_trigger_autofix_out_of_credits_for_daily_limit(
+        self, mock_send_threaded_ephemeral_message: MagicMock
+    ) -> None:
+        ep = self._get_entrypoint()
+        ep.on_trigger_autofix_out_of_credits(started=True, denial_reason="daily_cap_exceeded")
+        blocks = str(mock_send_threaded_ephemeral_message.call_args.kwargs["renderable"]["blocks"])
+        assert AUTOFIX_DAILY_LIMIT_MESSAGE in blocks
+        assert "Configure auto-reload" in blocks
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+        return_value={"ok": True, "ts": "1234567890.000100"},
+    )
+    def test_out_of_credits_run_at_the_daily_limit_posts_daily_limit_message(
+        self,
+        mock_send_threaded_message: MagicMock,
+        _mock_has_access: MagicMock,
+    ) -> None:
+        SeerOperatorAutofixCache.populate_post_autofix_cache(
+            entrypoint_key=SeerEntrypointKey.SLACK,
+            run_id=MOCK_RUN_ID,
+            cache_payload=self._get_entrypoint().create_autofix_cache_payload(),
+        )
+
+        with self.tasks():
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_ERRORED,
+                event_payload={
+                    "run_id": MOCK_RUN_ID,
+                    "group_id": self.group.id,
+                    "failure_reason": "out_of_credits",
+                    "denial_reason": "daily_cap_exceeded",
+                },
+                organization_id=self.organization.id,
+            )
+
+        blocks = str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
+        assert AUTOFIX_DAILY_LIMIT_MESSAGE in blocks
+        assert "Configure auto-reload" in blocks
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    @patch(
+        "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+        return_value={"ok": True, "ts": "1234567890.000100"},
+    )
     def test_out_of_credits_run_posts_out_of_credits_message(
         self,
         mock_send_threaded_message: MagicMock,
@@ -404,59 +648,9 @@ class SlackAutofixEntrypointTest(TestCase):
             )
 
         blocks = str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
-        assert AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE in blocks
-        assert "couldn't finish working on this issue" not in blocks
-
-    def _post_out_of_credits_message(self) -> str:
-        SeerOperatorAutofixCache.populate_post_autofix_cache(
-            entrypoint_key=SeerEntrypointKey.SLACK,
-            run_id=MOCK_RUN_ID,
-            cache_payload=self._get_entrypoint().create_autofix_cache_payload(),
-        )
-        with (
-            patch.object(SeerAutofixOperator, "has_access", return_value=True),
-            patch(
-                "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
-                return_value={"ok": True, "ts": "1234567890.000100"},
-            ) as mock_send_threaded_message,
-            self.tasks(),
-        ):
-            process_autofix_updates(
-                event_type=SentryAppEventType.SEER_ERRORED,
-                event_payload={
-                    "run_id": MOCK_RUN_ID,
-                    "group_id": self.group.id,
-                    "failure_reason": "out_of_credits",
-                },
-                organization_id=self.organization.id,
-            )
-        return str(mock_send_threaded_message.call_args.kwargs["renderable"]["blocks"])
-
-    @patch(
-        "sentry.models.organizationmember.OrganizationMember.get_scopes",
-        return_value=frozenset({"org:billing"}),
-    )
-    def test_out_of_credits_run_started_by_billing_member_posts_billing_message(
-        self, _mock_get_scopes: MagicMock
-    ) -> None:
-        blocks = self._post_out_of_credits_message()
-
-        assert AUTOFIX_OUT_OF_CREDITS_BILLING_MESSAGE in blocks
+        assert AUTOFIX_OUT_OF_CREDITS_MESSAGE in blocks
         assert "Configure auto-reload" in blocks
-
-    @patch(
-        "sentry.models.organizationmember.OrganizationMember.get_scopes",
-        return_value=frozenset({"org:billing"}),
-    )
-    def test_out_of_credits_run_without_a_starter_posts_member_message(
-        self, _mock_get_scopes: MagicMock
-    ) -> None:
-        self.slack_request.get_identity_user.return_value = None
-
-        blocks = self._post_out_of_credits_message()
-
-        assert AUTOFIX_OUT_OF_CREDITS_MEMBER_MESSAGE in blocks
-        assert "Contact Admin" in blocks
+        assert "couldn't finish working on this issue" not in blocks
 
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_ephemeral_message")
     @patch(
@@ -494,7 +688,6 @@ class SlackAutofixEntrypointTest(TestCase):
             slack_user_id=self.slack_user_id,
         )
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
         return_value=True,
@@ -679,6 +872,39 @@ class SlackAutofixEntrypointTest(TestCase):
 
         assert mock_process_thread_update.apply_async.call_count == len(threads)
 
+    @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update")
+    def test_schedule_all_thread_updates_one_thread_per_channel(
+        self, mock_process_thread_update: MagicMock
+    ) -> None:
+        busy_channel = [
+            SlackThreadDetails(thread_ts=f"1234567890.{i:06d}", channel_id="CBUSY000000")
+            for i in range(100)
+        ]
+        quiet_channel = SlackThreadDetails(thread_ts="1234567890.999999", channel_id="CQUIET00000")
+
+        schedule_all_thread_updates(
+            threads=[quiet_channel, *busy_channel],
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            data=self._create_update(AutofixStoppingPoint.SOLUTION),
+        )
+
+        scheduled = [
+            call.kwargs["kwargs"]["thread"]
+            for call in mock_process_thread_update.apply_async.call_args_list
+        ]
+        assert scheduled == [quiet_channel, busy_channel[-1]]
+
+    def test_get_latest_thread_per_channel(self) -> None:
+        older = SlackThreadDetails(thread_ts="1.000001", channel_id="C1")
+        same_ts_other_channel = SlackThreadDetails(thread_ts="1.000001", channel_id="C2")
+        latest = SlackThreadDetails(thread_ts="1.000002", channel_id="C1")
+
+        assert get_latest_thread_per_channel([older, same_ts_other_channel, latest]) == [
+            latest,
+            same_ts_other_channel,
+        ]
+
     @patch(
         "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
         return_value={"ok": True, "ts": "1234567890.000100"},
@@ -788,6 +1014,38 @@ class SlackAutofixEntrypointTest(TestCase):
         cache_payload = call_kwargs["cache_payload"]
         assert len(cache_payload["threads"]) == 1
 
+    @patch(
+        "sentry.seer.entrypoints.slack.entrypoint.SeerOperatorAutofixCache.populate_pre_autofix_cache",
+        return_value={"key": "just_returning_for_logging", "source": "group_id"},
+    )
+    @patch("sentry.seer.entrypoints.slack.entrypoint.SeerOperatorAutofixCache.get")
+    def test_prepare_slack_thread_for_autofix_updates_keeps_latest_thread_per_channel(
+        self, mock_cache_get: MagicMock, mock_populate_cache: MagicMock
+    ) -> None:
+        other_channel_thread = SlackThreadDetails(
+            thread_ts="9876543210.000001", channel_id="CEXISTING00"
+        )
+        older_same_channel_thread = SlackThreadDetails(
+            thread_ts="9876543210.000002", channel_id=self.channel_id
+        )
+        mock_cache_get.return_value = {
+            "payload": {"threads": [other_channel_thread, older_same_channel_thread]},
+            "source": "group_id",
+            "key": "test_key",
+        }
+
+        prepare_slack_thread_for_autofix_updates(
+            thread_ts=self.thread_ts,
+            channel_id=self.channel_id,
+            organization_id=self.organization.id,
+            integration_id=self.integration.id,
+            group=self.group,
+        )
+
+        cache_payload = mock_populate_cache.call_args.kwargs["cache_payload"]
+        new_thread = SlackThreadDetails(thread_ts=self.thread_ts, channel_id=self.channel_id)
+        assert cache_payload["threads"] == [other_channel_thread, new_thread]
+
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_update_existing_message_removes_all_buttons_for_non_root_cause(
         self, mock_update_message: MagicMock
@@ -857,7 +1115,6 @@ class SlackAutofixEntrypointTest(TestCase):
 
         mock_update_message.assert_called_once()
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_update_existing_message_records_sent(
@@ -1078,12 +1335,7 @@ class SlackAgentEntrypointTest(TestCase):
         assert payload["thread"]["thread_ts"] == self.thread_ts
         assert payload["thread"]["channel_id"] == self.channel_id
         assert payload["slack_user_id"] == self.slack_user_id
-        assert payload["user_id"] is None
 
-        ep.user_id = self.user.id
-        assert ep.create_agent_cache_payload()["user_id"] == self.user.id
-
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AGENT_RESPONSE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.integrations.slack.integration.SlackIntegration.update_message")
     def test_edit_thread_message_records_sent(
@@ -1420,52 +1672,21 @@ class SlackAgentEntrypointTest(TestCase):
         mock_send.assert_called_once()
         data = mock_send.call_args.kwargs["data"]
         assert isinstance(data, SeerAgentOutOfCredits)
-        assert data.has_billing_access is False
+        assert data.denial_reason is None
 
-    @patch(
-        "sentry.models.organizationmember.OrganizationMember.get_scopes",
-        return_value=frozenset({"org:billing"}),
-    )
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
-    def test_on_agent_update_out_of_credits_is_written_for_billing_sender(
-        self, mock_send: MagicMock, _mock_get_scopes: MagicMock
-    ) -> None:
-        ep = self._get_entrypoint()
-        ep.user_id = self.user.id
-        cache_payload = ep.create_agent_cache_payload()
+    def test_on_agent_update_out_of_credits_at_the_daily_limit(self, mock_send: MagicMock) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
         state = _agent_state(SEER_OUT_OF_CREDITS_TEXT)
         state.status = "error"
         state.failure_reason = "out_of_credits"
+        state.credit_denial_reason = "daily_cap_exceeded"
 
         SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
 
         data = mock_send.call_args.kwargs["data"]
         assert isinstance(data, SeerAgentOutOfCredits)
-        assert data.has_billing_access is True
-
-    @patch(
-        "sentry.models.organizationmember.OrganizationMember.get_scopes",
-        return_value=frozenset({"org:billing"}),
-    )
-    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
-    def test_on_agent_update_pr_out_of_credits_is_written_for_billing_sender(
-        self, mock_send: MagicMock, _mock_get_scopes: MagicMock
-    ) -> None:
-        ep = self._get_entrypoint()
-        ep.user_id = self.user.id
-        cache_payload = ep.create_agent_cache_payload()
-        state = _agent_state("I tried to open a PR.")
-        state.repo_pr_states["acme/web"] = RepoPRState(
-            repo_name="acme/web",
-            pr_creation_status="error",
-            pr_creation_error_code="out_of_credits",
-        )
-
-        SlackAgentEntrypoint.on_agent_update(cache_payload=cache_payload, run_id=12345, state=state)
-
-        notice = mock_send.call_args.kwargs["data"]
-        assert isinstance(notice, SeerAgentOutOfCredits)
-        assert notice.has_billing_access is True
+        assert data.denial_reason == "daily_cap_exceeded"
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
     def test_on_agent_update_pr_out_of_credits_posts_notice_once(
@@ -1885,16 +2106,14 @@ def _slack_response(data: dict[str, Any]) -> SlackResponse:
 
 def _hypothesis(**overrides: Any) -> dict[str, Any]:
     return {
-        "id": "h1",
-        "order": 0,
-        "generation": 1,
         "statement": "Database or cache degradation delayed the response",
         "rationale": "Server response time rose with the breach.",
-        "effectiveStatus": "investigating",
-        "agentVerdict": None,
         "verificationSteps": [
-            {"id": "s1", "order": 0, "title": "Read the error logs", "status": "completed"},
-            {"id": "s2", "order": 1, "title": "Compare cache behavior", "status": "running"},
+            {
+                "title": "Compare cache behavior",
+                "objective": "Find out whether cache misses rose.",
+                "method": "Compare the hit rate before and during the breach.",
+            },
         ],
         **overrides,
     }
@@ -1956,11 +2175,21 @@ class SlackInvestigationEntrypointTest(TestCase):
             provider="slack",
             metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
         )
+        self.group = self.create_group(project=self.project, create_open_period=False)
+        self.open_period = GroupOpenPeriod.objects.create(
+            group=self.group,
+            project=self.project,
+            date_started=datetime(2024, 8, 27, 9, 0, tzinfo=UTC),
+            date_ended=datetime(2024, 8, 27, 12, 0, tzinfo=UTC),
+        )
         self.investigation = self.create_notebook(
             organization=self.organization,
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
             source={
                 "type": "metric_open_period",
+                "ref": {"groupId": str(self.group.id), "openPeriodId": str(self.open_period.id)},
                 "snapshot": {
+                    "project": {"id": str(self.project.id)},
                     "monitor": {
                         "name": "FCP on organization login pages",
                         "query": "transaction:/auth/login/[org]/",
@@ -1971,12 +2200,11 @@ class SlackInvestigationEntrypointTest(TestCase):
                     },
                 },
             },
+            source_key=f"v2:metric_open_period:{self.group.id}:{self.open_period.id}",
+            source_revision=1,
         )
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation,
-            phase=InvestigationOrchestrationPhase.INVESTIGATING,
-            status=InvestigationOrchestrationStatus.PROCESSING,
-        )
+        self.create_notebook_project(self.investigation, self.project)
+        self._bind_workflow_run()
         self.mock_update = self.enterContext(
             patch(
                 "slack_sdk.web.client.WebClient.chat_update",
@@ -1989,6 +2217,13 @@ class SlackInvestigationEntrypointTest(TestCase):
                 return_value=_slack_response({"ok": True, "ts": self.status_ts}),
             )
         )
+
+    def _bind_workflow_run(self) -> None:
+        self.workflow_run = self.create_workflow_run(self.organization, self.user)
+        self.scan = self.create_workflow_node_run(
+            self.workflow_run, "broad_scan", {"output_schema": "BroadScanArtifact"}
+        )
+        self.binding = self.create_notebook_workflow_run(self.investigation, self.workflow_run)
 
     def _get_entrypoint(self) -> SlackInvestigationEntrypoint:
         slack_request = Mock()
@@ -2003,7 +2238,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         )
 
     def _set_cache(
-        self, *, status_message_ts: str | None = "1712345678.444444"
+        self, *, status_message_ts: str | None = "1712345678.444444", started_sent: bool = True
     ) -> SlackInvestigationCachePayload:
         cache_payload = SlackInvestigationCachePayload(
             organization_id=self.organization.id,
@@ -2024,7 +2259,10 @@ class SlackInvestigationEntrypointTest(TestCase):
             channel_id=self.channel_id,
             thread_ts=self.message_ts,
         ).update(
-            provider_data={"status_message_ts": status_message_ts} if status_message_ts else {}
+            provider_data={
+                "started_sent": started_sent,
+                **({"status_message_ts": status_message_ts} if status_message_ts else {}),
+            }
         )
         return cache_payload
 
@@ -2044,19 +2282,13 @@ class SlackInvestigationEntrypointTest(TestCase):
             entrypoint_key="slack", investigation_id=self.investigation.id
         )
 
-    def _update(
-        self,
-        hypotheses: list[dict[str, Any]],
-        updated_at: datetime = datetime(2024, 8, 27, 11, 0, tzinfo=UTC),
-    ) -> None:
-        self.orchestration_run.projection = {"hypotheses": hypotheses}
-        InvestigationOrchestrationRun.objects.filter(id=self.orchestration_run.id).update(
-            projection=self.orchestration_run.projection, date_updated=updated_at
-        )
+    def _update(self, hypotheses: list[dict[str, Any]]) -> None:
+        state = {**self.scan.checkpoint["state"], "output": {"hypotheses": hypotheses}}
+        self.scan.update(checkpoint={**self.scan.checkpoint, "state": state})
         cache_payload = self._get_cache()
         assert cache_payload is not None
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
     def _updated_blocks(self) -> list[Any]:
@@ -2079,10 +2311,8 @@ class SlackInvestigationEntrypointTest(TestCase):
             "detail": task_card["details"]["elements"][0]["elements"][0]["text"],
         }
 
-    def _set_status(self, status: InvestigationOrchestrationStatus) -> None:
-        InvestigationOrchestrationRun.objects.filter(id=self.orchestration_run.id).update(
-            status=status
-        )
+    def _set_status(self, status: str) -> None:
+        self.workflow_run.update(checkpoint={**self.workflow_run.checkpoint, "status": status})
 
     def _set_summary(self, summary: str | None, description: str | None = None) -> None:
         Notebook.objects.filter(id=self.investigation.id).update(
@@ -2101,13 +2331,80 @@ class SlackInvestigationEntrypointTest(TestCase):
         return [section.text.text for section in sections]
 
     def test_trigger_success_leaves_status_message_to_updates(self) -> None:
+        assert (
+            investigation_entrypoint_registry.get(SeerEntrypointKey.SLACK)
+            is SlackInvestigationEntrypoint
+        )
         entrypoint = self._get_entrypoint()
 
+        entrypoint.on_trigger_investigation_success(investigation=self.investigation)
         entrypoint.on_trigger_investigation_success(investigation=self.investigation)
 
         (started_call,) = self.mock_post_message.call_args_list
         assert started_call.kwargs["text"] != "Investigating FCP on organization login pages"
-        assert not self._investigation_threads().exists()
+        assert self._get_state() == {"started_sent": True}
+
+    def test_trigger_does_not_announce_terminal_run(self) -> None:
+        for status in ("succeeded", "failed", "cancelled"):
+            self._set_status(status)
+
+            self._get_entrypoint().on_trigger_investigation_success(
+                investigation=self.investigation
+            )
+
+            self.mock_post_message.assert_not_called()
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_trigger_lock_contention_defers_announcement(self, mock_record: Mock) -> None:
+        self._set_cache(status_message_ts=None, started_sent=False)
+
+        with _get_investigation_lock(self.investigation.id).acquire():
+            self._get_entrypoint().on_trigger_investigation_success(
+                investigation=self.investigation
+            )
+
+        self.mock_post_message.assert_not_called()
+        assert not self._get_state().get("started_sent")
+        assert_halt_metric(mock_record, UnableToAcquireLock())
+
+        self._update([])
+        self._update([])
+
+        started_call, status_call = self.mock_post_message.call_args_list
+        assert started_call.kwargs["text"] == (
+            f"<@{self.slack_user_id}> started a Seer investigation for this alert."
+        )
+        assert status_call.kwargs["text"] == "Investigating FCP on organization login pages"
+        assert self._get_state()["started_sent"] is True
+
+    def test_started_delivery_preserves_thread_state(self) -> None:
+        self._set_cache(started_sent=False)
+
+        self._get_entrypoint().on_trigger_investigation_success(investigation=self.investigation)
+
+        assert self._get_state() == {"status_message_ts": self.status_ts, "started_sent": True}
+
+    def test_started_delivery_failure_can_be_retried(self) -> None:
+        self.mock_post_message.side_effect = TypedSlackApiError(
+            "error", _slack_response({"ok": False, "error": "invalid_blocks"})
+        )
+        entrypoint = self._get_entrypoint()
+
+        entrypoint.on_trigger_investigation_success(investigation=self.investigation)
+
+        assert not self._get_state().get("started_sent")
+        self.mock_post_message.side_effect = None
+        entrypoint.on_trigger_investigation_success(investigation=self.investigation)
+
+        assert self.mock_post_message.call_count == 2
+        assert self._get_state()["started_sent"] is True
+
+    def test_started_delivery_without_timestamp_remains_unsent(self) -> None:
+        self.mock_post_message.return_value = _slack_response({"ok": True})
+
+        self._get_entrypoint().on_trigger_investigation_success(investigation=self.investigation)
+
+        assert not self._get_state().get("started_sent")
 
     def test_updates_skip_disabled_organization_integration(self) -> None:
         self._set_cache()
@@ -2149,10 +2446,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert state["status_message_ts"] == self.status_ts
         assert state["last_sent_state"] is not None
 
-    @override_options(
-        {"notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_STATUS]}
-    )
-    @patch("sentry.seer.entrypoints.slack.entrypoint.record_sent")
+    @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
     def test_status_message_links_are_tracked(self, mock_record_sent: Mock) -> None:
         self._set_cache(status_message_ts=None)
         self._update([])
@@ -2194,59 +2488,82 @@ class SlackInvestigationEntrypointTest(TestCase):
         }
 
     def test_task_card_follows_run_phase(self) -> None:
-        cases = {
-            InvestigationOrchestrationPhase.BROAD_SCAN: {
-                "title": "Gathering context",
-                "status": "in_progress",
-                "detail": "Comparing the alert with related telemetry.",
-            },
-            InvestigationOrchestrationPhase.JUDGING: {
-                "title": "Reviewing findings",
-                "status": "in_progress",
-                "detail": "Reviewing the evidence behind each verdict and identifying what remains uncertain.",
-            },
-            InvestigationOrchestrationPhase.REPORTING: {
-                "title": "Preparing conclusion",
-                "status": "in_progress",
-                "detail": "Bringing the evidence, remaining uncertainty, and suggested next steps into a conclusion.",
-            },
-            InvestigationOrchestrationPhase.COMPLETED: {
-                "title": "Investigation complete",
-                "status": "complete",
-                "detail": "Seer finished checking every hypothesis.",
-            },
-        }
-        for phase, task_card in cases.items():
-            InvestigationOrchestrationRun.objects.filter(id=self.orchestration_run.id).update(
-                phase=phase
-            )
+        judgment = self.create_workflow_node_run(
+            self.workflow_run,
+            "judgment",
+            {"output_schema": "HypothesisJudgmentArtifact"},
+            status="pending",
+        )
+        writer = self.create_workflow_node_run(
+            self.workflow_run, "notebook/write", {}, status="pending"
+        )
+        cases: list[tuple[WorkflowNodeRun | WorkflowRun, str, dict[str, str]]] = [
+            (
+                self.scan,
+                "running",
+                {
+                    "title": "Gathering context",
+                    "status": "in_progress",
+                    "detail": "Comparing the alert with related telemetry.",
+                },
+            ),
+            (
+                judgment,
+                "running",
+                {
+                    "title": "Reviewing findings",
+                    "status": "in_progress",
+                    "detail": "Reviewing the evidence behind each verdict and identifying what remains uncertain.",
+                },
+            ),
+            (
+                writer,
+                "running",
+                {
+                    "title": "Preparing conclusion",
+                    "status": "in_progress",
+                    "detail": "Bringing the evidence, remaining uncertainty, and suggested next steps into a conclusion.",
+                },
+            ),
+            (
+                self.workflow_run,
+                "succeeded",
+                {
+                    "title": "Investigation complete",
+                    "status": "complete",
+                    "detail": "Seer finished checking every hypothesis.",
+                },
+            ),
+        ]
+        for step, status, task_card in cases:
+            step.update(checkpoint={**step.checkpoint, "status": status})
             self._set_cache()
 
             self._update([_hypothesis()])
 
-            assert self._task_card(self._updated_blocks()) == task_card, phase
+            assert self._task_card(self._updated_blocks()) == task_card
+            step.update(checkpoint={**step.checkpoint, "status": "succeeded"})
 
     def test_failed_or_cancelled_run_shows_interrupted(self) -> None:
-        for status in (
-            InvestigationOrchestrationStatus.FAILED,
-            InvestigationOrchestrationStatus.CANCELLED,
-        ):
+        supported = _hypothesis(statement="A slow lookup blocked the page")
+        self.create_workflow_node_run(
+            self.workflow_run,
+            "judgment",
+            {
+                "output_schema": "HypothesisJudgmentArtifact",
+                "input": {"hypothesis": supported},
+                "output": {
+                    "verdict": "supported",
+                    "confidence": 0.9,
+                    "rationale": "Cache misses exposed a slow lookup.",
+                },
+            },
+        )
+        for status in ("failed", "cancelled"):
             self._set_cache()
-            InvestigationOrchestrationRun.objects.filter(id=self.orchestration_run.id).update(
-                status=status
-            )
+            self._set_status(status)
 
-            self._update(
-                [
-                    _hypothesis(id="h1", order=0),
-                    _hypothesis(
-                        id="h2",
-                        order=1,
-                        effectiveStatus="supported",
-                        agentVerdict={"rationale": "Cache misses exposed a slow lookup."},
-                    ),
-                ]
-            )
+            self._update([_hypothesis(), supported])
 
             quotes = self._quotes(self._updated_blocks())
             assert [(quote[1]["text"], quote[2]["text"]) for quote in quotes] == [
@@ -2264,14 +2581,12 @@ class SlackInvestigationEntrypointTest(TestCase):
             }, status
 
     def test_run_awaiting_input_shows_waiting_card(self) -> None:
-        self._set_cache()
-        InvestigationOrchestrationRun.objects.filter(id=self.orchestration_run.id).update(
-            phase=InvestigationOrchestrationPhase.INVESTIGATING,
-            status=InvestigationOrchestrationStatus.AWAITING_INPUT,
-        )
+        self._set_cache(started_sent=False)
+        self._set_status("awaiting_input")
 
         self._update([_hypothesis()])
 
+        assert self._get_state()["started_sent"] is True
         assert self._task_card(self._updated_blocks()) == {
             "title": "Waiting for input",
             "status": "error",
@@ -2299,7 +2614,7 @@ class SlackInvestigationEntrypointTest(TestCase):
 
             assert self._get_cache() is not None
 
-    @patch("sentry.seer.entrypoints.slack.entrypoint.record_sent")
+    @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_integration_error_on_update_is_swallowed(
         self, mock_record: Mock, mock_record_sent: Mock
@@ -2311,7 +2626,7 @@ class SlackInvestigationEntrypointTest(TestCase):
 
         self._update([_hypothesis()])
 
-        assert self._get_state() == {"status_message_ts": self.status_ts}
+        assert self._get_state() == {"status_message_ts": self.status_ts, "started_sent": True}
         assert_halt_metric(mock_record, IntegrationError())
         mock_record_sent.assert_not_called()
 
@@ -2322,7 +2637,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         lock.blocking_acquire.side_effect = UnableToAcquireLock("locked")
 
         with (
-            patch("sentry.seer.entrypoints.slack.entrypoint.locks.get", return_value=lock),
+            patch("sentry.seer.entrypoints.slack.investigation.locks.get", return_value=lock),
             pytest.raises(UnableToAcquireLock),
         ):
             self._update([_hypothesis()])
@@ -2337,23 +2652,18 @@ class SlackInvestigationEntrypointTest(TestCase):
         self.mock_update.reset_mock()
 
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
         self.mock_update.assert_not_called()
         self.mock_post_message.assert_not_called()
 
-    def test_stale_run_argument_uses_latest_run(self) -> None:
+    def test_update_uses_the_latest_run(self) -> None:
         self._set_cache()
-        stale_run = InvestigationOrchestrationRun.objects.get(id=self.orchestration_run.id)
-        self.orchestration_run.projection = {"hypotheses": [_hypothesis(statement="Latest")]}
-        self.orchestration_run.save(update_fields=["projection"])
-        cache_payload = self._get_cache()
-        assert cache_payload is not None
+        self._update([_hypothesis()])
+        self._bind_workflow_run()
 
-        SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=stale_run
-        )
+        self._update([_hypothesis(statement="Latest")])
 
         (quote,) = self._quotes(self._updated_blocks())
         assert quote[0]["text"] == "1. Latest"
@@ -2361,7 +2671,7 @@ class SlackInvestigationEntrypointTest(TestCase):
     def test_completed_run_posts_conclusion_once(self) -> None:
         self._set_cache()
         self._set_summary("A release added a slow font", "Preload the font.")
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
         self._update([_hypothesis()])
         self._update([_hypothesis()])
@@ -2371,12 +2681,17 @@ class SlackInvestigationEntrypointTest(TestCase):
         state = self._get_state()
         assert state["final_sent"] is True
 
-    def test_conclusion_posts_when_status_is_unchanged(self) -> None:
+    def test_conclusion_is_retried_when_status_is_unchanged(self) -> None:
         self._set_cache()
         self._set_summary("A release added a slow font")
+        self._set_status("succeeded")
+        self.mock_post_message.side_effect = TypedSlackApiError(
+            "error", _slack_response({"ok": False, "error": "ratelimited"})
+        )
         self._update([_hypothesis()])
+        self.mock_update.assert_called_once()
         self.mock_update.reset_mock()
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self.mock_post_message.reset_mock(side_effect=True)
 
         self._update([_hypothesis()])
 
@@ -2385,10 +2700,7 @@ class SlackInvestigationEntrypointTest(TestCase):
 
     def test_failed_or_cancelled_run_posts_no_conclusion(self) -> None:
         self._set_summary("A release added a slow font")
-        for status in (
-            InvestigationOrchestrationStatus.FAILED,
-            InvestigationOrchestrationStatus.CANCELLED,
-        ):
+        for status in ("failed", "cancelled"):
             self._set_cache()
             self._set_status(status)
 
@@ -2399,7 +2711,7 @@ class SlackInvestigationEntrypointTest(TestCase):
     def test_conclusion_escapes_and_truncates_the_summary(self) -> None:
         self._set_cache()
         self._set_summary("<!channel> & friends", "a" * 3000)
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
         self._update([_hypothesis()])
 
@@ -2412,11 +2724,12 @@ class SlackInvestigationEntrypointTest(TestCase):
         self._set_summary("A release added a slow font")
         self.create_notebook_action_request(
             notebook=self.investigation,
+            workflow_run=self.binding,
             primary=True,
             title="Preload the font",
             rationale="It stops blocking the first paint.",
         )
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
         self._update([_hypothesis()])
 
@@ -2428,17 +2741,24 @@ class SlackInvestigationEntrypointTest(TestCase):
     def test_conclusion_skips_next_steps_that_are_not_current(self) -> None:
         self._set_cache()
         self._set_summary("A release added a slow font")
-        self.create_notebook_action_request(notebook=self.investigation, key="not-primary")
         self.create_notebook_action_request(
             notebook=self.investigation,
+            workflow_run=self.binding,
+            key="other-run",
+            primary=True,
+        )
+        self._bind_workflow_run()
+        self.create_notebook_action_request(
+            notebook=self.investigation, workflow_run=self.binding, key="not-primary"
+        )
+        self.create_notebook_action_request(
+            notebook=self.investigation,
+            workflow_run=self.binding,
             key="withdrawn",
             primary=True,
             state=NotebookActionRequestState.WITHDRAWN,
         )
-        self.create_notebook_action_request(
-            notebook=self.investigation, key="other-report", primary=True, producer_revision=1
-        )
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
         self._update([_hypothesis()])
 
@@ -2448,9 +2768,13 @@ class SlackInvestigationEntrypointTest(TestCase):
         self._set_cache()
         self._set_summary("A release added a slow font")
         self.create_notebook_action_request(
-            notebook=self.investigation, primary=True, title="Act", rationale="a" * 3000
+            notebook=self.investigation,
+            workflow_run=self.binding,
+            primary=True,
+            title="Act",
+            rationale="a" * 3000,
         )
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
         self._update([_hypothesis()])
 
@@ -2461,7 +2785,7 @@ class SlackInvestigationEntrypointTest(TestCase):
     def test_no_summary_marks_final_sent(self) -> None:
         self._set_cache()
         self._set_summary(None)
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
         self._update([_hypothesis()])
 
@@ -2472,7 +2796,7 @@ class SlackInvestigationEntrypointTest(TestCase):
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_failed_conclusion_post_leaves_final_sent_unset(self, mock_record: Mock) -> None:
         self._set_summary("A release added a slow font")
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
         for error, halt_count in (("ratelimited", 2), ("invalid_blocks", 1)):
             self._set_cache()
             mock_record.reset_mock()
@@ -2491,24 +2815,6 @@ class SlackInvestigationEntrypointTest(TestCase):
                 if call.args[0] == EventLifecycleOutcome.HALTED
             ]
             assert len(halts) == halt_count, error
-
-    def _use_open_period(self) -> None:
-        self.group = self.create_group(project=self.project, create_open_period=False)
-        self.open_period = GroupOpenPeriod.objects.create(
-            group=self.group,
-            project=self.project,
-            date_started=datetime(2024, 8, 27, 9, 0, tzinfo=UTC),
-            date_ended=datetime(2024, 8, 27, 12, 0, tzinfo=UTC),
-        )
-        self.investigation.update(
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source={
-                **self.investigation.source,
-                "ref": {"groupId": str(self.group.id), "openPeriodId": str(self.open_period.id)},
-            },
-            source_key="open-period",
-            source_revision=1,
-        )
 
     def _alert_thread(
         self,
@@ -2551,13 +2857,13 @@ class SlackInvestigationEntrypointTest(TestCase):
 
     def _complete_with_conclusion(self) -> None:
         self._set_summary("The release added a slow font.")
-        self._set_status(InvestigationOrchestrationStatus.COMPLETED)
+        self._set_status("succeeded")
 
     def _update_alert_threads(
         self, cache_payload: SlackInvestigationCachePayload | None = None
     ) -> None:
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
     def _posts(self) -> list[tuple[str, str, str]]:
@@ -2565,15 +2871,45 @@ class SlackInvestigationEntrypointTest(TestCase):
             (
                 call.kwargs["channel"],
                 call.kwargs["thread_ts"],
-                "conclusion"
-                if call.kwargs["text"] == "Seer finished the investigation"
-                else "status",
+                {
+                    "Seer finished the investigation": "conclusion",
+                    "Sentry started a Seer investigation for this alert.": "started",
+                    f"<@{self.slack_user_id}> started a Seer investigation for this alert.": "started",
+                }.get(call.kwargs["text"], "status"),
             )
             for call in self.mock_post_message.call_args_list
         ]
 
+    def test_alert_and_linked_runs_receive_start_and_conclusion_once(self) -> None:
+        self._alert_thread(self.channel_id)
+        for ts in ("10.1", "20.1"):
+            run = Factories.create_seer_workflow_run(self.organization)
+            execution = Factories.create_seer_workflow_run_execution(run)
+            Factories.create_seer_workflow_output_link(execution, notebook=self.investigation)
+            ThreadingService.get_or_create_thread(
+                threading_config={
+                    "key_type": NotificationSource.SEER_AUTOMATION_RUN_STARTED,
+                    "provider_key": NotificationProviderKey.SLACK,
+                    "key_data": {"run_id": run.id, "integration_id": self.integration.id},
+                    "object_type": NotificationThreadObjectType.SEER_WORKFLOW_RUN,
+                    "object_id": run.id,
+                    "integration_id": self.integration.id,
+                    "target_id": self.channel_id,
+                    "thread_identifier": ts,
+                    "provider_data": None,
+                }
+            )
+        self._update_alert_threads()
+        self._complete_with_conclusion()
+        self._update_alert_threads()
+        self._update_alert_threads()
+        assert sorted(self._posts()) == sorted(
+            (self.channel_id, ts, message)
+            for ts in (self.message_ts, "10.1", "20.1")
+            for message in ("started", "conclusion")
+        )
+
     def test_alert_threads_get_conclusion(self) -> None:
-        self._use_open_period()
         other = self._create_other_integration("TXXXXXXXXX4")
         self._alert_thread("CALERT0001")
         self._alert_thread("CALERT0002", integration_id=other.id)
@@ -2587,7 +2923,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         ]
 
     def test_alert_threads_skip_disabled_organization_integration(self) -> None:
-        self._use_open_period()
         other = self._create_other_integration("TXXXXXXXXX4")
         with assume_test_silo_mode(SiloMode.CONTROL):
             OrganizationIntegration.objects.filter(
@@ -2603,7 +2938,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert not self._get_state("CDISABLED1").get("final_sent")
 
     def test_delayed_alert_thread_gets_conclusion(self) -> None:
-        self._use_open_period()
         self._alert_thread("CALERT0001", date_added=datetime(2024, 8, 27, 13, 0, tzinfo=UTC))
         self._complete_with_conclusion()
 
@@ -2611,17 +2945,153 @@ class SlackInvestigationEntrypointTest(TestCase):
 
         assert self._posts() == [("CALERT0001", self.message_ts, "conclusion")]
 
-    def test_alert_threads_wait_for_completed_run(self) -> None:
-        self._use_open_period()
+    def test_alert_threads_get_started_announcement_once(self) -> None:
         self._alert_thread("CALERT0001")
-        self._set_summary("The release added a slow font.")
+
+        self._update_alert_threads()
+        self._update_alert_threads()
+
+        assert self._posts() == [("CALERT0001", self.message_ts, "started")]
+        assert self._get_state("CALERT0001") == {"started_sent": True}
+
+    def test_started_announcements_reach_multiple_workspaces_without_click_cache(self) -> None:
+        other = self._create_other_integration("TXXXXXXXXX4")
+        self._alert_thread("CALERT0001")
+        self._alert_thread("CALERT0002", integration_id=other.id)
 
         self._update_alert_threads()
 
-        self.mock_post_message.assert_not_called()
+        assert sorted(self._posts()) == [
+            ("CALERT0001", self.message_ts, "started"),
+            ("CALERT0002", self.message_ts, "started"),
+        ]
+        assert [call.kwargs["text"] for call in self.mock_post_message.call_args_list] == [
+            "Sentry started a Seer investigation for this alert.",
+            "Sentry started a Seer investigation for this alert.",
+        ]
+        assert self._get_state("CALERT0001") == {"started_sent": True}
+        assert self._get_state("CALERT0002") == {"started_sent": True}
+        self.mock_update.assert_not_called()
+
+    def test_click_then_update_shares_started_delivery_state(self) -> None:
+        cache_payload = self._set_cache(status_message_ts=None, started_sent=False)
+        self._alert_thread(self.channel_id)
+        self._alert_thread("CALERT0002")
+
+        self._get_entrypoint().on_trigger_investigation_success(investigation=self.investigation)
+        self._update_alert_threads(cache_payload)
+        self._update_alert_threads(cache_payload)
+
+        assert self._posts() == [
+            (self.channel_id, self.message_ts, "started"),
+            ("CALERT0002", self.message_ts, "started"),
+            (self.channel_id, self.message_ts, "status"),
+        ]
+        assert self.mock_post_message.call_args_list[1].kwargs["text"] == (
+            "Sentry started a Seer investigation for this alert."
+        )
+        assert self._get_state()["started_sent"] is True
+        assert self._get_state()["status_message_ts"] == self.status_ts
+        assert self._get_state("CALERT0002") == {"started_sent": True}
+
+    def test_update_then_click_shares_started_delivery_state(self) -> None:
+        cache_payload = self._set_cache(status_message_ts=None, started_sent=False)
+        self._alert_thread(self.channel_id)
+
+        self._update_alert_threads(cache_payload)
+        self._get_entrypoint().on_trigger_investigation_success(investigation=self.investigation)
+
+        assert self._posts() == [
+            (self.channel_id, self.message_ts, "started"),
+            (self.channel_id, self.message_ts, "status"),
+        ]
+        assert self.mock_post_message.call_args_list[0].kwargs["text"] == (
+            f"<@{self.slack_user_id}> started a Seer investigation for this alert."
+        )
+
+    def test_missing_started_marker_announces_clicked_thread_without_saved_alert(self) -> None:
+        cache_payload = self._set_cache()
+        self._investigation_threads().get().update(
+            provider_data={"status_message_ts": self.status_ts}
+        )
+
+        self._update_alert_threads(cache_payload)
+        self._update_alert_threads(cache_payload)
+
+        assert self._posts() == [(self.channel_id, self.message_ts, "started")]
+        assert self._get_state()["started_sent"] is True
+        assert self._get_state()["last_sent_state"]
+
+    def test_started_failure_does_not_block_other_threads_or_progress(self) -> None:
+        cache_payload = self._set_cache(status_message_ts=None, started_sent=False)
+        other = self._create_other_integration("TXXXXXXXXX4")
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            OrganizationIntegration.objects.filter(
+                organization_id=self.organization.id, integration_id=other.id
+            ).update(status=ObjectStatus.DISABLED)
+        self._alert_thread("CDISABLED1", integration_id=other.id)
+        self._alert_thread("CERROR0001")
+        self._alert_thread("CALERT0001")
+
+        def post_message(**kwargs: Any) -> SlackResponse:
+            if kwargs["channel"] in (self.channel_id, "CERROR0001") and "started" in kwargs["text"]:
+                raise TypedSlackApiError(
+                    "error", _slack_response({"ok": False, "error": "invalid_blocks"})
+                )
+            return _slack_response({"ok": True, "ts": self.status_ts})
+
+        self.mock_post_message.side_effect = post_message
+        self._update_alert_threads(cache_payload)
+
+        assert self._get_state()["status_message_ts"] == self.status_ts
+        assert not self._get_state().get("started_sent")
+        assert not self._get_state("CERROR0001").get("started_sent")
+        assert self._get_state("CALERT0001") == {"started_sent": True}
+        assert not self._investigation_threads().filter(target_id="CDISABLED1").exists()
+
+        self.mock_post_message.side_effect = None
+        self.mock_post_message.reset_mock()
+        self._update_alert_threads(cache_payload)
+        self._update_alert_threads(cache_payload)
+
+        assert self._posts() == [
+            (self.channel_id, self.message_ts, "started"),
+            ("CERROR0001", self.message_ts, "started"),
+        ]
+        assert self._get_state()["started_sent"] is True
+        assert self._get_state("CERROR0001")["started_sent"] is True
+
+    def test_late_threads_get_started_only_while_run_is_active(self) -> None:
+        self._alert_thread("CALERT0001")
+        self._update_alert_threads()
+        self._alert_thread("CALERT0002")
+        self._update_alert_threads()
+        self._complete_with_conclusion()
+        self._alert_thread("CALERT0003")
+
+        self._update_alert_threads()
+
+        assert sorted(self._posts()) == [
+            ("CALERT0001", self.message_ts, "conclusion"),
+            ("CALERT0001", self.message_ts, "started"),
+            ("CALERT0002", self.message_ts, "conclusion"),
+            ("CALERT0002", self.message_ts, "started"),
+            ("CALERT0003", self.message_ts, "conclusion"),
+        ]
+        assert self._get_state("CALERT0001") == {"started_sent": True, "final_sent": True}
+        assert self._get_state("CALERT0003") == {"final_sent": True}
+
+    def test_update_does_not_announce_terminal_run(self) -> None:
+        self._alert_thread("CALERT0001")
+        self._set_summary(None)
+        for status in ("succeeded", "failed", "cancelled"):
+            self._set_status(status)
+
+            self._update_alert_threads()
+
+            self.mock_post_message.assert_not_called()
 
     def test_clicked_thread_gets_conclusion_once(self) -> None:
-        self._use_open_period()
         cache_payload = self._set_cache(status_message_ts=None)
         self._alert_thread(self.channel_id)
         self._alert_thread("CALERT0002")
@@ -2639,7 +3109,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert self._get_state("CALERT0002") == {"final_sent": True}
 
     def test_alert_threads_get_conclusion_once(self) -> None:
-        self._use_open_period()
         self._alert_thread("CALERT0001")
         self._complete_with_conclusion()
 
@@ -2649,7 +3118,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert self._posts() == [("CALERT0001", self.message_ts, "conclusion")]
 
     def test_failed_alert_thread_conclusion_is_retried_on_next_update(self) -> None:
-        self._use_open_period()
         self._alert_thread("CALERT0001")
         self._complete_with_conclusion()
         self.mock_post_message.side_effect = TypedSlackApiError(
@@ -2668,7 +3136,6 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert self._get_state("CALERT0001") == {"final_sent": True}
 
     def test_alert_threads_outside_open_period_or_slack_are_skipped(self) -> None:
-        self._use_open_period()
         other_group = self.create_group(project=self.project, create_open_period=False)
         self._alert_thread("CALERT0001")
         self._alert_thread("CBEFORE001", open_period_start=datetime(2024, 8, 27, 8, 0, tzinfo=UTC))
@@ -2678,15 +3145,19 @@ class SlackInvestigationEntrypointTest(TestCase):
         self._alert_thread("CMSTEAMS01", provider_key=NotificationProviderKey.MSTEAMS)
         self._alert_thread("CISSUE0001", key_type=NotificationSource.ISSUE)
         self._alert_thread("CNOINTEGR1", has_integration=False)
+
+        self._update_alert_threads()
         self._complete_with_conclusion()
 
         self._update_alert_threads()
 
-        assert self._posts() == [("CALERT0001", self.message_ts, "conclusion")]
+        assert self._posts() == [
+            ("CALERT0001", self.message_ts, "started"),
+            ("CALERT0001", self.message_ts, "conclusion"),
+        ]
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_alert_thread_failure_does_not_block_others(self, mock_record: Mock) -> None:
-        self._use_open_period()
         disabled = self._create_other_integration("TXXXXXXXXX4", status=ObjectStatus.DISABLED)
         self._alert_thread("CDISABLED1", integration_id=disabled.id)
         self._alert_thread("CERROR0001")

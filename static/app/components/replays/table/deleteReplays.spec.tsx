@@ -6,8 +6,8 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {toast} from '@sentry/scraps/toast';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import {DeleteReplays} from './deleteReplays';
 
@@ -66,9 +66,7 @@ describe('DeleteReplays', () => {
 
   it('shows the returned range error when the request exceeds the 30 day limit', async () => {
     rejectWith({
-      data: {
-        non_field_errors: ['you cannot delete more than 30 days of data at a time'],
-      },
+      data: {non_field_errors: ['you cannot delete more than 30 days of data at a time']},
     });
 
     renderDeleteReplays();

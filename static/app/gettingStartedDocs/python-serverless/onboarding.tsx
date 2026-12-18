@@ -5,6 +5,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {
   StepType,
   type DocsParams,
+  type NextStep,
   type OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {logsVerify} from 'sentry/gettingStartedDocs/python/logs';
@@ -87,9 +88,7 @@ export const onboarding: OnboardingConfig = {
       content: [
         {
           type: 'text',
-          text: tct('Install [code:sentry-sdk] from PyPI:', {
-            code: <code />,
-          }),
+          text: tct('Install [code:sentry-sdk] from PyPI:', {code: <code />}),
         },
         getPythonInstallCodeBlock(),
       ],
@@ -106,11 +105,7 @@ export const onboarding: OnboardingConfig = {
             {code: <code />}
           ),
         },
-        {
-          type: 'code',
-          language: 'python',
-          code: getSdkSetupSnippet(params),
-        },
+        {type: 'code', language: 'python', code: getSdkSetupSnippet(params)},
         alternativeProfiling(params),
       ],
     },
@@ -123,16 +118,10 @@ export const onboarding: OnboardingConfig = {
           type: 'text',
           text: tct(
             'Wrap a functions with the [code:serverless_function] that triggers an error:',
-            {
-              code: <code />,
-            }
+            {code: <code />}
           ),
         },
-        {
-          type: 'code',
-          language: 'python',
-          code: getVerifySnippet(),
-        },
+        {type: 'code', language: 'python', code: getVerifySnippet()},
         logsVerify(params),
         metricsVerify(params),
         {
@@ -145,7 +134,7 @@ export const onboarding: OnboardingConfig = {
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [] as any[];
+    const steps: NextStep[] = [];
     if (params.isLogsSelected) {
       steps.push({
         id: 'logs',

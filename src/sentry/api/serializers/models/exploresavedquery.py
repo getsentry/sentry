@@ -5,6 +5,7 @@ from typing import Annotated, Literal, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 
+from sentry.api.helpers.creator import serialize_creators
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.auth.principal import has_user
@@ -15,10 +16,10 @@ from sentry.explore.models import (
     ExploreSavedQueryLastVisited,
     ExploreSavedQueryStarred,
 )
+from sentry.search.eap.constants import QueryPriorities
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
-from sentry.users.services.user.service import user_service
 from sentry.utils.dates import outside_retention_with_modified_start, parse_timestamp
 
 ExploreSavedQueryDatasetType = Literal[
@@ -34,7 +35,8 @@ class MetricResponseTypeOptional(TypedDict, total=False):
 class MetricResponseType(MetricResponseTypeOptional):
     name: Annotated[str, ApiDescription("Name of the metric")]
     type: Annotated[
-        Literal["counter", "gauge", "distribution"], ApiDescription("Type of the metric")
+        Literal["counter", "gauge", "distribution", "histogram"],
+        ApiDescription("Type of the metric"),
     ]
 
 
@@ -166,6 +168,12 @@ class ExploreSavedQueryResponse(ExploreSavedQueryResponseOptional):
             "What was dropped when the query was migrated from Discover. Null when it wasn't migrated"
         ),
     ]
+    queryPriority: Annotated[
+        str,
+        ApiDescription(
+            "Whether to run the query faster but at lower accuracy or a balance of accuracy and speed"
+        ),
+    ]
 
 
 class ExploreSavedQueryAttrs(TypedDict, total=False):
@@ -206,22 +214,10 @@ class ExploreSavedQueryModelSerializer(Serializer[ExploreSavedQueryResponse]):
                 ).values_list("explore_saved_query_id", "last_visited")
             )
 
-        service_serialized = user_service.serialize_many(
-            filter={
-                "user_ids": [
-                    explore_saved_query.created_by_id
-                    for explore_saved_query in item_list
-                    if explore_saved_query.created_by_id
-                ]
-            },
-            as_user=user if has_user(user) else None,
-        )
-        serialized_users = {user["id"]: user for user in service_serialized}
+        creators = serialize_creators(item_list, as_user=user if has_user(user) else None)
 
         for explore_saved_query in item_list:
-            result[explore_saved_query]["created_by"] = serialized_users.get(
-                str(explore_saved_query.created_by_id)
-            )
+            result[explore_saved_query]["created_by"] = creators[explore_saved_query]
             if explore_saved_query.id in starred_queries:
                 result[explore_saved_query]["starred"] = True
                 result[explore_saved_query]["position"] = starred_queries[explore_saved_query.id]
@@ -256,6 +252,11 @@ class ExploreSavedQueryModelSerializer(Serializer[ExploreSavedQueryResponse]):
         dataset_name = ExploreSavedQueryDataset.get_type_name(obj.dataset)
         assert dataset_name is not None
         dataset_name = cast(ExploreSavedQueryDatasetType, dataset_name)
+        query_priority = (
+            QueryPriorities.get_type_name(obj.query_priority)
+            if obj.query_priority is not None
+            else None
+        )
         data: ExploreSavedQueryResponse = {
             "id": str(obj.id),
             "name": obj.name,
@@ -270,6 +271,7 @@ class ExploreSavedQueryModelSerializer(Serializer[ExploreSavedQueryResponse]):
             "position": cast(int | None, attrs.get("position")),
             "isPrebuilt": obj.prebuilt_id is not None,
             "changedReason": obj.changed_reason,
+            "queryPriority": query_priority if query_priority is not None else "normal",
         }
 
         for key in query_keys:

@@ -1,7 +1,7 @@
 import {css, keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Transition} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {Transition} from 'motion/react';
+import {motion} from 'motion/react';
 
 import {makeOpacityJitter, makeShake} from 'sentry/styles/animations';
 
@@ -104,11 +104,7 @@ const sparksAnimationProps = {
   variants: {
     animate: {
       x: 0,
-      transition: {
-        when: 'beforeChildren',
-        delay: 3.6,
-        staggerChildren: 0.2,
-      },
+      transition: {when: 'beforeChildren', delay: 3.6, staggerChildren: 0.2},
     },
   },
 };
@@ -126,12 +122,7 @@ const sparkAnimationProps = {
       opacity: 0,
       display: 'none',
     }),
-    animate: {
-      rotate: 0,
-      scale: 1,
-      opacity: 1,
-      display: 'block',
-    },
+    animate: {rotate: 0, scale: 1, opacity: 1, display: 'block'},
   },
   transition: {type: 'spring', stiffness: 500, bounce: 80} satisfies Transition,
 };
@@ -1261,6 +1252,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
       </Alert>
       <PowerBolts {...powerBoltsAnimationProps}>
         <PowerBolt
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeShake()};
           `}
@@ -1279,6 +1271,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
           />
         </PowerBolt>
         <PowerBolt
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeShake()};
           `}
@@ -1297,6 +1290,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
           />
         </PowerBolt>
         <PowerBolt
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeShake()};
           `}
@@ -1321,6 +1315,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
       </PowerBolts>
       <Sparks {...sparksAnimationProps}>
         <Spark
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeOpacityJitter()};
           `}
@@ -1352,6 +1347,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
           />
         </Spark>
         <Spark
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeOpacityJitter()};
           `}
@@ -1383,6 +1379,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
           />
         </Spark>
         <Spark
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeOpacityJitter()};
           `}
@@ -1414,6 +1411,7 @@ export function NoProjectEmptyState({className}: {className?: string}) {
           />
         </Spark>
         <Spark
+          // oxlint-disable-next-line react/todo
           css={css`
             animation-name: ${makeOpacityJitter()};
           `}

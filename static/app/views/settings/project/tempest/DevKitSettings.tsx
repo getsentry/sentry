@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsInteger, useQueryState} from 'nuqs';
@@ -24,7 +25,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {projectKeysApiOptions} from 'sentry/utils/projectKeys';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 interface Props {
   organization: Organization;
@@ -37,10 +38,7 @@ export function DevKitSettings({organization, project}: Props) {
   const [expandedAccordionIndex, setExpandedAccordionIndex] = useState(-1);
 
   const {data: projectKeys, isPending: isLoadingKeys} = useQuery({
-    ...projectKeysApiOptions({
-      orgSlug: organization.slug,
-      projSlug: project.slug,
-    }),
+    ...projectKeysApiOptions({orgSlug: organization.slug, projSlug: project.slug}),
     staleTime: Infinity,
     retry: false,
   });
@@ -209,9 +207,7 @@ export function DevKitSettings({organization, project}: Props) {
                         onClick={() => {
                           navigate({
                             pathname: `/organizations/${organization.slug}/issues/`,
-                            query: {
-                              query: 'os.name:PlayStation',
-                            },
+                            search: qs.stringifySearch({query: 'os.name:PlayStation'}),
                           });
                         }}
                       >

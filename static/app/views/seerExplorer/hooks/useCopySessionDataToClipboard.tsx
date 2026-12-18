@@ -1,16 +1,17 @@
 import {useCallback, useState} from 'react';
 import type {LocationDescriptor} from 'history';
-import queryString from 'query-string';
 
 import {toast} from '@sentry/scraps/toast';
 
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import * as qs from 'sentry/utils/url/qs';
 import {
   getValidToolLinks,
   resolveLink,
   subjectFromToolLink,
 } from 'sentry/views/seerExplorer/links';
+import type {ToolParams} from 'sentry/views/seerExplorer/toolParams';
 import type {Block, ToolCall} from 'sentry/views/seerExplorer/types';
 
 export function useCopySessionDataToClipboard({
@@ -69,7 +70,7 @@ function formatSessionData(
     );
 
     const toolCallsWithLinks: Array<{
-      metadata: Record<string, any> | null;
+      metadata: ToolParams | null;
       tool_call: ToolCall;
       url: string | null;
     }> = (tool_calls || []).map((tool_call, idx) => {
@@ -136,7 +137,7 @@ function locationToUrl(location: LocationDescriptor): string | null {
   const {pathname = '', hash, query} = location;
   const base = `${window.location.origin}${pathname}`;
 
-  const queryPart = query ? `?${queryString.stringify(query)}` : '';
+  const queryPart = query ? `?${qs.stringify(query)}` : '';
 
   const hashPart = hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '';
 

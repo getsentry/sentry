@@ -103,10 +103,10 @@ describe('provisionSubscriptionAction', () => {
     expect(getSpinbutton('Price for PCSS')).toBeInTheDocument();
     expect(getSpinbutton('Annual Contract Value')).toBeInTheDocument();
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Plan'}));
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Plan'}));
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
@@ -115,28 +115,28 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getAllByText(/Soft Cap Type/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Price for/).length).toBeGreaterThan(1);
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Billing Interval'}));
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Billing Interval'}));
 
     ['Annual', 'Monthly'].forEach(plan =>
-      expect(screen.getByRole('menuitemradio', {name: plan})).toBeInTheDocument()
+      expect(screen.getByRole('option', {name: plan})).toBeInTheDocument()
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Interval'}),
+      screen.getByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Billing Type'}));
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Billing Type'}));
 
     ['Invoiced', 'Credit Card'].forEach(plan =>
-      expect(screen.getByRole('menuitemradio', {name: plan})).toBeInTheDocument()
+      expect(screen.getByRole('option', {name: plan})).toBeInTheDocument()
     );
 
     await selectEvent.openMenu(
-      screen.getByRole('textbox', {name: 'Soft Cap Type Errors'})
+      screen.getByRole('combobox', {name: 'Soft Cap Type Errors'})
     );
     ['On Demand', 'True Forward'].forEach(softCapType =>
-      expect(screen.getByRole('menuitemradio', {name: softCapType})).toBeInTheDocument()
+      expect(screen.getByRole('option', {name: softCapType})).toBeInTheDocument()
     );
 
     expect(screen.getByLabelText('Start Date')).toBeRequired();
@@ -163,7 +163,7 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am2_business_ent)'
     );
 
@@ -175,7 +175,7 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.queryByLabelText('Price for Spans')).not.toBeInTheDocument();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
@@ -209,7 +209,7 @@ describe('provisionSubscriptionAction', () => {
         name: /Apply Changes at the End of the Current Billing/,
       })
     ).toBeDisabled();
-    expect(screen.getByRole('textbox', {name: 'Billing Interval'})).toBeDisabled();
+    expect(screen.getByRole('combobox', {name: 'Billing Interval'})).toBeDisabled();
   });
 
   it('select atPeriodEnd disables coterm and effectiveAt', async () => {
@@ -241,7 +241,7 @@ describe('provisionSubscriptionAction', () => {
     const container = modal.baseElement;
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Type'}),
+      screen.getByRole('combobox', {name: 'Billing Type'}),
       'Credit Card'
     );
 
@@ -277,7 +277,7 @@ describe('provisionSubscriptionAction', () => {
     const container = modal.baseElement;
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Type'}),
+      screen.getByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
@@ -313,12 +313,12 @@ describe('provisionSubscriptionAction', () => {
     const container = modal.baseElement;
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Type'}),
+      screen.getByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
     expect(
@@ -326,7 +326,7 @@ describe('provisionSubscriptionAction', () => {
     ).not.toBeInTheDocument();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      screen.getByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Shared'
     );
     expect(
@@ -334,7 +334,7 @@ describe('provisionSubscriptionAction', () => {
     ).toBeGreaterThan(0);
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      screen.getByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Disable'
     );
     expect(
@@ -352,7 +352,7 @@ describe('provisionSubscriptionAction', () => {
 
     loadModal();
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
     const enabledSoftCapFields = screen.getAllByLabelText(/Soft Cap Type/);
@@ -360,11 +360,11 @@ describe('provisionSubscriptionAction', () => {
     enabledSoftCapFields.forEach(field => expect(field).toBeEnabled());
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Type'}),
+      screen.getByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      screen.getByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Shared'
     );
     const disabledSoftCapFields = screen.getAllByLabelText(/Soft Cap Type/);
@@ -382,15 +382,15 @@ describe('provisionSubscriptionAction', () => {
 
     loadModal();
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Type'}),
+      screen.getByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      screen.getByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Disable'
     );
     const enabledSoftCapFields = screen.getAllByLabelText(/Soft Cap Type/);
@@ -410,7 +410,7 @@ describe('provisionSubscriptionAction', () => {
     const container = modal.baseElement;
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
@@ -441,7 +441,7 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
     expect(screen.getByLabelText('Reserved Cost-Per-Event Issue Fixes')).toBeEnabled();
@@ -456,7 +456,7 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getByLabelText('Reserved Issue Scans')).toHaveValue(-2);
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am2_business_ent)'
     );
     // the reserved CPEs were reset, so the reserved fields are editable again
@@ -513,6 +513,74 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getByDisplayValue('0.84')).toBeInTheDocument();
   });
 
+  it('prefills the form based on an annual billing platform enterprise subscription', async () => {
+    const packageUid = '00000000-0000-4000-8000-000000000001';
+    const monthlyPlanId = `${packageUid}-1`;
+    const annualPlanId = `${packageUid}-12`;
+    const legacyMonthlyPlan = mockBillingConfig.planList.find(
+      plan => plan.id === 'am3_business_ent'
+    )!;
+    const legacyAnnualPlan = mockBillingConfig.planList.find(
+      plan => plan.id === 'am3_business_ent_auf'
+    )!;
+    const platformBillingConfig = BillingConfigFixture(PlanTier.AM3);
+    platformBillingConfig.planList = [
+      {...legacyMonthlyPlan, id: monthlyPlanId},
+      {...legacyAnnualPlan, id: annualPlanId},
+    ];
+
+    const legacySub = InvoicedSubscriptionFixture({
+      organization: mockOrg,
+      plan: 'am3_business_ent_auf',
+      customPrice: 60_000_00,
+      customPricePcss: 40_000_00,
+      isManaged: true,
+      onDemandInvoicedManual: true,
+      onDemandBudgets: {
+        enabled: true,
+        budgetMode: OnDemandBudgetMode.SHARED,
+        onDemandSpendUsed: 0,
+        sharedMaxBudget: 1000,
+      },
+      supportsOnDemand: true,
+      categories: {
+        errors: MetricHistoryFixture({
+          reserved: 100_000,
+          paygCpe: 84,
+          customPrice: 20_000_00,
+        }),
+      },
+    });
+    const platformSub = {
+      ...legacySub,
+      plan: annualPlanId,
+      planDetails: {...legacySub.planDetails, id: annualPlanId},
+    };
+    expect(platformSub.billingInterval).toBe('annual');
+
+    triggerProvisionSubscription({
+      subscription: platformSub,
+      orgId: '',
+      onSuccess,
+      billingConfig: platformBillingConfig,
+    });
+
+    loadModal();
+
+    expect(
+      await screen.findByText(`Enterprise (Business) (${monthlyPlanId})`)
+    ).toBeInTheDocument();
+    expect(screen.getByText('Annual')).toBeInTheDocument();
+    expect(screen.getByText('Invoiced')).toBeInTheDocument();
+    expect(screen.getByText('Shared')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: 'Managed Subscription'})).toBeChecked();
+    expect(screen.getByDisplayValue('100000')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('20000')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('40000')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('60000')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('0.84')).toBeInTheDocument();
+  });
+
   it('select am enterprise enables custom prices', async () => {
     triggerProvisionSubscription({
       subscription: mockSub,
@@ -529,7 +597,7 @@ describe('provisionSubscriptionAction', () => {
     expect(getSpinbutton('Price for PCSS')).toBeDisabled();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am1_business_ent)'
     );
 
@@ -540,10 +608,7 @@ describe('provisionSubscriptionAction', () => {
   });
 
   it('calls api with correct am1 args', async () => {
-    const am1Sub = SubscriptionFixture({
-      organization: mockOrg,
-      plan: 'am1_f',
-    });
+    const am1Sub = SubscriptionFixture({organization: mockOrg, plan: 'am1_f'});
     triggerProvisionSubscription({
       subscription: am1Sub,
       orgId: am1Sub.slug,
@@ -554,26 +619,26 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Plan'}),
+      screen.getByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am1_business_ent)'
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Interval'}),
+      screen.getByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Billing Type'}),
+      screen.getByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Soft Cap Type Errors'}),
+      screen.getByRole('combobox', {name: 'Soft Cap Type Errors'}),
       'On Demand'
     );
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Soft Cap Type Replays'}),
+      screen.getByRole('combobox', {name: 'Soft Cap Type Replays'}),
       'True Forward'
     );
     await clickCheckbox('Apply Changes To Current Subscription');
@@ -679,19 +744,19 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am2_business_ent)'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'On-Demand Max Spend Setting'}),
+      await screen.findByRole('combobox', {name: 'On-Demand Max Spend Setting'}),
       'Shared'
     );
     await clickCheckbox('Retain On-Demand Budget');
@@ -825,11 +890,11 @@ describe('provisionSubscriptionAction', () => {
     const container = modal.baseElement;
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      await screen.findByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Shared'
     );
 
@@ -838,7 +903,7 @@ describe('provisionSubscriptionAction', () => {
     ).toBeInTheDocument();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      await screen.findByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Per Category'
     );
 
@@ -847,12 +912,12 @@ describe('provisionSubscriptionAction', () => {
     ).not.toBeInTheDocument();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am2_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
@@ -972,34 +1037,34 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am2_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Errors'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Errors'}),
       'True Forward'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Replays'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Replays'}),
       'On Demand'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Cron Monitors'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Cron Monitors'}),
       'On Demand'
     );
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Uptime Monitors'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Uptime Monitors'}),
       'True Forward'
     );
 
@@ -1106,37 +1171,37 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Errors'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Errors'}),
       'On Demand'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Replays'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Replays'}),
       'True Forward'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Spans'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Spans'}),
       'On Demand'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Soft Cap Type Uptime Monitors'}),
+      await screen.findByRole('combobox', {name: 'Soft Cap Type Uptime Monitors'}),
       'True Forward'
     );
 
@@ -1246,22 +1311,22 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      await screen.findByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Disable'
     );
 
@@ -1374,7 +1439,7 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
@@ -1399,22 +1464,22 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am3_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+      await screen.findByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
       'Disable'
     );
 
@@ -1525,22 +1590,22 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am2_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'On-Demand Max Spend Setting'}),
+      await screen.findByRole('combobox', {name: 'On-Demand Max Spend Setting'}),
       'Shared'
     );
 
@@ -1661,17 +1726,17 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am1_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
@@ -1716,17 +1781,17 @@ describe('provisionSubscriptionAction', () => {
     loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am1_business_ent)'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Interval'}),
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
       'Annual'
     );
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Billing Type'}),
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
       'Invoiced'
     );
 
@@ -1758,9 +1823,7 @@ describe('provisionSubscriptionAction', () => {
       url: `/customers/${mockOrg.slug}/provision-subscription/`,
       method: 'POST',
       statusCode: 500,
-      body: {
-        error: 'Internal error.',
-      },
+      body: {error: 'Internal error.'},
     });
 
     await userEvent.click(await screen.findByRole('button', {name: 'Submit'}));
@@ -1839,7 +1902,7 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am1_business_ent)'
     );
 
@@ -1860,7 +1923,7 @@ describe('provisionSubscriptionAction', () => {
     await loadModal();
 
     await selectEvent.select(
-      await screen.findByRole('textbox', {name: 'Plan'}),
+      await screen.findByRole('combobox', {name: 'Plan'}),
       'Enterprise (Business) (am1_business_ent)'
     );
 
@@ -1885,22 +1948,22 @@ describe('provisionSubscriptionAction', () => {
       await loadModal();
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Plan'}),
+        await screen.findByRole('combobox', {name: 'Plan'}),
         'Enterprise (Business) (am3_business_ent)'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Billing Interval'}),
+        await screen.findByRole('combobox', {name: 'Billing Interval'}),
         'Annual'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Billing Type'}),
+        await screen.findByRole('combobox', {name: 'Billing Type'}),
         'Invoiced'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Pay-as-you-go Max Spend Setting'}),
+        await screen.findByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
         'Disable'
       );
 
@@ -1953,17 +2016,17 @@ describe('provisionSubscriptionAction', () => {
       await loadModal();
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Plan'}),
+        await screen.findByRole('combobox', {name: 'Plan'}),
         'Enterprise (Business) (am3_business_ent)'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Billing Interval'}),
+        await screen.findByRole('combobox', {name: 'Billing Interval'}),
         'Annual'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Billing Type'}),
+        await screen.findByRole('combobox', {name: 'Billing Type'}),
         'Invoiced'
       );
 
@@ -2015,17 +2078,17 @@ describe('provisionSubscriptionAction', () => {
       await loadModal();
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Plan'}),
+        await screen.findByRole('combobox', {name: 'Plan'}),
         'Enterprise (Business) (am3_business_ent)'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Billing Interval'}),
+        await screen.findByRole('combobox', {name: 'Billing Interval'}),
         'Annual'
       );
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: 'Billing Type'}),
+        await screen.findByRole('combobox', {name: 'Billing Type'}),
         'Invoiced'
       );
 

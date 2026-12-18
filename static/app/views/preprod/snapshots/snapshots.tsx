@@ -20,7 +20,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -31,6 +30,7 @@ import {BuildProcessing} from 'sentry/views/preprod/components/buildProcessing';
 import {
   DiffStatus,
   getImageName,
+  getSnapshotImageBaseUrls,
   isPairSidebarItem,
 } from 'sentry/views/preprod/types/snapshotTypes';
 import type {
@@ -99,8 +99,7 @@ function findSnapshotPosition(
   items: SidebarItem[],
   snapshotKey: string
 ): {itemIdx: number; variantIdx: number} | null {
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i]!;
+  for (const [i, item] of items.entries()) {
     const variantIdx = isPairSidebarItem(item)
       ? item.pairs.findIndex(p => p.head_image.image_file_name === snapshotKey)
       : item.images.findIndex(img => img.image_file_name === snapshotKey);
@@ -127,9 +126,7 @@ function itemMaxDiff(item: SidebarItem): number {
 export default function SnapshotsPage() {
   const organization = useOrganization();
   const theme = useTheme();
-  const {snapshotId} = useParams<{
-    snapshotId: string;
-  }>();
+  const {snapshotId} = useParams<{snapshotId: string}>();
 
   const snapshotApiOptions = useSnapShotApiOptions();
 
@@ -369,12 +366,8 @@ export default function SnapshotsPage() {
       return sidebarItems;
     }
     const result: SidebarItem[] = [];
-    for (let i = 0; i < sidebarItems.length; i++) {
-      const narrowed = narrowItemBySearch(
-        sidebarItems[i]!,
-        memberSearchKeys[i]!,
-        trimmedQuery
-      );
+    for (const [i, item] of sidebarItems.entries()) {
+      const narrowed = narrowItemBySearch(item, memberSearchKeys[i]!, trimmedQuery);
       if (narrowed) {
         result.push(narrowed);
       }
@@ -388,15 +381,13 @@ export default function SnapshotsPage() {
     const trimmedQuery = searchQuery.trim().toLowerCase();
     const tagMap = new Map<string, Map<string, number>>();
 
-    for (let i = 0; i < sidebarItems.length; i++) {
-      const item = sidebarItems[i]!;
+    for (const [i, item] of sidebarItems.entries()) {
       const passesStatus =
         !hasStatusFilter || activeStatuses.has(item.type as DiffStatus);
       const images = itemImages(item);
       const searchKeys = memberSearchKeys[i]!;
 
-      for (let j = 0; j < images.length; j++) {
-        const img = images[j]!;
+      for (const [j, img] of images.entries()) {
         if (!img.tags) {
           continue;
         }
@@ -749,10 +740,10 @@ export default function SnapshotsPage() {
   const isComparisonProcessing =
     data?.comparison_state === 'pending' || data?.comparison_state === 'processing';
 
-  const imageBaseUrl = resolveHostname(
-    `/api/0/projects/${organization.slug}/${data?.project_id ?? ''}/files/images/`
+  const {imageBaseUrl, diffImageBaseUrl} = getSnapshotImageBaseUrls(
+    organization.slug,
+    data?.project_id ?? ''
   );
-  const diffImageBaseUrl = imageBaseUrl;
 
   const processingContent = (
     <Flex width="100%" justify="center" align="center">
@@ -775,7 +766,7 @@ export default function SnapshotsPage() {
         <Flex
           flexShrink={0}
           overflow="auto"
-          borderRight="primary"
+          borderRightColor="primary"
           display={{zero: 'none', xl: 'flex'}}
           style={{width: sidebarWidth}}
         >

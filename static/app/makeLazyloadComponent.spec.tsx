@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import * as Sentry from '@sentry/react';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -111,20 +112,21 @@ describe('makeLazyloadComponent', () => {
       expect(screen.getByRole('button', {name: 'Count: 1'})).toBeInTheDocument();
     });
 
-    it('handles loading errors gracefully', async () => {
+    it('shows the error fallback and logs the failed component load', async () => {
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       const errorResolver = () => Promise.reject(new Error('Load failed'));
       const LazyComponent = makeLazyloadComponent(errorResolver);
 
-      // Should not throw when rendering
       render(<LazyComponent title="Test Title" />);
 
-      await waitFor(() => {
-        expect(
-          screen.getByText('There was an error loading a component.')
-        ).toBeInTheDocument();
+      expect(
+        await screen.findByText('There was an error loading a component.')
+      ).toBeInTheDocument();
+      consoleSpy.mockRestore();
+
+      expect(Sentry.logger.error).toHaveBeenCalledWith('Failed to load component', {
+        'error.type': 'Error',
       });
-      expect(consoleSpy).toHaveBeenCalledWith(new Error('Load failed'));
     });
   });
 
@@ -291,9 +293,7 @@ describe('makeLazyloadComponent', () => {
         {
           path: '/test-route',
           element: <div>Route wrapper</div>,
-          handle: {
-            [PRELOAD_HANDLE]: LazyComponent[PRELOAD_HANDLE],
-          },
+          handle: {[PRELOAD_HANDLE]: LazyComponent[PRELOAD_HANDLE]},
         },
       ];
 
@@ -366,16 +366,12 @@ describe('makeLazyloadComponent', () => {
         {
           path: '/parent',
           element: <div>Parent</div>,
-          handle: {
-            [PRELOAD_HANDLE]: LazyComponent1[PRELOAD_HANDLE],
-          },
+          handle: {[PRELOAD_HANDLE]: LazyComponent1[PRELOAD_HANDLE]},
           children: [
             {
               path: 'child',
               element: <div>Child</div>,
-              handle: {
-                [PRELOAD_HANDLE]: LazyComponent2[PRELOAD_HANDLE],
-              },
+              handle: {[PRELOAD_HANDLE]: LazyComponent2[PRELOAD_HANDLE]},
             },
           ],
         },
@@ -433,9 +429,7 @@ describe('makeLazyloadComponent', () => {
         {
           path: '/no-preload',
           element: <div>No preload</div>,
-          handle: {
-            name: 'No preload route',
-          },
+          handle: {name: 'No preload route'},
         },
       ];
 

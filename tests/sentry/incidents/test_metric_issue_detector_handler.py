@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from datetime import timedelta
+from operator import itemgetter
 from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints, is_typeddict
 from uuid import UUID
@@ -42,6 +44,17 @@ def assert_matches_typed_dict(value: Any, hint: Any, path: str = "$") -> None:
         typed_dicts = [arg for arg in args if is_typeddict(arg)]
         if isinstance(value, dict) and typed_dicts:
             assert_matches_typed_dict(value, typed_dicts[0], path)
+
+
+def sort_conditions(evidence_data: Mapping[str, Any]) -> dict[str, Any]:
+    """
+    Evidence lists the triggered conditions in the order the database returns the detector's
+    conditions, which isn't defined, and nothing that reads the evidence relies on that order.
+    """
+    return {
+        **evidence_data,
+        "conditions": sorted(evidence_data["conditions"], key=itemgetter("id")),
+    }
 
 
 @freeze_time()
@@ -124,7 +137,7 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
             detector_trigger=detector_trigger,
             priority=detector_trigger.condition_result,
         )
-        assert occurrence.evidence_data == evidence_data
+        assert sort_conditions(occurrence.evidence_data) == sort_conditions(evidence_data)
         assert occurrence.level == "error"
         assert occurrence.priority == detector_trigger.condition_result
         assert occurrence.assignee
@@ -402,17 +415,11 @@ class TestMetricIssueDetectorActivationId(BaseMetricIssueTest):
     def activation_id(self) -> int | None:
         return DetectorState.objects.get(detector=self.detector).activation_id
 
-    def stable_fingerprint(self) -> list[str]:
-        return [f"detector:{self.detector.id}"]
-
     def activation_fingerprint(self, activation_id: int | None) -> list[str]:
         return [f"detector:{self.detector.id}:activation:{activation_id}"]
 
     def test_detector_each_activation_gets_its_own_fingerprint(self) -> None:
-        with (
-            self.feature("organizations:workflow-engine-rotate-activation-id"),
-            freeze_time() as frozen_time,
-        ):
+        with freeze_time() as frozen_time:
             firing_update_fingerprint = self.fingerprint(self.firing_packet(1))
 
             initial_activation_id = self.activation_id()
@@ -431,10 +438,7 @@ class TestMetricIssueDetectorActivationId(BaseMetricIssueTest):
             assert next_firing_update_fingerprint != firing_update_fingerprint
 
     def test_detector_refiring_within_a_day_in_ok_keeps_fingerprint(self) -> None:
-        with (
-            self.feature("organizations:workflow-engine-rotate-activation-id"),
-            freeze_time() as frozen_time,
-        ):
+        with freeze_time() as frozen_time:
             firing_update_fingerprint = self.fingerprint(self.firing_packet(1))
 
             resolution_update_fingerprint = self.fingerprint(self.resolution_packet(2))
@@ -447,19 +451,3 @@ class TestMetricIssueDetectorActivationId(BaseMetricIssueTest):
 
             # A flappy monitor regresses the issue it just resolved instead of opening a new one.
             assert next_firing_update_fingerprint == firing_update_fingerprint
-
-    def test_detector_with_flag_off_keeps_stable_fingerprint(self) -> None:
-        with self.feature({"organizations:workflow-engine-rotate-activation-id": False}):
-            firing_update_fingerprint = self.fingerprint(self.firing_packet(1))
-
-            resolution_update_fingerprint = self.fingerprint(self.resolution_packet(2))
-
-            next_firing_update_fingerprint = self.fingerprint(self.firing_packet(3))
-
-            assert self.activation_id() is None
-
-            assert firing_update_fingerprint == self.stable_fingerprint()
-
-            assert resolution_update_fingerprint == self.stable_fingerprint()
-
-            assert next_firing_update_fingerprint == self.stable_fingerprint()

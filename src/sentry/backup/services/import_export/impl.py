@@ -67,7 +67,7 @@ def get_existing_import_chunk(
 ) -> RpcImportOk | None:
     found_chunk = import_chunk_type.objects.filter(
         import_uuid=flags.import_uuid, model=model_name, min_ordinal=min_ordinal
-    ).first()
+    ).first()  # noqa: S035
     if found_chunk is None:
         return None
 
@@ -333,7 +333,12 @@ class UniversalImportExportService(ImportExportService):
                 table = model_instance._meta.db_table
                 seq = f"{table}_id_seq"
                 with connections[using].cursor() as cursor:
-                    cursor.execute(f"SELECT setval(%s, (SELECT MAX(id) FROM {table}))", [seq])
+                    # Only ever forward: ids drawn but not in the table, such as service account
+                    # public user ids or a concurrent insert's, must not be handed out again.
+                    cursor.execute(
+                        f"SELECT setval(%s, GREATEST((SELECT MAX(id) FROM {table}), (SELECT last_value FROM {seq})))",
+                        [seq],
+                    )
 
                 inserted = out_pk_map.partition({batch_model_name}, {ImportKind.Inserted}).mapping[
                     import_model_name

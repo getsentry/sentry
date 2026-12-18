@@ -5,6 +5,7 @@ import {Button, ButtonBar} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {getDuration} from '@sentry/scraps/duration';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {openModal} from '@sentry/scraps/modal';
@@ -16,7 +17,6 @@ import {CustomIgnoreDurationModal} from 'sentry/components/customIgnoreDurationM
 import {t, tct, tn} from 'sentry/locale';
 import type {GroupStatusResolution, IgnoredStatusDetails} from 'sentry/types/group';
 import {GroupStatus, GroupSubstatus} from 'sentry/types/group';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 
 const ONE_HOUR = 60;
 
@@ -46,6 +46,7 @@ interface ArchiveActionProps {
   confirmMessage?: () => React.ReactNode;
   disableArchiveUntilOccurrence?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   isArchived?: boolean;
   shouldConfirm?: boolean;
   size?: 'xs' | 'sm';
@@ -65,9 +66,7 @@ const ARCHIVE_FOREVER: GroupStatusResolution = {
 type GetArchiveActionsProps = Pick<
   ArchiveActionProps,
   'shouldConfirm' | 'confirmMessage' | 'onUpdate' | 'confirmLabel'
-> & {
-  disableArchiveUntilOccurrence?: boolean;
-};
+> & {disableArchiveUntilOccurrence?: boolean};
 
 function getArchiveActions({
   shouldConfirm,
@@ -154,11 +153,7 @@ function getArchiveActions({
       details: t('When events exceed their weekly forecast'),
       onAction: () => onArchive(ARCHIVE_UNTIL_ESCALATING),
     },
-    {
-      key: 'forever',
-      label: t('Forever'),
-      onAction: () => onArchive(ARCHIVE_FOREVER),
-    },
+    {key: 'forever', label: t('Forever'), onAction: () => onArchive(ARCHIVE_FOREVER)},
     {
       key: 'for',
       label: t('For\u2026'),
@@ -197,11 +192,7 @@ function getArchiveActions({
             ...IGNORE_WINDOWS.map(({value, label}) => ({
               key: `until-reoccur-${count}-times-from-${label}`,
               label,
-              onAction: () =>
-                onIgnore({
-                  ignoreCount: count,
-                  ignoreWindow: value,
-                }),
+              onAction: () => onIgnore({ignoreCount: count, ignoreWindow: value}),
             })),
           ],
         })),
@@ -233,11 +224,7 @@ function getArchiveActions({
             ...IGNORE_WINDOWS.map(({value, label}) => ({
               key: `until-affect-${count}-users-from-${label}`,
               label,
-              onAction: () =>
-                onIgnore({
-                  ignoreUserCount: count,
-                  ignoreUserWindow: value,
-                }),
+              onAction: () => onIgnore({ignoreUserCount: count, ignoreUserWindow: value}),
             })),
           ],
         })),
@@ -264,6 +251,7 @@ function getArchiveActions({
 export function ArchiveActions({
   size = 'xs',
   disabled,
+  disabledReason,
   disableArchiveUntilOccurrence,
   className,
   shouldConfirm,
@@ -303,18 +291,23 @@ export function ArchiveActions({
       <Button
         size={size}
         className={className}
-        tooltipProps={{
-          delay: 1000,
-          disabled,
-          title: tct(
-            'We’ll nag you with a notification if the issue gets worse. All archived issues can be found in the Archived tab. [docs:Read the docs]',
-            {
-              docs: (
-                <ExternalLink href="https://docs.sentry.io/product/issues/states-triage/#archive" />
-              ),
-            }
-          ),
-        }}
+        tooltipProps={
+          disabledReason
+            ? {title: disabledReason}
+            : {
+                delay: 1000,
+                disabled,
+                'aria-label': t('Archive notifications'),
+                title: tct(
+                  'We’ll nag you with a notification if the issue gets worse. All archived issues can be found in the Archived tab. [docs:Read the docs]',
+                  {
+                    docs: (
+                      <ExternalLink href="https://docs.sentry.io/product/issues/states-triage/#archive" />
+                    ),
+                  }
+                ),
+              }
+        }
         onClick={() => onArchive(ARCHIVE_UNTIL_ESCALATING)}
         disabled={disabled}
       >
@@ -344,7 +337,7 @@ export function ArchiveActions({
           </Flex>
         }
         items={dropdownItems}
-        isDisabled={disabled}
+        disabled={disabled}
       />
     </ButtonBar>
   );

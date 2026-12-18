@@ -18,9 +18,7 @@ describe('TypeSelector', () => {
         <TypeSelector />
       </WidgetBuilderProvider>,
       {
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({}),
         initialRouterConfig: {
           location: {
             pathname: '/organizations/org-slug/dashboard/1/',
@@ -108,9 +106,7 @@ describe('TypeSelector', () => {
       <WidgetBuilderProvider>
         <TypeSelector />
       </WidgetBuilderProvider>,
-      {
-        organization: OrganizationFixture(),
-      }
+      {organization: OrganizationFixture()}
     );
 
     await userEvent.click(await screen.findByText('Table'));

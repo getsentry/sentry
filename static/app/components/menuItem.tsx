@@ -1,10 +1,11 @@
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import omit from 'lodash/omit';
 
 import {Flex} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
 import {Link} from '@sentry/scraps/link';
+
+import {omit} from 'sentry/utils/object/omit';
 
 type MenuItemProps = {
   /**
@@ -109,13 +110,7 @@ export function MenuItem({
     }
   };
 
-  const linkProps = {
-    onClick: handleClick,
-    tabIndex: -1,
-    isActive,
-    disabled,
-    withBorder,
-  };
+  const linkProps = {onClick: handleClick, tabIndex: -1, isActive, disabled, withBorder};
 
   const anchor = to ? (
     <MenuLink to={to} {...linkProps} title={title} data-test-id="menu-item">
@@ -263,7 +258,7 @@ const MenuListItem = styled('li')<MenuListItemProps>`
     css`
       padding: ${p.theme.space['2xs']} ${p.theme.space.xs};
       font-size: ${p.theme.font.size.sm};
-      line-height: 1.4;
+      line-height: ${p.theme.font.lineHeight.comfortable};
       color: ${p.theme.tokens.content.secondary};
     `}
 

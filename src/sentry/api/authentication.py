@@ -35,7 +35,7 @@ from sentry.hybridcloud.models import ApiKeyReplica, ApiTokenReplica, OrgAuthTok
 from sentry.hybridcloud.rpc.service import RpcAuthenticationSetupException, compare_signature
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apikey import ApiKey
-from sentry.models.apitoken import ApiToken
+from sentry.models.apitoken import ApiToken, get_api_token_id_from_auth, is_api_token_auth
 from sentry.models.orgauthtoken import (
     OrgAuthToken,
     is_org_auth_token_auth,
@@ -51,6 +51,7 @@ from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallat
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.service_accounts.auth import authenticate_service_account, resolve_service_account
 from sentry.service_accounts.models import ServiceAccountToken, ServiceAccountTokenReplica
+from sentry.service_accounts.outbox import record_token_use
 from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX
 from sentry.silo.base import SiloLimit, SiloMode
 from sentry.types.superuser import from_viewer_context_superuser
@@ -188,6 +189,35 @@ def update_token_access_record(auth: object) -> None:
     """
     if is_org_auth_token_auth(auth):
         update_org_auth_token_last_used(auth, [])
+    elif is_api_token_auth(auth):
+        measure_api_token_last_used(auth)
+
+
+def measure_api_token_last_used(auth: object) -> None:
+    """
+    Measurement-only probe (SEC-2369): estimate how many DB writes a debounced
+    ``date_last_used`` on ``ApiToken`` would add, without adding the column or
+    writing anything. Mirrors ``update_org_auth_token_last_used``'s cache
+    debounce; on a cache miss it only emits a metric where the DB ``UPDATE``
+    would otherwise happen. Gated by an option so it can run on one region.
+    """
+    if not options.get("apitoken.measure-last-used"):
+        return
+
+    api_token_id = get_api_token_id_from_auth(auth)
+    if api_token_id is None:
+        return
+
+    # Every authenticated request pays this: one metric plus one cache read.
+    metrics.incr("apitoken.last_used.request", skip_internal=False)
+
+    # Debounce like the org-token path: at most one "write" per minute per token.
+    recent_key = f"apitoken:{api_token_id}:last_used_measure"
+    if cache.get(recent_key):
+        return
+    # This is where the real implementation would issue the DB UPDATE.
+    metrics.incr("apitoken.last_used.would_write", skip_internal=False)
+    cache.set(recent_key, 1, timeout=60)
 
 
 class QuietBasicAuthentication(BasicAuthentication):
@@ -813,8 +843,8 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
                 )
             except ServiceAccountToken.DoesNotExist:
                 raise AuthenticationFailed("Invalid service account token")
-            token_id = token.id
             service_account_id = token.service_account_id
+            token_id = token.id
         else:
             try:
                 token = ServiceAccountTokenReplica.objects.select_related("service_account").get(
@@ -822,8 +852,8 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
                 )
             except ServiceAccountTokenReplica.DoesNotExist:
                 raise AuthenticationFailed("Invalid service account token")
-            token_id = token.token_id
             service_account_id = token.service_account.service_account_id
+            token_id = token.token_id
 
         if token.date_expires is not None and token.date_expires <= timezone.now():
             raise AuthenticationFailed("Token expired")
@@ -837,15 +867,10 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
         # endpoints that never build access.
         self._check_organization_url(request, token.organization_id)
 
-        scope = sentry_sdk.get_isolation_scope()
-        scope.set_tag("api_token_type", self.token_name)
-        scope.set_attribute("api_token_type", self.token_name.decode())
-        scope.set_tag("service_account_token_id", token_id)
-        scope.set_attribute("service_account_token_id", token_id)
-
         # Token scopes are fixed at creation, so narrowing the account narrows the token,
         # but widening the account doesn't widen it.
         scopes = sorted(set(token.scope_list) & set(account_auth.scopes))
+        record_token_use(organization_id=token.organization_id, token_id=token_id)
         return principal, account_auth.copy(update={"scopes": scopes})
 
     def _check_organization_url(self, request: Request, organization_id: int) -> None:

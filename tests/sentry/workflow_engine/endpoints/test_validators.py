@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail, ValidationError
 
 from sentry import audit_log
+from sentry.auth.services.auth import AuthenticatedToken
 from sentry.constants import ObjectStatus
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.incidents.grouptype import MetricIssue
@@ -13,8 +14,10 @@ from sentry.incidents.metric_issue_detector import MetricIssueDetectorValidator
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.issues import grouptype
 from sentry.issues.grouptype import GroupTypeRegistry
+from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.snuba.models import QuerySubscriptionDataSourceHandler
 from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.workflow_engine.endpoints.validators.base import (
     BaseDataConditionGroupValidator,
     BaseDataSourceValidator,
@@ -204,6 +207,28 @@ class DetectorValidatorTest(BaseValidatorTest):
             "config": {"detection_type": AlertRuleDetectionType.STATIC.value},
         }
 
+    @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
+    def test_create_with_org_auth_token(self, mock_audit: mock.MagicMock) -> None:
+        with assume_test_silo_mode_of(OrgAuthToken):
+            token = self.create_org_auth_token(
+                name="ci token",
+                token_hashed="abc123",
+                organization_id=self.project.organization_id,
+                scope_list=["org:ci"],
+            )
+        context = {
+            **self.context,
+            "request": self.make_request(auth=AuthenticatedToken.from_token(token)),
+        }
+        validator = MockDetectorValidator(data=self.valid_data, context=context)
+        assert validator.is_valid(), validator.errors
+        detector = validator.save()
+
+        detector = Detector.objects.get(id=detector.id)
+        assert detector.created_by_id is None
+        assert detector.created_by_service_account_id is None
+        assert detector.created_by_org_auth_token_id == token.id
+
     # TODO - Refactor into multiple tests - basically where there are comment blocks
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
     def test_create_with_mock_validator(self, mock_audit: mock.MagicMock) -> None:
@@ -316,6 +341,63 @@ class DetectorValidatorTest(BaseValidatorTest):
         assert validator.errors.get("type") == [
             ErrorDetail(string="Detector type not compatible with detectors", code="invalid")
         ]
+
+    def test_validate_rejects_config_failing_schema_on_create(self) -> None:
+        config = {"detection_type": AlertRuleDetectionType.STATIC.value, "unknown_key": True}
+        validator = MockDetectorValidator(
+            data={**self.valid_data, "config": config}, context=self.context
+        )
+
+        # The config is rejected during validation, before `create` can run
+        assert not validator.is_valid()
+        assert validator.errors.get("config") == [
+            ErrorDetail(
+                string="Invalid config: Additional properties are not allowed "
+                + "('unknown_key' was unexpected)",
+                code="invalid",
+            )
+        ]
+
+    def test_validate_rejects_config_failing_schema_on_update(self) -> None:
+        detector = self.create_detector(
+            project=self.project,
+            type=MetricIssue.slug,
+            config={"detection_type": AlertRuleDetectionType.STATIC.value},
+        )
+        config = {"detection_type": AlertRuleDetectionType.STATIC.value, "unknown_key": True}
+        # No `type` is sent, so the schema has to come from the detector being updated
+        validator = MockDetectorValidator(
+            instance=detector, data={"config": config}, context=self.context, partial=True
+        )
+
+        # The config is rejected during validation, before `update` can run
+        assert not validator.is_valid()
+        assert validator.errors.get("config") == [
+            ErrorDetail(
+                string="Invalid config: Additional properties are not allowed "
+                + "('unknown_key' was unexpected)",
+                code="invalid",
+            )
+        ]
+
+    def test_validate_checks_config_schema_after_subclass_validate(self) -> None:
+        class CleaningDetectorValidator(MockDetectorValidator):
+            def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+                attrs = super().validate(attrs)
+                attrs["config"].pop("unknown_key", None)
+                return attrs
+
+        config = {"detection_type": AlertRuleDetectionType.STATIC.value, "unknown_key": True}
+        validator = CleaningDetectorValidator(
+            data={**self.valid_data, "config": config}, context=self.context
+        )
+
+        # The schema rejects unknown keys, so this only passes if the subclass's `validate` has
+        # already removed the key by the time the schema check runs
+        assert validator.is_valid(), validator.errors
+        assert validator.validated_data["config"] == {
+            "detection_type": AlertRuleDetectionType.STATIC.value
+        }
 
     def test_delete(self) -> None:
         """Test that delete() schedules the detector for deletion"""

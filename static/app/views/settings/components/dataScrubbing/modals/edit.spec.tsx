@@ -5,12 +5,7 @@ import {createMockTraceItemAttributesResponse} from 'sentry-fixture/traceItemAtt
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {OrganizationContext} from 'sentry/utils/organizationContext';
@@ -47,7 +42,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -134,7 +128,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -187,7 +180,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -220,7 +212,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -251,7 +242,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -282,7 +272,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -307,9 +296,7 @@ describe('Edit Modal', () => {
 });
 
 describe('Edit Modal with ourlogs-enabled', () => {
-  const organization = OrganizationFixture({
-    features: ['ourlogs-enabled'],
-  });
+  const organization = OrganizationFixture({features: ['ourlogs-enabled']});
 
   beforeEach(() => {
     localStorage.clear();
@@ -327,7 +314,6 @@ describe('Edit Modal with ourlogs-enabled', () => {
         <Edit
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           projectId={projectId}
@@ -352,7 +338,6 @@ describe('Edit Modal with ourlogs-enabled', () => {
         <Edit
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           projectId={projectId}

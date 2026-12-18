@@ -1,15 +1,18 @@
-import type {Location, LocationDescriptorObject} from 'history';
+import type {Path} from 'react-router';
 
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
+import {IssueCategory} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 
 export const DEFAULT_QUERY = 'is:unresolved issue.priority:[high, medium]';
 
 export enum Query {
-  FOR_REVIEW = 'is:unresolved is:for_review assigned_or_suggested:[me, my_teams, none]',
   PRIORITIZED = DEFAULT_QUERY, // eslint-disable-line @typescript-eslint/prefer-literal-enum-member
   UNRESOLVED = 'is:unresolved',
   IGNORED = 'is:ignored',
@@ -20,17 +23,12 @@ export enum Query {
   REPROCESSING = 'is:reprocessing',
 }
 
-export function isForReviewQuery(query: string | undefined) {
-  return !!query && /\bis:for_review\b/.test(query);
-}
-
 export enum IssueSortOptions {
   DATE = 'date',
   NEW = 'new',
   TRENDS = 'trends',
   FREQ = 'freq',
   USER = 'user',
-  INBOX = 'inbox',
   RECOMMENDED = 'recommended',
   // Escape hatches for comparing the two recommended scorers regardless of
   // which one the org's flag serves behind RECOMMENDED. Only reachable via the
@@ -52,8 +50,6 @@ export function getSortLabel(key: string) {
       return t('Events');
     case IssueSortOptions.USER:
       return t('Users');
-    case IssueSortOptions.INBOX:
-      return t('Date Added');
     case IssueSortOptions.RECOMMENDED:
     case IssueSortOptions.RECOMMENDED_V1:
     case IssueSortOptions.RECOMMENDED_EXPERIMENTAL:
@@ -88,8 +84,6 @@ export const DISCOVER_EXCLUSION_FIELDS: string[] = [
   'monitor',
 ];
 
-export const FOR_REVIEW_QUERIES: string[] = [Query.FOR_REVIEW];
-
 const ISSUE_STREAM_SORT_LOCALSTORAGE_KEY = 'issue-stream-sort';
 
 function makeSortStorageKey(orgSlug: string): string {
@@ -113,44 +107,53 @@ export function createIssueLink({
   data,
   eventId,
   referrer,
-  location,
+  search,
   query,
 }: {
   data: Event | Group;
-  location: Location;
   organization: Organization;
+  search: string;
   eventId?: string;
   query?: string;
   referrer?: string;
-}): LocationDescriptorObject {
+}): Pick<Path, 'pathname' | 'search'> {
+  const pageQuery = qs.parse(search);
   const {id, project} = data as Group;
   const {eventID: latestEventId, groupID} = data as Event;
 
   // If we have passed in a custom event ID, use it; otherwise use default
   const finalEventId = eventId ?? latestEventId;
+  // Limited to errors: other categories, such as metric issues, pick a window of
+  // their own that a feed range would override.
+  const carryTimeRange =
+    organization.features.includes('issue-details-feed-time-range') &&
+    data.issueCategory === IssueCategory.ERROR;
+  const {statsPeriod, start, end, utc} = carryTimeRange
+    ? normalizeDateTimeParams(pageQuery, {allowEmptyPeriod: true})
+    : {};
 
   return {
-    pathname: `/organizations/${organization.slug}/issues/${
-      latestEventId ? groupID : id
-    }/${finalEventId ? `events/${finalEventId}/` : ''}`,
-    query: {
+    pathname: normalizeUrl(
+      `/organizations/${organization.slug}/issues/${latestEventId ? groupID : id}/${
+        finalEventId ? `events/${finalEventId}/` : ''
+      }`
+    ),
+    search: `?${qs.stringify({
       referrer: referrer || 'event-or-group-header',
       query,
-      // Add environment to the query if it was selected
-      ...(location.query.environment === undefined
-        ? {}
-        : {environment: location.query.environment}),
-      // This adds sort to the query if one was selected from the
-      // issues list page
-      ...(location.query.sort === undefined ? {} : {sort: location.query.sort}),
-      // This appends _allp to the URL parameters if they have no
-      // project selected ("all" projects included in results). This is
-      // so that when we enter the issue details page and lock them to
-      // a project, we can properly take them back to the issue list
-      // page with no project selected (and not the locked project
-      // selected)
-      ...(location.query.project === undefined ? {_allp: 1} : {}),
-      ...(project ? {project: project.id} : {}),
-    },
+      // Keep all selected environments, including repeated environment keys.
+      environment: pageQuery.environment,
+      // Carry over the sort order from the Issue List URL when present.
+      sort: pageQuery.sort,
+      // Preserve an explicitly selected time range for the issue details feed.
+      statsPeriod,
+      start,
+      end,
+      utc,
+      // Issue details locks the project filter to the issue's project. If the
+      // list URL had no project filter, _allp lets Back restore all projects.
+      _allp: pageQuery.project === undefined ? 1 : undefined,
+      project: project?.id,
+    })}`,
   };
 }

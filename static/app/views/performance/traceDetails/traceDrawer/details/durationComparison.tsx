@@ -1,10 +1,8 @@
-import type {Theme} from '@emotion/react';
-
+import {getDuration} from '@sentry/scraps/duration';
+import {InfoText} from '@sentry/scraps/info';
 import type {TagVariant} from '@sentry/scraps/theme';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {tct} from 'sentry/locale';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 
 /** Hide comparisons below this delta so tiny, noisy differences aren't shown. */
 export const MIN_PCT_DURATION_DIFFERENCE = 10;
@@ -15,27 +13,6 @@ export type DurationComparison = {
   status: 'faster' | 'slower' | 'equal';
   variant: TagVariant;
 } | null;
-
-export function makeDurationComparisonStatusColors(theme: Theme): {
-  equal: {light: string; normal: string};
-  faster: {light: string; normal: string};
-  slower: {light: string; normal: string};
-} {
-  return {
-    faster: {
-      light: theme.colors.green100,
-      normal: theme.colors.green600,
-    },
-    slower: {
-      light: theme.colors.red100,
-      normal: theme.colors.red600,
-    },
-    equal: {
-      light: theme.tokens.background.transparent.neutral.muted,
-      normal: theme.tokens.content.secondary,
-    },
-  };
-}
 
 export const getDurationComparison = (
   baseline: number | undefined,
@@ -53,16 +30,14 @@ export const getDurationComparison = (
     status === 'faster' ? 'success' : status === 'slower' ? 'danger' : 'muted';
 
   const formattedBaseDuration = (
-    <Tooltip title={baseDescription} showUnderline underlineColor={variant}>
-      {getDuration(baseline, 2, true)}
-    </Tooltip>
+    <InfoText title={baseDescription} variant="inherit">
+      {getDuration(baseline, {precision: 2, style: 'short'})}
+    </InfoText>
   );
 
   const deltaText =
     status === 'equal'
-      ? tct('equal to avg [formattedBaseDuration]', {
-          formattedBaseDuration,
-        })
+      ? tct('equal to avg [formattedBaseDuration]', {formattedBaseDuration})
       : status === 'faster'
         ? tct('[deltaPct] faster than avg [formattedBaseDuration]', {
             formattedBaseDuration,

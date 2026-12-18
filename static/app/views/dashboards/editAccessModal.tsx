@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconSearch} from '@sentry/icons/search';
 import {useInfiniteQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
-import sortBy from 'lodash/sortBy';
 import uniqBy from 'lodash/uniqBy';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -15,7 +14,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -146,7 +145,11 @@ function EditAccessModal({
   const sortedTeams = useMemo(() => {
     const hadAccess = (teamId: string) =>
       savedPermissions.isEditableByEveryone || savedPermissions.teamIds.has(teamId);
-    return sortBy(teams, team => [!hadAccess(team.id), team.slug]);
+    return teams.toSorted(
+      (a, b) =>
+        Number(hadAccess(b.id)) - Number(hadAccess(a.id)) ||
+        (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)
+    );
   }, [teams, savedPermissions]);
 
   const visibleTeams = useMemo(() => {
@@ -219,11 +222,7 @@ function EditAccessModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3" size="xl">
-          {t('View Permissions')}
-        </Heading>
-      </Header>
+      <Header title={t('View Permissions')} />
       <Body>
         <Stack gap="md">
           {!userCanEditDashboardPermissions && (
@@ -260,7 +259,7 @@ function EditAccessModal({
               justify="between"
               gap="md"
               padding="md lg"
-              border="primary"
+              borderColor="primary"
               radius="md"
             >
               <Flex align="center" gap="md">
@@ -294,7 +293,7 @@ function EditAccessModal({
             </Flex>
 
             <Container
-              border="primary"
+              borderColor="primary"
               radius="md"
               overflowY="auto"
               maxHeight={`${TEAM_LIST_VISIBLE_ROWS * TEAM_ROW_HEIGHT}px`}
@@ -317,7 +316,7 @@ function EditAccessModal({
                       justify="between"
                       gap="md"
                       padding="md lg"
-                      borderBottom={
+                      borderBottomColor={
                         index === visibleTeams.length - 1 ? undefined : 'secondary'
                       }
                     >
@@ -352,25 +351,19 @@ function EditAccessModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            variant="primary"
-            onClick={handleApply}
-            disabled={!userCanEditDashboardPermissions || !isDirty}
-            tooltipProps={
-              userCanEditDashboardPermissions
-                ? undefined
-                : {
-                    title: t(
-                      'Only the creator of this dashboard can manage editor access'
-                    ),
-                  }
-            }
-          >
-            {t('Apply')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          variant="primary"
+          onClick={handleApply}
+          disabled={!userCanEditDashboardPermissions || !isDirty}
+          tooltipProps={
+            userCanEditDashboardPermissions
+              ? undefined
+              : {title: t('Only the creator of this dashboard can manage editor access')}
+          }
+        >
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );

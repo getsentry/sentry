@@ -15,6 +15,15 @@ from django.db import router, transaction
 
 from sentry.seer.models.run import SeerRun
 
+# Run-level SeerRun.extras key. Set when Seer credits refuse the run's next step, which holds
+# its queue and can strand unfinished actions; taken when the next drain dispatches.
+OUT_OF_CREDITS_EXTRA = "pr_iteration_out_of_credits"
+
+
+def get_seer_run(*, run_id: int, organization_id: int) -> SeerRun | None:
+    """The run's ``SeerRun`` row. None for legacy runs from before SeerRun mirroring."""
+    return SeerRun.objects.filter(seer_run_state_id=run_id, organization_id=organization_id).first()  # noqa: S035
+
 
 def get_run_marker(seer_run: SeerRun, extra_key: str, repo_name: str) -> dict[str, Any] | None:
     return ((seer_run.extras or {}).get(extra_key) or {}).get(repo_name)

@@ -2,6 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
   render,
+  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
@@ -17,9 +18,7 @@ import {
   InvestigationCommentFixture,
   InvestigationDetailFixture,
   InvestigationListItemFixture,
-  InvestigationOrchestrationFixture,
 } from 'sentry/views/investigations/fixtures';
-import {InvestigationHypotheses} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
 
 import {
   commentStoryAuthors,
@@ -92,21 +91,25 @@ describe('InvestigationFixtureApi', () => {
         },
       }
     );
+    renderGlobalModal();
 
-    expect(await screen.findByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-      investigation.title
-    );
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: `Investigation, ${investigation.title}`,
+      })
+    ).toBeInTheDocument();
 
-    // Renaming is the detail mutation the page drives itself. Blurring the
-    // field cancels the debounce and writes immediately, so this needs no timer.
-    const titleField = screen.getByRole('textbox', {name: 'Investigation title'});
+    await userEvent.click(screen.getByRole('button', {name: 'Investigation actions'}));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const titleField = within(dialog).getByRole('textbox', {name: 'Title'});
     await userEvent.clear(titleField);
     await userEvent.type(titleField, 'Invoice PDF timeouts everywhere');
-    await userEvent.tab();
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
-    // Read back through the fixture API rather than the field: the input would
-    // show the new title from the optimistic cache update either way, so only a
-    // fresh fetch proves the fixture backend actually stored it.
+    // Read back through the fixture API: only a fresh fetch proves the fixture
+    // backend actually stored it.
     await waitFor(async () => {
       const stored = await QUERY_API_CLIENT.requestPromise(
         `/organizations/storybook-investigation-detail-test/notebooks/${investigation.id}/`
@@ -149,10 +152,7 @@ describe('InvestigationFixtureApi', () => {
     });
     const addedBlock = await QUERY_API_CLIENT.requestPromise(`${baseUrl}blocks/`, {
       method: 'POST',
-      data: {
-        kind: 'query',
-        title: 'New query',
-      },
+      data: {kind: 'query', title: 'New query'},
     });
     const firstDuplicate = await QUERY_API_CLIENT.requestPromise(`${baseUrl}duplicate/`, {
       method: 'POST',
@@ -162,46 +162,9 @@ describe('InvestigationFixtureApi', () => {
       {method: 'POST'}
     );
 
-    expect(addedBlock).toMatchObject({
-      id: 'storybook-query-2-2',
-      position: 2,
-    });
+    expect(addedBlock).toMatchObject({id: 'storybook-query-2-2', position: 2});
     expect(firstDuplicate.id).toBe('fixture-id-collisions-copy');
     expect(secondDuplicate.id).toBe('fixture-id-collisions-copy-2');
-  });
-
-  // These mirror the "Live, against a mocked orchestration API" story. The
-  // stories route is where this UI gets reviewed, so a fixture that no longer
-  // satisfies the component leaves a broken page rather than a failing build —
-  // rendering the story's contents here is what catches that.
-  describe('orchestration', () => {
-    function renderStoryHypotheses(
-      run = InvestigationOrchestrationFixture(),
-      investigationId = 'investigation-1'
-    ) {
-      return render(
-        <InvestigationFixtureApi
-          organizationSlug="hypotheses-story"
-          details={[InvestigationDetailFixture({id: investigationId, blocks: []})]}
-          orchestration={{[investigationId]: run}}
-        >
-          <InvestigationHypotheses investigationId={investigationId} />
-        </InvestigationFixtureApi>,
-        {organization}
-      );
-    }
-
-    it('serves the projection to the hypothesis row', async () => {
-      renderStoryHypotheses();
-      // The panel is up before the projection lands, so wait for the real
-      // cards before opening it.
-      await screen.findAllByTestId('investigation-hypothesis');
-      await userEvent.click(screen.getByRole('button', {name: /Hypotheses/}));
-
-      expect(await screen.findAllByTestId('investigation-hypothesis')).toHaveLength(3);
-      // A settled hypothesis folds its checks behind a toggle.
-      expect(screen.getByRole('button', {name: 'Show 3 steps'})).toBeInTheDocument();
-    });
   });
 
   it('keeps product headings out of the Scraps page index', async () => {
@@ -227,10 +190,7 @@ describe('InvestigationFixtureApi', () => {
 
   describe('comments', () => {
     it('serves no comments by default, so detail stories render the Activity section', async () => {
-      const investigation = InvestigationDetailFixture({
-        id: 'no-comments',
-        blocks: [],
-      });
+      const investigation = InvestigationDetailFixture({id: 'no-comments', blocks: []});
 
       render(
         <InvestigationFixtureApi
@@ -390,11 +350,7 @@ describe('InvestigationFixtureApi', () => {
         await QUERY_API_CLIENT.requestPromise(
           `/organizations/storybook-comment-counts-test/notebooks/${commentedInvestigation.id}/comment-counts/`
         )
-      ).toEqual({
-        'commented-query': 3,
-        'commented-notes': 1,
-        'deleted-cdn-check': 1,
-      });
+      ).toEqual({'commented-query': 3, 'commented-notes': 1, 'deleted-cdn-check': 1});
     });
   });
 });

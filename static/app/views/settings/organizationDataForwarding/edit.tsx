@@ -1,11 +1,12 @@
 import {Fragment, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 
 import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {FieldGroup} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {Access} from 'sentry/components/acl/access';
@@ -18,7 +19,6 @@ import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -33,6 +33,7 @@ import {
   DATA_FORWARDING_FEATURES,
   DataForwarderProviderSlug,
   ProviderLabels,
+  PROVIDER_TAB_ORDER,
   type DataForwarder,
   type DataForwarderPayload,
 } from './util/types';
@@ -98,9 +99,7 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
             to={`/settings/${organization.slug}/data-forwarding/`}
             icon={<IconArrow direction="left" />}
             onClick={() => {
-              trackAnalytics('data_forwarding.back_button_clicked', {
-                organization,
-              });
+              trackAnalytics('data_forwarding.back_button_clicked', {organization});
             }}
           >
             {t('Back')}
@@ -122,29 +121,35 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
                   )}
                 />
               )}
-              <Tabs value={dataForwarder.provider}>
-                <TabList variant="floating">
-                  {Object.entries(ProviderLabels).map(([key, label]) => (
-                    <TabList.Item
-                      key={key}
-                      disabled={key !== provider || !hasFeature}
-                      tooltip={
-                        key === provider
-                          ? undefined
-                          : {
-                              title: t(
-                                'Cannot update provider after setup, create a new forwarder instead.'
-                              ),
-                            }
-                      }
-                    >
-                      <Flex align="center" gap="sm">
-                        <PluginIcon pluginId={key} />
-                        <b>{label}</b>
-                      </Flex>
-                    </TabList.Item>
-                  ))}
-                </TabList>
+              <Tabs
+                aria-label={t('Data forwarding provider')}
+                onChange={() => {}}
+                value={dataForwarder.provider}
+              >
+                {({TabList}) => (
+                  <TabList variant="floating">
+                    {PROVIDER_TAB_ORDER.map(key => (
+                      <TabList.Item
+                        key={key}
+                        disabled={key !== provider || !hasFeature}
+                        tooltip={
+                          key === provider
+                            ? undefined
+                            : {
+                                title: t(
+                                  'Cannot update provider after setup, create a new forwarder instead.'
+                                ),
+                              }
+                        }
+                      >
+                        <Flex align="center" gap="sm">
+                          <PluginIcon pluginId={key} />
+                          <b>{ProviderLabels[key]}</b>
+                        </Flex>
+                      </TabList.Item>
+                    ))}
+                  </TabList>
+                )}
               </Tabs>
               <Access access={['org:write']}>
                 {({hasAccess}) =>

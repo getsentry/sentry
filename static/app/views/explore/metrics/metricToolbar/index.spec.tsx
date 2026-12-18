@@ -1,7 +1,14 @@
 import {type ReactNode, useCallback, useState} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {MetricsQueryParamsProvider} from 'sentry/views/explore/metrics/metricsQueryParams';
 import {MetricToolbar} from 'sentry/views/explore/metrics/metricToolbar';
@@ -102,11 +109,7 @@ function makeValidationBody(fields: EventValidationData['field']): EventValidati
     field: fields,
     orderby: [],
     projects: [],
-    query: {
-      error: null,
-      fields: [],
-      valid: true,
-    },
+    query: {error: null, fields: [], valid: true},
     valid: fields.every(field => field.valid),
   };
 }
@@ -119,10 +122,7 @@ describe('MetricToolbar', () => {
       url: '/organizations/org-slug/trace-items/attributes/',
       body: [],
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/events/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/recent-searches/',
       body: [],
@@ -134,9 +134,7 @@ describe('MetricToolbar', () => {
   });
 
   it('renders group by selector for equation visualizations', async () => {
-    const organization = OrganizationFixture({
-      features: ['tracemetrics-enabled'],
-    });
+    const organization = OrganizationFixture({features: ['tracemetrics-enabled']});
 
     const queryParams = new ReadableQueryParams({
       extrapolate: true,
@@ -180,9 +178,7 @@ describe('MetricToolbar', () => {
   });
 
   it('renders group by selector for function visualizations', async () => {
-    const organization = OrganizationFixture({
-      features: ['tracemetrics-enabled'],
-    });
+    const organization = OrganizationFixture({features: ['tracemetrics-enabled']});
 
     const queryParams = new ReadableQueryParams({
       extrapolate: true,
@@ -223,9 +219,7 @@ describe('MetricToolbar', () => {
       asyncDelay: 50,
     });
 
-    const organization = OrganizationFixture({
-      features: ['tracemetrics-enabled'],
-    });
+    const organization = OrganizationFixture({features: ['tracemetrics-enabled']});
 
     const queryParams = new ReadableQueryParams({
       extrapolate: true,
@@ -267,12 +261,7 @@ describe('MetricToolbar', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/validate/',
       body: makeValidationBody([
-        {
-          attrType: 'number',
-          error: null,
-          name: 'custom.measurement',
-          valid: true,
-        },
+        {attrType: 'number', error: null, name: 'custom.measurement', valid: true},
       ]),
     });
 
@@ -372,6 +361,7 @@ describe('MetricToolbar', () => {
 
     afterEach(async () => {
       try {
+        cleanup();
         await act(() => jest.runOnlyPendingTimersAsync());
       } finally {
         jest.useRealTimers();
@@ -398,12 +388,7 @@ describe('MetricToolbar', () => {
           (_url, options) => JSON.stringify(options.query?.field).includes('valid.first'),
         ],
         body: makeValidationBody([
-          {
-            attrType: 'string',
-            error: null,
-            name: 'valid.first',
-            valid: true,
-          },
+          {attrType: 'string', error: null, name: 'valid.first', valid: true},
           {
             attrType: null,
             error: 'Invalid attribute',
@@ -572,10 +557,7 @@ describe('Filter', () => {
       ],
     });
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/events/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/recent-searches/',
       body: [],
@@ -590,9 +572,7 @@ describe('Filter', () => {
     });
 
     render(<Filter traceMetric={{name: 'pending_metric', type: 'distribution'}} />, {
-      organization: OrganizationFixture({
-        features: ['tracemetrics-enabled'],
-      }),
+      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
       additionalWrapper: ({children}: {children: ReactNode}) => (
         <Wrapper queryParams={queryParams}>{children}</Wrapper>
       ),
@@ -613,9 +593,7 @@ describe('Filter', () => {
 
   it('disables the search bar when the trace metric filter is unavailable', () => {
     render(<Filter traceMetric={{name: '', type: 'distribution'}} />, {
-      organization: OrganizationFixture({
-        features: ['tracemetrics-enabled'],
-      }),
+      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
       additionalWrapper: ({children}: {children: ReactNode}) => (
         <Wrapper queryParams={queryParams}>{children}</Wrapper>
       ),
@@ -655,12 +633,7 @@ describe('Filter', () => {
         query: {
           error: 'Unknown attribute',
           fields: [
-            {
-              attrType: 'number',
-              error: null,
-              name: 'custom.duration',
-              valid: true,
-            },
+            {attrType: 'number', error: null, name: 'custom.duration', valid: true},
             {
               attrType: null,
               error: 'Unknown attribute',
@@ -679,9 +652,7 @@ describe('Filter', () => {
     });
 
     render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
-      organization: OrganizationFixture({
-        features: ['tracemetrics-enabled'],
-      }),
+      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
       additionalWrapper: ({children}: {children: ReactNode}) => (
         <Wrapper queryParams={queryParams}>{children}</Wrapper>
       ),
@@ -696,6 +667,116 @@ describe('Filter', () => {
     expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
       'data-invalid-filter-keys',
       'missing.key'
+    );
+  });
+
+  it('flags filter keys only other metrics report when validation accepts them', async () => {
+    queryParams = new ReadableQueryParams({
+      extrapolate: true,
+      mode: Mode.SAMPLES,
+      query:
+        'mode:aggregate tags[stale.count,number]:>1 stale.list[*]:a tags[old.list[*],array]:b kept.list[*]:c environment:prod has:other.key trace:abc project.slug:backend sentry.sdk.name:x',
+      cursor: '',
+      fields: ['id', 'timestamp'],
+      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      aggregateCursor: '',
+      aggregateFields: [
+        new VisualizeFunction('sum(value,test_metric,distribution,none)'),
+      ],
+      aggregateSortBys: [
+        {field: 'sum(value,test_metric,distribution,none)', kind: 'desc'},
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [
+        {key: 'environment', name: 'environment', attributeType: 'string'},
+        {key: 'mode', name: 'mode', attributeType: 'string'},
+        {key: 'other.key', name: 'other.key', attributeType: 'string'},
+        {key: 'stale.count', name: 'stale.count', attributeType: 'number'},
+        {key: 'stale.list', name: 'stale.list', attributeType: 'array'},
+        {key: 'tags[old.list,array]', name: 'old.list', attributeType: 'array'},
+        {key: 'kept.list', name: 'kept.list', attributeType: 'array'},
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [
+        {key: 'environment', name: 'environment', attributeType: 'string'},
+        {key: 'kept.list', name: 'kept.list', attributeType: 'array'},
+      ],
+      match: [(_url, options) => Boolean(options.query?.query)],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/validate/',
+      body: {
+        ...makeValidationBody([]),
+        query: {
+          error: null,
+          fields: [
+            {attrType: 'string', error: null, name: 'mode', valid: true},
+            {attrType: 'string', error: null, name: 'environment', valid: true},
+            {attrType: 'string', error: null, name: 'trace', valid: true},
+            {attrType: 'string', error: null, name: 'project.slug', valid: true},
+          ],
+          valid: true,
+        },
+      },
+    });
+
+    render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
+      organization: OrganizationFixture({
+        features: ['tracemetrics-enabled', 'trace-item-array-query-support'],
+      }),
+      additionalWrapper: ({children}: {children: ReactNode}) => (
+        <Wrapper queryParams={queryParams}>{children}</Wrapper>
+      ),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+        'data-invalid-filter-keys',
+        'mode,tags[stale.count,number],stale.list,tags[old.list,array]'
+      );
+    });
+  });
+
+  it('does not flag filter keys when the search is not scoped to a metric', async () => {
+    queryParams = new ReadableQueryParams({
+      extrapolate: true,
+      mode: Mode.SAMPLES,
+      query: 'mode:aggregate',
+      cursor: '',
+      fields: ['id', 'timestamp'],
+      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      aggregateCursor: '',
+      aggregateFields: [new VisualizeEquation('equation|A + B')],
+      aggregateSortBys: [],
+    });
+
+    render(
+      <Filter
+        traceMetric={{name: 'test_metric', type: 'distribution'}}
+        skipTraceMetricFilter
+        disableValidation
+      />,
+      {
+        organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+        additionalWrapper: ({children}: {children: ReactNode}) => (
+          <Wrapper queryParams={queryParams}>{children}</Wrapper>
+        ),
+      }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+        'data-disabled',
+        'false'
+      );
+    });
+    expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+      'data-invalid-filter-keys',
+      ''
     );
   });
 
@@ -741,9 +822,7 @@ describe('Filter', () => {
     });
 
     render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
-      organization: OrganizationFixture({
-        features: ['tracemetrics-enabled'],
-      }),
+      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
       additionalWrapper: ({children}: {children: ReactNode}) => (
         <Wrapper queryParams={queryParams}>{children}</Wrapper>
       ),

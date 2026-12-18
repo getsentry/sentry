@@ -1,8 +1,8 @@
-import {Component, Fragment, useContext, useEffect} from 'react';
+import {Fragment} from 'react';
 import {css} from '@emotion/react';
 import type {Location, LocationDescriptor} from 'history';
+import {useQueryState} from 'nuqs';
 
-import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Container, Grid} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -23,20 +23,11 @@ import {isAggregateField, parseFunction} from 'sentry/utils/discover/fields';
 import {getFieldDefinition} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {TrendsEventsDiscoverQuery} from 'sentry/utils/performance/trends/trendsDiscoverQuery';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
-import type {Actions} from 'sentry/views/discover/table/cellAction';
-import type {TableColumn} from 'sentry/views/discover/table/types';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {useLocation} from 'sentry/utils/useLocation';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
-import type {DomainView, DomainViewFilters} from 'sentry/views/insights/pages/useFilters';
-import type {SpanOperationBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
-import {mapShowTransactionToPercentile} from 'sentry/views/performance/transactionSummary/transactionEvents/utils';
-import {PerformanceAtScaleContext} from 'sentry/views/performance/transactionSummary/transactionOverview/performanceAtScaleContext';
-import type {TransactionFilterOptions} from 'sentry/views/performance/transactionSummary/utils';
-import {DisplayModes} from 'sentry/views/performance/transactionSummary/utils';
 import type {TrendChangeType, TrendView} from 'sentry/views/performance/trends/types';
 
 import {TransactionsTable} from './transactionsTable';
@@ -132,8 +123,6 @@ type Props = {
    * The callback for when the dropdown option changes.
    */
   handleDropdownChange: (k: string) => void;
-  location: Location;
-  navigate: ReactRouter3Navigate;
   /**
    * The available options for the dropdown.
    */
@@ -143,17 +132,6 @@ type Props = {
    * The currently selected option on the dropdown.
    */
   selected: DropdownOption;
-  breakdown?: SpanOperationBreakdownFilter;
-  domainViewFilters?: DomainViewFilters;
-  /**
-   * Show a loading indicator instead of the table, used for transaction summary p95.
-   */
-  forceLoading?: boolean;
-  /**
-   * Optional callback function to generate an alternative EventView object to be used
-   * for generating the Discover query.
-   */
-  generateDiscoverEventView?: () => EventView;
   /**
    * A map of callbacks to generate a link for a column based on the title.
    */
@@ -165,23 +143,6 @@ type Props = {
       location: Location
     ) => LocationDescriptor
   >;
-  generatePerformanceTransactionEventsView?: () => EventView;
-  /**
-   * The callback to generate a cell action handler for a column
-   */
-  handleCellAction?: (
-    c: TableColumn<string | number>
-  ) => (a: Actions, v: string | number) => void;
-  /**
-   * The callback for when View All Events is clicked.
-   */
-  handleOpenAllEventsClick?: (e: React.MouseEvent) => void;
-  /**
-   * The callback for when Open in Discover is clicked.
-   */
-  handleOpenInDiscoverClick?: (e: React.MouseEvent) => void;
-  referrer?: string;
-  showTransactions?: TransactionFilterOptions;
   /**
    * A list of preferred table headers to use over the field names.
    */
@@ -203,50 +164,13 @@ function TableRender({
   eventView,
   organization,
   isLoading,
-  location,
   columnOrder,
   tableData,
   titles,
   generateLink,
-  handleCellAction,
-  referrer,
   useAggregateAlias,
   paginationCursorSize,
 }: TableRenderProps) {
-  const query = decodeScalar(location.query.query, '');
-  const display = decodeScalar(location.query.display, DisplayModes.DURATION);
-  const performanceAtScaleContext = useContext(PerformanceAtScaleContext);
-  const hasResults = tableData?.meta && tableData.data?.length > 0;
-
-  useEffect(() => {
-    if (!performanceAtScaleContext) {
-      return;
-    }
-
-    // we are now only collecting analytics data from the transaction summary page
-    // when the display mode is set to duration
-    if (display !== DisplayModes.DURATION) {
-      return;
-    }
-
-    if (isLoading || hasResults === null) {
-      performanceAtScaleContext.setTransactionListTableData(undefined);
-      return;
-    }
-
-    if (
-      hasResults !== performanceAtScaleContext.transactionListTableData?.empty &&
-      query === performanceAtScaleContext.transactionListTableData?.query
-    ) {
-      return;
-    }
-
-    performanceAtScaleContext.setTransactionListTableData({
-      empty: !hasResults,
-      query,
-    });
-  }, [display, isLoading, hasResults, performanceAtScaleContext, query]);
-
   return (
     <Fragment>
       <Grid
@@ -277,15 +201,12 @@ function TableRender({
             <TransactionsTable
               eventView={eventView}
               organization={organization}
-              location={location}
               isLoading={isLoading}
               tableData={tableData}
               columnOrder={columnOrder}
               titles={titles}
               generateLink={generateLink}
-              handleCellAction={handleCellAction}
               useAggregateAlias={useAggregateAlias}
-              referrer={referrer}
             />
           </div>
         )}
@@ -294,178 +215,90 @@ function TableRender({
   );
 }
 
-class _TransactionsList extends Component<Props> {
-  handleCursor: CursorHandler = cursor => {
-    const {pathname, query} = this.props.location;
-    const {navigate} = this.props;
-    navigate({
-      pathname,
-      query: {...query, [TRANSACTION_CURSOR_NAME]: cursor},
-    });
-  };
+function LocationDiscoverQuery(
+  props: Omit<React.ComponentProps<typeof DiscoverQuery>, 'location'>
+) {
+  const location = useLocation();
+  return <DiscoverQuery {...props} location={location} />;
+}
 
-  getEventView() {
-    const {eventView, selected} = this.props;
+function LocationTrendsEventsDiscoverQuery(
+  props: Omit<React.ComponentProps<typeof TrendsEventsDiscoverQuery>, 'location'>
+) {
+  const location = useLocation();
+  return <TrendsEventsDiscoverQuery {...props} location={location} />;
+}
 
-    const sortedEventView = eventView.withSorts([selected.sort]);
-    if (selected.query) {
-      const query = new MutableSearch(sortedEventView.query);
-      selected.query.forEach(item => query.setFilterValues(item[0], [item[1]]));
-      sortedEventView.query = query.formatString();
-    }
-
-    return sortedEventView;
+function getSortedEventView({
+  eventView,
+  selected,
+}: Pick<Props, 'eventView' | 'selected'>): EventView {
+  const sortedEventView = eventView.withSorts([selected.sort]);
+  if (selected.query) {
+    const query = new MutableSearch(sortedEventView.query);
+    selected.query.forEach(item => query.setFilterValues(item[0], [item[1]]));
+    sortedEventView.query = query.formatString();
   }
 
-  generateDiscoverEventView(): EventView {
-    const {generateDiscoverEventView} = this.props;
-    if (typeof generateDiscoverEventView === 'function') {
-      return generateDiscoverEventView();
-    }
-    return this.getEventView();
-  }
+  return sortedEventView;
+}
 
-  generatePerformanceTransactionEventsView(): EventView {
-    const {generatePerformanceTransactionEventsView} = this.props;
-    return generatePerformanceTransactionEventsView?.() ?? this.getEventView();
-  }
-
-  renderHeader({view}: {view?: DomainView}): React.ReactNode {
-    const {
-      organization,
-      selected,
-      options,
-      handleDropdownChange,
-      handleOpenAllEventsClick,
-      handleOpenInDiscoverClick,
-      showTransactions,
-      breakdown,
-    } = this.props;
-    return (
-      <Grid columns={{zero: '1fr', md: 'repeat(2, max-content)'}} gap="md">
-        <Container width={{zero: '100%', md: 'max-content'}}>
-          {containerProps => (
-            <CompactSelect
-              {...containerProps}
-              trigger={triggerProps => (
-                <OverlayTrigger.Button
-                  {...triggerProps}
-                  prefix={t('Filter')}
-                  size="xs"
-                  style={{width: '100%'}}
-                />
-              )}
-              value={selected.value}
-              options={options}
-              onChange={opt => handleDropdownChange(opt.value)}
-            />
-          )}
-        </Container>
-        {!this.isTrend() &&
-          (handleOpenAllEventsClick ? (
-            <GuideAnchor target="release_transactions_open_in_transaction_events">
-              <LinkButton
-                onClick={handleOpenAllEventsClick}
-                to={this.generatePerformanceTransactionEventsView().getPerformanceTransactionEventsViewUrlTarget(
-                  organization,
-                  {
-                    showTransactions: mapShowTransactionToPercentile(showTransactions),
-                    breakdown,
-                    view,
-                  }
-                )}
+function TransactionsListHeader({
+  eventView,
+  organization,
+  selected,
+  options,
+  handleDropdownChange,
+}: Props) {
+  return (
+    <Grid columns={{zero: '1fr', md: 'repeat(2, max-content)'}} gap="md">
+      <Container width={{zero: '100%', md: 'max-content'}}>
+        {containerProps => (
+          <CompactSelect
+            {...containerProps}
+            trigger={triggerProps => (
+              <OverlayTrigger.Button
+                {...triggerProps}
+                prefix={t('Filter')}
                 size="xs"
-                data-test-id="transaction-events-open"
-              >
-                {t('View Sampled Events')}
-              </LinkButton>
-            </GuideAnchor>
-          ) : (
-            <GuideAnchor target="release_transactions_open_in_discover">
-              <DiscoverButton
-                onClick={handleOpenInDiscoverClick}
-                to={getExploreTarget(this.generateDiscoverEventView(), organization)}
-                size="xs"
-                data-test-id="discover-open"
-              >
-                {t('Open in Explore')}
-              </DiscoverButton>
-            </GuideAnchor>
-          ))}
-      </Grid>
-    );
-  }
-
-  renderTransactionTable(): React.ReactNode {
-    const {
-      location,
-      organization,
-      handleCellAction,
-      titles,
-      generateLink,
-      forceLoading,
-      referrer,
-      domainViewFilters,
-    } = this.props;
-
-    const eventView = this.getEventView();
-    const columnOrder = eventView.getColumns();
-    const cursor = decodeScalar(location.query?.[TRANSACTION_CURSOR_NAME]);
-    const tableCommonProps: Omit<
-      TableRenderProps,
-      'isLoading' | 'pageLinks' | 'tableData' | 'header'
-    > = {
-      handleCellAction,
-      referrer,
-      eventView,
-      organization,
-      location,
-      columnOrder,
-      titles,
-      generateLink,
-      useAggregateAlias: false,
-      paginationCursorSize: 'xs',
-      onCursor: this.handleCursor,
-    };
-
-    if (forceLoading) {
-      return (
-        <TableRender
-          {...tableCommonProps}
-          isLoading
-          pageLinks={null}
-          tableData={null}
-          header={this.renderHeader({view: domainViewFilters?.view})}
-        />
-      );
-    }
-
-    return (
-      <DiscoverQuery
-        location={location}
-        eventView={eventView}
-        orgSlug={organization.slug}
-        limit={DEFAULT_TRANSACTION_LIMIT}
-        cursor={cursor}
-        referrer="api.discover.transactions-list"
-      >
-        {({isLoading, pageLinks, tableData}) => (
-          <TableRender
-            {...tableCommonProps}
-            isLoading={isLoading}
-            pageLinks={pageLinks}
-            tableData={tableData}
-            header={this.renderHeader({view: domainViewFilters?.view})}
+                style={{width: '100%'}}
+              />
+            )}
+            value={selected.value}
+            options={options}
+            onChange={opt => handleDropdownChange(opt.value)}
           />
         )}
-      </DiscoverQuery>
-    );
-  }
+      </Container>
+      {selected.trendType === undefined && (
+        <GuideAnchor target="release_transactions_open_in_discover">
+          <DiscoverButton
+            to={getExploreTarget(getSortedEventView({eventView, selected}), organization)}
+            size="xs"
+            data-test-id="discover-open"
+          >
+            {t('Open in Explore')}
+          </DiscoverButton>
+        </GuideAnchor>
+      )}
+    </Grid>
+  );
+}
 
-  renderTrendsTable(): React.ReactNode {
-    const {trendView, location, selected, organization, generateLink, domainViewFilters} =
-      this.props;
+export function TransactionsList(props: Props) {
+  const {selected, organization, titles, generateLink, trendView} = props;
+  const [cursor, setCursor] = useQueryState(
+    TRANSACTION_CURSOR_NAME,
+    parseAsScalar.withOptions({history: 'push'})
+  );
 
+  const handleCursor: CursorHandler = newCursor => {
+    setCursor(newCursor ?? null);
+  };
+
+  const header = <TransactionsListHeader {...props} />;
+
+  if (selected.trendType !== undefined) {
     const sortedEventView: TrendView = trendView!.clone();
     sortedEventView.sorts = [selected.sort];
     sortedEventView.trendType = selected.trendType;
@@ -474,27 +307,24 @@ class _TransactionsList extends Component<Props> {
       selected.query.forEach(item => query.setFilterValues(item[0], [item[1]]));
       sortedEventView.query = query.formatString();
     }
-    const cursor = decodeScalar(location.query?.[TRANSACTION_CURSOR_NAME]);
 
     return (
-      <TrendsEventsDiscoverQuery
+      <LocationTrendsEventsDiscoverQuery
         eventView={sortedEventView}
         orgSlug={organization.slug}
-        location={location}
-        cursor={cursor}
+        cursor={cursor ?? undefined}
         limit={5}
       >
         {({isLoading, trendsData, pageLinks}) => (
           <TableRender
             organization={organization}
             eventView={sortedEventView}
-            location={location}
             isLoading={isLoading}
             tableData={trendsData}
             pageLinks={pageLinks}
-            onCursor={this.handleCursor}
+            onCursor={handleCursor}
             paginationCursorSize="sm"
-            header={this.renderHeader({view: domainViewFilters?.view})}
+            header={header}
             titles={['transaction', 'percentage', 'difference']}
             columnOrder={decodeColumnOrder([
               {field: 'transaction'},
@@ -505,25 +335,36 @@ class _TransactionsList extends Component<Props> {
             useAggregateAlias
           />
         )}
-      </TrendsEventsDiscoverQuery>
+      </LocationTrendsEventsDiscoverQuery>
     );
   }
 
-  isTrend(): boolean {
-    const {selected} = this.props;
-    return selected.trendType !== undefined;
-  }
+  const eventView = getSortedEventView(props);
 
-  render() {
-    return (
-      <Fragment>
-        {this.isTrend() ? this.renderTrendsTable() : this.renderTransactionTable()}
-      </Fragment>
-    );
-  }
-}
-
-export function TransactionsList(props: Omit<Props, 'navigate'>) {
-  const navigate = useNavigate();
-  return <_TransactionsList {...props} navigate={navigate} />;
+  return (
+    <LocationDiscoverQuery
+      eventView={eventView}
+      orgSlug={organization.slug}
+      limit={DEFAULT_TRANSACTION_LIMIT}
+      cursor={cursor ?? undefined}
+      referrer="api.discover.transactions-list"
+    >
+      {({isLoading, pageLinks, tableData}) => (
+        <TableRender
+          eventView={eventView}
+          organization={organization}
+          columnOrder={eventView.getColumns()}
+          titles={titles}
+          generateLink={generateLink}
+          useAggregateAlias={false}
+          paginationCursorSize="xs"
+          onCursor={handleCursor}
+          isLoading={isLoading}
+          pageLinks={pageLinks}
+          tableData={tableData}
+          header={header}
+        />
+      )}
+    </LocationDiscoverQuery>
+  );
 }

@@ -34,9 +34,7 @@ describe('OrganizationSettingsForm', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/?provider_key=github`,
       method: 'GET',
-      body: {
-        providers: [{canAdd: true}],
-      },
+      body: {providers: [{canAdd: true}]},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/members/',
@@ -69,12 +67,7 @@ describe('OrganizationSettingsForm', () => {
     await waitFor(() => {
       expect(putMock).toHaveBeenCalledWith(
         `/organizations/${organization.slug}/`,
-        expect.objectContaining({
-          method: 'PUT',
-          data: {
-            name: 'New Name',
-          },
-        })
+        expect.objectContaining({method: 'PUT', data: {name: 'New Name'}})
       );
     });
   });
@@ -124,11 +117,7 @@ describe('OrganizationSettingsForm', () => {
 
     expect(putMock).toHaveBeenCalledWith(
       '/organizations/org-slug/',
-      expect.objectContaining({
-        data: {
-          slug: 'new-slug',
-        },
-      })
+      expect.objectContaining({data: {slug: 'new-slug'}})
     );
   });
 
@@ -196,9 +185,7 @@ describe('OrganizationSettingsForm', () => {
       method: 'PUT',
     });
 
-    const checkbox = screen.getByRole('checkbox', {
-      name: 'Show Generative AI Features',
-    });
+    const checkbox = screen.getByRole('checkbox', {name: 'Show Generative AI Features'});
 
     expect(checkbox).not.toBeChecked();
 
@@ -208,9 +195,7 @@ describe('OrganizationSettingsForm', () => {
     await waitFor(() => {
       expect(mock).toHaveBeenCalledWith(
         expect.any(String),
-        expect.objectContaining({
-          data: {hideAiFeatures: false},
-        })
+        expect.objectContaining({data: {hideAiFeatures: false}})
       );
     });
   });
@@ -229,9 +214,7 @@ describe('OrganizationSettingsForm', () => {
       method: 'PUT',
     });
 
-    const checkbox = screen.getByRole('checkbox', {
-      name: 'Show Generative AI Features',
-    });
+    const checkbox = screen.getByRole('checkbox', {name: 'Show Generative AI Features'});
 
     expect(checkbox).toBeChecked();
 
@@ -248,21 +231,17 @@ describe('OrganizationSettingsForm', () => {
 
   it('shows hideAiFeatures toggle for DE region', () => {
     // Mock the region util to return DE region
-    jest.mocked(RegionUtils.getLocalityDataFromOrganization).mockImplementation(() => ({
-      name: 'de',
-      displayName: 'Europe (Frankfurt)',
-      url: 'https://sentry.de.example.com',
-      label: '🇪🇺 Europe (Frankfurt)',
-    }));
+    jest
+      .mocked(RegionUtils.getLocalityDataFromOrganization)
+      .mockImplementation(() => ({
+        name: 'de',
+        displayName: 'Europe (Frankfurt)',
+        url: 'https://sentry.de.example.com',
+      }));
 
     render(
       <OrganizationSettingsForm initialData={OrganizationFixture()} onSave={onSave} />,
-      {
-        organization: {
-          ...organization,
-          features: ['autofix'],
-        },
-      }
+      {organization: {...organization, features: ['autofix']}}
     );
 
     const toggle = screen.getByRole('checkbox', {name: 'Show Generative AI Features'});
@@ -276,9 +255,7 @@ describe('OrganizationSettingsForm', () => {
       {organization}
     );
 
-    const checkbox = screen.getByRole('checkbox', {
-      name: 'Show Generative AI Features',
-    });
+    const checkbox = screen.getByRole('checkbox', {name: 'Show Generative AI Features'});
 
     expect(checkbox).toBeDisabled();
     expect(checkbox).not.toBeChecked();
@@ -309,7 +286,7 @@ describe('OrganizationSettingsForm', () => {
         screen.getByRole('checkbox', {name: 'Restrict Replay Access'})
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('textbox', {name: 'Replay Access Members'})
+        screen.queryByRole('combobox', {name: 'Replay Access Members'})
       ).not.toBeInTheDocument();
     });
 
@@ -325,7 +302,7 @@ describe('OrganizationSettingsForm', () => {
         }
       );
       expect(
-        screen.getByRole('textbox', {name: 'Replay Access Members'})
+        screen.getByRole('combobox', {name: 'Replay Access Members'})
       ).toBeInTheDocument();
     });
 
@@ -341,7 +318,9 @@ describe('OrganizationSettingsForm', () => {
           },
         }
       );
-      expect(screen.getByRole('textbox', {name: 'Replay Access Members'})).toBeDisabled();
+      expect(
+        screen.getByRole('combobox', {name: 'Replay Access Members'})
+      ).toBeDisabled();
     });
 
     it('saves when Restrict Replay Access toggle is enabled', async () => {
@@ -425,10 +404,10 @@ describe('OrganizationSettingsForm', () => {
         }
       );
 
-      await userEvent.click(screen.getByRole('textbox', {name: 'Replay Access Members'}));
       await userEvent.click(
-        await screen.findByRole('menuitemcheckbox', {name: 'Foo Bar'})
+        screen.getByRole('combobox', {name: 'Replay Access Members'})
       );
+      await userEvent.click(await screen.findByRole('option', {name: 'Foo Bar'}));
       await userEvent.keyboard('{Escape}');
       await userEvent.tab();
 
@@ -454,10 +433,12 @@ describe('OrganizationSettingsForm', () => {
         {organization: {...organization, hasGranularReplayPermissions: true}}
       );
 
-      await userEvent.click(screen.getByRole('textbox', {name: 'Replay Access Members'}));
+      await userEvent.click(
+        screen.getByRole('combobox', {name: 'Replay Access Members'})
+      );
 
       expect(
-        await screen.findByRole('menuitemcheckbox', {name: 'Teamless Member'})
+        await screen.findByRole('option', {name: 'Teamless Member'})
       ).toBeInTheDocument();
     });
 
@@ -503,15 +484,15 @@ describe('OrganizationSettingsForm', () => {
         {organization: {...organization, hasGranularReplayPermissions: true}}
       );
 
-      await userEvent.click(screen.getByRole('textbox', {name: 'Replay Access Members'}));
       await userEvent.click(
-        await screen.findByRole('menuitemcheckbox', {name: 'Alice Nguyen'})
+        screen.getByRole('combobox', {name: 'Replay Access Members'})
       );
+      await userEvent.click(await screen.findByRole('option', {name: 'Alice Nguyen'}));
       await userEvent.type(
-        screen.getByRole('textbox', {name: 'Replay Access Members'}),
+        screen.getByRole('combobox', {name: 'Replay Access Members'}),
         'bob'
       );
-      await screen.findByRole('menuitemcheckbox', {name: 'Bob Okafor'});
+      await screen.findByRole('option', {name: 'Bob Okafor'});
 
       expect(screen.getByText('Alice Nguyen')).toBeInTheDocument();
     });

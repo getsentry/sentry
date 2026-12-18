@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import parse_qsl
 
+from django.conf import settings
 from django.db.models import Count
 from django.http.request import HttpRequest
 from django.urls import reverse
@@ -15,7 +16,7 @@ from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 from rest_framework.serializers import CharField
 
-from sentry import features, options
+from sentry import features
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.constants import ObjectStatus
 from sentry.http import safe_urlopen, safe_urlread
@@ -44,6 +45,10 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.repo_trees import RepoTreesIntegration
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
@@ -71,6 +76,7 @@ from sentry.shared_integrations.exceptions import (
     ApiInvalidRequestError,
     ApiPaginationTruncated,
     IntegrationError,
+    ProxiedApiAuthorizationError,
 )
 from sentry.snuba.referrer import Referrer
 from sentry.utils import metrics
@@ -167,6 +173,9 @@ metadata = IntegrationMetadata(
     aspects={},
 )
 
+# 50,000 repos. The pages are fetched in parallel, so this fits in the sync's deadline.
+SYNC_REPOSITORY_PAGE_LIMIT = 500
+
 API_ERRORS = {
     404: "If this repository exists, ensure"
     " that your installation has permission to access this repository"
@@ -180,6 +189,18 @@ class GithubInstallationInfo(TypedDict):
     github_account: str
     avatar_url: str
     count: NotRequired[int]
+
+
+def token_mint_status(exc: Exception) -> int | None:
+    """
+    The status GitHub answered a failed installation token mint with. In a cell, the mint runs
+    in the integration proxy, which passes the status along with the error.
+    """
+    if isinstance(exc, ProxiedApiAuthorizationError):
+        return exc.provider_status
+    if isinstance(exc, ApiError) and exc.url and exc.url.endswith("/access_tokens"):
+        return exc.code
+    return None
 
 
 def build_repository_query(metadata: Mapping[str, Any], name: str, query: str) -> bytes:
@@ -237,6 +258,10 @@ class GitHubIntegration(
         return False
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
+        # The app was uninstalled on GitHub's side, so the installation token
+        # can't be minted anymore.
+        if token_mint_status(exc) == 404:
+            return "installation_not_found"
         if isinstance(exc, ApiForbiddenError):
             if self.is_rate_limited_error(exc):
                 return "rate_limited"
@@ -307,14 +332,17 @@ class GitHubIntegration(
           page_number_limit cap with more data still available, raise
           ApiPaginationTruncated (partial result attached). Ignored when
           ``use_cache`` is True.
-        * parallel - when True, fetch pages after the first concurrently. Only
-          the interactive repo-listing endpoint opts in; not used on the Search
+        * parallel - when True, fetch pages after the first concurrently. The
+          repo-listing endpoint and the repo sync opt in; not used on the Search
           API path.
 
         This fetches all repositories accessible to the Github App
         https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation
         """
         client = self.get_client()
+        # Only the repo sync asks to know about truncation, and it can wait for more pages.
+        if page_number_limit is None and raise_on_page_limit:
+            page_number_limit = SYNC_REPOSITORY_PAGE_LIMIT
 
         def to_repo_info(raw_repos: Iterable[Mapping[str, Any]]) -> list[RepositoryInfo]:
             return [
@@ -752,6 +780,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 }
             )
 
+        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
         link_all_repos.apply_async(
             kwargs={
                 "integration_key": self.key,
@@ -798,6 +827,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 "domain_name": installation["account"]["html_url"].replace("https://", ""),
                 "account_type": installation["account"]["type"],
                 "account_id": installation["account"]["id"],
+                "repository_selection": installation.get("repository_selection"),
             },
             "post_install_data": {"app_id": installation["app_id"]},
         }
@@ -832,8 +862,8 @@ class GitHubInstallationError(StrEnum):
 
 
 def get_install_app_url() -> str:
-    name = options.get("github-app.name")
-    return f"https://github.com/apps/{slugify(name)}"
+    name = settings.SENTRY_GITHUB_APP_NAME
+    return f"https://github.com/apps/{slugify(name)}/installations/new"
 
 
 def record_event(event: IntegrationPipelineViewType) -> IntegrationPipelineViewEvent:
@@ -978,25 +1008,14 @@ def validate_org_installation_choice(
 ) -> None:
     """
     Validates a chosen GitHub installation can be linked to this Sentry org.
-    Checks multi-org feature flag, install count, org consistency, and that the
-    installation belongs to the user. Binds chosen_installation to pipeline state.
+    Checks org consistency and that the installation belongs to the user. Binds
+    chosen_installation to pipeline state.
 
     Raises GitHubPipelineError on validation failure.
     """
     installation_info: list[GithubInstallationInfo] = (
         pipeline.fetch_state("existing_installation_info") or []
     )
-
-    has_scm_multi_org = features.has(
-        "organizations:integrations-scm-multi-org",
-        organization=pipeline.organization,
-    )
-    install_count = OrganizationIntegration.objects.filter(
-        integration__provider=GitHubIntegrationProvider.key,
-        integration__external_id=chosen_installation_id,
-    ).count()
-    if not ((install_count == 0) or has_scm_multi_org):
-        raise GitHubPipelineError(GitHubInstallationError.FEATURE_NOT_AVAILABLE)
 
     installing_org_slug = pipeline.fetch_state("installing_organization_slug")
     if not (installing_org_slug is not None and installing_org_slug == pipeline.organization.slug):

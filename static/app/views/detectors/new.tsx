@@ -49,15 +49,10 @@ export default function DetectorNew() {
     onSubmit: () => {
       navigate({
         pathname: `${makeMonitorBasePathname(organization.slug)}new/settings/`,
-        query: {
-          detectorType,
-          project: projectId ?? undefined,
-        },
+        query: {detectorType, project: projectId ?? undefined},
       });
     },
-    initialData: {
-      detectorType,
-    },
+    initialData: {detectorType},
   };
 
   return (
@@ -95,6 +90,7 @@ export default function DetectorNew() {
           type="submit"
           disabled={!canCreateDetector}
           tooltipProps={{
+            'aria-label': t('Monitor permissions'),
             title: canCreateDetector
               ? undefined
               : getNoPermissionToCreateMonitorsTooltip(),

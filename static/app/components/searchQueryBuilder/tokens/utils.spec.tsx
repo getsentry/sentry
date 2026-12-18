@@ -1,7 +1,20 @@
 import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
 import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
 
-import {getInitialFilterText} from './utils';
+import {getInitialFilterText, resolveFilterKey} from './utils';
+
+describe('resolveFilterKey', () => {
+  it('resolves a manually typed key to a loaded tag below the menu limit', () => {
+    expect(
+      resolveFilterKey({
+        key: 'custom',
+        filterKeys: {},
+        loadedItems: [{tag: {key: 'tags[custom,number]', name: 'custom'}}],
+        hiddenTags: [{key: 'tags[custom,string]', name: 'custom'}],
+      })
+    ).toBe('tags[custom,string]');
+  });
+});
 
 describe('getInitialFilterText', () => {
   it('defaults missing field definitions to contains', () => {
@@ -20,10 +33,7 @@ describe('getInitialFilterText', () => {
   });
 
   it('defaults null value types to contains', () => {
-    const fieldDefinition: FieldDefinition = {
-      kind: FieldKind.FIELD,
-      valueType: null,
-    };
+    const fieldDefinition: FieldDefinition = {kind: FieldKind.FIELD, valueType: null};
 
     expect(getInitialFilterText('message', fieldDefinition)).toBe(
       `message:${WildcardOperators.CONTAINS}""`

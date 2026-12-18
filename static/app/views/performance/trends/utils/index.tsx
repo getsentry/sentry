@@ -1,10 +1,7 @@
-import type {Location} from 'history';
-
 import type {Project} from 'sentry/types/project';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+import type {QueryValue} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import type {TrendFunction, TrendParameter} from 'sentry/views/performance/trends/types';
 import {
   TrendFunctionField,
@@ -56,38 +53,14 @@ const TRENDS_FUNCTIONS: TrendFunction[] = [
 ];
 
 const TRENDS_PARAMETERS: TrendParameter[] = [
-  {
-    label: TrendParameterLabel.DURATION,
-    column: TrendParameterColumn.DURATION,
-  },
-  {
-    label: TrendParameterLabel.LCP,
-    column: TrendParameterColumn.LCP,
-  },
-  {
-    label: TrendParameterLabel.FCP,
-    column: TrendParameterColumn.FCP,
-  },
-  {
-    label: TrendParameterLabel.FID,
-    column: TrendParameterColumn.FID,
-  },
-  {
-    label: TrendParameterLabel.CLS,
-    column: TrendParameterColumn.CLS,
-  },
-  {
-    label: TrendParameterLabel.SPANS_HTTP,
-    column: TrendParameterColumn.SPANS_HTTP,
-  },
-  {
-    label: TrendParameterLabel.SPANS_DB,
-    column: TrendParameterColumn.SPANS_DB,
-  },
-  {
-    label: TrendParameterLabel.SPANS_BROWSER,
-    column: TrendParameterColumn.SPANS_BROWSER,
-  },
+  {label: TrendParameterLabel.DURATION, column: TrendParameterColumn.DURATION},
+  {label: TrendParameterLabel.LCP, column: TrendParameterColumn.LCP},
+  {label: TrendParameterLabel.FCP, column: TrendParameterColumn.FCP},
+  {label: TrendParameterLabel.FID, column: TrendParameterColumn.FID},
+  {label: TrendParameterLabel.CLS, column: TrendParameterColumn.CLS},
+  {label: TrendParameterLabel.SPANS_HTTP, column: TrendParameterColumn.SPANS_HTTP},
+  {label: TrendParameterLabel.SPANS_DB, column: TrendParameterColumn.SPANS_DB},
+  {label: TrendParameterLabel.SPANS_BROWSER, column: TrendParameterColumn.SPANS_BROWSER},
   {
     label: TrendParameterLabel.SPANS_RESOURCE,
     column: TrendParameterColumn.SPANS_RESOURCE,
@@ -95,12 +68,11 @@ const TRENDS_PARAMETERS: TrendParameter[] = [
 ];
 
 export function getCurrentTrendFunction(
-  location: Location,
+  query: Partial<Record<'trendFunction' | 'trendParameter' | 'topEvents', QueryValue>>,
   _trendFunctionField?: TrendFunctionField
 ): TrendFunction {
   const trendFunctionField =
-    _trendFunctionField ??
-    loadQueryParamsFromLocation(trendsParsers, location).trendFunction;
+    _trendFunctionField ?? loadQueryParams(trendsParsers, query).trendFunction;
   const trendFunction = TRENDS_FUNCTIONS.find(({field}) => field === trendFunctionField);
   return trendFunction || TRENDS_FUNCTIONS[1]!;
 }
@@ -116,14 +88,11 @@ function getDefaultTrendParameter(
 }
 
 export function getCurrentTrendParameter(
-  location: Location,
+  query: Partial<Record<'trendFunction' | 'trendParameter' | 'topEvents', QueryValue>>,
   projects: Project[],
   projectIds: readonly number[]
 ): TrendParameter {
-  const {trendParameter: trendParameterLabel} = loadQueryParamsFromLocation(
-    trendsParsers,
-    location
-  );
+  const {trendParameter: trendParameterLabel} = loadQueryParams(trendsParsers, query);
   const trendParameter = TRENDS_PARAMETERS.find(
     ({label}) => label === trendParameterLabel
   );
@@ -141,21 +110,17 @@ export function performanceTypeToTrendParameterLabel(
 ): TrendParameter {
   switch (performanceType) {
     case ProjectPerformanceType.FRONTEND:
-      return {
-        label: TrendParameterLabel.LCP,
-        column: TrendParameterColumn.LCP,
-      };
+      return {label: TrendParameterLabel.LCP, column: TrendParameterColumn.LCP};
     case ProjectPerformanceType.ANY:
     case ProjectPerformanceType.BACKEND:
     case ProjectPerformanceType.FRONTEND_OTHER:
     default:
-      return {
-        label: TrendParameterLabel.DURATION,
-        column: TrendParameterColumn.DURATION,
-      };
+      return {label: TrendParameterLabel.DURATION, column: TrendParameterColumn.DURATION};
   }
 }
 
-export function getTopTrendingEvents(location: Location) {
-  return loadQueryParamsFromLocation(trendsParsers, location).topEvents ?? undefined;
+export function getTopTrendingEvents(
+  query: Partial<Record<'trendFunction' | 'trendParameter' | 'topEvents', QueryValue>>
+) {
+  return loadQueryParams(trendsParsers, query).topEvents ?? undefined;
 }

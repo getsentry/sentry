@@ -15,10 +15,7 @@ describe('ProjectEventRedirect', () => {
   });
 
   it('redirects to issue event page when event has groupID', async () => {
-    const event = EventFixture({
-      eventID: 'abc123',
-      groupID: '456',
-    });
+    const event = EventFixture({eventID: 'abc123', groupID: '456'});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/my-project:event-id/`,
@@ -48,11 +45,7 @@ describe('ProjectEventRedirect', () => {
     const event = EventFixture({
       eventID: 'abc123',
       groupID: undefined,
-      contexts: {
-        trace: {
-          trace_id: 'trace-123',
-        },
-      },
+      contexts: {trace: {trace_id: 'trace-123'}},
       dateCreated: '2024-01-01T00:00:00.000Z',
     });
 
@@ -65,6 +58,7 @@ describe('ProjectEventRedirect', () => {
       organization,
       initialRouterConfig: {
         location: {
+          query: {project: ['1', '2'], statsPeriod: '14d'},
           pathname: `/organizations/${organization.slug}/projects/my-project/events/event-id/`,
         },
         route: '/organizations/:orgId/projects/:projectId/events/:eventId/',
@@ -75,9 +69,15 @@ describe('ProjectEventRedirect', () => {
       expect(router.location).toEqual(
         expect.objectContaining({
           pathname: expect.stringContaining('/trace/trace-123/'),
+          query: expect.objectContaining({
+            eventId: 'abc123',
+            project: ['1', '2'],
+            statsPeriod: '14d',
+          }),
         })
       );
     });
+    expect(router.historyAction).toBe('REPLACE');
   });
 
   it('shows NotFound for 404 errors', async () => {
@@ -149,9 +149,7 @@ describe('ProjectEventRedirect', () => {
       groupID: '456',
       projectSlug: 'my-project',
       issueCategory: IssueCategory.FEEDBACK,
-      contexts: {
-        feedback: {message: 'some feedback'},
-      },
+      contexts: {feedback: {message: 'some feedback'}},
     });
 
     MockApiClient.addMockResponse({
@@ -173,9 +171,7 @@ describe('ProjectEventRedirect', () => {
       expect(router.location).toEqual(
         expect.objectContaining({
           pathname: `/organizations/${organization.slug}/issues/feedback/`,
-          query: expect.objectContaining({
-            feedbackSlug: 'my-project:456',
-          }),
+          query: expect.objectContaining({feedbackSlug: 'my-project:456'}),
         })
       );
     });
@@ -187,9 +183,7 @@ describe('ProjectEventRedirect', () => {
       groupID: '456',
       projectSlug: undefined,
       issueCategory: IssueCategory.FEEDBACK,
-      contexts: {
-        feedback: {message: 'some feedback'},
-      },
+      contexts: {feedback: {message: 'some feedback'}},
     });
 
     MockApiClient.addMockResponse({
@@ -211,19 +205,14 @@ describe('ProjectEventRedirect', () => {
       expect(router.location).toEqual(
         expect.objectContaining({
           pathname: `/organizations/${organization.slug}/issues/feedback/`,
-          query: expect.objectContaining({
-            feedbackSlug: '456',
-          }),
+          query: expect.objectContaining({feedbackSlug: '456'}),
         })
       );
     });
   });
 
   it('preserves only relevant query parameters during redirect', async () => {
-    const event = EventFixture({
-      eventID: 'abc123',
-      groupID: '456',
-    });
+    const event = EventFixture({eventID: 'abc123', groupID: '456'});
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/my-project:event-id/`,
@@ -251,10 +240,7 @@ describe('ProjectEventRedirect', () => {
       expect(router.location).toEqual(
         expect.objectContaining({
           pathname: `/organizations/${organization.slug}/issues/456/events/abc123/`,
-          query: {
-            project: '123',
-            referrer: 'discover-events-table',
-          },
+          query: {project: '123', referrer: 'discover-events-table'},
         })
       );
     });

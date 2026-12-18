@@ -4,10 +4,9 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -42,9 +41,7 @@ function DashboardRevisionsModal({
   Footer,
   closeModal,
   dashboard,
-}: ModalRenderProps & {
-  dashboard: DashboardDetails;
-}) {
+}: ModalRenderProps & {dashboard: DashboardDetails}) {
   const dashboardId = dashboard.id;
   const [selectedRevisionId, setSelectedRevisionId] = useState(NEWEST_VERSION_ID);
   const {data: revisions, isPending, isError} = useDashboardRevisions({dashboardId});
@@ -86,9 +83,7 @@ function DashboardRevisionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Edit History')}</Heading>
-      </Header>
+      <Header title={t('Edit History')} />
       <Body>
         {isPending ? (
           <LoadingIndicator />
@@ -135,20 +130,18 @@ function DashboardRevisionsModal({
       </Body>
       {displayedRevisions.length ? (
         <Footer>
-          <Flex gap="sm">
-            <Button size="sm" onClick={closeModal}>
-              {t('Cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => restore()}
-              busy={isRestoring}
-              disabled={isNewestVersionSelected}
-            >
-              {t('Revert to Selection')}
-            </Button>
-          </Flex>
+          <Button size="sm" onClick={closeModal}>
+            {t('Cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => restore()}
+            busy={isRestoring}
+            disabled={isNewestVersionSelected}
+          >
+            {t('Revert to Selection')}
+          </Button>
         </Footer>
       ) : null}
     </Fragment>

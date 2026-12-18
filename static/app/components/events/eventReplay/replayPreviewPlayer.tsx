@@ -12,6 +12,8 @@ import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {Breadcrumbs} from 'sentry/components/replays/breadcrumbs';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {ReplayCurrentScreen} from 'sentry/components/replays/replayCurrentScreen';
 import {ReplayCurrentUrl} from 'sentry/components/replays/replayCurrentUrl';
@@ -22,19 +24,17 @@ import {ReplaySidebarToggleButton} from 'sentry/components/replays/replaySidebar
 import {ReplaySessionColumn} from 'sentry/components/replays/table/replayTableColumns';
 import {TimeAndScrubberGrid} from 'sentry/components/replays/timeAndScrubberGrid';
 import {t} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {TabKey} from 'sentry/utils/replays/hooks/useActiveReplayTab';
 import {useMarkReplayViewed} from 'sentry/utils/replays/hooks/useMarkReplayViewed';
 import {TimelineScaleContextProvider} from 'sentry/utils/replays/hooks/useTimelineScale';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useFullscreen} from 'sentry/utils/window/useFullscreen';
 import {useIsFullscreen} from 'sentry/utils/window/useIsFullscreen';
-import {Breadcrumbs} from 'sentry/views/explore/replays/detail/breadcrumbs';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 export function ReplayPreviewPlayer({
   query,
@@ -67,9 +67,7 @@ export function ReplayPreviewPlayer({
     useReplayContext();
 
   const fullscreenRef = useRef<HTMLDivElement | null>(null);
-  const {toggle: toggleFullscreen} = useFullscreen({
-    elementRef: fullscreenRef,
-  });
+  const {toggle: toggleFullscreen} = useFullscreen({elementRef: fullscreenRef});
   const isFullscreen = useIsFullscreen();
   const startOffsetMs = replay?.getStartOffsetMs() ?? 0;
 
@@ -120,10 +118,7 @@ export function ReplayPreviewPlayer({
         <LinkButton
           size="sm"
           to={{
-            pathname: makeReplaysPathname({
-              path: `/${replayId}/`,
-              organization,
-            }),
+            pathname: makeReplaysPathname({path: `/${replayId}/`, organization}),
             query: {
               referrer,
               t_main: fromFeedback ? TabKey.BREADCRUMBS : TabKey.ERRORS,

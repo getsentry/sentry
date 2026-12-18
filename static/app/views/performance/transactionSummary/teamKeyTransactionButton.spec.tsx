@@ -5,6 +5,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -20,7 +21,7 @@ async function clickTeamKeyTransactionDropdown() {
 }
 
 describe('TeamKeyTransactionButton', () => {
-  const organization = OrganizationFixture({features: ['performance-view']});
+  const organization = OrganizationFixture();
   const teams = [
     TeamFixture({id: '1', slug: 'team1', name: 'Team 1'}),
     TeamFixture({id: '2', slug: 'team2', name: 'Team 2'}),
@@ -145,11 +146,7 @@ describe('TeamKeyTransactionButton', () => {
     MockApiClient.addMockResponse({
       method: 'GET',
       url: '/organizations/org-slug/key-transactions-list/',
-      body: teams.map(({id}) => ({
-        team: id,
-        count: 0,
-        keyed: [],
-      })),
+      body: teams.map(({id}) => ({team: id, count: 0, keyed: []})),
     });
 
     render(
@@ -177,11 +174,7 @@ describe('TeamKeyTransactionButton', () => {
     MockApiClient.addMockResponse({
       method: 'GET',
       url: '/organizations/org-slug/key-transactions-list/',
-      body: teams.map(({id}) => ({
-        team: id,
-        count: 0,
-        keyed: [],
-      })),
+      body: teams.map(({id}) => ({team: id, count: 0, keyed: []})),
     });
 
     const postTeamKeyTransactionsMock = MockApiClient.addMockResponse({
@@ -247,11 +240,7 @@ describe('TeamKeyTransactionButton', () => {
     MockApiClient.addMockResponse({
       method: 'GET',
       url: '/organizations/org-slug/key-transactions-list/',
-      body: teams.map(({id}) => ({
-        team: id,
-        count: 0,
-        keyed: [],
-      })),
+      body: teams.map(({id}) => ({team: id, count: 0, keyed: []})),
     });
 
     const postTeamKeyTransactionsMock = MockApiClient.addMockResponse({
@@ -412,5 +401,33 @@ describe('TeamKeyTransactionButton', () => {
       'aria-selected',
       'true'
     );
+  });
+
+  it('only lists teams the org admin is a member of', async () => {
+    const nonMemberTeam = TeamFixture({id: '3', slug: 'team3', isMember: false});
+    const adminProject = ProjectFixture({teams: [...teams, nonMemberTeam]});
+    act(() => ProjectsStore.loadInitialData([adminProject]));
+    act(() => TeamStore.loadInitialData([...teams, nonMemberTeam], false, null));
+    act(() => OrganizationStore.onUpdate(organization, {replace: true}));
+    MockApiClient.addMockResponse({
+      method: 'GET',
+      url: '/organizations/org-slug/key-transactions-list/',
+      body: [],
+    });
+
+    render(
+      <TeamKeyTransactionButton
+        eventView={eventView}
+        organization={organization}
+        transactionName="transaction"
+      />
+    );
+
+    await clickTeamKeyTransactionDropdown();
+
+    expect(screen.getByRole('option', {name: `#${teams[0]!.slug}`})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: `#${nonMemberTeam.slug}`})
+    ).not.toBeInTheDocument();
   });
 });

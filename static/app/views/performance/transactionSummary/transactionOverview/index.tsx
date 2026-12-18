@@ -1,14 +1,12 @@
 import {useEffect, useMemo} from 'react';
 
 import {loadOrganizationTags} from 'sentry/actionCreators/tags';
-import {LoadingContainer} from 'sentry/components/loading/loadingContainer';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useDiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
-import {useMetricsCardinalityContext} from 'sentry/utils/performance/contexts/metricsCardinality';
 import {
   getIsMetricsDataFromResults,
   useMEPDataContext,
@@ -18,7 +16,7 @@ import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
-import {decodeFilterFromLocation} from 'sentry/views/performance/transactionSummary/filter';
+import {decodeBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
 import {useTransactionSummaryContext} from 'sentry/views/performance/transactionSummary/transactionSummaryContext';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
 
@@ -29,7 +27,7 @@ import {generateTransactionOverviewEventView} from './utils';
 // as string | number
 type TotalValues = Record<string, number>;
 
-function TransactionOverview() {
+export default function TransactionOverview() {
   const api = useApi();
   const organization = useOrganization();
   const {selection} = usePageFilters();
@@ -38,36 +36,18 @@ function TransactionOverview() {
   useEffect(() => {
     loadOrganizationTags(api, organization.slug, selection, addAlert);
     addRoutePerformanceContext(selection);
-    trackAnalytics('performance_views.transaction_summary.view', {
-      organization,
-    });
+    trackAnalytics('performance_views.transaction_summary.view', {organization});
   }, [selection, organization, api, addAlert]);
 
   return (
     <MEPSettingProvider>
-      <EAPCardinalityLoadingWrapper />
+      <EAPOverviewContentWrapper />
     </MEPSettingProvider>
   );
 }
 
-function EAPCardinalityLoadingWrapper() {
-  const mepCardinalityContext = useMetricsCardinalityContext();
-
-  if (mepCardinalityContext?.isLoading) {
-    return <LoadingContainer isLoading />;
-  }
-
-  return <EAPOverviewContentWrapper />;
-}
-
 function EAPOverviewContentWrapper() {
-  const {
-    organization,
-    projectId,
-    transactionName,
-    transactionThreshold,
-    transactionThresholdMetric,
-  } = useTransactionSummaryContext();
+  const {organization, projectId, transactionName} = useTransactionSummaryContext();
 
   const location = useLocation();
   const eventView = useMemo(
@@ -80,12 +60,8 @@ function EAPOverviewContentWrapper() {
     eventView: getEAPTotalsEventView(organization, eventView),
     orgSlug: organization.slug,
     location,
-    transactionThreshold,
-    transactionThresholdMetric,
     referrer: 'api.insights.transaction-summary',
-    options: {
-      refetchOnWindowFocus: false,
-    },
+    options: {refetchOnWindowFocus: false},
   });
 
   // Count has to be total indexed events count because it's only used
@@ -94,8 +70,6 @@ function EAPOverviewContentWrapper() {
     eventView: getTotalCountEventView(organization, eventView),
     orgSlug: organization.slug,
     location,
-    transactionThreshold,
-    transactionThresholdMetric,
     referrer: 'api.insights.transaction-summary',
   });
 
@@ -107,7 +81,7 @@ function EAPOverviewContentWrapper() {
   const {data: tableData} = queryData;
   const {data: totalCountTableData} = totalCountQueryData;
 
-  const spanOperationBreakdownFilter = decodeFilterFromLocation(location);
+  const spanOperationBreakdownFilter = decodeBreakdownFilter(location.query.breakdown);
 
   let totals: TotalValues | null =
     (tableData?.data?.[0] as Record<string, number>) ?? null;
@@ -148,13 +122,8 @@ function getEAPTotalsEventView(
   eventView: EventView
 ): EventView {
   const totalsColumns: QueryFieldValue[] = [
-    {
-      kind: 'function',
-      function: ['p95', '', undefined, undefined],
-    },
+    {kind: 'function', function: ['p95', '', undefined, undefined]},
   ];
 
   return eventView.withColumns(totalsColumns);
 }
-
-export default TransactionOverview;

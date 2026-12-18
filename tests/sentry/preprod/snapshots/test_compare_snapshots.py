@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 from unittest.mock import ANY, MagicMock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from objectstore_client import RequestError
 
@@ -62,8 +62,10 @@ class ChunksDoneIndicesTest(TestCase):
         assert (timezone.now() - comparison.date_updated).total_seconds() < 5
 
 
-@patch("sentry.preprod.snapshots.tasks.time.sleep")
-def test_put_json_serializes_once_across_retries(mock_sleep: MagicMock) -> None:
+# These tests patch the module's own `time` reference. Patching `time.sleep` would also record the
+# sleeps of every other thread in the test process.
+@patch("sentry.preprod.snapshots.tasks.time")
+def test_put_json_serializes_once_across_retries(mock_time: MagicMock) -> None:
     session = MagicMock()
     session.put.side_effect = [RequestError("unavailable", 503, "unavailable"), None]
     model = MagicMock()
@@ -79,11 +81,11 @@ def test_put_json_serializes_once_across_retries(mock_sleep: MagicMock) -> None:
         call(b'{"images":{}}', key="chunk.json", content_type="application/json"),
     ]
     assert session.put.call_args_list[0].args[0] is session.put.call_args_list[1].args[0]
-    mock_sleep.assert_called_once_with(0.5)
+    mock_time.sleep.assert_called_once_with(0.5)
 
 
-@patch("sentry.preprod.snapshots.tasks.time.sleep")
-def test_retry_objectstore_retries_once_on_429(mock_sleep: MagicMock) -> None:
+@patch("sentry.preprod.snapshots.tasks.time")
+def test_retry_objectstore_retries_once_on_429(mock_time: MagicMock) -> None:
     calls = {"n": 0}
 
     def op() -> str:
@@ -94,7 +96,7 @@ def test_retry_objectstore_retries_once_on_429(mock_sleep: MagicMock) -> None:
 
     assert _retry_objectstore(op) == "ok"
     assert calls["n"] == 2
-    mock_sleep.assert_called_once_with(0.5)
+    mock_time.sleep.assert_called_once_with(0.5)
 
 
 def test_retry_objectstore_fails_fast_on_404() -> None:
@@ -105,15 +107,15 @@ def test_retry_objectstore_fails_fast_on_404() -> None:
         _retry_objectstore(op)
 
 
-@patch("sentry.preprod.snapshots.tasks.time.sleep")
-def test_retry_objectstore_gives_up_after_max_attempts(mock_sleep: MagicMock) -> None:
+@patch("sentry.preprod.snapshots.tasks.time")
+def test_retry_objectstore_gives_up_after_max_attempts(mock_time: MagicMock) -> None:
     operation = MagicMock(side_effect=RequestError("unavailable", 503, "unavailable"))
 
     with pytest.raises(RequestError):
         _retry_objectstore(operation)
 
     assert operation.call_count == 2
-    mock_sleep.assert_called_once_with(0.5)
+    mock_time.sleep.assert_called_once_with(0.5)
 
 
 def _mock_session_with_manifests(manifests_by_key: dict[str, bytes]) -> MagicMock:
@@ -140,7 +142,7 @@ def _dict_backed_session(stored: dict[str, bytes]) -> MagicMock:
         result.payload.read.return_value = stored[key]
         return result
 
-    def _put(contents: bytes, key: str, content_type: str) -> None:
+    def _put(contents: bytes, key: str, content_type: str, compress: str | None = None) -> None:
         stored[key] = contents
 
     session.get.side_effect = _get
@@ -201,10 +203,7 @@ class ProcessChunkTest(TestCase):
         )
         prefix = f"{self.organization.id}/{self.project.id}/{head_artifact.id}/{base_artifact.id}"
         stored = {f"{prefix}/plan.json": orjson.dumps(plan.dict())}
-        session = _mock_session_with_manifests(stored)
-        session.put.side_effect = lambda contents, key, content_type: stored.__setitem__(
-            key, contents
-        )
+        session = _dict_backed_session(stored)
 
         diff = DiffResult(
             diff_mask_png=b"png",
@@ -342,7 +341,7 @@ class ProcessChunkTest(TestCase):
             base_snapshot_metrics=base,
             state=PreprodSnapshotComparison.State.PROCESSING,
         )
-        comparison.chunks_total = cast("int", chunks_total)
+        comparison.chunks_total = chunks_total
         if done_indices is not None:
             comparison.chunks_done_indices = done_indices
         comparison.save()
@@ -398,10 +397,7 @@ class ProcessChunkTest(TestCase):
         plan = self._single_chunk_plan(head_artifact, base_artifact)
         prefix = f"{self.organization.id}/{self.project.id}/{head_artifact.id}/{base_artifact.id}"
         stored = {f"{prefix}/plan.json": orjson.dumps(plan.dict())}
-        session = _mock_session_with_manifests(stored)
-        session.put.side_effect = lambda contents, key, content_type: stored.__setitem__(
-            key, contents
-        )
+        session = _dict_backed_session(stored)
 
         with (
             patch("sentry.preprod.snapshots.tasks.get_snapshot_storage", return_value=session),
@@ -438,10 +434,7 @@ class ProcessChunkTest(TestCase):
         plan = self._single_chunk_plan(head_artifact, base_artifact)
         prefix = f"{self.organization.id}/{self.project.id}/{head_artifact.id}/{base_artifact.id}"
         stored = {f"{prefix}/plan.json": orjson.dumps(plan.dict())}
-        session = _mock_session_with_manifests(stored)
-        session.put.side_effect = lambda contents, key, content_type: stored.__setitem__(
-            key, contents
-        )
+        session = _dict_backed_session(stored)
 
         with (
             patch("sentry.preprod.snapshots.tasks.get_snapshot_storage", return_value=session),
@@ -479,10 +472,7 @@ class ProcessChunkTest(TestCase):
         plan = self._single_chunk_plan(head_artifact, base_artifact)
         prefix = f"{self.organization.id}/{self.project.id}/{head_artifact.id}/{base_artifact.id}"
         stored = {f"{prefix}/plan.json": orjson.dumps(plan.dict())}
-        session = _mock_session_with_manifests(stored)
-        session.put.side_effect = lambda contents, key, content_type: stored.__setitem__(
-            key, contents
-        )
+        session = _dict_backed_session(stored)
 
         unchanged_diff = DiffResult(
             diff_mask_png=b"png",
@@ -529,10 +519,7 @@ class ProcessChunkTest(TestCase):
         plan = self._single_chunk_plan(head_artifact, base_artifact)
         prefix = f"{self.organization.id}/{self.project.id}/{head_artifact.id}/{base_artifact.id}"
         stored = {f"{prefix}/plan.json": orjson.dumps(plan.dict())}
-        session = _mock_session_with_manifests(stored)
-        session.put.side_effect = lambda contents, key, content_type: stored.__setitem__(
-            key, contents
-        )
+        session = _dict_backed_session(stored)
 
         with (
             patch("sentry.preprod.snapshots.tasks.get_snapshot_storage", return_value=session),
@@ -565,10 +552,7 @@ class ProcessChunkTest(TestCase):
         plan = self._single_chunk_plan(head_artifact, base_artifact)
         prefix = f"{self.organization.id}/{self.project.id}/{head_artifact.id}/{base_artifact.id}"
         stored = {f"{prefix}/plan.json": orjson.dumps(plan.dict())}
-        session = _mock_session_with_manifests(stored)
-        session.put.side_effect = lambda contents, key, content_type: stored.__setitem__(
-            key, contents
-        )
+        session = _dict_backed_session(stored)
 
         with (
             patch("sentry.preprod.snapshots.tasks.get_snapshot_storage", return_value=session),
@@ -611,7 +595,7 @@ class FinalizeSnapshotComparisonTest(TestCase):
         comparison = self.create_preprod_snapshot_comparison(
             head_snapshot_metrics=head, base_snapshot_metrics=base, state=state
         )
-        comparison.chunks_total = cast("int", chunks_total)
+        comparison.chunks_total = chunks_total
         if done_indices is not None:
             comparison.chunks_done_indices = done_indices
         comparison.save()
@@ -948,7 +932,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         return head_artifact, base_artifact
 
     def test_orchestrator_dispatches_and_sets_total(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -994,7 +978,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert dispatch.call_count == 1
 
     def test_orchestrator_records_sibling_in_plan(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import (
             ComparisonImageResult,
@@ -1084,7 +1068,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert called_session is session
 
     def test_orchestrator_finalizes_when_no_diff_chunks(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -1131,7 +1115,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert finalize.called
 
     def test_orchestrator_resumes_stuck_processing_row(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.models import (
@@ -1148,7 +1132,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
             base_snapshot_metrics=base_metrics,
             state=PreprodSnapshotComparison.State.PROCESSING,
         )
-        assert cast("object", comparison.chunks_total) is None
+        assert comparison.chunks_total is None
 
         head_manifest = SnapshotManifest(
             images={"changed.png": ImageMetadata(content_hash="h1", width=100, height=100)},
@@ -1187,7 +1171,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert dispatch.call_count == 1
 
     def test_orchestrator_finalizes_when_chunks_already_done(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.models import (
@@ -1244,7 +1228,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert finalize.called
 
     def test_resume_of_failed_row_preserves_completed_chunks(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.models import (
@@ -1501,7 +1485,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         return a_pr2, a_pr1, a_main
 
     def test_compare_against_selective_base_reconstructs_and_processes(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -1550,7 +1534,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert comparison.chunks_total == 1
 
     def test_reconstruction_gated_on_manifest_not_db_flag(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.models import PreprodSnapshotMetrics
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
@@ -1607,7 +1591,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert comparison.chunks_total == 1
 
     def _complete_chain_manifests(self) -> dict[str, bytes]:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
 
@@ -1687,7 +1671,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert len(start_calls) == 1
 
     def test_incomplete_chain_within_window_defers_to_pending(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots
@@ -1735,7 +1719,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
     def test_old_head_with_fresh_comparison_within_window_defers(self) -> None:
         from datetime import timedelta
 
-        import orjson
+        import meteorjson as orjson
         from django.utils import timezone
 
         from sentry.preprod.models import PreprodArtifact
@@ -1788,7 +1772,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
     def test_incomplete_chain_past_window_fails(self) -> None:
         from datetime import timedelta
 
-        import orjson
+        import meteorjson as orjson
         from django.utils import timezone
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
@@ -1846,7 +1830,7 @@ class CompareSnapshotsOrchestratorTest(TestCase):
         assert len(failure_calls) == 1  # failure posted
 
     def test_corrupt_ancestor_fails_immediately_not_deferred(self) -> None:
-        import orjson
+        import meteorjson as orjson
 
         from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest
         from sentry.preprod.snapshots.tasks import compare_snapshots

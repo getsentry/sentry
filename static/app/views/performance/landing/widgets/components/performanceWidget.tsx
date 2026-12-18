@@ -2,12 +2,13 @@ import {Fragment, useCallback, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
+import {Container, Flex} from '@sentry/scraps/layout';
+
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {MEPDataProvider} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
 import {useApi} from 'sentry/utils/useApi';
 import type {
@@ -41,6 +42,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const _widgetData = widgetDataRef.current;
       const newWidgetData = {..._widgetData, [dataKey]: result};
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +54,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const newWidgetData = {..._widgetData};
       delete newWidgetData[dataKey];
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,7 +114,7 @@ function DataDisplay<T extends WidgetDataConstraint>(
 ) {
   const {Visualizations, chartHeight, totalHeight, containerType, EmptyComponent} = props;
 
-  const Container = PERFORMANCE_WIDGET_CONTAINERS[containerType];
+  const WidgetContainer = PERFORMANCE_WIDGET_CONTAINERS[containerType];
 
   const numberKeys = Object.keys(props.Queries).length;
   const missingDataKeys = Object.values(props.widgetData).length !== numberKeys;
@@ -122,42 +125,39 @@ function DataDisplay<T extends WidgetDataConstraint>(
     !missingDataKeys && Object.values(props.widgetData).some(d => d?.isErrored);
 
   return (
-    <Container data-test-id="performance-widget-container">
-      <ContentContainer>
+    <WidgetContainer data-test-id="performance-widget-container">
+      <Container paddingLeft="xl" paddingRight="xl">
         <WidgetHeader<T> {...props} />
-      </ContentContainer>
+      </Container>
       <DataStateSwitch
         isLoading={isLoading}
         isErrored={isErrored}
         hasData={hasData}
         errorComponent={<DefaultErrorComponent height={totalHeight} />}
         dataComponents={Visualizations.map((Visualization, index) => (
-          <ContentBodyContainer
+          <Container
             key={index}
-            noPadding={Visualization.noPadding}
-            bottomPadding={Visualization.bottomPadding}
+            height="100%"
+            paddingLeft={Visualization.noPadding ? undefined : 'xl'}
+            paddingRight={Visualization.noPadding ? undefined : 'xl'}
+            paddingBottom={Visualization.bottomPadding ? 'md' : undefined}
             data-test-id="widget-state-has-data"
             onClick={() =>
               trackDataComponentClicks(props.chartSetting, props.organization)
             }
           >
-            {getDynamicText({
-              value: (
-                <Visualization.component
-                  grid={defaultGrid}
-                  queryFields={Visualization.fields}
-                  widgetData={props.widgetData}
-                  height={chartHeight}
-                />
-              ),
-              fixed: <Placeholder height={`${chartHeight}px`} />,
-            })}
-          </ContentBodyContainer>
+            <Visualization.component
+              grid={defaultGrid}
+              queryFields={Visualization.fields}
+              widgetData={props.widgetData}
+              height={chartHeight}
+            />
+          </Container>
         ))}
         loadingComponent={
-          <LoadingWrapper height={totalHeight}>
+          <Flex align="center" justify="center" height={`${totalHeight}px`}>
             <StyledLoadingIndicator size={40} />
-          </LoadingWrapper>
+          </Flex>
         }
         emptyComponent={
           EmptyComponent ? (
@@ -167,7 +167,7 @@ function DataDisplay<T extends WidgetDataConstraint>(
           )
         }
       />
-    </Container>
+    </WidgetContainer>
   );
 }
 
@@ -182,38 +182,16 @@ function DefaultErrorComponent(props: {height: number}) {
   );
 }
 
-const defaultGrid = {
-  left: 0,
-  right: 0,
-  top: '16px',
-  bottom: '8px',
-};
+const defaultGrid = {left: 0, right: 0, top: '16px', bottom: '8px'};
 
 const ErrorPanelWithMinHeight = styled(ErrorPanel)<{minHeight: string}>`
   min-height: ${p => p.minHeight};
-`;
-
-const ContentContainer = styled('div')<{bottomPadding?: boolean; noPadding?: boolean}>`
-  padding-left: ${p => (p.noPadding ? 0 : p.theme.space.xl)};
-  padding-right: ${p => (p.noPadding ? 0 : p.theme.space.xl)};
-  padding-bottom: ${p => (p.bottomPadding ? p.theme.space.md : 0)};
-`;
-
-const ContentBodyContainer = styled(ContentContainer)`
-  height: 100%;
 `;
 
 const PerformanceWidgetPlaceholder = styled(Placeholder)`
   border-color: transparent;
   border-bottom-right-radius: inherit;
   border-bottom-left-radius: inherit;
-`;
-
-const LoadingWrapper = styled('div')<{height?: number}>`
-  height: ${p => p.height}px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 `;
 
 const StyledLoadingIndicator = styled(LoadingIndicator)`

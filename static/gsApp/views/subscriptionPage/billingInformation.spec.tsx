@@ -7,6 +7,7 @@ import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -17,17 +18,13 @@ import {
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Subscription as TSubscription} from 'getsentry/types';
 import {FTCConsentLocation} from 'getsentry/types';
-import BillingInformationView, {
-  BillingInformation,
-} from 'getsentry/views/subscriptionPage/billingInformation';
+import BillingInformation from 'getsentry/views/subscriptionPage/billingInformation';
 
 // Stripe mocks handled by global setup.ts
 // TODO(isabella): tbh most of these tests should be in a spec for the individual panel components
 
 describe('Subscription > BillingInformation', () => {
-  const {organization} = initializeOrg({
-    organization: {access: ['org:billing']},
-  });
+  const {organization} = initializeOrg({organization: {access: ['org:billing']}});
   const subscription = SubscriptionFixture({organization});
 
   beforeEach(() => {
@@ -71,7 +68,7 @@ describe('Subscription > BillingInformation', () => {
       method: 'GET',
     });
 
-    render(<BillingInformationView />, {organization});
+    render(<BillingInformation />, {organization});
 
     expect(
       await screen.findByText('There was an error loading data.')
@@ -82,12 +79,10 @@ describe('Subscription > BillingInformation', () => {
   it('renders an error for non-billing roles', async () => {
     const org = {...organization, access: OrganizationFixture().access};
 
-    MockApiClient.addMockResponse({
-      url: `/organizations/${org.slug}/members/`,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: `/organizations/${org.slug}/members/`, body: []});
 
-    render(<BillingInformation subscription={subscription} />, {organization: org});
+    SubscriptionStore.set(org.slug, subscription);
+    render(<BillingInformation />, {organization: org});
 
     await screen.findByText('Insufficient Access');
     expect(
@@ -108,7 +103,8 @@ describe('Subscription > BillingInformation', () => {
       }),
     });
 
-    render(<BillingInformation subscription={subscription} />, {organization});
+    SubscriptionStore.set(organization.slug, subscription);
+    render(<BillingInformation />, {organization});
 
     // panels are collapsed with pre-existing information
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
@@ -117,7 +113,9 @@ describe('Subscription > BillingInformation', () => {
     expect(screen.getByRole('button', {name: 'Edit payment method'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Save Changes'})).not.toBeInTheDocument();
 
-    const billingDetailsPanel = await screen.findByTestId('billing-details-panel');
+    const billingDetailsPanel = await screen.findByRole('region', {
+      name: 'Business address',
+    });
     expect(screen.getByText('Business address')).toBeInTheDocument();
     expect(screen.getByText('test@gmail.com')).toBeInTheDocument();
     expect(screen.getByText('Test company')).toBeInTheDocument();
@@ -150,7 +148,7 @@ describe('Subscription > BillingInformation', () => {
     const sub: TSubscription = {...subscription, paymentSource: null};
     SubscriptionStore.set(organization.slug, sub);
 
-    render(<BillingInformation subscription={sub} />, {organization});
+    render(<BillingInformation />, {organization});
 
     // panels are expanded with no pre-existing information
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
@@ -161,7 +159,9 @@ describe('Subscription > BillingInformation', () => {
       screen.queryByRole('button', {name: 'Edit payment method'})
     ).not.toBeInTheDocument();
 
-    const billingDetailsPanel = await screen.findByTestId('billing-details-panel');
+    const billingDetailsPanel = await screen.findByRole('region', {
+      name: 'Business address',
+    });
     expect(
       await within(billingDetailsPanel).findByRole('button', {name: 'Save Changes'})
     ).toBeInTheDocument();
@@ -171,7 +171,8 @@ describe('Subscription > BillingInformation', () => {
   });
 
   it('opens credit card form with billing failure query', async () => {
-    render(<BillingInformation subscription={subscription} />, {
+    SubscriptionStore.set(organization.slug, subscription);
+    render(<BillingInformation />, {
       organization,
       initialRouterConfig: {
         location: {
@@ -202,7 +203,7 @@ describe('Subscription > BillingInformation', () => {
     const sub: TSubscription = {...subscription, accountBalance: 100_00};
     SubscriptionStore.set(organization.slug, sub);
 
-    render(<BillingInformation subscription={sub} />, {organization});
+    render(<BillingInformation />, {organization});
 
     expect(await screen.findByText('Balance due: $100')).toBeInTheDocument();
   });
@@ -216,7 +217,7 @@ describe('Subscription > BillingInformation', () => {
     const sub: TSubscription = {...subscription, accountBalance: -100_00};
     SubscriptionStore.set(organization.slug, sub);
 
-    render(<BillingInformation subscription={sub} />, {organization});
+    render(<BillingInformation />, {organization});
 
     expect(await screen.findByText('Account credits: $100')).toBeInTheDocument();
   });
@@ -225,7 +226,7 @@ describe('Subscription > BillingInformation', () => {
     const sub = {...subscription, accountBalance: 0};
     SubscriptionStore.set(organization.slug, sub);
 
-    render(<BillingInformation subscription={sub} />, {organization});
+    render(<BillingInformation />, {organization});
 
     await screen.findByText('Payment method');
     expect(screen.queryByText(/account credits/i)).not.toBeInTheDocument();
@@ -265,9 +266,8 @@ describe('Subscription > BillingInformation', () => {
       },
     });
 
-    const {rerender} = render(<BillingInformation subscription={testSubscription} />, {
-      organization,
-    });
+    SubscriptionStore.set(organization.slug, testSubscription);
+    render(<BillingInformation />, {organization});
 
     await screen.findByText('Payment method');
     await userEvent.click(screen.getByRole('button', {name: 'Edit payment method'}));
@@ -287,11 +287,7 @@ describe('Subscription > BillingInformation', () => {
     // Wait for the API call to complete
     await screen.findByRole('button', {name: 'Edit payment method'});
 
-    // for testing purposes, update the store and rerender with the updated subscription
-    // due to the nature of how the components are abstracted, this is necessary for testing
-    // but in prod the UI refreshes on SubscriptionStore update
-    SubscriptionStore.set(organization.slug, updatedSubscription);
-    rerender(<BillingInformation subscription={updatedSubscription} />);
+    act(() => SubscriptionStore.set(organization.slug, updatedSubscription));
     expect(screen.getByText('Visa ****1111 12/30')).toBeInTheDocument();
     expect(screen.getByText('United States 94107')).toBeInTheDocument();
   });
@@ -299,19 +295,20 @@ describe('Subscription > BillingInformation', () => {
   it('leaves Stripe field validation errors beside the fields', async () => {
     const stripeImport = await import('@stripe/react-stripe-js');
     const originalElements = stripeImport.useElements();
-    const submit = jest.fn().mockResolvedValue({
-      error: {message: 'Your card number is incomplete.'},
-    });
-    const useElementsSpy = jest.spyOn(stripeImport, 'useElements').mockReturnValue({
-      submit,
-    } as unknown as StripeElements);
+    const submit = jest
+      .fn()
+      .mockResolvedValue({error: {message: 'Your card number is incomplete.'}});
+    const useElementsSpy = jest
+      .spyOn(stripeImport, 'useElements')
+      .mockReturnValue({submit} as unknown as StripeElements);
     const createSetupIntent = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/payments/setup/`,
       method: 'POST',
       body: {clientSecret: 'seti_abc123'},
     });
 
-    render(<BillingInformation subscription={subscription} />, {organization});
+    SubscriptionStore.set(organization.slug, subscription);
+    render(<BillingInformation />, {organization});
 
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
     await userEvent.click(screen.getByRole('button', {name: 'Edit payment method'}));
@@ -339,12 +336,11 @@ describe('Subscription > BillingInformation', () => {
       url: `/organizations/${organization.slug}/payments/setup/`,
       method: 'POST',
       statusCode: 400,
-      body: {
-        detail: 'Unable to initialize payment setup, please try again later.',
-      },
+      body: {detail: 'Unable to initialize payment setup, please try again later.'},
     });
 
-    render(<BillingInformation subscription={testSubscription} />, {organization});
+    SubscriptionStore.set(organization.slug, testSubscription);
+    render(<BillingInformation />, {organization});
 
     await screen.findByText('Payment method');
     await userEvent.click(screen.getByRole('button', {name: 'Edit payment method'}));
@@ -370,7 +366,8 @@ describe('Subscription > BillingInformation', () => {
       body: {},
     });
 
-    render(<BillingInformation subscription={subscription} />, {organization});
+    SubscriptionStore.set(organization.slug, subscription);
+    render(<BillingInformation />, {organization});
 
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
     await userEvent.click(screen.getByRole('button', {name: 'Edit payment method'}));
@@ -397,7 +394,8 @@ describe('Subscription > BillingInformation', () => {
     });
 
     const sub: TSubscription = {...subscription, paymentSource: null};
-    render(<BillingInformation subscription={sub} />, {organization});
+    SubscriptionStore.set(organization.slug, sub);
+    render(<BillingInformation />, {organization});
 
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
     await userEvent.click(within(cardPanel).getByRole('button', {name: 'Save Changes'}));
@@ -421,7 +419,8 @@ describe('Subscription > BillingInformation', () => {
 
     const sub: TSubscription = {...subscription, paymentSource: null};
 
-    render(<BillingInformation subscription={sub} />, {organization});
+    SubscriptionStore.set(organization.slug, sub);
+    render(<BillingInformation />, {organization});
 
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
 

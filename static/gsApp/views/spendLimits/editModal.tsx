@@ -4,12 +4,11 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Container, Grid} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -32,10 +31,7 @@ import {
 function getBudgetSaveError(plan: Plan) {
   return t(
     'Unable to save your %s',
-    displayBudgetName(plan, {
-      pluralOndemand: true,
-      withBudget: true,
-    })
+    displayBudgetName(plan, {pluralOndemand: true, withBudget: true})
   );
 }
 
@@ -48,10 +44,7 @@ function getBudgetExceededInvoicedLimitError(plan: Plan) {
 
 type UpdateError = undefined | Error | string | Record<string, string[]>;
 
-type Props = {
-  organization: Organization;
-  subscription: Subscription;
-} & ModalRenderProps;
+type Props = {organization: Organization; subscription: Subscription} & ModalRenderProps;
 
 function BudgetUpdateError({error, plan}: {error: UpdateError; plan: Plan}) {
   if (!error) {
@@ -94,6 +87,7 @@ function BudgetUpdateError({error, plan}: {error: UpdateError; plan: Plan}) {
 
 export function SpendLimitsEditModal({
   Footer,
+  Header,
   closeModal,
   organization,
   subscription,
@@ -164,9 +158,15 @@ export function SpendLimitsEditModal({
       .map(([category, categoryInfo]) => [category, categoryInfo.reserved ?? 0])
   );
 
+  const title = t('Set your %(budgetTerm)s limit', {
+    budgetTerm: displayBudgetName(subscription.planDetails),
+  });
+
   return (
     <Fragment>
+      <Header title={title} />
       <Container
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['2xl']};
 
@@ -180,13 +180,6 @@ export function SpendLimitsEditModal({
           <EmbeddedSpendLimitSettings
             organization={organization}
             subscription={subscription}
-            header={
-              <Heading as="h2" size="xl">
-                {tct('Set your [budgetTerm] limit', {
-                  budgetTerm: displayBudgetName(subscription.planDetails),
-                })}
-              </Heading>
-            }
             activePlan={subscription.planDetails}
             initialOnDemandBudgets={parseOnDemandBudgetsFromSubscription(subscription)}
             currentReserved={currentReserved}
@@ -198,12 +191,10 @@ export function SpendLimitsEditModal({
         </Container>
       </Container>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={() => closeModal()}>{t('Cancel')}</Button>
-          <Button variant="primary" onClick={handleSave}>
-            {t('Save')}
-          </Button>
-        </Grid>
+        <Button onClick={() => closeModal()}>{t('Cancel')}</Button>
+        <Button variant="primary" onClick={handleSave}>
+          {t('Save')}
+        </Button>
       </Footer>
     </Fragment>
   );

@@ -14,6 +14,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {EventAttachments} from './eventAttachments';
 
@@ -27,29 +28,21 @@ describe('EventAttachments', () => {
   });
   const event = EventFixture({metadata: {stripped_crash: false}});
 
-  const props = {
-    group: undefined,
-    project,
-    event,
-  };
+  const props = {group: undefined, project, event};
 
   const attachmentsUrl = `/projects/${organization.slug}/${project.slug}/events/${event.id}/attachments/`;
 
   beforeEach(() => {
     ConfigStore.loadInitialData(ConfigFixture());
+    ProjectsStore.loadInitialData([project]);
     MockApiClient.clearMockResponses();
     fetchMock.resetMocks();
   });
 
   it('shows attachments limit reached notice with stripped_crash: true', async () => {
-    MockApiClient.addMockResponse({
-      url: attachmentsUrl,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
     const strippedCrashEvent = {...event, metadata: {stripped_crash: true}};
-    render(<EventAttachments {...props} event={strippedCrashEvent} />, {
-      organization,
-    });
+    render(<EventAttachments {...props} event={strippedCrashEvent} />, {organization});
 
     expect(await screen.findByText('Attachments (0)')).toBeInTheDocument();
 
@@ -72,17 +65,27 @@ describe('EventAttachments', () => {
   });
 
   describe('attachments quota exceeded', () => {
-    const quotaOrganization = {
-      ...organization,
-      features: [...organization.features, 'attachments-quota-exceeded-notice'],
-    };
-    const quotaExceededEvent = {...event, metadata: {attachments_quota_exceeded: true}};
+    const rateLimitedEvent = (reasonCode: string) => ({
+      ...event,
+      contexts: {
+        ...event.contexts,
+        attachments: {
+          type: 'attachments' as const,
+          rate_limited: [{type: 'event.minidump', reason_code: reasonCode}],
+        },
+      },
+    });
+    const quotaExceededEvent = rateLimitedEvent('attachment_usage_exceeded');
 
-    it('explains that no attachments were stored', async () => {
+    it.each([
+      'attachment_usage_exceeded',
+      'project_quota_attachment_usage_exceeded',
+      'usage_exceeded',
+    ])('explains that no attachments were stored (%s)', async reasonCode => {
       MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
 
-      render(<EventAttachments {...props} event={quotaExceededEvent} />, {
-        organization: quotaOrganization,
+      render(<EventAttachments {...props} event={rateLimitedEvent(reasonCode)} />, {
+        organization,
       });
 
       expect(await screen.findByText('Attachments (0)')).toBeInTheDocument();
@@ -106,9 +109,7 @@ describe('EventAttachments', () => {
         body: [EventAttachmentFixture()],
       });
 
-      render(<EventAttachments {...props} event={quotaExceededEvent} />, {
-        organization: quotaOrganization,
-      });
+      render(<EventAttachments {...props} event={quotaExceededEvent} />, {organization});
 
       expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
       expect(
@@ -119,33 +120,31 @@ describe('EventAttachments', () => {
       ).toBeInTheDocument();
     });
 
-    it('does not render without the feature flag', async () => {
-      MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
+    it.each(['smart_rate_limit', 'error_usage_exceeded'])(
+      'ignores attachments dropped by other rate limits (%s)',
+      async reasonCode => {
+        MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
 
-      const {container} = render(
-        <EventAttachments {...props} event={quotaExceededEvent} />,
-        {organization}
-      );
+        const {container} = render(
+          <EventAttachments {...props} event={rateLimitedEvent(reasonCode)} />,
+          {organization}
+        );
 
-      await tick();
+        await tick();
 
-      expect(container).toBeEmptyDOMElement();
-    });
+        expect(container).toBeEmptyDOMElement();
+      }
+    );
   });
 
   it('does not render anything if no attachments (nor stripped) are available', async () => {
-    MockApiClient.addMockResponse({
-      url: attachmentsUrl,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: attachmentsUrl, body: []});
     const {container} = render(
       <EventAttachments
         {...props}
         event={{...event, metadata: {stripped_crash: false}}}
       />,
-      {
-        organization,
-      }
+      {organization}
     );
 
     // No loading state to wait for
@@ -156,28 +155,17 @@ describe('EventAttachments', () => {
 
   it('displays message when user lacks permission to preview an attachment', async () => {
     const {organization: orgWithWrongAttachmentRole} = initializeOrg({
-      organization: {
-        features: ['event-attachments'],
-        orgRole: 'member',
-        attachmentsRole: 'admin',
-      },
+      organization: {features: ['event-attachments'], orgRole: 'member', access: []},
     });
     const attachment = EventAttachmentFixture({
       name: 'some_file.txt',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
+      headers: {'Content-Type': 'text/plain'},
       mimetype: 'text/plain',
       size: 100,
     });
-    MockApiClient.addMockResponse({
-      url: attachmentsUrl,
-      body: [attachment],
-    });
+    MockApiClient.addMockResponse({url: attachmentsUrl, body: [attachment]});
 
-    render(<EventAttachments {...props} />, {
-      organization: orgWithWrongAttachmentRole,
-    });
+    render(<EventAttachments {...props} />, {organization: orgWithWrongAttachmentRole});
 
     expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
 
@@ -193,23 +181,16 @@ describe('EventAttachments', () => {
   it('can open attachment previews', async () => {
     const attachment = EventAttachmentFixture({
       name: 'some_file.txt',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
+      headers: {'Content-Type': 'text/plain'},
       mimetype: 'text/plain',
       size: 100,
     });
-    MockApiClient.addMockResponse({
-      url: attachmentsUrl,
-      body: [attachment],
-    });
+    MockApiClient.addMockResponse({url: attachmentsUrl, body: [attachment]});
 
     const previewUrl = `/api/0/projects/${organization.slug}/${project.slug}/events/${event.id}/attachments/${attachment.id}/?download`;
     fetchMock.route(previewUrl, 'file contents');
 
-    render(<EventAttachments {...props} />, {
-      organization,
-    });
+    render(<EventAttachments {...props} />, {organization});
 
     expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
 
@@ -230,14 +211,9 @@ describe('EventAttachments', () => {
       })
     );
     const attachment = EventAttachmentFixture();
-    MockApiClient.addMockResponse({
-      url: attachmentsUrl,
-      body: [attachment],
-    });
+    MockApiClient.addMockResponse({url: attachmentsUrl, body: [attachment]});
 
-    render(<EventAttachments {...props} />, {
-      organization,
-    });
+    render(<EventAttachments {...props} />, {organization});
 
     expect(await screen.findByRole('button', {name: 'Download'})).toHaveAttribute(
       'href',
@@ -246,14 +222,8 @@ describe('EventAttachments', () => {
   });
 
   it('can delete attachments', async () => {
-    const attachment1 = EventAttachmentFixture({
-      id: '1',
-      name: 'pic_1.png',
-    });
-    const attachment2 = EventAttachmentFixture({
-      id: '2',
-      name: 'pic_2.png',
-    });
+    const attachment1 = EventAttachmentFixture({id: '1', name: 'pic_1.png'});
+    const attachment2 = EventAttachmentFixture({id: '2', name: 'pic_2.png'});
     MockApiClient.addMockResponse({
       url: attachmentsUrl,
       body: [attachment1, attachment2],
@@ -263,9 +233,7 @@ describe('EventAttachments', () => {
       method: 'DELETE',
     });
 
-    render(<EventAttachments {...props} />, {
-      organization,
-    });
+    render(<EventAttachments {...props} />, {organization});
     renderGlobalModal();
 
     expect(await screen.findByText('Attachments (2)')).toBeInTheDocument();
@@ -280,5 +248,61 @@ describe('EventAttachments', () => {
       expect(deleteMock).toHaveBeenCalled();
     });
     expect(screen.queryByTestId('pic_1.png')).not.toBeInTheDocument();
+  });
+
+  it('disables delete without attachment:write', async () => {
+    const {organization: orgWithoutWrite} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:read']},
+    });
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithoutWrite});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('button', {name: 'Download'})).toBeEnabled();
+  });
+
+  it('enables delete with attachment:write on the project', async () => {
+    const {organization: orgWithRead} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:read']},
+    });
+    ProjectsStore.loadInitialData([{...project, access: ['attachment:write']}]);
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithRead});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+
+  it('disables delete without attachment:read', async () => {
+    const {organization: orgWithWrite} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:write']},
+    });
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithWrite});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
   });
 });

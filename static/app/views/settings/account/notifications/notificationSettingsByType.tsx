@@ -10,6 +10,9 @@ import {z} from 'zod';
 import {useStore} from 'zustand';
 
 import {AutoSaveForm, FieldGroup} from '@sentry/scraps/form';
+import {Flex} from '@sentry/scraps/layout';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -36,6 +39,8 @@ import type {
 import {SUPPORTED_PROVIDERS} from './constants';
 import {
   ACCOUNT_NOTIFICATION_FIELDS,
+  INBOX_ASSIGNMENT_RECIPIENTS,
+  INBOX_FIELDS,
   NOTIFICATION_SETTING_FIELDS,
   QUOTA_FIELDS,
 } from './fields';
@@ -51,6 +56,10 @@ type Props = {
 
 const typeMappedChildren: Record<string, string[]> = {
   quota: QUOTA_FIELDS.map(field => field.name),
+  inbox: [
+    ...INBOX_FIELDS.map(field => field.name),
+    ...INBOX_ASSIGNMENT_RECIPIENTS.map(recipient => recipient.value),
+  ],
 };
 
 // Ideally, we could just use SUPPORTED_PROVIDERS here, but 'msteams' is not widely tested.
@@ -123,6 +132,49 @@ function DefaultNotificationField({
       )}
     </AutoSaveForm>
   );
+}
+
+/**
+ * Warns that Slack notifications fall back to email for organizations where the
+ * user hasn't linked their Slack account.
+ */
+function UnlinkedSlackAlerts({
+  providers,
+  unlinkedSlackOrgs,
+  unlinkedSlackStagingOrgs,
+}: {
+  providers: string[];
+  unlinkedSlackOrgs: OrganizationSummary[];
+  unlinkedSlackStagingOrgs: OrganizationSummary[];
+}) {
+  return (
+    <Fragment>
+      {providers.includes('slack') && unlinkedSlackOrgs.length > 0 ? (
+        <UnlinkedAlert organizations={unlinkedSlackOrgs} />
+      ) : null}
+      {providers.includes('slack_staging') && unlinkedSlackStagingOrgs.length > 0 ? (
+        <UnlinkedAlert organizations={unlinkedSlackStagingOrgs} />
+      ) : null}
+    </Fragment>
+  );
+}
+
+/**
+ * Label for the delivery method dropdown, e.g. "Email, Slack", or "None" when
+ * nothing is selected.
+ */
+function getSelectionTriggerLabel(
+  providerChoices: Array<{label: string; value: string}>,
+  selectedProviders: string[]
+): string {
+  const labels = providerChoices
+    .filter(choice => selectedProviders.includes(choice.value))
+    .map(choice => choice.label);
+
+  if (labels.length === 0) {
+    return t('None');
+  }
+  return labels.join(', ');
 }
 
 export function NotificationSettingsByType({notificationType}: Props) {
@@ -202,14 +254,20 @@ export function NotificationSettingsByType({notificationType}: Props) {
         const childMatchedOption = notificationOptionData.find(
           option => option.type === childType && option.scopeType === 'user'
         );
-        return [childType, childMatchedOption ? childMatchedOption.value : defaultValue];
+        if (childMatchedOption) {
+          return [childType, childMatchedOption.value];
+        }
+        // Like the backend, an unset Inbox category uses its own default rather than the
+        // master `inbox` value, since some categories (team assignments) start off.
+        const childDefault =
+          notificationType === 'inbox'
+            ? (defaultSettings?.typeDefaults[childType] ?? defaultValue)
+            : defaultValue;
+        return [childType, childDefault];
       })
     );
 
-    return {
-      [notificationType]: defaultValue,
-      ...childTypesDefaults,
-    };
+    return {[notificationType]: defaultValue, ...childTypesDefaults};
   };
 
   const getLinkedOrgs = (provider: SupportedProviders): OrganizationSummary[] => {
@@ -249,14 +307,23 @@ export function NotificationSettingsByType({notificationType}: Props) {
   };
 
   const getProviders = (): SupportedProviders[] => {
-    const relevantProviderSettings = notificationProviders.filter(
-      option => option.scopeType === 'user' && option.type === notificationType
+    const userProviderSettings = notificationProviders.filter(
+      option => option.scopeType === 'user'
     );
+    const relevantProviderSettings = userProviderSettings.filter(
+      option => option.type === notificationType
+    );
+    // Like the backend, Inbox uses the issue workflow delivery methods until the user
+    // picks Inbox ones.
+    const fallbackProviderSettings =
+      notificationType === 'inbox'
+        ? userProviderSettings.filter(option => option.type === 'workflow')
+        : [];
 
     return SUPPORTED_PROVIDERS.filter(isProviderSupported).filter(provider => {
-      const providerSetting = relevantProviderSettings.find(
-        option => option.provider === provider
-      );
+      const providerSetting =
+        relevantProviderSettings.find(option => option.provider === provider) ??
+        fallbackProviderSettings.find(option => option.provider === provider);
       // if there is a matched setting use that, otherwise check provider defaults
       return providerSetting
         ? providerSetting.value === 'always'
@@ -353,14 +420,24 @@ export function NotificationSettingsByType({notificationType}: Props) {
   const initialTopOptionData = getInitialTopOptionData();
   const initialProviders = getProviders();
 
+  const updateCachedOption = (notificationOption: NotificationOptionsObject) => {
+    queryClient.setQueryData(notificationOptions.queryKey, response => {
+      const existing = response?.json ?? [];
+      const json = existing.some(opt => opt.id === notificationOption.id)
+        ? existing.map(opt =>
+            opt.id === notificationOption.id ? notificationOption : opt
+          )
+        : [...existing, notificationOption];
+      return {...response, headers: response?.headers ?? {}, json};
+    });
+  };
+
   const optionMutationOptions = (fieldName: string) =>
     mutationOptions({
       mutationFn: (data: Record<string, string>) =>
         fetchMutation<NotificationOptionsObject>({
           method: 'PUT',
-          url: getApiUrl('/users/$userId/notification-options/', {
-            path: {userId: 'me'},
-          }),
+          url: getApiUrl('/users/$userId/notification-options/', {path: {userId: 'me'}}),
           data: {
             type: fieldName,
             scopeType: 'user',
@@ -370,17 +447,34 @@ export function NotificationSettingsByType({notificationType}: Props) {
         }),
       onSuccess: notificationOption => {
         trackTuningUpdated('general');
-        queryClient.setQueryData(notificationOptions.queryKey, response => {
-          const existing = response?.json ?? [];
-          const json = existing.some(opt => opt.id === notificationOption.id)
-            ? existing.map(opt =>
-                opt.id === notificationOption.id ? notificationOption : opt
-              )
-            : [...existing, notificationOption];
-          return {...response, headers: response?.headers ?? {}, json};
-        });
+        updateCachedOption(notificationOption);
       },
     });
+
+  // Saves every recipient, since the user has now decided on all of them.
+  const assignmentRecipientsMutationOptions = mutationOptions({
+    mutationFn: (data: {assignmentRecipients: string[]}) =>
+      Promise.all(
+        INBOX_ASSIGNMENT_RECIPIENTS.map(({value}) =>
+          fetchMutation<NotificationOptionsObject>({
+            method: 'PUT',
+            url: getApiUrl('/users/$userId/notification-options/', {
+              path: {userId: 'me'},
+            }),
+            data: {
+              type: value,
+              scopeType: 'user',
+              scopeIdentifier: ConfigStore.get('user').id,
+              value: data.assignmentRecipients.includes(value) ? 'always' : 'never',
+            },
+          })
+        )
+      ),
+    onSuccess: savedOptions => {
+      trackTuningUpdated('general');
+      savedOptions.forEach(updateCachedOption);
+    },
+  });
 
   const providerChoices = (
     NOTIFICATION_SETTING_FIELDS.provider.choices as Array<[SupportedProviders, string]>
@@ -389,14 +483,17 @@ export function NotificationSettingsByType({notificationType}: Props) {
     .map(([value, label]) => ({value, label}));
 
   const providerSchema = z.object({provider: z.array(z.string()).min(1)});
+  // Inbox items always show up in the Inbox, so email and Slack are both optional.
+  const inboxProviderSchema = z.object({provider: z.array(z.string())});
+  const assignmentRecipientsSchema = z.object({
+    assignmentRecipients: z.array(z.string()),
+  });
 
   const providerMutationOptions = mutationOptions({
     mutationFn: (data: {provider: string[]}) =>
       fetchMutation({
         method: 'PUT',
-        url: getApiUrl('/users/$userId/notification-providers/', {
-          path: {userId: 'me'},
-        }),
+        url: getApiUrl('/users/$userId/notification-providers/', {path: {userId: 'me'}}),
         data: {
           type: notificationType,
           scopeType: 'user',
@@ -405,11 +502,128 @@ export function NotificationSettingsByType({notificationType}: Props) {
         },
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: providerOptions.queryKey,
-      });
+      queryClient.invalidateQueries({queryKey: providerOptions.queryKey});
     },
   });
+
+  if (notificationType === 'inbox') {
+    // Inbox settings only allow user scope, so unlike the other types there are no
+    // org or project overrides.
+    return (
+      <Fragment>
+        <SentryDocumentTitle title={t('Inbox Notifications')} />
+        <SettingsPageHeader title={title} />
+        {description && <TextBlock>{description}</TextBlock>}
+        <FieldGroup>
+          {INBOX_FIELDS.map(field => {
+            if (field.name === 'inboxAssignments') {
+              return (
+                <AutoSaveForm
+                  key={field.name}
+                  name="assignmentRecipients"
+                  schema={assignmentRecipientsSchema}
+                  initialValue={INBOX_ASSIGNMENT_RECIPIENTS.map(
+                    ({value}) => value
+                  ).filter(value => initialTopOptionData[value] !== 'never')}
+                  mutationOptions={assignmentRecipientsMutationOptions}
+                >
+                  {fieldApi => (
+                    <fieldApi.Layout.Row
+                      label={<Text bold>{field.label}</Text>}
+                      hintText={field.help}
+                    >
+                      <Flex justify="end">
+                        <fieldApi.CompactSelect
+                          multiple
+                          value={fieldApi.state.value}
+                          onChange={fieldApi.handleChange}
+                          options={INBOX_ASSIGNMENT_RECIPIENTS}
+                          trigger={triggerProps => (
+                            <OverlayTrigger.Button
+                              {...triggerProps}
+                              style={{width: 'auto'}}
+                            >
+                              {getSelectionTriggerLabel(
+                                INBOX_ASSIGNMENT_RECIPIENTS,
+                                fieldApi.state.value
+                              )}
+                            </OverlayTrigger.Button>
+                          )}
+                        />
+                      </Flex>
+                    </fieldApi.Layout.Row>
+                  )}
+                </AutoSaveForm>
+              );
+            }
+            // Toggles save the same always/never values as the other settings.
+            const schema = z.object({
+              [field.name]: z.boolean().transform(on => (on ? 'always' : 'never')),
+            });
+            return (
+              <AutoSaveForm
+                key={field.name}
+                name={field.name}
+                schema={schema}
+                initialValue={initialTopOptionData[field.name] !== 'never'}
+                mutationOptions={optionMutationOptions(field.name)}
+              >
+                {fieldApi => (
+                  <fieldApi.Layout.Row
+                    label={<Text bold>{field.label}</Text>}
+                    hintText={field.help}
+                  >
+                    <Flex justify="end">
+                      <fieldApi.Switch
+                        checked={fieldApi.state.value}
+                        onChange={fieldApi.handleChange}
+                      />
+                    </Flex>
+                  </fieldApi.Layout.Row>
+                )}
+              </AutoSaveForm>
+            );
+          })}
+        </FieldGroup>
+        <FieldGroup>
+          <AutoSaveForm
+            name="provider"
+            schema={inboxProviderSchema}
+            initialValue={initialProviders}
+            mutationOptions={providerMutationOptions}
+          >
+            {field => (
+              <Fragment>
+                <UnlinkedSlackAlerts
+                  providers={field.state.value}
+                  unlinkedSlackOrgs={unlinkedSlackOrgs}
+                  unlinkedSlackStagingOrgs={unlinkedSlackStagingOrgs}
+                />
+                <field.Layout.Row
+                  label={<Text bold>{t('Send notifications to')}</Text>}
+                  hintText={t('Where notifications are delivered')}
+                >
+                  <Flex justify="end">
+                    <field.CompactSelect
+                      multiple
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      options={providerChoices}
+                      trigger={triggerProps => (
+                        <OverlayTrigger.Button {...triggerProps} style={{width: 'auto'}}>
+                          {getSelectionTriggerLabel(providerChoices, field.state.value)}
+                        </OverlayTrigger.Button>
+                      )}
+                    />
+                  </Flex>
+                </field.Layout.Row>
+              </Fragment>
+            )}
+          </AutoSaveForm>
+        </FieldGroup>
+      </Fragment>
+    );
+  }
 
   return (
     <Fragment>
@@ -466,14 +680,11 @@ export function NotificationSettingsByType({notificationType}: Props) {
           >
             {field => (
               <Fragment>
-                {(field.state.value ?? initialProviders).includes('slack') &&
-                unlinkedSlackOrgs.length > 0 ? (
-                  <UnlinkedAlert organizations={unlinkedSlackOrgs} />
-                ) : null}
-                {(field.state.value ?? initialProviders).includes('slack_staging') &&
-                unlinkedSlackStagingOrgs.length > 0 ? (
-                  <UnlinkedAlert organizations={unlinkedSlackStagingOrgs} />
-                ) : null}
+                <UnlinkedSlackAlerts
+                  providers={field.state.value ?? initialProviders}
+                  unlinkedSlackOrgs={unlinkedSlackOrgs}
+                  unlinkedSlackStagingOrgs={unlinkedSlackStagingOrgs}
+                />
                 <field.Layout.Row
                   label={t('Delivery Method')}
                   hintText={t('Where personal notifications will be sent.')}

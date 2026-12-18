@@ -1,5 +1,4 @@
-import {createContext, Fragment, useContext, useEffect, useRef} from 'react';
-import styled from '@emotion/styled';
+import {createContext, useContext, useEffect, useRef} from 'react';
 
 import exploreSpansTourSvg from 'sentry-images/spot/explore-spans-tour.svg';
 
@@ -65,22 +64,15 @@ export function useExploreSpansTourModal() {
       openModal(
         props => (
           <StartTourModal
-            header={
-              <Fragment>
-                <Title>How to Query</Title>
-                {t('Debug Like a Pro')}
-              </Fragment>
-            }
+            eyebrow={t('How to Query')}
+            title={t('Debug Like a Pro')}
             description={t(
               'Aggregate and visualize metrics with your span data in this new query builder. You’ll be able to drill into the exact problems causing your infra bills to spike and your users to grimace.'
             )}
             img={{src: exploreSpansTourSvg, alt: t('Explore Spans Tour')}}
-            closeModal={props.closeModal}
+            {...props}
             onDismissTour={() => {
-              mutateAssistant({
-                guide: EXPLORE_SPANS_TOUR_GUIDE_KEY,
-                status: 'dismissed',
-              });
+              mutateAssistant({guide: EXPLORE_SPANS_TOUR_GUIDE_KEY, status: 'dismissed'});
               endTour();
             }}
             onStartTour={startTour}
@@ -92,10 +84,7 @@ export function useExploreSpansTourModal() {
           // If user closes modal through other means, also prevent the modal from being shown again.
           onClose: reason => {
             if (reason) {
-              mutateAssistant({
-                guide: EXPLORE_SPANS_TOUR_GUIDE_KEY,
-                status: 'dismissed',
-              });
+              mutateAssistant({guide: EXPLORE_SPANS_TOUR_GUIDE_KEY, status: 'dismissed'});
               endTour();
             }
           },
@@ -112,9 +101,3 @@ export function useExploreSpansTourModal() {
     openModal,
   ]);
 }
-
-const Title = styled('div')`
-  color: ${p => p.theme.tokens.content.primary};
-  font-size: ${p => p.theme.font.size.sm};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-`;

@@ -48,7 +48,9 @@ describe('BreadcrumbList container-query collapse', () => {
     expect(screen.getByLabelText('new')).toBeInTheDocument();
     expect(screen.queryByRole('img', {name: 'More information'})).not.toBeInTheDocument();
     await userEvent.hover(screen.getByText('Security'));
-    expect(await screen.findByText('Manage authentication.')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {name: 'Security'})).toHaveTextContent(
+      'Manage authentication.'
+    );
     expect(screen.getByRole('link', {name: 'Read the Docs'})).toHaveAttribute(
       'href',
       'https://example.com/docs/'
@@ -110,9 +112,7 @@ describe('BreadcrumbList container-query collapse', () => {
     // The trigger names both its purpose and the current selection.
     // findBy lets CompactSelect's deferred mount-time state update flush in act.
     expect(
-      await screen.findByRole('button', {
-        name: 'Switch javascript',
-      })
+      await screen.findByRole('button', {name: 'Switch javascript'})
     ).toBeInTheDocument();
   });
 
@@ -171,7 +171,7 @@ describe('BreadcrumbList.Current', () => {
     const label = screen.getByText('Breadcrumbs');
     expect(label).toHaveAttribute('tabindex', '0');
     await userEvent.hover(label);
-    expect(await screen.findByText('Event ID: 1a2b3c4d')).toBeInTheDocument();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Event ID: 1a2b3c4d');
   });
 
   it('is not focusable without a label tooltip', () => {
@@ -280,11 +280,7 @@ describe('BreadcrumbList rich page-title items', () => {
         item={{
           type: 'page-title',
           label: 'JAVASCRIPT-2X9',
-          trailingActions: {
-            type: 'copy',
-            text: 'JAVASCRIPT-2X9',
-            label: 'Copy Short-ID',
-          },
+          trailingActions: {type: 'copy', text: 'JAVASCRIPT-2X9', label: 'Copy Short-ID'},
         }}
       />
     );
@@ -319,11 +315,7 @@ describe('BreadcrumbList rich page-title items', () => {
           type: 'page-title',
           label: 'JAVASCRIPT-2X9',
           trailingActions: [
-            {
-              type: 'copy',
-              text: 'JAVASCRIPT-2X9',
-              label: 'Copy Short-ID',
-            },
+            {type: 'copy', text: 'JAVASCRIPT-2X9', label: 'Copy Short-ID'},
             isPublic
               ? {
                   type: 'menu',

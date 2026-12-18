@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Annotated, Literal, TypedDict, cast
+import logging
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Literal, TypedDict
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -11,6 +12,7 @@ from sentry import features
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.auth.access import Access
 from sentry.auth.principal import RequestPrincipal
+from sentry.hybridcloud.rpc.service import RpcException
 from sentry.models.organization import Organization
 from sentry.notebooks.contracts import ActionPayloadSerializer
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookActionRequestState
@@ -23,9 +25,11 @@ from sentry.notebooks.services.action_kinds.base import (
 )
 from sentry.seer.agent.monitoring_providers import org_monitoring_provider_registry
 
+logger = logging.getLogger(__name__)
+
 CONNECT_TELEMETRY_ACTION = "connect_telemetry"
-TelemetryProvider = Literal["datadog", "gcp"]
-TELEMETRY_PROVIDERS: tuple[TelemetryProvider, ...] = ("datadog", "gcp")
+TelemetryProvider = Literal["datadog", "gcp", "grafana"]
+TELEMETRY_PROVIDERS: tuple[TelemetryProvider, ...] = ("datadog", "gcp", "grafana")
 
 TELEMETRY_FEATURE = "organizations:seer-infra-telemetry"
 # The scope the integration pipeline needs to install a provider.
@@ -51,10 +55,38 @@ def telemetry_available(organization: Organization, provider: TelemetryProvider)
     )
 
 
+class TelemetrySuggestionFilter:
+    """Check the org connection once per provider for this notebook read or write."""
+
+    def __init__(self) -> None:
+        self._needed: dict[tuple[int, TelemetryProvider], bool] = {}
+
+    def should_show(self, organization_id: int, action: Mapping[str, object] | None) -> bool:
+        if not action or action.get("kind") != CONNECT_TELEMETRY_ACTION:
+            return True
+        provider = action.get("provider")
+        if provider not in TELEMETRY_PROVIDERS:
+            return False
+        key = (organization_id, provider)
+        if key not in self._needed:
+            organization = Organization.objects.get_from_cache(id=organization_id)
+            try:
+                self._needed[key] = not telemetry_available(organization, provider)
+            except RpcException:
+                # An unavailable lookup doesn't establish that the integration is missing.
+                logger.warning(
+                    "investigations.telemetry_suggestion.lookup_failed",
+                    extra={"organization_id": organization_id, "provider": provider},
+                    exc_info=True,
+                )
+                self._needed[key] = False
+        return self._needed[key]
+
+
 def _provider(action_request: NotebookActionRequest) -> TelemetryProvider:
     payload = action_request.action_payload
     assert payload is not None
-    return cast("TelemetryProvider", payload["provider"])
+    return payload["provider"]
 
 
 def telemetry_provider_for_integration(integration_provider: str) -> TelemetryProvider | None:
@@ -120,10 +152,14 @@ class ConnectTelemetryKind(ActionKind[ConnectTelemetryAppliedDetails]):
         organization_id = Notebook.objects.values_list("organization_id", flat=True).get(
             id=action_request.notebook_id
         )
-        # Let the task check the connection, so event ingest doesn't call the control silo.
+        # Catch an install that raced this write. Only an install or verification hook
+        # should sweep the organization's other open requests.
         transaction.on_commit(
             lambda: mark_investigation_telemetry_connected.delay(
-                organization_id=organization_id, provider=provider, user_id=None, retry=False
+                organization_id=organization_id,
+                provider=provider,
+                retry=False,
+                action_request_id=action_request.id,
             ),
             using=router.db_for_write(NotebookActionRequest),
         )

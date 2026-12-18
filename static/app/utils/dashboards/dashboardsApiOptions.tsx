@@ -1,6 +1,6 @@
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import type {QueryParamValue} from 'sentry/utils/useLocation';
+import type {QueryValue} from 'sentry/utils/queryString';
 import type {DashboardDetails, DashboardListItem} from 'sentry/views/dashboards/types';
 
 const MAX_STARRED_DASHBOARDS_IN_NAV = 20;
@@ -20,11 +20,11 @@ export function dashboardsApiOptions(
   organization: Organization,
   options?: {
     query?: {
-      cursor?: QueryParamValue;
+      cursor?: QueryValue;
       filter?: string;
       per_page?: number;
       pin?: string;
-      query?: QueryParamValue;
+      query?: QueryValue;
       sort?: string;
     };
   }
@@ -46,9 +46,6 @@ export function dashboardDetailsApiOptions(
 ) {
   return apiOptions.as<DashboardDetails>()(
     '/organizations/$organizationIdOrSlug/dashboards/$dashboardId/',
-    {
-      path: {organizationIdOrSlug: organization.slug, dashboardId},
-      staleTime: 30_000,
-    }
+    {path: {organizationIdOrSlug: organization.slug, dashboardId}, staleTime: 30_000}
   );
 }

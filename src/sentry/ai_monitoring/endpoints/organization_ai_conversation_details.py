@@ -3,7 +3,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -11,15 +11,18 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
+from sentry import features
 from sentry.ai_monitoring.conversation_aggregates import (
     CONVERSATION_AGGREGATE_COLUMNS,
     AIConversationAggregates,
     parse_conversation_aggregates,
 )
-from sentry.ai_monitoring.conversation_titles import fetch_conversation_title
+from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
+    ConversationClassifier,
     ConversationProject,
+    fetch_conversation_classifiers,
     get_conversation_url,
     get_time_range_error,
     serialize_conversation_project,
@@ -28,6 +31,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -39,6 +43,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamples
 from sentry.apidocs.formats import Url, absolute_url
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -98,8 +103,6 @@ PARENT_SPAN_ATTRIBUTES = [
     "span_id",
     "trace",
     "parent_span",
-    "span.op",
-    "span.name",
     "gen_ai.operation.type",
     "gen_ai.conversation.id",
 ]
@@ -196,6 +199,11 @@ def _get_meta_columns() -> dict[str, str]:
 META_COLUMNS = _get_meta_columns()
 
 
+def _build_conversation_query(conversation_id: str) -> str:
+    conversation_filter = build_escaped_term_filter("gen_ai.conversation.id", [conversation_id])
+    return f"{conversation_filter} has:gen_ai.operation.type"
+
+
 def _move_meta_columns(spans: Sequence[SpanRow]) -> None:
     for span in spans:
         meta: dict[str, Any] = {}
@@ -253,6 +261,9 @@ class AIConversationQueryResult(TypedDict):
     stats: AIConversationStats | None
 
 
+@sentry_schema_serializer(
+    omit_from_public_schema={"classifiers": "Only returned with the classifiers-ui feature."}
+)
 class AIConversationDetailsResponse(TypedDict):
     """Span page plus conversation-level metadata."""
 
@@ -272,6 +283,7 @@ class AIConversationDetailsResponse(TypedDict):
         AIConversationStats | None,
         ApiDescription("Aggregate stats for the conversation. Only returned on the first page"),
     ]
+    classifiers: NotRequired[list[ConversationClassifier]]
 
 
 def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationStats:
@@ -365,6 +377,7 @@ def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationSta
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {"GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL}
     owner = ApiOwner.AGENT_TRACING
 
@@ -399,7 +412,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         """Return spans recorded for one AI conversation in start-time order.
 
         Message, tool, and response attributes contain their recorded string values.
-        `stats.errors` counts spans whose status is not `ok`, `cancelled`, or `unknown`.
+        `stats.errors` counts AI spans whose status is not `ok`, `cancelled`, or `unknown`.
         `stats.errorToolNames` lists tools used by those spans.
         `stats.inputTokens` includes cache-read and cache-write tokens. In `stats.usageByModel`,
         `inputCost` includes cache-read and cache-write costs, and `outputCost` includes
@@ -438,17 +451,20 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 spans = query_result["data"]
                 self._repair_parent_links(spans, resolved_params, conversation_id)
                 self._annotate_issues(spans, resolved_params, organization)
+                project_ids = [
+                    value for span in spans if isinstance(value := span.get("project.id"), int)
+                ]
+                titles = fetch_conversation_titles(
+                    [(conversation_id, value) for value in project_ids]
+                )
                 # Treat conversations as single-project for now. Multi-project conversations are
                 # an edge case, so this response exposes only one of their projects.
-                project_id = next(
-                    (value for span in spans if isinstance(value := span.get("project.id"), int)),
-                    None,
-                )
+                project_id = next(iter(project_ids), None)
                 projects_by_id = {project.id: project for project in resolved_params.projects}
                 project = projects_by_id.get(project_id) if project_id is not None else None
-                return {
+                response: AIConversationDetailsResponse = {
                     "conversationId": conversation_id,
-                    "title": self._resolve_title(conversation_id, spans, organization),
+                    "title": titles.get(conversation_id),
                     "projects": [serialize_conversation_project(project)] if project else [],
                     "webUrl": absolute_url(
                         get_conversation_url(organization, conversation_id, project_id)
@@ -456,6 +472,11 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     "spans": spans,
                     "stats": query_result["stats"],
                 }
+                if features.has("organizations:classifiers-ui", organization, actor=request.user):
+                    response["classifiers"] = fetch_conversation_classifiers(
+                        resolved_params, [conversation_id]
+                    ).get(conversation_id, [])
+                return response
 
             return self.paginate(
                 request=request,
@@ -499,37 +520,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 steps.append(step)
 
         return [replace(base_params, start=now - delta, end=now) for delta in steps]
-
-    @traces.trace
-    def _resolve_title(
-        self,
-        conversation_id: str,
-        spans: Sequence[Mapping[str, Any]],
-        organization: Organization,
-    ) -> str | None:
-        """Stored title for this conversation, or None when there is none yet.
-
-        Titles are keyed per project, so they are looked up against the projects of the
-        spans on this page; a conversation id titled in several projects can therefore
-        report a different title on a later page. Best-effort: a failed lookup must not
-        break listing the spans.
-        """
-        project_ids = {
-            project_id for span in spans if isinstance(project_id := span.get("project.id"), int)
-        }
-        if not project_ids:
-            return None
-
-        try:
-            stored_title = fetch_conversation_title(conversation_id, project_ids)
-        except Exception:
-            logger.exception(
-                "Failed to resolve title for AI conversation",
-                extra={"organization_id": organization.id},
-            )
-            return None
-
-        return stored_title.title if stored_title else None
 
     @traces.trace
     def _annotate_issues(
@@ -591,12 +581,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 span["occurrences"] = bucket["occurrences"]
 
     def _is_gen_ai_span(self, span: Mapping[str, Any]) -> bool:
-        if span.get("gen_ai.operation.type"):
-            return True
-        return any(
-            isinstance(value := span.get(field), str) and value.startswith("gen_ai.")
-            for field in ("span.op", "span.name")
-        )
+        return bool(span.get("gen_ai.operation.type"))
 
     def _span_key(self, span: Mapping[str, Any], id_field: str = "span_id") -> SpanKey | None:
         trace_id = span.get("trace")
@@ -725,7 +710,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         offset: int,
         limit: int,
     ) -> AIConversationQueryResult:
-        query_string = build_escaped_term_filter("gen_ai.conversation.id", [conversation_id])
+        query_string = _build_conversation_query(conversation_id)
         resolver = Spans.get_resolver(
             snuba_params,
             SearchResolverConfig(
@@ -739,7 +724,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 name="spans",
                 query_string=query_string,
                 selected_columns=[*AI_CONVERSATION_ATTRIBUTES, *META_COLUMNS],
-                orderby=["precise.start_ts"],
+                orderby=["precise.start_ts", "span_id"],
                 offset=offset,
                 limit=limit,
                 referrer=Referrer.API_AI_CONVERSATION_DETAILS.value,
@@ -781,7 +766,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
     def _conversation_exists(self, snuba_params: SnubaParams, conversation_id: str) -> bool:
         result = Spans.run_table_query(
             params=snuba_params,
-            query_string=build_escaped_term_filter("gen_ai.conversation.id", [conversation_id]),
+            query_string=_build_conversation_query(conversation_id),
             selected_columns=["span_id"],
             orderby=[],
             offset=0,

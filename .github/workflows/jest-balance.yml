@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 0 * * 0'
+
+permissions:
+  contents: read
+
 jobs:
   jest-config:
     name: Configure Jest
@@ -13,8 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         name: Checkout sentry
+        with:
+          persist-credentials: false
 
-      - uses: ./.github/actions/setup-node-pnpm
+      - uses: $/.github/actions/setup-node-pnpm
 
       - name: Test workspace CI runner
         run: node --test scripts/testCi.test.ts
@@ -25,7 +31,7 @@ jobs:
           FRONTEND_ALL_FILES: ''
         run: ./.github/workflows/scripts/jest-test-config.sh
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # 4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         name: Upload jest test file list
         with:
           name: jest-test-files
@@ -37,15 +43,34 @@ jobs:
     needs: jest-config
     timeout-minutes: 60
     # Make sure this matches the runner that runs frontend tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04-arm
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.jest-config.outputs.jest_test_matrix) }}
+    permissions:
+      contents: read
+      # dawidd6/action-download-artifact reads jest-balance.json from an earlier run
+      actions: read
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         name: Checkout sentry
+        with:
+          persist-credentials: false
 
-      - uses: ./.github/actions/setup-node-pnpm
+      - uses: $/.github/actions/setup-node-pnpm
+
+      # Same cache as the Jest shards in frontend.yml. Without it, every file's
+      # recorded runtime includes cold transforms that the shards never pay.
+      - name: jest transform cache
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: |
+            .cache/jest
+            ~/.cache/swc
+          key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tests/js/createJestConfig.ts', 'tests/js/jest.config.ci.mjs') }}-${{ matrix.index }}
+          restore-keys: |
+            jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tests/js/createJestConfig.ts', 'tests/js/jest.config.ci.mjs') }}-
+            jest-cache-${{ runner.os }}-
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         name: Download jest-test-files.json
@@ -77,7 +102,7 @@ jobs:
           GITHUB_PR_REF: ${{ github.event.pull_request.head.ref || github.ref }}
         run: pnpm run test-ci --forceExit --testResultsProcessor ./tests/js/test-balancer/resultsProcessor.ts
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # 4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jest-balance-${{ matrix.index }}
           path: .artifacts/jest-balance/*.json
@@ -86,20 +111,54 @@ jobs:
   combine-balance:
     needs: jest-balance
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Find and download jest-balance.json from an earlier run
+      actions: read
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
 
-      - uses: ./.github/actions/setup-node-pnpm
+      - uses: $/.github/actions/setup-node-pnpm
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           pattern: jest-balance-*
 
-      - name: Combine balance files
-        run: node tests/js/test-balancer/combine.ts artifacts
+      # This run uploads its own jest-balance.json only after combining, so the
+      # newest one on master is the previous balance. Manual runs skip this, so
+      # they replace a bad balance instead of blending with it.
+      - name: Find previous jest-balance.json
+        id: previous-balance-run
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {findAcceptanceCoverageRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/find-acceptance-coverage-run.ts`
+            );
+            await findAcceptanceCoverageRun({
+              github,
+              context,
+              core,
+              artifactName: 'jest-balance.json',
+            });
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # 4.6.2
+      - name: Download previous jest-balance.json
+        if: steps.previous-balance-run.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: jest-balance.json
+          run-id: ${{ steps.previous-balance-run.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: previous-balance/
+
+      - name: Combine balance files
+        run: node tests/js/test-balancer/combine.ts artifacts previous-balance/jest-balance.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jest-balance.json
           path: jest-balance.json

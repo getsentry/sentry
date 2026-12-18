@@ -5,6 +5,8 @@ import {Stack} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
+import {NoRowRenderer} from 'sentry/components/replays/layout/noRowRenderer';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {t} from 'sentry/locale';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
@@ -32,8 +34,6 @@ import {
   useQueryParamsSearch,
   useSetQueryParamsSearch,
 } from 'sentry/views/explore/queryParams/context';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
-import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
 
 import {OurLogFilters} from './ourlogFilters';
 import {ourlogsAsFrames} from './ourlogsAsFrames';
@@ -50,9 +50,9 @@ export function OurLogs() {
   if (!replay || !defined(replayStartedAt) || !defined(replayEndedAt) || !replayId) {
     return (
       <BorderedSection isStatus>
-        <Table.Body>
+        <LoadingTable>
           <LoadingRenderer />
-        </Table.Body>
+        </LoadingTable>
       </BorderedSection>
     );
   }
@@ -178,7 +178,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
         searchQueryBuilderProps={tracesItemSearchQueryBuilderProps}
         searchQueryBuilderProviderProps={searchQueryBuilderProviderProps}
       />
-      <LogsItemContainer border="primary" radius="md" flex="1 1 auto">
+      <LogsItemContainer borderColor="primary" radius="md" flex="1 1 auto">
         {isPending ? (
           <Placeholder height="100%" />
         ) : (
@@ -188,10 +188,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
             booleanAttributes={booleanAttributes}
             embedded
             embeddedOptions={embeddedOptions}
-            localOnlyItemFilters={{
-              filteredItems: logItems,
-              filterText,
-            }}
+            localOnlyItemFilters={{filteredItems: logItems, filterText}}
             embeddedStyling={{disableBodyPadding: true, showVerticalScrollbar: false}}
             emptyRenderer={() => (
               <NoRowRenderer
@@ -214,4 +211,8 @@ const BorderedSection = styled(FluidHeight)<{isStatus?: boolean}>`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   ${p => p.isStatus && 'justify-content: center;'}
+`;
+
+const LoadingTable = styled(Table)`
+  border: 0;
 `;

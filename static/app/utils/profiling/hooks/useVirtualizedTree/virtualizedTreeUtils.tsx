@@ -120,9 +120,7 @@ export function markRowAsClicked(
  *
  * Credit: Joe Lambert (https://gist.github.com/joelambert/1002116#file-requesttimeout-js)
  */
-type AnimationTimeoutId = {
-  id: number;
-};
+type AnimationTimeoutId = {id: number};
 
 export function requestAnimationTimeout(
   callback: () => void,
@@ -146,9 +144,7 @@ export function requestAnimationTimeout(
     }
   };
 
-  const frame: AnimationTimeoutId = {
-    id: window.requestAnimationFrame(timeout),
-  };
+  const frame: AnimationTimeoutId = {id: window.requestAnimationFrame(timeout)};
 
   return frame;
 }
@@ -181,18 +177,6 @@ export interface VirtualizedTreeRenderedRow<T> {
   key: number;
   ref: HTMLElement | null;
   styles: {position: 'absolute'; top: `${number}px`};
-}
-
-export interface VirtualizedTreeRenderedRowHandlers<T> {
-  handleExpandTreeNode: (
-    node: VirtualizedTreeNode<T>,
-    expand: boolean,
-    opts?: {expandChildren: boolean}
-  ) => void;
-  handleRowClick: (evt: React.MouseEvent<HTMLElement>) => void;
-  handleRowKeyDown: (event: React.KeyboardEvent) => void;
-  handleRowMouseEnter: (event: React.MouseEvent<HTMLElement>) => void;
-  selectedNodeIndex: number | null;
 }
 
 export function findRenderedItems<T extends TreeLike>({

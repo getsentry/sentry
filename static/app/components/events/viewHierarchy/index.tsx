@@ -6,7 +6,6 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
-import type {UseVirtualizedTreeProps} from 'sentry/utils/profiling/hooks/useVirtualizedTree/useVirtualizedTree';
 import {useVirtualizedTree} from 'sentry/utils/profiling/hooks/useVirtualizedTree/useVirtualizedTree';
 import type {VirtualizedTreeRenderedRow} from 'sentry/utils/profiling/hooks/useVirtualizedTree/virtualizedTreeUtils';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -37,10 +36,7 @@ function onScrollToNode(
     // When a user keyboard navigates to a node that's rendered in the "overscroll"
     const lastCell = node.ref?.lastChild as HTMLElement | null | undefined;
     if (lastCell) {
-      lastCell.scrollIntoView({
-        block: 'nearest',
-        inline: 'nearest',
-      });
+      lastCell.scrollIntoView({block: 'nearest', inline: 'nearest'});
     }
   } else if (coordinates) {
     // When a user clicks on a wireframe node that's not rendered in the "overscroll"
@@ -48,14 +44,10 @@ function onScrollToNode(
     const left = coordinates.depth * 16;
     if (Array.isArray(scrollContainer)) {
       scrollContainer.forEach(container => {
-        container.scrollBy({
-          left,
-        });
+        container.scrollBy({left});
       });
     } else if (scrollContainer) {
-      scrollContainer.scrollBy({
-        left,
-      });
+      scrollContainer.scrollBy({left});
     }
   }
 }
@@ -91,7 +83,7 @@ type ViewHierarchyProps = {
   platform?: string;
 };
 
-function ViewHierarchy({
+export function ViewHierarchy({
   viewHierarchy,
   emptyMessage,
   showWireframe,
@@ -108,69 +100,19 @@ function ViewHierarchy({
     return viewHierarchy?.windows ?? [];
   }, [viewHierarchy?.windows]);
 
-  const renderRow: UseVirtualizedTreeProps<ViewHierarchyWindow>['renderRow'] = (
-    r,
-    {
-      handleExpandTreeNode,
-      handleRowMouseEnter,
-      handleRowClick,
-      handleRowKeyDown,
-      selectedNodeIndex,
-    }
-  ) => {
-    const key = `view-hierarchy-node-${r.key}`;
-
-    if (selectedNodeIndex === r.key && selectedNode !== r.item.node) {
-      // Workaround because rows don't take up the whole width of the scroll container
-      // so the onClick handler won't fire
-      setSelectedNode(r.item.node);
-      r.ref?.focus({preventScroll: true});
-      setUserHasSelected(true);
-    }
-
-    return (
-      <TreeItem
-        key={key}
-        ref={n => {
-          r.ref = n;
-        }}
-        style={r.styles}
-        tabIndex={selectedNodeIndex === r.key ? 0 : 1}
-        onMouseEnter={handleRowMouseEnter}
-        onKeyDown={handleRowKeyDown}
-        onClick={e => {
-          handleRowClick(e);
-          trackAnalytics('issue_details.view_hierarchy.select_from_tree', {
-            organization,
-            platform,
-            user_org_role: organization.orgRole,
-          });
-        }}
-      >
-        {r.item.depth !== 0 && <DepthMarker depth={r.item.depth} />}
-        <Node
-          id={key}
-          label={getNodeLabel({node: r.item.node, nodeField})}
-          onExpandClick={() =>
-            handleExpandTreeNode(r.item, !r.item.expanded, {expandChildren: false})
-          }
-          collapsible={!!r.item.node.children?.length}
-          isExpanded={r.item.expanded}
-          isFocused={selectedNodeIndex === r.key}
-        />
-      </TreeItem>
-    );
-  };
-
   const {
-    renderedItems,
+    items,
+    selectedNodeIndex,
     containerStyles,
     scrollContainerStyles,
     hoveredGhostRowRef,
     clickedGhostRowRef,
+    handleExpandTreeNode,
+    handleRowClick,
+    handleRowKeyDown,
+    handleRowMouseEnter,
     handleScrollTo,
   } = useVirtualizedTree({
-    renderRow,
     rowHeight: 20,
     scrollContainer: scrollContainerRef,
     tree: hierarchy,
@@ -179,6 +121,14 @@ function ViewHierarchy({
     initialSelectedNodeIndex: 0,
     onScrollToNode,
   });
+
+  // The tree can select a row without its onClick firing, like with the keyboard or a click in the
+  // space beside it, so follow the tree's selection.
+  const selectedRow = items.find(row => row.key === selectedNodeIndex);
+  if (selectedRow && selectedRow.item.node !== selectedNode) {
+    setSelectedNode(selectedRow.item.node);
+    setUserHasSelected(true);
+  }
 
   // Scroll to the selected node when it changes
   const onWireframeNodeSelect = useCallback(
@@ -217,7 +167,46 @@ function ViewHierarchy({
               style={scrollContainerStyles}
             >
               <Container position="relative" style={containerStyles}>
-                {renderedItems}
+                {items.map(row => {
+                  const key = `view-hierarchy-node-${row.key}`;
+                  const isSelected = row.key === selectedNodeIndex;
+                  const onRowClick = handleRowClick(row.key);
+
+                  return (
+                    <TreeItem
+                      key={key}
+                      ref={element => {
+                        row.ref = element;
+                      }}
+                      style={row.styles}
+                      tabIndex={isSelected ? 0 : 1}
+                      onMouseEnter={handleRowMouseEnter(row.key)}
+                      onKeyDown={handleRowKeyDown}
+                      onClick={event => {
+                        onRowClick(event);
+                        trackAnalytics('issue_details.view_hierarchy.select_from_tree', {
+                          organization,
+                          platform,
+                          user_org_role: organization.orgRole,
+                        });
+                      }}
+                    >
+                      {row.item.depth !== 0 && <DepthMarker depth={row.item.depth} />}
+                      <Node
+                        id={key}
+                        label={getNodeLabel({node: row.item.node, nodeField})}
+                        onExpandClick={() =>
+                          handleExpandTreeNode(row.item, !row.item.expanded, {
+                            expandChildren: false,
+                          })
+                        }
+                        collapsible={!!row.item.node.children?.length}
+                        isExpanded={row.item.expanded}
+                        isFocused={isSelected}
+                      />
+                    </TreeItem>
+                  );
+                })}
               </Container>
             </Container>
           </TreeContainer>
@@ -251,8 +240,6 @@ function ViewHierarchy({
     </Container>
   );
 }
-
-export {ViewHierarchy};
 
 const Left = styled('div')<{hasRight?: boolean}>`
   width: ${p => (p.hasRight ? '40%' : '100%')};

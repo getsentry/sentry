@@ -22,7 +22,6 @@ from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
 from sentry.models.grouphash import GroupHash
-from sentry.models.groupinbox import GroupInboxReason, add_group_to_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.groupseen import GroupSeen
@@ -32,12 +31,15 @@ from sentry.models.groupsubscription import GroupSubscription
 from sentry.models.grouptombstone import GroupTombstone
 from sentry.models.project import Project
 from sentry.models.release import Release
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
+from sentry.types.group import PriorityLevel
+from sentry.uptime.grouptype import UptimeDomainCheckFailure
 from sentry.users.models.user_option import UserOption
 from sentry.utils import json
 
@@ -446,7 +448,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             format="json",
         )
         assert response.status_code == 200, response.data
-        assert response.data == {"status": "resolved", "statusDetails": {}, "inbox": None}
+        assert response.data == {"status": "resolved", "statusDetails": {}}
 
         # the previously resolved entry should not be included
         new_group1 = Group.objects.get(id=group1.id)
@@ -494,24 +496,166 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         )
         assert response.status_code == 200, response.data
 
-        assert response.data == {"status": "resolved", "statusDetails": {}, "inbox": None}
+        assert response.data == {"status": "resolved", "statusDetails": {}}
         response = self.client.get(f"{self.path}?sort_by=date&query=is:unresolved", format="json")
 
         assert len(response.data) == 0
 
-    def test_exclude_metric_issue(self) -> None:
+    def test_search_resolve_skips_issues_that_resolve_on_their_own(self) -> None:
         self.login_as(user=self.user)
-
-        self.create_group()
-        self.create_group(type=MetricIssue.type_id)
+        group = self.create_group()
+        skipped = [
+            self.create_group(type=group_type.type_id)
+            for group_type in (MetricIssue, MonitorIncidentType, UptimeDomainCheckFailure)
+        ]
 
         response = self.client.put(
-            f"{self.path}?status=unresolved&query=is:unresolved",
+            f"{self.path}?query=is:unresolved", data={"status": "resolved"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.RESOLVED
+        for skipped_group in skipped:
+            skipped_group.refresh_from_db()
+            assert skipped_group.status == GroupStatus.UNRESOLVED
+
+        response = self.client.put(
+            f"{self.path}?query=is:unresolved", data={"status": "resolved"}, format="json"
+        )
+        assert response.status_code == 204, response.data
+
+    def test_search_archive_skips_resolved_cron_issue(self) -> None:
+        self.login_as(user=self.user)
+        resolved_error = self.create_group(status=GroupStatus.RESOLVED, substatus=None)
+        open_cron = self.create_group(type=MonitorIncidentType.type_id)
+        resolved_cron = self.create_group(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
+
+        response = self.client.put(f"{self.path}?query=", data={"status": "ignored"}, format="json")
+        assert response.status_code == 200, response.data
+
+        for group, status in (
+            (resolved_error, GroupStatus.IGNORED),
+            (open_cron, GroupStatus.IGNORED),
+            (resolved_cron, GroupStatus.RESOLVED),
+        ):
+            group.refresh_from_db()
+            assert group.status == status
+
+    def test_search_priority_skips_issues_with_fixed_priority(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(priority=PriorityLevel.HIGH)
+        metric_group = self.create_group(type=MetricIssue.type_id, priority=PriorityLevel.HIGH)
+
+        response = self.client.put(
+            f"{self.path}?query=is:unresolved", data={"priority": "low"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+
+        group.refresh_from_db()
+        metric_group.refresh_from_db()
+        assert group.priority == PriorityLevel.LOW
+        assert metric_group.priority == PriorityLevel.HIGH
+
+    def test_cannot_resolve_metric_issue_by_id(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group()
+        metric_group = self.create_group(type=MetricIssue.type_id)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}&id={metric_group.id}",
             data={"status": "resolved"},
             format="json",
         )
         assert response.status_code == 400, response.data
         assert response.data["detail"] == "Cannot manually resolve one or more issues."
+        assert response.data["code"] == "issue_not_manually_resolvable"
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+
+    def test_cannot_resolve_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(project=self.project)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(type=group_type.type_id)
+            for data in (
+                {"status": "resolved"},
+                {"status": "resolved", "statusDetails": {"inNextRelease": True}},
+                {"status": "resolvedInNextRelease"},
+            ):
+                response = self.client.put(f"{self.path}?id={group.id}", data=data, format="json")
+                assert response.status_code == 400, response.data
+                assert response.data["code"] == "issue_not_manually_resolvable"
+
+            group.refresh_from_db()
+            assert group.status == GroupStatus.UNRESOLVED
+
+    def test_rejected_resolve_does_not_change_priority(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(type=MonitorIncidentType.type_id, priority=PriorityLevel.HIGH)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}",
+            data={"priority": "low", "status": "resolved"},
+            format="json",
+        )
+        assert response.status_code == 400, response.data
+
+        group.refresh_from_db()
+        assert group.priority == PriorityLevel.HIGH
+
+    def test_cannot_change_status_of_resolved_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(
+                type=group_type.type_id, status=GroupStatus.RESOLVED, substatus=None
+            )
+            for status in ("unresolved", "ignored"):
+                response = self.client.put(
+                    f"{self.path}?id={group.id}", data={"status": status}, format="json"
+                )
+                assert response.status_code == 400, response.data
+                assert response.data["code"] == "issue_resolved_status_locked"
+
+            group.refresh_from_db()
+            assert group.status == GroupStatus.RESOLVED
+
+    def test_can_archive_and_unarchive_open_cron_issue(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(type=MonitorIncidentType.type_id)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}", data={"status": "ignored"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+        group.refresh_from_db()
+        assert group.status == GroupStatus.IGNORED
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}", data={"status": "unresolved"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+
+    def test_can_set_priority_of_cron_or_uptime_issue(self) -> None:
+        self.login_as(user=self.user)
+
+        for group_type in (MonitorIncidentType, UptimeDomainCheckFailure):
+            group = self.create_group(type=group_type.type_id, priority=PriorityLevel.HIGH)
+            response = self.client.put(
+                f"{self.path}?id={group.id}", data={"priority": "low"}, format="json"
+            )
+            assert response.status_code == 200, response.data
+
+            group.refresh_from_db()
+            assert group.priority == PriorityLevel.LOW
 
     @patch("sentry.integrations.example.integration.ExampleIntegration.sync_status_outbound")
     def test_resolve_with_integration(self, mock_sync_status_outbound: MagicMock) -> None:
@@ -564,7 +708,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
                 group = Group.objects.get(id=group.id)
                 assert group.status == GroupStatus.RESOLVED
 
-                assert response.data == {"status": "resolved", "statusDetails": {}, "inbox": None}
+                assert response.data == {"status": "resolved", "statusDetails": {}}
                 mock_sync_status_outbound.assert_called_once_with(
                     external_issue, True, group.project_id
                 )
@@ -705,7 +849,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         url = f"{self.path}?id={group1.id}&id={group2.id}&group4={group4.id}"
         response = self.client.put(url, data={"status": "resolved"}, format="json")
         assert response.status_code == 200
-        assert response.data == {"status": "resolved", "statusDetails": {}, "inbox": None}
+        assert response.data == {"status": "resolved", "statusDetails": {}}
 
         new_group1 = Group.objects.get(id=group1.id)
         assert new_group1.resolved_at is not None
@@ -1111,7 +1255,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         group = Group.objects.get(id=group.id)
         assert group.status == GroupStatus.IGNORED
 
-        assert response.data == {"status": "ignored", "statusDetails": {}, "inbox": None}
+        assert response.data == {"status": "ignored", "statusDetails": {}}
 
     def test_snooze_duration(self) -> None:
         group = self.create_group(status=GroupStatus.RESOLVED)
@@ -1173,6 +1317,21 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert response.data["statusDetails"]["ignoreUserWindow"] == snooze.user_window
         assert response.data["statusDetails"]["ignoreUntil"] == snooze.until
         assert response.data["statusDetails"]["actor"]["id"] == str(self.user.id)
+
+    def test_snooze_repeated_short_id(self) -> None:
+        group = self.create_group(status=GroupStatus.RESOLVED, times_seen=1)
+
+        self.login_as(user=self.user)
+
+        short_id = group.qualified_short_id
+        url = f"{self.path}?id={short_id}&id={short_id}"
+        response = self.client.put(
+            url, data={"status": "ignored", "ignoreCount": 100}, format="json"
+        )
+
+        assert response.status_code == 200
+        snooze = GroupSnooze.objects.get(group=group)
+        assert snooze.count == 100
 
     def test_snooze_user_count(self) -> None:
         for i in range(10):
@@ -1341,22 +1500,6 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
 
         r4 = GroupSeen.objects.filter(group=group4, user_id=self.user.id)
         assert not r4.exists()
-
-    def test_inbox_fields(self) -> None:
-        group1 = self.create_group(status=GroupStatus.UNRESOLVED)
-        add_group_to_inbox(group1, GroupInboxReason.NEW)
-        self.login_as(user=self.user)
-        url = f"{self.path}?id={group1.id}"
-        response = self.client.put(url, data={"status": "resolved"}, format="json")
-        assert "inbox" in response.data
-        assert response.data["inbox"] is None
-
-        group2 = self.create_group(status=GroupStatus.RESOLVED)
-        add_group_to_inbox(group2, GroupInboxReason.NEW)
-        self.login_as(user=self.user)
-        url = f"{self.path}?id={group2.id}"
-        response = self.client.put(url, data={"status": "resolved"}, format="json")
-        assert "inbox" not in response.data
 
     @patch("sentry.issues.merge.uuid4")
     @patch("sentry.issues.merge.start_merge_groups")

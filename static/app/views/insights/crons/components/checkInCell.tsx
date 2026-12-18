@@ -4,13 +4,13 @@ import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
+import {DateTime} from '@sentry/scraps/dateTime';
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {Duration} from 'sentry/components/duration';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {ShortId} from 'sentry/components/shortId';
 import {
   StatusIndicator,
@@ -122,7 +122,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
     <Flex align="center">
       <StatusIndicator
         status={checkStatusToIndicatorStatus[status]}
-        tooltipTitle={tct('Check-in Status: [statusText]', {statusText})}
+        tooltipTitle={t('Check-in Status: %s', statusText)}
       />
       {statusText}
     </Flex>
@@ -132,7 +132,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
 
   const expectedAtColumn = expectedTime ? (
     <TimestampContainer>
-      <ExpectedDateTime date={expectedTime} timeZone seconds />
+      <ExpectedDateTime date={expectedTime} showTimezone precision="second" />
       <OffScheduleIndicator checkIn={checkIn} />
       <ProcessingLatencyIndicator checkIn={checkIn} />
     </TimestampContainer>
@@ -175,7 +175,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
   const startedColumn = (
     <TimestampContainer>
       {hadInProgress ? (
-        <DateTime date={dateAdded} timeZone seconds />
+        <DateTime date={dateAdded} precision="second" showTimezone />
       ) : (
         <NotSentIndicator />
       )}
@@ -184,11 +184,13 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
 
   const completedColumn = (
     <TimestampContainer>
-      {completionStatus === CompletionStatus.COMPLETE ? (
-        <DateTime date={dateUpdated} timeZone seconds />
-      ) : completionStatus === CompletionStatus.COMPLETE_TIMEOUT && defined(duration) ? (
+      {completionStatus === CompletionStatus.COMPLETE && dateUpdated ? (
+        <DateTime date={dateUpdated} precision="second" showTimezone />
+      ) : completionStatus === CompletionStatus.COMPLETE_TIMEOUT &&
+        defined(duration) &&
+        dateUpdated ? (
         <Fragment>
-          <DateTime date={dateUpdated} timeZone seconds />
+          <DateTime date={dateUpdated} precision="second" showTimezone />
           <CompletedLateIndicator checkIn={checkIn} />
         </Fragment>
       ) : completionStatus === CompletionStatus.INCOMPLETE_TIMEOUT ? (
@@ -203,7 +205,11 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
 
   const durationColumn = defined(duration) ? (
     <Flex align="center">
-      <Tooltip skipWrapper title={<Duration exact seconds={duration / 1000} />}>
+      <Tooltip
+        skipWrapper
+        aria-label={t('Check-in duration')}
+        title={<Duration exact seconds={duration / 1000} />}
+      >
         <Duration seconds={duration / 1000} />
       </Tooltip>
     </Flex>
@@ -216,10 +222,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
       <Stack>
         {groups.map(({id: groupId, shortId}) => (
           <QuickContextHovercard
-            dataRow={{
-              'issue.id': groupId,
-              issue: shortId,
-            }}
+            dataRow={{'issue.id': groupId, issue: shortId}}
             contextType={ContextType.ISSUE}
             organization={organization}
             key={groupId}
@@ -318,7 +321,7 @@ function OffScheduleIndicator({checkIn}: OffScheduleIndicatorProps) {
       );
 
   return (
-    <Tooltip skipWrapper title={title}>
+    <Tooltip skipWrapper aria-label={t('Early check-in')} title={title}>
       <Tag variant="danger">{t('Early')}</Tag>
     </Tooltip>
   );
@@ -403,7 +406,7 @@ function CompletedLateIndicator({checkIn}: TimeoutLateByProps) {
   );
 
   return (
-    <Tooltip skipWrapper title={title}>
+    <Tooltip skipWrapper aria-label={t('Late check-in')} title={title}>
       <Tag variant="danger">
         {t('%s late', <Duration abbreviation seconds={lateBySeconds} />)}
       </Tag>
@@ -483,7 +486,7 @@ function ProcessingLatencyIndicator({checkIn}: ProcessingLatencyProps) {
         'This check-in was incorrectly marked as timed-out. The check-in was processed late due to abnormal system latency in Sentry.'
       );
 
-  return <QuestionTooltip size="sm" title={tooltipMessage} />;
+  return <InfoTip size="sm" title={tooltipMessage} />;
 }
 
 const TimestampContainer = styled('div')`

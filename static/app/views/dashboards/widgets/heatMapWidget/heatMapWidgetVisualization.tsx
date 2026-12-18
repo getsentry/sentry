@@ -1,8 +1,9 @@
 import 'echarts/lib/chart/heatmap';
 
 import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
-import {useTheme} from '@emotion/react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
+import {IconWarning} from '@sentry/icons/warning';
 import type {ECharts} from 'echarts';
 import * as echarts from 'echarts/core';
 import type {
@@ -14,6 +15,7 @@ import type {
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {defaultFormatAxisLabel} from 'sentry/components/charts/components/tooltip';
@@ -30,18 +32,21 @@ import type {EChartChartReadyHandler, ReactEchartsRef} from 'sentry/types/echart
 import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {WidgetNoDataPanel} from 'sentry/views/dashboards/widgets/common/widgetNoDataPanel';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
+import {
+  HatchAreas,
+  lowConfidenceAreaColors,
+} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/hatchAreas';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
 import {formatTooltipYAxisValue} from './formatters/formatTooltipYAxisValue';
 import {formatTooltipZAxisValue} from './formatters/formatTooltipZAxisValue';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
-import {HeatMap} from './plottables/heatMap';
+import {HeatMap, isLowConfidenceHeatMapItem} from './plottables/heatMap';
 import type {HeatMapPlottable} from './plottables/heatMapPlottable';
 import {
   HIDDEN_CATEGORY_AXIS,
@@ -52,6 +57,8 @@ import {
   HEATMAP_COLORS,
   HEATMAP_OVERLAY_LINE_COLOR,
   HEATMAP_OVERLAY_LINE_SHADOW_COLOR,
+  LOW_CONFIDENCE_CELLS_NAME,
+  LOW_CONFIDENCE_COLUMNS_NAME,
 } from './settings';
 
 interface HeatMapWidgetVisualizationProps {
@@ -85,6 +92,14 @@ interface HeatMapWidgetVisualizationProps {
    */
   renderTooltipActions?: (context: HeatMapTooltipContext) => ReactNode;
   /**
+   * Marks low confidence buckets on the plot and in the tooltip, as
+   * `TimeSeriesWidgetVisualization` does: a hatched column behind each, and
+   * its colored cells striped.
+   *
+   * Default: `false`
+   */
+  showConfidence?: boolean;
+  /**
    * Shows vertical and horizontal lines that follow the cursor.
    */
   showCursor?: boolean;
@@ -104,9 +119,10 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     renderSelectionMenu,
     onZoom,
     overlayLines,
+    showConfidence,
     showCursor,
   } = props;
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const navigate = useNavigate();
   const pageFilters = usePageFilters();
@@ -309,11 +325,24 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
 
   const heatMapPlottable = plottables[0];
 
-  const series = plottables.flatMap(plottable =>
-    plottable.toSeries({
-      theme,
-    })
-  );
+  const lowConfidenceColumns = showConfidence
+    ? new HatchAreas(heatMapPlottable.lowConfidenceRanges, {
+        name: LOW_CONFIDENCE_COLUMNS_NAME,
+        ...lowConfidenceAreaColors(theme),
+        dataType: heatMapPlottable.yAxisValueType,
+      })
+    : null;
+
+  const series = [
+    ...plottables.flatMap(plottable => plottable.toSeries({theme, showConfidence})),
+    // The columns run in time, so they go on the overlay axes rather than the
+    // category axes that position the cells
+    ...(lowConfidenceColumns && !lowConfidenceColumns.isEmpty
+      ? lowConfidenceColumns
+          .toSeries()
+          .map(columns => ({...columns, xAxisIndex: 1, yAxisIndex: 1}))
+      : []),
+  ];
 
   const yAxisDataType = heatMapPlottable.yAxisValueType;
   const yAxisDataUnit = heatMapPlottable.yAxisValueUnit;
@@ -361,6 +390,13 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
       return '';
     }
 
+    const lowConfidence =
+      showConfidence &&
+      filteredParams.some(param => {
+        const item = heatMapPlottable.heatMapSeries.values[param.dataIndex];
+        return defined(item) && isLowConfidenceHeatMapItem(item);
+      });
+
     let formattedXValue = ECHARTS_MISSING_DATA_VALUE;
 
     const xAxisBucketSize = heatMapPlottable.heatMapSeries.meta.xAxis.bucketSize;
@@ -370,8 +406,25 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     const yAxisLabel = t('value');
     const zAxisLabel = truncationFormatter(meta.zAxis.name || 'count()', true, false);
 
+    // The header is a direct child of the ECharts tooltip, so its top corners
+    // can inherit the tooltip's radius
     return renderToString(
-      <Container>
+      <Fragment>
+        {lowConfidence ? (
+          <Flex
+            className="tooltip-header"
+            align="center"
+            gap="sm"
+            background="secondary"
+            borderBottomColor="secondary"
+            padding="md xl"
+          >
+            <IconWarning size="xs" variant="muted" aria-hidden />
+            <Text size="sm" variant="muted">
+              {t('Low confidence')}
+            </Text>
+          </Flex>
+        ) : null}
         <Container padding="lg">
           {filteredParams.map(param => {
             let rawXValue: number | undefined;
@@ -474,7 +527,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
           {formattedXValue}
         </div>
         <div className="tooltip-arrow" />
-      </Container>
+      </Fragment>
     );
   };
 
@@ -494,9 +547,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
           show: true,
           enterable: true,
           extraCssText: `box-shadow: 0 0 0 1px ${theme.tokens.border.transparent.neutral.muted}, ${theme.shadow.high}; z-index: ${theme.zIndex.tooltip} !important; pointer-events: auto !important;`,
-          axisPointer: {
-            show: false,
-          },
+          axisPointer: {show: false},
           triggerOn: 'mousemove',
           formatter: formatTooltip,
         }}
@@ -504,11 +555,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
         xAxes={[
           HIDDEN_CATEGORY_AXIS,
           {
-            ...heatMapTimeAxis({
-              min: meta.xAxis.start,
-              max: meta.xAxis.end,
-              timezone,
-            }),
+            ...heatMapTimeAxis({min: meta.xAxis.start, max: meta.xAxis.end, timezone}),
             axisPointer: showCursor ? CURSOR_AXIS_POINTER : undefined,
           },
         ]}
@@ -745,13 +792,15 @@ export const visualMapOptions = (
     {
       type: 'continuous',
       show: false,
-      dimension: 2,
-      seriesIndex: 0,
+      // The low confidence stripes take a shade of their cell's color, so they
+      // read the same color as the cells
+      seriesTargets: [
+        {seriesIndex: 0, dimension: 2},
+        {seriesId: LOW_CONFIDENCE_CELLS_NAME, dimension: 2},
+      ],
       min: 0,
       max: 1,
-      inRange: {
-        color: [...colors],
-      },
+      inRange: {color: [...colors]},
     },
   ];
 };

@@ -34,10 +34,7 @@ import {
   parseOnDemandBudgetsFromSubscription,
 } from 'getsentry/views/spendLimits/utils';
 
-type Props = {
-  organization: Organization;
-  subscription: Subscription;
-};
+type Props = {organization: Organization; subscription: Subscription};
 
 export function PendingChanges({organization, subscription}: Props) {
   const {pendingChanges} = subscription;
@@ -82,9 +79,7 @@ export function PendingChanges({organization, subscription}: Props) {
             tct(
               '[budgetType] budget change from [currentOnDemandBudgets] to [nextOnDemandBudgets]',
               {
-                budgetType: displayBudgetName(pendingChanges.planDetails, {
-                  title: true,
-                }),
+                budgetType: displayBudgetName(pendingChanges.planDetails, {title: true}),
                 currentOnDemandBudgets: formatOnDemandBudget(
                   subscription.planDetails,
                   currentOnDemandBudgets,
@@ -128,11 +123,7 @@ export function PendingChanges({organization, subscription}: Props) {
     }
 
     if (hasChange('plan')) {
-      results.push(
-        tct('Plan change to [name]', {
-          name: pendingChanges.planDetails.name,
-        })
-      );
+      results.push(tct('Plan change to [name]', {name: pendingChanges.planDetails.name}));
     }
 
     if (hasPerformance(subscription.pendingChanges?.planDetails)) {
@@ -212,17 +203,12 @@ export function PendingChanges({organization, subscription}: Props) {
       return a.reservedBudget - b.reservedBudget;
     });
 
-    for (let i = 0; i < sortedPendingBudgets.length; i++) {
-      if (
-        sortedPendingBudgets[i]?.reservedBudget !==
-        sortedCurrentBudgets[i]?.reservedBudget
-      ) {
+    for (const [i, pendingBudget] of sortedPendingBudgets.entries()) {
+      if (pendingBudget?.reservedBudget !== sortedCurrentBudgets[i]?.reservedBudget) {
         return true;
       }
 
-      const pendingBudgetCategories = Object.keys(
-        sortedPendingBudgets[i]?.categories ?? {}
-      ).sort();
+      const pendingBudgetCategories = Object.keys(pendingBudget?.categories ?? {}).sort();
       const currentBudgetCategories = Object.keys(
         sortedCurrentBudgets[i]?.categories ?? {}
       ).sort();
@@ -231,8 +217,8 @@ export function PendingChanges({organization, subscription}: Props) {
         return true;
       }
 
-      for (let j = 0; j < pendingBudgetCategories.length; j++) {
-        if (pendingBudgetCategories[j] !== currentBudgetCategories[j]) {
+      for (const [j, category] of pendingBudgetCategories.entries()) {
+        if (category !== currentBudgetCategories[j]) {
           return true;
         }
       }
@@ -289,10 +275,7 @@ export function PendingChanges({organization, subscription}: Props) {
           );
         } else {
           results.push(
-            tct('[budgetName] change to [newAmount]', {
-              budgetName,
-              newAmount,
-            })
+            tct('[budgetName] change to [newAmount]', {budgetName, newAmount})
           );
         }
       }

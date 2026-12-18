@@ -3,12 +3,11 @@ import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import type {DateTimeObject} from 'sentry/components/charts/utils';
-import {DateTime} from 'sentry/components/dateTime';
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {
   TimeRangeSelector,
   TimeRangeSelectTrigger,
@@ -17,8 +16,9 @@ import {
 import {DATA_CATEGORY_INFO, DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+
+import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';
+import {billingCalendarDateToTimestamp} from 'getsentry/utils/billingCalendarDate';
 
 const ON_DEMAND_PERIOD_KEY = 'onDemand';
 
@@ -36,30 +36,22 @@ export function CustomerStatsFilters({
   onDemandPeriodStart,
   onDemandPeriodEnd,
 }: Props) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [dates, setDates] = useCustomerStatsDates();
   const onDemand = !!onDemandPeriodStart && !!onDemandPeriodEnd;
 
   const pageDateTime = useMemo((): DateTimeObject => {
-    const {start, end, statsPeriod} = normalizeDateTimeParams(location.query, {
-      allowEmptyPeriod: true,
-      allowAbsoluteDatetime: true,
-      allowAbsolutePageDatetime: true,
-    });
+    const {start, end, statsPeriod} = dates;
 
     if (statsPeriod) {
       return {period: statsPeriod};
     }
 
     if (start && end) {
-      return {
-        start: moment.utc(start).format(),
-        end: moment.utc(end).format(),
-      };
+      return {start: moment.utc(start).format(), end: moment.utc(end).format()};
     }
 
     return {};
-  }, [location.query]);
+  }, [dates]);
 
   const handleDateChange = useCallback(
     (datetime: ChangeData) => {
@@ -68,31 +60,23 @@ export function CustomerStatsFilters({
       if (start && end) {
         const parser = utc ? moment.utc : moment;
 
-        navigate({
-          ...location,
-          query: {
-            ...location.query,
-            statsPeriod: undefined,
-            start: parser(start).format(),
-            end: parser(end).format(),
-            utc: utc ?? undefined,
-          },
+        setDates({
+          statsPeriod: null,
+          start: [parser(start).format()],
+          end: [parser(end).format()],
+          utc: utc?.toString() ?? null,
         });
         return;
       }
 
-      navigate({
-        ...location,
-        query: {
-          ...location.query,
-          statsPeriod: relative === ON_DEMAND_PERIOD_KEY ? undefined : relative,
-          start: undefined,
-          end: undefined,
-          utc: undefined,
-        },
+      setDates({
+        statsPeriod: relative && relative !== ON_DEMAND_PERIOD_KEY ? [relative] : null,
+        start: null,
+        end: null,
+        utc: null,
       });
     },
-    [location, navigate]
+    [setDates]
   );
 
   const {start, end, period, utc} = pageDateTime;
@@ -101,7 +85,22 @@ export function CustomerStatsFilters({
   const onDemandLabel = (
     <Fragment>
       On-Demand (
-      <DateTime date={onDemandPeriodStart} /> - <DateTime date={onDemandPeriodEnd} />)
+      {onDemandPeriodStart && (
+        <DateTime
+          date={billingCalendarDateToTimestamp(onDemandPeriodStart)}
+          timezone="UTC"
+          showTimezone={false}
+        />
+      )}{' '}
+      -{' '}
+      {onDemandPeriodEnd && (
+        <DateTime
+          date={billingCalendarDateToTimestamp(onDemandPeriodEnd)}
+          timezone="UTC"
+          showTimezone={false}
+        />
+      )}
+      )
     </Fragment>
   );
 
@@ -149,7 +148,7 @@ export function CustomerStatsFilters({
         }
         defaultPeriod={onDemand ? ON_DEMAND_PERIOD_KEY : '90d'}
         defaultAbsolute={
-          onDemand
+          onDemandPeriodStart && onDemandPeriodEnd
             ? {
                 start: moment(onDemandPeriodStart).toDate(),
                 end: moment(onDemandPeriodEnd).toDate(),

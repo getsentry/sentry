@@ -20,9 +20,7 @@ describe('useActiveReplayTab', () => {
       it('should use AI summary as a default', () => {
         const {result} = renderHookWithProviders(useActiveReplayTab, {
           initialProps: {},
-          organization: OrganizationFixture({
-            features: ['replay-ai-summaries'],
-          }),
+          organization: OrganizationFixture(),
         });
 
         expect(result.current.getActiveTab()).toBe(TabKey.AI);
@@ -33,9 +31,7 @@ describe('useActiveReplayTab', () => {
 
         const {result} = renderHookWithProviders(useActiveReplayTab, {
           initialProps: {},
-          organization: OrganizationFixture({
-            features: ['replay-ai-summaries'],
-          }),
+          organization: OrganizationFixture(),
         });
 
         expect(result.current.getActiveTab()).toBe(TabKey.AI);
@@ -47,9 +43,7 @@ describe('useActiveReplayTab', () => {
           initialRouterConfig: {
             location: {pathname: '/mock-pathname/', query: {query: 'click.tag:button'}},
           },
-          organization: OrganizationFixture({
-            features: ['replay-ai-summaries'],
-          }),
+          organization: OrganizationFixture(),
         });
         expect(result.current.getActiveTab()).toBe(TabKey.AI);
 
@@ -62,26 +56,13 @@ describe('useActiveReplayTab', () => {
         });
       });
 
-      it('should use AI as default for video replays when replay-ai-summaries-mobile is enabled', () => {
+      it('should use AI as default for video replays', () => {
         const {result} = renderHookWithProviders(useActiveReplayTab, {
           initialProps: {isVideoReplay: true},
-          organization: OrganizationFixture({
-            features: ['replay-ai-summaries', 'replay-ai-summaries-mobile'],
-          }),
+          organization: OrganizationFixture(),
         });
 
         expect(result.current.getActiveTab()).toBe(TabKey.AI);
-      });
-
-      it('should use Breadcrumbs as default for video replays when replay-ai-summaries-mobile is NOT enabled', () => {
-        const {result} = renderHookWithProviders(useActiveReplayTab, {
-          initialProps: {isVideoReplay: true},
-          organization: OrganizationFixture({
-            features: ['replay-ai-summaries'],
-          }),
-        });
-
-        expect(result.current.getActiveTab()).toBe(TabKey.BREADCRUMBS);
       });
     });
   });
@@ -91,7 +72,7 @@ describe('useActiveReplayTab', () => {
       it('should use Breadcrumbs as a default', () => {
         const {result} = renderHookWithProviders(useActiveReplayTab, {
           initialProps: {},
-          organization: OrganizationFixture({features: []}),
+          organization: OrganizationFixture({hideAiFeatures: true}),
         });
 
         expect(result.current.getActiveTab()).toBe(TabKey.BREADCRUMBS);
@@ -102,7 +83,7 @@ describe('useActiveReplayTab', () => {
 
         const {result} = renderHookWithProviders(useActiveReplayTab, {
           initialProps: {},
-          organization: OrganizationFixture({features: []}),
+          organization: OrganizationFixture({hideAiFeatures: true}),
         });
 
         expect(result.current.getActiveTab()).toBe(TabKey.BREADCRUMBS);
@@ -114,7 +95,7 @@ describe('useActiveReplayTab', () => {
           initialRouterConfig: {
             location: {pathname: '/mock-pathname/', query: {query: 'click.tag:button'}},
           },
-          organization: OrganizationFixture({features: []}),
+          organization: OrganizationFixture({hideAiFeatures: true}),
         });
         expect(result.current.getActiveTab()).toBe(TabKey.BREADCRUMBS);
 
@@ -135,7 +116,7 @@ describe('useActiveReplayTab', () => {
       initialRouterConfig: {
         location: {pathname: '/mock-pathname/', query: {query: 'click.tag:button'}},
       },
-      organization: OrganizationFixture({features: []}),
+      organization: OrganizationFixture({hideAiFeatures: true}),
     });
     expect(result.current.getActiveTab()).toBe(TabKey.BREADCRUMBS);
 
@@ -156,7 +137,10 @@ describe('useActiveReplayTab', () => {
           pathname: '/mock-pathname/',
           query: {
             query: 'click.tag:button',
-            f_c_logLevel: ['error'],
+            project: ['1', '2'],
+            environment: ['test', 'prod'],
+            referrer: 'issueReplays',
+            f_c_logLevel: ['error', 'warning'],
             f_n_search: 'pokemon',
             n_detail_row: '0',
             n_detail_tab: 'response',
@@ -172,6 +156,9 @@ describe('useActiveReplayTab', () => {
       expect(router.location.query).toEqual({
         query: 'click.tag:button',
         t_main: 'network',
+        project: ['1', '2'],
+        environment: ['test', 'prod'],
+        referrer: 'issueReplays',
       });
     });
   });
@@ -184,9 +171,7 @@ describe('useActiveReplayTab', () => {
 
     const {result, router} = renderHookWithProviders(useActiveReplayTab, {
       initialProps: {},
-      initialRouterConfig: {
-        location: {pathname: '/mock-pathname/', query: {}},
-      },
+      initialRouterConfig: {location: {pathname: '/mock-pathname/', query: {}}},
       organization: OrganizationFixture({features: []}),
       onNuqsUrlUpdate: onUrlUpdate,
     });
@@ -200,7 +185,7 @@ describe('useActiveReplayTab', () => {
     expect(onUrlUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         queryString: '?t_main=network',
-        options: expect.objectContaining({shallow: true}),
+        options: expect.objectContaining({history: 'replace', shallow: true}),
       })
     );
   });

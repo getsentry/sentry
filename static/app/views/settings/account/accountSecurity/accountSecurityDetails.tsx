@@ -5,14 +5,15 @@
  * Also displays 2fa method specific details.
  */
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Grid, Container} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -20,7 +21,6 @@ import {t} from 'sentry/locale';
 import type {Authenticator, AuthenticatorDevice} from 'sentry/types/auth';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
@@ -74,9 +74,7 @@ export default function AccountSecurityDetails() {
       // if the device is defined, it means that U2f is being removed
       // reason for adding a trailing slash is a result of the endpoint on line 109 needing it but it can't be set there as if deviceId is None, the route will end with '//'
       const deviceId = device ? `${device.key_handle}/` : '';
-      return api.requestPromise(`${ENDPOINT}${id}/${deviceId}`, {
-        method: 'DELETE',
-      });
+      return api.requestPromise(`${ENDPOINT}${id}/${deviceId}`, {method: 'DELETE'});
     },
     onSuccess: (_, {device}) => {
       const deviceName = device ? device.name : t('Authenticator');
@@ -103,9 +101,7 @@ export default function AccountSecurityDetails() {
     }) => {
       return api.requestPromise(`${ENDPOINT}${id}/${device.key_handle}/`, {
         method: 'PUT',
-        data: {
-          name,
-        },
+        data: {name},
       });
     },
     onSuccess: () => {

@@ -46,19 +46,16 @@ export function Format({onExpand, expandPaths, args}: FormatProps) {
   const f = args[0];
 
   if (typeof f !== 'string') {
-    const objects: any[] = [];
-    for (let i = 0; i < args.length; i++) {
-      objects.push(
-        <Wrapper key={i}>
-          <StructuredEventData
-            key={i}
-            data={args[i]}
-            initialExpandedPaths={expandPaths ?? []}
-            onToggleExpand={onToggleExpand}
-          />
-        </Wrapper>
-      );
-    }
+    const objects = Array.from(args, (arg: unknown, i) => (
+      <Wrapper key={i}>
+        <StructuredEventData
+          key={i}
+          data={arg}
+          initialExpandedPaths={expandPaths ?? []}
+          onToggleExpand={onToggleExpand}
+        />
+      </Wrapper>
+    ));
     return <Fragment>{objects}</Fragment>;
   }
 
@@ -76,11 +73,10 @@ export function Format({onExpand, expandPaths, args}: FormatProps) {
     }
     switch (x) {
       case '%c':
-        // oxlint-disable-next-line react/immutability, react/todo
+        // oxlint-disable-next-line react/immutability
         styling = args[i++];
         return '';
       case '%s': {
-        // oxlint-disable-next-line react/todo
         const val = args[i++];
         try {
           return String(val);
@@ -89,11 +85,9 @@ export function Format({onExpand, expandPaths, args}: FormatProps) {
         }
       }
       case '%d':
-        // oxlint-disable-next-line react/todo
         return Number(args[i++]);
       case '%j':
         try {
-          // oxlint-disable-next-line react/todo
           return JSON.stringify(args[i++]);
         } catch (_) {
           return '[Circular]';
@@ -140,7 +134,6 @@ export function Format({onExpand, expandPaths, args}: FormatProps) {
     pieces.push(str);
   }
 
-  // oxlint-disable-next-line react/todo
   for (let x = args[i]; i < len; x = args[++i]) {
     if (x === null || typeof x !== 'object') {
       pieces.push(' ' + x);

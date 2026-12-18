@@ -16,7 +16,7 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useIsFetching} from '@tanstack/react-query';
-import {animate, AnimatePresence, motion} from 'framer-motion';
+import {animate, AnimatePresence, motion} from 'motion/react';
 
 import errorIllustration from 'sentry-images/spot/computer-missing.svg';
 
@@ -66,11 +66,7 @@ function makeLeadingItemAnimation(theme: Theme, instant = false) {
     initial: {scale: 0.95, opacity: 0},
     animate: {scale: 1, opacity: 1},
     exit: {scale: 0.95, opacity: 0, transition: theme.motion.framer.exit.fast},
-    enter: {
-      scale: 1,
-      opacity: 1,
-      transition: theme.motion.framer.enter.slow,
-    },
+    enter: {scale: 1, opacity: 1, transition: theme.motion.framer.enter.slow},
   };
 }
 
@@ -96,6 +92,7 @@ interface CommandPaletteProps extends ModalRenderProps {
 
 export function CommandPalette({
   Body,
+  Header,
   closeModal,
   openSeerExplorer,
 }: CommandPaletteProps) {
@@ -111,7 +108,6 @@ export function CommandPalette({
     () => state.input.current?.closest('[role="document"]') as HTMLElement | null,
     // The dependency is the ref object while React Compiler infers the `.current`
     // read inside the callback. Refs are stable, so the memoization already holds.
-    // oxlint-disable-next-line react/preserve-manual-memoization
     [state.input]
   );
 
@@ -382,10 +378,7 @@ export function CommandPalette({
     disallowTypeAhead: true,
   });
   const collectionKeyDown = collectionProps.onKeyDown;
-  const mergedCollectionProps = {
-    ...collectionProps,
-    onKeyDown: undefined,
-  };
+  const mergedCollectionProps = {...collectionProps, onKeyDown: undefined};
   // oxlint-disable-next-line react/refs
   const inputCollectionProps = mergeProps(mergedCollectionProps, {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -420,9 +413,7 @@ export function CommandPalette({
         e.preventDefault();
         dispatch({type: 'trigger action'});
         closeModal?.();
-        openSeerExplorer({
-          initialQuery: state.query.trim() || undefined,
-        });
+        openSeerExplorer({initialQuery: state.query.trim() || undefined});
         return;
       }
 
@@ -462,12 +453,7 @@ export function CommandPalette({
   }) as React.ComponentProps<typeof StyledInputGroupInput>;
 
   const onActionSelection = useCallback(
-    (
-      key: string | number | null,
-      options?: {
-        modifierKeys?: {shiftKey: boolean};
-      }
-    ) => {
+    (key: string | number | null, options?: {modifierKeys?: {shiftKey: boolean}}) => {
       const action = actions.find(a => a.key === key);
       if (!action) {
         return;
@@ -699,9 +685,7 @@ export function CommandPalette({
               mouseLeftResultsRef.current = true;
             }}
             onAction={key => {
-              onActionSelection(key, {
-                modifierKeys: modifierKeysRef.current,
-              });
+              onActionSelection(key, {modifierKeys: modifierKeysRef.current});
             }}
           />
         </ResultsList>
@@ -710,7 +694,12 @@ export function CommandPalette({
     </Fragment>
   );
 
-  return <Body>{content}</Body>;
+  return (
+    <Fragment>
+      <Header aria-label={t('Command palette')} />
+      <Body>{content}</Body>
+    </Fragment>
+  );
 }
 
 /**
@@ -1074,19 +1063,12 @@ function makeSeeMoreAction(node: CollectionTreeNode<CMDKActionData>): CMDKFlatIt
     limit: node.limit,
     ref: node.ref,
     keywords: node.keywords,
-    display: {
-      details: node.display.details,
-      label: t('See all'),
-    },
+    display: {details: node.display.details, label: t('See all')},
   };
 }
 
 function makeSectionAction(node: CollectionTreeNode<CMDKActionData>): CMDKFlatItem {
-  return {
-    ...node,
-    key: `${node.key}:header`,
-    listItemType: 'section',
-  };
+  return {...node, key: `${node.key}:header`, listItemType: 'section'};
 }
 
 function getSourceAction(
@@ -1200,7 +1182,7 @@ function makeMenuItemFromAction(
 function CommandPaletteHints() {
   return (
     <Stack padding="0 2xs">
-      <Stack.Separator border="muted" />
+      <Stack.Separator borderColor="secondary" />
       <Flex align="center" justify="between" padding="xs 0 2xs 0">
         <Flex align="center" gap="lg">
           <Flex align="center" gap="xs">
@@ -1254,11 +1236,7 @@ function CommandPaletteNoResults() {
         <Container paddingTop="xl">
           <FeedbackButton
             variant="primary"
-            feedbackOptions={{
-              tags: {
-                'feedback.source': 'command_palette',
-              },
-            }}
+            feedbackOptions={{tags: {'feedback.source': 'command_palette'}}}
           />
         </Container>
       </Stack>

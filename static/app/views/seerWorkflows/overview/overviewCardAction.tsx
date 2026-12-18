@@ -14,15 +14,19 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {useAutofixCreatePrGate} from 'sentry/components/events/autofix/useAutofixCreatePrGate';
-import {useCodingAgents} from 'sentry/components/events/autofix/v3/useCodingAgents';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useCodingAgents} from 'sentry/views/seer/autofix/useCodingAgents';
 
 import {useOpenSeerLink} from './openSeerButton';
-import {type ActionableSectionKey, useNextAction} from './overviewActions';
+import {
+  type ActionableSectionKey,
+  isSingleRunAtRootCause,
+  useNextAction,
+} from './overviewActions';
 import type {OverviewRun, ProjectConfig} from './types';
 
 export function OverviewCardAction({
@@ -40,6 +44,7 @@ export function OverviewCardAction({
 
   const {autofix, config, isDispatched, trigger} = useNextAction({run, sectionKey});
   const {to: openSeerTo, trackOpen} = useOpenSeerLink(run, sectionKey);
+  const singleRunAtRootCause = isSingleRunAtRootCause(run, sectionKey);
 
   const repoEligibility = projectConfig
     ? {
@@ -64,10 +69,11 @@ export function OverviewCardAction({
   });
 
   const isDraftPr = sectionKey === 'code_changes_ready';
-  const {permissionsTarget, isPending: isCreatePrGatePending} = useAutofixCreatePrGate({
-    group: {id: run.groupId},
-    enabled: isDraftPr,
-  });
+  const {
+    permissionsTarget,
+    readOnlyReason,
+    isPending: isCreatePrGatePending,
+  } = useAutofixCreatePrGate({group: {id: run.groupId}, enabled: isDraftPr});
 
   const menuItems = useMemo<MenuItemProps[]>(() => {
     if (isLoadingOptions) {
@@ -161,19 +167,29 @@ export function OverviewCardAction({
 
   return (
     <ActionButtonBar>
-      {permissionsButton ?? (
-        <Tooltip title={config.description} skipWrapper>
+      {permissionsButton ??
+        (singleRunAtRootCause ? (
+          <LinkButton
+            size="sm"
+            variant="secondary"
+            icon={<IconSeer />}
+            to={openSeerTo}
+            onClick={trackOpen}
+          >
+            {t('Open Autofix')}
+          </LinkButton>
+        ) : (
           <Button
             size="sm"
             variant="secondary"
             icon={<config.Icon />}
             onClick={trigger}
-            disabled={isCreatePrGatePending}
+            disabled={isCreatePrGatePending || defined(readOnlyReason)}
+            tooltipProps={{title: readOnlyReason ?? config.description}}
           >
             {config.label}
           </Button>
-        </Tooltip>
-      )}
+        ))}
       <DropdownMenu
         items={menuItems}
         trigger={(triggerProps, isOpen) => (

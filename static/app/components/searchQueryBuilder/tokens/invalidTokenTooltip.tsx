@@ -73,6 +73,7 @@ export function InvalidTokenTooltip({
         forceVisible,
       })}
       position="bottom"
+      aria-label={t('Search filter warning')}
       title={title ? <Text wrap="pre-line">{title}</Text> : null}
       {...tooltipProps}
     >
@@ -82,9 +83,7 @@ export function InvalidTokenTooltip({
 }
 
 type GridInvalidTokenTooltipProps = InvalidTokenTooltipProps &
-  Pick<GridProps, 'height' | 'minHeight'> & {
-    columnCount: number;
-  };
+  Pick<GridProps, 'height' | 'minHeight'> & {columnCount: number};
 
 // The token's height defaults to one line; pass `auto` with a `minHeight` for a
 // token whose content wraps.

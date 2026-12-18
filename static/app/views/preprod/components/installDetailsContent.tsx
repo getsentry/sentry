@@ -97,10 +97,7 @@ export function InstallDetailsContent({
     ...apiOptions.as<InstallDetailsApiResponse>()(
       '/organizations/$organizationIdOrSlug/preprodartifacts/$headArtifactId/private-install-details/',
       {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          headArtifactId: artifactId,
-        },
+        path: {organizationIdOrSlug: organization.slug, headArtifactId: artifactId},
         staleTime: 0,
       }
     ),
@@ -174,9 +171,7 @@ export function InstallDetailsContent({
           <Text size="sm" variant="muted">
             {tct(
               'App was signed for the App Store using the [profileName] profile and cannot be installed directly. Re-upload with an enterprise, ad-hoc, or development profile to install this app.',
-              {
-                profileName: <strong>{installDetails.profile_name}</strong>,
-              }
+              {profileName: <strong>{installDetails.profile_name}</strong>}
             )}
           </Text>
         </CodeSignatureInfo>
@@ -236,7 +231,7 @@ export function InstallDetailsContent({
             <Flex align="center" gap="md" width="100%">
               <Separator
                 orientation="horizontal"
-                border="muted"
+                borderColor="secondary"
                 style={{flex: 1, margin: 'auto'}}
               />
               <Text size="sm" variant="muted">
@@ -244,7 +239,7 @@ export function InstallDetailsContent({
               </Text>
               <Separator
                 orientation="horizontal"
-                border="muted"
+                borderColor="secondary"
                 style={{flex: 1, margin: 'auto'}}
               />
             </Flex>
@@ -358,7 +353,7 @@ export function InstallDetailsContent({
               <Container
                 padding="xl"
                 background="secondary"
-                border="primary"
+                borderColor="primary"
                 radius="md"
                 width="100%"
               >
@@ -378,7 +373,7 @@ export function InstallDetailsContent({
               <Container
                 padding="xl"
                 background="secondary"
-                border="primary"
+                borderColor="primary"
                 radius="md"
                 width="100%"
               >
@@ -429,7 +424,7 @@ function CodeSignatureInfo({children}: {children: ReactNode}) {
     <Container
       padding="md"
       background="secondary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       width="100%"
       style={{textAlign: 'center', wordBreak: 'break-word', overflowWrap: 'break-word'}}

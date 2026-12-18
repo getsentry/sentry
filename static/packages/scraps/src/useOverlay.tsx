@@ -17,6 +17,7 @@ import {
   useFloating,
 } from '@floating-ui/react-dom';
 import {useButton as useButtonAria} from '@react-aria/button';
+import {useInteractOutside} from '@react-aria/interactions';
 import type {AriaOverlayProps, OverlayTriggerProps} from '@react-aria/overlays';
 import {
   useOverlay as useOverlayAria,
@@ -59,6 +60,15 @@ function maxSize(options: DetectOverflowOptions): Middleware {
       const {width, height} = state.rects.floating;
       const [basePlacement] = state.placement.split('-');
 
+      // Flipping moves the overlay across the trigger and the main-axis offset on both sides
+      const offset = state.middlewareData.offset ?? {x: 0, y: 0};
+      const flippedHeightLoss =
+        state.rects.reference.height +
+        2 * (basePlacement === 'top' ? -offset.y : offset.y);
+      const flippedWidthLoss =
+        state.rects.reference.width +
+        2 * (basePlacement === 'left' ? -offset.x : offset.x);
+
       const widthSide = basePlacement === 'left' ? 'left' : 'right';
       const heightSide = basePlacement === 'top' ? 'top' : 'bottom';
 
@@ -71,7 +81,10 @@ function maxSize(options: DetectOverflowOptions): Middleware {
             height - overflow.top - overflow.bottom
           : // Otherwise, set max height unless there is enough space on the other side to
             // flip the overlay to
-            Math.max(height - overflow[heightSide] - y, -overflow[flippedHeightSide]);
+            Math.max(
+              height - overflow[heightSide] - y,
+              -overflow[flippedHeightSide] - flippedHeightLoss
+            );
 
       // If there is enough space on the other side, then allow the overlay to flip
       // without constraining its size
@@ -81,7 +94,10 @@ function maxSize(options: DetectOverflowOptions): Middleware {
             width - overflow.left - overflow.right
           : // Otherwise, set max width unless there is enough space on the other side to
             // flip the overlay to
-            Math.max(width - overflow[widthSide] - x, -overflow[flippedWidthSide]);
+            Math.max(
+              width - overflow[widthSide] - x,
+              -overflow[flippedWidthSide] - flippedWidthLoss
+            );
 
       return {data: {width: maxWidth, height: maxHeight}};
     },
@@ -146,11 +162,9 @@ export interface UseOverlayProps
 }
 
 interface UseOverlayResult {
-  arrowProps: {
-    placement: Placement;
-    style: React.CSSProperties | undefined;
-  };
+  arrowProps: {placement: Placement; style: React.CSSProperties | undefined};
   isOpen: boolean;
+  isPositioned: boolean;
   overlayProps: ReturnType<typeof useOverlayTriggerAria>['overlayProps'] &
     ReturnType<typeof useOverlayAria>['overlayProps'] & {
       'data-overlay-root': '';
@@ -246,9 +260,10 @@ export function useOverlay({
     shouldApplyMinWidth,
   ]);
 
-  const {floatingStyles, middlewareData, placement, update} = useFloating({
+  const {floatingStyles, isPositioned, middlewareData, placement, update} = useFloating({
     elements: {reference: triggerElement, floating: overlayElement},
     middleware,
+    open: openState.isOpen,
     placement: initialPlacement,
     platform: overlayPlatform,
     strategy,
@@ -299,27 +314,56 @@ export function useOverlay({
   const interactedOutside = useRef(false);
   const interactOutsideTrigger = useRef<HTMLElement | null>(null);
   const isClosing = useRef(false);
+  const isInteractOutside = (target: Element) =>
+    triggerRef.current !== target &&
+    !triggerRef.current?.contains(target) &&
+    (shouldCloseOnInteractOutside?.(target) ?? true);
+  const handleClose = () => {
+    // Prevent onClose from triggering multiple times when clicking outside
+    isClosing.current = true;
+    onClose?.();
+
+    if (interactedOutside.current) {
+      onInteractOutside?.();
+      interactedOutside.current = false;
+      const trigger = interactOutsideTrigger.current;
+      interactOutsideTrigger.current = null;
+
+      // When changing this, check that you can switch between dropdowns with a single click
+      trigger?.focus();
+      trigger?.click();
+    }
+
+    openState.close();
+    isClosing.current = false;
+  };
+
+  // React Aria stops the propagation of the click that dismisses an overlay,
+  // so a link outside it would never reach React Router and the browser would
+  // load a new document. Links are left out of React Aria's dismissal and
+  // close the overlay here instead, without stopping the click. A link in
+  // another overlay, such as a submenu, is left to that overlay.
+  useInteractOutside({
+    ref: overlayRef,
+    isDisabled: !openState.isOpen || !isDismissable,
+    onInteractOutside: event => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('a[href]') &&
+        !target.closest('[data-overlay-root]') &&
+        isInteractOutside(target) &&
+        !isClosing.current
+      ) {
+        interactedOutside.current = true;
+        handleClose();
+      }
+    },
+  });
+
   const {overlayProps: overlayAriaProps} = useOverlayAria(
     {
-      onClose: () => {
-        // Prevent onClose from triggering multiple times when clicking outside
-        isClosing.current = true;
-        onClose?.();
-
-        if (interactedOutside.current) {
-          onInteractOutside?.();
-          interactedOutside.current = false;
-          const trigger = interactOutsideTrigger.current;
-          interactOutsideTrigger.current = null;
-
-          // When changing this, check that you can switch between dropdowns with a single click
-          trigger?.focus();
-          trigger?.click();
-        }
-
-        openState.close();
-        isClosing.current = false;
-      },
+      onClose: handleClose,
       isOpen: openState.isOpen,
       isDismissable,
       shouldCloseOnBlur,
@@ -327,9 +371,8 @@ export function useOverlay({
       shouldCloseOnInteractOutside: target => {
         if (
           target &&
-          triggerRef.current !== target &&
-          !triggerRef.current?.contains(target) &&
-          (shouldCloseOnInteractOutside?.(target) ?? true) &&
+          !target.closest?.('a[href]') &&
+          isInteractOutside(target) &&
           !isClosing.current
         ) {
           // Check if the target is inside a different overlay trigger. If yes, then we
@@ -355,13 +398,11 @@ export function useOverlay({
 
   return {
     isOpen: openState.isOpen,
+    isPositioned,
     state: openState,
     update,
     triggerRef,
-    triggerProps: {
-      ref: setTriggerElement,
-      ...triggerAriaProps,
-    },
+    triggerProps: {ref: setTriggerElement, ...triggerAriaProps},
     overlayRef,
     overlayProps: {
       ref: setOverlayElement,
@@ -369,9 +410,6 @@ export function useOverlay({
       'data-overlay-root': '',
       ...mergeProps(overlayTriggerAriaProps, overlayAriaProps),
     },
-    arrowProps: {
-      style: arrowStyle,
-      placement,
-    },
+    arrowProps: {style: arrowStyle, placement},
   };
 }

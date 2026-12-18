@@ -166,10 +166,7 @@ export function useOAuthDeviceFlow() {
   }
 
   if (!userCode || contextQuery.data?.stage === 'codeEntry') {
-    return {
-      state: {...loadingState, isPreparingCode: false} as const,
-      actions,
-    };
+    return {state: {...loadingState, isPreparingCode: false} as const, actions};
   }
 
   if (!context) {
@@ -181,7 +178,7 @@ export function useOAuthDeviceFlow() {
   }
 
   if (authentication.status !== 'ready') {
-    return {state: {...shared, ...authentication}, actions};
+    return {state: {...shared, context, ...authentication}, actions};
   }
 
   if (consentQuery.isError || decision.isError) {

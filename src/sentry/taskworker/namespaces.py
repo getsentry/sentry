@@ -28,6 +28,11 @@ buffer_tasks = app.taskregistry.create_namespace(
     app_feature="errors",
 )
 
+cadence_tasks = app.taskregistry.create_namespace(
+    "cadence",
+    app_feature="shared",
+)
+
 conduit_tasks = app.taskregistry.create_namespace(
     "conduit",
     app_feature="conduit",
@@ -53,6 +58,11 @@ deletion_control_tasks = app.taskregistry.create_namespace(
 
 demomode_tasks = app.taskregistry.create_namespace(
     "demomode",
+    app_feature="shared",
+)
+
+outage_detector_tasks = app.taskregistry.create_namespace(
+    "outage_detector",
     app_feature="shared",
 )
 

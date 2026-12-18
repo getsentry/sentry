@@ -9,12 +9,12 @@ import os.path
 import re
 import socket
 import sys
-from collections.abc import Callable, Mapping, MutableSequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 from datetime import datetime, timedelta
-from typing import Any, Final, Literal, NotRequired, TypedDict, Union, overload
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
-import orjson
+import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
 import sentry
@@ -33,6 +33,10 @@ from sentry.conf.types.sdk_config import ServerSdkConfig
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.conf.types.service_options import ServiceOptions
 from sentry.conf.types.uptime import UptimeRegionConfig
+
+if TYPE_CHECKING:
+    from django.utils.functional import _StrOrPromise
+    from django_stubs_ext.settings import TemplatesSetting
 
 
 def gettext_noop(s: str) -> str:
@@ -126,35 +130,22 @@ SENTRY_DISALLOWED_IPS: tuple[str, ...] = (
     "127.0.0.0/8",
     "169.254.0.0/16",
     "172.16.0.0/12",
-    "192.0.0.0/29",
+    "192.0.0.0/24",
     "192.0.2.0/24",
     "192.88.99.0/24",
     "192.168.0.0/16",
     "198.18.0.0/15",
     "198.51.100.0/24",
+    "203.0.113.0/24",
     "224.0.0.0/4",
     "240.0.0.0/4",
     "255.255.255.255/32",
-    # https://en.wikipedia.org/wiki/IPv6#IPv4-mapped_IPv6_addresses
-    # Subnets match the IPv4 subnets above
-    "::ffff:0:0/104",
-    "::ffff:a00:0/104",
-    "::ffff:6440:0/106",
-    "::ffff:7f00:0/104",
-    "::ffff:a9fe:0/112",
-    "::ffff:ac10:0/108",
-    "::ffff:c000:0/125",
-    "::ffff:c000:200/120",
-    "::ffff:c058:6300/120",
-    "::ffff:c0a8:0/112",
-    "::ffff:c612:0/111",
-    "::ffff:c633:6400/120",
-    "::ffff:e000:0/100",
-    "::ffff:f000:0/100",
-    "::ffff:ffff:ffff/128",
     # https://en.wikipedia.org/wiki/Reserved_IP_addresses#IPv6
-    "::1/128",
+    # plus the deprecated IPv4-compatible (::/96), IPv4-translated
+    # (::ffff:0:0:0/96) and site-local (fec0::/10) ranges
+    "::/96",
     "::ffff:0:0/96",
+    "::ffff:0:0:0/96",
     "64:ff9b::/96",
     "64:ff9b:1::/48",
     "100::/64",
@@ -162,8 +153,11 @@ SENTRY_DISALLOWED_IPS: tuple[str, ...] = (
     "2001:20::/28",
     "2001:db8::/32",
     "2002::/16",
+    "3fff::/20",
+    "5f00::/16",
     "fc00::/7",
     "fe80::/10",
+    "fec0::/10",
     "ff00::/8",
 )
 
@@ -184,7 +178,6 @@ SENTRY_AIR_GAP = False
 SENTRY_DYNAMIC_SAMPLING_RULES_REDIS_CLUSTER = "default"
 SENTRY_INCIDENT_RULES_REDIS_CLUSTER = "default"
 SENTRY_RATE_LIMIT_REDIS_CLUSTER = "default"
-SENTRY_RULE_TASK_REDIS_CLUSTER = "default"
 SENTRY_TRANSACTION_NAMES_REDIS_CLUSTER = "default"
 SENTRY_WEBHOOK_LOG_REDIS_CLUSTER = "default"
 SENTRY_ARTIFACT_BUNDLES_INDEXING_REDIS_CLUSTER = "default"
@@ -192,6 +185,7 @@ SENTRY_DEBUG_FILES_REDIS_CLUSTER = "default"
 SENTRY_MONITORS_REDIS_CLUSTER = "default"
 SENTRY_STATISTICAL_DETECTORS_REDIS_CLUSTER = "default"
 SENTRY_ESCALATION_THRESHOLDS_REDIS_CLUSTER = "default"
+SENTRY_ANOMALY_DETECTION_REDIS_CLUSTER = "default"
 # Redis cluster for span buffer data and flush locks. Flush locks must remain
 # on this cluster because add-buffer.lua checks lock existence atomically.
 SENTRY_SPAN_BUFFER_CLUSTER = "default"
@@ -206,12 +200,13 @@ SENTRY_SESSION_STORE_REDIS_CLUSTER = "default"
 SENTRY_AUTH_IDPMIGRATION_REDIS_CLUSTER = "default"
 SENTRY_SNOWFLAKE_REDIS_CLUSTER = "default"
 SENTRY_SCM_REDIS_CLUSTER = "default"
+SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER = "default"
 # Ephemeral dedup markers for self-chaining tasks (e.g. merge_groups, unmerge).
 SENTRY_SELFCHAIN_IDEMPOTENCY_REDIS_CLUSTER = "default"
 
 # Hosts that are allowed to use system token authentication.
 # http://en.wikipedia.org/wiki/Reserved_IP_addresses
-INTERNAL_SYSTEM_IPS = (
+INTERNAL_SYSTEM_IPS: Sequence[str] = (
     "0.0.0.0/8",
     "10.0.0.0/8",
     "100.64.0.0/10",
@@ -424,7 +419,7 @@ ROOT_URLCONF = "sentry.conf.urls"
 # to leave things the way they were with Django <1.9.
 DATA_UPLOAD_MAX_MEMORY_SIZE: int | None = None
 
-TEMPLATES = [
+TEMPLATES: list[TemplatesSetting] = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [os.path.join(PROJECT_ROOT, "templates")],
@@ -506,9 +501,11 @@ INSTALLED_APPS: tuple[str, ...] = (
     "sentry.insights",
     "sentry.preprod",
     "sentry.releases",
+    "sentry.timeseries_annotations",
     "sentry.seer",
     "sentry.scm",
     "sentry.cadence",
+    "sentry.security",
 )
 
 # Silence internal hints from Django's system checks
@@ -542,10 +539,11 @@ CSP_SCRIPT_SRC = [
     "'self'",
     "'unsafe-inline'",
     "'report-sample'",
+    "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
-    "'self'",
     "data:",
+    "*",  # required for replays
 ]
 CSP_CONNECT_SRC = [
     "'self'",
@@ -607,9 +605,15 @@ COOP_ENABLED = False
 COOP_REPORT_ONLY = True
 COOP_REPORT_TO: str | None = None
 
+NEL_REPORT_TO: str | None = None
+NEL_SUCCESS_FRACTION = 0.0
+NEL_FAILURE_FRACTION = 1.0
+
 TRUSTED_TYPES_ENABLED = False
 TRUSTED_TYPES_POLICIES: list[str] = []
 TRUSTED_TYPES_REPORT_URI: str | None = None
+
+REPORTING_ENDPOINTS: dict[str, str] = {}
 
 STATIC_ROOT = os.path.realpath(os.path.join(PROJECT_ROOT, "static"))
 STATIC_URL = "/_static/{version}/"
@@ -656,8 +660,8 @@ CSRF_COOKIE_NAME = "sc"
 
 from django.urls import reverse_lazy
 
-LOGIN_REDIRECT_URL = reverse_lazy("sentry-login-redirect")
-LOGIN_URL = reverse_lazy("sentry-login")
+LOGIN_REDIRECT_URL: _StrOrPromise = reverse_lazy("sentry-login-redirect")
+LOGIN_URL: _StrOrPromise = reverse_lazy("sentry-login")
 
 AUTHENTICATION_BACKENDS = (
     "sentry.utils.auth.EmailAuthBackend",
@@ -717,6 +721,14 @@ VISUALSTUDIO_SCOPES = ["vso.work_write", "vso.project", "vso.code", "vso.release
 # Linear integration (OAuth app credentials)
 LINEAR_CLIENT_ID = ""
 LINEAR_CLIENT_SECRET = ""
+
+# Supabase integration (OAuth app credentials)
+SUPABASE_FOR_SEER_CLIENT_ID = ""
+SUPABASE_FOR_SEER_CLIENT_SECRET = ""
+
+# PlanetScale integration (OAuth app credentials)
+PLANETSCALE_FOR_SEER_CLIENT_ID = ""
+PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
 
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
@@ -841,6 +853,7 @@ SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 # We prefer using crontab, as the time for timedelta will reset on each deployment.
 TIMEDELTA_ALLOW_LIST = {
     "cadence-tick",
+    "outage-detector-detect",
     "deliver-from-outbox-control",
     "deliver-webhooks-control",
     "flush-buffers",
@@ -896,6 +909,7 @@ TASKWORKER_DEFAULT_TOPIC = os.getenv("TASKWORKER_DEFAULT_TOPIC")
 # This list includes all tasks even if they are imported transitively by other modules.
 TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.ai_monitoring.tasks",
+    "sentry.anomaly_detection.schedule",
     "sentry.cadence.tasks",
     "sentry.conduit.tasks",
     "sentry.data_export.tasks",
@@ -907,15 +921,19 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.scheduled",
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
+    "sentry.outage_detector.detector_tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
+    "sentry.feedback.tasks.spam_shadow",
     "sentry.feedback.tasks.update_user_reports",
     "sentry.hybridcloud.tasks.deliver_from_outbox",
     "sentry.hybridcloud.tasks.deliver_webhooks",
     "sentry.hybridcloud.tasks.webhook_backlog_metrics",
     "sentry.inbox.event_retention",
+    "sentry.inbox.item_retention",
     "sentry.ingest.consumer.simple_event",
     "sentry.ingest.transaction_clusterer.tasks",
+    "sentry.integrations.bitbucket.tasks",
     "sentry.integrations.bitbucket_server.tasks",
     "sentry.integrations.data_forwarding.tasks",
     "sentry.integrations.github.tasks.link_all_repos",
@@ -939,9 +957,11 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.integrations.tasks.update_comment",
     "sentry.integrations.vsts.tasks.kickoff_subscription_check",
     "sentry.integrations.vsts.tasks.subscription_check",
+    "sentry.investigations.tasks",
     "sentry.issues.action_log.tasks",
     "sentry.issues.derived.tasks",
     "sentry.issues.escalating.forecasts",
+    "sentry.issues.impact.tasks",
     "sentry.middleware.integrations.tasks",
     "sentry.models.counter",
     "sentry.monitors.tasks.clock_pulse",
@@ -971,14 +991,18 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.sentry_apps.tasks.service_hooks",
     "sentry.sentry_apps.services.legacy_webhook.tasks",
     "sentry.seer.autofix.issue_summary",
+    "sentry.seer.autofix.pr_iteration.feedback_reactions",
     "sentry.seer.code_review.webhooks.task",
     "sentry.seer.entrypoints.operator",
     "sentry.seer.entrypoints.slack.messaging",
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
+    "sentry.seer.workflows.slack",
+    "sentry.seer.workflows.tasks",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
+    "sentry.security.secret_scanning.tasks",
     "sentry.spans.consumers.process_segments.tasks",
     "sentry.tasks.activity",
     "sentry.tasks.assemble",
@@ -988,7 +1012,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.auto_ongoing_issues",
     "sentry.tasks.backfill_group_action_log",
     "sentry.tasks.backfill_pr_lifecycle_action_log",
-    "sentry.tasks.auto_remove_inbox",
     "sentry.tasks.auto_resolve_issues",
     "sentry.tasks.auto_source_code_config",
     "sentry.tasks.seer.autofix",
@@ -1011,6 +1034,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.groupowner",
     "sentry.tasks.llm_issue_detection.detection",
     "sentry.tasks.llm_issue_detection",
+    "sentry.tasks.maintain_issue_merge_and_unmerge_operations",
     "sentry.tasks.merge",
     "sentry.tasks.on_demand_metrics",
     "sentry.tasks.organization_contributors",
@@ -1018,10 +1042,13 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.ping",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
+    "sentry.tasks.refresh_unmerge_source",
     "sentry.tasks.relay",
     "sentry.tasks.ai_agent_monitoring",
     "sentry.tasks.release_registry",
     "sentry.tasks.reprocessing2",
+    "sentry.tasks.run_merge_operation",
+    "sentry.tasks.run_unmerge_operation",
     "sentry.tasks.scim.privilege_sync",
     "sentry.tasks.statistical_detectors",
     "sentry.tasks.store",
@@ -1029,7 +1056,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.symbolication",
     "sentry.tasks.unmerge",
     "sentry.tasks.user_report",
-    "sentry.tasks.web_vitals_issue_detection",
     "sentry.tasks.weekly_escalating_forecast",
     "sentry.tempest.tasks",
     "sentry.uptime.autodetect.tasks",
@@ -1039,6 +1065,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.workflow_engine.tasks.delayed_workflows",
     "sentry.workflow_engine.tasks.health_check",
     "sentry.workflow_engine.tasks.workflows",
+    "sentry.workflow_engine.tasks.seer_investigation",
     "sentry.workflow_engine.tasks.actions",
     "sentry.tasks.seer.explorer_index",
     "sentry.tasks.seer.context_engine_index",
@@ -1047,7 +1074,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.seer.agentic_triage.cron",
     "sentry.tasks.seer.autofix_issue_data",
     "sentry.tasks.seer.backfill_supergroups_lightweight",
-    "sentry.telemetry_classifiers.poc_tasks",
     "sentry.telemetry_classifiers.tasks",
     # Used for tests
     "sentry.taskworker.tasks.examples",
@@ -1060,20 +1086,20 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
-    "send-ping": {
-        "task": "selfhosted:sentry.tasks.send_ping",
-        "schedule": crontab("*/1", "*", "*", "*", "*"),
-    },
     "cadence-tick": {
-        "task": "issues:sentry.cadence.tasks.cadence_tick",
+        "task": "cadence:sentry.cadence.tasks.cadence_tick",
         "schedule": timedelta(seconds=10),
     },
     "cadence-sweep": {
-        "task": "issues:sentry.cadence.tasks.cadence_sweep",
+        "task": "cadence:sentry.cadence.tasks.cadence_sweep",
         "schedule": crontab("*/1", "*", "*", "*", "*"),
     },
     "flush-buffers": {
         "task": "buffer:sentry.tasks.process_buffer.process_pending",
+        "schedule": timedelta(seconds=10),
+    },
+    "outage-detector-detect": {
+        "task": "outage_detector:sentry.outage_detector.detector_tasks.detect_dependency_outages",
         "schedule": timedelta(seconds=10),
     },
     "flush-delayed-workflows": {
@@ -1083,6 +1109,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "health-check-organization-detectors": {
         "task": "workflow_engine:sentry.workflow_engine.tasks.health_check.health_check_organization_detectors",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "schedule-anomaly-detectors": {
+        "task": "workflow_engine:sentry.anomaly_detection.schedule.schedule_anomaly_detectors",
+        "schedule": timedelta(minutes=1),
+    },
+    "cleanup-anomaly-detection-state": {
+        "task": "workflow_engine:sentry.anomaly_detection.schedule.cleanup_anomaly_detection_state",
+        "schedule": crontab("0", "*", "*", "*", "*"),
     },
     "resolve-stale-sourcemap-detectors": {
         "task": "workflow_engine:sentry.processing_errors.tasks.resolve_stale_sourcemap_detectors",
@@ -1108,6 +1142,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "issues:sentry.tasks.clear_expired_snoozes",
         "schedule": crontab("*/5", "*", "*", "*", "*"),
     },
+    "maintain-issue-merge-and-unmerge-operations": {
+        "task": "issues.merge:sentry.tasks.maintain_issue_merge_and_unmerge_operations",
+        "schedule": timedelta(minutes=5),
+    },
     "collect-project-platforms": {
         "task": "issues:sentry.tasks.collect_project_platforms",
         "schedule": crontab("0", "3", "*", "*", "*"),
@@ -1127,10 +1165,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "schedule-auto-resolution": {
         "task": "issues:sentry.tasks.schedule_auto_resolution",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
-    },
-    "auto-remove-inbox": {
-        "task": "issues:sentry.tasks.auto_remove_inbox",
-        "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "schedule-deletions": {
         "task": "deletions:sentry.deletions.tasks.run_scheduled_deletions",
@@ -1173,6 +1207,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "uptime:sentry.uptime.tasks.subscription_checker",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
     },
+    "uptime-sync-stale-subscription-regions": {
+        "task": "uptime:sentry.uptime.tasks.sync_stale_subscription_regions",
+        "schedule": crontab("30", "*/1", "*", "*", "*"),
+    },
     "uptime-broken-monitor-checker": {
         "task": "uptime:sentry.uptime.tasks.broken_monitor_checker",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
@@ -1197,10 +1235,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "telemetry-experience:sentry.dynamic_sampling.per_org.cache_dynamic_sampling_feature_flags",
         "schedule": crontab("0", "*", "*", "*", "*"),
     },
-    "telemetry-classifiers-conversations": {
-        "task": "telemetry.classifiers:sentry.telemetry_classifiers.tasks.schedule_conversation_classifiers",
-        "schedule": crontab("*/5", "*", "*", "*", "*"),
-    },
     "telemetry-classifiers-schedule": {
         "task": "telemetry.classifiers:sentry.telemetry_classifiers.tasks.schedule_classifiers",
         "schedule": timedelta(minutes=1),
@@ -1221,6 +1255,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "profiling:sentry.tasks.statistical_detectors.detect_function_change_points",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
+    "seer-expire-automation-executions": {
+        "task": "seer:sentry.seer.workflows.tasks.expire_automation_executions",
+        "schedule": crontab("*/15", "*", "*", "*", "*"),
+    },
     "seer-explorer-index": {
         "task": "seer:sentry.tasks.seer_explorer_index.schedule_explorer_index",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
@@ -1235,10 +1273,23 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         # Run once a month at midnight
         "schedule": crontab("0", "0", "*", "1", "*"),
     },
+    "seer-expire-workflow-runs": {
+        "task": "seer:sentry.tasks.seer.investigation.expire_workflow_runs",
+        "schedule": crontab("*/5", "*", "*", "*", "*"),
+    },
+    "seer-recover-workflow-nodes": {
+        "task": "seer:sentry.tasks.seer.investigation.recover_workflow_nodes",
+        "schedule": crontab("*", "*", "*", "*", "*"),
+    },
     "seer-night-shift": {
         "task": "seer:sentry.tasks.seer.night_shift.schedule_night_shift",
         # Run every 12 hours, at 10:00 and 22:00 UTC
         "schedule": crontab("0", "10,22", "*", "*", "*"),
+    },
+    "issues-scheduled-impact-assessments": {
+        "task": "seer:sentry.issues.impact.tasks.schedule_impact_assessments",
+        # Every hour, on the hour
+        "schedule": crontab("0", "*", "*", "*", "*"),
     },
     "seer-autofix-issue-data-judging": {
         "task": "seer:sentry.tasks.seer.autofix_issue_data.schedule_judging",
@@ -1249,10 +1300,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "seer.code_review:sentry.pr_metrics.tasks.reap_stuck_judge_verdicts",
         # Run once a day at 04:00 UTC, off-peak.
         "schedule": crontab("0", "4", "*", "*", "*"),
-    },
-    "on-demand-metrics-schedule-on-demand-check": {
-        "task": "performance:sentry.tasks.on_demand_metrics.schedule_on_demand_check",
-        "schedule": crontab("*/5", "*", "*", "*", "*"),
     },
     "uptime-detection-scheduler": {
         "task": "uptime:sentry.uptime.detectors.tasks.schedule_detections",
@@ -1290,10 +1337,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
     },
-    "web-vitals-issue-detection": {
-        "task": "issues:sentry.tasks.web_vitals_issue_detection.run_web_vitals_issue_detection",
-        "schedule": crontab("0", "0", "*", "1,15", "*"),
-    },
     "heal-stale-derived-data": {
         "task": "issues:sentry.issues.derived.tasks.heal_stale_derived_data",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
@@ -1324,6 +1367,14 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     "schedule-hybrid-cloud-foreign-key-jobs-control": {
         "task": "deletions.control:sentry.deletions.tasks.hybrid_cloud.schedule_hybrid_cloud_foreign_key_jobs_control",
         "schedule": crontab("*/15", "*", "*", "*", "*"),
+    },
+    "find-stale-jira-forge-tokens": {
+        "task": "integrations.control:sentry.integrations.jira.tasks.find_stale_forge_tokens",
+        "schedule": crontab("0", "6", "*", "*", "*"),
+    },
+    "find-stale-bitbucket-forge-tokens": {
+        "task": "integrations.control:sentry.integrations.bitbucket.tasks.find_stale_forge_tokens",
+        "schedule": crontab("0", "6", "*", "*", "*"),
     },
     "schedule-vsts-integration-subscription-check": {
         "task": "integrations.control:sentry.integrations.vsts.tasks.kickoff_vsts_subscription_check",
@@ -1356,6 +1407,18 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     "cleanup-pending-users": {
         "task": "auth.control:sentry.tasks.auth.cleanup_pending_users",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "requeue-stale-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.requeue_stale_partner_findings",
+        "schedule": crontab("*/10", "*", "*", "*", "*"),
+    },
+    "report-overdue-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+        "schedule": crontab("0", "14", "*", "*", "*"),
+    },
+    "cleanup-partner-findings": {
+        "task": "auth.control:sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+        "schedule": crontab("30", "3", "*", "*", "*"),
     },
 }
 
@@ -1495,7 +1558,10 @@ def custom_parameter_sort(parameter: _OperationParameter) -> tuple[str, int]:
 
 
 if os.environ.get("OPENAPIGENERATE", False):
-    OLD_OPENAPI_JSON_PATH = "tests/apidocs/openapi-deprecated.json"
+    # The test response check bundles the deprecated docs itself, so it passes its own path.
+    OLD_OPENAPI_JSON_PATH = os.environ.get(
+        "SENTRY_OPENAPI_DEPRECATED_JSON", "tests/apidocs/openapi-deprecated.json"
+    )
     from sentry.apidocs.build import OPENAPI_TAGS, get_old_json_components, get_old_json_paths
 
     SPECTACULAR_SETTINGS = {
@@ -1577,7 +1643,7 @@ SENTRY_SINGLE_ORGANIZATION = False
 SENTRY_LOGIN_URL: str | None = None
 
 # Default project ID (for internal errors)
-SENTRY_PROJECT = 1
+SENTRY_PROJECT: int | None = 1
 SENTRY_PROJECT_KEY: int | None = None
 
 # Default organization to represent the Internal Sentry project.
@@ -1614,37 +1680,37 @@ SENTRY_FRONTEND_TRACE_PROPAGATION_TARGETS: list[str] | None = None
 # ----
 
 # sample rate for transactions initiated from the frontend
-SENTRY_FRONTEND_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_FRONTEND_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for transactions in the backend
-SENTRY_BACKEND_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_BACKEND_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # Sample rate for symbolicate_event task transactions
-SENTRY_SYMBOLICATE_EVENT_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_SYMBOLICATE_EVENT_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # Sample rate for the process_event task transactions
-SENTRY_PROCESS_EVENT_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_PROCESS_EVENT_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for relay's cache invalidation task
-SENTRY_RELAY_TASK_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_RELAY_TASK_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for ingest consumer processing functions
-SENTRY_INGEST_CONSUMER_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_INGEST_CONSUMER_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for suspect commits task
-SENTRY_SUSPECT_COMMITS_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_SUSPECT_COMMITS_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for post_process_group task
-SENTRY_POST_PROCESS_GROUP_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_POST_PROCESS_GROUP_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for all reprocessing tasks (except for the per-event ones)
-SENTRY_REPROCESSING_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_REPROCESSING_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # sample rate for the ingest-replay-recordings task
-SENTRY_REPLAY_RECORDINGS_CONSUMER_APM_SAMPLING = 0
+SENTRY_REPLAY_RECORDINGS_CONSUMER_APM_SAMPLING: float = 0
 
 # sample rate for the ingest-monitors per-check-in transaction
-SENTRY_MONITORS_CHECKIN_APM_SAMPLING = 1 if DEBUG else 0
+SENTRY_MONITORS_CHECKIN_APM_SAMPLING: float = 1 if DEBUG else 0
 
 # ----
 # end APM config
@@ -1719,44 +1785,38 @@ SENTRY_ENABLE_INVITES = True
 SENTRY_ALLOW_ORIGIN: str | None = None
 
 # Origins that are allowed to use credentials. This list is in addition
-# to all subdomains of system.url-prefix
-ALLOWED_CREDENTIAL_ORIGINS: list[str] = []
+# to SENTRY_BASE_HOSTNAME, its locality subdomains, and its single-label
+# subdomains not in SENTRY_NON_APP_SUBDOMAINS. See is_credentialed_origin.
+ALLOWED_CREDENTIAL_ORIGINS: Sequence[str] = []
+
+# Single-label subdomains of SENTRY_BASE_HOSTNAME served by something other
+# than Sentry (marketing, status page, third parties). They never get
+# credentialed CORS, even if an organization has the same slug.
+SENTRY_NON_APP_SUBDOMAINS: frozenset[str] = frozenset()
 
 # Buffer backend
 SENTRY_BUFFER = "sentry.buffer.Buffer"
 SENTRY_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Workflow Buffer backend
-SENTRY_WORKFLOW_BUFFER = "sentry.buffer.Buffer"
 SENTRY_WORKFLOW_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Cache backend
 # XXX: We explicitly require the cache to be configured as its not optional
 # and causes serious confusion with the default django cache
 SENTRY_CACHE: str | None = None
-SENTRY_CACHE_OPTIONS = {"is_default_cache": True}
+SENTRY_CACHE_OPTIONS: dict[str, Any] = {"is_default_cache": True}
 
 # Attachment blob cache backend
 SENTRY_ATTACHMENTS = "sentry.attachments.default.DefaultAttachmentCache"
 SENTRY_ATTACHMENTS_OPTIONS: dict[str, str] = {}
 
-# Events blobs processing backend
-SENTRY_EVENT_PROCESSING_STORE = (
-    "sentry.services.eventstore.processing.redis.RedisClusterEventProcessingStore"
-)
-SENTRY_EVENT_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
-
-# Transactions processing backend
-# If these are set, transactions will be written to a different processing store
-# than errors. If these are set to none, Events(errors) and transactions will
-# both write to the EVENT_PROCESSING_STORE.
-SENTRY_TRANSACTION_PROCESSING_STORE: str | None = None
-SENTRY_TRANSACTION_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
-
 
 # The internal Django cache is still used in many places
 # TODO(dcramer): convert uses over to Sentry's backend
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}}
+CACHES: dict[str, dict[str, Any]] = {
+    "default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}
+}
 
 # The cache version affects both Django's internal cache (at runtime) as well
 # as Sentry's cache. This automatically overrides VERSION on the default
@@ -1810,7 +1870,7 @@ SENTRY_RATELIMITER_GROUP_CLI = 999
 SENTRY_IMPERSONATION_RATE_LIMIT = 30
 
 # The default value for project-level quotas
-SENTRY_DEFAULT_MAX_EVENTS_PER_MINUTE = "90%"
+SENTRY_DEFAULT_MAX_EVENTS_PER_MINUTE: str | None = "90%"
 
 # Snuba configuration
 SENTRY_SNUBA = os.environ.get("SNUBA", "http://127.0.0.1:1218")
@@ -1968,16 +2028,40 @@ SENTRY_SCOPES = {
     "event:admin",
     "alerts:read",
     "alerts:write",
+    "attachment:read",
+    "attachment:write",
     "dashboard:read",
     "dashboard:write",
+    "inbox:read",
+    "inbox:write",
+    "integration:read",
+    "integration:write",
+    "integration:admin",
+    "member_directory:read",
+    "membership:read",
+    "membership:write",
+    "membership:invite",
+    "membership:admin",
+    "organization_meta:read",
+    "project_meta:read",
+    "release:read",
+    "release:write",
+    "replay:read",
+    "replay:write",
     "saved_query:read",
     "saved_query:write",
     "seer:read",
     "seer:write",
+    "sentry_app:read",
+    "sentry_app:write",
+    "sentry_app:admin",
+    "sentry_app:publish",
     "service_account:read",
     "service_account:write",
+    "telemetry:read",
     "user_preference:read",
     "user_preference:write",
+    "bundle:read_only",
     # openid, profile, and email aren't prefixed to maintain compliance with the OIDC spec.
     # https://auth0.com/docs/get-started/apis/scopes/openid-connect-scopes.
     "openid",
@@ -1992,11 +2076,23 @@ SENTRY_READONLY_SCOPES = {
     "project:read",
     "event:read",
     "alerts:read",
+    "attachment:read",
     "dashboard:read",
+    "inbox:read",
+    "integration:read",
+    "member_directory:read",
+    "membership:read",
+    "organization_meta:read",
+    "project_meta:read",
+    "release:read",
+    "replay:read",
     "saved_query:read",
     "seer:read",
+    "sentry_app:read",
     "service_account:read",
+    "telemetry:read",
     "user_preference:read",
+    "bundle:read_only",
 }
 
 SENTRY_SCOPE_HIERARCHY_MAPPING = {
@@ -2027,15 +2123,44 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     # Granular scopes are explicit: write does not imply read, so a token that reads
     # and writes needs both scopes.
     "dashboard:write": {"dashboard:write"},
+    "inbox:read": {"inbox:read"},
+    "inbox:write": {"inbox:write"},
+    "integration:read": {"integration:read"},
+    # Explicit by design: write does not grant read, and admin does not grant either.
+    "integration:write": {"integration:write"},
+    "integration:admin": {"integration:admin"},
+    "member_directory:read": {"member_directory:read"},
+    "membership:read": {"membership:read"},
+    "membership:write": {"membership:write"},
+    "membership:invite": {"membership:invite"},
+    "membership:admin": {"membership:admin"},
+    "attachment:read": {"attachment:read"},
+    # Explicit by design: holding write does not grant read.
+    "attachment:write": {"attachment:write"},
+    "organization_meta:read": {"organization_meta:read"},
+    "project_meta:read": {"project_meta:read"},
+    "release:read": {"release:read"},
+    # Explicit by design: holding write does not grant read.
+    "release:write": {"release:write"},
+    "replay:read": {"replay:read"},
+    # Explicit by design: holding write does not grant read.
+    "replay:write": {"replay:write"},
     "saved_query:read": {"saved_query:read"},
     "saved_query:write": {"saved_query:write"},
     "seer:read": {"seer:read"},
     "seer:write": {"seer:read", "seer:write"},
+    "sentry_app:read": {"sentry_app:read"},
+    # Explicit by design: write does not grant read, and admin does not grant either.
+    "sentry_app:write": {"sentry_app:write"},
+    "sentry_app:admin": {"sentry_app:admin"},
+    "sentry_app:publish": {"sentry_app:publish"},
     "service_account:read": {"service_account:read"},
     # Explicit by design: holding write does not grant read.
     "service_account:write": {"service_account:write"},
+    "telemetry:read": {"telemetry:read"},
     "user_preference:read": {"user_preference:read"},
     "user_preference:write": {"user_preference:write"},
+    "bundle:read_only": {"bundle:read_only"},
     "openid": {"openid"},
     "profile": {"profile"},
     "email": {"email"},
@@ -2060,10 +2185,24 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
-        "saved_query:read",
-        "saved_query:write",
-        "user_preference:read",
-        "user_preference:write",
+        "integration:read",
+        "integration:write",
+        "integration:admin",
+        "sentry_app:read",
+        "sentry_app:write",
+        "sentry_app:admin",
+        "sentry_app:publish",
+        "telemetry:read",
+        "release:read",
+        "release:write",
+        "member_directory:read",
+        "organization_meta:read",
+        "project_meta:read",
+        # Accepted by endpoints, but not granted by any role yet.
+        "membership:read",
+        "membership:write",
+        "membership:invite",
+        "membership:admin",
     ]
 )
 
@@ -2079,32 +2218,112 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
-            # Recent searches and prompt activity accept org:read today, including writes.
-            "user_preference:read",
-            "user_preference:write",
+            # Errors, spans, logs, trace metrics, profiles, sessions and issue occurrences.
+            "telemetry:read",
+            # Installed integrations.
+            "integration:read",
+            # Custom integrations (Sentry Apps).
+            "sentry_app:read",
         ]
     ),
-    # Starring, starred order and last visited accept member:read today, including writes.
+    "org:integrations": frozenset(
+        [
+            # Removed once repositories, code mappings and Sentry App installations, which
+            # also accept org:integrations, have granular scopes.
+            "org:integrations",
+            # Installed integrations. Each method that accepts an integration scope also
+            # accepts org:integrations.
+            "integration:read",
+            "integration:write",
+            "integration:admin",
+        ]
+    ),
     "member:read": frozenset(
         [
             # Removed once member:read has a full 1:1 translation to granular scopes.
             "member:read",
-            "user_preference:read",
-            "user_preference:write",
+            # Org and team membership reads.
+            "membership:read",
         ]
     ),
-    # No granular replacements yet.
-    "project:read": frozenset(["project:read"]),
+    # Membership scopes don't imply each other, and each endpoint method accepts only the one
+    # it needs. So each member scope translates to the membership scope of every method that
+    # accepts that member scope today, e.g. member:write can read and invite as well as write.
+    "member:invite": frozenset(["member:invite", "membership:invite"]),
+    "member:write": frozenset(
+        [
+            "member:write",
+            "membership:read",
+            "membership:invite",
+            "membership:write",
+        ]
+    ),
+    "member:admin": frozenset(
+        [
+            "member:admin",
+            "membership:read",
+            "membership:invite",
+            "membership:write",
+            "membership:admin",
+        ]
+    ),
+    "project:read": frozenset(
+        [
+            # Removed once project:read has a full 1:1 translation to granular scopes.
+            "project:read",
+            "attachment:read",
+            # Release, commit and deploy details.
+            "release:read",
+        ]
+    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
 DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
+
+# Scopes Sentry manages as bundles of other scopes. A token holding a bundle gets every scope
+# in it at request time (see sentry.auth.scope_bundles), so a scope added here reaches tokens
+# that already hold the bundle. Stored token scopes are never rewritten.
+SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
+    # Add a scope here only if it reliably means read-only: every endpoint method that accepts
+    # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
+    # also allow writes (membership:read can remove a member). The only exceptions are non-safe
+    # methods an endpoint adds to `read_only_methods`. tests/sentry/auth/test_scope_bundles.py
+    # checks every endpoint.
+    "bundle:read_only": frozenset(
+        [
+            "alerts:read",
+            "attachment:read",
+            "dashboard:read",
+            "event:read",
+            "inbox:read",
+            "integration:read",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
+            "release:read",
+            "replay:read",
+            "saved_query:read",
+            "seer:read",
+            "sentry_app:read",
+            "team:read",
+            "telemetry:read",
+            "user_preference:read",
+        ]
+    ),
+}
 
 SENTRY_SCOPE_SETS = (
     (
         ("org:admin", "Read, write, and admin access to organization details."),
         ("org:write", "Read and write access to organization details."),
         ("org:read", "Read access to organization details."),
+    ),
+    (
+        (
+            "organization_meta:read",
+            "Read access to the organization itself: its details, settings, and onboarding tasks.",
+        ),
     ),
     (
         (
@@ -2145,6 +2364,22 @@ SENTRY_SCOPE_SETS = (
         ("project:read", "Read access to projects."),
     ),
     (("project:releases", "Read, write, and admin access to project releases."),),
+    (
+        (
+            "release:write",
+            "Write access to releases and deploys, such as creating, updating, and deleting releases.",
+        ),
+        (
+            "release:read",
+            "Read access to releases, their commits and deploys, and release threshold statuses.",
+        ),
+    ),
+    (
+        (
+            "project_meta:read",
+            "Read access to projects: listing them, their details and settings, and their teams.",
+        ),
+    ),
     (("project:distribution", "Access to app distribution and preprod artifacts."),),
     (
         ("event:admin", "Read, write, and admin access to events."),
@@ -2156,8 +2391,33 @@ SENTRY_SCOPE_SETS = (
         ("alerts:read", "Read alerts"),
     ),
     (
+        ("attachment:write", "Write access to event attachments, such as deleting them."),
+        ("attachment:read", "Read access to event and profile attachments."),
+    ),
+    (
         ("dashboard:write", "Write access to dashboards."),
         ("dashboard:read", "Read access to dashboards."),
+    ),
+    (
+        ("integration:admin", "Admin access to installed integrations, such as uninstalling them."),
+        ("integration:write", "Write access to installed integrations, such as installing them."),
+        ("integration:read", "Read access to installed integrations."),
+    ),
+    (
+        (
+            "member_directory:read",
+            "Read access to the organization's members, their teams, and pending invite requests.",
+        ),
+    ),
+    (
+        ("membership:admin", "Admin access to organization and team membership."),
+        ("membership:write", "Write access to organization and team membership."),
+        ("membership:read", "Read access to organization and team membership."),
+        ("membership:invite", "Invite access to organization membership."),
+    ),
+    (
+        ("replay:write", "Write access to session replays, such as deleting them."),
+        ("replay:read", "Read access to session replays."),
     ),
     (
         ("saved_query:write", "Write access to saved queries."),
@@ -2171,8 +2431,28 @@ SENTRY_SCOPE_SETS = (
         ("seer:read", "Read access to Seer-generated work."),
     ),
     (
+        ("sentry_app:admin", "Admin access to custom integrations, such as deleting them."),
+        ("sentry_app:publish", "Request to publish custom integrations."),
+        (
+            "sentry_app:write",
+            "Write access to custom integrations, such as creating them and managing their tokens.",
+        ),
+        ("sentry_app:read", "Read access to custom integrations."),
+    ),
+    (
         ("service_account:write", "Write access to service accounts."),
         ("service_account:read", "Read access to service accounts."),
+    ),
+    (
+        (
+            "telemetry:read",
+            "Read access to errors, spans, logs, trace metrics, profiles, release health sessions, "
+            "and issue occurrences.",
+        ),
+    ),
+    (
+        ("inbox:write", "Archive or unarchive inbox items and mark them as read or unread."),
+        ("inbox:read", "View items and activity in your personal inbox."),
     ),
     (
         (
@@ -2182,6 +2462,15 @@ SENTRY_SCOPE_SETS = (
         (
             "user_preference:read",
             "Read access to your own stars, recent searches, and dismissed prompts.",
+        ),
+    ),
+    (
+        (
+            "bundle:read_only",
+            "Read-only access to the data you need to investigate issues: errors, traces, logs, "
+            "replays, releases, alerts, dashboards, and project and organization details. It "
+            "can't create, edit, or delete anything. Sentry may add more read-only access to this "
+            "bundle over time.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2214,14 +2503,32 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "project:releases",
             "project:read",
             "org:read",
+            "integration:read",
+            "sentry_app:read",
             "service_account:read",
             "member:invite",
             "member:read",
             "team:read",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "inbox:read",
+            "inbox:write",
+            "user_preference:read",
+            "user_preference:write",
+            "attachment:read",
+            "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
     },
     {
@@ -2253,10 +2560,32 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "team:write",
             "team:admin",
             "org:integrations",
+            "integration:read",
+            "sentry_app:read",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "inbox:read",
+            "inbox:write",
+            "user_preference:read",
+            "user_preference:write",
+            "attachment:read",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
         "is_retired": True,
     },
@@ -2282,10 +2611,33 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "org:read",
             "org:write",
             "org:integrations",
+            "integration:read",
+            "sentry_app:read",
+            "sentry_app:write",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "inbox:read",
+            "inbox:write",
+            "user_preference:read",
+            "user_preference:write",
+            "attachment:read",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2306,6 +2658,13 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "org:write",
             "org:admin",
             "org:integrations",
+            "integration:read",
+            "sentry_app:read",
+            "sentry_app:write",
+            "sentry_app:admin",
+            "sentry_app:publish",
+            "integration:write",
+            "integration:admin",
             "member:invite",
             "member:read",
             "member:write",
@@ -2322,8 +2681,26 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "event:admin",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "inbox:read",
+            "inbox:write",
+            "user_preference:read",
+            "user_preference:write",
+            "attachment:read",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2346,6 +2723,7 @@ SENTRY_TEAM_ROLES: tuple[RoleDict, ...] = (
             "member:read",
             "team:read",
             "alerts:read",
+            "replay:read",
             # "alerts:write",  # Scope granted/withdrawn by "sentry:alerts_member_write" to org-level role
         },
     },
@@ -2375,6 +2753,9 @@ SENTRY_TEAM_ROLES: tuple[RoleDict, ...] = (
             "org:integrations",
             "alerts:read",
             "alerts:write",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
         },
         "is_minimum_role_for": "admin",
     },
@@ -2396,6 +2777,8 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "project:releases",
             "project:read",
             "org:read",
+            "integration:read",
+            "sentry_app:read",
             "service_account:read",
             "member:invite",
             "member:read",
@@ -2406,10 +2789,20 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
+            "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
     },
     {
@@ -2441,16 +2834,32 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "team:write",
             "team:admin",
             "org:integrations",
+            "integration:read",
+            "sentry_app:read",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
             "dashboard:read",
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
         "is_retired": True,
     },
@@ -2476,16 +2885,33 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "org:read",
             "org:write",
             "org:integrations",
+            "integration:read",
+            "sentry_app:read",
+            "sentry_app:write",
+            "integration:write",
+            "integration:admin",
             "alerts:read",
             "alerts:write",
             "dashboard:read",
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2506,6 +2932,13 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "org:write",
             "org:admin",
             "org:integrations",
+            "integration:read",
+            "sentry_app:read",
+            "sentry_app:write",
+            "sentry_app:admin",
+            "sentry_app:publish",
+            "integration:write",
+            "integration:admin",
             "member:invite",
             "member:read",
             "member:write",
@@ -2526,10 +2959,22 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            "inbox:read",
+            "inbox:write",
             "user_preference:read",
             "user_preference:write",
+            "attachment:read",
+            "replay:read",
+            "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
+            "release:read",
+            "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2641,15 +3086,19 @@ STATUS_PAGE_API_HOST = "statuspage.io"
 SENTRY_SELF_HOSTED = SENTRY_MODE == SentryMode.SELF_HOSTED
 
 SENTRY_SELF_HOSTED_ERRORS_ONLY = False
+
+# Return 410 from deprecated endpoints and drop deprecated fields during their brownout windows.
+SENTRY_API_DEPRECATION_BROWNOUTS = True
+
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.11.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.1"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
 SENTRY_USE_X_FORWARDED_FOR = True
 
-SENTRY_DEFAULT_INTEGRATIONS = (
+SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.bitbucket.integration.BitbucketIntegrationProvider",
     "sentry.integrations.bitbucket_server.integration.BitbucketServerIntegrationProvider",
     "sentry.integrations.slack.SlackIntegrationProvider",
@@ -2670,7 +3119,10 @@ SENTRY_DEFAULT_INTEGRATIONS = (
     "sentry.integrations.datadog.integration.DatadogIntegrationProvider",
     "sentry.integrations.gcp.integration.GcpIntegrationProvider",
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
+    "sentry.integrations.aws.integration.AwsIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
+    "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
+    "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
     "sentry.integrations.github_copilot.integration.GithubCopilotIntegrationProvider",
     "sentry.integrations.perforce.integration.PerforceIntegrationProvider",
     "sentry.integrations.cursor_origin.integration.CursorOriginIntegrationProvider",
@@ -2716,17 +3168,20 @@ if SENTRY_DEV_DSN:
     # This is used in case you want to report traces of your development set up to a project of your choice
     SENTRY_SDK_CONFIG["backend_dsn"] = SENTRY_DEV_DSN
 
+# Where each transaction that overflows Postgres's savepoint cache is reported; unset sends nothing.
+SENTRY_SAVEPOINT_OVERFLOW_DSN: str | None = os.environ.get("SENTRY_SAVEPOINT_OVERFLOW_DSN", None)
+
 SENTRY_SDK_THREADING_INTEGRATION = os.environ.get("SENTRY_SDK_DISABLE_THREADING") != "1"
 
 # The sample rate to use for profiles. This is conditional on the usage of
 # traces_sample_rate. So that means the true sample rate will be approximately
 # traces_sample_rate * profiles_sample_rate
 # (subject to things like the traces_sampler)
-SENTRY_PROFILES_SAMPLE_RATE = 1 if DEBUG else 0
+SENTRY_PROFILES_SAMPLE_RATE: float = 1 if DEBUG else 0
 
 # We want to test a few schedulers possible in the profiler. Some are platform
 # specific, and each have their own pros/cons. See the sdk for more details.
-SENTRY_PROFILER_MODE: Final = "sleep"
+SENTRY_PROFILER_MODE = "sleep"
 
 # To have finer control over which process will have profiling enabled, this
 # environment variable will be required to enable profiling.
@@ -2748,7 +3203,7 @@ SENTRY_CONTINUOUS_PROFILING_ENABLED = os.environ.get("SENTRY_CONTINUOUS_PROFILIN
 
 # The sample rate to use for continuous profile sessions. This sample rate is
 # evaluated once per process and the decision is used for the remainer of the session.
-SENTRY_PROFILE_SESSION_SAMPLE_RATE = 1 if DEBUG else 0
+SENTRY_PROFILE_SESSION_SAMPLE_RATE: float = 1 if DEBUG else 0
 
 # Tells the sentry sdk to run under the trace lifecycle mode which
 # ensures the profiler is running whenever there is an active trace.
@@ -2777,16 +3232,15 @@ SENTRY_INTERCOM_API_SECRET = ""
 SENTRY_RELAY_STATIC_AUTH: dict[str, Any] = {}
 SENTRY_OBJECTSTORE_CONFIG: dict[str, Any] = {
     "base_url": "http://127.0.0.1:8888",
-    # Test-only token generator with read permission. Only active when no real
+    # Test-only token generator with read/write permission. Only active when no real
     # objectstore config is deployed. Exists so mint_token() does not raise in
     # test/dev environments that lack signing keys.
     "token_generator": {
         "kid": "test",
         "secret_key": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIOrZqzixETRBXsZl85d83N5nwb71ctTZ3/mwu1TX90vG\n-----END PRIVATE KEY-----\n",
-        "permissions": ["object.read"],
+        "permissions": ["object.read", "object.write"],
     },
 }
-SENTRY_VIEWER_CONTEXT_ENABLED = True
 SENTRY_ANALYTICS_BACKEND = "noop"
 SENTRY_ANALYTICS_OPTIONS: dict[str, Any] = {}
 SENTRY_MAIL_LIST_NAMESPACE = "localhost"
@@ -2801,7 +3255,6 @@ SENTRY_PROFILES_FILE_STORAGE_CONFIG: dict[str, Any] = {
 }
 SENTRY_CONTROL_FILE_STORAGE_BACKEND = ""
 SENTRY_CONTROL_FILE_STORAGE_CONFIG: dict[str, Any] = {}
-SENTRY_CONFIGURED_OPTION_SETTINGS: frozenset[str] = frozenset()
 SENTRY_AUTH_FLY_CLIENT_SECRET = ""
 SENTRY_AUTH_GOOGLE_CLIENT_SECRET = ""
 SENTRY_AWS_LAMBDA_SECRET_ACCESS_KEY = ""
@@ -2836,6 +3289,7 @@ SENTRY_GITHUB_CONSOLE_SDK_APP_ID: int = 0
 SENTRY_SLACK_CLIENT_ID: str = ""
 SENTRY_SLACK_STAGING_CLIENT_ID: str = ""
 SENTRY_MSTEAMS_CLIENT_ID: str = ""
+# Empty tenant ID uses the multi-tenant botframework.com OAuth authority.
 SENTRY_MSTEAMS_TENANT_ID: str = ""
 SENTRY_VERCEL_CLIENT_ID: str = ""
 SENTRY_DISCORD_APPLICATION_ID: str = ""
@@ -2847,9 +3301,15 @@ SENTRY_VSTS_NEW_CLIENT_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCESS_KEY_ID: str = ""
 SENTRY_AWS_LAMBDA_ACCOUNT_NUMBER: str = "943013980633"
 SENTRY_AWS_LAMBDA_CLOUDFORMATION_URL: str = ""
+# Public HTTPS (S3) URL of the published AWS for Seer role template
+# (src/sentry/integrations/aws/cloudformation/). Empty disables the Quick Create link.
+SENTRY_AWS_SEER_CLOUDFORMATION_URL: str = ""
 SENTRY_PAGERDUTY_APP_ID: str = ""
 SENTRY_CURSOR_ORIGIN_APP_ID: str = ""
 SENTRY_SYSTEM_INTERNAL_URL_PREFIX: str = ""
+# Replaces the stored sentry:system-token. Every process in a deployment must
+# share one value, because one process mints the token and another verifies it.
+SENTRY_SYSTEM_TOKEN: str = ""
 SENTRY_SYMBOLICATOR_ENABLED: bool = False
 SENTRY_SYMBOLICATOR_OPTIONS: dict[str, Any] = {"url": "http://127.0.0.1:3021"}
 SENTRY_SYMBOLSERVER_ENABLED: bool = False
@@ -2864,8 +3324,6 @@ SENTRY_DSYM_CACHE_PATH: str = "/tmp/sentry-dsym-cache"
 SENTRY_RELEASEFILE_CACHE_PATH: str = "/tmp/sentry-releasefile-cache"
 SENTRY_MAIL_ENABLE_REPLIES: bool = False
 SENTRY_MAIL_REPLY_HOSTNAME: str = ""
-SENTRY_SYSTEM_SUPPORT_EMAIL: str = ""
-SENTRY_SYSTEM_SECURITY_EMAIL: str = ""
 SENTRY_U2F_FACETS: list[str] = []
 SENTRY_SMS_TWILIO_ACCOUNT: str = ""
 SENTRY_SMS_TWILIO_NUMBER: str = ""
@@ -2882,6 +3340,9 @@ EMAIL_SUBJECT_PREFIX = DEAD
 # Shared btw Auth Provider and Social Auth Plugin
 GITHUB_APP_ID = DEAD
 GITHUB_API_SECRET = DEAD
+# The GitHub login client ID before single-organization mode replaces
+# GITHUB_APP_ID with the integration app's. Bootstrap derives it.
+SENTRY_GITHUB_LOGIN_CLIENT_ID: str = ""
 
 # Used by Auth Provider
 GITHUB_REQUIRE_VERIFIED_EMAIL = DEAD
@@ -2963,7 +3424,7 @@ SENTRY_BUILTIN_SOURCES = {
         "id": "sentry:microsoft",
         "name": "Microsoft",
         "layout": {"type": "symstore"},
-        "filters": {"filetypes": ["pe", "pdb", "portablepdb"]},
+        "filters": {"filetypes": ["pe", "pdb", "portablepdb", "elf_code", "elf_debug"]},
         "url": "https://msdl.microsoft.com/download/symbols/",
         "is_public": True,
     },
@@ -3108,6 +3569,17 @@ SENTRY_BUILTIN_SOURCES = {
         "url": "https://proton-archive.steamos.cloud/",
         "is_public": True,
     },
+    # Valve's debuginfod server for SteamOS and all public Steam Linux Runtime versions.
+    # See: https://gitlab.steamos.cloud/steamrt/steam-runtime-tools/-/blob/main/docs/slr-for-game-developers.md#debuginfod
+    "steamos": {
+        "type": "http",
+        "id": "sentry:steamos",
+        "name": "SteamOS / Steam Runtime",
+        "layout": {"type": "debuginfod"},
+        "url": "https://debuginfod.steamos.cloud/buildid/",
+        "filters": {"filetypes": ["elf_code", "elf_debug"]},
+        "is_public": True,
+    },
 }
 
 # Relay
@@ -3154,7 +3626,7 @@ INVALID_EMAIL_ADDRESS_PATTERN = re.compile(r"\@qq\.com$", re.I)
 
 # This is customizable for sentry.io, but generally should only be additive
 # (currently the values not used anymore so this is more for documentation purposes)
-SENTRY_USER_PERMISSIONS = ("broadcasts.admin", "users.admin", "options.admin")
+SENTRY_USER_PERMISSIONS: tuple[str, ...] = ("broadcasts.admin", "users.admin", "options.admin")
 
 # WARNING(iker): there are two different formats for KAFKA_CLUSTERS: the one we
 # use below, and a legacy one that still might be used by self-hosted instances.
@@ -3188,7 +3660,7 @@ KAFKA_TOPIC_CONSUMER_CONFIG: dict[str, dict[str, Any]] = {}
 # This must be the default name that matches the topic
 # in sentry.conf.types.kafka_definition and sentry-kafka-schemas
 # and not any environment-specific override value
-KAFKA_TOPIC_TO_CLUSTER: Mapping[str, str] = {
+KAFKA_TOPIC_TO_CLUSTER: dict[str, str] = {
     "events": "default",
     "ingest-events-dlq": "default",
     "ingest-events-backlog": "default",
@@ -3221,9 +3693,6 @@ KAFKA_TOPIC_TO_CLUSTER: Mapping[str, str] = {
     "profiles-call-tree": "default",
     "snuba-profile-chunks": "default",
     "processed-profiles": "default",
-    "ingest-performance-metrics": "default",
-    "ingest-generic-metrics-dlq": "default",
-    "snuba-generic-metrics": "default",
     "ingest-replay-events": "default",
     "ingest-replay-recordings": "default",
     "ingest-occurrences": "default",
@@ -3275,16 +3744,17 @@ SYMBOLICATOR_POLL_TIMEOUT = 5
 # defined in `src/sentry/lang/native/symbolicator.py`.
 # If a specific setting does not exist, this will fall back to the `default` pool.
 # If that is not configured, it will fall back to the `url` configured in
-# `symbolicator.options`.
+# `SENTRY_SYMBOLICATOR_OPTIONS`.
 # The settings here are intentionally empty and will fall back to
-# `symbolicator.options` for backwards compatibility.
+# `SENTRY_SYMBOLICATOR_OPTIONS` for deployments with a single pool.
 SYMBOLICATOR_POOL_URLS: dict[str, str] = {
     # "default": "...",
     # "js": "...",
     # "jvm": "...",
+    # "tool": "...",
 }
 
-SENTRY_REQUEST_METRIC_ALLOWED_PATHS = (
+SENTRY_REQUEST_METRIC_ALLOWED_PATHS: tuple[str, ...] = (
     "sentry.web.api",
     "sentry.web.frontend",
     "sentry.api.endpoints",
@@ -3329,12 +3799,12 @@ SENTRY_USE_GRANIAN = True
 # Configure service wrapper for reprocessing2 state
 SENTRY_REPROCESSING_STORE = "sentry.services.eventstore.reprocessing.redis.RedisReprocessingStore"
 # Which cluster is used to store auxiliary data for reprocessing. Note that
-# this cluster is not used to store attachments etc, that still happens on
-# rc-processing. This is just for buffering up event IDs and storing a counter
-# for synchronization/progress report.
-SENTRY_REPROCESSING_STORE_OPTIONS = {"cluster": "default"}
+# this cluster is not used to store attachments, which live in the attachment
+# cache. This is just for buffering up event IDs and storing a counter for
+# synchronization/progress report.
+SENTRY_REPROCESSING_STORE_OPTIONS: dict[str, Any] = {"cluster": "default"}
 
-# When copying attachments for to-be-reprocessed events into processing store,
+# When copying attachments for to-be-reprocessed events into the attachment cache,
 # how large is an individual file chunk? Each chunk is stored as Redis key.
 SENTRY_REPROCESSING_ATTACHMENT_CHUNK_SIZE = 2**20
 
@@ -3368,6 +3838,12 @@ SENTRY_PROJECT_COUNTER_STATEMENT_TIMEOUT = 1000
 SENTRY_EXTRA_WORKERS: MutableSequence[str] = []
 
 SAMPLED_DEFAULT_RATE = 0.00075
+
+# Sample rate for backend traces that continue a sampled trace from sentry-cli. The CLI
+# and the bundler plugins that drive it sample every trace, and one upload fans out into
+# many chunk-upload and assemble requests and tasks, so inheriting their decision uses
+# unnecessary span quota.
+SENTRY_CLI_APM_SAMPLING: float = 1 if DEBUG else SAMPLED_DEFAULT_RATE
 
 # A set of extra URLs to sample
 ADDITIONAL_SAMPLED_URLS: dict[str, float] = {}
@@ -3404,9 +3880,6 @@ SEER_DEFAULT_TIMEOUT = 30
 SEER_BREAKPOINT_DETECTION_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_BREAKPOINT_DETECTION_TIMEOUT = 5
 
-SEER_SEVERITY_TIMEOUT = 0.3  # 300 milliseconds
-SEER_SEVERITY_RETRIES = 1
-
 SEER_AUTOFIX_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_SUMMARIZATION_URL = SEER_DEFAULT_URL  # for local development, these share a URL
 SEER_PREVENT_AI_URL = SEER_DEFAULT_URL  # for local development, these share a URL
@@ -3438,6 +3911,11 @@ SEER_AUTOFIX_FORCE_USE_REPOS: list[dict[str, object]] = []
 
 # For encrypting the access token for the GHE integration
 SEER_GHE_ENCRYPT_KEY: str | None = os.getenv("SEER_GHE_ENCRYPT_KEY")
+
+# AWS for Seer: the IAM role this cell's workload assumes, which customer roles trust.
+# Each cell has its own role, so the deployment sets this per cell. Empty means AWS for
+# Seer is not configured in this cell.
+AWS_SEER_PRINCIPAL_ARN: str = os.getenv("AWS_SEER_PRINCIPAL_ARN", "")
 
 # This is the URL to the profiling service
 SENTRY_VROOM = os.getenv("VROOM", "http://127.0.0.1:8085")
@@ -3544,7 +4022,7 @@ GATEWAY_PROXY_TIMEOUT: int | None = (
 # Mapping of (logical topic names, slice id) to physical topic names
 # and kafka broker names. The kafka broker names are used to construct
 # the broker config from KAFKA_CLUSTERS. This is used for slicing only.
-SLICED_KAFKA_TOPICS: Mapping[tuple[str, int], Mapping[str, Any]] = {}
+SLICED_KAFKA_TOPICS: dict[tuple[str, int], Mapping[str, Any]] = {}
 
 # Used by silo tests -- activate all silo mode test decorators even if not marked stable
 FORCE_SILOED_TESTS = os.environ.get("SENTRY_FORCE_SILOED_TESTS", False)
@@ -3594,8 +4072,6 @@ SENTRY_SERVICE_MONITORING_REDIS_CLUSTER = "default"
 # the service is assumed to be healthy.
 # However, the service *must* be defined.
 SENTRY_PROCESSING_SERVICES: Mapping[str, Any] = {
-    "processing-store": {},  # "redis": "processing"},
-    "processing-store-transactions": {},
     "processing-locks": {"redis": "default"},
     "post-process-locks": {"redis": "default"},
 }
@@ -3609,7 +4085,7 @@ SENTRY_MODEL_CACHE_USE_REPLICA = False
 
 # Additional consumer definitions beyond the ones defined in sentry.consumers.
 # Necessary for getsentry to define custom consumers.
-SENTRY_KAFKA_CONSUMERS: Mapping[str, ConsumerDefinition] = {}
+SENTRY_KAFKA_CONSUMERS: dict[str, ConsumerDefinition] = {}
 
 # sentry devserver should _always_ start the following consumers, identified by
 # key in SENTRY_KAFKA_CONSUMERS or sentry.consumers.KAFKA_CONSUMERS
@@ -3621,12 +4097,6 @@ USE_ROLE_SWAPPING_IN_TESTS = True
 
 # Threshold for the number of timeouts needed in a day to disable an integration
 BROKEN_TIMEOUT_THRESHOLD = 1000
-
-# This webhook url can be configured to log the changes made to runtime options as they
-# are changed by sentry configoptions.
-OPTIONS_AUTOMATOR_SLACK_WEBHOOK_URL: str | None = None
-
-OPTIONS_AUTOMATOR_HMAC_SECRET: str | None = None
 
 # Controls whether the SDK will send the metrics upstream to the S4S transport.
 SENTRY_SDK_UPSTREAM_METRICS_ENABLED = False
@@ -3653,7 +4123,6 @@ REGION_PINNED_URL_NAMES = {
     "sentry-api-0-group-user-reports",
     "sentry-api-0-group-attachments",
     "sentry-api-0-group-similar",
-    "sentry-api-0-group-similar-issues-embeddings",
     "sentry-api-0-group-external-issues",
     "sentry-api-0-group-external-issues-details",
     "sentry-api-0-group-integrations",
@@ -3680,7 +4149,6 @@ APIGATEWAY_PROXY_MAX_FAILURES = int(os.environ.get("SENTRY_APIGW_PROXY_MAX_FAILU
 APIGATEWAY_PROXY_FAILURE_WINDOW = int(os.environ.get("SENTRY_APIGW_PROXY_FAILURE_WINDOW", 60))
 
 # Shared resource ids for accounting
-EVENT_PROCESSING_STORE = "rc_processing_redis"
 COGS_EVENT_STORE_LABEL = "bigtable_nodestore"
 
 SEER_SIMILARITY_MODEL_VERSION = "v0"
@@ -3730,7 +4198,7 @@ if ngrok_host:
     CSRF_TRUSTED_ORIGINS = [f"https://*.{ngrok_host}", f"https://{ngrok_host}"]
     ALLOWED_HOSTS = [f".{ngrok_host}", "localhost", "127.0.0.1", ".docker.internal"]
 
-    SESSION_COOKIE_DOMAIN: str = f".{ngrok_host}"
+    SESSION_COOKIE_DOMAIN: str | None = f".{ngrok_host}"
     CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
     SUDO_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
 
@@ -3822,36 +4290,3 @@ if IS_DEV:
     CONDUIT_GATEWAY_JWT_ISSUER = os.getenv("CONDUIT_GATEWAY_JWT_ISSUER", "dev.getsentry.net")
     CONDUIT_PUBLISH_SECRET = os.getenv("CONDUIT_PUBLISH_SECRET") or "conduit-dev-secret"
     CONDUIT_PUBLISH_JWT_ISSUER = os.getenv("CONDUIT_PUBLISH_JWT_ISSUER", "dev.getsentry.net")
-
-SYNAPSE_HMAC_SECRET: list[str] | None = None
-if (val := os.environ.get("SYNAPSE_HMAC_SECRET")) is not None:
-    SYNAPSE_HMAC_SECRET = [val]
-
-if SILO_DEVSERVER or IS_DEV:
-    SYNAPSE_HMAC_SECRET = ["synapse-dev-secret"]
-
-if IS_DEV and os.environ.get("SENTRY_CELL_ROUTING"):
-    # Pair with `devservices --mode cell-routing`. Cell-scoped API XHRs cross
-    # to Synapse on :13000; UI HTML and control API stay on the devserver.
-    SENTRY_REGION_API_URL_TEMPLATE = "http://dev.getsentry.net:13000"
-    SENTRY_ORGANIZATION_BASE_HOSTNAME = "{slug}.dev.getsentry.net:8000"
-    SENTRY_ORGANIZATION_URL_TEMPLATE = "http://{hostname}"
-    SENTRY_FEATURES["system:multi-region"] = True
-    SENTRY_LOCAL_CELL = SENTRY_LOCAL_CELL or "--monolith--"
-
-    # Synapse's ingest-router fronts the cell relays and signs its upstream
-    # requests to Sentry with its own credentials (started with --credentials-path
-    # relay-credentials.json). Register it as a static, internal relay: static auth
-    # is an alternative to the register/challenge handshake, so synapse is trusted
-    # by relay_id directly from config without ever registering. Values come from
-    # synapse's relay-credentials.json. Dev-only, gated behind cell-routing.
-    SENTRY_RELAY_STATIC_AUTH = {
-        "7835bea9-7df4-42d7-ab67-d344d026f9f6": {
-            "public_key": "Pr9zR1197orWo8Ekw85tTje4zjAGpMdIg9DgrVhFQ70",
-            "internal": True,
-        },
-    }
-    # The browser sits on the org subdomain ({slug}.dev.getsentry.net:8000) while
-    # cell-scoped API XHRs cross to Synapse on :13000, so Django's CSRF origin check
-    # needs the page origin trusted explicitly.
-    CSRF_TRUSTED_ORIGINS = ["http://*.dev.getsentry.net:8000", "http://dev.getsentry.net:8000"]

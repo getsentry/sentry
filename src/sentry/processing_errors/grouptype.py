@@ -30,12 +30,12 @@ from sentry.workflow_engine.models import DataPacket, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.registry import detector_settings_registry
 from sentry.workflow_engine.types import (
-    DetectorAPIOperation,
     DetectorGroupKey,
     DetectorPriorityLevel,
     DetectorSettings,
     DetectorType,
     FeatureGate,
+    WorkflowEngineAPIOperation,
 )
 
 logger = logging.getLogger(__name__)
@@ -264,7 +264,8 @@ class SourcemapConfigurationType(GroupType):
     enable_escalation_detection = False
     creation_quota = Quota(3600, 60, 100)
     notification_config = NotificationConfig(context=[])
-    enable_user_status_and_priority_changes = False
+    enable_user_priority_changes = False
+    enable_user_resolution = False
     # For the moment, we only want to show these issue types in the ui
     enable_status_change_workflow_notifications = False
     enable_workflow_notifications = False
@@ -276,7 +277,7 @@ class SourcemapConfigurationType(GroupType):
 class SourcemapConfigurationDetectorSettings(DetectorSettings):
     api_availability = {
         **DetectorSettings.DEFAULT_API_AVAILABILITY,
-        DetectorAPIOperation.DISCOVER: (
+        WorkflowEngineAPIOperation.DISCOVER: (
             True
             if SourcemapConfigurationType.released
             else FeatureGate(SourcemapConfigurationType.build_visible_feature_name()[0])
@@ -297,7 +298,8 @@ class LowValueSpanConfigurationType(GroupType):
     enable_escalation_detection = False
     creation_quota = Quota(3600, 60, 100)
     notification_config = NotificationConfig(context=[])
-    enable_user_status_and_priority_changes = False
+    enable_user_priority_changes = False
+    enable_user_resolution = False
     enable_status_change_workflow_notifications = False
     enable_workflow_notifications = False
     in_default_search = False

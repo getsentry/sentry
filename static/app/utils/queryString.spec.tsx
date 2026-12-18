@@ -31,19 +31,14 @@ describe('generateQueryWithTag', () => {
   it('produces !has query when tag value missing', () => {
     expect(
       generateQueryWithTag({referrer: 'tag-details-drawer'}, {key: 'device', value: ''})
-    ).toEqual({
-      referrer: 'tag-details-drawer',
-      query: '!has:device',
-    });
+    ).toEqual({referrer: 'tag-details-drawer', query: '!has:device'});
   });
 });
 
 describe('addQueryParamsToExistingUrl', () => {
   it('adds new query params to existing query params', () => {
     const url = 'https://example.com?value=3';
-    const newParams = {
-      id: 4,
-    };
+    const newParams = {id: 4};
     expect(addQueryParamsToExistingUrl(url, newParams)).toBe(
       'https://example.com/?id=4&value=3'
     );
@@ -51,17 +46,13 @@ describe('addQueryParamsToExistingUrl', () => {
 
   it('adds new query params without existing query params', () => {
     const url = 'https://example.com';
-    const newParams = {
-      id: 4,
-    };
+    const newParams = {id: 4};
     expect(addQueryParamsToExistingUrl(url, newParams)).toBe('https://example.com/?id=4');
   });
 
   it('returns empty string no url is passed', () => {
     let url: any;
-    const newParams = {
-      id: 4,
-    };
+    const newParams = {id: 4};
     expect(addQueryParamsToExistingUrl(url, newParams)).toBe('');
   });
 });
@@ -177,15 +168,6 @@ describe('decodeList()', () => {
 
   it('handles arrays', () => {
     expect(decodeList(['one', 'two'])).toEqual(['one', 'two']);
-  });
-
-  it('drops null items from repeated keys without a value', () => {
-    expect(decodeList(['one', null, 'two'])).toEqual(['one', 'two']);
-    expect(decodeList([null])).toEqual([]);
-  });
-
-  it('keeps empty string items', () => {
-    expect(decodeList(['', 'one'])).toEqual(['', 'one']);
   });
 
   it('handles falsey values', () => {

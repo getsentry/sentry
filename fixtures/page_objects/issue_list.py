@@ -61,21 +61,5 @@ class IssueListPage(BasePage):
         self.browser.click('[data-test-id="confirm-button"]')
 
     def merge_issues(self) -> None:
-        # Merge button gets put into an overflow menu for small viewports
-        if self.browser.element_exists('[aria-label="Merge"]'):
-            self.browser.click('[aria-label="Merge"]')
-            self.browser.click('[data-test-id="confirm-button"]')
-        else:
-            self.browser.click('[aria-label="More issue actions"]')
-            self.browser.wait_until('[data-test-id="merge"]')
-            self.browser.click('[data-test-id="merge"]')
-            self.browser.click('[data-test-id="confirm-button"]')
-
-    def mark_reviewed_issues(self) -> None:
-        # Marked reviewed button gets put into an overflow menu for small viewports
-        if self.browser.element_exists('[aria-label="Mark Reviewed"]'):
-            self.browser.click('[aria-label="Mark Reviewed"]')
-        else:
-            self.browser.click('[aria-label="More issue actions"]')
-            self.browser.wait_until('[data-test-id="mark-reviewed"]')
-            self.browser.click('[data-test-id="mark-reviewed"]')
+        self.browser.click_when_visible('[aria-label="Merge Selected"]')
+        self.browser.click_when_visible('[data-test-id="confirm-button"]')

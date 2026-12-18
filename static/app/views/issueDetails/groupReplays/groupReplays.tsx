@@ -33,6 +33,7 @@ import {usePlaylistQuery} from 'sentry/components/replays/usePlaylistQuery';
 import {replayVideoPlatforms} from 'sentry/data/platformCategories';
 import {t, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {isRetryableRequestError} from 'sentry/utils/queryClientConfig';
@@ -43,15 +44,12 @@ import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestEr
 import {useCleanQueryParamsOnRouteLeave} from 'sentry/utils/useCleanQueryParamsOnRouteLeave';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 
 import {GroupReplaysPlayer} from './groupReplaysPlayer';
 import {useReplaysFromIssue} from './useReplaysFromIssue';
 
-type Props = {
-  group: Group;
-};
+type Props = {group: Group};
 
 const VISIBLE_COLUMNS = [
   ReplaySessionColumn,
@@ -110,12 +108,10 @@ function GroupReplaysContent({group}: Props) {
       organization,
     });
     // we only want to fire this event once
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
-  const {getReplayCountForIssue} = useReplayCountForIssues({
-    statsPeriod: '90d',
-  });
+  const {getReplayCountForIssue} = useReplayCountForIssues({statsPeriod: '90d'});
 
   if (fetchError) {
     return (

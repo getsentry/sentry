@@ -8,8 +8,9 @@ from rest_framework import serializers
 
 from sentry import audit_log
 from sentry.api.fields.actor import OwnerActorField
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
-from sentry.auth.principal import acting_user_id, has_user
+from sentry.auth.principal import has_user
 from sentry.constants import ObjectStatus
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.utils.audit import create_audit_entry
@@ -199,8 +200,37 @@ class BaseDetectorTypeValidator(CamelSnakeSerializer[Any]):
             )
         return attrs
 
+    def run_validation(self, data: Any = serializers.empty) -> Any:
+        """
+        Run the usual validation, then check the config against the detector type's schema.
+        """
+        # Inside this `run_validation` call is a call to `validate`, which detector-type-specific
+        # validator classes override. Having schema validation run here, after that `validate` call
+        # (rather than inside it) ensures that any normalization `validate` does happens before the
+        # schema check is hit. At the same time, this entire method runs before those classes'
+        # `create` and `update` methods do, ensuring that any side effects of those methods only
+        # occur once we know we've got valid data.
+        attrs = super().run_validation(data)
+
+        if "config" in attrs:
+            if "type" in attrs:
+                detector_type = attrs["type"]
+            else:
+                # `type` is required on create, so only an update can leave it out
+                assert self.instance is not None
+                detector_type = self.instance.type
+            try:
+                Detector(type=detector_type, config=attrs["config"]).enforce_config_schema()
+            except JSONSchemaValidationError as error:
+                raise serializers.ValidationError({"config": [str(error)]})
+
+        return attrs
+
     def get_quota(self) -> DetectorQuota:
         return DetectorQuota(has_exceeded=False, limit=-1, count=-1)
+
+    def get_quota_message(self, quota: DetectorQuota) -> str:
+        return f"This would exceed your plan's limit of {quota.limit} monitors."
 
     def enforce_quota(self, validated_data: dict[str, Any]) -> None:
         """
@@ -217,9 +247,7 @@ class BaseDetectorTypeValidator(CamelSnakeSerializer[Any]):
                 organization=self.context["organization"],
                 actor=request.user if has_user(request.user) else None,
             )
-            raise serializers.ValidationError(
-                f"Used {detector_quota.count}/{detector_quota.limit} of allowed {validated_data['type']} monitors."
-            )
+            raise serializers.ValidationError(self.get_quota_message(detector_quota))
 
     def update(self, instance: Detector, validated_data: dict[str, Any]) -> Detector:
         organization = self.context["organization"]
@@ -345,7 +373,7 @@ class BaseDetectorTypeValidator(CamelSnakeSerializer[Any]):
                 config=validated_data.get("config", {}),
                 owner_user_id=owner_user_id,
                 owner_team_id=owner_team_id,
-                created_by_id=acting_user_id(request.user),
+                **get_creator_reference(request),
             )
 
             try:

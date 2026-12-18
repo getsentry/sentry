@@ -76,14 +76,7 @@ function AccountNotificationsByProject({
                 {field => (
                   <field.Layout.Row
                     padding="xl"
-                    label={
-                      <ProjectBadge
-                        project={project}
-                        avatarSize={20}
-                        avatarProps={{consistentWidth: true}}
-                        disableLink
-                      />
-                    }
+                    label={<ProjectBadge project={project} avatarSize={20} disableLink />}
                   >
                     <field.Select
                       value={field.state.value}
@@ -124,11 +117,7 @@ export function AccountNotificationFineTuning() {
     isError: isErrorProjects,
   } = useQuery({
     ...apiOptions.as<Project[]>()('/projects/', {
-      query: {
-        organizationId,
-        cursor,
-        query,
-      },
+      query: {organizationId, cursor, query},
       staleTime: 0,
     }),
     enabled: Boolean(organizationId),

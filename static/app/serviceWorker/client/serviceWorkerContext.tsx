@@ -1,15 +1,16 @@
 import {createContext, useContext, useEffect} from 'react';
+import type {MetricOptions} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 
 import {useFrontendVersion} from 'sentry/components/frontendVersionContext';
 import {trustedScriptUrl} from 'sentry/utils/trustedTypes';
 
-import {isServiceWorkerSupported} from './isServiceWorkerSupported';
+import {isHeadlessBrowser, isServiceWorkerSupported} from './isServiceWorkerSupported';
 import {ServiceWorkerController} from './serviceWorkerInterface';
 
 const DEBUG_LOGGING = false;
 
-function log(message: string, options?: Sentry.metrics.MetricOptions) {
+function log(message: string, options?: MetricOptions) {
   Sentry.metrics.count(`service-worker.register.${message}`, 1, options);
   if (DEBUG_LOGGING) {
     // eslint-disable-next-line no-console
@@ -58,6 +59,10 @@ export function useServiceWorker() {
  */
 function useRegisterServiceWorker() {
   useEffect(() => {
+    if (isHeadlessBrowser()) {
+      log('headless');
+      return;
+    }
     if (!isServiceWorkerSupported()) {
       log('not-supported');
       return;
@@ -89,11 +94,7 @@ function useRegisterServiceWorker() {
 
         const worker = registration.installing;
         worker?.addEventListener('statechange', () => {
-          log('statechange', {
-            attributes: {
-              state: worker.state,
-            },
-          });
+          log('statechange', {attributes: {state: worker.state}});
         });
       })
       .catch(error => {
@@ -106,6 +107,12 @@ function useRegisterServiceWorker() {
         // during registration (e.g. the page is being unloaded or navigated
         // away from) — unactionable.
         if (error instanceof Error && error.name === 'InvalidStateError') {
+          return;
+        }
+        // NotSupportedError occurs when the browser settings block service
+        // workers for the site (e.g. cookies or site data are blocked).
+        if (error instanceof Error && error.name === 'NotSupportedError') {
+          log('blocked');
           return;
         }
         log('error');

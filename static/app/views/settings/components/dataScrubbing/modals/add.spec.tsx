@@ -5,12 +5,7 @@ import {createMockTraceItemAttributesResponse} from 'sentry-fixture/traceItemAtt
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {convertRelayPiiConfig} from 'sentry/views/settings/components/dataScrubbing/convertRelayPiiConfig';
@@ -46,7 +41,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(handleCloseModal)}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -118,7 +112,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -150,7 +143,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -196,7 +188,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -248,7 +239,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -299,7 +289,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={closeModal}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -349,7 +338,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -398,7 +386,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -457,7 +444,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -495,7 +481,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -531,7 +516,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -577,7 +561,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -641,7 +624,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -712,7 +694,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -770,7 +751,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -815,10 +795,7 @@ describe('Add Modal', () => {
 
     localStorage.setItem(
       'advanced-data-scrubbing',
-      JSON.stringify({
-        eventId: storedEventId,
-        sourceSuggestions: [],
-      })
+      JSON.stringify({eventId: storedEventId, sourceSuggestions: []})
     );
 
     render(
@@ -827,7 +804,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -853,7 +829,6 @@ describe('Add Modal', () => {
         Body={ModalBody}
         Footer={ModalFooter}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(handleCloseModal)}
         projectId={projectId}
         savedRules={rules}
         api={api}
@@ -872,9 +847,7 @@ describe('Add Modal', () => {
 });
 
 describe('Add Modal with ourlogs-enabled', () => {
-  const organization = OrganizationFixture({
-    features: ['ourlogs-enabled'],
-  });
+  const organization = OrganizationFixture({features: ['ourlogs-enabled']});
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -895,7 +868,6 @@ describe('Add Modal with ourlogs-enabled', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
-          CloseButton={makeCloseButton(handleCloseModal)}
           projectId={projectId}
           savedRules={rules}
           api={api}
@@ -928,7 +900,6 @@ describe('Add Modal with ourlogs-enabled', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
-          CloseButton={makeCloseButton(handleCloseModal)}
           projectId={projectId}
           savedRules={rules}
           api={api}
@@ -960,7 +931,6 @@ describe('Add Modal with ourlogs-enabled', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
-          CloseButton={makeCloseButton(handleCloseModal)}
           projectId={projectId}
           savedRules={rules}
           api={api}
@@ -981,6 +951,39 @@ describe('Add Modal with ourlogs-enabled', () => {
     expect(screen.queryByText('Attribute')).not.toBeInTheDocument();
   });
 
+  it('warns about what deep wildcards apply to', async () => {
+    render(
+      <OrganizationContext.Provider value={organization}>
+        <Add
+          Header={makeClosableHeader(jest.fn())}
+          Body={ModalBody}
+          Footer={ModalFooter}
+          closeModal={jest.fn()}
+          projectId={projectId}
+          savedRules={rules}
+          api={api}
+          endpoint={endpoint}
+          orgSlug={organizationSlug}
+          onSubmitSuccess={jest.fn()}
+        />
+      </OrganizationContext.Provider>
+    );
+
+    expect(screen.queryByText(/Deep wildcards/)).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'Source'}), '**');
+
+    expect(
+      screen.getByText(/also apply to log and metric attributes marked as/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', {name: 'auto scrubbed in Sentry Conventions'})
+    ).toHaveAttribute(
+      'href',
+      'https://conventions.sentry.dev/attributes/?scrubbing=auto'
+    );
+  });
+
   it('clears source when switching datasets', async () => {
     const handleCloseModal = jest.fn();
 
@@ -998,7 +1001,6 @@ describe('Add Modal with ourlogs-enabled', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           closeModal={handleCloseModal}
-          CloseButton={makeCloseButton(handleCloseModal)}
           projectId={projectId}
           savedRules={rules}
           api={api}

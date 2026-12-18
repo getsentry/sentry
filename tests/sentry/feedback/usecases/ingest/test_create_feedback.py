@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import jsonschema
 import pytest
 
+from sentry.analytics.events.first_new_feedback_sent import FirstNewFeedbackSentEvent
 from sentry.feedback.lib.utils import FeedbackCreationSource
 from sentry.feedback.usecases.ingest.create_feedback import (
     create_feedback_issue,
@@ -23,6 +24,7 @@ from sentry.feedback.usecases.label_generation import (
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
 from sentry.signals import first_feedback_received, first_new_feedback_received
+from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.types.group import GroupSubStatus
 from sentry.utils import json
@@ -785,6 +787,33 @@ def test_create_feedback_issue_updates_project_flag(default_project: Project) ->
 
 
 @django_db_all
+@pytest.mark.parametrize(("source", "is_agent"), [("mcp_agent", True), (None, False)])
+def test_create_feedback_issue_first_new_feedback_is_agent(
+    default_project: Project,
+    mock_produce_occurrence_to_kafka: MagicMock,
+    source: str | None,
+    is_agent: bool,
+) -> None:
+    event = mock_feedback_event(default_project.id)
+    if source is not None:
+        event["contexts"]["feedback"]["source"] = source
+
+    with patch("sentry.analytics.record") as mock_record:
+        create_feedback_issue(event, default_project, FeedbackCreationSource.NEW_FEEDBACK_ENVELOPE)
+
+    assert_any_analytics_event(
+        mock_record,
+        FirstNewFeedbackSentEvent(
+            organization_id=default_project.organization_id,
+            project_id=default_project.id,
+            platform=default_project.platform,
+            is_agent=is_agent,
+        ),
+        exclude_fields=["user_id"],
+    )
+
+
+@django_db_all
 @patch("sentry.feedback.usecases.ingest.create_feedback.get_feedback_title")
 def test_create_feedback_issue_title(
     mock_get_feedback_title: MagicMock,
@@ -1050,3 +1079,94 @@ def test_create_feedback_truncates_ai_labels_max_json_length(
     assert tags[f"{AI_LABEL_TAG_PREFIX}.labels"] == json.dumps(
         ["a" * (MAX_AI_LABELS_JSON_LENGTH - 50)]
     )
+
+
+@pytest.fixture
+def mock_spam_shadow_score() -> Iterator[MagicMock]:
+    with patch("sentry.feedback.usecases.ingest.create_feedback.spam_shadow_score") as mck:
+        yield mck
+
+
+@django_db_all
+@pytest.mark.parametrize("llm_is_spam", [True, False])
+@patch("sentry.feedback.usecases.ingest.create_feedback.spam_detection_enabled", return_value=True)
+@patch("sentry.feedback.usecases.ingest.create_feedback.is_spam_seer")
+def test_create_feedback_enqueues_spam_shadow(
+    mock_is_spam_seer: MagicMock,
+    mock_spam_detection_enabled: MagicMock,
+    default_project: Project,
+    mock_produce_occurrence_to_kafka: MagicMock,
+    mock_spam_shadow_score: MagicMock,
+    set_sentry_option: Callable[[str, object], AbstractContextManager[None]],
+    llm_is_spam: bool,
+) -> None:
+    mock_is_spam_seer.return_value = llm_is_spam
+    event = mock_feedback_event(default_project.id, message="Shadow me")
+
+    with set_sentry_option("feedback.spam-shadow.sample-rate", 1.0):
+        create_feedback_issue(event, default_project, FeedbackCreationSource.NEW_FEEDBACK_ENVELOPE)
+
+    mock_spam_shadow_score.delay.assert_called_once_with(
+        organization_id=default_project.organization_id,
+        project_id=default_project.id,
+        feedback_event_id=event["event_id"],
+        feedback_message="Shadow me",
+        llm_is_spam=llm_is_spam,
+    )
+
+
+@django_db_all
+@pytest.mark.parametrize(
+    ("sample_rate", "spam_enabled", "llm_is_spam"),
+    [
+        pytest.param(0.0, True, False, id="rate_zero"),
+        pytest.param(1.0, True, None, id="llm_failed"),
+        pytest.param(1.0, False, None, id="spam_detection_disabled"),
+    ],
+)
+@patch("sentry.feedback.usecases.ingest.create_feedback.spam_detection_enabled")
+@patch("sentry.feedback.usecases.ingest.create_feedback.is_spam_seer")
+def test_create_feedback_skips_spam_shadow(
+    mock_is_spam_seer: MagicMock,
+    mock_spam_detection_enabled: MagicMock,
+    default_project: Project,
+    mock_produce_occurrence_to_kafka: MagicMock,
+    mock_spam_shadow_score: MagicMock,
+    set_sentry_option: Callable[[str, object], AbstractContextManager[None]],
+    sample_rate: float,
+    spam_enabled: bool,
+    llm_is_spam: bool | None,
+) -> None:
+    mock_spam_detection_enabled.return_value = spam_enabled
+    mock_is_spam_seer.return_value = llm_is_spam
+    event = mock_feedback_event(default_project.id)
+
+    with set_sentry_option("feedback.spam-shadow.sample-rate", sample_rate):
+        create_feedback_issue(event, default_project, FeedbackCreationSource.NEW_FEEDBACK_ENVELOPE)
+
+    mock_spam_shadow_score.delay.assert_not_called()
+    assert mock_produce_occurrence_to_kafka.call_count == 1
+
+
+@django_db_all
+@patch("sentry.feedback.usecases.ingest.create_feedback.spam_detection_enabled", return_value=True)
+@patch("sentry.feedback.usecases.ingest.create_feedback.is_spam_seer", return_value=False)
+def test_create_feedback_spam_shadow_enqueue_error_does_not_break_ingest(
+    mock_is_spam_seer: MagicMock,
+    mock_spam_detection_enabled: MagicMock,
+    default_project: Project,
+    mock_produce_occurrence_to_kafka: MagicMock,
+    mock_spam_shadow_score: MagicMock,
+    set_sentry_option: Callable[[str, object], AbstractContextManager[None]],
+) -> None:
+    mock_spam_shadow_score.delay.side_effect = Exception("taskbroker unavailable")
+    event = mock_feedback_event(default_project.id)
+
+    with set_sentry_option("feedback.spam-shadow.sample-rate", 1.0):
+        result = create_feedback_issue(
+            event, default_project, FeedbackCreationSource.NEW_FEEDBACK_ENVELOPE
+        )
+
+    assert result is not None
+    mock_spam_shadow_score.delay.assert_called_once()
+    assert mock_produce_occurrence_to_kafka.call_count == 1

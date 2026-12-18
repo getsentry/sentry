@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -17,7 +18,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -25,9 +25,7 @@ import {orgAuthTokensOptions} from 'sentry/views/settings/organizationAuthTokens
 
 type OrgAuthTokenWithToken = OrgAuthToken & {token: string};
 
-const schema = z.object({
-  name: z.string().min(1, t('Name is required')),
-});
+const schema = z.object({name: z.string().min(1, t('Name is required'))});
 
 function AuthTokenCreateForm({
   organization,
@@ -144,9 +142,7 @@ export default function OrganizationAuthTokensNewAuthToken() {
             <div>
               {tct(
                 'For more information on how to use the web API, see our [link:documentation].',
-                {
-                  link: <ExternalLink href="https://docs.sentry.io/api/" />,
-                }
+                {link: <ExternalLink href="https://docs.sentry.io/api/" />}
               )}
             </div>
           </Stack>

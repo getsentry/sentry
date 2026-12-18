@@ -1,4 +1,5 @@
 import {useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 
 import {toast} from '@sentry/scraps/toast';
@@ -17,7 +18,6 @@ import {getPendingInvite} from 'sentry/utils/getPendingInvite';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 interface UseAccountSecurityEnrollActionsOptions {
   authenticator: Authenticator | undefined;
@@ -78,8 +78,5 @@ export function useAccountSecurityEnrollActions({
     }
   }, [api, authenticatorName, navigate, pendingInvitation]);
 
-  return {
-    completeEnrollment,
-    deleteAuthenticator,
-  };
+  return {completeEnrollment, deleteAuthenticator};
 }

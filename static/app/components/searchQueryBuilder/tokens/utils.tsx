@@ -55,9 +55,7 @@ export function useShiftFocusToChild(
     [item, state]
   );
 
-  return {
-    shiftFocusProps: {onFocus},
-  };
+  return {shiftFocusProps: {onFocus}};
 }
 
 const EXPLICIT_TAG_KEY_PATTERN = /^tags\[(.*),(string|number|boolean)\]$/;
@@ -104,10 +102,7 @@ function tagFromResolverItem(item: FilterKeyResolverItem): Tag | null {
     return null;
   }
 
-  return {
-    key: item.value,
-    name: item.textValue ?? prettifyTagKey(item.value),
-  };
+  return {key: item.value, name: item.textValue ?? prettifyTagKey(item.value)};
 }
 
 function getTagsFromResolverItems(items: FilterKeyResolverItem[]): Tag[] {
@@ -139,10 +134,12 @@ export function resolveFilterKey({
   filterKeys,
   getSuggestedFilterKey,
   loadedItems = [],
+  hiddenTags,
 }: {
   filterKeys: TagCollection;
   key: string;
   getSuggestedFilterKey?: (key: string) => string | null;
+  hiddenTags?: Tag[];
   loadedItems?: FilterKeyResolverItem[];
 }): string {
   const trimmedKey = key.trim();
@@ -154,7 +151,7 @@ export function resolveFilterKey({
     return trimmedKey;
   }
 
-  const loadedTags = getTagsFromResolverItems(loadedItems);
+  const loadedTags = getTagsFromResolverItems(loadedItems).concat(hiddenTags ?? []);
   const exactLoadedMatch = loadedTags.find(tag => tag.key === trimmedKey);
   if (exactLoadedMatch) {
     return exactLoadedMatch.key;

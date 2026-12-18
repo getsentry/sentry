@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.settings import patched_settings
@@ -14,11 +14,11 @@ from rest_framework.response import Response
 import sentry.apidocs.extensions  # noqa: F401
 from sentry.apidocs.hooks import CustomGenerator
 from sentry.investigations.apidocs import PRIVATE_SCHEMA_SETTINGS
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.statuses import InvestigationOrchestrationStatus
 from sentry.models.organization import Organization
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint
-from sentry.notebooks.models import Notebook, NotebookStatus
+from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookStatus
 from sentry.notebooks.services.notebooks import NotebookSourceNotFound, NotebookValidationError
 from sentry.notebooks.services.producer import PRODUCERS
 from sentry.notebooks.services.producer_sources import (
@@ -38,6 +38,7 @@ from sentry.testutils.helpers.notebook_producer_sources import (
 )
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
+from sentry.workflow_engine.types import DetectorType
 
 FEATURE = "organizations:investigations"
 
@@ -59,15 +60,6 @@ class OrganizationNotebookIndexTest(APITestCase):
         self.collection_url = reverse(
             "sentry-api-0-organization-notebooks",
             kwargs={"organization_id_or_slug": self.organization.slug},
-        )
-
-    def orchestration_url(self, investigation_id: str) -> str:
-        return reverse(
-            "sentry-api-0-organization-investigation-orchestration",
-            kwargs={
-                "organization_id_or_slug": self.organization.slug,
-                "notebook_id": investigation_id,
-            },
         )
 
     @mock.patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
@@ -129,6 +121,12 @@ class OrganizationNotebookIndexTest(APITestCase):
             assert response.data["source"] == {"type": "Unknown source type."}
         assert not Notebook.objects.filter(title="With source").exists()
 
+    @staticmethod
+    def _started_count(metrics_count: mock.MagicMock) -> int:
+        # sentry_sdk.metrics.count is patched globally, so other emitters such as
+        # viewer_context also land on this mock.
+        return sum(1 for c in metrics_count.call_args_list if c.args[0] == "investigations.started")
+
     @mock.patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
     def test_create_for_a_producer_source(self, metrics_count: mock.MagicMock) -> None:
         register_example_source_type(self)
@@ -150,13 +148,13 @@ class OrganizationNotebookIndexTest(APITestCase):
         assert notebook.source_type == "example_issue"
         assert notebook.source_key == "example_issue:7"
         assert notebook.created_by_id == self.user.id
-        assert metrics_count.call_count == 1
+        assert self._started_count(metrics_count) == 1
 
         again = self.client.post(self.collection_url, data=data, format="json")
 
         assert again.status_code == 200, again.data
         assert again.data["id"] == created.data["id"]
-        assert metrics_count.call_count == 1
+        assert self._started_count(metrics_count) == 1
 
         notebook.update(status=NotebookStatus.ARCHIVED)
         revised = self.client.post(self.collection_url, data=data, format="json")
@@ -269,34 +267,6 @@ class OrganizationNotebookIndexTest(APITestCase):
             "Checkout errors increased.\nReview the latest release."
         )
 
-    def test_list_includes_orchestration_state_only_for_agentic_investigations(self) -> None:
-        heartbeat = timezone.now()
-        agentic = self.create_notebook(
-            organization=self.organization, created_by=self.user, title="Agentic"
-        )
-        self.create_investigation_orchestration_run(
-            investigation=agentic,
-            phase="judging",
-            status="processing",
-            notebook_revision=2,
-            heartbeat_at=heartbeat,
-        )
-        manual = self.create_notebook(
-            organization=self.organization, created_by=self.user, title="Manual"
-        )
-
-        response = self.client.get(self.collection_url)
-
-        assert response.status_code == 200
-        listed = {item["id"]: item for item in response.data}
-        assert listed[str(agentic.id)]["orchestration"] == {
-            "phase": "judging",
-            "status": "processing",
-            "heartbeatAt": heartbeat,
-            "notebookRevision": 2,
-        }
-        assert listed[str(manual.id)]["orchestration"] is None
-
     def test_regular_member_can_create_an_investigation(self) -> None:
         member_user = self.create_user()
         self.create_member(
@@ -405,10 +375,21 @@ class OrganizationNotebookIndexTest(APITestCase):
         notebook: Notebook,
         strategy: SeerWorkflowStrategy = SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
     ) -> None:
-        config = Factories.create_seer_workflow_config(self.organization, strategy=strategy)
+        # Automations create their notebooks as their config's service account.
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=strategy,
+            service_account_id=notebook.created_by_service_account_id,
+        )
         run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
         Factories.create_seer_workflow_output_link(
             Factories.create_seer_workflow_run_execution(run), notebook=notebook
+        )
+
+    def create_automation_notebook(self, title: str) -> Notebook:
+        account = self.create_service_account(organization=self.organization, name=title)
+        return self.create_notebook(
+            organization=self.organization, title=title, created_by_service_account_id=account.id
         )
 
     def list_titles(self, **params: str | list[str]) -> list[str]:
@@ -421,29 +402,65 @@ class OrganizationNotebookIndexTest(APITestCase):
         self.create_member(organization=self.organization, user=other_user)
         self.create_notebook(organization=self.organization, created_by=self.user, title="Mine")
         self.create_notebook(organization=self.organization, created_by=other_user, title="Theirs")
-        breached = self.create_notebook(organization=self.organization, title="Breached")
+        breached = self.create_automation_notebook("Breached")
         self.link_to_automation_run(breached)
-        triage = self.create_notebook(organization=self.organization, title="Triage")
-        self.link_to_automation_run(triage, SeerWorkflowStrategy.AGENTIC_TRIAGE_V2)
+        triage = self.create_automation_notebook("Triage")
+        self.link_to_automation_run(triage, SeerWorkflowStrategy.SCHEDULED_INVESTIGATION)
         # An automation reusing an investigation a user started doesn't make it automation-triggered.
         reused = self.create_notebook(
             organization=self.organization, created_by=self.user, title="Reused"
         )
         self.link_to_automation_run(reused)
-        self.create_notebook(organization=self.organization, title="Unattributed")
+        # Nor does reusing one that another service account started.
+        account = self.create_service_account(organization=self.organization, name="api")
+        api_started = self.create_notebook(
+            organization=self.organization,
+            title="Unattributed",
+            created_by_service_account_id=account.id,
+        )
+        Factories.create_seer_workflow_output_link(
+            Factories.create_seer_workflow_run_execution(
+                Factories.create_seer_workflow_run(
+                    self.organization,
+                    workflow_config=Factories.create_seer_workflow_config(
+                        self.organization,
+                        strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+                        service_account_id=self.create_service_account(
+                            organization=self.organization, name="automation"
+                        ).id,
+                    ),
+                )
+            ),
+            notebook=api_started,
+        )
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        self.create_notebook(
+            organization=self.organization,
+            title="Anomaly",
+            created_by_service_account_id=account.id,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key="occurrence",
+            source_revision=1,
+            source={"type": NotebookSourceType.DETECTOR, "ref": {"detectorId": detector.id}},
+        )
 
         assert self.list_titles(trigger="me") == ["Mine", "Reused"]
         assert self.list_titles(trigger="user") == ["Mine", "Reused", "Theirs"]
         assert self.list_titles(trigger="automation") == ["Breached", "Triage"]
+        assert self.list_titles(trigger="detector") == ["Anomaly"]
         assert self.list_titles(strategy="breached_metric_investigation") == ["Breached"]
-        assert self.list_titles(trigger="automation", strategy="agentic_triage_v2") == ["Triage"]
-        assert len(self.list_titles()) == 6
+        assert self.list_titles(trigger="automation", strategy="scheduled_investigation") == [
+            "Triage"
+        ]
+        assert len(self.list_titles()) == 7
 
     def test_automation_trigger_uses_the_first_run_in_this_organization(self) -> None:
-        notebook = self.create_notebook(organization=self.organization, title="Breached")
+        notebook = self.create_automation_notebook("Breached")
         other_organization = self.create_organization()
         other_config = Factories.create_seer_workflow_config(
-            other_organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
+            other_organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            service_account_id=notebook.created_by_service_account_id,
         )
         Factories.create_seer_workflow_output_link(
             Factories.create_seer_workflow_run_execution(
@@ -452,21 +469,22 @@ class OrganizationNotebookIndexTest(APITestCase):
             notebook=notebook,
         )
         self.link_to_automation_run(notebook)
-        self.link_to_automation_run(notebook, SeerWorkflowStrategy.AGENTIC_TRIAGE_V2)
+        self.link_to_automation_run(notebook, SeerWorkflowStrategy.SCHEDULED_INVESTIGATION)
 
         assert self.list_titles(strategy="breached_metric_investigation") == ["Breached"]
-        assert self.list_titles(strategy="agentic_triage_v2") == []
+        assert self.list_titles(strategy="scheduled_investigation") == []
 
     def test_list_filters_by_run_status(self) -> None:
         for title, run_status in (
-            ("Running", "processing"),
+            ("Running", "running"),
             ("Waiting", "awaiting_input"),
-            ("Done", "completed"),
+            ("Done", "succeeded"),
         ):
             notebook = self.create_notebook(
                 organization=self.organization, created_by=self.user, title=title
             )
-            self.create_investigation_orchestration_run(investigation=notebook, status=run_status)
+            run = self.create_workflow_run(self.organization, self.user, status=run_status)
+            self.create_notebook_workflow_run(notebook, run)
         self.create_notebook(organization=self.organization, created_by=self.user, title="Manual")
 
         assert self.list_titles(runStatus="completed") == ["Done"]
@@ -485,32 +503,6 @@ class OrganizationNotebookIndexTest(APITestCase):
 
         assert response.status_code == 400
         assert response.data == {"detail": "Unknown run status."}
-
-    def test_run_status_filter_skips_source_types_without_a_producer(self) -> None:
-        for title, source_fields in (
-            ("Manual", {}),
-            (
-                "Metric",
-                {
-                    "source_type": "metric_open_period",
-                    "source_key": "metric_open_period:1:1",
-                    "source_revision": 1,
-                },
-            ),
-            (
-                "Unregistered",
-                {"source_type": "issue", "source_key": "issue:1", "source_revision": 1},
-            ),
-        ):
-            notebook = self.create_notebook(
-                organization=self.organization,
-                created_by=self.user,
-                title=title,
-                **source_fields,
-            )
-            self.create_investigation_orchestration_run(investigation=notebook, status="completed")
-
-        assert self.list_titles(runStatus="completed") == ["Manual", "Metric"]
 
     def test_no_run_status_is_known_without_producers(self) -> None:
         with mock.patch.dict(PRODUCERS, clear=True):
@@ -548,6 +540,7 @@ class OrganizationNotebookIndexTest(APITestCase):
             {"trigger": "someone"},
             {"strategy": "unknown"},
             {"trigger": "me", "strategy": "breached_metric_investigation"},
+            {"trigger": "detector", "strategy": "breached_metric_investigation"},
             {"runStatus": "unknown"},
             {"sort": "title"},
         ):
@@ -585,10 +578,6 @@ class OrganizationNotebookIndexTest(APITestCase):
             public_schema = CustomGenerator().get_schema(public=True)
         base = "/api/0/organizations/{organization_id_or_slug}/notebooks/"
         detail_path = base + "{notebook_id}/"
-        orchestration_path = (
-            "/api/0/organizations/{organization_id_or_slug}/investigations/"
-            "{notebook_id}/orchestration/"
-        )
 
         def validate_response(response: Response, method: str, path: str) -> None:
             assert 200 <= response.status_code < 300, response.data
@@ -637,22 +626,19 @@ class OrganizationNotebookIndexTest(APITestCase):
         validate_response(
             self.client.put(detail_url + "presence/"), "put", detail_path + "presence/"
         )
-        validate_response(
-            self.client.get(detail_url + "title-generation/"),
-            "get",
-            detail_path + "title-generation/",
-        )
 
-        agentic = self.client.post(
-            reverse(
-                "sentry-api-0-organization-investigations",
-                kwargs={"organization_id_or_slug": self.organization.slug},
-            ),
-            data={"source": {"type": "manual"}},
-            format="json",
-        )
+        with mock.patch(
+            "sentry.investigations.endpoints.organization_investigation_start.start_workflow_run",
+            return_value=Response({}, status=202),
+        ):
+            agentic = self.client.post(
+                reverse(
+                    "sentry-api-0-organization-investigations",
+                    kwargs={"organization_id_or_slug": self.organization.slug},
+                ),
+                data={"source": {"type": "manual", "prompt": "Investigate latency"}},
+                format="json",
+            )
         validate_response(
             agentic, "post", "/api/0/organizations/{organization_id_or_slug}/investigations/"
         )
-        orchestration = self.client.get(self.orchestration_url(agentic.data["id"]))
-        validate_response(orchestration, "get", orchestration_path)

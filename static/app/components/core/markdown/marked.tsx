@@ -1,5 +1,6 @@
+import * as Sentry from '@sentry/react';
 import dompurify from 'dompurify';
-import type {MarkedExtension, MarkedToken, Token, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
+import type {MarkedExtension, Token, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
 import {Lexer as MarkedLexer, Marked, marked} from 'marked'; // eslint-disable-line no-restricted-imports
 import {markedHighlight} from 'marked-highlight';
 import Prism from 'prismjs';
@@ -9,15 +10,18 @@ import {loadPrismLanguage} from '@sentry/scraps/codeBlock';
 import type {TagToken} from './extensions/tag';
 import {extensions} from './extensions';
 
-export {MarkedLexer};
-export type {MarkedToken, Token};
+export {Lexer as MarkedLexer} from 'marked'; // eslint-disable-line no-restricted-imports
+export type {MarkedToken, Token} from 'marked'; // eslint-disable-line no-restricted-imports
 export type {ExtendedToken} from './extensions';
 
 // globally registered, applies to all instances
 marked.use({extensions: [...extensions]});
 
 const SAFE_LINK_PATTERN = /^(https?:|mailto:)/i;
-const INTERNAL_PATH_PATTERN = /^\/[^/]/;
+// Browsers read `/\host` as `//host`, so a backslash after the leading slash makes the path external.
+const INTERNAL_PATH_PATTERN = /^\/[^/\\]/;
+// Browsers drop tabs and newlines from URLs, so `/\t/host` also navigates like `//host`.
+const URL_IGNORED_CHARACTERS = /[\t\n\r]/g;
 
 /** One piece of a source string: literal text, or a tag with its parsed body. */
 export type TagSegment =
@@ -117,7 +121,11 @@ export function isSafeHref(href: string): boolean {
 
 export function isInternalHref(href: string): boolean {
   try {
-    return INTERNAL_PATH_PATTERN.test(decodeURIComponent(unescape(href)));
+    const decoded = decodeURIComponent(unescape(href)).replace(
+      URL_IGNORED_CHARACTERS,
+      ''
+    );
+    return INTERNAL_PATH_PATTERN.test(decoded);
   } catch {
     return false;
   }
@@ -205,9 +213,7 @@ export function sanitizeHtml(html: MarkedOutput): TrustedHTML {
 const noHighlightingMarked = new Marked<TrustedHTML, MarkedOutput>({
   async: false,
   renderer: new SafeRenderer(),
-  hooks: {
-    postprocess: sanitizeHtml,
-  },
+  hooks: {postprocess: sanitizeHtml},
 });
 
 const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
@@ -231,6 +237,7 @@ const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
 
       return new Promise(resolve => {
         loadPrismLanguage(lang, {
+          logger: Sentry.logger,
           onError: () => {
             resolve(code);
           },
@@ -252,13 +259,7 @@ const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
       });
     },
   }) as unknown as MarkedExtension<TrustedHTML, MarkedOutput>
-).use({
-  async: true,
-  renderer: new SafeRenderer(),
-  hooks: {
-    postprocess: sanitizeHtml,
-  },
-});
+).use({async: true, renderer: new SafeRenderer(), hooks: {postprocess: sanitizeHtml}});
 
 /**
  * Renders markdown and sanitizes the output.

@@ -9,12 +9,8 @@ type StackTraceView = 'stacktrace_issue_details';
 export type EcosystemEventParameters = {
   'data_forwarding.add_forwarder_clicked': Record<string, unknown>;
   'data_forwarding.back_button_clicked': Record<string, unknown>;
-  'data_forwarding.delete_cancelled': {
-    provider?: DataForwarderProviderSlug;
-  };
-  'data_forwarding.delete_confirmed': {
-    provider?: DataForwarderProviderSlug;
-  };
+  'data_forwarding.delete_cancelled': {provider?: DataForwarderProviderSlug};
+  'data_forwarding.delete_confirmed': {provider?: DataForwarderProviderSlug};
   'data_forwarding.docs_link_clicked': Record<string, unknown>;
   'data_forwarding.edit_clicked': Record<string, unknown>;
   'data_forwarding.edit_complete': {
@@ -47,9 +43,6 @@ export type EcosystemEventParameters = {
   'integrations.stacktrace_link_clicked': {
     group_id: number;
     provider: string;
-    view: StackTraceView;
-  } & BaseEventAnalyticsParams;
-  'integrations.stacktrace_link_cta_dismissed': {
     view: StackTraceView;
   } & BaseEventAnalyticsParams;
   'integrations.stacktrace_manual_option_clicked': {
@@ -86,8 +79,6 @@ export const ecosystemEventMap: Record<EcosystemEventKeys, string | null> = {
   'data_forwarding.setup_complete': 'Data Forwarding: Setup Complete',
   'integrations.stacktrace_complete_setup': 'Integrations: Stacktrace Complete Setup',
   'integrations.stacktrace_link_clicked': 'Integrations: Stacktrace Link Clicked',
-  'integrations.stacktrace_link_cta_dismissed':
-    'Integrations: Stacktrace Link CTA Dismissed',
   'integrations.stacktrace_manual_option_clicked':
     'Integrations: Stacktrace Manual Option Clicked',
   'integrations.stacktrace_start_setup': 'Integrations: Stacktrace Start Setup',

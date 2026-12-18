@@ -10,30 +10,26 @@ import {ListItem} from 'sentry/components/list/listItem';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {EventUsers} from 'admin/components/eventUsers';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {getLogQuery} from 'admin/utils';
 
 import {DynamicSamplingPanel} from './dynamicSamplingPanel';
 
 export function ProjectDetails() {
-  const {projectId, orgId} = useParams<{
-    orgId: string;
-    projectId: string;
-  }>();
+  const {projectId, orgId} = useParams<{orgId: string; projectId: string}>();
   // This admin view fetches project details without `collapse=organization`,
   // so the backend returns a full Organization rather than the minimal
   // {id, slug} shape used elsewhere.
@@ -47,16 +43,13 @@ export function ProjectDetails() {
     )
   );
   const api = useApi();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [activeDataType, setActiveDataType] = useCustomerStatsDataType();
 
   const handleRemoveEmail = async (userHash: string) => {
     const endpoint = `/projects/${orgId}/${projectId}/users/${userHash}/`;
 
     try {
-      await api.requestPromise(endpoint, {
-        method: 'DELETE',
-      });
+      await api.requestPromise(endpoint, {method: 'DELETE'});
       toast.success('User email has been removed.');
     } catch {
       toast.error('Failed to remove email.');
@@ -69,17 +62,6 @@ export function ProjectDetails() {
   if (isError) {
     return <LoadingError />;
   }
-
-  const activeDataType = (): DataCategoryExact => {
-    return (location.query.dataType as DataCategoryExact) ?? DataCategoryExact.ERROR;
-  };
-
-  const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({
-      pathname: location.pathname,
-      query: {...location.query, dataType},
-    });
-  };
 
   const organization = data.organization;
   let orgUrl = `/organizations/${organization.slug}/`;
@@ -110,10 +92,7 @@ export function ProjectDetails() {
         <DetailLabel title="Created">{moment(data.dateCreated).fromNow()}</DetailLabel>
         <DetailLabel title="Logs">
           <ExternalLink
-            href={getLogQuery('project', {
-              organizationId: orgId,
-              projectId: data.slug,
-            })}
+            href={getLogQuery('project', {organizationId: orgId, projectId: data.slug})}
           >
             {'Project'}
           </ExternalLink>
@@ -128,10 +107,7 @@ export function ProjectDetails() {
           </ExternalLink>
           ,{' '}
           <ExternalLink
-            href={getLogQuery('audit', {
-              organizationId: orgId,
-              projectId: data.slug,
-            })}
+            href={getLogQuery('audit', {organizationId: orgId, projectId: data.slug})}
           >
             {'Audit'}
           </ExternalLink>
@@ -159,15 +135,13 @@ export function ProjectDetails() {
         rootName="Projects"
         name={`${data.slug} (${organization.name})`}
         sections={[
-          {
-            content: overview,
-          },
+          {content: overview},
           {
             noPanel: true,
             content: (
               <CustomerStatsFilters
-                dataType={activeDataType()}
-                onChange={handleStatsTypeChange}
+                dataType={activeDataType}
+                onChange={setActiveDataType}
                 organization={organization}
               />
             ),
@@ -176,22 +150,20 @@ export function ProjectDetails() {
             name: 'Usage Stats',
             content: (
               <CustomerStats
-                dataType={activeDataType()}
+                dataType={activeDataType}
                 orgSlug={orgId}
                 projectId={data.id}
               />
             ),
           },
-          {
-            noPanel: true,
-            content: eventUsers,
-          },
+          {noPanel: true, content: eventUsers},
           {
             noPanel: true,
             content: (
               <DynamicSamplingPanel projectId={data.id} organization={organization} />
             ),
           },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} project={data} />},
         ]}
       />
     </div>

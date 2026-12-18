@@ -1,3 +1,4 @@
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 
@@ -13,8 +14,6 @@ import {Hovercard} from 'sentry/components/hovercard';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
@@ -23,15 +22,12 @@ import type {IssueSortOptions} from 'sentry/views/issueList/utils';
 
 import {createIssueViewFromUrl} from './createIssueViewFromUrl';
 import {CreateIssueViewModal} from './createIssueViewModal';
-import {getIssueViewQueryParams} from './getIssueViewQueryParams';
+import {makeIssueViewLocation} from './getIssueViewQueryParams';
 import {useIssueViewUnsavedChanges} from './useIssueViewUnsavedChanges';
 import {useSelectedGroupSearchView} from './useSelectedGroupSeachView';
 import {canEditIssueView} from './utils';
 
-type IssueViewSaveButtonProps = {
-  query: string;
-  sort: IssueSortOptions;
-};
+type IssueViewSaveButtonProps = {query: string; sort: IssueSortOptions};
 
 function SegmentedIssueViewSaveButton({
   openCreateIssueViewModal,
@@ -39,7 +35,7 @@ function SegmentedIssueViewSaveButton({
   openCreateIssueViewModal: () => void;
 }) {
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
   const navigate = useNavigate();
   const {hasUnsavedChanges} = useIssueViewUnsavedChanges();
   const {data: view} = useSelectedGroupSearchView();
@@ -51,10 +47,7 @@ function SegmentedIssueViewSaveButton({
   const discardUnsavedChanges = () => {
     if (view) {
       trackAnalytics('issue_views.reset.clicked', {organization});
-      navigate({
-        pathname: location.pathname,
-        query: getIssueViewQueryParams({view}),
-      });
+      navigate(makeIssueViewLocation({orgSlug: organization.slug, view}));
     }
   };
 
@@ -62,11 +55,7 @@ function SegmentedIssueViewSaveButton({
     if (view) {
       trackAnalytics('issue_views.save.clicked', {organization, source: 'button'});
       updateGroupSearchView(
-        {
-          id: view.id,
-          name: view.name,
-          ...createIssueViewFromUrl({query: location.query}),
-        },
+        {id: view.id, name: view.name, ...createIssueViewFromUrl(search, view.querySort)},
         {
           onSuccess: () => {
             toast.success(t('Saved changes'));

@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
@@ -7,8 +6,13 @@ import type {
   BreadcrumbListProps,
   BreadcrumbTitleItem,
 } from '@sentry/scraps/breadcrumbList';
-import type {TabListItemProps} from '@sentry/scraps/tabs';
-import {TabList} from '@sentry/scraps/tabs';
+import {Container, Flex} from '@sentry/scraps/layout';
+import {
+  LinkTabs,
+  Tabs,
+  type LinkTabListItemProps,
+  type TabsComponents,
+} from '@sentry/scraps/tabs';
 
 import * as Layout from 'sentry/components/layouts/thirds';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
@@ -33,7 +37,7 @@ import {
   isModuleVisible,
 } from './utils';
 
-export type Props = {
+export type Props<T extends string = string> = {
   domainBaseUrl: string;
   domainTitle: string;
   modules: ModuleName[];
@@ -42,10 +46,14 @@ export type Props = {
   additonalHeaderActions?: React.ReactNode;
   headerTitle?: string | BreadcrumbTitleItem;
   hideDefaultTabs?: boolean;
-  tabs?: {onTabChange: (key: string) => void; tabList: React.ReactNode; value: string};
+  tabs?: {
+    onTabChange: (key: T) => void;
+    renderTabList: (TabList: TabsComponents<T>['TabList']) => React.ReactNode;
+    value: T;
+  };
 };
 
-export function DomainViewHeader({
+export function DomainViewHeader<T extends string = string>({
   modules,
   headerTitle,
   domainTitle,
@@ -55,7 +63,7 @@ export function DomainViewHeader({
   additionalBreadCrumbs = [],
   domainBaseUrl,
   tabs,
-}: Props) {
+}: Props<T>) {
   const organization = useOrganization();
   const location = useLocation();
   const moduleURLBuilder = useModuleURLBuilder();
@@ -68,12 +76,7 @@ export function DomainViewHeader({
   const isAgentMonitoring = view === 'ai-agents';
   const isSessionsInsights = selectedModule === ModuleName.SESSIONS;
 
-  const tabValue =
-    hideDefaultTabs && tabs?.value ? tabs.value : (selectedModule ?? OVERVIEW_PAGE_TITLE);
-
-  const globalQuery = {
-    ...extractSelectionParameters(location?.query),
-  };
+  const globalQuery = {...extractSelectionParameters(location?.query)};
 
   // The domain link is only useful when there is a deeper page below it;
   // otherwise the domain itself is the current page title.
@@ -89,7 +92,7 @@ export function DomainViewHeader({
         ]
       : undefined;
 
-  const tabList: TabListItemProps[] = [
+  const tabList = [
     {
       key: OVERVIEW_PAGE_TITLE,
       children: OVERVIEW_PAGE_TITLE,
@@ -106,7 +109,7 @@ export function DomainViewHeader({
           query: globalQuery,
         },
       })),
-  ];
+  ] satisfies LinkTabListItemProps[];
 
   const feedbackConfig: Array<[boolean, {owner: string; source: string}]> = [
     [isAgentMonitoring, {owner: 'telemetry-experience', source: 'agent-monitoring'}],
@@ -141,16 +144,36 @@ export function DomainViewHeader({
           <TopBar.Slot name="actions">{additonalHeaderActions}</TopBar.Slot>
         )}
         <TopBar.Slot name="feedback" feedbackOptions={feedbackOptions} />
-        <Layout.HeaderTabs value={tabValue} onChange={tabs?.onTabChange}>
-          {!hideDefaultTabs && (
-            <TabList>
-              {tabList.map(tab => (
-                <TabList.Item {...tab} key={tab.key} />
-              ))}
-            </TabList>
-          )}
-          {hideDefaultTabs && tabs?.tabList}
-        </Layout.HeaderTabs>
+        <Container column="1 / -1">
+          {tabsRootProps =>
+            hideDefaultTabs && tabs ? (
+              <Tabs
+                aria-label={domainTitle}
+                value={tabs.value}
+                onChange={tabs.onTabChange}
+                {...tabsRootProps}
+              >
+                {({TabList}) => tabs.renderTabList(TabList)}
+              </Tabs>
+            ) : (
+              <LinkTabs
+                aria-label={domainTitle}
+                value={selectedModule ?? OVERVIEW_PAGE_TITLE}
+                {...tabsRootProps}
+              >
+                {({TabList}) =>
+                  !hideDefaultTabs && (
+                    <TabList>
+                      {tabList.map(tab => (
+                        <TabList.Item {...tab} key={tab.key} />
+                      ))}
+                    </TabList>
+                  )
+                }
+              </LinkTabs>
+            )
+          }
+        </Container>
       </Layout.Header>
     </Fragment>
   );
@@ -170,21 +193,14 @@ function TabLabel({moduleName}: TabLabelProps) {
 
   if (hasTrailingBadge) {
     return (
-      <TabContainer>
+      <Flex display="inline-flex" align="center" gap="md">
         {moduleTitles[moduleName]}
         {isModuleConsideredNew(moduleName) && <FeatureBadge type="new" />}
         {isModuleInBeta(moduleName) && <FeatureBadge type="beta" />}
         {showBusinessIcon && <IconBusiness />}
-      </TabContainer>
+      </Flex>
     );
   }
 
   return moduleTitles[moduleName];
 }
-
-const TabContainer = styled('div')`
-  display: inline-flex;
-  align-items: center;
-  text-align: left;
-  gap: ${p => p.theme.space.md};
-`;

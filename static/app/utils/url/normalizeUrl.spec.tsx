@@ -77,6 +77,13 @@ describe('normalizeUrl', () => {
       ['/settings/acme/seer/repos/', '/settings/seer/repos/'],
       ['/settings/seer/repos/', '/settings/seer/repos/'],
 
+      // Non-settings paths with a settings segment should stay the same
+      ['/monitors/new/settings/', '/monitors/new/settings/'],
+      [
+        '/monitors/new/settings/?detectorType=uptime_domain_failure',
+        '/monitors/new/settings/?detectorType=uptime_domain_failure',
+      ],
+
       ['/join-request/acme', '/join-request/'],
       ['/join-request/acme/', '/join-request/'],
       ['/onboarding/acme/', '/onboarding/'],
@@ -140,12 +147,7 @@ describe('normalizeUrl', () => {
     result = normalizeUrl({pathname: '/settings/acme/'});
     expect(result.pathname).toBe('/settings/organization/');
 
-    result = normalizeUrl(
-      {pathname: '/settings/acme/'},
-      {
-        forceCustomerDomain: false,
-      }
-    );
+    result = normalizeUrl({pathname: '/settings/acme/'}, {forceCustomerDomain: false});
     expect(result.pathname).toBe('/settings/organization/');
 
     result = normalizeUrl({pathname: '/settings/sentry/members'});
@@ -171,22 +173,12 @@ describe('normalizeUrl', () => {
 
     // Normalizes urls if options.customerDomain is true and orgslug.sentry.io isn't being used
     ConfigStore.set('customerDomain', null);
-    result = normalizeUrl(
-      {pathname: '/settings/acme/'},
-      {
-        forceCustomerDomain: true,
-      }
-    );
+    result = normalizeUrl({pathname: '/settings/acme/'}, {forceCustomerDomain: true});
     expect(result.pathname).toBe('/settings/organization/');
 
     result = normalizeUrl(
-      {
-        pathname: '/organizations/albertos-apples/issues',
-        query: {q: 'all'},
-      },
-      {
-        forceCustomerDomain: true,
-      }
+      {pathname: '/organizations/albertos-apples/issues', query: {q: 'all'}},
+      {forceCustomerDomain: true}
     );
     expect(result.pathname).toBe('/issues');
   });

@@ -70,15 +70,6 @@ export function ListBoxOption({
       label
     );
 
-  // Not memoized: optionProps contains press event handlers from useOption/usePress
-  // that capture the current selection state and must stay up-to-date.
-
-  const labelPropsMemo = useMemo(
-    () => ({...labelProps, as: typeof label === 'string' ? 'p' : 'div'}) as const,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [labelProps.id, label]
-  );
-
   const reserveLeadingSlot = useReserveLeadingSlot();
   const {leadingItems}: Pick<ListItemProps, 'leadingItems'> = item.props;
   const leadingItemsMemo = useMemo(() => {
@@ -140,7 +131,7 @@ export function ListBoxOption({
       isSelected={isSelected}
       isFocused={listState.selectionManager.isFocused && isFocused}
       priority={priority ? 'primary' : 'default'}
-      labelProps={labelPropsMemo}
+      labelProps={{...labelProps, as: typeof label === 'string' ? 'p' : 'div'}}
       leadingItems={leadingItemsMemo}
       innerWrapProps={{
         paddingLeft: getOptionPaddingLeft({

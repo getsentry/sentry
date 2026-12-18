@@ -4,12 +4,12 @@ import type {Location} from 'history';
 
 import {DEFAULT_REPLAY_LIST_SORT} from 'sentry/components/replays/table/useReplayTableSort';
 import type {Organization} from 'sentry/types/organization';
+import type {ReplayListLocationQuery} from 'sentry/types/replay';
+import {REPLAY_LIST_FIELDS} from 'sentry/types/replay';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {doDiscoverQuery} from 'sentry/utils/discover/genericDiscoverQuery';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
-import type {ReplayListLocationQuery} from 'sentry/views/explore/replays/types';
-import {REPLAY_LIST_FIELDS} from 'sentry/views/explore/replays/types';
 
 type Options = {
   location: Location;
@@ -17,10 +17,10 @@ type Options = {
   replayIdsEventView: EventView;
 };
 
-export type EventSpanData = {
+type SegmentSpanRow = {
   'count()': number;
   replayId: string;
-  'span_ops_breakdown.relative': string;
+  'span.duration': number;
   'spans.browser': null | number;
   'spans.db': null | number;
   'spans.http': null | number;
@@ -28,14 +28,15 @@ export type EventSpanData = {
   'spans.ui': null | number;
   timestamp: string;
   trace: string;
+};
+
+// The replay table's slowest transaction column renders `transaction.duration`.
+export type EventSpanData = Omit<SegmentSpanRow, 'span.duration'> & {
   'transaction.duration': number;
 };
 
 type Return = {
-  data: null | {
-    events: EventSpanData[];
-    replayRecordsEventView: EventView;
-  };
+  data: null | {events: EventSpanData[]; replayRecordsEventView: EventView};
   fetchError: any;
   isFetching: boolean;
   pageLinks: null | string;
@@ -59,7 +60,7 @@ export function useReplaysFromTransaction({
   const {cursor} = location.query;
   const fetchReplayIds = useCallback(async () => {
     try {
-      const [{data}, _textStatus, resp] = await doDiscoverQuery<{data: EventSpanData[]}>(
+      const [{data}, _textStatus, resp] = await doDiscoverQuery<{data: SegmentSpanRow[]}>(
         api,
         `/organizations/${organization.slug}/events/`,
         replayIdsEventView.getEventsAPIPayload({
@@ -70,7 +71,10 @@ export function useReplaysFromTransaction({
       setResponse({
         pageLinks: resp?.getResponseHeader('Link') ?? '',
         replayIds: data.map(record => String(record.replayId)),
-        events: data || [],
+        events: (data || []).map(({'span.duration': duration, ...rest}) => ({
+          ...rest,
+          'transaction.duration': duration,
+        })),
       });
     } catch (err) {
       Sentry.captureException(err);
@@ -101,10 +105,7 @@ export function useReplaysFromTransaction({
 
   return {
     data: replayRecordsEventView
-      ? {
-          events: response.events,
-          replayRecordsEventView,
-        }
+      ? {events: response.events, replayRecordsEventView}
       : null,
     fetchError,
     isFetching: !fetchError && !response.replayIds,

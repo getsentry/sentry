@@ -1,6 +1,5 @@
 import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import trimEnd from 'lodash/trimEnd';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -8,7 +7,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {logout} from 'sentry/actionCreators/account';
 import {
@@ -44,35 +43,25 @@ type AuthPayload = {
   superuserReason?: string;
 };
 
-type AccessDetails = {
-  superuserAccessCategory: string;
-  superuserReason: string;
-};
+type AccessDetails = {superuserAccessCategory: string; superuserReason: string};
 
 type SuperuserStep = {step: 'access'} | {access: AccessDetails; step: 'webauthn'};
 
-type DefaultProps = {
-  closeButton?: boolean;
+type Props = Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header'> & {
+  closeModal: () => void;
+  accessMode?: 'sudo' | 'superuser' | 'staff';
+  /**
+   * Org slug for per-org authorization. When set, the modal shows a
+   * lightweight category + reason form instead of the full U2F flow.
+   */
+  orgSlug?: string;
+  /**
+   * expects a function that returns a Promise
+   */
+  retryRequest?: () => Promise<any>;
 };
 
-type Props = DefaultProps &
-  Pick<ModalRenderProps, 'Body' | 'Footer' | 'Header'> & {
-    closeModal: () => void;
-    accessMode?: 'sudo' | 'superuser' | 'staff';
-    /**
-     * Org slug for per-org authorization. When set, the modal shows a
-     * lightweight category + reason form instead of the full U2F flow.
-     */
-    orgSlug?: string;
-    /**
-     * expects a function that returns a Promise
-     */
-    retryRequest?: () => Promise<any>;
-  };
-
-const passwordSchema = z.object({
-  password: z.string(),
-});
+const passwordSchema = z.object({password: z.string()});
 
 const accessSchema = z.object({
   superuserAccessCategory: z.string().min(1, t('Select an access category')),
@@ -101,16 +90,32 @@ function getErrorType(err: RequestError): ErrorCodes {
   }
 }
 
-export function SudoModal({
+export function SudoModal({Header, ...props}: Props) {
+  // Render the header here, outside the per-state wrappers in SudoModalContent,
+  // so it keeps its DOM node, and focus on its close button, while the content
+  // changes.
+  return (
+    <Fragment>
+      <Header
+        title={
+          props.accessMode === 'staff'
+            ? t('Admin access')
+            : t('Confirm Password to Continue')
+        }
+      />
+      <SudoModalContent {...props} />
+    </Fragment>
+  );
+}
+
+function SudoModalContent({
   closeModal,
   accessMode = 'sudo',
   orgSlug: targetOrgSlug,
   retryRequest,
-  Header,
   Body,
   Footer,
-  closeButton,
-}: Props) {
+}: Omit<Props, 'Header'>) {
   const user = useUser();
   const params = useParams<{orgId?: string}>();
   const api = useApi();
@@ -119,9 +124,7 @@ export function SudoModal({
   const isStaff = accessMode === 'staff';
 
   const [errorType, setErrorType] = useState<ErrorCodes>();
-  const [superuserStep, setSuperuserStep] = useState<SuperuserStep>({
-    step: 'access',
-  });
+  const [superuserStep, setSuperuserStep] = useState<SuperuserStep>({step: 'access'});
 
   const disableU2FForSUForm = ConfigStore.get('disableU2FForSUForm');
 
@@ -217,10 +220,7 @@ export function SudoModal({
 
   const superuserForm = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      superuserAccessCategory: '',
-      superuserReason: '',
-    },
+    defaultValues: {superuserAccessCategory: '', superuserReason: ''},
     validators: {onDynamic: accessSchema},
     onSubmit: async ({value}) => {
       const access = accessSchema.parse(value);
@@ -303,7 +303,7 @@ export function SudoModal({
     const authLoginPath = `/auth/login/?next=${encodeURIComponent(window.location.href)}`;
     const {superuserUrl} = window.__initialData.links;
     if (window.__initialData?.customerDomain && superuserUrl) {
-      return `${trimEnd(superuserUrl, '/')}${authLoginPath}`;
+      return `${superuserUrl.replace(/\/+$/, '')}${authLoginPath}`;
     }
     return authLoginPath;
   };
@@ -328,18 +328,10 @@ export function SudoModal({
 
   const isSelfHosted = ConfigStore.get('isSelfHosted');
   const validateSUForm = ConfigStore.get('validateSUForm');
-  const header = (
-    <Header closeButton={closeButton}>
-      <Heading as="h4">
-        {isStaff ? t('Admin access') : t('Confirm Password to Continue')}
-      </Heading>
-    </Header>
-  );
 
   if (ssoExpired) {
     return (
       <Fragment>
-        {header}
         <Body />
       </Fragment>
     );
@@ -348,7 +340,6 @@ export function SudoModal({
   if (isStaff) {
     return (
       <Fragment>
-        {header}
         <Body>
           <Stack gap="xl">
             {resolvedErrorType && <Alert variant="danger">{resolvedErrorType}</Alert>}
@@ -383,7 +374,6 @@ export function SudoModal({
   ) {
     return (
       <Fragment>
-        {header}
         <Body>
           <LoadingIndicator />
         </Body>
@@ -411,7 +401,6 @@ export function SudoModal({
     if (!isSuperuser && !isOrgAuth) {
       return (
         <Fragment>
-          {header}
           <Body>
             <Stack gap="xl">
               <Text as="p">{introText}</Text>
@@ -431,7 +420,6 @@ export function SudoModal({
 
     return (
       <superuserForm.AppForm form={superuserForm}>
-        {header}
         <Body>
           <Stack gap="xl">
             <Text as="p">{introText}</Text>
@@ -529,7 +517,6 @@ export function SudoModal({
 
   return (
     <passwordForm.AppForm form={passwordForm}>
-      {header}
       <Body>
         <Stack gap="xl">
           <Text as="p">

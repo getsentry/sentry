@@ -1,9 +1,18 @@
 import {Fragment} from 'react';
+import {focusManager} from '@tanstack/react-query';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {AuthConfig} from 'sentry/types/auth';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -26,6 +35,13 @@ describe('AuthLogin', () => {
   beforeEach(() => {
     jest.mocked(trackAnalytics).mockClear();
     ConfigStore.set('singleOrganization', false);
+    ConfigStore.set('messages', []);
+    ConfigStore.set('shouldPreloadData', true);
+  });
+
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    registerOverride('auth:has-signup-form', () => false);
   });
 
   afterAll(() => {
@@ -80,10 +96,7 @@ describe('AuthLogin', () => {
 
   it('does not render the sign-in flow while auth config is loading', async () => {
     const authConfig = Promise.withResolvers<AuthConfig>();
-    MockApiClient.addMockResponse({
-      url: '/auth/config/',
-      body: () => authConfig.promise,
-    });
+    MockApiClient.addMockResponse({url: '/auth/config/', body: () => authConfig.promise});
 
     renderWithLoadingState();
 
@@ -114,11 +127,7 @@ describe('AuthLogin', () => {
     expect(screen.getByText('Authentication ready')).toBeInTheDocument();
     expect(trackAnalytics).toHaveBeenCalledWith(
       'auth.login.rendered',
-      {
-        organization: null,
-        entrypoint: 'generic',
-        state: 'login',
-      },
+      {organization: null, entrypoint: 'generic', state: 'login'},
       {startSession: true}
     );
   });
@@ -267,6 +276,41 @@ describe('AuthLogin', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers password auth to an authenticated non-member of an org without SSO', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {nextUri: '/organizations/'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: true,
+        memberAuthenticated: false,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'password',
+        ssoRequired: false,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: null,
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('textbox', {name: 'Email'})).toBeVisible();
+    expect(screen.getByLabelText('Password')).toBeVisible();
+    expect(
+      screen.getByRole('button', {name: 'Clear organization login context'})
+    ).toBeInTheDocument();
+    expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
+
   it('requires SSO without offering another org in single-org mode', async () => {
     ConfigStore.set('singleOrganization', true);
     mockAuthConfig('sentry');
@@ -329,10 +373,7 @@ describe('AuthLogin', () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     expect(request).toHaveBeenCalledWith(
       '/auth/organizations/acme/demo/',
-      expect.objectContaining({
-        method: 'POST',
-        data: {nextUri: null},
-      })
+      expect.objectContaining({method: 'POST', data: {nextUri: null}})
     );
     expect(screen.getByText('Loading authentication')).toBeInTheDocument();
     expect(
@@ -341,10 +382,7 @@ describe('AuthLogin', () => {
     expect(screen.queryByRole('textbox', {name: 'Email'})).not.toBeInTheDocument();
 
     act(() => {
-      demoLogin.resolve({
-        nextUri: '/organizations/acme/issues/',
-        user: UserFixture(),
-      });
+      demoLogin.resolve({nextUri: '/organizations/acme/issues/', user: UserFixture()});
     });
 
     await waitFor(() =>
@@ -445,6 +483,140 @@ describe('AuthLogin', () => {
       screen.queryByRole('button', {name: 'Clear organization login context'})
     ).not.toBeInTheDocument();
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
+
+  it('shows Django messages, such as SSO failures, to logged-out users', async () => {
+    ConfigStore.set('shouldPreloadData', false);
+    ConfigStore.set('messages', [
+      {level: 'error', message: 'Authentication error: SAML SSO failed'},
+    ]);
+    mockAuthConfig();
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: false,
+        memberAuthenticated: false,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'sso',
+        ssoRequired: true,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: {key: 'saml2', name: 'SAML'},
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'SSO'})).toBeVisible();
+    expect(screen.getByText('Authentication error: SAML SSO failed')).toBeVisible();
+  });
+
+  it('leaves Django messages to the global alerts when data is preloaded', async () => {
+    ConfigStore.set('messages', [
+      {level: 'error', message: 'Authentication error: SAML SSO failed'},
+    ]);
+    mockAuthConfig();
+
+    render(<AuthLogin />);
+
+    expect(await screen.findByRole('textbox', {name: 'Email'})).toBeVisible();
+    expect(
+      screen.queryByText('Authentication error: SAML SSO failed')
+    ).not.toBeInTheDocument();
+  });
+
+  it('resumes on focus after SSO completes in another tab', async () => {
+    mockAuthConfig();
+    const organizationAuth = {
+      authenticated: false,
+      memberAuthenticated: false,
+      canRegister: false,
+      joinRequestUrl: null,
+      loginMethod: 'sso',
+      ssoRequired: true,
+      organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+      provider: {key: 'saml2', name: 'SAML'},
+      warnings: [],
+    };
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: organizationAuth,
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'SSO'})).toBeVisible();
+    act(() => focusManager.setFocused(false));
+
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {nextUri: '/organizations/acme/issues/'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {...organizationAuth, authenticated: true, memberAuthenticated: true},
+    });
+
+    act(() => focusManager.setFocused(true));
+
+    await waitFor(() =>
+      expect(testableWindowLocation.assign).toHaveBeenCalledWith(
+        '/organizations/acme/issues/'
+      )
+    );
+  });
+
+  it('keeps the loaded organization login when a focus refetch fails', async () => {
+    mockAuthConfig();
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: false,
+        memberAuthenticated: false,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'sso',
+        ssoRequired: true,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: {key: 'saml2', name: 'SAML'},
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'SSO'})).toBeVisible();
+    act(() => focusManager.setFocused(false));
+
+    const failedRefetch = MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      statusCode: 503,
+      body: {detail: 'Provider unavailable'},
+    });
+
+    act(() => focusManager.setFocused(true));
+
+    await waitFor(() => expect(failedRefetch).toHaveBeenCalled());
+    expect(screen.getByRole('button', {name: 'SSO'})).toBeVisible();
+    expect(
+      screen.queryByText('Unable to load organization authentication. Please try again.')
+    ).not.toBeInTheDocument();
   });
 
   it('redirects when the authenticated user can access the organization', async () => {
@@ -574,6 +746,61 @@ describe('AuthLogin', () => {
     );
   });
 
+  it('renders social login providers after the built-in providers', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {
+        canRegister: true,
+        githubLoginLink: '/identity/login/github/',
+        hasNewsletter: false,
+        pendingMfa: null,
+        serverHostname: 'sentry.example.com',
+        socialLoginProviders: [
+          {
+            key: 'example-idp',
+            label: 'Example IdP',
+            loginLink: '/identity/login/example-idp/',
+            iconUrl: '/_static/example-idp.svg',
+          },
+        ],
+      } satisfies AuthConfig,
+    });
+
+    render(<AuthLogin />);
+
+    const socialButton = await screen.findByRole('button', {name: 'Example IdP'});
+    expect(socialButton).toHaveAttribute('href', '/identity/login/example-idp/');
+    expect(within(socialButton).getByRole('presentation')).toHaveAttribute(
+      'src',
+      '/_static/example-idp.svg'
+    );
+    expect(
+      screen
+        .getAllByRole('button', {name: /^(GitHub|Example IdP)$/})
+        .map(button => button.textContent)
+    ).toEqual(['GitHub', 'Example IdP']);
+  });
+
+  it('links to registration when a signup form is available', async () => {
+    registerOverride('auth:has-signup-form', () => true);
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {
+        canRegister: false,
+        hasNewsletter: false,
+        pendingMfa: null,
+        serverHostname: 'sentry.example.com',
+      } satisfies AuthConfig,
+    });
+
+    render(<AuthLogin />);
+
+    expect(await screen.findByRole('link', {name: 'Create an account'})).toHaveAttribute(
+      'href',
+      '/auth/register/'
+    );
+  });
+
   it('renders warnings above the configured login banner', async () => {
     const authConfig: AuthConfig = {
       canRegister: true,
@@ -587,10 +814,7 @@ describe('AuthLogin', () => {
       vstsLoginLink: '',
       warning: 'Your session has expired.',
     };
-    MockApiClient.addMockResponse({
-      url: '/auth/config/',
-      body: authConfig,
-    });
+    MockApiClient.addMockResponse({url: '/auth/config/', body: authConfig});
 
     render(<AuthLogin />);
 

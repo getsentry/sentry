@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import isEqual from 'lodash/isEqual';
 import type {ObservableMap} from 'mobx';
 import {action, computed, makeObservable, observable} from 'mobx';
@@ -10,6 +11,7 @@ import type {Choice} from 'sentry/types/core';
 import type {RequestMethod} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
+import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 
 import {addUndoableFormChangeMessage} from './formIndicators';
 import {FormState} from './state';
@@ -419,10 +421,7 @@ export class FormModel {
     const endpoint = this.options.apiEndpoint || '';
     const method = this.options.apiMethod;
 
-    return this.api.requestPromise(endpoint, {
-      method,
-      data,
-    });
+    return this.api.requestPromise(endpoint, {method, data});
   }
 
   /**
@@ -502,9 +501,7 @@ export class FormModel {
 
     let saveSnapshot: SaveSnapshot = this.createSnapshot();
 
-    const request = this.doApiRequest({
-      data: this.getTransformedData(),
-    });
+    const request = this.doApiRequest({data: this.getTransformedData()});
 
     this.setFormSaving();
     request
@@ -677,8 +674,7 @@ export class FormModel {
           this.setError(id, defaultErrorMsg);
         }
 
-        // eslint-disable-next-line no-console
-        console.error('Error saving form field', resp?.responseJSON);
+        Sentry.logger.error('Error saving form field', getErrorLogAttributes(resp));
       });
 
     return request;
@@ -732,10 +728,7 @@ export class FormModel {
   }
 
   setFieldState(id: string, key: string, value: FieldValue) {
-    const state = {
-      ...this.fieldState.get(id),
-      [key]: value,
-    };
+    const state = {...this.fieldState.get(id), [key]: value};
     this.fieldState.set(id, state);
   }
 
@@ -872,9 +865,7 @@ export class MockModel {
   constructor(props: any) {
     this.props = props;
 
-    this.initialData = {
-      [props.name]: props.value,
-    };
+    this.initialData = {[props.name]: props.value};
   }
 
   setValue() {}

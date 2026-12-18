@@ -917,7 +917,11 @@ def get_default_comparators() -> dict[str, list[JSONScrubbingComparator]]:
                 EmailObfuscatingComparator("creator_label"),
             ],
             "sentry.sentryappinstallation": [DateUpdatedComparator("date_updated")],
-            "service_accounts.serviceaccount": [DateUpdatedComparator("date_updated")],
+            "service_accounts.serviceaccount": [
+                DateUpdatedComparator("date_updated"),
+                # Drawn again from the importing install's user ids; see `test_colliding_service_account`.
+                IgnoredComparator("public_user_id"),
+            ],
             "service_accounts.serviceaccountproject": [
                 DateUpdatedComparator("date_updated", "date_added")
             ],
@@ -989,6 +993,9 @@ def get_default_comparators() -> dict[str, list[JSONScrubbingComparator]]:
                 DateUpdatedComparator("date_updated", "date_added")
             ],
             "telemetry_classifiers.telemetryclassifier": [
+                DateUpdatedComparator("date_updated", "date_added"),
+            ],
+            "timeseries_annotations.timeseriesannotation": [
                 DateUpdatedComparator("date_updated", "date_added"),
             ],
             "tempest.tempestcredentials": [

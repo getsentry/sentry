@@ -37,17 +37,20 @@ import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {Actions, CellAction, updateQuery} from 'sentry/views/discover/table/cellAction';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/explore/components/cellActions';
 import {
   CONVERSATION_FIELDS,
+  getMatchedClassifiers,
   type Conversation,
   type ConversationSortField,
   type ConversationUser,
   type useConversations,
 } from 'sentry/views/explore/conversations/hooks/useConversations';
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
+import {normalizeUserValue} from 'sentry/views/explore/conversations/utils/conversationUser';
 import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import {LLMCosts} from 'sentry/views/insights/pages/agents/components/llmCosts';
 import {NegativeCostInfo} from 'sentry/views/insights/pages/agents/components/negativeCostWarning';
@@ -70,6 +73,7 @@ const ROW_HEIGHT = 63;
 
 type ColumnKey =
   | 'conversation'
+  | 'classifiers'
   | 'timeSpan'
   | 'messages'
   | 'errors'
@@ -79,6 +83,7 @@ type ColumnKey =
 
 const COLUMN_ORDER: ColumnKey[] = [
   'conversation',
+  'classifiers',
   'timeSpan',
   'messages',
   'errors',
@@ -91,6 +96,7 @@ const COLUMN_ORDER: ColumnKey[] = [
 // have sensible starting widths that the user can drag to resize.
 const COLUMN_DEFAULTS: Record<ColumnKey, {name: string; width: number}> = {
   conversation: {name: t('Conversation'), width: COL_WIDTH_UNDEFINED},
+  classifiers: {name: t('Classifiers'), width: 180},
   timeSpan: {name: t('Timespan'), width: 120},
   messages: {name: t('Messages'), width: 120},
   errors: {name: t('Errors'), width: 100},
@@ -116,17 +122,13 @@ const COLUMN_WIDTHS_STORAGE_KEY = 'conversation-table-column-widths';
 
 type ColumnWidths = Partial<Record<ColumnKey, number>>;
 
-function isColumnKey(key: string): key is ColumnKey {
-  return Object.hasOwn(COLUMN_DEFAULTS, key);
-}
-
 // Plain-text title/first-message is ellipsized to this length before rendering.
 const CELL_MAX_CHARS = 256;
 
 type CellActionHandler = (
   action: Actions,
   column: TableColumn<keyof TableDataRow>,
-  value: string | number
+  value: TableDataRow[string] | undefined
 ) => void;
 
 export function getConversationTimeSpan(
@@ -135,24 +137,17 @@ export function getConversationTimeSpan(
   return conversation.timeSpan || conversation.generationDuration;
 }
 
-export function normalizeUserField(value: string | null | undefined): string | null {
-  if (!value || value.toLowerCase() === 'none') {
-    return null;
-  }
-  return value;
-}
-
 export function getUserDisplayName(user: ConversationUser): string | null {
   return (
-    normalizeUserField(user.email) ||
-    normalizeUserField(user.username) ||
-    normalizeUserField(user.ip_address) ||
-    normalizeUserField(user.id) ||
+    normalizeUserValue(user.email) ||
+    normalizeUserValue(user.username) ||
+    normalizeUserValue(user.ip_address) ||
+    normalizeUserValue(user.id) ||
     null
   );
 }
 
-export function UserNotInstrumentedTooltip() {
+function UserNotInstrumentedTooltip() {
   return (
     <Text>
       {tct(
@@ -219,38 +214,28 @@ type ConversationsResult = ReturnType<typeof useConversations>;
 
 type ConversationsTableSource = Pick<
   ConversationsResult,
-  'data' | 'error' | 'isFetching' | 'pageLinks' | 'setCursor' | 'unsetCursor'
-> &
-  Partial<Pick<ConversationsResult, 'setSort' | 'sort'>>;
-
-export interface ConversationsTableColumn {
-  key: string;
-  name: string;
-  renderBodyCell: (conversation: Conversation) => React.ReactNode;
-  width: number;
-}
+  | 'data'
+  | 'error'
+  | 'isFetching'
+  | 'pageLinks'
+  | 'setCursor'
+  | 'setSort'
+  | 'sort'
+  | 'unsetCursor'
+>;
 
 interface ConversationsTableProps {
   conversations: ConversationsTableSource;
-  additionalColumns?: ConversationsTableColumn[];
-  disableCellActions?: boolean;
   hidePagination?: boolean;
-  persistColumnWidths?: boolean;
-  projects?: number[];
 }
 
 export function ConversationsTable({
   conversations,
-  additionalColumns,
-  disableCellActions = false,
   hidePagination = false,
-  persistColumnWidths = true,
-  projects,
 }: ConversationsTableProps) {
   const organization = useOrganization();
   const navigate = useNavigate();
   const {selection} = usePageFilters();
-  const detailProjects = projects ?? selection.projects;
   const {data, isFetching, error, pageLinks, setCursor, unsetCursor, sort, setSort} =
     conversations;
 
@@ -260,40 +245,31 @@ export function ConversationsTable({
     parseAsString.withOptions({history: 'replace'})
   );
 
-  const [storedWidths, setStoredWidths] = useLocalStorageState<ColumnWidths>(
+  const [columnWidths, setColumnWidths] = useLocalStorageState<ColumnWidths>(
     COLUMN_WIDTHS_STORAGE_KEY,
     parseStoredColumnWidths
   );
-  const [sessionWidths, setSessionWidths] = useState<Partial<Record<string, number>>>({});
-  const columnWidths: Partial<Record<string, number>> = persistColumnWidths
-    ? storedWidths
-    : sessionWidths;
 
+  const classifiersEnabled = useClassifiersEnabled();
   const columnOrder = useMemo<Array<GridColumnOrder<ColumnKey>>>(
     () =>
-      COLUMN_ORDER.map(key => ({
-        key,
-        name: COLUMN_DEFAULTS[key].name,
-        width: columnWidths[key] ?? COLUMN_DEFAULTS[key].width,
-      })),
-    [columnWidths]
+      COLUMN_ORDER.filter(key => key !== 'classifiers' || classifiersEnabled).map(
+        key => ({
+          key,
+          name: COLUMN_DEFAULTS[key].name,
+          width: columnWidths[key] ?? COLUMN_DEFAULTS[key].width,
+        })
+      ),
+    [classifiersEnabled, columnWidths]
   );
 
   const handleResizeColumn = useCallback(
-    (_columnIndex: number, nextColumn: GridColumnOrder<string>) => {
-      const key = nextColumn.key;
-      if (!persistColumnWidths) {
-        setSessionWidths(current => ({...current, [key]: nextColumn.width}));
-        return;
-      }
-      if (!isColumnKey(key)) {
-        return;
-      }
+    (_columnIndex: number, nextColumn: GridColumnOrder<ColumnKey>) => {
       // Keyed by column rather than by index so a stored width survives a
       // change to the column order.
-      setStoredWidths(current => ({...current, [key]: nextColumn.width}));
+      setColumnWidths(current => ({...current, [nextColumn.key]: nextColumn.width}));
     },
-    [persistColumnWidths, setStoredWidths]
+    [setColumnWidths]
   );
 
   const hasNoTools = useMemo(
@@ -302,27 +278,20 @@ export function ConversationsTable({
     [data]
   );
 
-  const displayedColumns = useMemo<Array<GridColumnOrder<string>>>(() => {
-    const columns = collapseToolsColumnWhenUnused(columnOrder, hasNoTools);
-    if (!additionalColumns?.length) {
-      return columns;
-    }
-    const extraColumns = additionalColumns.map(({key, name, width}) => ({
-      key,
-      name,
-      width: columnWidths[key] ?? width,
-    }));
-    return columns.flatMap(column =>
-      column.key === 'conversation' ? [column, ...extraColumns] : [column]
-    );
-  }, [additionalColumns, columnOrder, columnWidths, hasNoTools]);
+  const displayedColumns = useMemo(
+    () => collapseToolsColumnWhenUnused(columnOrder, hasNoTools),
+    [columnOrder, hasNoTools]
+  );
   const staticColumnWidths = useMemo(
     () =>
       columnWidths.conversation === undefined ||
       columnWidths.conversation === COL_WIDTH_UNDEFINED
-        ? {conversation: `minmax(${COL_WIDTH_MINIMUM}px, 1fr)`}
+        ? {
+            // Keep titles readable when the classifiers column takes up their space.
+            conversation: `minmax(${classifiersEnabled ? 170 : COL_WIDTH_MINIMUM}px, 1fr)`,
+          }
         : undefined,
-    [columnWidths.conversation]
+    [classifiersEnabled, columnWidths.conversation]
   );
 
   const handlePaginate: typeof setCursor = (cursor, pageDelta) => {
@@ -355,7 +324,11 @@ export function ConversationsTable({
       ) {
         return;
       }
-      const url = getConversationDetailUrl(organization.slug, dataRow, detailProjects);
+      const url = getConversationDetailUrl(
+        organization.slug,
+        dataRow,
+        selection.projects
+      );
       // Mirror native link behavior instead of navigating in place: Cmd/Ctrl+click
       // opens a new tab (no features string) and Shift+click opens a new window
       // (a features string makes browsers open a window rather than a tab).
@@ -369,22 +342,16 @@ export function ConversationsTable({
       }
       navigate(url);
     },
-    [detailProjects, navigate, organization.slug]
+    [navigate, organization.slug, selection.projects]
   );
 
   const getColumnSort = useCallback(
-    (column: GridColumnOrder<string>): GridColumnSort | undefined => {
-      if (!isColumnKey(column.key)) {
-        return undefined;
-      }
+    (column: GridColumnOrder<ColumnKey>): GridColumnSort | undefined => {
       const field = SORT_FIELD_BY_COLUMN[column.key];
       if (!field) {
         return undefined;
       }
       const align = RIGHT_ALIGNED_COLUMNS.has(column.key) ? 'right' : undefined;
-      if (!setSort) {
-        return align ? {align} : undefined;
-      }
 
       let direction: 'asc' | 'desc' | undefined;
       if (sort === field) {
@@ -405,23 +372,14 @@ export function ConversationsTable({
   );
 
   const renderBodyCell = useCallback(
-    (column: GridColumnOrder<string>, dataRow: Conversation) => {
-      const additionalColumn = additionalColumns?.find(({key}) => key === column.key);
-      if (additionalColumn) {
-        return additionalColumn.renderBodyCell(dataRow);
-      }
-      if (!isColumnKey(column.key)) {
-        return null;
-      }
-      return (
-        <BodyCell
-          columnKey={column.key}
-          conversation={dataRow}
-          onCellAction={disableCellActions ? undefined : handleCellAction}
-        />
-      );
-    },
-    [additionalColumns, disableCellActions, handleCellAction]
+    (column: GridColumnOrder<ColumnKey>, dataRow: Conversation) => (
+      <BodyCell
+        columnKey={column.key}
+        conversation={dataRow}
+        onCellAction={handleCellAction}
+      />
+    ),
+    [handleCellAction]
   );
 
   return (
@@ -466,11 +424,17 @@ function BodyCell({
 }: {
   columnKey: ColumnKey;
   conversation: Conversation;
-  onCellAction: CellActionHandler | undefined;
+  onCellAction: CellActionHandler;
 }) {
   switch (columnKey) {
     case 'conversation':
       return <ConversationCell conversation={conversation} />;
+    case 'classifiers':
+      return (
+        <TagsCell
+          names={getMatchedClassifiers(conversation.classifiers).map(({name}) => name)}
+        />
+      );
     case 'timeSpan':
       return (
         <FilterCellAction
@@ -544,11 +508,11 @@ function BodyCell({
       );
     }
     case 'tools':
-      return <ToolsCell toolNames={conversation.toolNames} />;
+      return <TagsCell names={conversation.toolNames} />;
     case 'age':
       return (
         <Text align="right" variant="muted">
-          <TimeSince unitStyle="extraShort" date={conversation.endTimestamp} />
+          <TimeSince unitStyle="narrow" date={conversation.endTimestamp} />
         </Text>
       );
     default:
@@ -567,14 +531,10 @@ function FilterCellAction({
   children: React.ReactNode;
   conversationId: string;
   field: string;
-  onCellAction: CellActionHandler | undefined;
+  onCellAction: CellActionHandler;
   type: ColumnValueType;
   value: number;
 }) {
-  if (!onCellAction) {
-    return children;
-  }
-
   const column: TableColumn<keyof TableDataRow> = {
     key: field,
     name: field,
@@ -615,7 +575,7 @@ function getConversationTitle(
   return plainText.length > 0 ? plainText : null;
 }
 
-function ConversationCell({conversation}: {conversation: Conversation}) {
+export function ConversationCell({conversation}: {conversation: Conversation}) {
   // Flattening markdown to plain text renders HTML + parses it, so memoize on
   // the inputs to avoid recomputing on unrelated re-renders (hover, resize).
   const title = useMemo(
@@ -667,7 +627,11 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
   }
 
   return (
-    <Tooltip title={<UserNotInstrumentedTooltip />} skipWrapper>
+    <Tooltip
+      aria-label={t('User instrumentation')}
+      title={<UserNotInstrumentedTooltip />}
+      skipWrapper
+    >
       <Flex align="center" gap="xs">
         <UserIcon size="xs" />
         <Text size="sm" variant="muted">
@@ -741,10 +705,9 @@ export function getVisibleToolCount({
   return visibleCount;
 }
 
-function ToolsCell({toolNames}: {toolNames: string[]}) {
-  const containerRef = useRef<HTMLDivElement>(null);
+function TagsCell({names}: {names: string[]}) {
   const measureRef = useRef<HTMLDivElement>(null);
-  const {width} = useDimensions({elementRef: containerRef});
+  const {ref: containerRef, width} = useDimensions();
 
   const [layout, setLayout] = useState<{
     badgeWidth: number;
@@ -756,7 +719,7 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
   // Tag widths/heights are content-based (independent of the container width),
   // so we only re-measure when the set of tools changes. Join on NUL so tool
   // names containing spaces can't collide into the same key.
-  const toolsKey = toolNames.join('\x00');
+  const namesKey = names.join('\x00');
   useLayoutEffect(() => {
     const el = measureRef.current;
     if (!el) {
@@ -771,11 +734,11 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
       rowHeight: badgeEl?.getBoundingClientRect().height ?? 0,
     });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [toolsKey]);
+  }, [namesKey]);
 
   const visibleCount = useMemo(() => {
     if (!layout || width === 0) {
-      return toolNames.length;
+      return names.length;
     }
     const fitCount = getVisibleToolCount({
       tagWidths: layout.tagWidths,
@@ -787,13 +750,13 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
     // Always keep at least one tag visible; if it can't fit it will be
     // truncated (see maxTagWidth below) rather than dropped into the overflow.
     return Math.max(fitCount, 1);
-  }, [layout, width, toolNames.length]);
+  }, [layout, width, names.length]);
 
-  if (toolNames.length === 0) {
+  if (names.length === 0) {
     return <Text variant="muted">&mdash;</Text>;
   }
 
-  const overflowCount = toolNames.length - visibleCount;
+  const overflowCount = names.length - visibleCount;
 
   // Cap each tag so a long tool name ellipsizes instead of being clipped. When
   // an overflow badge is present, also reserve room for it so it never wraps.
@@ -828,7 +791,7 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
       overflow="hidden"
       style={maxHeight ? {maxHeight} : undefined}
     >
-      {toolNames.slice(0, visibleCount).map((name, index) => (
+      {names.slice(0, visibleCount).map((name, index) => (
         <Tag
           key={`${name}-${index}`}
           variant="muted"
@@ -840,7 +803,7 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
         </Tag>
       ))}
       {overflowCount > 0 && (
-        <Tooltip title={toolNames.slice(visibleCount).join(', ')}>
+        <Tooltip title={names.slice(visibleCount).join(', ')}>
           <Tag variant="muted">{`+${overflowCount}`}</Tag>
         </Tooltip>
       )}
@@ -861,13 +824,13 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
         wrap="wrap"
         gap="xs"
       >
-        {toolNames.map((name, index) => (
+        {names.map((name, index) => (
           <Tag key={`${name}-${index}`} variant="muted" data-tool-tag>
             {name}
           </Tag>
         ))}
         <Tag variant="muted" data-tool-badge>
-          {`+${toolNames.length}`}
+          {`+${names.length}`}
         </Tag>
       </Flex>
     </ToolsContainer>

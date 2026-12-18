@@ -9,10 +9,7 @@ describe('CustomerAuditLog', () => {
   const org = OrganizationFixture();
 
   function mockAuditLogsEndpoint(rows: Array<ReturnType<typeof AdminAuditLogFixture>>) {
-    MockApiClient.addMockResponse({
-      url: '/audit-logs/',
-      body: {rows, filters: {}},
-    });
+    MockApiClient.addMockResponse({url: '/audit-logs/', body: {rows, filters: {}}});
   }
 
   beforeEach(() => {
@@ -83,10 +80,70 @@ describe('CustomerAuditLog', () => {
     ).toBeInTheDocument();
   });
 
-  it('falls back to email when actor name is null', async () => {
+  it('shows the credit applied and the balance after it', async () => {
     const entry = AdminAuditLogFixture({
-      actor: {email: 'staff@sentry.io', name: null},
+      eventType: 'Org: Apply or remove credit',
+      data: {notes: 'Seer refund', balance_change: -1187, new_balance: -101187},
     });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText(
+        'Applied $11.87 credit, balance now $1,011.87 credit: Seer refund'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('shows the credit removed and the balance after it', async () => {
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Apply or remove credit',
+      data: {balance_change: 500, new_balance: -1500},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText('Removed $5.00 credit, balance now $15.00 credit')
+    ).toBeInTheDocument();
+  });
+
+  it('shows only the notes of a credit entry written before amounts were stored', async () => {
+    // Entries from May to September 2024 stored only these two fields.
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Apply or remove credit',
+      data: {notes: 'Seer refund', org_slug: 'org-slug'},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(await screen.findByText('Seer refund')).toBeInTheDocument();
+    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
+  });
+
+  it('shows the amount of a ledger credit grant', async () => {
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Grant ledger credit',
+      data: {notes: 'goodwill', amount: 2500},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText('Granted $25.00 credit: goodwill')
+    ).toBeInTheDocument();
+  });
+
+  it('falls back to email when actor name is null', async () => {
+    const entry = AdminAuditLogFixture({actor: {email: 'staff@sentry.io', name: null}});
 
     mockAuditLogsEndpoint([entry]);
 

@@ -1,7 +1,7 @@
 import {Fragment, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query';
-import {parseAsString, useQueryState} from 'nuqs';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag, type TagProps} from '@sentry/scraps/badge';
@@ -12,6 +12,7 @@ import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
@@ -19,25 +20,31 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getCells} from 'sentry/utils/cells';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
-type RowStatus = 'match' | 'mismatch' | 'legacy_only' | 'platform_only';
+type RowStatus =
+  | 'match'
+  | 'mismatch'
+  | 'expected_mismatch'
+  | 'legacy_only'
+  | 'platform_only';
+
+type InvoiceRef = {date_added: string; guid: string};
 
 type Row = {
   delta_cents: number;
   delta_pct: number | null;
-  // guid is present only when the side has exactly one invoice in the window
-  // (otherwise there's no single invoice to deep-link to).
   legacy_amount: number | null;
   legacy_invoice_count: number;
-  legacy_invoice_guid: string | null;
   organization_id: number;
   organization_slug: string | null;
   platform_amount: number | null;
   platform_invoice_count: number;
-  platform_invoice_guid: string | null;
   status: RowStatus;
+  // Why the backend considers the mismatch expected. Absent from older backends.
+  expected_mismatch_reason?: string | null;
+  // Oldest first. Absent from backends that don't list invoices yet.
+  legacy_invoices?: InvoiceRef[];
+  platform_invoices?: InvoiceRef[];
 };
 
 type Summary = {
@@ -52,16 +59,18 @@ type Summary = {
   rows_page_size: number;
   rows_total_pages: number;
   start: string;
+  // Absent from backends that list every row, including small mismatches.
+  hidden_small_mismatch_count?: number;
+  listed_row_count?: number;
+  min_listed_mismatch_cents?: number;
 };
 
-type ComparisonResponse = {
-  rows: Row[];
-  summary: Summary;
-};
+type ComparisonResponse = {rows: Row[]; summary: Summary};
 
 const STATUS_VARIANT: Record<RowStatus, TagProps['variant']> = {
   match: 'success',
   mismatch: 'warning',
+  expected_mismatch: 'muted',
   legacy_only: 'danger',
   platform_only: 'danger',
 };
@@ -74,24 +83,72 @@ function formatDollars(cents: number | null) {
   return `$${dollars.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 }
 
-// Render a dollar amount, deep-linking to the admin invoice detail page when
-// the side has a single invoice. AdminInvoiceDetailsEndpoint resolves legacy
-// and platform invoices alike by guid, and unlike the org-scoped receipts
-// page it doesn't hide legacy shadow invoices for migrated orgs.
-function InvoiceAmount({
+// `MM/DD` of the UTC day, matching the whole-UTC-day window.
+function formatInvoiceDay(iso: string): string {
+  return utcDay(Date.parse(iso)).slice(5).replace('-', '/');
+}
+
+// Most invoices land just after 00:00 UTC, so a side's dates are often the
+// same day; the full time and guid tell them apart.
+function describeInvoice(invoice: InvoiceRef): string {
+  const created = new Date(invoice.date_added)
+    .toISOString()
+    .slice(0, 16)
+    .replace('T', ' ');
+  return `Invoice ${invoice.guid}, created ${created} UTC`;
+}
+
+// Render a side's total followed by the day of each of its invoices, each
+// deep-linked to the admin invoice detail page. AdminInvoiceDetailsEndpoint
+// resolves legacy and platform invoices alike by guid, and unlike the
+// org-scoped receipts page it doesn't hide legacy shadow invoices for
+// migrated orgs.
+function InvoiceSide({
   cents,
-  guid,
+  count,
+  invoices,
   region,
 }: {
   cents: number | null;
-  guid: string | null;
+  count: number;
+  invoices: InvoiceRef[] | undefined;
   region: string | undefined;
 }) {
   const amount = formatDollars(cents);
-  if (!guid || !region) {
+  if (invoices === undefined) {
+    return (
+      <Fragment>
+        {amount}{' '}
+        <Text size="sm" variant="muted">
+          ({count})
+        </Text>
+      </Fragment>
+    );
+  }
+  if (invoices.length === 0) {
     return amount;
   }
-  return <Link to={`/_admin/invoices/${region}/${guid}/`}>{amount}</Link>;
+  return (
+    <Fragment>
+      {amount} (
+      {invoices.map((invoice, i) => {
+        const day = formatInvoiceDay(invoice.date_added);
+        return (
+          <Fragment key={invoice.guid}>
+            {i > 0 && ', '}
+            <Tooltip title={describeInvoice(invoice)} skipWrapper>
+              {region ? (
+                <Link to={`/_admin/invoices/${region}/${invoice.guid}/`}>{day}</Link>
+              ) : (
+                <span>{day}</span>
+              )}
+            </Tooltip>
+          </Fragment>
+        );
+      })}
+      )
+    </Fragment>
+  );
 }
 
 function formatPercent(pct: number | null) {
@@ -141,8 +198,7 @@ function utcDay(ms: number): string {
 }
 
 // The URL carries days only. Anything else is ignored.
-function parseDayParam(value: unknown): string | undefined {
-  const day = firstQueryValue(value);
+function parseDayParam(day: string | null): string | undefined {
   return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && utcDay(Date.parse(day)) === day
     ? day
     : undefined;
@@ -151,38 +207,50 @@ function parseDayParam(value: unknown): string | undefined {
 const PAGE_SIZE_OPTIONS: readonly number[] = [25, 50, 100, 250];
 const DEFAULT_PAGE_SIZE = 50;
 
-function firstQueryValue(value: unknown): string | undefined {
-  if (Array.isArray(value)) {
-    return value[0];
-  }
-  return typeof value === 'string' ? value : undefined;
-}
-
-function parsePageParam(value: unknown): number {
-  const n = Number(firstQueryValue(value));
+function parsePageParam(value: string | null): number {
+  const n = Number(value);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
 }
 
-function parsePageSizeParam(value: unknown): number {
-  const n = Number(firstQueryValue(value));
+function parsePageSizeParam(value: string | null): number {
+  const n = Number(value);
   return PAGE_SIZE_OPTIONS.includes(n) ? n : DEFAULT_PAGE_SIZE;
+}
+
+const DEFAULT_MIN_MISMATCH_DOLLARS = 1;
+
+// A non-negative dollar amount, or undefined. `Number('')` is 0, so an
+// empty field would otherwise silently mean "show every mismatch".
+function parseDollars(value: string | null): number | undefined {
+  const raw = value?.trim();
+  if (!raw) {
+    return undefined;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 export function InvoiceComparison() {
   const cells = getCells();
-  const location = useLocation();
-  const navigate = useNavigate();
 
   // URL is the source of truth for everything that affects the query and
   // the displayed paginator state, so refresh / share-link reproduces the
   // exact view. Local state only tracks what the user is typing in the
   // date inputs before they click Run.
-  const [queryRegion, setQueryRegion] = useQueryState('region', parseAsString);
-  const cell = cells.find(c => c.name === queryRegion) ?? cells[0] ?? null;
-  const queryStart = parseDayParam(location.query.start);
-  const queryEnd = parseDayParam(location.query.end);
-  const rowsPage = parsePageParam(location.query.rows_page);
-  const pageSize = parsePageSizeParam(location.query.page_size);
+  const [query, setQuery] = useQueryStates({
+    region: parseAsString,
+    start: parseAsString,
+    end: parseAsString,
+    rows_page: parseAsString,
+    page_size: parseAsString,
+    min_mismatch: parseAsString,
+  });
+  const cell = cells.find(c => c.name === query.region) ?? cells[0] ?? null;
+  const queryStart = parseDayParam(query.start);
+  const queryEnd = parseDayParam(query.end);
+  const rowsPage = parsePageParam(query.rows_page);
+  const pageSize = parsePageSizeParam(query.page_size);
+  const minMismatch = parseDollars(query.min_mismatch) ?? DEFAULT_MIN_MISMATCH_DOLLARS;
 
   // Without a window in the URL (first visit, or a link that only carries
   // pagination params) query yesterday, the last complete UTC day, so the
@@ -200,6 +268,8 @@ export function InvoiceComparison() {
 
   const [startInput, setStartInput] = useState(startDay);
   const [endInput, setEndInput] = useState(endDay);
+  const [minMismatchInput, setMinMismatchInput] = useState(String(minMismatch));
+  const minMismatchInputValue = parseDollars(minMismatchInput);
 
   // Keep the date inputs in sync with the window being shown on back/forward
   // and in-app navigation (e.g. opening a shared link). Keyed on the shown
@@ -214,6 +284,11 @@ export function InvoiceComparison() {
     if (endDay) {
       setEndInput(endDay);
     }
+  }
+  const [shownMinMismatch, setShownMinMismatch] = useState(minMismatch);
+  if (shownMinMismatch !== minMismatch) {
+    setShownMinMismatch(minMismatch);
+    setMinMismatchInput(String(minMismatch));
   }
 
   // Written into every URL this page rewrites, so a refresh or shared link
@@ -233,6 +308,7 @@ export function InvoiceComparison() {
         end: hasWindow ? endDay : undefined,
         rows_page: rowsPage,
         rows_page_size: pageSize,
+        min_mismatch_cents: Math.round(minMismatch * 100),
       },
       staleTime: 0,
     }),
@@ -247,18 +323,11 @@ export function InvoiceComparison() {
   // API and UI actually use — and refresh / share-links reproduce the
   // intended view. Done eagerly (not gated on `data`) since the validity
   // check is purely client-side.
-  const rawPageSize = firstQueryValue(location.query.page_size);
   useEffect(() => {
-    if (rawPageSize !== undefined && rawPageSize !== String(pageSize)) {
-      navigate(
-        {
-          pathname: location.pathname,
-          query: {...location.query, ...pinnedWindow, page_size: String(pageSize)},
-        },
-        {replace: true}
-      );
+    if (query.page_size !== null && query.page_size !== String(pageSize)) {
+      setQuery({...pinnedWindow, page_size: String(pageSize)});
     }
-  }, [rawPageSize, pageSize, navigate, location.pathname, location.query, pinnedWindow]);
+  }, [query.page_size, pageSize, setQuery, pinnedWindow]);
 
   // If the backend clamped our requested page (e.g. user landed on
   // ?rows_page=99 against a 2-page result), rewrite the URL to the
@@ -272,73 +341,47 @@ export function InvoiceComparison() {
     if (!data || isPlaceholderData) {
       return;
     }
-    const fixes: Record<string, string> = {};
     if (data.summary.rows_page !== rowsPage) {
-      fixes.rows_page = String(data.summary.rows_page);
+      setQuery({...pinnedWindow, rows_page: String(data.summary.rows_page)});
     }
-    if (Object.keys(fixes).length > 0) {
-      navigate(
-        {
-          pathname: location.pathname,
-          query: {...location.query, ...pinnedWindow, ...fixes},
-        },
-        {replace: true}
-      );
-    }
-  }, [
-    data,
-    isPlaceholderData,
-    rowsPage,
-    navigate,
-    location.pathname,
-    location.query,
-    pinnedWindow,
-  ]);
+  }, [data, isPlaceholderData, rowsPage, setQuery, pinnedWindow]);
 
-  // The endpoint returns rows pre-sorted by |delta_pct| desc; this component
-  // does not re-sort. See AdminInvoiceComparisonEndpoint and its test_sort_*
-  // tests for the contract.
+  // The endpoint returns rows pre-sorted (mismatches first, then |delta_pct|
+  // desc); this component does not re-sort. See AdminInvoiceComparisonEndpoint
+  // and its test_*sort* tests for the contract.
   const rows = data?.rows ?? [];
 
   const setRowsPage = (page: number) => {
-    navigate({
-      pathname: location.pathname,
-      query: {...location.query, ...pinnedWindow, rows_page: String(page)},
-    });
+    setQuery({...pinnedWindow, rows_page: String(page)}, {history: 'push'});
   };
 
   const setPageSize = (size: number) => {
     // Changing page size with a non-1 page is almost never what the user
     // wants — the offset they were viewing maps to a different position in
     // the resized list. Reset the paginator.
-    navigate({
-      pathname: location.pathname,
-      query: {
-        ...location.query,
-        ...pinnedWindow,
-        page_size: String(size),
-        rows_page: '1',
-      },
-    });
+    setQuery(
+      {...pinnedWindow, page_size: String(size), rows_page: '1'},
+      {history: 'push'}
+    );
   };
 
   const onSubmit = () => {
-    if (!startInput || !endInput) {
+    if (!startInput || !endInput || minMismatchInputValue === undefined) {
       return;
     }
     // Re-running the comparison persists the chosen window to the URL and
     // resets the paginator — the new window's result set is unrelated to
     // the previous one's page number.
-    navigate({
-      pathname: location.pathname,
-      query: {
-        ...location.query,
+    setQuery(
+      {
         start: startInput,
         end: endInput,
         rows_page: '1',
         page_size: String(pageSize),
+        min_mismatch: String(minMismatchInputValue),
       },
-    });
+      {history: 'push'}
+    );
   };
 
   return (
@@ -355,8 +398,8 @@ export function InvoiceComparison() {
         the window; in production milestone-1 those are equivalent to both-sided since{' '}
         <code>InvoicerService</code> only generates platform invoices for orgs with a{' '}
         <code>Contract</code> (which already have a legacy counterpart). The table
-        compares the migrated orgs, sorted by absolute % delta (relative to legacy),
-        largest first.
+        compares the migrated orgs. Mismatches come first, then rows are sorted by
+        absolute % delta (relative to legacy), largest first.
       </p>
 
       <Panel>
@@ -371,7 +414,7 @@ export function InvoiceComparison() {
                 )}
                 value={cell?.name ?? ''}
                 options={cells.map(c => ({label: c.name, value: c.name}))}
-                onChange={opt => setQueryRegion(opt.value)}
+                onChange={opt => setQuery({region: opt.value})}
               />
             </Stack>
             <Stack gap="xs">
@@ -393,6 +436,18 @@ export function InvoiceComparison() {
               />
             </Stack>
             <Stack gap="xs">
+              <FieldLabel htmlFor="min_mismatch">Hide mismatches under ($)</FieldLabel>
+              <Input
+                id="min_mismatch"
+                type="number"
+                min={0}
+                step="0.01"
+                value={minMismatchInput}
+                aria-invalid={minMismatchInputValue === undefined}
+                onChange={e => setMinMismatchInput(e.target.value)}
+              />
+            </Stack>
+            <Stack gap="xs">
               <FieldLabel>Results per page</FieldLabel>
               <CompactSelect
                 trigger={triggerProps => (
@@ -406,7 +461,11 @@ export function InvoiceComparison() {
                 onChange={opt => setPageSize(Number(opt.value))}
               />
             </Stack>
-            <Button variant="primary" onClick={onSubmit} disabled={!cell}>
+            <Button
+              variant="primary"
+              onClick={onSubmit}
+              disabled={!cell || minMismatchInputValue === undefined}
+            >
               Run comparison
             </Button>
           </Flex>
@@ -469,16 +528,30 @@ export function InvoiceComparison() {
 
           <Panel>
             <PanelHeader>
-              Rows (sorted by |delta|, biggest first) — queried {data.summary.queried_at}
+              Rows (mismatches first, then by |delta|, biggest first) — queried{' '}
+              {data.summary.queried_at}
             </PanelHeader>
             <PanelBody>
               <Paginator
                 page={data.summary.rows_page}
                 totalPages={data.summary.rows_total_pages}
-                total={data.summary.row_count}
+                total={data.summary.listed_row_count ?? data.summary.row_count}
                 pageSize={data.summary.rows_page_size}
                 onChange={setRowsPage}
               />
+              {!!data.summary.hidden_small_mismatch_count &&
+                data.summary.min_listed_mismatch_cents !== undefined && (
+                  <Flex padding="md lg" borderBottomColor="primary">
+                    <Text size="sm" variant="muted">
+                      Hiding {data.summary.hidden_small_mismatch_count.toLocaleString()}{' '}
+                      {data.summary.hidden_small_mismatch_count === 1
+                        ? 'mismatch'
+                        : 'mismatches'}{' '}
+                      under {formatDollars(data.summary.min_listed_mismatch_cents)}. The
+                      summary still counts them.
+                    </Text>
+                  </Flex>
+                )}
               <Table>
                 <thead>
                   <tr>
@@ -494,7 +567,11 @@ export function InvoiceComparison() {
                   {rows.length === 0 && (
                     <tr>
                       <td colSpan={6}>
-                        <em>No invoices in this range on either side.</em>
+                        <em>
+                          {data.summary.hidden_small_mismatch_count
+                            ? 'Every compared org is a hidden small mismatch.'
+                            : 'No invoices in this range on either side.'}
+                        </em>
                       </td>
                     </tr>
                   )}
@@ -510,29 +587,30 @@ export function InvoiceComparison() {
                         )}
                       </td>
                       <RightCell>
-                        <InvoiceAmount
+                        <InvoiceSide
                           cents={row.legacy_amount}
-                          guid={row.legacy_invoice_guid}
+                          count={row.legacy_invoice_count}
+                          invoices={row.legacy_invoices}
                           region={cell?.name}
-                        />{' '}
-                        <Text size="sm" variant="muted">
-                          ({row.legacy_invoice_count})
-                        </Text>
+                        />
                       </RightCell>
                       <RightCell>
-                        <InvoiceAmount
+                        <InvoiceSide
                           cents={row.platform_amount}
-                          guid={row.platform_invoice_guid}
+                          count={row.platform_invoice_count}
+                          invoices={row.platform_invoices}
                           region={cell?.name}
-                        />{' '}
-                        <Text size="sm" variant="muted">
-                          ({row.platform_invoice_count})
-                        </Text>
+                        />
                       </RightCell>
                       <RightCell>{formatPercent(row.delta_pct)}</RightCell>
                       <RightCell>{formatDollars(row.delta_cents)}</RightCell>
                       <td>
-                        <Tag variant={STATUS_VARIANT[row.status]}>{row.status}</Tag>
+                        <Tooltip
+                          disabled={!row.expected_mismatch_reason}
+                          title={row.expected_mismatch_reason}
+                        >
+                          <Tag variant={STATUS_VARIANT[row.status]}>{row.status}</Tag>
+                        </Tooltip>
                       </td>
                     </tr>
                   ))}
@@ -563,7 +641,7 @@ function Paginator({
   // so the table doesn't look like it's missing its header.
   if (totalPages <= 1) {
     return (
-      <Flex justify="between" align="center" padding="md lg" borderBottom="primary">
+      <Flex justify="between" align="center" padding="md lg" borderBottomColor="primary">
         <Text size="sm" variant="muted">
           {total === 0 ? 'No rows' : `${total} row${total === 1 ? '' : 's'}`}
         </Text>
@@ -573,7 +651,7 @@ function Paginator({
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
   return (
-    <Flex justify="between" align="center" padding="md lg" borderBottom="primary">
+    <Flex justify="between" align="center" padding="md lg" borderBottomColor="primary">
       <Text size="sm" variant="muted">
         {start.toLocaleString()}–{end.toLocaleString()} of {total.toLocaleString()} · page{' '}
         {page} of {totalPages}
@@ -600,7 +678,7 @@ const FieldLabel = styled('label')`
 `;
 
 const TruncatedNote = styled(Text)`
-  margin-left: 8px;
+  margin-left: ${p => p.theme.space.md};
 `;
 
 const Table = styled('table')`
@@ -608,13 +686,13 @@ const Table = styled('table')`
   border-collapse: collapse;
   th,
   td {
-    padding: 8px 12px;
+    padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
     border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
     text-align: left;
   }
   th {
     font-weight: 600;
-    background: ${p => p.theme.tokens.background.secondary};
+    background: ${p => p.theme.tokens.background.primary};
   }
 `;
 

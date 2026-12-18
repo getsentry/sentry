@@ -1,8 +1,9 @@
 /**
  * Parsing for evaluation spans. Evaluator SDKs record the evaluated text and
  * its questions on `gen_ai.input.messages`, and the answers on
- * `gen_ai.output.messages`, as a single `{"type": "evaluation"}` item rather
- * than chat messages. The span is recognized by its `gen_ai.operation.name`:
+ * `gen_ai.output.messages`, as a single item rather than chat messages. Some
+ * SDKs also set `"type": "evaluation"` on that item, which is ignored. The span
+ * is recognized by its `gen_ai.operation.name`:
  * `decide` is the current value, `evaluate` the deprecated one still emitted by
  * older SDKs, and both must keep working.
  */
@@ -170,16 +171,12 @@ export interface EvaluationInput {
 const questionsSchema = z.record(z.string(), questionSchema);
 
 const inputItemSchema = z.object({
-  type: z.literal('evaluation'),
   // The evaluated content is the core of the input, so it must be present.
   state: evaluatedStateSchema,
   questions: z.unknown().optional(),
 });
 
-const outputItemSchema = z.object({
-  type: z.literal('evaluation'),
-  answers: z.record(z.string(), answerSchema),
-});
+const outputItemSchema = z.object({answers: z.record(z.string(), answerSchema)});
 
 /**
  * Parses a messages attribute and returns its first item matching `schema`.
@@ -272,6 +269,13 @@ export function parseEvaluationOutput(raw: unknown): EvaluationAnswer[] | null {
  */
 const EVALUATION_OPERATION_NAMES: ReadonlySet<string> = new Set(['decide', 'evaluate']);
 
+/** Whether a `gen_ai.operation.name` is one of an evaluation span. */
+export function isEvaluationOperation(operationName: unknown): boolean {
+  return (
+    typeof operationName === 'string' && EVALUATION_OPERATION_NAMES.has(operationName)
+  );
+}
+
 /**
  * Whether a span is an evaluation, from its `gen_ai.operation.name`.
  */
@@ -280,14 +284,8 @@ export function isEvaluationNode(
   attributes?: TraceItemResponseAttribute[],
   event?: EventTransaction
 ): boolean {
-  const operationName = getTraceNodeAttribute(
-    SpanFields.GEN_AI_OPERATION_NAME,
-    node,
-    event,
-    attributes
-  );
-  return (
-    typeof operationName === 'string' && EVALUATION_OPERATION_NAMES.has(operationName)
+  return isEvaluationOperation(
+    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, event, attributes)
   );
 }
 

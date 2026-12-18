@@ -106,6 +106,7 @@ export const backend: PlatformKey[] = [
   'node-cloudflare-workers',
   'perl',
   'php',
+  'php-bref',
   'php-laravel',
   'php-monolog',
   'php-symfony',
@@ -135,6 +136,7 @@ export const backend: PlatformKey[] = [
   'ruby-rails',
   'ruby-rack',
   'rust',
+  'rust-laravel',
 ];
 
 // Mirrors `SERVERLESS` in src/sentry/utils/platform_categories.py
@@ -147,6 +149,7 @@ export const serverless: PlatformKey[] = [
   'node-gcpfunctions',
   'node-cloudflare-pages',
   'node-cloudflare-workers',
+  'php-bref',
   'python-awslambda',
   'python-azurefunctions',
   'python-gcpfunctions',
@@ -188,33 +191,6 @@ export const sourceMaps: PlatformKey[] = [
   'expo',
   'cordova',
   'electron',
-];
-
-export const performance: PlatformKey[] = [
-  'bun',
-  'deno',
-  'javascript',
-  'javascript-ember',
-  'javascript-react',
-  'javascript-vue',
-  'php',
-  'php-laravel',
-  'python',
-  'python-django',
-  'python-flask',
-  'python-fastapi',
-  'python-starlette',
-  'python-sanic',
-  'python-celery',
-  'python-bottle',
-  'python-pylons',
-  'python-pyramid',
-  'python-tornado',
-  'python-rq',
-  'node',
-  'node-express',
-  'node-koa',
-  'node-connect',
 ];
 
 // List of platforms that have tracing custom instrumentation guide docs for its nested frameworks
@@ -383,6 +359,7 @@ export const withLoggingOnboarding = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'python',
@@ -488,6 +465,7 @@ export const withMetricsOnboarding = new Set<PlatformKey>([
   'node-nestjs',
   'node-pi-durable',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'python',
@@ -652,6 +630,7 @@ export const releaseHealth: PlatformKey[] = [
   'electron',
   'javascript-electron',
   'php',
+  'php-bref',
   'php-laravel',
   'php-symfony',
   'dotnet',
@@ -793,13 +772,7 @@ export const feedbackNpmPlatforms: readonly PlatformKey[] = [
   ...replayFrontendPlatforms,
 ];
 
-// Feedback platforms that show widget instructions (both NPM & loader)
-export const feedbackWidgetPlatforms: readonly PlatformKey[] = [
-  ...feedbackNpmPlatforms,
-  ...replayBackendPlatforms,
-];
-
-// Feedback platforms that only show crash API instructions
+// Feedback platforms that show the SDK API instead of the browser widget
 export const feedbackCrashApiPlatforms: readonly PlatformKey[] = [
   'android',
   'apple',
@@ -818,11 +791,25 @@ export const feedbackCrashApiPlatforms: readonly PlatformKey[] = [
   'java-log4j2',
   'java-logback',
   'kotlin',
+  'node',
+  'node-cloudflare-pages',
+  'node-cloudflare-workers',
+  'node-express',
+  'node-nestjs',
   'node-koa',
   'node-hapi',
   'node-hono',
   'unity',
   'unreal',
+];
+
+export const feedbackBackendWidgetPlatforms = replayBackendPlatforms.filter(
+  platform => !feedbackCrashApiPlatforms.includes(platform)
+);
+
+export const feedbackWidgetPlatforms: readonly PlatformKey[] = [
+  ...feedbackNpmPlatforms,
+  ...feedbackBackendWidgetPlatforms,
 ];
 
 // Feedback platforms that default to the web API

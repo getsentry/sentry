@@ -90,14 +90,8 @@ export class ParentAutogroupNode extends BaseNode<TraceTree.ChildrenAutogroup> {
     return this.op?.includes(query);
   }
 
-  get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  } {
-    return {
-      title: this.op || t('Trace'),
-      subtitle: this.description,
-    };
+  get traceHeaderTitle(): {title: string; subtitle?: string} {
+    return {title: this.op || t('Trace'), subtitle: this.description};
   }
 
   get directVisibleChildren(): BaseNode[] {
@@ -146,13 +140,14 @@ export class ParentAutogroupNode extends BaseNode<TraceTree.ChildrenAutogroup> {
         c.parent = this;
       }
 
-      tree.list.splice(index + 1, 0, ...this.tail.visibleChildren);
+      tree.list.splice(
+        index + 1,
+        0,
+        ...this.tail.children.flatMap(child => [child, ...child.visibleChildren])
+      );
     }
 
-    this.invalidate();
-    this.forEachChild(child => {
-      child.invalidate();
-    });
+    this.invalidateSubtreeVisibleState();
     this.expanded = expanding;
     return true;
   }

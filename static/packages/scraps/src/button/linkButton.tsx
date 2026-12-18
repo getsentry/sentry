@@ -10,14 +10,11 @@ import {useSizeContext} from '@sentry/scraps/sizeContext';
 import {Tooltip} from '@sentry/scraps/tooltip';
 import {useClickTracking} from '@sentry/scraps/trackingContext';
 
-import {
-  DO_NOT_USE_BUTTON_ICON_SIZES as BUTTON_ICON_SIZES,
-  DO_NOT_USE_getButtonStyles as getButtonStyles,
-} from './styles';
-import type {ButtonSize, DO_NOT_USE_LinkButtonProps as LinkButtonProps} from './types';
+import {BUTTON_ICON_SIZES, getButtonStyles} from './styles';
+import type {ButtonSize, LinkButtonProps} from './types';
 import {useButtonFunctionality} from './useButtonFunctionality';
 
-export type {LinkButtonProps};
+export type {LinkButtonProps} from './types';
 
 type ResolvedLinkButtonProps = DistributedOmit<LinkButtonProps, 'size'> & {
   size: ButtonSize;
@@ -31,18 +28,10 @@ export function LinkButton({
 }: LinkButtonProps) {
   const contextSize = useSizeContext();
   const size = useResponsivePropValue(explicitSize ?? contextSize ?? 'md');
-  const {hasChildren, accessibleLabel} = useButtonFunctionality({
-    ...props,
-    disabled,
-  });
+  const {hasChildren, accessibleLabel} = useButtonFunctionality({...props, disabled});
 
   return (
-    <Tooltip
-      skipWrapper
-      {...tooltipProps}
-      title={tooltipProps?.title}
-      disabled={!tooltipProps?.title}
-    >
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledLinkButton
         aria-label={accessibleLabel}
         aria-disabled={disabled}
@@ -63,8 +52,10 @@ export function LinkButton({
                 (undefined as unknown as LinkProps['to'])
         }
       >
+        {/* See `Button` for how to target `data-button-label`. */}
         <Flex
           as="span"
+          data-button-label
           align="center"
           justify="center"
           minWidth="0"
@@ -98,7 +89,7 @@ const StyledLinkButton = styled(
     shapeVariant: _shapeVariant,
     ...props
   }: ResolvedLinkButtonProps & {shapeVariant: 'rectangular' | 'square'}) => {
-    const {handleClick} = useClickTracking(props, 'link');
+    const {handleClick, trackingAttributes} = useClickTracking(props, 'link');
 
     if ('to' in props && props.to) {
       const {openInNewTab, ...linkProps} = props;
@@ -125,6 +116,7 @@ const StyledLinkButton = styled(
       return (
         <a
           {...rest}
+          {...trackingAttributes}
           onClick={handleClick}
           {...(external ? {target: '_blank', rel: 'noreferrer noopener'} : {})}
           role="button"
@@ -145,7 +137,7 @@ const StyledLinkButton = styled(
       ...rest
       // cast because props cannot be statically determined at this point
     } = props as any;
-    return <a {...rest} onClick={handleClick} role="button" />;
+    return <a {...rest} {...trackingAttributes} onClick={handleClick} role="button" />;
   },
   {
     shouldForwardProp: prop =>

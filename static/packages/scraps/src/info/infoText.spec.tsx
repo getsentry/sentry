@@ -8,21 +8,14 @@ import {lightTheme} from '@sentry/scraps/theme';
 
 describe('InfoText', () => {
   function mockOverflow(width: number, containerWidth: number) {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      value: width,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      value: containerWidth,
-    });
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(width);
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(containerWidth);
   }
 
   afterEach(() => {
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.scrollWidth;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.clientWidth;
+    jest.restoreAllMocks();
   });
 
   it('shows the tooltip only when text overflows', async () => {
@@ -37,10 +30,9 @@ describe('InfoText', () => {
 
     const text = screen.getByText('Text content');
     expect(text).toHaveAttribute('tabindex', '0');
-    expect(text).toHaveAttribute('aria-describedby');
 
     await userEvent.hover(text);
-    expect(screen.getByText('Tooltip content')).toBeInTheDocument();
+    expect(text).toHaveAccessibleDescription('Tooltip content');
   });
 
   it('does not show the tooltip when text does not overflow', async () => {
@@ -67,6 +59,65 @@ describe('InfoText', () => {
     });
 
     expect(screen.getByText('Text content')).toHaveAttribute('tabindex', '0');
+  });
+
+  it('tabs through the links before continuing to the next page control', async () => {
+    const onFocus = jest.fn();
+    render(
+      <div>
+        <InfoText
+          aria-label="Plans"
+          onFocus={onFocus}
+          title={
+            <div>
+              <a href="/plans/">Compare plans</a>
+              <a href="/pricing/">Pricing</a>
+            </div>
+          }
+        >
+          90 days
+        </InfoText>
+        <button>Next</button>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    const trigger = screen.getByText('90 days');
+    expect(trigger).toHaveFocus();
+    expect(screen.getByRole('dialog', {name: 'Plans'})).toBeInTheDocument();
+    const link = screen.getByRole('link', {name: 'Compare plans'});
+    await userEvent.tab();
+    expect(link).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(trigger).toHaveFocus();
+
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Pricing'})).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(link).toHaveFocus();
+    await userEvent.tab();
+    onFocus.mockClear();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
+    expect(onFocus).not.toHaveBeenCalled();
+    expect(link).not.toBeInTheDocument();
+  });
+
+  it('adds no tab stop for a text-only tooltip', async () => {
+    render(
+      <div>
+        <InfoText title="Retention period">90 days</InfoText>
+        <button>Next</button>
+      </div>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByText('Retention period')).toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Next'})).toHaveFocus();
   });
 
   it('keeps ellipsized text keyboard interactive with the regular tooltip', () => {

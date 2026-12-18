@@ -5,6 +5,7 @@ import logging
 from datetime import datetime
 from typing import Literal, NotRequired, TypedDict
 
+from django.conf import settings
 from django.db import router, transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.utils import timezone
@@ -14,17 +15,22 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.generic.base import View
 from rest_framework.request import Request
 
-from sentry import options
+from sentry import analytics, options
+from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
 from sentry.models.apidevicecode import DEFAULT_INTERVAL, ApiDeviceCode, DeviceCodeStatus
 from sentry.models.apigrant import ApiGrant, ExpiredGrantError, InvalidGrantError
 from sentry.models.apisetupcode import ApiSetupCode, hash_setup_code
-from sentry.models.apitoken import ApiToken, TokenRefreshError
+from sentry.models.apitoken import ApiToken, TokenRefreshError, exchange_grant
 from sentry.ratelimits import backend as ratelimiter
 from sentry.sentry_apps.token_exchange.util import GrantTypes
+from sentry.service_accounts.identity import serialize_service_account_as_user
+from sentry.service_accounts.oauth import IssuedOAuthToken, issue_oauth_token, refresh_oauth_token
+from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX
 from sentry.silo.safety import unguarded_write
+from sentry.users.api.serializers.user import UserKind
 from sentry.utils import json, metrics
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.web.decorators import ai_machine_readable
@@ -43,6 +49,7 @@ class _TokenInformationUser(TypedDict):
     id: str
     name: str
     email: str
+    kind: UserKind
 
 
 class _TokenInformation(TypedDict):
@@ -57,8 +64,22 @@ class _TokenInformation(TypedDict):
     organization_id: NotRequired[str]
 
 
+class _ServiceAccountTokenInformation(TypedDict):
+    access_token: str
+    refresh_token: str
+    expires_in: int | None
+    expires_at: datetime | None
+    token_type: Literal["Bearer"]
+    scope: str
+    # The account, not the person who approved it, in the user shape clients already read.
+    user: _TokenInformationUser
+    service_account_id: str
+    organization_id: str
+
+
 class _TokenGrantResult(TypedDict, total=False):
     token: ApiToken
+    service_account_token: IssuedOAuthToken
     id_token: str
     error: str
     reason: str
@@ -313,6 +334,8 @@ class OAuthTokenView(View):
                 name=token_data["error"],
                 reason=token_data.get("reason"),
             )
+        if "service_account_token" in token_data:
+            return self.process_service_account_token_details(token_data["service_account_token"])
         return self.process_token_details(
             token=token_data["token"],
             id_token=token_data.get("id_token"),
@@ -408,6 +431,9 @@ class OAuthTokenView(View):
         except ApiGrant.DoesNotExist:
             return {"error": "invalid_grant", "reason": "invalid grant"}
 
+        if grant.service_account_id is not None:
+            return self.get_service_account_tokens(request=request, grant=grant)
+
         # Save data needed for OpenID before from_grant deletes the grant
         grant_has_openid = grant.has_scope("openid")
         grant_user_id = grant.user_id
@@ -432,11 +458,11 @@ class OAuthTokenView(View):
         token_data: _TokenGrantResult = {"token": api_token}
 
         # OpenID token generation (stays in endpoint)
-        if grant_has_openid and options.get("codecov.signing_secret"):
+        if grant_has_openid and settings.SENTRY_CODECOV_SIGNING_SECRET:
             open_id_token = OpenIDToken(
                 application.client_id,
                 grant_user_id,
-                options.get("codecov.signing_secret"),
+                settings.SENTRY_CODECOV_SIGNING_SECRET,
                 nonce=request.POST.get("nonce"),
             )
             # Use api_token.user instead of grant since grant is deleted
@@ -451,6 +477,35 @@ class OAuthTokenView(View):
 
         return token_data
 
+    def get_service_account_tokens(self, request: Request, grant: ApiGrant) -> _TokenGrantResult:
+        """Exchange a grant an approver issued to a service account. No ID token: it would
+        describe the approver, and the token doesn't act as them."""
+
+        def issue(grant: ApiGrant) -> IssuedOAuthToken:
+            assert grant.service_account_id is not None
+            if grant.organization_id is None:
+                raise InvalidGrantError("invalid grant")
+            return issue_oauth_token(
+                service_account_id=grant.service_account_id,
+                organization_id=grant.organization_id,
+                application=grant.application,
+                scope_list=grant.get_scopes(),
+                approved_by_id=grant.user_id,
+            )
+
+        try:
+            issued = exchange_grant(
+                grant,
+                redirect_uri=request.POST.get("redirect_uri", ""),
+                code_verifier=request.POST.get("code_verifier"),
+                issue=issue,
+            )
+        except InvalidGrantError as e:
+            return {"error": "invalid_grant", "reason": str(e) or "invalid grant"}
+        except ExpiredGrantError as e:
+            return {"error": "invalid_grant", "reason": str(e) or "grant expired"}
+        return {"service_account_token": issued}
+
     def get_refresh_token(self, request: Request, application: ApiApplication) -> _TokenGrantResult:
         refresh_token_code = request.POST.get("refresh_token")
         scope = request.POST.get("scope")
@@ -461,6 +516,13 @@ class OAuthTokenView(View):
         # TODO(dcramer): support scope
         if scope:
             return {"error": "invalid_request"}
+
+        if refresh_token_code.startswith(SERVICE_ACCOUNT_TOKEN_PREFIX):
+            try:
+                issued = refresh_oauth_token(application, refresh_token_code)
+            except TokenRefreshError:
+                return {"error": "invalid_grant", "reason": "invalid request"}
+            return {"service_account_token": issued}
 
         try:
             refresh_token = ApiToken.objects.get(
@@ -614,6 +676,11 @@ class OAuthTokenView(View):
                         reason="device code in invalid state",
                     )
 
+                if device_code.service_account_id is not None:
+                    return self.exchange_service_account_device_code(
+                        request=request, application=application, device_code=device_code
+                    )
+
                 token: ApiToken | None = None
                 try:
                     # Use a transaction to ensure token creation and device code deletion
@@ -672,6 +739,57 @@ class OAuthTokenView(View):
             reason="device code in invalid state",
         )
 
+    def exchange_service_account_device_code(
+        self, request: Request, application: ApiApplication, device_code: ApiDeviceCode
+    ) -> HttpResponse:
+        """Issue the token for a device code approved for a service account. Call it holding
+        the device code's lock, after its status and expiry checks."""
+        assert device_code.service_account_id is not None
+        if device_code.organization_id is None:
+            device_code.delete()
+            return self.error(
+                request=request, name="invalid_grant", reason="device code in invalid state"
+            )
+
+        issued: IssuedOAuthToken | None = None
+        try:
+            with outbox_context(transaction.atomic(router.db_for_write(ApiDeviceCode))):
+                issued = issue_oauth_token(
+                    service_account_id=device_code.service_account_id,
+                    organization_id=device_code.organization_id,
+                    application=application,
+                    scope_list=device_code.scope_list,
+                    approved_by_id=device_code.user_id,
+                )
+                device_code.delete()
+        except InvalidGrantError as e:
+            device_code.delete()
+            return self.error(request=request, name="invalid_grant", reason=str(e))
+        except (OutboxDatabaseError, OutboxFlushError):
+            if issued is None:
+                raise
+            # The token and its outbox are committed, so it reaches the cell when the outbox
+            # drains.
+            logger.warning(
+                "oauth.device-code-exchanged.outbox-flush-failure",
+                extra={"token_id": issued.token.id, "device_code_id": device_code.id},
+                exc_info=True,
+            )
+        assert issued is not None
+
+        metrics.incr("oauth_device.token_exchange", sample_rate=1.0)
+        logger.info(
+            "oauth.device-code-exchanged",
+            extra={
+                "device_code_id": device_code.id,
+                "application_id": application.id,
+                "user_id": device_code.user_id,
+                "service_account_id": device_code.service_account_id,
+                "token_id": issued.token.id,
+            },
+        )
+        return self.process_service_account_token_details(issued)
+
     def handle_setup_code_grant(
         self, request: Request, application: ApiApplication
     ) -> HttpResponse:
@@ -703,7 +821,14 @@ class OAuthTokenView(View):
             # The code is consumed by any redemption attempt, including an expired one.
             setup_code_id = setup_code.id
             setup_code.delete()
+            analytics_args = {
+                "user_id": setup_code.user_id,
+                "organization_id": setup_code.organization_id,
+                "application_id": application.id,
+                "setup_code_id": setup_code_id,
+            }
             if setup_code.is_expired():
+                analytics.record(OAuthSetupCodeRedeemedEvent(**analytics_args, outcome="expired"))
                 return self.error(
                     request=request, name="invalid_grant", reason="setup code expired"
                 )
@@ -715,6 +840,7 @@ class OAuthTokenView(View):
                 scoping_organization_id=setup_code.organization_id,
             )
 
+        analytics.record(OAuthSetupCodeRedeemedEvent(**analytics_args, outcome="exchanged"))
         metrics.incr("oauth_setup_code.token_exchange", sample_rate=1.0)
         logger.info(
             "oauth.setup-code-exchanged",
@@ -744,6 +870,7 @@ class OAuthTokenView(View):
                 # we might need these to become scope based
                 "name": token.user.name,
                 "email": token.user.email,
+                "kind": "user",
             },
         }
         if id_token:
@@ -754,3 +881,28 @@ class OAuthTokenView(View):
             json.dumps(token_information),
             content_type="application/json",
         )
+
+    def process_service_account_token_details(self, issued: IssuedOAuthToken) -> HttpResponse:
+        token = issued.token
+        account = serialize_service_account_as_user(token.service_account)
+        token_information: _ServiceAccountTokenInformation = {
+            "access_token": issued.access_token,
+            "refresh_token": issued.refresh_token,
+            "expires_in": (
+                int((token.date_expires - timezone.now()).total_seconds())
+                if token.date_expires
+                else None
+            ),
+            "expires_at": token.date_expires,
+            "token_type": "Bearer",
+            "scope": " ".join(token.scope_list),
+            "user": {
+                "id": account["id"],
+                "name": account["name"],
+                "email": account["email"],
+                "kind": "service_account",
+            },
+            "service_account_id": str(token.service_account_id),
+            "organization_id": str(token.organization_id),
+        }
+        return HttpResponse(json.dumps(token_information), content_type="application/json")

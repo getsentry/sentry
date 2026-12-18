@@ -1,8 +1,8 @@
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {skipToken, useQuery} from '@tanstack/react-query';
 import {useQueryStates} from 'nuqs';
-import qs from 'query-string';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -33,9 +33,9 @@ import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
 import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import * as qs from 'sentry/utils/url/qs';
 import {useParams} from 'sentry/utils/useParams';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 import {RouteError} from 'sentry/views/routeError';
 import {IntegrationLayout} from 'sentry/views/settings/organizationIntegrations/detailedView/integrationLayout';
 
@@ -52,6 +52,9 @@ const integrationLinkParsers = {
   signed_params: parseAsSingleScalar,
   targetId: parseAsSingleScalar,
 };
+
+// Providers whose install links carry a single signed `signed_params` blob.
+const SIGNED_PARAMS_PROVIDERS = new Set(['msteams', 'jira', 'bitbucket']);
 
 /**
  * Landing page that completes an integration install initiated from a
@@ -75,12 +78,18 @@ const integrationLinkParsers = {
  *  - Microsoft Teams
  *    `/extensions/msteams/link/?signed_params=...` (redirected from
  *    `/extensions/msteams/configure/`). Drives the pipeline with
- *    `msTeamsParams`.
+ *    `signedInstallParams`.
  *
  *  - Jira
  *    `/extensions/jira/link/?signed_params=...` (redirected from
  *    `/extensions/jira/configure/`). Drives the pipeline with
- *    `jiraParams`.
+ *    `signedInstallParams`.
+ *
+ *  - Bitbucket (Forge app)
+ *    `/extensions/bitbucket/link/?signed_params=...` (linked from the Sentry
+ *    page in a Bitbucket workspace's settings). Drives the pipeline with
+ *    `signedInstallParams`. Without `signed_params`, Bitbucket starts its
+ *    usual authorize flow.
  *
  *  - Vercel
  *    `/extensions/vercel/link/...` (redirected from
@@ -203,7 +212,7 @@ export default function IntegrationOrganizationLink() {
       // Preserve the `next` param (e.g. Vercel's marketplace return URL) so the
       // integration's configure page can offer a "Complete on <provider>" link
       // back to where the install was initiated.
-      const search = nextParam ? `?${qs.stringify({next: nextParam})}` : '';
+      const search = qs.stringifySearch({next: nextParam || undefined});
       testableWindowLocation.assign(
         `${organization?.links.organizationUrl || ''}${normalizedUrl}${search}`
       );
@@ -247,24 +256,13 @@ export default function IntegrationOrganizationLink() {
     return {code, guild_id: guildId, use_configure: '1'};
   }, [integrationSlug, code, guildId]);
 
-  // Microsoft Teams installs arrive here with `signed_params` in the URL query
-  // (forwarded from `/extensions/msteams/configure/`). The install button uses
-  // it as `initialData` for the pipeline modal.
-  const msTeamsParams = useMemo<Record<string, string> | null>(() => {
-    if (integrationSlug !== 'msteams') {
-      return null;
-    }
-    if (signedParams === null) {
-      return null;
-    }
-    return {signedParams};
-  }, [integrationSlug, signedParams]);
-
-  // Jira Cloud installs arrive here with `signed_params` in the URL query
-  // (forwarded from `/extensions/jira/configure/`). The install button uses it
-  // as `initialData` for the pipeline modal.
-  const jiraParams = useMemo<Record<string, string> | null>(() => {
-    if (integrationSlug !== 'jira') {
+  // Microsoft Teams, Jira Cloud and Bitbucket Forge installs arrive here with
+  // `signed_params` in the URL query, linked or forwarded from the provider
+  // (e.g. `/extensions/jira/configure/`, or the Sentry page in a Bitbucket
+  // workspace's settings). The install button uses it as `initialData` for the
+  // pipeline modal.
+  const signedInstallParams = useMemo<Record<string, string> | null>(() => {
+    if (!SIGNED_PARAMS_PROVIDERS.has(integrationSlug)) {
       return null;
     }
     if (signedParams === null) {
@@ -343,8 +341,7 @@ export default function IntegrationOrganizationLink() {
       gitHubAppListingParams ??
       cursorOriginParams ??
       discordAppDirectoryParams ??
-      msTeamsParams ??
-      jiraParams ??
+      signedInstallParams ??
       vercelParams ??
       vstsParams ??
       undefined;
@@ -357,8 +354,7 @@ export default function IntegrationOrganizationLink() {
     gitHubAppListingParams,
     cursorOriginParams,
     discordAppDirectoryParams,
-    msTeamsParams,
-    jiraParams,
+    signedInstallParams,
     vercelParams,
     vstsParams,
     startFlow,
@@ -497,10 +493,7 @@ export default function IntegrationOrganizationLink() {
         {tct(
           `Please pick a specific [organization:organization] to link with
           your integration installation of [integation].`,
-          {
-            organization: <strong />,
-            integation: <strong>{integrationSlug}</strong>,
-          }
+          {organization: <strong />, integation: <strong>{integrationSlug}</strong>}
         )}
       </p>
       <FieldGroup label={t('Organization')} inline={false} stacked required>

@@ -11,8 +11,8 @@ import {
   type RecordingFrame,
 } from 'sentry/utils/replays/types';
 
-type DiffMutation = Record<
-  number,
+export type DiffMutation = Record<
+  string,
   {
     adds: Record<string, unknown>;
     attributes: Record<string, unknown>;
@@ -37,7 +37,7 @@ async function extractDiffMutations({
   let hasFinishedVisiting = false;
   let lastFrame: null | RecordingFrame = null;
 
-  const startTimestampMs = replay.getReplay().started_at.getTime() ?? 0;
+  const startTimestampMs = replay.getReplay().started_at.getTime();
 
   const results = await replayerStepper<RecordingFrame, DiffMutation>({
     frames: replay.getRRWebFrames(),
@@ -73,11 +73,8 @@ async function extractDiffMutations({
             precision: 'ms',
             style: 'hh:mm:ss.sss',
           });
-          // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-          item[formattedTimestamp].adds = {
-            document: {
-              html: node?.documentElement?.outerHTML,
-            },
+          item[formattedTimestamp]!.adds = {
+            document: {html: node?.documentElement?.outerHTML},
           };
         }
       } else if (
@@ -85,7 +82,7 @@ async function extractDiffMutations({
         'source' in lastFrame.data &&
         lastFrame.data.source === IncrementalSource.Mutation
       ) {
-        const adds = {};
+        const adds: Record<string, unknown> = {};
         for (const add of lastFrame.data.adds) {
           const node = mirror.getNode(add.node.id) as HTMLElement | null;
           if (!node?.outerHTML) {
@@ -97,19 +94,15 @@ async function extractDiffMutations({
             continue;
           }
 
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          adds[selector] = {
-            document: node.outerHTML,
-          };
+          adds[selector] = {document: node.outerHTML};
         }
 
-        const attributes = {};
+        const attributes: Record<string, unknown> = {};
         for (const attr of lastFrame.data.attributes) {
           const node = mirror.getNode(attr.id) as HTMLElement | null;
           if (!node?.outerHTML) {
             continue;
           }
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
           attributes[getSelectorForElem(node)] = {
             tag: node.outerHTML.replace(node.innerHTML, '...'),
             changed: attr.attributes,
@@ -123,10 +116,8 @@ async function extractDiffMutations({
             precision: 'ms',
             style: 'hh:mm:ss.sss',
           });
-          // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-          item[formattedTimestamp].adds = adds;
-          // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-          item[formattedTimestamp].attributes = attributes;
+          item[formattedTimestamp]!.adds = adds;
+          item[formattedTimestamp]!.attributes = attributes;
         }
       }
 
@@ -153,7 +144,7 @@ async function extractDiffMutations({
         'source' in frame.data &&
         frame.data.source === IncrementalSource.Mutation
       ) {
-        const removes = {};
+        const removes: Record<string, unknown> = {};
         for (const removal of frame.data.removes) {
           const node = mirror.getNode(removal.id) as HTMLElement | null;
           if (!node?.outerHTML) {
@@ -167,10 +158,7 @@ async function extractDiffMutations({
             continue;
           }
 
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          removes[selector] = {
-            html: node.outerHTML,
-          };
+          removes[selector] = {html: node.outerHTML};
         }
 
         collection.set(frame, {

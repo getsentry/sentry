@@ -40,9 +40,7 @@ describe('updateDashboard', () => {
       body: dashboard,
     });
 
-    await updateDashboard('org-slug', dashboard, {
-      revisionSource: 'edit-with-agent',
-    });
+    await updateDashboard('org-slug', dashboard, {revisionSource: 'edit-with-agent'});
 
     expect(mockPut).toHaveBeenCalledWith(
       expect.anything(),
@@ -71,17 +69,34 @@ describe('updateDashboard', () => {
     );
   });
 
-  it('passes through other validation errors unchanged', async () => {
-    const dashboard = DashboardFixture([]);
-    MockApiClient.addMockResponse({
-      url: `/organizations/org-slug/dashboards/${dashboard.id}/`,
-      method: 'PUT',
-      statusCode: 400,
+  it.each([
+    {
       body: {title: ['This field may not be blank.']},
-    });
+      message: 'This field may not be blank.',
+    },
+    {
+      body: {
+        detail: ' ',
+        widgets: [{title: ['This field may not be blank.'], queries: ['Invalid query.']}],
+      },
+      message: 'This field may not be blank.',
+    },
+    {body: {}, message: 'Unable to update dashboard'},
+    {body: {detail: ' '}, message: 'Unable to update dashboard'},
+  ])(
+    'shows the first usable message or the update fallback for $body',
+    async ({body, message}) => {
+      const dashboard = DashboardFixture([]);
+      MockApiClient.addMockResponse({
+        url: `/organizations/org-slug/dashboards/${dashboard.id}/`,
+        method: 'PUT',
+        statusCode: 400,
+        body,
+      });
 
-    await expect(updateDashboard('org-slug', dashboard)).rejects.toBeDefined();
+      await expect(updateDashboard('org-slug', dashboard)).rejects.toBeDefined();
 
-    expect(toast.error).toHaveBeenCalledWith('This field may not be blank.');
-  });
+      expect(toast.error).toHaveBeenCalledWith(message);
+    }
+  );
 });

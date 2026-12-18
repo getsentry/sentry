@@ -50,13 +50,7 @@ const makeScrollContainerMock = ({height}: {height: number}) => {
 describe('useVirtualizedTree', () => {
   it('returns a tree', () => {
     const results = renderHook(useVirtualizedTree, {
-      initialProps: {
-        overscroll: 0,
-        rowHeight: 10,
-        tree: [],
-        scrollContainer: null,
-        renderRow: () => <div />,
-      },
+      initialProps: {overscroll: 0, rowHeight: 10, tree: [], scrollContainer: null},
     });
 
     expect(results.result.current.items).toEqual([]);
@@ -74,7 +68,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -92,7 +85,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -100,9 +92,7 @@ describe('useVirtualizedTree', () => {
       result.current.handleExpandTreeNode(
         result.current.tree.roots[0]!,
         !result.current.tree.roots[0]!.expanded,
-        {
-          expandChildren: true,
-        }
+        {expandChildren: true}
       );
     });
 
@@ -123,7 +113,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -131,9 +120,7 @@ describe('useVirtualizedTree', () => {
       result.current.handleExpandTreeNode(
         result.current.tree.roots[0]!,
         !result.current.tree.roots[0]!.expanded,
-        {
-          expandChildren: true,
-        }
+        {expandChildren: true}
       );
       result.current.dispatch({type: 'set scroll top', payload: 50});
     });
@@ -158,7 +145,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -166,9 +152,7 @@ describe('useVirtualizedTree', () => {
       result.current.handleExpandTreeNode(
         result.current.tree.roots[0]!,
         !result.current.tree.roots[0]!.expanded,
-        {
-          expandChildren: true,
-        }
+        {expandChildren: true}
       );
       result.current.dispatch({type: 'set scroll top', payload: 100});
     });
@@ -193,7 +177,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 2,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -201,9 +184,7 @@ describe('useVirtualizedTree', () => {
       result.current.handleExpandTreeNode(
         result.current.tree.roots[0]!,
         !result.current.tree.roots[0]!.expanded,
-        {
-          expandChildren: true,
-        }
+        {expandChildren: true}
       );
       result.current.dispatch({type: 'set scroll top', payload: 50});
     });
@@ -226,7 +207,6 @@ describe('useVirtualizedTree', () => {
         scrollContainer: mockScrollContainer,
         overscroll: 0,
         tree,
-        renderRow: () => <div />,
       },
     });
 
@@ -234,9 +214,7 @@ describe('useVirtualizedTree', () => {
       result.current.handleExpandTreeNode(
         result.current.tree.roots[0]!,
         !result.current.tree.roots[0]!.expanded,
-        {
-          expandChildren: true,
-        }
+        {expandChildren: true}
       );
       result.current.dispatch({type: 'set scroll top', payload: 50});
     });
@@ -285,6 +263,67 @@ describe('useVirtualizedTree', () => {
       scrollContainer,
       {top: 160, depth: 15},
     ]);
+  });
+
+  it('reveals a node when its parent and then the root were collapsed', () => {
+    const scrollContainer = document.createElement('div');
+    scrollContainer.scrollTo = jest.fn();
+
+    const {result} = renderHook(useVirtualizedTree, {
+      initialProps: {
+        expanded: true,
+        rowHeight: 10,
+        scrollContainer,
+        overscroll: 0,
+        tree: [chain('child', 4)],
+      },
+    });
+    for (const index of [2, 0]) {
+      act(() => {
+        result.current.handleExpandTreeNode(result.current.tree.flattened[index]!, false);
+      });
+    }
+
+    act(() => {
+      result.current.handleScrollTo(node => node.id === 'child-3');
+    });
+
+    expect(result.current.tree.flattened.map(({node}) => node.id)).toEqual([
+      'child-0',
+      'child-1',
+      'child-2',
+      'child-3',
+    ]);
+    expect(result.current.selectedNodeIndex).toBe(3);
+  });
+
+  it('selects and focuses the row beside a click in the scroll container', () => {
+    const scrollContainer = document.createElement('div');
+    const row = document.createElement('button');
+    document.body.append(scrollContainer);
+    scrollContainer.append(row);
+    jest
+      .spyOn(scrollContainer, 'getBoundingClientRect')
+      .mockReturnValue({...new DOMRect(), top: 0, height: 100});
+
+    const {result} = renderHook(useVirtualizedTree, {
+      initialProps: {
+        expanded: true,
+        rowHeight: 10,
+        scrollContainer,
+        overscroll: 0,
+        tree: [chain('child', 3)],
+      },
+    });
+    result.current.items[1]!.ref = row;
+
+    act(() => {
+      scrollContainer.dispatchEvent(new MouseEvent('click', {clientY: 15}));
+    });
+
+    expect(result.current.selectedNodeIndex).toBe(1);
+    expect(row).toHaveFocus();
+    scrollContainer.remove();
   });
 
   it('keeps the first row selected when it is expanded', () => {

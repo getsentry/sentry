@@ -8,7 +8,7 @@ import {PlanTier} from 'getsentry-test/planTier';
 import {render, screen, within} from 'sentry-test/reactTestingLibrary';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import AMCheckout from 'getsentry/views/amCheckout/';
+import {AMCheckout} from 'getsentry/views/amCheckout/';
 
 describe('AddBillingInformation', () => {
   const organization = OrganizationFixture();
@@ -37,9 +37,7 @@ describe('AddBillingInformation', () => {
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/subscription/preview/`,
       method: 'GET',
-      body: {
-        invoiceItems: [],
-      },
+      body: {invoiceItems: []},
     });
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/billing-details/`,
@@ -95,7 +93,7 @@ describe('AddBillingInformation', () => {
       screen.queryByRole('button', {name: 'Edit business address'})
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Edit payment method'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save Changes'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Save Changes'})).toBeInTheDocument();
   });
 
   it('renders heading and auto opens with no existing billing info', async () => {
@@ -116,14 +114,13 @@ describe('AddBillingInformation', () => {
       'true'
     ); // cannot checkout without billing info
     const cardPanel = await screen.findByRole('region', {name: 'Payment method'});
+    const addressPanel = screen.getByRole('region', {name: 'Business address'});
 
     expect(
       screen.queryByRole('button', {name: 'Edit business address'})
     ).not.toBeInTheDocument();
     expect(
-      within(screen.getByTestId('billing-details-panel')).getByRole('button', {
-        name: 'Save Changes',
-      })
+      await within(addressPanel).findByRole('button', {name: 'Save Changes'})
     ).toBeInTheDocument();
 
     await within(cardPanel).findByRole('button', {name: 'Save Changes'});

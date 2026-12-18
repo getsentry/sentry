@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {useHover} from '@react-aria/interactions';
 import {IconStar} from '@sentry/icons/star';
@@ -9,9 +10,11 @@ import {Link} from '@sentry/scraps/link';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {getMessage} from 'sentry/utils/events';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
+import {
+  groupApiOptions,
+  shouldExpandDerivedData,
+} from 'sentry/views/issueDetails/useGroup';
 import {createIssueLink} from 'sentry/views/issueList/utils';
 
 import {EventMessage} from './events/eventMessage';
@@ -45,7 +48,7 @@ function usePreloadGroupOnHover({
           groupId,
           organizationSlug: organization.slug,
           environments: selection.environments,
-          expandDerivedData: organization.features.includes('issue-inbox'),
+          expandDerivedData: shouldExpandDerivedData(organization),
         })
       );
     },
@@ -65,7 +68,7 @@ function usePreloadGroupOnHover({
  * Displays a group/issue title row (i.e. in Stream)
  */
 export function GroupHeaderRow({data, query, eventId, source}: GroupHeaderRowProps) {
-  const location = useLocation();
+  const {search} = useLocation();
   const organization = useOrganization();
 
   const preloadHoverProps = usePreloadGroupOnHover({
@@ -79,7 +82,7 @@ export function GroupHeaderRow({data, query, eventId, source}: GroupHeaderRowPro
     data,
     eventId,
     referrer: source,
-    location,
+    search,
     query,
   });
 

@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -9,7 +10,6 @@ import {defined} from 'sentry/utils/defined';
 import type {MetaType} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {AutoSizedText} from 'sentry/views/dashboards/widgetCard/autoSizedText';
 import {NON_FINITE_NUMBER_MESSAGE} from 'sentry/views/dashboards/widgets/common/settings';
@@ -63,16 +63,10 @@ function BigNumberWidgetVisualizationInner(props: BigNumberWidgetVisualizationPr
   const organization = useOrganization();
 
   // Create old-school renderer meta, so we can pass it to field renderers
-  const rendererMeta: MetaType = {
-    fields: {
-      [field]: type ?? undefined,
-    },
-  };
+  const rendererMeta: MetaType = {fields: {[field]: type ?? undefined}};
 
   if (unit) {
-    rendererMeta.units = {
-      [field]: unit,
-    };
+    rendererMeta.units = {[field]: unit};
   }
 
   const fieldRenderer = getFieldRenderer(field, rendererMeta, false);
@@ -89,12 +83,7 @@ function BigNumberWidgetVisualizationInner(props: BigNumberWidgetVisualizationPr
     return (
       <Wrapper>
         <NumberAndDifferenceContainer>
-          {fieldRenderer(
-            {
-              [field]: value,
-            },
-            {...baggage, theme}
-          )}
+          {fieldRenderer({[field]: value}, {...baggage, theme})}
         </NumberAndDifferenceContainer>
       </Wrapper>
     );
@@ -131,12 +120,7 @@ function BigNumberWidgetVisualizationInner(props: BigNumberWidgetVisualizationPr
             containerDisplayMode="inline-flex"
           >
             {doesValueHitMaximum ? '>' : ''}
-            {fieldRenderer(
-              {
-                [field]: clampedValue,
-              },
-              {...baggage, theme}
-            )}
+            {fieldRenderer({[field]: clampedValue}, {...baggage, theme})}
           </Tooltip>
         </NumberContainerOverride>
 
@@ -183,7 +167,7 @@ const AutoResizeParent = styled('div')`
   container-name: auto-resize-parent;
 
   * {
-    line-height: 1;
+    line-height: ${p => p.theme.font.lineHeight.compressed};
     text-align: left !important;
   }
 `;

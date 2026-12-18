@@ -11,8 +11,13 @@ import {SentryLinkBehaviorProvider} from 'sentry/scrapsProviders/link';
 import {SentryPaginationProvider} from 'sentry/scrapsProviders/pagination';
 
 const testTranslation: TranslationContextValue = {
-  t: (string, ...args) =>
-    string.replace('%s', typeof args[0] === 'string' ? args[0] : ''),
+  t: (string, ...args) => {
+    let index = 0;
+    return string.replace(/%s/g, () => {
+      const arg = args[index++];
+      return typeof arg === 'string' || typeof arg === 'number' ? String(arg) : '';
+    });
+  },
   tct: template => template,
 };
 

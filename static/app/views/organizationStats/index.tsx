@@ -1,7 +1,6 @@
 import {useCallback, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import type {LocationDescriptorObject} from 'history';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import moment from 'moment-timezone';
 import {parseAsString} from 'nuqs';
 
@@ -26,20 +25,19 @@ import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory, type DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
+import * as qs from 'sentry/utils/url/qs';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   canUseMetricsStatsBytesUI,
   canUseMetricsStatsUI,
 } from 'sentry/views/explore/metrics/metricsFlags';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
 import {getPerformanceBaseUrl} from 'sentry/views/performance/utils';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
-import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {StatsHeader as HeaderTabs} from './header';
 import type {OrganizationStatsProps} from './types';
@@ -120,6 +118,12 @@ type OrganizationStatsInnerProps = OrganizationStatsProps & {
    * Used by the "component:enhanced-org-stats" override.
    */
   renderUsageStatsOrg?: (args: UsageStatsOrgRenderArgs) => ReactNode;
+  /**
+   * Whether to show the Transactions category, e.g. when the org is billed
+   * for transactions. Without it, Transactions is hidden when the org has
+   * `spans-usage-tracking`.
+   */
+  showTransactions?: boolean;
 };
 
 function getDataCategoryInfo(dataCategoryPlural: string | null): DataCategoryInfo {
@@ -135,7 +139,7 @@ function getDataCategoryInfo(dataCategoryPlural: string | null): DataCategoryInf
   return info ?? DATA_CATEGORY_INFO.error;
 }
 
-function getDataDatetime(
+export function getDataDatetime(
   params: OrganizationStatsProps['selection']['datetime']
 ): DateTimeObject {
   const {
@@ -161,11 +165,7 @@ function getDataDatetime(
   const utc = utcString === 'true';
   if (start && end) {
     // Treat start/end URL params as UTC (consistent with DatePageFilter)
-    return {
-      start: moment.utc(start).format(),
-      end: moment.utc(end).format(),
-      utc,
-    };
+    return {start: moment.utc(start).format(), end: moment.utc(end).format(), utc};
   }
 
   return {period: DEFAULT_STATS_PERIOD};
@@ -175,10 +175,12 @@ function CategoryPageControl({
   organization,
   dataCategory,
   setStateOnUrl,
+  showTransactions,
 }: {
   dataCategory: DataCategoryInfo['plural'];
   organization: OrganizationStatsProps['organization'];
   setStateOnUrl: SetStateOnUrl;
+  showTransactions?: boolean;
 }) {
   const isSelfHostedErrorsOnly = ConfigStore.get('isSelfHostedErrorsOnly');
 
@@ -196,7 +198,7 @@ function CategoryPageControl({
       return organization.features.includes('span-stats');
     }
     if (opt.value === DataCategory.TRANSACTIONS) {
-      return !organization.features.includes('spans-usage-tracking');
+      return showTransactions ?? !organization.features.includes('spans-usage-tracking');
     }
     if ([DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER].includes(opt.value)) {
       return (
@@ -264,8 +266,9 @@ export function OrganizationStatsInner({
   organization,
   selection,
   renderUsageStatsOrg,
+  showTransactions,
 }: OrganizationStatsInnerProps) {
-  const pageState = loadQueryParamsFromLocation(pageStateParsers, location);
+  const pageState = loadQueryParams(pageStateParsers, location.query);
   const dataCategoryInfo = getDataCategoryInfo(pageState.dataCategory);
   const dataCategory = dataCategoryInfo.plural;
   const dataCategoryName = dataCategoryInfo.titleName;
@@ -286,10 +289,7 @@ export function OrganizationStatsInner({
     (project: Project): Record<string, LocationDescriptorObject> => {
       const nextLocation: LocationDescriptorObject = {
         ...location,
-        query: {
-          ...location.query,
-          project: project.id,
-        },
+        query: {...location.query, project: project.id},
       };
 
       // Do not leak out page-specific keys
@@ -302,18 +302,13 @@ export function OrganizationStatsInner({
         },
         projectDetail: {
           ...nextLocation,
-          pathname: makeProjectsPathname({
-            path: `/${project.slug}/`,
-            organization,
-          }),
+          pathname: makeProjectsPathname({path: `/${project.slug}/`, organization}),
         },
         issueList: {
           ...nextLocation,
           pathname: `/organizations/${organization.slug}/issues/`,
         },
-        settings: {
-          pathname: `/settings/${organization.slug}/projects/${project.slug}/`,
-        },
+        settings: {pathname: `/settings/${organization.slug}/projects/${project.slug}/`},
       };
     },
     [location, organization]
@@ -326,16 +321,14 @@ export function OrganizationStatsInner({
     (nextState, options = {willUpdateRouter: true}) => {
       const nextQueryParams = pick(nextState, PAGE_QUERY_PARAMS);
 
-      const nextLocation = {
-        ...location,
-        query: {
-          ...location?.query,
-          ...nextQueryParams,
-        },
-      };
+      const nextLocation = {...location, query: {...location?.query, ...nextQueryParams}};
 
       if (options.willUpdateRouter) {
-        navigate(nextLocation);
+        navigate({
+          pathname: location.pathname,
+          hash: location.hash,
+          search: qs.stringifySearch(nextLocation.query),
+        });
       }
 
       return nextLocation;
@@ -355,23 +348,13 @@ export function OrganizationStatsInner({
     handleChangeState: setStateOnUrl,
   };
 
-  const hasTeamInsights = organization.features.includes('team-insights');
   const showProfilingBanner = dataCategory === 'profiles';
 
   return (
     <SentryDocumentTitle title={t('Usage Stats')} orgSlug={organization.slug}>
       <NoProjectMessage organization={organization}>
         <PageFiltersContainer>
-          {hasTeamInsights ? (
-            <HeaderTabs organization={organization} activeTab="stats" />
-          ) : (
-            <SettingsPageHeader
-              title={t('Stats & Usage')}
-              subtitle={t(
-                'A view of the usage data that Sentry has received across your entire organization.'
-              )}
-            />
-          )}
+          <HeaderTabs organization={organization} activeTab="stats" />
           <div>
             <Layout.Main width="full">
               <OverrideStatsBanner organization={organization} />
@@ -380,6 +363,7 @@ export function OrganizationStatsInner({
                   organization={organization}
                   dataCategory={dataCategory}
                   setStateOnUrl={setStateOnUrl}
+                  showTransactions={showTransactions}
                 />
               </Flex>
               {showProfilingBanner && <OverrideOrgStatsProfilingBanner />}

@@ -4,7 +4,7 @@ import {Button} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
 
@@ -18,10 +18,7 @@ function UpgradeLink({children}: {children?: React.ReactNode}) {
     <Button
       variant="link"
       onClick={() => {
-        openUpsellModal({
-          organization,
-          source: 'metric-alert-quota',
-        });
+        openUpsellModal({organization, source: 'metric-alert-quota'});
       }}
     >
       {children}
@@ -36,8 +33,9 @@ export function MetricAlertQuotaIcon() {
   if (metricAlertQuota?.hasReachedLimit) {
     return (
       <Tooltip
+        aria-label={t('Monitor quota')}
         title={tct(
-          "You have reached your plan's limit on metric monitors. [removeLink:Remove existing monitors] or [upgradeLink:upgrade your plan].",
+          "You have reached your plan's limit on metric monitors. [removeLink:Disable or remove existing monitors] or [upgradeLink:upgrade your plan].",
           {
             removeLink: <Link to={makeMonitorBasePathname(organization.slug)} />,
             upgradeLink: <UpgradeLink />,
@@ -58,7 +56,7 @@ export function MetricAlertQuotaMessage() {
 
   if (metricAlertQuota?.hasReachedLimit) {
     return tct(
-      "You have reached your plan's limit on metric monitors ([limit]). [removeLink:Remove existing monitors] or [upgradeLink:upgrade your plan].",
+      "You have reached your plan's limit on metric monitors ([limit]). [removeLink:Disable or remove existing monitors] or [upgradeLink:upgrade your plan].",
       {
         limit: metricAlertQuota.detectorLimit.toLocaleString(),
         removeLink: <Link to={makeMonitorBasePathname(organization.slug)} />,

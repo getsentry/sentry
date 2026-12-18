@@ -1,7 +1,10 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {setWindowLocation} from 'sentry-test/utils';
+
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 
 import {useTrace} from './useTrace';
 
@@ -13,6 +16,55 @@ describe('useTrace', () => {
     queryClient.clear();
     jest.clearAllMocks();
     MockApiClient.clearMockResponses();
+  });
+
+  afterEach(() => {
+    setWindowLocation('http://localhost/');
+    act(() => PageFiltersStore.reset());
+  });
+
+  it('refreshes the trace on page filter changes and ignores span selection', async () => {
+    PageFiltersStore.updateDateTime({period: '90d', start: null, end: null, utc: null});
+    const props = {traceSlug: 'range-id'};
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace/range-id/',
+      body: [{event_id: 'abc123', event_type: 'error'}],
+    });
+    setWindowLocation('http://localhost/');
+    const {result, rerender} = renderHookWithProviders(useTrace, {initialProps: props});
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(request.mock.calls[0]![1].query.statsPeriod).toBe('14d');
+
+    setWindowLocation('http://localhost/?node=span-550e8400e29b41d4a716446655440000');
+    rerender(props);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    setWindowLocation('http://localhost/?statsPeriod=2d');
+    act(() => {
+      PageFiltersStore.updateDateTime({period: '2d', start: null, end: null, utc: null});
+    });
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls[1]![1].query.statsPeriod).toBe('2d');
+  });
+
+  it('requests the absolute range from a trace link without widening it', async () => {
+    const start = '2026-01-01T00:00:00.000';
+    const end = '2026-01-02T00:00:00.000';
+    setWindowLocation(`http://localhost/?pageStart=${start}&pageEnd=${end}`);
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace/range-id/',
+      body: [],
+    });
+
+    const {result} = renderHookWithProviders(useTrace, {
+      initialProps: {traceSlug: 'range-id'},
+    });
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]![1].query).toEqual(
+      expect.objectContaining({start, end})
+    );
+    expect(request.mock.calls[0]![1].query).not.toHaveProperty('statsPeriod');
   });
 
   describe('retry with wider period', () => {
@@ -138,9 +190,7 @@ describe('useTrace', () => {
         body: [],
       });
 
-      renderHookWithProviders(useTrace, {
-        initialProps: {traceSlug: 'test-trace-id'},
-      });
+      renderHookWithProviders(useTrace, {initialProps: {traceSlug: 'test-trace-id'}});
 
       // Wait for the hook to make the API call
       await waitFor(() => {
@@ -151,9 +201,7 @@ describe('useTrace', () => {
       expect(eapTraceMock).toHaveBeenCalledWith(
         `/organizations/${organization.slug}/trace/test-trace-id/`,
         expect.objectContaining({
-          query: expect.not.objectContaining({
-            errorId: expect.anything(),
-          }),
+          query: expect.not.objectContaining({errorId: expect.anything()}),
         })
       );
     });
@@ -175,9 +223,7 @@ describe('useTrace', () => {
           body: [],
         });
 
-        renderHookWithProviders(useTrace, {
-          initialProps: {traceSlug: 'trace-test-id'},
-        });
+        renderHookWithProviders(useTrace, {initialProps: {traceSlug: 'trace-test-id'}});
 
         await waitFor(() => {
           expect(eapTraceMock).toHaveBeenCalled();
@@ -186,9 +232,7 @@ describe('useTrace', () => {
         expect(eapTraceMock).toHaveBeenCalledWith(
           `/organizations/${organization.slug}/trace/trace-test-id/`,
           expect.objectContaining({
-            query: expect.objectContaining({
-              [expectedParamKey]: validUUid,
-            }),
+            query: expect.objectContaining({[expectedParamKey]: validUUid}),
           })
         );
       }

@@ -2,16 +2,11 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeCloseButton,
-  makeClosableHeader,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 
 import {ExploreExportModal} from './exploreExportModal';
 import type {TraceItemExportConfig} from './types';
@@ -57,7 +52,6 @@ function ExampleExploreExportModal({
       Body={ModalBody}
       Footer={ModalFooter}
       Header={makeClosableHeader(closeModal)}
-      CloseButton={makeCloseButton(closeModal)}
       closeModal={closeModal}
       config={config}
       onCancel={onCancel}
@@ -178,12 +172,7 @@ describe('ExploreExportModal', () => {
     expect(dataExportMock).toHaveBeenCalledWith(
       `/organizations/${organization.slug}/data-export/`,
       expect.objectContaining({
-        data: {
-          format: 'csv',
-          limit: 1500,
-          query_type: 'Explore',
-          query_info: queryInfo,
-        },
+        data: {format: 'csv', limit: 1500, query_type: 'Explore', query_info: queryInfo},
         method: 'POST',
         error: expect.anything(),
         success: expect.anything(),

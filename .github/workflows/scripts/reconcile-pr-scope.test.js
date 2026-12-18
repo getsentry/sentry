@@ -13,8 +13,9 @@ function pathFilterOutputs(overrides = {}) {
   return {
     frontend_all_count: '0',
     backend_src_count: '0',
-    api_url_codegen_count: '0',
+    frontend_codegen_count: '0',
     embed_widget_codegen_count: '0',
+    nav_snapshot_codegen_count: '0',
     test_utility_only_paths_count: '0',
     ...overrides,
   };
@@ -52,11 +53,11 @@ describe('reconcilePrScope', () => {
         pathFilterOutputs({
           frontend_all_count: '2',
           backend_src_count: '2',
-          api_url_codegen_count: '2',
+          frontend_codegen_count: '2',
           embed_widget_codegen_count: '1',
         })
       ),
-      {frontend: true, backend: true, shouldWarn: false}
+      {frontend: false, backend: true, shouldWarn: false}
     );
   });
 
@@ -68,11 +69,7 @@ describe('reconcilePrScope', () => {
   });
 
   it('removes stale backend metadata from a frontend-only pull request', async () => {
-    const warning = {
-      id: 456,
-      user: {login: 'github-actions[bot]'},
-      body: COMMENT_MARKER,
-    };
+    const warning = {id: 456, user: {login: 'github-actions[bot]'}, body: COMMENT_MARKER};
     const {github, context, core, calls, logs} = setup({
       labels: [FRONTEND_LABEL, BACKEND_LABEL],
       comments: [warning],
@@ -144,12 +141,8 @@ describe('reconcilePrScope', () => {
     assert.match(calls[2].params.body, /Frontend and Backend changes/);
   });
 
-  it('does not warn when all matching files are warning exemptions', async () => {
-    const warning = {
-      id: 456,
-      user: {login: 'github-actions[bot]'},
-      body: COMMENT_MARKER,
-    };
+  it('does not label or warn for frontend when all frontend files are generated', async () => {
+    const warning = {id: 456, user: {login: 'github-actions[bot]'}, body: COMMENT_MARKER};
     const {github, context, core, calls} = setup({comments: [warning]});
 
     await reconcilePrScope({
@@ -158,16 +151,37 @@ describe('reconcilePrScope', () => {
       core,
       pathFilterOutputs: pathFilterOutputs({
         frontend_all_count: '1',
-        backend_src_count: '2',
-        api_url_codegen_count: '1',
+        backend_src_count: '3',
+        frontend_codegen_count: '1',
         embed_widget_codegen_count: '1',
+        nav_snapshot_codegen_count: '1',
         test_utility_only_paths_count: '1',
       }),
     });
 
     assert.deepEqual(
       calls.map(call => call.method),
-      ['addLabels', 'addLabels', 'deleteComment']
+      ['addLabels', 'deleteComment']
+    );
+    assert.deepEqual(calls[0].params.labels, [BACKEND_LABEL]);
+  });
+
+  it('adds the frontend label when a non-generated frontend file changes alongside a generated one', async () => {
+    const {github, context, core, calls} = setup();
+
+    await reconcilePrScope({
+      github,
+      context,
+      core,
+      pathFilterOutputs: pathFilterOutputs({
+        frontend_all_count: '2',
+        frontend_codegen_count: '1',
+      }),
+    });
+
+    assert.deepEqual(
+      calls.map(call => call.params.labels),
+      [[FRONTEND_LABEL]]
     );
   });
 

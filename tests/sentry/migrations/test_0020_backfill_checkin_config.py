@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from sentry.testutils.cases import TestMigrations
 
 class BackfillCheckinConfigTest(TestMigrations):
     app = "monitors"
+    run_until = date(2026, 10, 30)
     migrate_from = "0019_drop_checkin_project_id"
     migrate_to = "0020_backfill_checkin_config"
     connection = "secondary"
@@ -69,5 +71,7 @@ class BackfillCheckinConfigTest(TestMigrations):
         assert MonitorCheckInConfig.objects.get(id=b.checkin_config_id).config == self.config_b
 
         assert no_config.checkin_config_id is None
+        # tearDown migrates forward, and checkin_config is NOT NULL from 0027.
+        no_config.delete()
         assert already_set.checkin_config_id == self.existing_config.id
         assert MonitorCheckInConfig.objects.count() == 3

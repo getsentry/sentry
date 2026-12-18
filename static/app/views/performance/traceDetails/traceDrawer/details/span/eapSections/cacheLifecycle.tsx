@@ -4,17 +4,18 @@ import type {Location} from 'history';
 
 import {FeatureBadge, Tag} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
+import {DateTime} from '@sentry/scraps/dateTime';
+import {getDuration} from '@sentry/scraps/duration';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Timeline, type TimelineItemProps} from 'sentry/components/timeline';
 import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
-import {getDuration} from 'sentry/utils/duration/getDuration';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {
@@ -22,10 +23,9 @@ import {
   type TraceItemResponseAttribute,
   type TraceItemResponseLink,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {TraceItemDataset} from 'sentry/views/explore/types';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {getSpanLinkType} from 'sentry/views/performance/traceDetails/getSpanLinkType';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
@@ -161,11 +161,11 @@ function getReadOutcome(
 
 /** `cache.item_age` and `cache.ttl` are whole seconds, so 0 means under a second. */
 function formatAge(seconds: number): string {
-  return seconds < 1 ? t('<1s') : getDuration(seconds, 0, true);
+  return seconds < 1 ? t('<1s') : getDuration(seconds, {style: 'short'});
 }
 
 function formatMs(ms: number): string {
-  return getDuration(ms / 1000, 2, true);
+  return getDuration(ms / 1000, {precision: 2, style: 'short'});
 }
 
 export function CacheLifecycleSection(props: CacheLifecycleSectionProps) {
@@ -184,7 +184,7 @@ export function CacheLifecycleSection(props: CacheLifecycleSectionProps) {
   }
 }
 
-function LifecycleFoldSection({
+function LifecycleSection({
   tag,
   children,
 }: {
@@ -192,9 +192,8 @@ function LifecycleFoldSection({
   tag?: React.ReactNode;
 }) {
   return (
-    <FoldSection
+    <TraceDrawerSection
       sectionKey="cache-lifecycle"
-      disableCollapsePersistence
       title={
         <Flex gap="sm" align="center">
           <TraceDrawerComponents.SectionTitleWithQuestionTooltip
@@ -209,7 +208,7 @@ function LifecycleFoldSection({
       }
     >
       <Timeline.Container>{children}</Timeline.Container>
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 
@@ -230,7 +229,8 @@ function TimestampText({
     <InfoText
       size="sm"
       variant="muted"
-      title={<DateTime date={timestamp * 1000} seconds timeZone />}
+      aria-label={t('Cache timestamp')}
+      title={<DateTime date={timestamp * 1000} precision="second" showTimezone />}
     >
       {children}
     </InfoText>
@@ -388,11 +388,7 @@ function CacheOriginContent({
     timestamp: fillTimestamp,
     enabled: isSampled && !isPastRetention,
   });
-  const originSpanLink = useLinkedSpanTarget({
-    ...props,
-    link,
-    timestamp: fillTimestamp,
-  });
+  const originSpanLink = useLinkedSpanTarget({...props, link, timestamp: fillTimestamp});
 
   if (!isSampled) {
     // The origin trace does not exist, so the existing link is a dead end
@@ -474,7 +470,7 @@ function CacheReadLifecycleSection(props: CacheLifecycleSectionProps) {
       : getExpiry(spanStartTimestamp, itemAgeSeconds, ttlSeconds);
 
   return (
-    <LifecycleFoldSection
+    <LifecycleSection
       tag={
         hit === undefined ? undefined : (
           <Tag variant={hit ? 'success' : 'warning'}>{hit ? t('Hit') : t('Miss')}</Tag>
@@ -531,7 +527,7 @@ function CacheReadLifecycleSection(props: CacheLifecycleSectionProps) {
       {expiry?.state === 'upcoming' && hit !== false ? (
         <ExpiryItem expiry={expiry} colors={colors} />
       ) : null}
-    </LifecycleFoldSection>
+    </LifecycleSection>
   );
 }
 
@@ -551,7 +547,7 @@ function CacheWriteLifecycleSection({
   const sourceFilePath = getAttributeValue(attributes, 'code.file.path', 'string');
 
   return (
-    <LifecycleFoldSection>
+    <LifecycleSection>
       <Timeline.Item
         title={t('Cache filled')}
         icon={<Timeline.Dot />}
@@ -598,6 +594,6 @@ function CacheWriteLifecycleSection({
           colors={colors}
         />
       )}
-    </LifecycleFoldSection>
+    </LifecycleSection>
   );
 }

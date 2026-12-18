@@ -9,7 +9,7 @@ import {Input} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
@@ -43,10 +43,7 @@ export function setLocalFeatureFlagOverride(
     features.delete(name);
   }
 
-  const updatedOrganization = {
-    ...organization,
-    features: Array.from(features),
-  };
+  const updatedOrganization = {...organization, features: Array.from(features)};
   addOrganizationFeaturesHandler({
     organization: updatedOrganization,
     handler: buildSentryFeaturesHandler('feature.organizations:'),
@@ -88,11 +85,7 @@ function AddOrgFeatureFlagModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4" size="md">
-          {t('Add Org Feature Flag')}
-        </Heading>
-      </Header>
+      <Header title={t('Add Org Feature Flag')} />
       <Body>
         <Stack gap="lg">
           <Input
@@ -118,12 +111,10 @@ function AddOrgFeatureFlagModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button disabled={!normalizedName} onClick={submit} variant="primary">
-            {t('Add Feature Flag')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button disabled={!normalizedName} onClick={submit} variant="primary">
+          {t('Add Feature Flag')}
+        </Button>
       </Footer>
     </Fragment>
   );

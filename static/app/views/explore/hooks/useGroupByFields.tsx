@@ -5,11 +5,11 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {buildAttributeOptions} from 'sentry/views/explore/components/attributeOption';
 import {DISALLOWED_GROUP_BY_FIELDS} from 'sentry/views/explore/constants';
 import {UNGROUPED} from 'sentry/views/explore/contexts/pageParamsContext/groupBys';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {sortKnownAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 
 interface UseGroupByFieldsProps {
@@ -42,28 +42,20 @@ export function useGroupByFields({
       traceItemType,
       extraColumns: groupBys.filter(column => !DISALLOWED_GROUP_BY_FIELDS.has(column)),
       extraColumnKind: FieldKind.TAG,
-    })
-      .filter(option => {
-        if (seen.has(option.value)) {
-          return false;
-        }
-        seen.add(option.value);
-        return true;
-      })
-      .toSorted((a, b) => sortKnownAttributes(a, b, traceItemType));
+    }).filter(option => {
+      if (seen.has(option.value)) {
+        return false;
+      }
+      seen.add(option.value);
+      return true;
+    });
 
     return [
       // hard code in an empty option
       ...(hideEmptyOption
         ? []
-        : [
-            {
-              label: <Disabled>{t('—')}</Disabled>,
-              value: UNGROUPED,
-              textValue: t('—'),
-            },
-          ]),
-      ...options,
+        : [{label: <Disabled>{t('—')}</Disabled>, value: UNGROUPED, textValue: t('—')}]),
+      ...sortKnownAttributes(options, traceItemType),
     ];
   }, [booleanTags, groupBys, hideEmptyOption, numberTags, stringTags, traceItemType]);
 }

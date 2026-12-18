@@ -26,33 +26,22 @@ describe('Dashboards - DashboardTable', () => {
   let deleteMock: jest.Mock;
   let dashboardUpdateMock: jest.Mock;
   let createMock: jest.Mock;
-  const organization = OrganizationFixture({
-    features: ['discover-query'],
-  });
+  const organization = OrganizationFixture({features: ['discover-query']});
 
   const location = LocationFixture();
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
 
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/projects/',
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/teams/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/projects/', body: []});
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/teams/', body: []});
     dashboards = [
       DashboardListItemFixture({
         id: '1',
         title: 'Dashboard 1',
         dateCreated: '2021-04-19T13:13:23.962105Z',
         createdBy: UserFixture({id: '1'}),
-        permissions: {
-          isEditableByEveryone: false,
-          teamsWithEditAccess: [1],
-        },
+        permissions: {isEditableByEveryone: false, teamsWithEditAccess: [1]},
         isFavorited: true,
       }),
       DashboardListItemFixture({
@@ -61,14 +50,8 @@ describe('Dashboards - DashboardTable', () => {
         dateCreated: '2021-04-19T13:13:23.962105Z',
         createdBy: UserFixture({id: '1'}),
         widgetPreview: [
-          {
-            displayType: DisplayType.LINE,
-            layout: null,
-          },
-          {
-            displayType: DisplayType.TABLE,
-            layout: null,
-          },
+          {displayType: DisplayType.LINE, layout: null},
+          {displayType: DisplayType.TABLE, layout: null},
         ],
       }),
     ];
@@ -85,24 +68,9 @@ describe('Dashboards - DashboardTable', () => {
         id: '2',
         title: 'Dashboard Demo',
         widgets: [
-          {
-            id: '1',
-            title: 'Errors',
-            displayType: 'big_number',
-            interval: '5m',
-          },
-          {
-            id: '2',
-            title: 'Transactions',
-            displayType: 'big_number',
-            interval: '5m',
-          },
-          {
-            id: '3',
-            title: 'p50 of /api/cat',
-            displayType: 'big_number',
-            interval: '5m',
-          },
+          {id: '1', title: 'Errors', displayType: 'big_number', interval: '5m'},
+          {id: '2', title: 'Transactions', displayType: 'big_number', interval: '5m'},
+          {id: '3', title: 'p50 of /api/cat', displayType: 'big_number', interval: '5m'},
         ],
       },
     });
@@ -173,10 +141,9 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={{
-          ...LocationFixture(),
+        location={LocationFixture({
           query: {sort: 'title', query: 'agent', statsPeriod: '7d'},
-        }}
+        })}
         isOnlyPrebuilt={false}
       />
     );
@@ -187,12 +154,34 @@ describe('Dashboards - DashboardTable', () => {
     );
   });
 
+  it('links the name header to the descending sort when the URL sorts by name ascending', async () => {
+    const sortedLocationConfig = {
+      pathname: '/organizations/org-slug/dashboards/',
+      query: {sort: 'title', query: 'agent', project: ['1', '2']},
+    };
+    render(
+      <DashboardTable
+        onDashboardsChange={jest.fn()}
+        organization={organization}
+        dashboards={dashboards}
+        location={LocationFixture(sortedLocationConfig)}
+        isOnlyPrebuilt={false}
+      />,
+      {initialRouterConfig: {location: sortedLocationConfig}}
+    );
+
+    expect(await screen.findByRole('link', {name: 'Name'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/dashboards/?project=1&project=2&query=agent&sort=-title'
+    );
+  });
+
   it('can delete dashboards', async () => {
     render(
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
+        location={LocationFixture()}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -226,7 +215,7 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
+        location={LocationFixture()}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -259,7 +248,7 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
+        location={LocationFixture()}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -299,7 +288,7 @@ describe('Dashboards - DashboardTable', () => {
 
     renderGlobalModal();
 
-    expect(await screen.findAllByTestId('grid-head-cell')).toHaveLength(4);
+    expect(await screen.findAllByTestId('grid-head-cell')).toHaveLength(5);
     expect(screen.queryByText('Access')).not.toBeInTheDocument();
 
     await openRowActions(1);
@@ -436,9 +425,7 @@ describe('Dashboards - DashboardTable', () => {
       body: {isFavorited: true},
     });
 
-    const organizationWithFavorite = OrganizationFixture({
-      features: ['discover-query'],
-    });
+    const organizationWithFavorite = OrganizationFixture({features: ['discover-query']});
 
     render(
       <DashboardTable
@@ -448,9 +435,7 @@ describe('Dashboards - DashboardTable', () => {
         location={location}
         isOnlyPrebuilt={false}
       />,
-      {
-        organization: organizationWithFavorite,
-      }
+      {organization: organizationWithFavorite}
     );
 
     expect(screen.getByLabelText('Star Column')).toBeInTheDocument();
@@ -466,11 +451,7 @@ describe('Dashboards - DashboardTable', () => {
     );
   });
 
-  describe('with dashboards-user-last-visited feature flag', () => {
-    const organizationWithLastVisited = OrganizationFixture({
-      features: ['discover-query', 'dashboards-user-last-visited'],
-    });
-
+  describe('last visited column', () => {
     let lastVisitedDashboards: DashboardListItem[];
 
     beforeEach(() => {
@@ -494,12 +475,12 @@ describe('Dashboards - DashboardTable', () => {
       render(
         <DashboardTable
           onDashboardsChange={jest.fn()}
-          organization={organizationWithLastVisited}
+          organization={organization}
           dashboards={lastVisitedDashboards}
           location={location}
           isOnlyPrebuilt={false}
         />,
-        {organization: organizationWithLastVisited}
+        {organization}
       );
 
       const headers = await screen.findAllByTestId('grid-head-cell');
@@ -521,12 +502,12 @@ describe('Dashboards - DashboardTable', () => {
       render(
         <DashboardTable
           onDashboardsChange={jest.fn()}
-          organization={organizationWithLastVisited}
+          organization={organization}
           dashboards={lastVisitedDashboards}
           location={location}
           isOnlyPrebuilt
         />,
-        {organization: organizationWithLastVisited}
+        {organization}
       );
 
       const headers = await screen.findAllByTestId('grid-head-cell');
@@ -545,12 +526,12 @@ describe('Dashboards - DashboardTable', () => {
       render(
         <DashboardTable
           onDashboardsChange={jest.fn()}
-          organization={organizationWithLastVisited}
+          organization={organization}
           dashboards={lastVisitedDashboards}
           location={location}
           isOnlyPrebuilt
         />,
-        {organization: organizationWithLastVisited}
+        {organization}
       );
 
       expect(

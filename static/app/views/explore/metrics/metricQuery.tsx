@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
@@ -22,11 +23,7 @@ import {
 
 import {SORTABLE_SAMPLE_COLUMNS} from './types';
 
-export type TraceMetric = {
-  name: string;
-  type: string;
-  unit?: string | null;
-};
+export type TraceMetric = {name: string; type: string; unit?: string | null};
 
 export const traceMetricSchema = z.looseObject({
   name: z.string(),
@@ -65,8 +62,7 @@ export function decodeMetricsQueryParams(value: string): BaseMetricQuery | null 
   const json = parseAsMetricQuery.parse(value);
   if (!json) {
     // Surfaces encoding regressions that would otherwise silently drop a metric.
-    // eslint-disable-next-line no-console
-    console.warn('[decodeMetricsQueryParams] Failed to parse metric URL param:', value);
+    Sentry.logger.warn('Failed to parse metric URL param');
     return null;
   }
 
@@ -148,21 +144,11 @@ export function defaultFields(): string[] {
 
 export function defaultSortBys(fields: string[]): Sort[] {
   if (fields.includes('timestamp')) {
-    return [
-      {
-        field: 'timestamp',
-        kind: 'desc' as const,
-      },
-    ];
+    return [{field: 'timestamp', kind: 'desc' as const}];
   }
 
   if (fields.length) {
-    return [
-      {
-        field: fields[0]!,
-        kind: 'desc' as const,
-      },
-    ];
+    return [{field: fields[0]!, kind: 'desc' as const}];
   }
 
   return [];

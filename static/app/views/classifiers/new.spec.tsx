@@ -1,4 +1,6 @@
+import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {PrebuiltClassifierFixture} from 'sentry-fixture/prebuiltClassifier';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
@@ -20,7 +22,10 @@ const PREBUILT_CLASSIFIERS = [
 ];
 
 describe('NewClassifier', () => {
-  const organization = OrganizationFixture({features: ['classifiers-ui']});
+  const organization = OrganizationFixture({
+    access: ['alerts:write', 'org:read', 'project:read'],
+    features: ['classifiers-ui'],
+  });
   const path = `/organizations/${organization.slug}/seer/classifiers/new/`;
   const frontend = ProjectFixture({id: '1', slug: 'frontend', isMember: true});
   const backend = ProjectFixture({
@@ -29,7 +34,6 @@ describe('NewClassifier', () => {
     isMember: true,
     environments: ['production'],
   });
-  let conversationsMock: jest.Mock;
 
   function renderPage(query: Record<string, string | string[]> = {}) {
     return render(<NewClassifier />, {
@@ -54,6 +58,10 @@ describe('NewClassifier', () => {
       body: PREBUILT_CLASSIFIERS,
     });
     MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [OrganizationIntegrationsFixture()],
+    });
+    MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
       body: {data: [], meta: {fields: {}, units: {}}},
     });
@@ -63,10 +71,6 @@ describe('NewClassifier', () => {
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/recent-searches/`,
-      body: [],
-    });
-    conversationsMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
       body: [],
     });
   });
@@ -134,80 +138,6 @@ describe('NewClassifier', () => {
       'aria-disabled',
       'true'
     );
-  });
-
-  it('only fetches conversations once the preview is requested', async () => {
-    renderPage({project: '1', query: 'conversation.errors:>0'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Preview'}));
-
-    expect(
-      await screen.findByRole('heading', {name: 'Matched conversations'})
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(conversationsMock).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          query: expect.objectContaining({
-            project: [1],
-            query: 'conversation.errors:>0',
-            statsPeriod: '7d',
-          }),
-        })
-      );
-    });
-    expect(conversationsMock).toHaveBeenCalledTimes(1);
-
-    await userEvent.click(screen.getByRole('button', {name: 'Re-run preview'}));
-
-    await waitFor(() => expect(conversationsMock).toHaveBeenCalledTimes(2));
-  });
-
-  it('does not fetch conversations before the preview is requested', async () => {
-    renderPage({project: '1'});
-
-    await screen.findByRole('radio', {name: /User frustration/});
-
-    expect(conversationsMock).not.toHaveBeenCalled();
-  });
-
-  it('limits the preview to 10 conversations', async () => {
-    renderPage({project: '1'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Preview'}));
-
-    await waitFor(() => {
-      expect(conversationsMock).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          query: expect.objectContaining({per_page: 10}),
-        })
-      );
-    });
-  });
-
-  it('does not paginate the preview', async () => {
-    conversationsMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [],
-      headers: {
-        Link:
-          '<https://sentry.io/next/>; rel="previous"; results="false"; cursor="0:0:1", ' +
-          '<https://sentry.io/next/>; rel="next"; results="true"; cursor="0:10:0"',
-      },
-    });
-
-    renderPage({project: '1'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Preview'}));
-
-    await waitFor(() => expect(conversationsMock).toHaveBeenCalled());
-    expect(
-      await screen.findByText(
-        'Up to 10 conversations from the last 7 days that match these filters'
-      )
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Previous'})).not.toBeInTheDocument();
   });
 
   it('stores the selected prebuilt classifier in the URL', async () => {
@@ -294,6 +224,48 @@ describe('NewClassifier', () => {
         `/organizations/${organization.slug}/seer/classifiers/42/`
       );
     });
+  });
+
+  it('creates a monitor and an email alert with the classifier', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/classifiers/`,
+      method: 'POST',
+      body: TelemetryClassifierFixture({
+        id: '42',
+        binaryThreshold: 0.8,
+        outputType: 'binary',
+        name: 'Tool failure',
+        projectId: '1',
+        resultAttribute: 'tool_failure',
+      }),
+    });
+    const monitorMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/projects/1/detectors/`,
+      method: 'POST',
+      body: MetricDetectorFixture({id: '7'}),
+    });
+    const alertMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/workflows/`,
+      method: 'POST',
+      body: {},
+    });
+
+    renderPage({project: '1', prebuilt: 'tool_failure'});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+    await userEvent.click(await screen.findByRole('radio', {name: 'Custom threshold'}));
+    const threshold = screen.getByRole('spinbutton', {name: 'Alert threshold'});
+    await userEvent.clear(threshold);
+    await userEvent.type(threshold, '25');
+    await userEvent.click(screen.getByRole('button', {name: 'Create classifier'}));
+
+    await waitFor(() => expect(alertMock).toHaveBeenCalled());
+    expect(monitorMock.mock.calls[0][1].data).toMatchObject({
+      name: 'Tool failure: too many matches',
+      conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
+      config: {classifierId: 42},
+    });
+    expect(alertMock.mock.calls[0][1].data).toMatchObject({detectorIds: ['7']});
   });
 
   it('shows the enrichment prefix next to the attribute name', async () => {

@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -106,9 +106,7 @@ export function PolicyFormModal({
         .mutateAsync({
           url: isNewPolicy
             ? getApiUrl('/policies/')
-            : getApiUrl('/policies/$policySlug/revisions/', {
-                path: {policySlug},
-              }),
+            : getApiUrl('/policies/$policySlug/revisions/', {path: {policySlug}}),
           method: 'POST',
           data: isNewPolicy
             ? {
@@ -132,9 +130,7 @@ export function PolicyFormModal({
   });
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h3">{title}</Heading>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="lg">
           {isNewPolicy && (
@@ -295,10 +291,8 @@ export function PolicyFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save Changes</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save Changes</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

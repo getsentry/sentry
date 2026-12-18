@@ -40,7 +40,7 @@ const HookedCustomConfirmAccountClose = OverrideOrDefault({
 function GoodbyeModalContent({Header, Body, Footer}: ModalRenderProps) {
   return (
     <div>
-      <Header>{t('Closing Account')}</Header>
+      <Header title={t('Closing Account')} />
       <Body>
         <TextBlock>
           {t('Your account has been deactivated and scheduled for removal.')}
@@ -56,12 +56,9 @@ function GoodbyeModalContent({Header, Body, Footer}: ModalRenderProps) {
   );
 }
 
-type OwnedOrg = {
-  organization: Organization;
-  singleOwner: boolean;
-};
+type OwnedOrg = {organization: Organization; singleOwner: boolean};
 
-function AccountClose() {
+export default function AccountClose() {
   const {openModal} = useModal();
   const user = useUser();
 
@@ -125,9 +122,7 @@ function AccountClose() {
     },
     onSuccess: () => {
       requestAnimationFrame(() => {
-        openModal(GoodbyeModalContent, {
-          onClose: leaveRedirect,
-        });
+        openModal(GoodbyeModalContent, {onClose: leaveRedirect});
       });
       // Redirect after 10 seconds
       window.clearTimeout(leaveRedirectTimeout.current);
@@ -210,5 +205,3 @@ function AccountClose() {
     </div>
   );
 }
-
-export default AccountClose;

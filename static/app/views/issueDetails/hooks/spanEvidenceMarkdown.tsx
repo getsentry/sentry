@@ -197,6 +197,7 @@ function formatIssueTypeMetrics(
   switch (issueType) {
     case IssueType.PERFORMANCE_LARGE_HTTP_PAYLOAD: {
       const size =
+        getSpanFieldBytes(offender, 'http.response.body.size') ??
         getSpanFieldBytes(offender, 'http.response_content_length') ??
         getSpanFieldBytes(offender, 'Encoded Body Size');
       if (size) {
@@ -206,6 +207,7 @@ function formatIssueTypeMetrics(
     }
     case IssueType.PERFORMANCE_UNCOMPRESSED_ASSET: {
       const size =
+        getSpanFieldBytes(offender, 'http.response.body.size') ??
         getSpanFieldBytes(offender, 'http.response_content_length') ??
         getSpanFieldBytes(offender, 'Encoded Body Size');
       if (size) {
@@ -332,7 +334,7 @@ export function formatSpanEvidenceToMarkdown(event: Event, group: Group): string
     // stays bounded, not each group independently.
     let sampleBudget = MAX_SAMPLE_SPANS_PER_SECTION;
 
-    const causeSpans: EvidenceSpan[] = spanInfo?.causeSpans?.filter(Boolean) ?? [];
+    const causeSpans: EvidenceSpan[] = spanInfo?.causeSpans ?? [];
     const preceding = summarizeSpanGroup(
       'Preceding Spans',
       causeSpans,
@@ -342,8 +344,7 @@ export function formatSpanEvidenceToMarkdown(event: Event, group: Group): string
     lines.push(...preceding.lines);
     sampleBudget = preceding.remaining;
 
-    const offendingSpans: EvidenceSpan[] =
-      spanInfo?.offendingSpans?.filter(Boolean) ?? [];
+    const offendingSpans: EvidenceSpan[] = spanInfo?.offendingSpans ?? [];
     const offending = summarizeSpanGroup(
       'Offending Spans',
       offendingSpans,

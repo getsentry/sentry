@@ -60,7 +60,7 @@ describe('ProjectAttributes', () => {
     expect(await screen.findByText('device.class')).toBeInTheDocument();
     expect(screen.getByText('low').tagName).toBe('CODE');
     expect(screen.getByText('Deprecated')).toBeInTheDocument();
-    expect(screen.getAllByLabelText('Added by Sentry')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Sentry Attribute')).toHaveLength(1);
     expect(screen.getByText('Spans')).toBeInTheDocument();
     expect(screen.getByText('Logs')).toBeInTheDocument();
     expect(screen.getByText('cart.size')).toBeInTheDocument();
@@ -96,10 +96,7 @@ describe('ProjectAttributes', () => {
   });
 
   it('requests sorted results from the first page when a column header is clicked', async () => {
-    const request = MockApiClient.addMockResponse({
-      url: attributesEndpoint,
-      body: [],
-    });
+    const request = MockApiClient.addMockResponse({url: attributesEndpoint, body: []});
 
     const {router} = render(<ProjectAttributes />, {
       organization,
@@ -256,10 +253,7 @@ describe('ProjectAttributes', () => {
 
   it('hides the page when the feature is disabled', () => {
     const {organization: organizationWithoutFeature} = initializeOrg();
-    const request = MockApiClient.addMockResponse({
-      url: attributesEndpoint,
-      body: [],
-    });
+    const request = MockApiClient.addMockResponse({url: attributesEndpoint, body: []});
 
     render(<ProjectAttributes />, {
       organization: organizationWithoutFeature,

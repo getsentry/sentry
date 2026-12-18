@@ -1,13 +1,17 @@
 import os
 import zipfile
+from datetime import timedelta
+from hashlib import sha1
 from io import BytesIO
 from unittest.mock import patch
 from uuid import uuid4
 
 import requests
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.response import Response
 from symbolic.debuginfo import Archive
 
@@ -17,8 +21,10 @@ from sentry.models.debugfile import (
     create_dif_from_file,
 )
 from sentry.models.files.file import File
+from sentry.models.files.fileblob import FileBlob
 from sentry.models.release import Release
 from sentry.models.releasefile import ReleaseFile
+from sentry.tasks.assemble import assemble_dif
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.response import close_streaming_response
 from sentry.testutils.objectstore import debug_files_test_both_backends
@@ -146,6 +152,12 @@ class DebugFilesTest(DebugFilesTestCases):
         assert response.data[0]["cpuName"] == "any"
         assert response.data[0]["symbolType"] == "proguard"
 
+    def test_upload_rejects_non_file_field(self) -> None:
+        response = self.client.post(self.url, {"file": "/etc/hostname"}, format="multipart")
+        assert response.status_code == 400, response.content
+        assert response.data == {"detail": "Missing uploaded file"}
+        assert not ProjectDebugFile.objects.filter(project_id=self.project.id).exists()
+
     def test_dsyms_search(self) -> None:
         for i in range(25):
             last_uuid = str(uuid4())
@@ -167,6 +179,42 @@ class DebugFilesTest(DebugFilesTestCases):
         assert response.status_code == 200, response.content
         dsyms = response.data
         assert len(dsyms) == 20
+
+    def test_dsyms_lookup_by_id_renews_files(self) -> None:
+        old = timezone.now() - timedelta(days=60)
+        by_debug_id = self.create_dif_file(
+            debug_id="dfb8e43a-f242-3d73-a453-aeb6a777ef75", code_id="ae0459704fc7256"
+        )
+        by_code_id = self.create_dif_file(
+            debug_id="a223507a-29b5-0f71-32d4-4901c2228311", code_id="658794f3a75293d1"
+        )
+        ProjectDebugFile.objects.filter(id__in=[by_debug_id.id, by_code_id.id]).update(
+            date_accessed=old
+        )
+
+        for query in ("debug_id=dfb8e43a-f242-3d73-a453-aeb6a777ef75", "code_id=658794f3a75293d1"):
+            response = self.client.get(f"{self.url}?{query}")
+            assert response.status_code == 200, response.content
+            assert len(response.data) == 1
+
+        by_debug_id.refresh_from_db()
+        by_code_id.refresh_from_db()
+        assert by_debug_id.date_accessed > old
+        assert by_code_id.date_accessed > old
+
+    def test_dsyms_search_and_format_filter_do_not_renew(self) -> None:
+        old = timezone.now() - timedelta(days=60)
+        dif = self.create_dif_file(
+            debug_id="a223507a-29b5-0f71-32d4-4901c2228311", code_id="658794f3a75293d1"
+        )
+        ProjectDebugFile.objects.filter(id=dif.id).update(date_accessed=old)
+
+        for query in ("query=658794f3a75293d1", "code_id=658794f3a75293d1&file_formats=pe"):
+            response = self.client.get(f"{self.url}?{query}")
+            assert response.status_code == 200, response.content
+
+        dif.refresh_from_db()
+        assert dif.date_accessed == old
 
     def test_dsyms_debugid_codeid_full_match(self) -> None:
         self._do_test_dsyms_by_debugid_and_codeid(
@@ -247,6 +295,41 @@ class DebugFilesTest(DebugFilesTestCases):
 
             # The file that we find should have the legacy debug ID.
             assert response.data[0]["debugId"] == "10da03eb-5d63-d750-faab-0fb8e7cc12a1"
+
+    def test_wasm_source_map_listed_with_its_module(self) -> None:
+        self._upload_wasm()
+
+        # The source map shares the debug id of the module it was built with.
+        debug_id = "da03eb5d-63d7-50fa-ab0f-b8e7cc12a1c3"
+        source_map = b'{"version": 3, "sources": ["src/main.c"], "names": [], "mappings": "AAAA"}'
+        blob = FileBlob.from_file_with_organization(ContentFile(source_map), self.organization)
+        assemble_dif(
+            project_id=self.project.id,
+            name="index.wasm.map",
+            checksum=sha1(source_map).hexdigest(),
+            chunks=[blob.checksum],
+            debug_id=debug_id,
+        )
+
+        # This is the query Symbolicator sends to find the files for a module.
+        response = self.client.get(f"{self.url}?debug_id={debug_id}")
+        assert response.status_code == 200, response.content
+        difs_by_type = {dif["symbolType"]: dif for dif in response.data}
+        assert sorted(difs_by_type) == ["wasm", "wasmsourcemap"]
+
+        source_map_dif = difs_by_type["wasmsourcemap"]
+        assert source_map_dif["debugId"] == debug_id
+        assert source_map_dif["objectName"] == "index.wasm.map"
+
+        # Symbolicator then downloads the file by id.
+        response = self.client.get(f"{self.url}?id={source_map_dif['id']}")
+        self._assert_successful_download(response, source_map, filename=f"{debug_id}.wasm.map")
+
+        # Events from SDKs with the old WASM build id bug send the legacy id (INGEST-1282).
+        # The map must be found by it too, not only the module.
+        response = self.client.get(f"{self.url}?debug_id=10da03eb-5d63-d750-faab-0fb8e7cc12a1")
+        assert response.status_code == 200, response.content
+        assert sorted(dif["symbolType"] for dif in response.data) == ["wasm", "wasmsourcemap"]
 
     def _do_test_dsyms_by_debugid_and_codeid(
         self, query: tuple[str, ...], files: list[tuple[bool, str, str]]
@@ -532,7 +615,7 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
     """Explicit coverage of both redirect branches for Objectstore-backed debug files."""
 
     def _upload_and_get_download_id(self) -> str:
-        with self.feature({"organizations:objectstore-debugfiles-write": True}):
+        with self.feature("organizations:objectstore-debugfiles-exclusive-write"):
             response = self._upload_proguard(self.url, PROGUARD_UUID)
         assert response.status_code == 201, response.content
         download_response: Response = self.client.get(self.url)
@@ -544,10 +627,7 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
     def test_internal_request_redirects_to_objectstore(self) -> None:
         download_id = self._upload_and_get_download_id()
 
-        with (
-            self.feature("organizations:objectstore-debugfiles-read"),
-            patch("sentry.auth.system.is_internal_ip", return_value=True),
-        ):
+        with patch("sentry.auth.system.is_internal_ip", return_value=True):
             response = self.client.get(f"{self.url}?id={download_id}")
 
         assert response.status_code == 302
@@ -558,10 +638,7 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
     def test_external_request_redirects_to_cell_proxy(self) -> None:
         download_id = self._upload_and_get_download_id()
 
-        with (
-            self.feature("organizations:objectstore-debugfiles-read"),
-            patch("sentry.auth.system.is_internal_ip", return_value=False),
-        ):
+        with patch("sentry.auth.system.is_internal_ip", return_value=False):
             response = self.client.get(f"{self.url}?id={download_id}")
 
         assert response.status_code == 302
@@ -571,8 +648,13 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
         )
         assert "os_auth=" in location
 
-    def test_redirect_requires_read_gate(self) -> None:
-        download_id = self._upload_and_get_download_id()
+    def test_file_backed_dif_does_not_redirect(self) -> None:
+        response = self._upload_proguard(self.url, PROGUARD_UUID)
+        assert response.status_code == 201, response.content
+        download_id = response.data[0]["id"]
+        dif = ProjectDebugFile.objects.get(id=download_id)
+        assert dif.file_id is not None
+        assert dif.storage_path is None
 
         response = self.client.get(f"{self.url}?id={download_id}")
 

@@ -11,18 +11,14 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import type {EventView} from 'sentry/utils/discover/eventView';
+import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useProjects} from 'sentry/utils/useProjects';
-import {useTeams} from 'sentry/utils/useTeams';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
-type BaseProps = {
-  organization: Organization;
-  transactionName: string;
-};
+type BaseProps = {organization: Organization; transactionName: string};
 
 type Props = BaseProps &
-  TeamKeyTransactionManager.TeamKeyTransactionManagerChildrenProps & {
-    project: Project;
-  };
+  TeamKeyTransactionManager.TeamKeyTransactionManagerChildrenProps & {project: Project};
 
 function TeamKeyTransactionButtonContent({
   counts,
@@ -80,9 +76,7 @@ function TeamKeyTransactionButtonContent({
   );
 }
 
-type WrapperProps = BaseProps & {
-  eventView: EventView;
-};
+type WrapperProps = BaseProps & {eventView: EventView};
 
 export function TeamKeyTransactionButton({
   eventView,
@@ -90,7 +84,10 @@ export function TeamKeyTransactionButton({
   ...props
 }: WrapperProps) {
   const {projects} = useProjects();
-  const {teams, initiallyLoaded} = useTeams({provideUserTeams: true});
+  const {teams: userTeams, isLoading: isLoadingTeams} = useUserTeams();
+  // `useUserTeams` returns every team to org admins; only offer the teams the
+  // user belongs to, unless they are a superuser.
+  const teams = isActiveSuperuser() ? userTeams : userTeams.filter(team => team.isMember);
 
   if (eventView.project.length !== 1) {
     return (
@@ -122,7 +119,7 @@ export function TeamKeyTransactionButton({
           <TeamKeyTransactionButtonContent
             organization={organization}
             project={project}
-            isLoading={isLoading || !initiallyLoaded}
+            isLoading={isLoading || isLoadingTeams}
             {...props}
             {...results}
           />

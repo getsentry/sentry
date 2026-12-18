@@ -34,10 +34,7 @@ export function DisableDetectorAction({detector}: {detector: Detector}) {
   const toggleDisabled = () => {
     const newEnabled = !detector.enabled;
     updateDetector(
-      {
-        detectorId: detector.id,
-        enabled: newEnabled,
-      },
+      {detectorId: detector.id, enabled: newEnabled},
       {
         onSuccess: data => {
           toast.success(data.enabled ? t('Monitor enabled') : t('Monitor disabled'));
@@ -81,7 +78,11 @@ export function EditDetectorAction({
     : getManagedBySentryMonitorEditTooltip();
 
   return (
-    <Tooltip title={canEdit ? undefined : permissionTooltipText} disabled={canEdit}>
+    <Tooltip
+      aria-label={t('Monitor permissions')}
+      title={canEdit ? undefined : permissionTooltipText}
+      disabled={canEdit}
+    >
       <LinkButton
         to={`${makeMonitorDetailsPathname(organization.slug, detector.id)}edit/`}
         variant="primary"
@@ -111,6 +112,7 @@ export function DuplicateDetectorAction({detector}: {detector: Detector}) {
 
   return (
     <Tooltip
+      aria-label={t('Monitor permissions')}
       title={canDuplicate ? undefined : getNoPermissionToCreateMonitorsTooltip()}
       disabled={canDuplicate}
     >

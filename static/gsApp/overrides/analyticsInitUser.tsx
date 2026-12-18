@@ -5,9 +5,10 @@ import {z} from 'zod';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {User} from 'sentry/types/user';
+import {logAnalyticsEvent, SENT} from 'sentry/utils/analytics/analyticsDebug';
 import {toArray} from 'sentry/utils/array/toArray';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 
@@ -50,34 +51,42 @@ export function analyticsInitUser(user: User) {
   Amplitude.init(amplitudeKey, undefined, {
     logLevel: Amplitude.Types.LogLevel.None,
     minIdLength: 1,
-    attribution: {
-      disabled: false,
-    },
-    trackingOptions: {
-      city: false,
-      ip_address: false,
-      dma: false,
-    },
+    attribution: {disabled: false},
+    trackingOptions: {city: false, ip_address: false, dma: false},
   });
 
   // Most of our in-app amplitude logging happens on the backend, whereas anonymous user tracking
   // happens in the JS SDK. This means when a user signs up, we need to somehow link their
   // anonymous activity with their in-app activity. Logging a dummy event from the JS SDK in-app
   // accomplishes that.
-  const identify = new Amplitude.Identify();
-  const identifyObj = identify
-    .set('user_id', user.id)
-    .set('lastAppPageLoad', new Date().toISOString())
-    .set(
-      'isInternalUser',
+  const userProperties = {
+    user_id: user.id,
+    lastAppPageLoad: new Date().toISOString(),
+    isInternalUser:
       user.identities.some(ident => ident.organization?.slug === 'sentry') ||
-        user.emails.some(email => email.email?.endsWith('sentry.io')) || // Has a sentry.io email
-        user.isSuperuser // Has an identity for the Sentry organization.
-    );
+      user.emails.some(email => {
+        const address = email.email?.toLowerCase();
+        if (!address) {
+          return false;
+        }
+        const [, domain] = address.split('@');
+        return domain === 'sentry.io' || domain?.endsWith('.sentry.io');
+      }) || // Has a sentry.io email
+      user.isSuperuser, // Has an identity for the Sentry organization.
+  };
+  const identifyObj = new Amplitude.Identify()
+    .set('user_id', userProperties.user_id)
+    .set('lastAppPageLoad', userProperties.lastAppPageLoad)
+    .set('isInternalUser', userProperties.isInternalUser);
 
   // pass in timestamp from this moment instead of letting Amplitude determine it
   // which is roughly 100 ms later
   Amplitude.identify(identifyObj, {time: Date.now()});
+  logAnalyticsEvent({
+    eventName: 'Amplitude identify',
+    properties: userProperties,
+    results: {Amplitude: SENT},
+  });
 
   // the backend can send any arbitrary marketing events
   if (frontend_events) {
@@ -94,8 +103,7 @@ export function analyticsInitUser(user: User) {
       events.forEach(event => {
         const result = marketingEventSchema.safeParse(event);
         if (!result.success) {
-          // eslint-disable-next-line no-console
-          console.warn('Invalid frontend_events event', event);
+          Sentry.logger.warn('Invalid frontend_events event');
           return;
         }
         const {event_name, event_label} = result.data;

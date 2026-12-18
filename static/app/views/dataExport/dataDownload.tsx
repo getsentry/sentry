@@ -1,26 +1,27 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconDownload} from '@sentry/icons/download';
 import {useQuery} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {DateTime} from '@sentry/scraps/dateTime';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {isAggregateField} from 'sentry/utils/discover/fields';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {stringifySearch} from 'sentry/utils/url/qs';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthLayoutContent as Layout} from 'sentry/views/auth/layout';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {getLogsUrl} from 'sentry/views/explore/logs/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export enum DownloadStatus {
   EARLY = 'EARLY',
@@ -47,11 +48,7 @@ type BaseDownload = {
   dateCreated: string;
   id: number;
   status: DownloadStatus;
-  user: {
-    email: string;
-    id: number;
-    username: string;
-  };
+  user: {email: string; id: number; username: string};
   dateExpired?: string;
   dateFinished?: string;
   export_format?: 'csv' | 'jsonl';
@@ -294,12 +291,10 @@ export default function DataDownload() {
       query: {info},
     } = download;
 
-    const to = {
-      pathname: `/organizations/${orgSlug}/explore/discover/results/`,
-      query: info,
-    };
-
-    navigate(normalizeUrl(to));
+    navigate({
+      pathname: normalizeUrl(`/organizations/${orgSlug}/explore/discover/results/`),
+      search: stringifySearch({...info}),
+    });
   };
 
   const openInExplore = () => {
@@ -352,9 +347,7 @@ export default function DataDownload() {
     const mode = aggregates.length + equations.length > 0 ? Mode.AGGREGATE : Mode.SAMPLES;
 
     const groupBy = fields.map(field => ({groupBy: field}));
-    const aggregateFields = aggregates.map(aggregate => ({
-      yAxes: [aggregate],
-    }));
+    const aggregateFields = aggregates.map(aggregate => ({yAxes: [aggregate]}));
     const equationFields = equations.map(equation => ({yAxes: [equation]}));
 
     const aggregateInfo = {
@@ -363,21 +356,15 @@ export default function DataDownload() {
       field: [],
     };
 
-    const samplesInfo = {
-      mode,
-      aggregateField: [],
-      field: fields,
-    };
+    const samplesInfo = {mode, aggregateField: [], field: fields};
 
-    const to = {
-      pathname: `/organizations/${orgSlug}/explore/traces/`,
-      query: {
+    navigate({
+      pathname: normalizeUrl(`/organizations/${orgSlug}/explore/traces/`),
+      search: stringifySearch({
         ...info,
         ...(mode === Mode.AGGREGATE ? aggregateInfo : samplesInfo),
-      },
-    };
-
-    navigate(normalizeUrl(to));
+      }),
+    });
   };
 
   const {query} = download;
@@ -415,7 +402,7 @@ const Header = styled('header')`
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   padding: ${p => p.theme.space['2xl']} 40px 0;
   h3 {
-    font-size: 24px;
+    font-size: ${p => p.theme.font.size['2xl']};
     margin: 0 0 ${p => p.theme.space['2xl']} 0;
   }
 `;

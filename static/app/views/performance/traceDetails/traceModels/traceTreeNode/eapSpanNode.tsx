@@ -3,7 +3,7 @@ import type {Theme} from '@emotion/react';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {t} from 'sentry/locale';
 import type {Measurement} from 'sentry/types/event';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
   isEAPSpanNode,
@@ -42,11 +42,13 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   opsBreakdown: TraceTree.OpsBreakdown = [];
 
   private showInitialTransactionSummary: boolean;
+  private _cachedCollapsedTransactionChildren: BaseNode[] | undefined;
 
   constructor(
     parent: BaseNode | null,
     value: TraceTree.EAPSpan,
-    extra: TraceTreeNodeExtra
+    extra: TraceTreeNodeExtra,
+    insertionOrder: 'chronological' | 'append' = 'chronological'
   ) {
     super(parent, value, extra);
 
@@ -79,7 +81,9 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     this._updateAncestorOpsBreakdown(this, value.op);
 
     parent?.children.push(this);
-    parent?.children.sort(traceChronologicalSort);
+    if (insertionOrder === 'chronological') {
+      parent?.children.sort(traceChronologicalSort);
+    }
   }
 
   private _updateAncestorOpsBreakdown(node: EapSpanNode, op: string) {
@@ -255,19 +259,15 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
       : this.findParentEapTransaction()?.transactionSpanId;
   }
 
-  get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  } {
-    return {
-      title: this.op || t('Trace'),
-      subtitle: this.value.transaction,
-    };
+  get traceHeaderTitle(): {title: string; subtitle?: string} {
+    return {title: this.op || t('Trace'), subtitle: this.value.transaction};
   }
 
   get directVisibleChildren(): BaseNode[] {
     if (this.showInitialTransactionSummary && !this.expanded) {
-      return this.getCollapsedTransactionChildren();
+      // Row depth and connector lookups repeatedly request this subtree summary.
+      this._cachedCollapsedTransactionChildren ??= this.getCollapsedTransactionChildren();
+      return this._cachedCollapsedTransactionChildren;
     }
 
     return super.directVisibleChildren;
@@ -277,28 +277,39 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     return this.expanded || this.hasDirectVisibleChildren();
   }
 
-  private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {
-    const serverRequestHandler = node.parent?.children.find(n => n.op === 'http.server');
+  invalidateVisibleState() {
+    super.invalidateVisibleState();
+    this._cachedCollapsedTransactionChildren = undefined;
+  }
 
-    if (serverRequestHandler?.reparent_reason === 'pageload server handler') {
-      serverRequestHandler.parent!.children =
-        serverRequestHandler.parent!.children.filter(n => n !== serverRequestHandler);
-      node.children.push(serverRequestHandler);
-      serverRequestHandler.parent = node;
+  private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {
+    // The server handler, or the middleware that ran before it
+    const serverRequest = node.parent?.children.find(
+      n =>
+        (n.op === 'http.server' || n.op === 'middleware') &&
+        n.reparent_reason === 'pageload server handler'
+    );
+
+    if (serverRequest) {
+      serverRequest.parent!.children = serverRequest.parent!.children.filter(
+        n => n !== serverRequest
+      );
+      node.children.push(serverRequest);
+      serverRequest.parent = node;
     }
   }
 
-  expand(expanding: boolean, tree: TraceTree): boolean {
-    const index = tree.list.indexOf(this);
+  private hasExpandedState(expanding: boolean): boolean {
+    return (
+      expanding === this.expanded && (expanding || !this.showInitialTransactionSummary)
+    );
+  }
 
-    if (
-      expanding === this.expanded &&
-      (expanding || !this.showInitialTransactionSummary)
-    ) {
+  setExpanded(expanding: boolean): boolean {
+    if (this.hasExpandedState(expanding)) {
       return false;
     }
 
-    const visibleChildrenCount = this.visibleChildren.length;
     this.showInitialTransactionSummary = false;
     this.expanded = expanding;
 
@@ -308,11 +319,22 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
         this._reparentSSRUnderBrowserRequestSpan(browserRequestSpan);
       }
     }
+    return true;
+  }
+
+  expand(expanding: boolean, tree: TraceTree): boolean {
+    const index = tree.list.indexOf(this);
+
+    if (this.hasExpandedState(expanding)) {
+      return false;
+    }
+
+    const visibleChildrenCount = this.visibleChildren.length;
+    this.setExpanded(expanding);
 
     tree.list.splice(index + 1, visibleChildrenCount, ...this.visibleChildren);
 
-    this.invalidate();
-    this.forEachChild(child => child.invalidate());
+    this.invalidateSubtreeVisibleState();
     return true;
   }
 
@@ -367,8 +389,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     // and can be optimized later.
     const [maybeEntity, ...rest] = key.split('.');
     if (maybeEntity === 'span') {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return this.value[rest.join('.')];
+      return this.value[rest.join('.') as keyof TraceTree.EAPSpan];
     }
 
     return null;

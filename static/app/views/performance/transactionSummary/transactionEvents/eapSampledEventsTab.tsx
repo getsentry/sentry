@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -20,6 +19,7 @@ import {DataCategory, type PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {type EventView} from 'sentry/utils/discover/eventView';
+import {omit} from 'sentry/utils/object/omit';
 import {removeHistogramQueryStrings} from 'sentry/utils/performance/histogram';
 import {decodeScalar, decodeSorts, encodeSort} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -35,7 +35,7 @@ import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {QueryParameterNames} from 'sentry/views/insights/common/views/queryParameters';
 import {SEGMENT_SPANS_CURSOR} from 'sentry/views/performance/eap/utils';
 import {
-  decodeFilterFromLocation,
+  decodeBreakdownFilter,
   SpanOperationBreakdownFilter,
 } from 'sentry/views/performance/transactionSummary/filter';
 import {
@@ -50,7 +50,7 @@ import {
 
 import {SampledEventsTable} from './eapSampledEventsTable';
 import {
-  decodeEventsDisplayFilterFromLocation,
+  decodeEventsDisplayFilter,
   EventsDisplayFilterName,
   generateTransactionEventsEventView,
   getEventsFilterOptions,
@@ -67,35 +67,31 @@ export function EAPSampledEventsTab() {
   );
   const {selection} = usePageFilters();
 
-  const eventsDisplayFilterName = decodeEventsDisplayFilterFromLocation(location);
+  const eventsDisplayFilterName = decodeEventsDisplayFilter(
+    location.query.showTransactions
+  );
   const {maxDuration, isLoading: isMaxDurationLoading} = useMaxDuration(
     transactionName,
     selection,
     eventsDisplayFilterName
   );
 
-  const spanOperationBreakdownFilter = decodeFilterFromLocation(location);
+  const spanOperationBreakdownFilter = decodeBreakdownFilter(location.query.breakdown);
 
   const cursor = decodeScalar(location.query?.[SEGMENT_SPANS_CURSOR]);
   const onCursor: CursorHandler = newCursor => {
     const {pathname, query} = location;
-    navigate({
-      pathname,
-      query: {...query, [SEGMENT_SPANS_CURSOR]: newCursor},
-    });
+    navigate({pathname, query: {...query, [SEGMENT_SPANS_CURSOR]: newCursor}});
   };
 
   const onChangeEventsDisplayFilter = (newFilterName: EventsDisplayFilterName) => {
     trackAnalytics(
       'performance_views.transactionEvents.display_filter_dropdown.selection',
-      {
-        organization,
-        action: newFilterName,
-      }
+      {organization, action: newFilterName}
     );
 
     const nextQuery: Location['query'] = {
-      ...removeHistogramQueryStrings(location, [ZOOM_START, ZOOM_END]),
+      ...removeHistogramQueryStrings(location.query, [ZOOM_START, ZOOM_END]),
       ...filterEventsDisplayToEAPLocationQuery(newFilterName),
       [SEGMENT_SPANS_CURSOR]: undefined,
     };
@@ -104,10 +100,7 @@ export function EAPSampledEventsTab() {
       delete nextQuery.showTransactions;
     }
 
-    navigate({
-      pathname: location.pathname,
-      query: nextQuery,
-    });
+    navigate({pathname: location.pathname, query: nextQuery});
   };
 
   return (
@@ -151,27 +144,19 @@ function FilterBar(props: FilterBarProps) {
   const navigate = useNavigate();
 
   const handleSearch = (query: string) => {
-    const queryParams = normalizeDateTimeParams({
-      ...location.query,
-      query,
-    });
+    const queryParams = normalizeDateTimeParams({...location.query, query});
 
     // do not propagate pagination when making a new search
-    const searchQueryParams = omit(queryParams, SEGMENT_SPANS_CURSOR);
+    const searchQueryParams = omit(queryParams, [SEGMENT_SPANS_CURSOR]);
 
-    navigate({
-      pathname: location.pathname,
-      query: searchQueryParams,
-    });
+    navigate({pathname: location.pathname, query: searchQueryParams});
   };
 
   const query = decodeScalar(location.query.query, '');
 
   const projectIds = useMemo(() => eventView.project?.slice(), [eventView.project]);
 
-  const maxPickableDays = useMaxPickableDays({
-    dataCategories: [DataCategory.SPANS],
-  });
+  const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
@@ -302,12 +287,7 @@ function useMaxDuration(
   search.setFilterValues('transaction', [transactionName]);
 
   const {data, isLoading} = useSpans(
-    {
-      search,
-      pageFilters,
-      fields: [...EAP_PERCENTILE_FIELDS],
-      enabled: hasDurationFilter,
-    },
+    {search, pageFilters, fields: [...EAP_PERCENTILE_FIELDS], enabled: hasDurationFilter},
     'api.insights.transaction-events-percentiles'
   );
 
@@ -338,9 +318,7 @@ function mapEAPPercentileValues(data: Array<Record<string, number>>): Percentile
 }
 
 function filterEventsDisplayToEAPLocationQuery(option: EventsDisplayFilterName) {
-  const query: Record<string, string> = {
-    showTransactions: option,
-  };
+  const query: Record<string, string> = {showTransactions: option};
   if (option !== EventsDisplayFilterName.P100) {
     query[QueryParameterNames.SPANS_SORT] = '-span.duration';
   }

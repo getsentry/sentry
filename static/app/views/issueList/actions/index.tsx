@@ -1,28 +1,30 @@
 import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {useQueryClient} from '@tanstack/react-query';
-import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'framer-motion';
+import {AnimatePresence, motion, type MotionNodeAnimationOptions} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Flex, Grid} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {bulkDelete, mergeGroups} from 'sentry/actionCreators/group';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
+import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
 import {
   STREAM_GROUP_HEADER_LABELS,
   StreamGroupHeaderCell,
   StreamGroupHeaderRow,
   type StreamGroupColumn,
 } from 'sentry/components/stream/groupColumns';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {PageFilters} from 'sentry/types/core';
-import type {Group} from 'sentry/types/group';
+import {IssueCategory, type Group} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {uniq} from 'sentry/utils/array/uniq';
+import {BULK_DELETE_CATEGORIES} from 'sentry/utils/issueTypeConfig';
 import {useApi} from 'sentry/utils/useApi';
 import {useIsStuck} from 'sentry/utils/useIsStuck';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -39,6 +41,20 @@ import {ActionSet} from './actionSet';
 import {BULK_LIMIT, BULK_LIMIT_STR} from './constants';
 import {TrendHeader} from './headers';
 import {ConfirmAction, invalidateIssueQueries, performBulkUpdate} from './utils';
+
+function getBulkDeleteQuery(query: string): string {
+  // Adding a category filter would otherwise include feedback hidden by default.
+  const hasTypeFilter = parseSearch(query)?.some(
+    token =>
+      token.type === Token.FILTER &&
+      (token.key.text === 'issue.category' || token.key.text === 'issue.type')
+  );
+  const categories = hasTypeFilter
+    ? BULK_DELETE_CATEGORIES
+    : BULK_DELETE_CATEGORIES.filter(category => category !== IssueCategory.FEEDBACK);
+
+  return `${query} issue.category:[${categories.join(',')}]`.trim();
+}
 
 type IssueListActionsProps = {
   allResultsVisible: boolean;
@@ -93,7 +109,7 @@ function ActionsBarPriority({
   columns: StreamGroupColumn[];
   displayReprocessingActions: boolean;
   handleDelete: () => void;
-  handleMerge: () => void;
+  handleMerge: (pair?: [string, string]) => void;
   handleUpdate: (data: IssueUpdateData) => void;
   isStuck: boolean;
   multiSelected: boolean;
@@ -247,17 +263,13 @@ export function IssueListActions({
     deselectAll();
   }
 
-  // TODO: Remove issue.category:error filter when merging/deleting performance issues is supported
-  // This silently avoids performance issues for bulk actions
-  const queryExcludingPerformanceIssues = `${query ?? ''} issue.category:error`;
-
   function handleDelete() {
     actionSelectedGroups(async itemIds => {
       try {
         await bulkDelete(api, {
           orgId: organization.slug,
           itemIds,
-          query: queryExcludingPerformanceIssues,
+          query: allInQuerySelected ? getBulkDeleteQuery(query) : query,
           sort,
           project: selection.projects,
           environment: selection.environments,
@@ -274,8 +286,9 @@ export function IssueListActions({
     });
   }
 
-  function handleMerge() {
-    actionSelectedGroups(async itemIds => {
+  function handleMerge(pair?: [string, string]) {
+    actionSelectedGroups(async selectedIds => {
+      const itemIds = pair ?? selectedIds;
       if (selection.projects[0]) {
         const trackProject = ProjectsStore.getById(`${selection.projects[0]}`);
         trackAnalytics('issues_stream.merged', {
@@ -291,7 +304,7 @@ export function IssueListActions({
         await mergeGroups(api, {
           orgId: organization.slug,
           itemIds,
-          query: queryExcludingPerformanceIssues,
+          query: `${query} issue.category:error`.trim(),
           sort,
           project: selection.projects,
           environment: selection.environments,
@@ -349,16 +362,14 @@ export function IssueListActions({
         onSelectStatsPeriod={onSelectStatsPeriod}
       />
       {!allResultsVisible && pageSelected && (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <Alert system variant="info">
             <Flex justify="start" wrap="wrap" gap="md">
               {allInQuerySelected ? (
                 queryCount >= BULK_LIMIT ? (
                   tct(
                     'Selected up to the first [count] issues that match this search query.',
-                    {
-                      count: BULK_LIMIT_STR,
-                    }
+                    {count: BULK_LIMIT_STR}
                   )
                 ) : (
                   tct('Selected all [count] issues that match this search query.', {
@@ -377,9 +388,7 @@ export function IssueListActions({
                     {queryCount >= BULK_LIMIT
                       ? tct(
                           'Select the first [count] issues that match this search query.',
-                          {
-                            count: BULK_LIMIT_STR,
-                          }
+                          {count: BULK_LIMIT_STR}
                         )
                       : tct('Select all [count] issues that match this search query.', {
                           count: queryCount,
@@ -389,7 +398,7 @@ export function IssueListActions({
               )}
             </Flex>
           </Alert>
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       )}
     </StyledStickyHead>
   );
@@ -420,11 +429,11 @@ const ActionSetGrid = styled(motion.create(Grid))`
   font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
-const SelectHeaderCell = styled(SimpleTable.HeaderCell)`
+const SelectHeaderCell = styled(Table.HeaderCell)`
   padding: 0 0 0 ${p => p.theme.space.xl};
 `;
 
-const StyledStickyHead = styled(SimpleTable.Head)`
+const StyledStickyHead = styled(Table.Head)`
   position: sticky;
   top: var(${TOP_BAR_HEIGHT_CSS_VAR}, 0px);
   z-index: ${p => p.theme.zIndex.header};

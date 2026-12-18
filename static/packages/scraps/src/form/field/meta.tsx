@@ -1,12 +1,14 @@
 import type * as React from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {useFieldContext} from '@sentry/scraps/form/formContext';
-import {RequiredIndicator, Warning} from '@sentry/scraps/form/icons';
+import {RequiredIndicator} from '@sentry/scraps/form/icons';
 import {DisabledTip, InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useFieldId, useHintTextId, useLabelId} from './fieldIds';
 import {useGroupContext} from './groupContext';
@@ -34,24 +36,19 @@ function Label(props: {
   const hintTextId = useHintTextId();
   const labelId = useLabelId();
   const isGroup = useGroupContext();
+  const {t} = useTranslation();
 
   const labelContent = props.description ? (
-    <InfoText title={props.description}>{props.children}</InfoText>
+    <InfoText title={props.description} aria-label={t('Field description')}>
+      {props.children}
+    </InfoText>
   ) : (
     props.children
   );
 
   const labelProps = isGroup
-    ? {
-        as: 'span' as const,
-        cursor: 'default' as const,
-        id: labelId,
-      }
-    : {
-        as: 'label' as const,
-        htmlFor: fieldId,
-        id: labelId,
-      };
+    ? {as: 'span' as const, cursor: 'default' as const, id: labelId}
+    : {as: 'label' as const, htmlFor: fieldId, id: labelId};
 
   return (
     <Container width="fit-content">
@@ -83,7 +80,7 @@ function FieldStatus({disabled, error}: {disabled?: boolean | string; error?: st
   if (errorMessage) {
     return (
       <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
-        <Warning variant="danger" size="sm" />
+        <IconWarning variant="danger" size="sm" />
       </Tooltip>
     );
   }

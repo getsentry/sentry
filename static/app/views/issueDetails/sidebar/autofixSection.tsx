@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 
@@ -24,24 +25,6 @@ import {
   isSolutionSection,
   useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {
-  CodeChangesPreview,
-  CodingAgentPreview,
-  PullRequestsPreview,
-  RootCausePreview,
-  SolutionPreview,
-} from 'sentry/components/events/autofix/v3/autofixPreviews';
-import {
-  AutofixSetupCard,
-  useAutofixSetupStep,
-} from 'sentry/components/events/autofix/v3/autofixSetupCard';
-import {AutofixStartCard} from 'sentry/components/events/autofix/v3/autofixStartCard';
-import {useAutoTriggerAutofix} from 'sentry/components/events/autofix/v3/useAutoTriggerAutofix';
-import {
-  useIsSingleRunChatOpen,
-  useOpenSingleRunChat,
-} from 'sentry/components/events/autofix/v3/useToggleSingleRunChat';
-import {artifactToMarkdown} from 'sentry/components/events/autofix/v3/utils';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
@@ -51,11 +34,30 @@ import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
 import {Tab} from 'sentry/views/issueDetails/types';
 import {useCurrentTab} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {
+  CodeChangesPreview,
+  CodingAgentPreview,
+  PullRequestsPreview,
+  RootCausePreview,
+  SolutionPreview,
+} from 'sentry/views/seer/autofix/autofixPreviews';
+import {
+  AutofixSetupCard,
+  useAutofixSetupStep,
+} from 'sentry/views/seer/autofix/autofixSetupCard';
+import {AutofixStartCard} from 'sentry/views/seer/autofix/autofixStartCard';
+import {useAutoTriggerAutofix} from 'sentry/views/seer/autofix/useAutoTriggerAutofix';
+import {
+  useIsSingleRunChatOpen,
+  useOpenSingleRunChat,
+} from 'sentry/views/seer/autofix/useToggleSingleRunChat';
+import {artifactToMarkdown} from 'sentry/views/seer/autofix/utils';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
@@ -158,9 +160,7 @@ export function AutofixContent({aiConfig, group, project}: AutofixContentProps) 
       return null;
     }
 
-    const data: Record<string, string> = {
-      autofixStatus: autofix.runState.status,
-    };
+    const data: Record<string, string> = {autofixStatus: autofix.runState.status};
 
     const sections = getOrderedAutofixSections(autofix.runState);
 
@@ -264,10 +264,7 @@ interface AutofixEmptyStateProps {
 }
 
 function AutofixEmptyState({autofix, group, project}: AutofixEmptyStateProps) {
-  const {openSeerDrawer} = useOpenSeerDrawer({
-    group,
-    project,
-  });
+  const {openSeerDrawer} = useOpenSeerDrawer({group, project});
 
   const referrer = autofix.runState?.blocks?.[0]?.message?.metadata?.referrer;
 
@@ -297,8 +294,10 @@ function AutofixPreviews({
   referrer,
   singleRunId,
 }: AutofixPreviewsProps) {
+  const organization = useOrganization();
+  const {search} = useLocation();
+  const navigate = useNavigate();
   const openSingleRunChat = useOpenSingleRunChat();
-  const isSingleRunChatOpen = useIsSingleRunChatOpen(singleRunId);
   const hasRootCause =
     sections.findLast(isRootCauseSection)?.artifacts?.some(isRootCauseArtifact) ?? false;
 
@@ -322,10 +321,7 @@ function AutofixPreviews({
     autofix_referrer: referrer,
   });
 
-  const {openSeerDrawer} = useOpenSeerDrawer({
-    group,
-    project,
-  });
+  const {openSeerDrawer} = useOpenSeerDrawer({group, project});
 
   // On the autofix tab the full analysis is already open beside this sidebar,
   // so a button whose only job is to go there has nowhere to take you. The
@@ -366,10 +362,15 @@ function AutofixPreviews({
           aria-label={t('Open Autofix')}
           variant="primary"
           onClick={
-            defined(singleRunId) ? () => openSingleRunChat(singleRunId) : openSeerDrawer
+            defined(singleRunId)
+              ? () => {
+                  if (hasAutofixPage(organization)) {
+                    navigate(makeSeerLocation({organization, groupId: group.id, search}));
+                  }
+                  openSingleRunChat(singleRunId);
+                }
+              : openSeerDrawer
           }
-          disabled={isSingleRunChatOpen}
-          tooltipProps={{title: isSingleRunChatOpen ? t('Chat is open') : undefined}}
           analyticsEventKey="issue_details.seer_opened"
           analyticsEventName="Issue Details: Seer Opened"
           analyticsParams={{

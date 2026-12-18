@@ -68,18 +68,10 @@ export const restrictedImportPaths = [
     message:
       'Optional chaining `?.` and nullish coalescing operators `??` are available and preferred over using `lodash/get`. See https://github.com/getsentry/frontend-handbook#new-syntax for more information',
   },
-  {
-    name: 'react-select',
-    message: "Use '@sentry/scraps/select' instead.",
-  },
-  {
-    name: 'qs',
-    message: 'Please use query-string instead of qs',
-  },
-  {
-    name: 'moment',
-    message: 'Please import moment-timezone instead of moment',
-  },
+  {name: 'react-select', message: "Use '@sentry/scraps/select' instead."},
+  {name: 'qs', message: "Use 'sentry/utils/url/qs' instead."},
+  {name: 'query-string', message: "Use 'sentry/utils/url/qs' instead."},
+  {name: 'moment', message: 'Please import moment-timezone instead of moment'},
   {
     name: 'platformicons/build/platformIcon',
     message: "Import {PlatformIcon} from 'platformicons' instead.",
@@ -95,11 +87,6 @@ export const restrictedImportPaths = [
       'Do not use this directly in your view component, see https://sentry.sentry.io/stories/shared/views/dashboards/widgets/timeserieswidget/timeserieswidgetvisualization#deeplinking for more information',
   },
   {
-    name: 'sentry/views/insights/common/components/insightsAreaChartWidget',
-    message:
-      'Do not use this directly in your view component, see https://sentry.sentry.io/stories/shared/views/dashboards/widgets/timeserieswidget/timeserieswidgetvisualization#deeplinking for more information',
-  },
-  {
     name: 'color',
     message:
       'Only @sentry/scraps is allowed to use color package, please use the values set on the team or reach out to design-engineering for help',
@@ -109,14 +96,11 @@ export const restrictedImportPaths = [
     message:
       'The @figma/code-connect package should only be imported in *.figma.tsx files for Figma Code Connect integration',
   },
+  {name: '@tanstack/react-form', message: 'Use @sentry/scraps/form instead'},
   {
-    name: '@tanstack/react-form',
-    message: 'Use @sentry/scraps/form instead',
-  },
-  {
-    name: 'framer-motion',
+    name: 'motion/react',
     importNames: ['Reorder'],
-    message: "Do not use framer-motion's Reorder. Use @dnd-kit/sortable instead.",
+    message: "Do not use motion's Reorder. Use @dnd-kit/sortable instead.",
   },
 ];
 
@@ -136,6 +120,10 @@ export const fakeTimerRules = defineConfig({
     '@sentry/prefer-fake-timers': 'error',
     '@sentry/require-fake-timer-cleanup': 'error',
   },
+}).rules;
+
+export const ariaDisabledAssertionRules = defineConfig({
+  rules: {'@sentry/prefer-aria-disabled-assertion': 'error'},
 }).rules;
 
 const testFiles = ['**/*.spec.{ts,js,tsx,jsx}', 'tests/js/**/*.{ts,js,tsx,jsx}'];
@@ -191,9 +179,7 @@ export const testOverride: OxlintOverride = {
     'jest/no-mocks-import': 'error',
     'jest/no-standalone-expect': [
       'error',
-      {
-        additionalTestBlockFunctions: ['it.isKnownFlake'],
-      },
+      {additionalTestBlockFunctions: ['it.isKnownFlake']},
     ],
     'jest/no-test-prefixes': 'error',
     'jest/valid-describe-callback': 'error',
@@ -206,12 +192,7 @@ export const testOverride: OxlintOverride = {
     'jest/max-nested-describe': 'error',
     'jest/no-duplicate-hooks': 'error',
     // Snapshots are discouraged; keep the remaining ones small.
-    'jest/no-large-snapshots': [
-      'error',
-      {
-        maxSize: 2000,
-      },
-    ],
+    'jest/no-large-snapshots': ['error', {maxSize: 2000}],
     'jest/prefer-hooks-in-order': 'error',
     'jest/prefer-hooks-on-top': 'error',
     'jest/prefer-jest-mocked': 'error',
@@ -226,20 +207,10 @@ export const testOverride: OxlintOverride = {
     'jest-dom/prefer-to-have-style': 'error',
     'jest-dom/prefer-to-have-text-content': 'error',
     'jest-dom/prefer-to-have-value': 'error',
-    'testing-library/await-async-events': [
-      'error',
-      {
-        eventModule: 'userEvent',
-      },
-    ],
+    'testing-library/await-async-events': ['error', {eventModule: 'userEvent'}],
     'testing-library/await-async-queries': 'error',
     'testing-library/await-async-utils': 'error',
-    'testing-library/no-await-sync-events': [
-      'error',
-      {
-        eventModules: ['fire-event'],
-      },
-    ],
+    'testing-library/no-await-sync-events': ['error', {eventModules: ['fire-event']}],
     'testing-library/no-await-sync-queries': 'error',
     'testing-library/no-container': 'error',
     'testing-library/no-debugging-utils': 'warn',
@@ -280,12 +251,8 @@ export const effectOverride: OxlintOverride = {
 
 export const configOverride: OxlintOverride = {
   files: ['**/*.config.*'],
-  rules: {
-    'import/no-nodejs-modules': 'off',
-  },
-  env: {
-    node: true,
-  },
+  rules: {'import/no-nodejs-modules': 'off'},
+  env: {node: true},
 };
 
 export const storyOverride: OxlintOverride = {
@@ -301,6 +268,11 @@ export const storyOverride: OxlintOverride = {
 // Share rules explicitly so JS plugins, environments, and settings travel with them.
 // Keep application aliases, boundary paths, and suppression policy in the root config.
 export const restrictedSyntax = [
+  {
+    selector: 'ExportNamedDeclaration[source=null][declaration=null]',
+    message:
+      'Export local bindings at their declarations. Use export from for re-exports.',
+  },
   {
     selector:
       "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='forwardRef']",
@@ -359,43 +331,16 @@ export const restrictedSyntax = [
 
 const base = defineConfig({
   plugins: ['import', 'react', 'typescript', 'unicorn'],
-  categories: {
-    correctness: 'off',
-  },
-  env: {
-    builtin: true,
-    browser: true,
-    jest: true,
-  },
+  categories: {correctness: 'off'},
+  env: {builtin: true, browser: true, jest: true},
   jsPlugins: [
-    {
-      name: 'e18e',
-      specifier: '@e18e/eslint-plugin',
-    },
-    {
-      name: '@sentry',
-      specifier: '@sentry-internal/eslint-plugin-sentry',
-    },
-    {
-      name: '@sentry/scraps',
-      specifier: '@sentry-internal/eslint-plugin-scraps',
-    },
-    {
-      name: 'eslint-js',
-      specifier: 'oxlint-plugin-eslint',
-    },
-    {
-      name: 'import-js',
-      specifier: 'eslint-plugin-import-x',
-    },
-    {
-      name: 'react-js',
-      specifier: 'eslint-plugin-react',
-    },
-    {
-      name: 'unicorn-js',
-      specifier: 'eslint-plugin-unicorn',
-    },
+    {name: 'e18e', specifier: '@e18e/eslint-plugin'},
+    {name: '@sentry', specifier: '@sentry-internal/eslint-plugin-sentry'},
+    {name: '@sentry/scraps', specifier: '@sentry-internal/eslint-plugin-scraps'},
+    {name: 'eslint-js', specifier: 'oxlint-plugin-eslint'},
+    {name: 'import-js', specifier: 'eslint-plugin-import-x'},
+    {name: 'react-js', specifier: 'eslint-plugin-react'},
+    {name: 'unicorn-js', specifier: 'eslint-plugin-unicorn'},
     '@tanstack/eslint-plugin-query',
     'eslint-plugin-jest-dom',
     'eslint-plugin-react-you-might-not-need-an-effect',
@@ -476,12 +421,7 @@ const base = defineConfig({
     'no-alert': 'error',
     'no-caller': 'error',
     'no-console': 'error',
-    'no-else-return': [
-      'error',
-      {
-        allowElseIf: false,
-      },
-    ],
+    'no-else-return': ['error', {allowElseIf: false}],
     'no-eval': 'error',
     'no-extend-native': 'error',
     'no-extra-bind': 'error',
@@ -498,12 +438,7 @@ const base = defineConfig({
     'no-sequences': 'error',
     'no-useless-computed-key': 'error',
     'object-shorthand': ['error', 'properties'],
-    'prefer-arrow-callback': [
-      'error',
-      {
-        allowNamedFunctions: true,
-      },
-    ],
+    'prefer-arrow-callback': ['error', {allowNamedFunctions: true}],
     radix: 'error',
     yoda: 'error',
     'e18e/prefer-includes': 'error',
@@ -539,6 +474,7 @@ const base = defineConfig({
     '@sentry/no-styled-shortcut': 'error',
     '@sentry/no-unnecessary-use-callback': 'error',
     '@sentry/no-useless-css-interpolation-semicolon': 'error',
+    '@sentry/prefer-array-entries': 'error',
     '@sentry/prefer-react-component': 'error',
     '@sentry/scraps/no-core-import': 'error',
     '@sentry/scraps/no-double-dollar-interpolation': 'error',
@@ -550,9 +486,7 @@ const base = defineConfig({
     '@sentry/scraps/require-render-prop-spread': 'error',
     '@sentry/scraps/use-semantic-token': [
       'error',
-      {
-        enabledCategories: ['background', 'border', 'content'],
-      },
+      {enabledCategories: ['background', 'border', 'content']},
     ],
     '@sentry/scraps/restrict-jsx-slot-children': [
       'error',
@@ -601,12 +535,7 @@ const base = defineConfig({
     ],
     '@tanstack/query/exhaustive-deps': [
       'error',
-      {
-        allowlist: {
-          variables: ['api'],
-          types: ['Client'],
-        },
-      },
+      {allowlist: {variables: ['api'], types: ['Client']}},
     ],
     '@tanstack/query/no-rest-destructuring': 'error',
     '@tanstack/query/stable-query-client': 'error',
@@ -645,12 +574,7 @@ const base = defineConfig({
     'react/no-render-return-value': 'error',
     'react/no-string-refs': 'error',
     'react/no-unstable-nested-components': ['error', {allowAsProps: true}],
-    'react/no-unknown-property': [
-      'error',
-      {
-        ignore: ['css'],
-      },
-    ],
+    'react/no-unknown-property': ['error', {ignore: ['css']}],
     'react/memo-dependencies': 'error',
     'react/no-deriving-state-in-effects': 'error',
     'react/preserve-manual-memoization': 'error',
@@ -672,29 +596,16 @@ const base = defineConfig({
     'react/self-closing-comp': 'error',
     'react/jsx-curly-brace-presence': [
       'error',
-      {
-        props: 'never',
-        children: 'ignore',
-        propElementValues: 'always',
-      },
+      {props: 'never', children: 'ignore', propElementValues: 'always'},
     ],
     'no-array-constructor': 'error',
-    'no-unused-expressions': [
-      'error',
-      {
-        allowTernary: true,
-      },
-    ],
+    'no-unused-expressions': ['error', {allowTernary: true}],
     'no-useless-constructor': 'error',
-    '@sentry/no-default-exports': 'error',
+    '@sentry/no-default-exports-outside-routes': 'error',
     '@sentry/sort-interface-keys': [
       'error',
       'asc',
-      {
-        caseSensitive: true,
-        natural: false,
-        requiredFirst: true,
-      },
+      {caseSensitive: true, natural: false, requiredFirst: true},
     ],
     '@sentry/no-vanilla-emotion': 'error',
     '@sentry/emotion-styled-import': 'error',
@@ -764,7 +675,7 @@ const base = defineConfig({
     'unicorn/no-accessor-recursion': 'error',
     'unicorn/no-anonymous-default-export': 'error',
     'unicorn/no-await-in-promise-methods': 'error',
-    'unicorn/no-console-spaces': 'off',
+    'unicorn/no-console-spaces': 'error',
     'unicorn/no-empty-file': 'error',
     'unicorn/no-instanceof-builtins': 'error',
     'unicorn/no-invalid-fetch-options': 'error',
@@ -782,12 +693,7 @@ const base = defineConfig({
     'unicorn/no-useless-fallback-in-spread': 'error',
     'unicorn/no-useless-iterator-to-array': 'error',
     'unicorn/no-useless-length-check': 'error',
-    'unicorn/no-useless-undefined': [
-      'error',
-      {
-        checkArguments: false,
-      },
-    ],
+    'unicorn/no-useless-undefined': ['error', {checkArguments: false}],
     'unicorn/no-zero-fractions': 'error',
     'unicorn/prefer-array-find': 'error',
     'unicorn/prefer-array-flat-map': 'error',
@@ -798,7 +704,7 @@ const base = defineConfig({
     'unicorn/prefer-date-now': 'error',
     'unicorn/prefer-default-parameters': 'error',
     'unicorn/prefer-event-target': 'error',
-    'unicorn/prefer-includes': 'off',
+    'unicorn/prefer-includes': 'error',
     'unicorn/prefer-keyboard-event-key': 'error',
     'unicorn/prefer-math-trunc': 'error',
     'unicorn/prefer-modern-dom-apis': 'error',
@@ -874,28 +780,16 @@ const base = defineConfig({
     'no-loop-func': 'error',
     'react/exhaustive-deps': [
       'error',
-      {
-        additionalHooks: '(useEffectAfterFirstRender|useMemoWithPrevious)',
-      },
+      {additionalHooks: '(useEffectAfterFirstRender|useMemoWithPrevious)'},
     ],
     'react/rules-of-hooks': 'error',
     'typescript/await-thenable': 'error',
-    'typescript/ban-ts-comment': [
-      'error',
-      {
-        minimumDescriptionLength: 10,
-      },
-    ],
+    'typescript/ban-ts-comment': ['error', {minimumDescriptionLength: 10}],
     'typescript/no-array-delete': 'error',
     'typescript/no-base-to-string': 'error',
     'typescript/no-duplicate-enum-values': 'error',
     'typescript/no-duplicate-type-constituents': 'error',
-    'typescript/no-empty-object-type': [
-      'error',
-      {
-        allowInterfaces: 'always',
-      },
-    ],
+    'typescript/no-empty-object-type': ['error', {allowInterfaces: 'always'}],
     'typescript/no-extra-non-null-assertion': 'error',
     'typescript/no-extraneous-class': 'error',
     'typescript/no-for-in-array': 'error',
@@ -929,12 +823,7 @@ const base = defineConfig({
     'typescript/return-await': ['error', 'error-handling-correctness-only'],
     'typescript/triple-slash-reference': 'error',
     'typescript/adjacent-overload-signatures': 'error',
-    'typescript/array-type': [
-      'error',
-      {
-        default: 'array-simple',
-      },
-    ],
+    'typescript/array-type': ['error', {default: 'array-simple'}],
     'typescript/ban-tslint-comment': 'error',
     'typescript/consistent-generic-constructors': 'error',
     'typescript/consistent-indexed-object-style': 'error',
@@ -949,9 +838,7 @@ const base = defineConfig({
     'typescript/consistent-type-exports': 'error',
     'typescript/switch-exhaustiveness-check': [
       'error',
-      {
-        considerDefaultExhaustiveForUnions: true,
-      },
+      {considerDefaultExhaustiveForUnions: true},
     ],
     'typescript/no-restricted-types': [
       'error',
@@ -986,24 +873,15 @@ const base = defineConfig({
       'error',
       'always',
       {
-        line: {
-          markers: ['/'],
-          exceptions: ['-', '+'],
-        },
-        block: {
-          exceptions: ['*'],
-          balanced: true,
-        },
+        line: {markers: ['/'], exceptions: ['-', '+']},
+        block: {exceptions: ['*'], balanced: true},
       },
     ],
     // https://github.com/un-ts/eslint-plugin-import-x/tree/master/docs/rules
     'import-js/no-relative-packages': 'error',
     'import-js/no-extraneous-dependencies': [
       'error',
-      {
-        includeTypes: true,
-        devDependencies: true,
-      },
+      {includeTypes: true, devDependencies: true},
     ],
     // https://github.com/jsx-eslint/eslint-plugin-react/tree/master/docs/rules
     'react-js/no-deprecated': ['error'],
@@ -1134,7 +1012,7 @@ export function createPackageConfig(
       {
         files: ['**/*.config.*'],
         rules: {
-          '@sentry/no-default-exports': 'off',
+          '@sentry/no-default-exports-outside-routes': 'off',
           'import/no-relative-parent-imports': 'off',
           'import-js/no-relative-packages': 'off',
         },
@@ -1159,7 +1037,7 @@ export function createPackageConfig(
       },
       {
         files: ['**/*.spec.{ts,tsx,js,jsx}'],
-        rules: fakeTimerRules,
+        rules: {...fakeTimerRules, ...ariaDisabledAssertionRules},
       },
       ...(config.overrides ?? []),
     ],

@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -14,16 +15,13 @@ import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import type {DeprecatedApiKey} from './types';
 
-type RouteParams = {
-  apiKey: string;
-};
+type RouteParams = {apiKey: string};
 
 const scopeListSchema = z.array(z.string());
 const apiKeySchema = z.object({
@@ -35,7 +33,7 @@ const apiKeySchema = z.object({
 
 type ApiKeyFormValues = z.infer<typeof apiKeySchema>;
 
-function OrganizationApiKeyDetails() {
+export default function OrganizationApiKeyDetails() {
   const organization = useOrganization();
   const params = useParams<RouteParams>();
   const {
@@ -177,5 +175,3 @@ function OrganizationApiKeyForm({
     </form.AppForm>
   );
 }
-
-export default OrganizationApiKeyDetails;

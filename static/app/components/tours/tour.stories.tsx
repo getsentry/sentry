@@ -279,7 +279,7 @@ export const MY_TOUR_KEY = 'tour.my_tour';
           openModal(
             props => (
               <StartTourModal
-                closeModal={props.closeModal}
+                {...props}
                 onDismissTour={() => {
                   // eslint-disable-next-line no-alert
                   window.alert('Tour dismissed');
@@ -288,17 +288,12 @@ export const MY_TOUR_KEY = 'tour.my_tour';
                   // eslint-disable-next-line no-alert
                   window.alert('Start Tour Clicked');
                 }}
-                header="Start Tour Modal"
+                title="Start Tour Modal"
                 description="Take the tour to learn more about this page (if you dare)."
-                img={{
-                  src: compassImage,
-                  alt: 'Onboarding Compass',
-                }}
+                img={{src: compassImage, alt: 'Onboarding Compass'}}
               />
             ),
-            {
-              modalCss: startTourModalCss,
-            }
+            {modalCss: startTourModalCss}
           );
         }}
       >

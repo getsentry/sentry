@@ -31,19 +31,30 @@ interface ClickableProps<Element extends HTMLElement> extends AnalyticsProps {
 }
 
 export type TrackingProps = AnalyticsProps &
-  Record<string, unknown> & {
-    clickType: ClickTrackingType;
-  };
+  Record<string, unknown> & {clickType: ClickTrackingType};
 
 const TrackingContext = createContext<(props: TrackingProps) => void>(() => {});
 
 export const TrackingContextProvider = TrackingContext.Provider;
+
+const ClickTrackingInspectContext = createContext(false);
+
+/**
+ * While true, clickable components describe their analytics props in
+ * `data-analytics-*` attributes, so debug tools can find tracked elements in
+ * the DOM before anyone clicks them. Off by default so normal pages carry no
+ * extra attributes.
+ */
+export const ClickTrackingInspectProvider = ClickTrackingInspectContext.Provider;
+
+type TrackingAttributes = Partial<Record<`data-analytics-${string}`, string>>;
 
 export const useClickTracking = <Element extends HTMLElement>(
   props: ClickableProps<Element>,
   clickType: ClickTrackingType
 ) => {
   const clickTracking = useContext(TrackingContext);
+  const inspect = useContext(ClickTrackingInspectContext);
   const accessibleLabel =
     props['aria-label'] ??
     (typeof props.children === 'string' ? props.children : undefined);
@@ -69,5 +80,13 @@ export const useClickTracking = <Element extends HTMLElement>(
     props.onClick?.(e);
   };
 
-  return {handleClick};
+  const trackingAttributes: TrackingAttributes | undefined = inspect
+    ? {
+        'data-analytics-click-type': clickType,
+        'data-analytics-event-key': props.analyticsEventKey,
+        'data-analytics-event-name': props.analyticsEventName,
+      }
+    : undefined;
+
+  return {handleClick, trackingAttributes};
 };

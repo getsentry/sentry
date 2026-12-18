@@ -1,4 +1,5 @@
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -17,13 +18,11 @@ import {repositoryWithSettingsApiOptions} from 'sentry/components/repositories/r
 import {RepoDetailsForm} from 'sentry/components/seer/repoDetails/repoDetailsForm';
 import {t} from 'sentry/locale';
 import {orgHasCodeReviewFeature} from 'sentry/utils/seer/orgHasCodeReviewFeature';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
 export default function SeerRepoDetails() {
-  const {query} = useLocation();
+  const {search} = useLocation();
   const {repoId} = useParams<{repoId: string}>();
   const navigate = useNavigate();
   const organization = useOrganization();
@@ -41,6 +40,10 @@ export default function SeerRepoDetails() {
   } = useQuery({
     ...repositoryWithSettingsApiOptions(organization, repoId ?? ''),
     enabled: !!repoId && hasCodeReviewAccess,
+  });
+
+  const returnToList = useEffectEvent(() => {
+    navigate({pathname: `/settings/${organization.slug}/seer/repos/`, search});
   });
 
   useEffect(() => {
@@ -84,12 +87,7 @@ export default function SeerRepoDetails() {
         ariaLabel: t('Repository Details'),
         drawerKey: 'repo-details-drawer',
         resizable: true,
-        onClose: () => {
-          navigate({
-            pathname: `/settings/${organization.slug}/seer/repos/`,
-            query,
-          });
-        },
+        onClose: () => returnToList(),
         shouldCloseOnLocationChange: nextLocation =>
           !nextLocation.pathname.endsWith(`/seer/repos/${repoId}/`),
       }
@@ -99,10 +97,8 @@ export default function SeerRepoDetails() {
     hasCodeReviewAccess,
     isPending,
     isSupportedProvider,
-    navigate,
     openDrawer,
     organization,
-    query,
     refetch,
     repoId,
     repoWithSettings,

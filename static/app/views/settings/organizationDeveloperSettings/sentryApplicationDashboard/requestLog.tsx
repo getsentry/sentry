@@ -6,21 +6,19 @@ import memoize from 'lodash/memoize';
 
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Switch} from '@sentry/scraps/switch';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {sentryAppWebhookRequestsApiOptions} from 'sentry/actionCreators/sentryApps';
-import {DateTime} from 'sentry/components/dateTime';
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {LoadingError} from 'sentry/components/loadingError';
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {SentryApp, SentryAppSchemaIssueLink} from 'sentry/types/integrations';
-import {shouldUse24Hours} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {granularWebhookEvents} from 'sentry/views/settings/organizationDeveloperSettings/constants';
@@ -104,7 +102,6 @@ interface RequestLogProps {
 
 export function RequestLog({app}: RequestLogProps) {
   const organization = useOrganization();
-  const timeFormat = shouldUse24Hours() ? 'MMM D, YYYY HH:mm:ss z' : 'll LTS z';
   const [currentPage, setCurrentPage] = useState(0);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [eventType, setEventType] = useState(ALL_EVENTS);
@@ -160,10 +157,7 @@ export function RequestLog({app}: RequestLogProps) {
               <OverlayTrigger.Button {...triggerProps}>{eventType}</OverlayTrigger.Button>
             )}
             value={eventType}
-            options={getEventTypes(app).map(type => ({
-              value: type,
-              label: type,
-            }))}
+            options={getEventTypes(app).map(type => ({value: type, label: type}))}
             onChange={opt => handleChangeEventType(opt?.value)}
           />
 
@@ -177,62 +171,63 @@ export function RequestLog({app}: RequestLogProps) {
       {isError ? (
         <LoadingError />
       ) : (
-        <SimpleTable
+        <Table
           columns={isInternal ? INTERNAL_REQUEST_COLUMNS : REQUEST_COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Status Code')}</SimpleTable.HeaderCell>
-              {!isInternal && (
-                <SimpleTable.HeaderCell>{t('Organization')}</SimpleTable.HeaderCell>
-              )}
-              <SimpleTable.HeaderCell>{t('Event Type')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Subject Type')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Subject ID')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Time')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Status Code')}</Table.HeaderCell>
+              {!isInternal && <Table.HeaderCell>{t('Organization')}</Table.HeaderCell>}
+              <Table.HeaderCell>{t('Event Type')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Subject Type')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Subject ID')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Duration')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
-          {isPending && <SimpleTable.Loading />}
+          {isPending && <Table.Loading />}
 
           {!isPending && currentRequests.length === 0 && (
-            <SimpleTable.Empty>
-              {t('No requests found in the last 30 days.')}
-            </SimpleTable.Empty>
+            <Table.Empty>{t('No requests found in the last 30 days.')}</Table.Empty>
           )}
 
           {!isPending &&
             currentRequests.map((request, idx) => (
-              <SimpleTable.Row
+              <Table.Row
                 key={currentPage * MAX_PER_PAGE + idx}
                 data-test-id="request-item"
               >
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <RowButton
                     aria-label={t('View request details')}
                     onClick={() => openDetails(request)}
                   >
                     <InteractionStateLayer />
                     <Text>
-                      <DateTime date={request.date} format={timeFormat} />
+                      <DateTime
+                        date={request.date}
+                        year="always"
+                        precision="second"
+                        showTimezone
+                      />
                     </Text>
                   </RowButton>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <ResponseCode code={request.responseCode} />
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 {!isInternal && (
-                  <SimpleTable.RowCell>
+                  <Table.RowCell>
                     <Text ellipsis>{request.organization?.name}</Text>
-                  </SimpleTable.RowCell>
+                  </Table.RowCell>
                 )}
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <Text ellipsis>{request.eventType}</Text>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <Text ellipsis>{getWebhookSubjectLabel(request.subjectType)}</Text>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <WebhookSubject
                     subjectType={request.subjectType}
                     subjectId={request.subjectId}
@@ -240,17 +235,17 @@ export function RequestLog({app}: RequestLogProps) {
                     organization={organization}
                     display="id"
                   />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   {defined(request.durationMs) ? (
                     <PerformanceDuration milliseconds={request.durationMs} abbreviation />
                   ) : (
                     <Text>{EMPTY_VALUE}</Text>
                   )}
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             ))}
-        </SimpleTable>
+        </Table>
       )}
 
       <Flex justify="end">
@@ -274,7 +269,7 @@ export function RequestLog({app}: RequestLogProps) {
 }
 
 const RowButton = styled('button')`
-  ${SimpleTable.rowLinkStyle}
+  ${Table.rowLinkStyle}
 
   background: none;
   border: none;

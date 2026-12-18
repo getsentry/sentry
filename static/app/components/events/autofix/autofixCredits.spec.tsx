@@ -6,14 +6,17 @@ import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {useAutofixCreditsDisabled} from './autofixCredits';
 
-const organization = OrganizationFixture({
-  features: ['seer-credit-checks', 'token-billed-seer-enabled'],
-});
+const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
 const creditCheckUrl = `/organizations/${organization.slug}/seer/credit-check/`;
 
 function ContinueButton() {
   const disabled = useAutofixCreditsDisabled('solution');
   return <button disabled={disabled}>Continue</button>;
+}
+
+function StartButton() {
+  const disabled = useAutofixCreditsDisabled('root_cause');
+  return <button disabled={disabled}>Start</button>;
 }
 
 describe('useAutofixCreditsDisabled', () => {
@@ -26,10 +29,7 @@ describe('useAutofixCreditsDisabled', () => {
       </QueryClientProvider>
     );
 
-    MockApiClient.addMockResponse({
-      url: creditCheckUrl,
-      body: {hasEnoughCredits: true},
-    });
+    MockApiClient.addMockResponse({url: creditCheckUrl, body: {hasEnoughCredits: true}});
     const {unmount} = render(tree, {organization});
     await waitFor(() => expect(screen.getByRole('button')).toBeEnabled());
     unmount();
@@ -53,4 +53,29 @@ describe('useAutofixCreditsDisabled', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(screen.getByRole('button')).toBeDisabled();
   });
+
+  it.each([
+    {enableSeerCoding: true, operation: 'autofix_single_run'},
+    {enableSeerCoding: false, operation: 'autofix_root_cause'},
+  ])(
+    'checks $operation for a new single run with coding $enableSeerCoding',
+    async ({enableSeerCoding, operation}) => {
+      const singleRunOrg = OrganizationFixture({
+        features: ['token-billed-seer-enabled', 'autofix-single-run'],
+        enableSeerCoding,
+      });
+      const creditCheck = MockApiClient.addMockResponse({
+        url: creditCheckUrl,
+        body: {hasEnoughCredits: true},
+      });
+
+      render(<StartButton />, {organization: singleRunOrg});
+
+      await waitFor(() => expect(screen.getByRole('button')).toBeEnabled());
+      expect(creditCheck).toHaveBeenCalledWith(
+        creditCheckUrl,
+        expect.objectContaining({query: {operation}})
+      );
+    }
+  );
 });

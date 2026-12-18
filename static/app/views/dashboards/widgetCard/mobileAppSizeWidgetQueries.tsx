@@ -1,6 +1,5 @@
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilters} from 'sentry/types/core';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useIsWidgetInViewport} from 'sentry/views/dashboards/contexts/widgetViewportContext';
 import {MobileAppSizeConfig} from 'sentry/views/dashboards/datasetConfig/mobileAppSize';
@@ -40,8 +39,5 @@ export function MobileAppSizeWidgetQueries({
     widgetInterval,
   });
 
-  return getDynamicText({
-    value: children(result),
-    fixed: <div />,
-  });
+  return children(result);
 }

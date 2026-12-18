@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {useQueryState} from 'nuqs';
 import {z} from 'zod';
@@ -20,13 +21,10 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
-import {useLocation} from 'sentry/utils/useLocation';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {parse} from 'sentry/utils/url/qs';
 
-type TransferDetails = {
-  organizations: Organization[];
-  project: Project;
-};
+type TransferDetails = {organizations: Organization[]; project: Project};
 
 const schema = z.object({
   organization: z
@@ -98,9 +96,7 @@ function AcceptProjectTransferForm({
   });
 
   // z.input accepts null; z.output (after refine) does not
-  const defaultValues: z.input<typeof schema> = {
-    organization: options[0]?.value ?? null,
-  };
+  const defaultValues: z.input<typeof schema> = {organization: options[0]?.value ?? null};
 
   const form = useScrapsForm({
     ...defaultFormOptions,
@@ -127,7 +123,7 @@ function AcceptProjectTransferForm({
             </field.Layout.Stack>
           )}
         </form.AppField>
-        <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+        <Flex justify="end" borderTopColor="secondary" paddingTop="xl" paddingBottom="xl">
           <form.SubmitButton variant="danger">{t('Transfer Project')}</form.SubmitButton>
         </Flex>
       </Stack>
@@ -135,7 +131,7 @@ function AcceptProjectTransferForm({
   );
 }
 
-function AcceptProjectTransfer() {
+export default function AcceptProjectTransfer() {
   const location = useLocation();
   const [transferData] = useQueryState('data', parseAsSingleScalar);
 
@@ -147,7 +143,7 @@ function AcceptProjectTransfer() {
     refetch,
   } = useQuery(
     apiOptions.as<TransferDetails>()('/accept-transfer/', {
-      query: location.query,
+      query: parse(location.search),
       host: getRegionHost(),
       staleTime: 0,
     })
@@ -206,5 +202,3 @@ function AcceptProjectTransfer() {
     </NarrowLayout>
   );
 }
-
-export default AcceptProjectTransfer;

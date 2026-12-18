@@ -5,6 +5,9 @@ import pytest
 from django.test import override_settings
 from pydantic import BaseModel
 
+from sentry.backup.dependencies import ImportKind, NormalizedModelName, PrimaryKeyMap
+from sentry.backup.helpers import ImportFlags
+from sentry.backup.scopes import ImportScope
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.seer.agent.client import SeerAgentClient
@@ -15,6 +18,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
+    SeerWorkflowRunSource,
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
     WorkflowRunError,
@@ -41,6 +45,35 @@ class RunInputs(BaseModel):
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 class WorkflowRunTest(TestCase):
+    def test_relocation_clears_unmapped_slack_destination(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE,
+            extras={
+                "slack_destination": {
+                    "integration_id": 123,
+                    "channel_id": "C123",
+                    "channel_name": "ops",
+                },
+                "updated_by": "bot",
+            },
+        )
+        pk_map = PrimaryKeyMap()
+        pk_map.insert(
+            NormalizedModelName("sentry.organization"),
+            self.organization.id,
+            self.organization.id,
+            ImportKind.Inserted,
+        )
+        old_id = config.id
+        assert (
+            config.normalize_before_relocation_import(
+                pk_map, ImportScope.Organization, ImportFlags()
+            )
+            == old_id
+        )
+        assert config.extras == {"updated_by": "bot"}
+
     def test_creation_links_execution_and_defers_dispatch(self) -> None:
         with patch("sentry.receivers.outbox.cell.make_feature_run_request") as dispatch:
             run = self.create_run()
@@ -192,7 +225,7 @@ class WorkflowRunTest(TestCase):
 def admit(workflow: SeerWorkflow, *, trigger_key: str, inputs: BaseModel) -> AdmittedRun:
     with lock_config(workflow.organization_id, workflow.config_id) as config:
         return get_definition(config.strategy).admit_run(
-            config, trigger_key=trigger_key, inputs=inputs
+            config, trigger_key=trigger_key, source=SeerWorkflowRunSource.MANUAL, inputs=inputs
         )
 
 
@@ -201,7 +234,7 @@ class SeerWorkflowRunLifecycleTest(TestCase):
         super().setUp()
         config = Factories.create_seer_workflow_config(
             self.organization,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             filters={"all_projects": True},
         )
         self.workflow = SeerWorkflow(config_id=config.id, organization_id=self.organization.id)
@@ -246,7 +279,7 @@ class SeerWorkflowRunLifecycleTest(TestCase):
 
     def test_request_identity_and_history_are_scoped_to_config_and_organization(self) -> None:
         other_config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
         )
         other_workflow = SeerWorkflow(
             config_id=other_config.id, organization_id=self.organization.id

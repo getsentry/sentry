@@ -3,15 +3,25 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.test import override_settings
+from django.urls import reverse
 from rest_framework.test import APIClient
 
-from sentry.agent_handoff.codes import HandoffFlow, ProjectSetupContext, consume_handoff
+from sentry.agent_handoff.codes import (
+    AddFeatureContext,
+    AddFeatureProduct,
+    HandoffFlow,
+    ProjectSetupContext,
+    consume_handoff,
+)
 from sentry.agent_handoff.endpoints.organization_agent_handoff import HANDOFF_SCOPES
 from sentry.analytics.events.agent_handoff import AgentHandoffPromptCreatedEvent
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apisetupcode import ApiSetupCode
+from sentry.models.apitoken import ApiToken
+from sentry.projects.services.project.model import RpcProject
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.silo import control_silo_test
 
@@ -49,11 +59,11 @@ class OrganizationAgentHandoffTest(APITestCase):
         code = response.data["code"]
         assert code.startswith("sntryh_")
         assert response.data["prompt"] == (
-            f"Follow the instructions verbatim at {response.data['guideUrl']}. "
-            f"Your handoff code is `{code}`."
+            f"Read and follow {response.data['guideUrl']} verbatim. Your handoff code is `{code}`."
         )
-        record = consume_handoff(code, ip_address="127.0.0.1")
+        record = consume_handoff(code)
         assert record is not None
+        assert record.handoff_id == response.data["handoffId"]
         assert record.flow is HandoffFlow.GUIDED_NEXT_STEPS
         assert record.user_id == self.user.id
         assert record.organization_id == self.organization.id
@@ -69,7 +79,7 @@ class OrganizationAgentHandoffTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug, flow="guided_next_steps", status_code=201
         )
-        handoff = consume_handoff(response.data["code"], ip_address="127.0.0.1")
+        handoff = consume_handoff(response.data["code"])
         assert handoff is not None
         assert handoff.flow is HandoffFlow.GUIDED_NEXT_STEPS
 
@@ -87,7 +97,7 @@ class OrganizationAgentHandoffTest(APITestCase):
         validate.assert_called_once_with(
             organization_id=self.organization.id, user_id=self.user.id, run_id="a" * 32
         )
-        handoff = consume_handoff(response.data["code"], ip_address="127.0.0.1")
+        handoff = consume_handoff(response.data["code"])
         assert handoff is not None
         assert handoff.flow is HandoffFlow.ONBOARDING
         assert handoff.context == ProjectSetupContext(run_id="a" * 32)
@@ -98,35 +108,32 @@ class OrganizationAgentHandoffTest(APITestCase):
             "sentry.agent_handoff.flows.common.organization_service.has_active_onboarding_run",
             return_value=True,
         ):
-            self.get_success_response(
+            response = self.get_success_response(
                 self.organization.slug,
                 flow="onboarding",
                 context={"runId": "a" * 32},
-                disableIpPinning=True,
                 status_code=201,
             )
         assert_last_analytics_event(
             record,
             AgentHandoffPromptCreatedEvent(
+                handoff_id=response.data["handoffId"],
                 user_id=self.user.id,
                 organization_id=self.organization.id,
                 flow=HandoffFlow.ONBOARDING.value,
-                run_id="a" * 32,
-                ip_pinning=False,
             ),
         )
 
     @patch("sentry.analytics.record")
-    def test_records_prompt_created_without_run(self, record: MagicMock) -> None:
-        self.get_success_response(self.organization.slug, status_code=201)
+    def test_records_prompt_created_for_guided_next_steps(self, record: MagicMock) -> None:
+        response = self.get_success_response(self.organization.slug, status_code=201)
         assert_last_analytics_event(
             record,
             AgentHandoffPromptCreatedEvent(
+                handoff_id=response.data["handoffId"],
                 user_id=self.user.id,
                 organization_id=self.organization.id,
                 flow=HandoffFlow.GUIDED_NEXT_STEPS.value,
-                run_id=None,
-                ip_pinning=True,
             ),
         )
 
@@ -141,7 +148,7 @@ class OrganizationAgentHandoffTest(APITestCase):
                 context={"runId": "a" * 32},
                 status_code=201,
             )
-        handoff = consume_handoff(response.data["code"], ip_address="127.0.0.1")
+        handoff = consume_handoff(response.data["code"])
         assert handoff is not None
         assert handoff.flow is HandoffFlow.CREATE_PROJECT
         assert handoff.context == ProjectSetupContext(run_id="a" * 32)
@@ -244,16 +251,33 @@ class OrganizationAgentHandoffTest(APITestCase):
 
     @override_settings(SENTRY_SELF_HOSTED=False)
     def test_rate_limited(self) -> None:
-        for _ in range(10):
-            self.get_success_response(self.organization.slug, status_code=201)
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(10):
+                self.get_success_response(self.organization.slug, status_code=201)
 
-        self.get_error_response(self.organization.slug, status_code=429)
+            self.get_error_response(self.organization.slug, status_code=429)
 
     def test_org_application_scopes(self) -> None:
         self.application.update(requires_org_level_access=True, scopes=["org:read"])
         self.get_error_response(self.organization.slug, status_code=503)
         self.application.update(scopes=list(HANDOFF_SCOPES))
         self.get_success_response(self.organization.slug, status_code=201)
+
+    def test_handoff_scopes_can_create_org_auth_token(self) -> None:
+        token = ApiToken.objects.create(
+            user=self.user, application=self.application, scope_list=list(HANDOFF_SCOPES)
+        )
+        self.client.logout()
+        response = self.client.post(
+            reverse("sentry-api-0-org-auth-tokens", args=[self.organization.slug]),
+            {"name": "agent token"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 201, response.content
+        assert response.data["scopes"] == ["org:ci"]
 
     def test_get_does_not_mint(self) -> None:
         with patch(
@@ -281,21 +305,63 @@ class OrganizationAgentHandoffTest(APITestCase):
             ipAddress="192.0.2.2",
             status_code=201,
         )
-        handoff = consume_handoff(response.data["code"], ip_address="192.0.2.1")
+        handoff = consume_handoff(response.data["code"])
         assert handoff is not None
         assert handoff.ip_address == "192.0.2.1"
 
-    def test_disable_ip_pinning(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, disableIpPinning=True, status_code=201
-        )
-        handoff = consume_handoff(response.data["code"], ip_address="192.0.2.2")
-        assert handoff is not None
-        assert handoff.ip_address == "127.0.0.1"
-        assert handoff.disable_ip_pinning
+    def test_select_add_feature_flow(self) -> None:
+        for product, label in (
+            (AddFeatureProduct.TRACING, "tracing"),
+            (AddFeatureProduct.AGENT_TRACING, "AI agent tracing"),
+        ):
+            with (
+                self.subTest(product=product),
+                patch(
+                    "sentry.agent_handoff.flows.add_feature.get_accessible_project",
+                    return_value=RpcProject(
+                        id=42, slug="my-app", organization_id=self.organization.id
+                    ),
+                ),
+            ):
+                response = self.get_success_response(
+                    self.organization.slug,
+                    flow="add_feature",
+                    context={"product": product.value, "projectId": str(42)},
+                    status_code=201,
+                )
+                handoff = consume_handoff(response.data["code"])
+                assert handoff is not None
+                assert handoff.flow is HandoffFlow.ADD_FEATURE
+                assert handoff.context == AddFeatureContext(product=product, project_id=42)
+                assert response.data["prompt"] == (
+                    f"Read and follow {response.data['guideUrl']} verbatim to set up {label}. "
+                    f"Your handoff code is `{response.data['code']}`."
+                )
 
-    def test_rejects_invalid_disable_ip_pinning(self) -> None:
+    def test_add_feature_rejects_unavailable_project(self) -> None:
+        with patch(
+            "sentry.agent_handoff.flows.add_feature.get_accessible_project",
+            return_value=None,
+        ):
+            response = self.get_error_response(
+                self.organization.slug,
+                flow="add_feature",
+                context={"product": "tracing", "projectId": 99},
+                status_code=400,
+            )
+        assert response.data == {"context": {"projectId": ["Project is unavailable."]}}
+
+    def test_add_feature_rejects_unknown_product(self) -> None:
         response = self.get_error_response(
-            self.organization.slug, disableIpPinning="invalid", status_code=400
+            self.organization.slug,
+            flow="add_feature",
+            context={"product": "logs", "projectId": 1},
+            status_code=400,
         )
-        assert "disableIpPinning" in response.data
+        assert "context" in response.data
+
+    def test_add_feature_requires_context(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, flow="add_feature", status_code=400
+        )
+        assert "context" in response.data

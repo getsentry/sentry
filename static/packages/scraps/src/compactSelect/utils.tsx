@@ -7,8 +7,9 @@ import type {Node, Selection} from '@react-types/shared';
 
 import {useTranslation} from '@sentry/scraps/translation';
 
+import {getSearchScore} from '../fzf';
+
 import type {SelectProps} from './compactSelect';
-import {fzf} from './fzf';
 import {SectionToggleButton} from './styles';
 import type {
   SearchConfig,
@@ -151,15 +152,7 @@ function defaultSearchMatcher<Value extends SelectKey>(
   if (!text) {
     return {score: 0};
   }
-  const result = fzf(text, search.toLowerCase(), false);
-  // fzf returns end=-1 when no subsequence match exists (score is also 0).
-  // For valid matches fzf may return negative scores due to gap penalties, so we
-  // cannot rely on score > 0 to detect a match. Use end !== -1 instead and clamp
-  // the score so getHiddenOptions always sees score > 0 for any real match.
-  if (result.end === -1) {
-    return {score: 0};
-  }
-  return {score: Math.max(1, result.score)};
+  return {score: getSearchScore(text, search)};
 }
 
 /**
@@ -184,6 +177,9 @@ export function getHiddenOptions<Value extends SelectKey>(
   ) => SearchMatchResult
 ): {hidden: Set<SelectKey>; scores: Map<SelectKey, number>} {
   const scores = new Map<SelectKey, number>();
+  if (!search && limit === Infinity) {
+    return {hidden: new Set(), scores};
+  }
   const matcher = searchMatcher ?? defaultSearchMatcher;
 
   // First, filter options using `search` value
@@ -229,10 +225,11 @@ export function getHiddenOptions<Value extends SelectKey>(
     })
     .filter((item): item is SelectOptionOrSectionWithKey<Value> => !!item);
 
-  //
-  // Sort remaining items by score before applying the size limit, so that higher-scored
-  // (more relevant) items are kept visible when the limit is reached.
-  //
+  // The list sorts for display. We only need to sort here to apply a size limit.
+  if (limit === Infinity) {
+    return {hidden: hiddenOptionsSet, scores};
+  }
+
   const orderedRemainingItems =
     scores.size > 0 ? getSortedItems(remainingItems, scores) : remainingItems;
 

@@ -1,6 +1,6 @@
 import type {ComponentPropsWithRef} from 'react';
 import {css} from '@emotion/react';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 
@@ -16,11 +16,7 @@ export function WidgetWrapper({displayType, ...motionProps}: WidgetWrapperProps)
       position="relative"
       area={
         displayType === 'big_number'
-          ? {
-              zero: 'span 1 / span 2',
-              xl: 'span 1 / span 1',
-              '5xl': 'span 1 / span 2',
-            }
+          ? {zero: 'span 1 / span 2', xl: 'span 1 / span 1', '5xl': 'span 1 / span 2'}
           : 'span 2 / span 2'
       }
       css={css`

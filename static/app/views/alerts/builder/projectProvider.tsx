@@ -1,4 +1,4 @@
-import {Outlet, useOutletContext} from 'react-router';
+import {useLocation, useNavigate, Outlet, useOutletContext} from 'react-router';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
 
@@ -10,18 +10,14 @@ import {t} from 'sentry/locale';
 import type {Member} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {useProjectMembersQueryOptions} from 'sentry/utils/members/projectMembers';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useScrollToTop} from 'sentry/utils/useScrollToTop';
 import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
 
-type AlertBuilderOutletContext = {
-  members: Member[] | undefined;
-  project: Project;
-};
+type AlertBuilderOutletContext = {members: Member[] | undefined; project: Project};
 
 function AlertBuilderOutlet(props: AlertBuilderOutletContext) {
   return <Outlet context={props} />;
@@ -34,6 +30,7 @@ export function useAlertBuilderOutlet() {
 export default function AlertBuilderProjectProvider() {
   const organization = useOrganization();
   const location = useLocation();
+  const {project: projectIds} = loadProjectQuery(location.search);
   const params = useParams<{projectId?: string}>();
   const navigate = useNavigate();
   const [{project: projectParam, referrer}] = useQueryStates({
@@ -62,12 +59,10 @@ export default function AlertBuilderProjectProvider() {
   // If there's no project show the project selector modal
   if (!project && !fetchError) {
     navigateTo(
-      makeAlertsPathname({
-        path: '/wizard/',
-        organization,
-      }) + `?referrer=${referrer ?? undefined}&project=:projectId`,
+      makeAlertsPathname({path: '/wizard/', organization}) +
+        `?referrer=${referrer ?? undefined}&project=:projectId`,
       navigate,
-      location
+      projectIds
     );
   }
 

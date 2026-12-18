@@ -1,10 +1,11 @@
+import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import {Stack} from '@sentry/scraps/layout';
-import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 
@@ -13,9 +14,11 @@ import {displayBudgetName} from 'getsentry/utils/billing';
 import {SharedSpendLimitPriceTable} from 'getsentry/views/spendLimits/sharedSpendLimitPriceTable';
 
 function SpendLimitsPricingModal({
+  Header,
+  Body,
   subscription,
   organization,
-}: {
+}: Pick<ModalRenderProps, 'Header' | 'Body'> & {
   organization: Organization;
   subscription: Subscription;
 }) {
@@ -30,28 +33,29 @@ function SpendLimitsPricingModal({
       .filter(([category]) => !addOnDataCategories.includes(category as DataCategory))
       .map(([category, categoryInfo]) => [category, categoryInfo.reserved ?? 0])
   );
+  const title = t('%(budgetTerm)s pricing', {
+    budgetTerm: displayBudgetName(subscription.planDetails, {title: true}),
+  });
   return (
-    <Stack gap="xl">
-      <Heading as="h2">
-        {tct('[budgetTerm] pricing', {
-          budgetTerm: displayBudgetName(subscription.planDetails, {title: true}),
-        })}
-      </Heading>
-      <Text variant="muted">
-        {tct(
-          "[budgetTerm] lets you go beyond what's included in your plan. It applies across all products on a first-come, first-served basis, and you're only charged for what you use -- if your monthly usage stays within your plan, you won't pay extra.",
-          {
-            budgetTerm: displayBudgetName(subscription.planDetails, {title: true}),
-          }
-        )}
-      </Text>
-      <SharedSpendLimitPriceTable
-        organization={organization}
-        activePlan={subscription.planDetails}
-        includedAddOns={includedAddOns}
-        currentReserved={currentReserved}
-      />
-    </Stack>
+    <Fragment>
+      <Header title={title} />
+      <Body>
+        <Stack gap="xl">
+          <Text variant="muted">
+            {tct(
+              "[budgetTerm] lets you go beyond what's included in your plan. It applies across all products on a first-come, first-served basis, and you're only charged for what you use -- if your monthly usage stays within your plan, you won't pay extra.",
+              {budgetTerm: displayBudgetName(subscription.planDetails, {title: true})}
+            )}
+          </Text>
+          <SharedSpendLimitPriceTable
+            organization={organization}
+            activePlan={subscription.planDetails}
+            includedAddOns={includedAddOns}
+            currentReserved={currentReserved}
+          />
+        </Stack>
+      </Body>
+    </Fragment>
   );
 }
 
@@ -72,9 +76,7 @@ export function openSpendLimitsPricingModal({
         subscription={subscription}
       />
     ),
-    {
-      modalCss: modalCss(theme),
-    }
+    {modalCss: modalCss(theme)}
   );
 }
 

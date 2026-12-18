@@ -39,11 +39,7 @@ type ParametersComboboxProps = {
   ) => void;
 };
 
-type SuggestionItem = {
-  value: string;
-  description?: ReactNode;
-  label?: ReactNode;
-};
+type SuggestionItem = {value: string; description?: ReactNode; label?: ReactNode};
 
 function getInitialInputValue(token: AggregateFilter) {
   if ('args' in token.key) {
@@ -95,10 +91,10 @@ function getParameterAtCursorPosition(
   const items = splitParameters(text);
 
   let characterCount = 0;
-  for (let i = 0; i < items.length; i++) {
-    characterCount += items[i]!.length + 1;
+  for (const [i, item] of items.entries()) {
+    characterCount += item.length + 1;
     if (characterCount > cursorPosition) {
-      return {parameterIndex: i, textValue: items[i]!.trim()};
+      return {parameterIndex: i, textValue: item.trim()};
     }
   }
 
@@ -153,10 +149,7 @@ function useSelectionIndex({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [inputValue, updateSelectionIndex]);
 
-  return {
-    selectionIndex,
-    updateSelectionIndex,
-  };
+  return {selectionIndex, updateSelectionIndex};
 }
 
 function useParameterSuggestions({
@@ -336,12 +329,7 @@ export function SearchQueryBuilderParametersCombobox({
         parameterIndex
       );
 
-      dispatch({
-        type: 'UPDATE_AGGREGATE_ARGS',
-        token,
-        value: newValue,
-        focusOverride,
-      });
+      dispatch({type: 'UPDATE_AGGREGATE_ARGS', token, value: newValue, focusOverride});
       updateInputValue(newValue);
       if (!defined(focusOverride)) {
         const newCursorPosition = getCursorPositionAtEndOfParameter(

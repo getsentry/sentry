@@ -9,7 +9,7 @@ import {
   setFieldErrors,
   useScrapsForm,
 } from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -42,14 +42,9 @@ type BaseProps = {
   onSubmitSuccess?: (data: ExternalActorMapping) => void | Promise<void>;
 };
 
-type InlineProps = BaseProps & {
-  isInline: true;
-};
+type InlineProps = BaseProps & {isInline: true};
 
-type ModalProps = BaseProps &
-  ModalRenderProps & {
-    isInline?: false;
-  };
+type ModalProps = BaseProps & ModalRenderProps & {isInline?: false};
 
 type Props = InlineProps | ModalProps;
 
@@ -66,11 +61,7 @@ function mapMembers(members: Member[]) {
     .filter(member => member.user)
     .map(({user, email, name}) => {
       const label = email === name ? email : `${name} - ${email}`;
-      return {
-        value: {id: user?.id!, name: label},
-        label,
-        textValue: label,
-      };
+      return {value: {id: user?.id!, name: label}, label, textValue: label};
     });
 }
 
@@ -203,7 +194,7 @@ function InlineMappingForm({
               onChange={field.handleChange}
               isValueEqual={(a, b) => a.id === b.id}
               placeholder={t('Select Sentry Team')}
-              // Portal out of SimpleTable cells so later rows don't cover the menu.
+              // Portal out of Table cells so later rows don't cover the menu.
               menuPortalTarget={document.body}
               queryOptions={makeTeamSelectQueryOptions(orgSlug, defaultOptions, mapping)}
             />
@@ -301,9 +292,9 @@ function ModalMappingForm({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        {tct('Configure External [type] Mapping', {type: capitalize(type)})}
-      </Header>
+      <Header
+        title={t('Configure External %(type)s Mapping', {type: capitalize(type)})}
+      />
       <Body>
         <Stack gap="xl">
           <form.AppField name="externalName">
@@ -356,10 +347,8 @@ function ModalMappingForm({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

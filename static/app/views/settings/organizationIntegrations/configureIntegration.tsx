@@ -1,4 +1,5 @@
 import {Fragment, lazy, useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
@@ -17,7 +18,7 @@ import {FieldGroup} from '@sentry/scraps/form';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {singleLineRenderer} from '@sentry/scraps/markdown';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -47,12 +48,13 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {buildGcpVerifyPayload} from 'sentry/utils/seer/gcpConnection';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {AwsConnectionSettings} from './awsConnectionSettings';
 import {GcpConnectionStatus} from './gcpConnectionStatus';
 import {GrafanaIntegrationForm} from './grafanaIntegrationForm';
 import {IntegrationAlertRules} from './integrationAlertRules';
@@ -78,10 +80,7 @@ function organizationIntegrationApiOptions({
 }) {
   return apiOptions.as<OrganizationIntegration>()(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, integrationId},
-      staleTime: 0,
-    }
+    {path: {organizationIdOrSlug: organizationSlug, integrationId}, staleTime: 0}
   );
 }
 
@@ -125,13 +124,21 @@ function withJiraStatusMappingRemovals(
       .map(key => [key, null])
   );
 
-  return {
-    ...data,
-    sync_status_forward: {
-      ...submittedMappings,
-      ...removedMappings,
-    },
-  };
+  return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
+}
+
+/** Providers whose shared OAuth grant is refreshed by authorizing again. */
+function getReconnectLabel(providerKey: string): string | null {
+  switch (providerKey) {
+    case 'linear':
+      return t('Reconnect Linear');
+    case 'supabase':
+      return t('Reconnect Supabase');
+    case 'planetscale':
+      return t('Reconnect PlanetScale');
+    default:
+      return null;
+  }
 }
 
 function IntegrationAction({
@@ -147,7 +154,8 @@ function IntegrationAction({
 }) {
   const {startFlow} = useAddIntegration();
 
-  if (provider.key === 'linear') {
+  const reconnectLabel = getReconnectLabel(provider.key);
+  if (reconnectLabel) {
     return (
       <Button
         onClick={() =>
@@ -155,7 +163,7 @@ function IntegrationAction({
             provider,
             organization,
             // The default toast says the integration was "added", but this
-            // flow refreshes an existing workspace connection.
+            // flow refreshes an existing organization connection.
             suppressSuccessMessage: true,
             onInstall: () => {
               toast.success(t('%s reconnected', provider.name));
@@ -166,7 +174,7 @@ function IntegrationAction({
         disabled={!canManageIntegrations(organization)}
         size="sm"
       >
-        {t('Reconnect Linear')}
+        {reconnectLabel}
       </Button>
     );
   }
@@ -206,7 +214,6 @@ function IntegrationMainTab({
   organization,
   provider,
   queryClient,
-  usesExplicitMappingRemovals,
 }: {
   gcpVerificationError: boolean;
   integration: OrganizationIntegration;
@@ -217,7 +224,6 @@ function IntegrationMainTab({
   organization: Organization;
   provider: IntegrationProvider;
   queryClient: QueryClient;
-  usesExplicitMappingRemovals: boolean;
 }) {
   const instructions =
     integration.dynamicDisplayInformation?.configure_integration?.instructions;
@@ -225,18 +231,14 @@ function IntegrationMainTab({
   const hasVercelProjectMappings =
     provider.key === 'vercel' &&
     integration.configOrganization?.some(field => field.name === 'project_mappings');
+  const usesExplicitMappingRemovals = provider.key === 'jira';
   const hasSettings =
     !hasVercelProjectMappings &&
     (externalUrl || (integration.configOrganization?.length ?? 0) > 0);
 
   const integrationEndpoint = getApiUrl(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
-    {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        integrationId: integration.id,
-      },
-    }
+    {path: {organizationIdOrSlug: organization.slug, integrationId: integration.id}}
   );
 
   const integrationQueryOptions = organizationIntegrationApiOptions({
@@ -272,11 +274,7 @@ function IntegrationMainTab({
         );
       }
 
-      return fetchMutation({
-        method: 'POST',
-        url: integrationEndpoint,
-        data: requestData,
-      });
+      return fetchMutation({method: 'POST', url: integrationEndpoint, data: requestData});
     },
     onSuccess: async () => {
       const verifiesConnection = provider.key === 'gcp';
@@ -350,7 +348,15 @@ function IntegrationMainTab({
               </Container>
             </Flex>
           )}
-          {provider.key === 'grafana' ? (
+          {provider.key === 'aws' ? (
+            <AwsConnectionSettings
+              key={integration.id}
+              integration={integration}
+              organizationSlug={organization.slug}
+              endpoint={integrationEndpoint}
+              onUpdated={() => queryClient.invalidateQueries(integrationQueryOptions)}
+            />
+          ) : provider.key === 'grafana' ? (
             <GrafanaIntegrationForm
               key={integration.id}
               initialUrl={
@@ -382,18 +388,14 @@ function IntegrationMainTab({
           <Alert variant="info" showIcon={false}>
             {instructions.length === 1 ? (
               <span
-                dangerouslySetInnerHTML={{
-                  __html: singleLineRenderer(instructions[0]!),
-                }}
+                dangerouslySetInnerHTML={{__html: singleLineRenderer(instructions[0]!)}}
               />
             ) : (
               <List symbol={<IconArrow size="xs" direction="right" />}>
                 {instructions.map((instruction, i) => (
                   <ListItem key={i}>
                     <span
-                      dangerouslySetInnerHTML={{
-                        __html: singleLineRenderer(instruction),
-                      }}
+                      dangerouslySetInnerHTML={{__html: singleLineRenderer(instruction)}}
                     />
                   </ListItem>
                 )) ?? null}
@@ -434,7 +436,7 @@ function IntegrationTabContent({
   }
 }
 
-function ConfigureIntegration() {
+export default function ConfigureIntegration() {
   const navigate = useNavigate();
   const [{tab: tabParam}, setQueryParams] = useQueryStates({
     tab: parseAsString,
@@ -452,12 +454,10 @@ function ConfigureIntegration() {
     isError: isErrorConfig,
     refetch: refetchConfig,
   } = useQuery(
-    apiOptions.as<{
-      providers: IntegrationProvider[];
-    }>()('/organizations/$organizationIdOrSlug/config/integrations/', {
-      path: {organizationIdOrSlug: organization.slug},
-      staleTime: 0,
-    })
+    apiOptions.as<{providers: IntegrationProvider[]}>()(
+      '/organizations/$organizationIdOrSlug/config/integrations/',
+      {path: {organizationIdOrSlug: organization.slug}, staleTime: 0}
+    )
   );
   const {
     data: integration,
@@ -506,12 +506,7 @@ function ConfigureIntegration() {
     'Integrations: Details Viewed'
   );
   useRouteAnalyticsParams(
-    provider
-      ? {
-          integration: provider.key,
-          integration_type: 'first_party',
-        }
-      : {}
+    provider ? {integration: provider.key, integration_type: 'first_party'} : {}
   );
 
   useEffect(() => {
@@ -528,9 +523,7 @@ function ConfigureIntegration() {
       !isActiveSuperuser()
     ) {
       navigate(
-        normalizeUrl({
-          pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
-        })
+        normalizeUrl(`/settings/${organization.slug}/integrations/${providerKey}/`)
       );
     }
   }, [navigate, organization, providerKey]);
@@ -551,10 +544,6 @@ function ConfigureIntegration() {
   if (!provider || !integration) {
     return null;
   }
-
-  const usesExplicitMappingRemovals =
-    provider.key === 'jira' &&
-    organization.features.includes('jira-explicit-mapping-removals');
 
   // Determines whether there is anything to show in the Settings tab.
   // When empty and no other tabs exist, the settings content renders directly.
@@ -606,9 +595,12 @@ function ConfigureIntegration() {
    * Refetch everything, this could be improved to reload only the right thing
    */
   const onUpdateIntegration = () => {
-    queryClient.removeQueries({
-      queryKey: [`/organizations/${organization.slug}/config/integrations/`],
-    });
+    queryClient.removeQueries(
+      apiOptions.queryFilter(
+        '/organizations/$organizationIdOrSlug/config/integrations/',
+        {path: {organizationIdOrSlug: organization.slug}}
+      )
+    );
     refetchConfig();
 
     queryClient.removeQueries(
@@ -631,7 +623,6 @@ function ConfigureIntegration() {
       organization={organization}
       provider={provider}
       queryClient={queryClient}
-      usesExplicitMappingRemovals={usesExplicitMappingRemovals}
     />
   );
 
@@ -650,12 +641,14 @@ function ConfigureIntegration() {
       />
       {allTabs.length > 1 && (
         <TabsContainer>
-          <Tabs value={tab} onChange={onTabChange}>
-            <TabList>
-              {allTabs.map(tabTuple => (
-                <TabList.Item key={tabTuple[0]}>{tabTuple[1]}</TabList.Item>
-              ))}
-            </TabList>
+          <Tabs aria-label={t('Integration settings')} value={tab} onChange={onTabChange}>
+            {({TabList}) => (
+              <TabList>
+                {allTabs.map(tabTuple => (
+                  <TabList.Item key={tabTuple[0]}>{tabTuple[1]}</TabList.Item>
+                ))}
+              </TabList>
+            )}
           </Tabs>
         </TabsContainer>
       )}
@@ -673,7 +666,10 @@ function IntegrationNavigationHeader({
 }) {
   const organization = useOrganization();
   const {providerKey} = useParams<{providerKey: string}>();
-  const configurationsHref = `/settings/${organization.slug}/integrations/${providerKey}/?tab=configurations`;
+  const configurationsHref = {
+    pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
+    search: qs.stringifySearch({tab: 'configurations'}),
+  };
 
   return (
     <Fragment>
@@ -734,5 +730,3 @@ function PagerdutyAddServicesButton({
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default ConfigureIntegration;

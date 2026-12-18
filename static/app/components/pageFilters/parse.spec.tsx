@@ -1,5 +1,15 @@
 import {getStateFromQuery, normalizeDateTimeParams, parseStatsPeriod} from './parse';
 
+describe('getStateFromQuery', () => {
+  it('drops non-numeric project ids from an array of projects', () => {
+    expect(getStateFromQuery({project: ['1', 'abc', '2', '']}).project).toEqual([1, 2]);
+  });
+
+  it('drops a non-numeric single project id', () => {
+    expect(getStateFromQuery({project: 'abc'}).project).toEqual([]);
+  });
+});
+
 describe('normalizeDateTimeParams', () => {
   it('should return default statsPeriod if it is not provided or is invalid', () => {
     expect(normalizeDateTimeParams({})).toEqual({statsPeriod: '14d'});
@@ -24,12 +34,6 @@ describe('normalizeDateTimeParams', () => {
 
   it('should parse first valid statsPeriod', () => {
     expect(normalizeDateTimeParams({statsPeriod: ['invalid', '24d', '5s']})).toEqual({
-      statsPeriod: '24d',
-    });
-  });
-
-  it('skips valueless statsPeriod entries from a repeated key', () => {
-    expect(normalizeDateTimeParams({statsPeriod: [null, '24d']})).toEqual({
       statsPeriod: '24d',
     });
   });
@@ -87,22 +91,14 @@ describe('normalizeDateTimeParams', () => {
     expect(normalizeDateTimeParams({start: '2019-10-01T00:00:00'})).toEqual({
       statsPeriod: '14d',
     });
-    expect(normalizeDateTimeParams({start: null})).toEqual({
-      statsPeriod: '14d',
-    });
-    expect(normalizeDateTimeParams({start: undefined})).toEqual({
-      statsPeriod: '14d',
-    });
+    expect(normalizeDateTimeParams({start: null})).toEqual({statsPeriod: '14d'});
+    expect(normalizeDateTimeParams({start: undefined})).toEqual({statsPeriod: '14d'});
 
     expect(normalizeDateTimeParams({end: '2019-10-01T00:00:00'})).toEqual({
       statsPeriod: '14d',
     });
-    expect(normalizeDateTimeParams({end: null})).toEqual({
-      statsPeriod: '14d',
-    });
-    expect(normalizeDateTimeParams({end: undefined})).toEqual({
-      statsPeriod: '14d',
-    });
+    expect(normalizeDateTimeParams({end: null})).toEqual({statsPeriod: '14d'});
+    expect(normalizeDateTimeParams({end: undefined})).toEqual({statsPeriod: '14d'});
 
     expect(normalizeDateTimeParams({start: undefined, end: undefined})).toEqual({
       statsPeriod: '14d',
@@ -117,12 +113,9 @@ describe('normalizeDateTimeParams', () => {
       statsPeriod: '14d',
     });
 
-    expect(
-      normalizeDateTimeParams({
-        start: ['invalid'],
-        end: ['invalid'],
-      })
-    ).toEqual({statsPeriod: '14d'});
+    expect(normalizeDateTimeParams({start: ['invalid'], end: ['invalid']})).toEqual({
+      statsPeriod: '14d',
+    });
 
     expect(
       normalizeDateTimeParams({
@@ -171,9 +164,7 @@ describe('normalizeDateTimeParams', () => {
         utc: 'false',
         statsPeriod: '14d',
       })
-    ).toEqual({
-      statsPeriod: '90d',
-    });
+    ).toEqual({statsPeriod: '90d'});
   });
 
   it('does not return default statsPeriod if `allowEmptyPeriod` option is passed', () => {
@@ -243,13 +234,5 @@ describe('parseStatsPeriod', () => {
         {allowAbsoluteDatetime: false}
       )
     ).toEqual({statsPeriod: '14d'});
-  });
-});
-
-describe('getStateFromQuery', () => {
-  it('drops valueless project and environment entries from a repeated key', () => {
-    expect(
-      getStateFromQuery({project: ['1', null], environment: [null, 'prod']})
-    ).toMatchObject({project: [1], environment: ['prod']});
   });
 });

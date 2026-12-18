@@ -5,6 +5,7 @@ from typing import Annotated, TypedDict, cast
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import prefetch_related_objects
 
+from sentry.api.helpers.creator import serialize_creators
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.auth.principal import acting_user, is_owned_by_acting_user
@@ -16,7 +17,6 @@ from sentry.models.savedsearch import SORT_LITERALS
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
-from sentry.users.services.user.service import user_service
 
 
 class GroupSearchViewTimeFilters(TypedDict, total=False):
@@ -87,14 +87,7 @@ class GroupSearchViewSerializer(Serializer[GroupSearchViewSerializerResponse]):
         )
         last_visited_map = {lv.group_search_view_id: lv for lv in last_visited_views}
 
-        serialized_users: dict[str, dict[str, object]] = {
-            cast(str, user["id"]): cast("dict[str, object]", user)
-            for user in user_service.serialize_many(
-                filter={"user_ids": [view.user_id for view in item_list if view.user_id]},
-                as_user=acting_user(user),
-            )
-            if user is not None
-        }
+        creators = serialize_creators(item_list, as_user=acting_user(user), user_field="user_id")
 
         for item in item_list:
             last_visited = last_visited_map.get(item.id, None)
@@ -103,7 +96,7 @@ class GroupSearchViewSerializer(Serializer[GroupSearchViewSerializerResponse]):
                 attrs[item]["last_visited"] = last_visited.last_visited
             attrs[item]["starred"] = item.id in user_starred_view_ids
             attrs[item]["stars"] = getattr(item, "popularity", 0)
-            attrs[item]["created_by"] = serialized_users.get(str(item.user_id))
+            attrs[item]["created_by"] = creators[item]
         return attrs
 
     def serialize(

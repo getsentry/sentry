@@ -7,14 +7,11 @@ import {useSizeContext} from '@sentry/scraps/sizeContext';
 import {Tooltip, useDisabledTooltip} from '@sentry/scraps/tooltip';
 import {useClickTracking} from '@sentry/scraps/trackingContext';
 
-import {
-  DO_NOT_USE_BUTTON_ICON_SIZES as BUTTON_ICON_SIZES,
-  DO_NOT_USE_getButtonStyles as getButtonStyles,
-} from './styles';
-import type {DO_NOT_USE_ButtonProps as ButtonProps, ButtonSize} from './types';
+import {BUTTON_ICON_SIZES, getButtonStyles} from './styles';
+import type {ButtonProps, ButtonSize} from './types';
 import {useButtonFunctionality} from './useButtonFunctionality';
 
-export type {ButtonProps};
+export type {ButtonProps} from './types';
 
 export function Button({
   disabled,
@@ -28,14 +25,9 @@ export function Button({
 }: ButtonProps) {
   const contextSize = useSizeContext();
   const size = useResponsivePropValue(explicitSize ?? contextSize ?? 'md');
-  const buttonProps = {
-    ...props,
-    type,
-    disabled,
-    busy,
-  } satisfies ButtonProps;
+  const buttonProps = {...props, type, disabled, busy} satisfies ButtonProps;
   const {hasChildren, accessibleLabel} = useButtonFunctionality(buttonProps);
-  const {handleClick} = useClickTracking(buttonProps, 'button');
+  const {handleClick, trackingAttributes} = useClickTracking(buttonProps, 'button');
 
   const {disabledProps} = useDisabledTooltip({
     disabled,
@@ -46,7 +38,7 @@ export function Button({
   });
 
   return (
-    <Tooltip skipWrapper {...tooltipProps} title={tooltipProps?.title}>
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledButton
         aria-label={accessibleLabel}
         aria-busy={busy}
@@ -55,12 +47,17 @@ export function Button({
         busy={busy}
         {...props}
         {...disabledProps}
+        {...trackingAttributes}
         shapeVariant={hasChildren ? 'rectangular' : 'square'}
         onClick={handleClick}
         role="button"
       >
+        {/* `data-button-label` is the supported hook for styling the label from
+            outside. Target it with `&& > [data-button-label]`: the doubled class
+            outranks the button's base label rule but not its state rules. */}
         <Flex
           as="span"
+          data-button-label
           align="center"
           justify="center"
           minWidth="0"
@@ -102,10 +99,7 @@ export function Button({
 }
 
 const StyledButton = styled('button')<
-  Omit<ButtonProps, 'size'> & {
-    shapeVariant: 'rectangular' | 'square';
-    size: ButtonSize;
-  }
+  Omit<ButtonProps, 'size'> & {shapeVariant: 'rectangular' | 'square'; size: ButtonSize}
 >`
   ${p => getButtonStyles(p)}
 `;

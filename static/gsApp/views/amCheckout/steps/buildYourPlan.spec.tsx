@@ -9,7 +9,7 @@ import {PlanTier} from 'getsentry-test/planTier';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import AMCheckout from 'getsentry/views/amCheckout/';
+import {AMCheckout} from 'getsentry/views/amCheckout/';
 
 describe('BuildYourPlan', () => {
   const organization = OrganizationFixture();
@@ -37,9 +37,7 @@ describe('BuildYourPlan', () => {
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/subscription/preview/`,
       method: 'GET',
-      body: {
-        invoiceItems: [],
-      },
+      body: {invoiceItems: []},
     });
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/billing-details/`,

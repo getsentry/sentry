@@ -8,7 +8,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from operator import itemgetter
 from time import time
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 import msgpack
@@ -23,7 +23,6 @@ from packaging.version import parse as parse_version
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
 from sentry_sdk import traces
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 
 from sentry import features, options, quotas
@@ -162,7 +161,6 @@ def _process_profile_from_kafka(message_bytes: bytes, headers: dict[str, str]) -
     namespace=ingest_profiling_passthrough_tasks,
     processing_deadline_duration=80,
     retry=Retry(times=2, delay=5),
-    compression_type=CompressionType.ZSTD,
     silo_mode=SiloMode.CELL,
     pass_headers=True,
 )
@@ -1259,10 +1257,10 @@ def _deobfuscate(profile: Profile, project: Project) -> None:
 
 def get_event_id(profile: Profile) -> str:
     if "chunk_id" in profile:
-        return cast(str, profile["chunk_id"])
+        return profile["chunk_id"]
     elif "profile_id" in profile:
-        return cast(str, profile["profile_id"])
-    return cast(str, profile["event_id"])
+        return profile["profile_id"]
+    return profile["event_id"]
 
 
 @metrics.wraps("process_profile.track_outcome")

@@ -20,19 +20,13 @@ describe('getIssueFieldRenderer', () => {
     user: any;
 
   beforeEach(() => {
-    context = initializeOrg({
-      organization,
-      projects: [ProjectFixture()],
-    });
+    context = initializeOrg({organization, projects: [ProjectFixture()]});
     organization = context.organization;
     project = context.project;
     act(() => ProjectsStore.loadInitialData([project]));
     user = 'email:text@example.com';
 
-    location = {
-      pathname: '/events',
-      query: {},
-    };
+    location = {pathname: '/events', search: ''};
     data = {
       id: '1',
       team_key_transaction: 1,
@@ -78,11 +72,7 @@ describe('getIssueFieldRenderer', () => {
   });
 
   function makeIssueMeta(issueId: string, metadata: IssueRowMetadata) {
-    return {
-      issueRowMetadata: {
-        [issueId]: metadata,
-      },
-    };
+    return {issueRowMetadata: {[issueId]: metadata}};
   }
 
   describe('Issue fields', () => {
@@ -91,10 +81,7 @@ describe('getIssueFieldRenderer', () => {
         id: '1',
         name: 'Test User',
         email: 'test@sentry.io',
-        avatar: {
-          avatarType: 'letter_avatar',
-          avatarUuid: null,
-        },
+        avatar: {avatarType: 'letter_avatar', avatarUuid: null},
       });
 
       const assignedTo = {
@@ -135,16 +122,8 @@ describe('getIssueFieldRenderer', () => {
 
     it('updates assignee when changed', async () => {
       const users = [
-        UserFixture({
-          id: '1',
-          name: 'Test User',
-          email: 'test@sentry.io',
-        }),
-        UserFixture({
-          id: '2',
-          name: 'Next User',
-          email: 'next@sentry.io',
-        }),
+        UserFixture({id: '1', name: 'Test User', email: 'test@sentry.io'}),
+        UserFixture({id: '2', name: 'Next User', email: 'next@sentry.io'}),
       ];
 
       const assignedTo = {
@@ -173,12 +152,7 @@ describe('getIssueFieldRenderer', () => {
         url: `/organizations/${organization.slug}/issues/${data.id}/`,
         body: {
           ...GroupFixture({id: data.id, project, assignedTo}),
-          assignedTo: {
-            email: 'next@sentry.io',
-            type: 'user',
-            id: '2',
-            name: 'Next User',
-          },
+          assignedTo: {email: 'next@sentry.io', type: 'user', id: '2', name: 'Next User'},
         },
       });
 
@@ -234,13 +208,8 @@ describe('getIssueFieldRenderer', () => {
     });
 
     it('forwards the dashboard page filters to the issue detail link', () => {
-      location.query = {
-        environment: 'production',
-        statsPeriod: '30d',
-        project: '2',
-        // Non page-filter params should not be forwarded.
-        widgetId: '5',
-      };
+      location.search =
+        '?environment=production&statsPeriod=30d&project=2&project=3&widgetId=5';
       data['issue.id'] = '123';
       data.issue = 'JS-456';
 
@@ -257,7 +226,7 @@ describe('getIssueFieldRenderer', () => {
 
       expect(screen.getByRole('link', {name: '123'})).toHaveAttribute(
         'href',
-        `/organizations/${organization.slug}/issues/123/?environment=production&project=2&statsPeriod=30d`
+        `/organizations/${organization.slug}/issues/123/?environment=production&project=2&project=3&statsPeriod=30d`
       );
     });
   });

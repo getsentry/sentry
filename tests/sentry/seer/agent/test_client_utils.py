@@ -1,14 +1,17 @@
 from typing import Any
 from unittest import mock
 
-import jwt
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
+from urllib3.connectionpool import ConnectionPool
+from urllib3.exceptions import MaxRetryError, ProtocolError, ReadTimeoutError
 
+from sentry.constants import ObjectStatus
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.organizationmember import OrganizationMember
+from sentry.models.repository import Repository
 from sentry.seer.agent.client_utils import (
     _normalize_wildcard_operators,
     _sanitize_json_strings,
@@ -16,7 +19,6 @@ from sentry.seer.agent.client_utils import (
     enqueue_seer_run,
     fetch_run_statuses,
     get_agent_state_from_pr_id,
-    get_proxy_headers,
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
@@ -25,7 +27,6 @@ from sentry.seer.models.run import SeerRunType
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestCase
 from sentry.testutils.requests import make_request
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 
 @override_settings(SENTRY_SELF_HOSTED=False)
@@ -84,6 +85,7 @@ class CollectUserOrgContextTest(TestCase):
 
     def test_collect_context_with_member(self) -> None:
         """Test context collection for a user who is an organization member"""
+        self.user.name = "Alice"
         context = collect_user_org_context(self.user, self.organization)
 
         assert context is not None
@@ -110,6 +112,19 @@ class CollectUserOrgContextTest(TestCase):
         assert all_project_slugs == {"project-1", "project-2", "other-project"}
         all_project_ids = {p["id"] for p in context["all_org_projects"]}
         assert all_project_ids == {self.project1.id, self.project2.id, self.other_project.id}
+
+    @mock.patch("sentry.seer.agent.client_utils.user_option_service.get_many", return_value=[])
+    def test_skip_project_and_team_queries(self, mock_options: mock.MagicMock) -> None:
+        user = self.user
+        organization = self.organization
+        with self.assertNumQueries(0):
+            context = collect_user_org_context(user, organization, include_projects_and_teams=False)
+
+        mock_options.assert_called_once_with(filter={"user_ids": [user.id], "key": "timezone"})
+        assert context["user_id"] == user.id
+        assert "all_org_projects" not in context
+        assert "user_projects" not in context
+        assert "user_teams" not in context
 
     def test_collect_context_with_multiple_teams(self) -> None:
         """Test context collection for a user in multiple teams"""
@@ -208,6 +223,62 @@ class CollectUserOrgContextTest(TestCase):
         user_by_id = {p["id"]: p for p in context["user_projects"]}
         assert [r["external_id"] for r in user_by_id[self.project1.id]["repos"]] == ["ext-1"]
         assert [r["external_id"] for r in user_by_id[self.project2.id]["repos"]] == ["ext-2"]
+
+    def test_scm_providers_are_left_out_unless_asked_for(self) -> None:
+        self.create_integration(
+            organization=self.organization, provider="github", name="acme-corp", external_id="1"
+        )
+
+        assert "scm_providers" not in collect_user_org_context(self.user, self.organization)
+
+    def test_scm_providers_list_connected_accounts_with_the_most_repos_first(self) -> None:
+        small = self.create_integration(
+            organization=self.organization, provider="github", name="acme-labs", external_id="1"
+        )
+        large = self.create_integration(
+            organization=self.organization, provider="github", name="acme-corp", external_id="2"
+        )
+        self.create_integration(
+            organization=self.organization, provider="github", name="acme-empty", external_id="3"
+        )
+        gitlab = self.create_integration(
+            organization=self.organization,
+            provider="gitlab",
+            name="My Group / Sub",
+            external_id="gitlab.example.com:4",
+            metadata={"domain_name": "gitlab.example.com/my-group/sub"},
+        )
+        self.create_integration(
+            organization=self.organization, provider="slack", name="acme-chat", external_id="5"
+        )
+
+        def add_repo(
+            name: str, integration_id: int | None, provider: str = "integrations:github"
+        ) -> Repository:
+            return self.create_repo(
+                project=self.project1, name=name, provider=provider, integration_id=integration_id
+            )
+
+        add_repo("acme-labs/app", small.id)
+        add_repo("acme-corp/api", large.id)
+        add_repo("acme-corp/web", large.id)
+        add_repo("My Group / Sub / App", gitlab.id, provider="integrations:gitlab")
+        add_repo("acme-corp/old", large.id).update(status=ObjectStatus.DISABLED)
+        add_repo("acme-corp/unlinked", None)
+
+        context = collect_user_org_context(self.user, self.organization, include_scm_providers=True)
+
+        assert context["scm_providers"] == [
+            {"provider": "github", "name": "acme-corp", "repo_count": 2},
+            {"provider": "github", "name": "acme-labs", "repo_count": 1},
+            {"provider": "gitlab", "name": "my-group/sub", "repo_count": 1},
+            {"provider": "github", "name": "acme-empty", "repo_count": 0},
+        ]
+
+    def test_scm_providers_are_empty_without_source_control(self) -> None:
+        context = collect_user_org_context(self.user, self.organization, include_scm_providers=True)
+
+        assert context["scm_providers"] == []
 
 
 class SnapshotToMarkdownTest(TestCase):
@@ -463,61 +534,6 @@ class NormalizeWildcardOperatorsTest(TestCase):
         assert _normalize_wildcard_operators(text) == "a: contains foo b: ends with .js"
 
 
-_TEST_SECRET = "test-secret-must-be-at-least-32-bytes-long-for-hs256"
-
-
-@override_settings(SEER_API_SHARED_SECRET=_TEST_SECRET)
-class TestGetProxyHeaders(TestCase):
-    """Headers Seer echoes back to Sentry on Code Mode callbacks."""
-
-    def test_no_viewer_context_returns_none(self) -> None:
-        # Outside any viewer_context_scope — nothing to encode.
-        assert get_proxy_headers() is None
-
-    def test_system_viewer_context_propagates(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.UNKNOWN), organization_id=42)
-        ):
-            assert get_proxy_headers() is not None
-
-    @override_settings(SEER_API_SHARED_SECRET="")
-    def test_no_shared_secret_returns_none(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=7), organization_id=42)
-        ):
-            assert get_proxy_headers() is None
-
-    def test_returns_single_jwt_header(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=7), organization_id=42)
-        ):
-            headers = get_proxy_headers()
-        assert headers is not None
-        # Single header — no separate signature header (legacy two-header
-        # format replaced with self-contained JWT).
-        assert set(headers.keys()) == {"X-Viewer-Context"}
-
-    def test_jwt_payload_carries_viewer_fields(self) -> None:
-        with viewer_context_scope(
-            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=7), organization_id=42)
-        ):
-            headers = get_proxy_headers()
-        assert headers is not None
-        decoded = jwt.decode(
-            headers["X-Viewer-Context"],
-            _TEST_SECRET,
-            algorithms=["HS256"],
-            issuer="sentry",
-        )
-        assert decoded["organization_id"] == 42
-        assert decoded["actor"]["id"] == 7
-        assert decoded["actor"]["type"] == "user"
-        # Standard JWT claims present
-        assert "iat" in decoded
-        assert "exp" in decoded
-        assert decoded["iss"] == "sentry"
-
-
 class SanitizeJsonStringsTest(TestCase):
     def test_strips_nul_from_nested_structures(self) -> None:
         value = {
@@ -618,6 +634,17 @@ class GetAgentStateFromPrIdTest(TestCase):
         with mock.patch(self._REQUEST, return_value=mock.Mock(status=503)):
             with pytest.raises(SeerUnavailableError):
                 get_agent_state_from_pr_id(1, "integrations:github", 2)
+
+    def test_raises_unavailable_when_request_does_not_complete(self) -> None:
+        for error in (
+            ReadTimeoutError(ConnectionPool("seer"), "/", "Read timed out."),
+            MaxRetryError(ConnectionPool("seer"), "/"),
+            ProtocolError("Connection aborted."),
+        ):
+            with mock.patch(self._REQUEST, side_effect=error):
+                with pytest.raises(SeerUnavailableError) as excinfo:
+                    get_agent_state_from_pr_id(1, "integrations:github", 2)
+            assert excinfo.value.__cause__ is error
 
     def test_sends_pr_id_as_string(self) -> None:
         for pr_id in (2, "2", "pr_01abc"):

@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router';
+
 import {Alert} from '@sentry/scraps/alert';
 import {Flex} from '@sentry/scraps/layout';
 
@@ -8,13 +10,9 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useParams} from 'sentry/utils/useParams';
 
-type RedirectOptions = {
-  orgId: string;
-  projectId: null | string;
-};
+type RedirectOptions = {orgId: string; projectId: null | string};
 
 type RedirectCallback = (options: RedirectOptions) => string;
 

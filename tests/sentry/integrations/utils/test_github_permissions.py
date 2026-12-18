@@ -5,6 +5,7 @@ import pytest
 
 from sentry.integrations.utils.github_permissions import (
     PermissionLevel,
+    get_github_installation_url,
     get_github_permissions_update_url,
     get_missing_github_app_permissions,
     is_permissions_snapshot_stale,
@@ -188,6 +189,13 @@ def test_a_mistyped_required_level_stops_enforcing_rather_than_raising(
             "example-user",
             "https://github.com/settings/installations/123/permissions/update",
         ),
+        (
+            "example.ghe.com:123",
+            "Organization",
+            "example-org",
+            "https://example.ghe.com/organizations/example-org"
+            "/settings/installations/123/permissions/update",
+        ),
         ("123", "Organization", "", None),
         ("", "User", "example-user", None),
     ],
@@ -198,6 +206,22 @@ def test_get_github_permissions_update_url(
     assert (
         get_github_permissions_update_url(installation_id, account_type, account_login) == expected
     )
+
+
+def test_get_github_installation_url() -> None:
+    assert (
+        get_github_installation_url("123", "Organization", "example-org")
+        == "https://github.com/organizations/example-org/settings/installations/123"
+    )
+    assert (
+        get_github_installation_url("123", "User", "example-user")
+        == "https://github.com/settings/installations/123"
+    )
+    assert (
+        get_github_installation_url("example.ghe.com:123", "Organization", "example-org")
+        == "https://example.ghe.com/organizations/example-org/settings/installations/123"
+    )
+    assert get_github_installation_url("123", "Organization", "") is None
 
 
 @pytest.mark.parametrize(

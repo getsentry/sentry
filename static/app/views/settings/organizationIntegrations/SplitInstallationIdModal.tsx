@@ -2,14 +2,12 @@ import {useCallback, useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
 
 import {Button} from '@sentry/scraps/button';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {TextCopyInput} from 'sentry/components/textCopyInput';
 
-type Props = {
-  closeModal: () => void;
-  installationId: string;
-};
+type Props = Pick<ModalRenderProps, 'closeModal' | 'Header'> & {installationId: string};
 
 /**
  * This component is a hack for Split.
@@ -44,6 +42,7 @@ export function SplitInstallationIdModal(props: Props) {
   // no need to translate this temporary component
   return (
     <div>
+      <props.Header aria-label="Split Installation ID" />
       <ItemHolder>
         Copy this Installation ID and click to continue. You will use it to finish setup
         on Split.io.

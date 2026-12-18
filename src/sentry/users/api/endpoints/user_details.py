@@ -10,6 +10,7 @@ from django.db import router, transaction
 from django.utils import timezone as django_timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,6 +23,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import UserAuthTokenAuthentication
 from sentry.api.base import control_silo_endpoint
 from sentry.api.decorators import sudo_required
+from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeModelSerializer
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
@@ -29,6 +31,8 @@ from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.audit_log.services.log import AuditLogEvent, log_service
 from sentry.auth.elevated_mode import has_elevated_mode
 from sentry.auth.principal import require_user
+from sentry.auth.staff import is_active_staff
+from sentry.auth.superuser import is_active_superuser
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.constants import LANGUAGES
 from sentry.core.endpoints.organization_details import post_org_pending_deletion
@@ -42,11 +46,19 @@ from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganizationDeleteState
 from sentry.security.utils import capture_security_activity
 from sentry.seer import agent_token
+from sentry.service_accounts.identity import (
+    serialize_service_account_as_detailed_self,
+    service_account_id_from_user_id,
+    viewer_service_account_id,
+)
+from sentry.service_accounts.models import ServiceAccount
 from sentry.users.api.bases.user import UserAndStaffPermission, UserEndpoint
 from sentry.users.api.parsers.display_preference import (
+    DEFAULT_HOMEPAGE_CHOICES,
     DEFAULT_ISSUE_EVENT_CHOICES,
     STACKTRACE_ORDER_CHOICES,
     THEME_CHOICES,
+    THEME_VARIANT_DARK_CHOICES,
     TIMEZONE_CHOICES,
     DisplayPreferencesData,
     write_display_preferences,
@@ -161,7 +173,9 @@ class UserOptionsSerializer(serializers.Serializer[UserOption]):
     timezone = serializers.ChoiceField(choices=TIMEZONE_CHOICES, required=False)
     clock24Hours = serializers.BooleanField(required=False)
     theme = serializers.ChoiceField(choices=THEME_CHOICES, required=False)
+    themeVariantDark = serializers.ChoiceField(choices=THEME_VARIANT_DARK_CHOICES, required=False)
     defaultIssueEvent = serializers.ChoiceField(choices=DEFAULT_ISSUE_EVENT_CHOICES, required=False)
+    defaultHomepage = serializers.ChoiceField(choices=DEFAULT_HOMEPAGE_CHOICES, required=False)
     prefersIssueDetailsStreamlinedUI = serializers.BooleanField(required=False)
 
 
@@ -298,6 +312,9 @@ class UserDetailsPermission(UserAndStaffPermission):
         if request.method == "GET" and self._is_user_token(request):
             # Mirrors DemoSafePermission, which this early return skips.
             return not (is_demo_user(request.user) and not is_demo_mode_enabled())
+        # A service account reads only itself; `convert_args` checks which account.
+        if request.method == "GET" and viewer_service_account_id() is not None:
+            return True
         return super().has_permission(request, view)
 
     @staticmethod
@@ -322,6 +339,43 @@ class UserDetailsEndpoint(UserEndpoint):
 
     permission_classes = (UserDetailsPermission,)
 
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        # Authenticate first so the viewer context names the caller. A service account may
+        # GET; `convert_args` checks which account it reads.
+        self.perform_authentication(request)
+        if request.method == "GET" and viewer_service_account_id() is not None:
+            self.requires_user = False
+        super().initial(request, *args, **kwargs)
+
+    def convert_args(
+        self, request: Request, user_id: int | str | None = None, *args: Any, **kwargs: Any
+    ) -> Any:
+        service_account_id = None
+        if request.method == "GET" and user_id == "me":
+            service_account_id = viewer_service_account_id()
+        if service_account_id is None:
+            try:
+                return super().convert_args(request, user_id, *args, **kwargs)
+            except ResourceDoesNotExist:
+                # No user has an account's public id, so look for one only when no user matched.
+                if request.method != "GET":
+                    raise
+                service_account_id = service_account_id_from_user_id(user_id)
+                if service_account_id is None:
+                    raise
+
+        try:
+            account = ServiceAccount.objects.get(id=service_account_id, is_active=True)
+        except ServiceAccount.DoesNotExist:
+            raise ResourceDoesNotExist
+        # As `UserAndStaffPermission` allows a GET: the caller itself, staff or a superuser.
+        if viewer_service_account_id() != account.id and not (
+            is_active_staff(request) or is_active_superuser(request)
+        ):
+            raise PermissionDenied
+        kwargs["user"] = account
+        return args, kwargs
+
     @extend_schema(
         operation_id="retrieveUserDetails",
         summary="Retrieve a User's Details",
@@ -343,7 +397,9 @@ class UserDetailsEndpoint(UserEndpoint):
         },
         examples=UserExamples.GET_USER_DETAILS,
     )
-    def get(self, request: Request, user: User) -> Response[DetailedSelfUserSerializerResponse]:
+    def get(
+        self, request: Request, user: User | ServiceAccount
+    ) -> Response[DetailedSelfUserSerializerResponse]:
         """
         Return the authenticated user's account details, including email addresses,
         two-factor authenticators, SSO identities and preferences. Use `me` as the
@@ -351,9 +407,13 @@ class UserDetailsEndpoint(UserEndpoint):
 
         Any personal auth token or OAuth application token can call this endpoint for its
         own user, and no scope is required. Tokens can't read other users: requesting
-        another user's ID returns 403. Org auth tokens and integration tokens have no user
-        and can't call it.
+        another user's ID returns 403. A service account's token gets the account for `me`,
+        in the same shape with `kind` set to `service_account`; so does staff for the
+        account's user ID. Org auth tokens and integration tokens have no user and can't
+        call it.
         """
+        if isinstance(user, ServiceAccount):
+            return Response(serialize_service_account_as_detailed_self(user))
         body: DetailedSelfUserSerializerResponse = serialize(
             user, request.user, DetailedSelfUserSerializer()
         )
@@ -372,7 +432,9 @@ class UserDetailsEndpoint(UserEndpoint):
         :param string timezone: timezone option
         :param clock_24_hours boolean: use 24 hour clock
         :param string theme: UI theme, either "light", "dark", or "system"
+        :param string themeVariantDark: Palette used in dark mode
         :param string default_issue_event: Event displayed by default, "recommended", "latest" or "oldest"
+        :param string defaultHomepage: Account-wide homepage, "default", "inbox" or "issues".
         :auth: required
         """
         # `email` is not writable here: primary email changes go through UserEmailsEndpoint
@@ -574,7 +636,7 @@ class UserDetailsEndpoint(UserEndpoint):
                 ip_address=request.META["REMOTE_ADDR"],
             )
         else:
-            User.objects.filter(id=user.id).update(is_active=False)
+            user.update(is_active=False)
             for auth_identity in AuthIdentity.objects.filter(user_id=user.id):
                 auth_identity.delete()
             delete_logger.info("user.deactivate", extra=logging_data)

@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconSearch} from '@sentry/icons/search';
@@ -42,7 +43,6 @@ import {
   organizationRepositoriesInfiniteOptions,
   selectUniqueRepos,
 } from 'sentry/utils/repositories/repoQueryOptions';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -468,10 +468,7 @@ function AutoTriggerFixesButton({
     }) =>
       fetchMutation({
         url: getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: projectSlug,
-          },
+          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug},
         }),
         method: 'PUT',
         data,
@@ -568,10 +565,7 @@ function EnableIssueScansButton({
     }) =>
       fetchMutation({
         url: getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: projectSlug,
-          },
+          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug},
         }),
         method: 'PUT',
         data,

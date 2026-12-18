@@ -13,7 +13,8 @@ import type {ExternalTeam} from './integrations';
 import type {OnboardingTaskStatus} from './onboarding';
 import type {Project} from './project';
 import type {Relay} from './relay';
-import type {BaseRole, OrgRole, TeamRole} from './roles';
+import type {OrgRole, TeamRole} from './roles';
+export type {BaseRole, OrgRole, TeamRole} from './roles';
 import type {CodeReviewTrigger} from './seer';
 import type {User} from './user';
 
@@ -27,18 +28,12 @@ export interface OrganizationSummary {
   id: string;
   isEarlyAdopter: boolean;
   issueAlertsThreadFlag: boolean;
-  links: {
-    organizationUrl: string;
-    regionUrl: string;
-  };
+  links: {organizationUrl: string; regionUrl: string};
   metricAlertsThreadFlag: boolean;
   name: string;
   require2FA: boolean;
   slug: string;
-  status: {
-    id: ObjectStatus;
-    name: string;
-  };
+  status: {id: ObjectStatus; name: string};
 }
 
 /**
@@ -90,14 +85,13 @@ export interface Organization extends OrganizationSummary {
   replayAccessMembers: number[];
   requiresSso: boolean;
   safeFields: string[];
-  samplingMode: 'organization' | 'project';
   scrapeJavaScript: boolean;
   scrubIPAddresses: boolean;
   sensitiveFields: string[];
   storeCrashReports: number;
   streamlineOnly: boolean | null;
-  targetSampleRate: number;
   teamRoleList: TeamRole[];
+  agenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   consoleSdkInviteQuota?: number;
   dashboardsAsyncQueueParallelLimit?: number;
   defaultAutofixAutomationTuning?:
@@ -108,15 +102,25 @@ export interface Organization extends OrganizationSummary {
     | 'high'
     | 'always'
     | null;
+  /**
+   * The Seer chat model and reasoning effort that Slack conversations, and chats by users
+   * who haven't picked one, run on. Only token-billed organizations can set it. Null when
+   * the organization follows Sentry's default, including when Seer chat no longer offers
+   * the model it set.
+   */
+  defaultSeerChatModelSelection?: {model: string; reasoning_effort: string} | null;
   defaultSeerScannerAutomation?: boolean;
   desiredSampleRate?: number | null;
   enableSeerCoding?: boolean;
   enabledConsolePlatforms?: string[];
   experiments?: Record<string, string>;
   ingestThroughTrustedRelaysOnly?: 'enabled' | 'disabled';
+  isTest?: boolean;
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
+  seerInvestigationSlackChannelId?: string | null;
+  storedAgenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   trustedRelays?: Relay[];
 }
 
@@ -124,9 +128,7 @@ export interface Team {
   access: Scope[];
   avatar: Avatar;
   externalTeams: ExternalTeam[];
-  flags: {
-    'idp:provisioned': boolean;
-  };
+  flags: {'idp:provisioned': boolean};
   hasAccess: boolean;
   id: string;
   isMember: boolean;
@@ -140,8 +142,6 @@ export interface Team {
 export interface DetailedTeam extends Team {
   projects: Project[];
 }
-
-export type {BaseRole, OrgRole, TeamRole};
 
 /**
  * Returned from /organizations/org/users/
@@ -179,10 +179,7 @@ export interface Member {
   teamRoleList: TeamRole[];
 
   // TODO: Move to global store
-  teamRoles: Array<{
-    role: string | null;
-    teamSlug: string;
-  }>;
+  teamRoles: Array<{role: string | null; teamSlug: string}>;
   /**
    * @deprecated use teamRoles
    */
@@ -218,11 +215,7 @@ export interface MissingMember {
  * Backend provides {slug, name}. Features is added client-side
  * for compatibility with OrganizationContext.
  */
-export type SharedViewOrganization = {
-  slug: string;
-  features?: string[];
-  name?: string;
-};
+export type SharedViewOrganization = {slug: string; features?: string[]; name?: string};
 
 export type AuditLog = {
   actor: User;
@@ -240,11 +233,7 @@ export type AccessRequest = {
   id: string;
   member: Member;
   team: Team;
-  requester?: Partial<{
-    email: string;
-    name: string;
-    username: string;
-  }>;
+  requester?: Partial<{email: string; name: string; username: string}>;
 };
 
 /**
@@ -294,10 +283,7 @@ export type EventsStatsData = Array<
 
 type ConfidenceStatsData = Array<[number, Array<{count: Confidence}>]>;
 
-type AccuracyStatsItem<T> = {
-  timestamp: number;
-  value: T;
-};
+type AccuracyStatsItem<T> = {timestamp: number; value: T};
 
 type AccuracyStats<T> = Array<AccuracyStatsItem<T>>;
 
@@ -337,23 +323,12 @@ export type MultiSeriesEventsStats = Record<string, EventsStats>;
 // API response for a grouped top N Discover series
 export type GroupedMultiSeriesEventsStats = Record<
   string,
-  {
-    [seriesName: string]: EventsStats | number;
-    order: number;
-  }
+  {[seriesName: string]: EventsStats | number; order: number}
 >;
 
 export type EventsStatsSeries<F extends string> = {
-  data: Array<{
-    axis: F;
-    values: number[];
-    label?: string;
-  }>;
-  meta: {
-    dataset: string;
-    end: number;
-    start: number;
-  };
+  data: Array<{axis: F; values: number[]; label?: string}>;
+  meta: {dataset: string; end: number; start: number};
   timestamps: number[];
 };
 

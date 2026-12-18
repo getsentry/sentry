@@ -141,7 +141,7 @@ function ResultCard({result}: {result: EvaluationResult}) {
   const type = question?.kind === 'invalid' ? t('Unrecognized') : getResultType(result);
   const confidence = getConfidence(answer);
   return (
-    <Container border="primary" radius="md" padding="md lg">
+    <Container borderColor="primary" radius="md" padding="md lg">
       <Stack gap="sm">
         <Flex align="baseline" justify="between" gap="md">
           <Flex flex="0 1 auto" minWidth="0" align="baseline" gap="sm">
@@ -190,7 +190,7 @@ export function ConfidenceBadge({
   title = t('Confidence'),
 }: {
   value: number;
-  title?: React.ReactNode;
+  title?: string;
 }) {
   return (
     <Container flexShrink={0}>
@@ -424,6 +424,7 @@ function OptionTags({options, selected}: {options: AnswerOption[]; selected?: st
       {options.map(option => (
         <Tooltip
           key={option.value}
+          aria-label={t('Answer details')}
           title={getOptionTitle(option)}
           showOnlyOnOverflow={!option.description}
           skipWrapper
@@ -471,6 +472,7 @@ function ProbabilityList({
           return [
             <InfoText
               key={`${value}:label`}
+              aria-label={t('Answer details')}
               title={getOptionTitle(entry)}
               mode={description ? undefined : 'overflowOnly'}
               size="sm"

@@ -7,6 +7,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {HoverOverlayGroupProvider} from '@sentry/scraps/useHoverOverlay';
 
 import {getFramesByColumn} from 'sentry/components/replays/utils';
+import {t} from 'sentry/locale';
 import {uniq} from 'sentry/utils/array/uniq';
 import {getFrameDetails} from 'sentry/utils/replays/getFrameDetails';
 import {useActiveReplayTab} from 'sentry/utils/replays/hooks/useActiveReplayTab';
@@ -178,7 +179,12 @@ function Event({
 
   return (
     <IconPosition style={{marginLeft: `${markerWidth / 2}px`}}>
-      <Tooltip title={title} maxWidth="none" containerDisplayMode="grid">
+      <Tooltip
+        aria-label={t('Replay events')}
+        title={title}
+        maxWidth="none"
+        containerDisplayMode="grid"
+      >
         <IconNode
           colorTokens={sortedUniqueColorTokens}
           frameCount={frameCount}
@@ -234,10 +240,7 @@ const getBackgroundGradient = ({
     );`;
 };
 
-const IconNode = styled('button')<{
-  colorTokens: GraphicsVariantTrio;
-  frameCount: number;
-}>`
+const IconNode = styled('button')<{colorTokens: GraphicsVariantTrio; frameCount: number}>`
   padding: 0;
   border: none;
   grid-column: 1;

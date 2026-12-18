@@ -1,6 +1,7 @@
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
+import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {getFormatter} from './tooltip';
+import {computeChartTooltip, defaultFormatAxisLabel, getFormatter} from './tooltip';
 
 const TIMESTAMP = 1_700_000_000_000;
 
@@ -83,5 +84,59 @@ describe('getFormatter', () => {
     formatter(params, '');
     expect(nameFormatter.mock.calls.map(([name]) => name)).toEqual(['high']);
     expect(valueFormatter).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the header above the series with the visible series', () => {
+    const renderHeader = jest.fn(
+      (_seriesParams: CallbackDataParams[]) => '<div class="tooltip-header">Header</div>'
+    );
+    const formatter = getFormatter({
+      isGroupedByDate: true,
+      showTimeInTooltip: true,
+      limit: 2,
+      renderHeader,
+    });
+    const container = document.createElement('div');
+    container.innerHTML = formatter(params, '') as string;
+
+    expect(container.firstElementChild).toHaveClass('tooltip-header');
+    expect(renderHeader.mock.calls[0]![0].map(param => param.seriesName)).toEqual([
+      'high',
+      'mid',
+    ]);
+  });
+});
+
+it('keeps the end date when a bucket spans matching days in different months', () => {
+  const year = new Date().getUTCFullYear();
+  const start = Date.UTC(year, 0, 1);
+  const end = Date.UTC(year, 1, 1);
+  expect(defaultFormatAxisLabel(start, true, true, true, false, end - start)).toBe(
+    'Jan 1 12:00 AM — Feb 1 12:00 AM (UTC)'
+  );
+});
+
+it('formats the timezone when the bucket size is not a number', () => {
+  const start = Date.UTC(2025, 0, 1);
+  expect(defaultFormatAxisLabel(start, true, true, true, false, NaN)).toBe(
+    'Jan 1, 2025 12:00 AM UTC'
+  );
+});
+
+describe('computeChartTooltip', () => {
+  const theme = ThemeFixture();
+
+  it('keeps an inline tooltip under drawers and modals', () => {
+    const tooltip = computeChartTooltip({}, theme);
+    expect(tooltip?.extraCssText).toContain(
+      `z-index: ${theme.zIndex.drawer - 1} !important`
+    );
+  });
+
+  it('keeps a portalled tooltip above modals', () => {
+    const tooltip = computeChartTooltip({appendToBody: true}, theme);
+    expect(tooltip?.extraCssText).toContain(
+      `z-index: ${theme.zIndex.tooltip} !important`
+    );
   });
 });

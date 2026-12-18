@@ -1,5 +1,6 @@
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -169,16 +170,12 @@ export const onboarding: OnboardingConfig = {
             "This snippet contains an intentional error and can be used as a test to make sure that everything's working as expected."
           ),
         },
-        {
-          type: 'code',
-          language: 'typescript',
-          code: getVerifySnippet(params),
-        },
+        {type: 'code', language: 'typescript', code: getVerifySnippet(params)},
       ],
     },
   ],
   nextSteps: params => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isPerformanceSelected) {
       steps.push({

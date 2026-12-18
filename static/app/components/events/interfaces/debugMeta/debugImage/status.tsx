@@ -1,4 +1,3 @@
-import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -6,9 +5,7 @@ import {Tag} from '@sentry/scraps/badge';
 import {t} from 'sentry/locale';
 import {ImageStatus} from 'sentry/types/debugImage';
 
-type Props = {
-  status: ImageStatus;
-};
+type Props = {status: ImageStatus};
 
 export function Status({status}: Props) {
   switch (status) {
@@ -16,30 +13,26 @@ export function Status({status}: Props) {
     case ImageStatus.FETCHING_FAILED:
     case ImageStatus.MALFORMED:
     case ImageStatus.TIMEOUT: {
-      return <StyledTag variant="danger">{t('Error')}</StyledTag>;
+      return <Tag variant="danger">{t('Error')}</Tag>;
     }
     case ImageStatus.UNSUPPORTED: {
-      return <StyledTag variant="danger">{t('Unsupported')}</StyledTag>;
+      return <Tag variant="danger">{t('Unsupported')}</Tag>;
     }
     case ImageStatus.MISSING: {
-      return <StyledTag variant="danger">{t('Missing')}</StyledTag>;
+      return <Tag variant="danger">{t('Missing')}</Tag>;
     }
     case ImageStatus.FOUND: {
-      return <StyledTag variant="success">{t('Ok')}</StyledTag>;
+      return <Tag variant="success">{t('Ok')}</Tag>;
     }
     case ImageStatus.UNUSED: {
-      return <StyledTag variant="muted">{t('Unreferenced')}</StyledTag>;
+      return <Tag variant="muted">{t('Unreferenced')}</Tag>;
     }
     default: {
       Sentry.withScope(scope => {
         scope.setLevel('warning');
         Sentry.captureException(new Error('Unknown image status'));
       });
-      return <StyledTag variant="muted">{t('Unknown')}</StyledTag>; // This shall not happen
+      return <Tag variant="muted">{t('Unknown')}</Tag>; // This shall not happen
     }
   }
 }
-
-const StyledTag = styled(Tag)`
-  max-width: 100%;
-`;

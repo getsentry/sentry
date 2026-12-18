@@ -9,13 +9,13 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Confirm} from '@sentry/scraps/confirm';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Grid, Container} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
-import {DateTime} from 'sentry/components/dateTime';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {
   getSourceMapsDocLinks,
@@ -40,10 +40,9 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {AssociatedReleases} from './associatedReleases';
 import {useDeleteDebugIdBundle} from './useDeleteDebugIdBundle';
+import {useWasmSourceMaps, WasmSourceMaps} from './wasmSourceMaps';
 
-type Props = {
-  project: Project;
-};
+type Props = {project: Project};
 
 type SourceMapUpload = {
   associations: DebugIdBundleAssociation[];
@@ -136,10 +135,7 @@ function useSourceMapUploads({
   const {data: releasesData, isPending: releasesLoading} = useQuery({
     ...apiOptions.as<Release[]>()('/organizations/$organizationIdOrSlug/releases/', {
       path: {organizationIdOrSlug: organization.slug},
-      query: {
-        project: [project.id],
-        query: `release:[${releaseVersions.join(',')}]`,
-      },
+      query: {project: [project.id], query: `release:[${releaseVersions.join(',')}]`},
       staleTime: Infinity,
     }),
     retry: false,
@@ -183,16 +179,10 @@ export function SourceMapsList({project}: Props) {
     pageLinks,
     isPending,
     refetch,
-  } = useSourceMapUploads({
-    organization,
-    project,
-    query,
-    cursor,
-  });
+  } = useSourceMapUploads({organization, project, query, cursor});
+  const wasm = useWasmSourceMaps(project);
 
-  const {mutate: deleteSourceMaps} = useDeleteDebugIdBundle({
-    onSuccess: () => refetch(),
-  });
+  const {mutate: deleteSourceMaps} = useDeleteDebugIdBundle({onSuccess: () => refetch()});
 
   const handleSearch = useCallback(
     (newQuery: string) => {
@@ -213,9 +203,7 @@ export function SourceMapsList({project}: Props) {
         title={t('Source Map Uploads')}
         subtitle={tct(
           'These source map archives help Sentry identify where to look when code is minified. By providing this information, you can get better context for your stack traces when debugging. To learn more about source maps, [link: read the docs].',
-          {
-            link: <ExternalLink href={sourceMapsLinks.sourcemaps} />,
-          }
+          {link: <ExternalLink href={sourceMapsLinks.sourcemaps} />}
         )}
       />
       <SearchBarWithMarginBottom
@@ -227,6 +215,8 @@ export function SourceMapsList({project}: Props) {
         project={project}
         sourceMapUploads={sourceMapUploads}
         isLoading={isPending}
+        hasWasmSourceMaps={!!wasm.data?.length}
+        isWasmPending={wasm.isPending}
         query={query}
         onClearSearch={() => handleSearch('')}
         onDelete={id => {
@@ -235,6 +225,7 @@ export function SourceMapsList({project}: Props) {
         docsLink={sourceMapsLinks.sourcemaps}
         pageLinks={pageLinks}
       />
+      <WasmSourceMaps project={project} sourceMaps={wasm.data ?? []} />
     </Fragment>
   );
 }
@@ -245,6 +236,7 @@ function ReactNativeCallOut() {
 
   return (
     <div
+      // oxlint-disable-next-line react/todo
       css={css`
         text-align: left;
         display: grid;
@@ -315,9 +307,7 @@ function SourceMapsEmptyState({
             )
           : tct(
               'Source maps allow Sentry to map your production code to your source code. See our [docs:docs] to learn more about configuring your application to upload source maps to Sentry.',
-              {
-                docs: <ExternalLink href={docsLink} />,
-              }
+              {docs: <ExternalLink href={docsLink} />}
             )}
       </EmptyMessage>
     </Panel>
@@ -326,7 +316,14 @@ function SourceMapsEmptyState({
 
 interface SourceMapUploadsListProps {
   docsLink: string;
+  /** Skip the "nothing uploaded" state: the WebAssembly section lists source maps. */
+  hasWasmSourceMaps: boolean;
   isLoading: boolean;
+  /**
+   * The WebAssembly source maps are still loading. Only the "nothing uploaded" state waits for
+   * them: the request scans all of the project's debug files, which is slow for large projects.
+   */
+  isWasmPending: boolean;
   onClearSearch: () => void;
   onDelete: (id: string) => void;
   project: Project;
@@ -336,6 +333,8 @@ interface SourceMapUploadsListProps {
 }
 
 function SourceMapUploadsList({
+  hasWasmSourceMaps,
+  isWasmPending,
   onClearSearch,
   isLoading,
   sourceMapUploads,
@@ -359,6 +358,13 @@ function SourceMapUploadsList({
   }
 
   if (!sourceMapUploads || sourceMapUploads.length === 0) {
+    // A search with no matches still says so; the search only covers uploads.
+    if (!query && isWasmPending) {
+      return <LoadingIndicator />;
+    }
+    if (!query && hasWasmSourceMaps) {
+      return null;
+    }
     return (
       <SourceMapsEmptyState
         project={project}
@@ -378,7 +384,7 @@ function SourceMapUploadsList({
               <ItemTitle to={sourceMapUploadDetailLink(sourceMapUpload)}>
                 <IconUpload />
                 {tct('[date] ([fileCount] files)', {
-                  date: <DateTime year date={sourceMapUpload.date} />,
+                  date: <DateTime date={sourceMapUpload.date} year="always" />,
                   fileCount: sourceMapUpload.fileCount,
                 })}
               </ItemTitle>
@@ -417,11 +423,7 @@ function SourceMapUploadDetails({
 
     const visibleAssociations = showAll ? rows : rows.slice(0, 3);
     return [
-      {
-        key: 'id',
-        subject: t('Upload ID'),
-        value: sourceMapUpload.id,
-      },
+      {key: 'id', subject: t('Upload ID'), value: sourceMapUpload.id},
       {
         key: 'releases',
         subject: t('Found in Releases'),
@@ -494,7 +496,7 @@ const ItemHeader = styled('div')`
   justify-content: space-between;
   font-size: ${p => p.theme.font.size.md};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
 `;
 

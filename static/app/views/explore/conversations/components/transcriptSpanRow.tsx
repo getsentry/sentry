@@ -5,6 +5,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {AiSpanStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
+import {ScrubbedText} from 'sentry/views/insights/pages/agents/components/scrubbedText';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 
 interface TranscriptSpanRowProps {
@@ -38,6 +39,7 @@ export function TranscriptSpanRow({
   // Widen past the content so the outline clears the icon/duration, then pull
   // back with a negative margin to keep them message-aligned (no scraps prop
   // for negative margins or hover).
+  // oxlint-disable-next-line react/todo
   const rowCss = css`
     width: calc(100% + ${theme.space.sm} * 2);
     margin: 0 -${theme.space.sm};
@@ -57,12 +59,10 @@ export function TranscriptSpanRow({
       cursor="pointer"
       css={rowCss}
       data-selected={isSelected}
+      data-node-id={node?.id}
       style={
         isSelected
-          ? {
-              outline: `2px solid ${theme.tokens.focus.default}`,
-              outlineOffset: '-2px',
-            }
+          ? {outline: `2px solid ${theme.tokens.focus.default}`, outlineOffset: '-2px'}
           : undefined
       }
       onClick={(e: React.MouseEvent) => {
@@ -83,7 +83,7 @@ export function TranscriptSpanRow({
           {tag}
           {preview ? (
             <Text size="xs" monospace variant="muted" ellipsis>
-              {preview}
+              <ScrubbedText>{preview}</ScrubbedText>
             </Text>
           ) : null}
         </Flex>

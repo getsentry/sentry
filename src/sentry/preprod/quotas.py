@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any
 
 import sentry_sdk
-from django.utils import timezone
 
 from sentry import features, quotas
 from sentry.auth.principal import RequestPrincipal
@@ -23,19 +21,6 @@ logger = logging.getLogger(__name__)
 class PreprodFeature(Enum):
     SIZE_ANALYSIS = "size_analysis"
     BUILD_DISTRIBUTION = "build_distribution"
-
-
-DEFAULT_SIZE_RETENTION_DAYS = 90
-
-
-def get_size_retention_cutoff(organization: Organization) -> datetime:
-    retention_days = (
-        quotas.backend.get_event_retention(
-            organization=organization, category=DataCategory.SIZE_ANALYSIS
-        )
-        or DEFAULT_SIZE_RETENTION_DAYS
-    )
-    return timezone.now() - timedelta(days=retention_days)
 
 
 SIZE_ENABLED_KEY = "sentry:preprod_size_enabled_by_customer"

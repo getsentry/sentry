@@ -20,7 +20,7 @@ from sentry.integrations.utils.atlassian_connect import (
 )
 from sentry.shared_integrations.exceptions import ApiError
 
-from .client import BitbucketApiClient
+from .client import BitbucketApiClient, BitbucketConnectAuth
 from .integration import BitbucketIntegrationProvider
 
 logger = logging.getLogger("sentry.webhooks")
@@ -48,10 +48,10 @@ class BitbucketInstalledEndpoint(Endpoint):
         if not client_key:
             return self.respond(status=400)
 
-        existing = Integration.objects.filter(
+        existing = Integration.objects.get_or_none(
             provider=IntegrationProviderSlug.BITBUCKET.value,
             external_id=client_key,
-        ).first()
+        )
 
         if existing:
             try:
@@ -86,7 +86,9 @@ class BitbucketInstalledEndpoint(Endpoint):
             )
             assert workspace_uuid is not None
             try:
-                BitbucketApiClient(pending_integration).get_workspace_hooks(workspace_uuid)
+                BitbucketApiClient(
+                    BitbucketConnectAuth.for_integration(pending_integration)
+                ).get_workspace_hooks(workspace_uuid)
             except ApiError as error:
                 if error.code is not None and 400 <= error.code < 500 and error.code != 429:
                     logger.warning(

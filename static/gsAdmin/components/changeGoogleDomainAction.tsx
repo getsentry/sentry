@@ -4,18 +4,15 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
-type Props = {
-  onUpdated: (data: any) => void;
-  orgId: string;
-};
+type Props = {onUpdated: (data: any) => void; orgId: string};
 
 const CHANGE_CHOICES = [
   {value: 'swap', label: 'Swap'},
@@ -45,10 +42,7 @@ function ChangeGoogleDomainModal({
 
   const mutation = useMutation({
     mutationFn: async (data: {append: 'add' | 'swap'; newDomain: string}) => {
-      const result: {
-        dryrun_info: string[];
-        new_domain: string;
-      } = await fetchMutation({
+      const result: {dryrun_info: string[]; new_domain: string} = await fetchMutation({
         url: getApiUrl('/customers/$organizationIdOrSlug/migrate-google-domain/', {
           path: {organizationIdOrSlug: orgId},
         }),
@@ -83,9 +77,7 @@ function ChangeGoogleDomainModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h2">Change Google Domain</Heading>
-      </Header>
+      <Header title="Change Google Domain" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="newDomain">
@@ -126,12 +118,10 @@ function ChangeGoogleDomainModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>
-            {dryRun ? 'Do Dry Run' : 'Update Google Domain(s)'}
-          </form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>
+          {dryRun ? 'Do Dry Run' : 'Update Google Domain(s)'}
+        </form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

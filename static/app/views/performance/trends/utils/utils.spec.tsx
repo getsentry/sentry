@@ -14,10 +14,7 @@ import {ProjectPerformanceType} from 'sentry/views/performance/utils';
 describe('Trend parameter utils', () => {
   describe('performanceTypeToTrendParameterLabel', () => {
     it('returns correct trend parameter label based on performance type', () => {
-      const lcp = {
-        label: TrendParameterLabel.LCP,
-        column: TrendParameterColumn.LCP,
-      };
+      const lcp = {label: TrendParameterLabel.LCP, column: TrendParameterColumn.LCP};
 
       const duration = {
         label: TrendParameterLabel.DURATION,
@@ -61,7 +58,7 @@ describe('Trend parameter utils', () => {
       // project with performance type 'any'
       const projects = [ProjectFixture({id: '1', platform: undefined})];
 
-      const output = getCurrentTrendParameter(location, projects, [1]);
+      const output = getCurrentTrendParameter(location.query, projects, [1]);
       expect(output).toEqual(expectedTrendParameter);
     });
 
@@ -74,7 +71,7 @@ describe('Trend parameter utils', () => {
       // project with performance type 'any'
       const projects = [ProjectFixture({id: '1', platform: undefined})];
 
-      const output = getCurrentTrendParameter(location, projects, [1]);
+      const output = getCurrentTrendParameter(location.query, projects, [1]);
       expect(output).toEqual(expectedTrendParameter);
     });
   });

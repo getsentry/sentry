@@ -425,9 +425,7 @@ export const platforms: PlatformIntegration[] = [
     type: 'console',
     language: 'console',
     link: 'https://docs.sentry.io/platforms/nintendo-switch/',
-    iconConfig: {
-      withLanguageIcon: false,
-    },
+    iconConfig: {withLanguageIcon: false},
   },
   {
     id: 'node',
@@ -558,6 +556,13 @@ export const platforms: PlatformIntegration[] = [
     type: 'language',
     language: 'php',
     link: 'https://docs.sentry.io/platforms/php/',
+  },
+  {
+    id: 'php-bref',
+    name: 'Bref',
+    type: 'framework',
+    language: 'php',
+    link: 'https://docs.sentry.io/platforms/php/guides/bref/',
   },
   {
     id: 'php-laravel',
@@ -791,6 +796,13 @@ export const platforms: PlatformIntegration[] = [
     type: 'language',
     language: 'rust',
     link: 'https://docs.sentry.io/platforms/rust/',
+  },
+  {
+    id: 'rust-laravel',
+    name: 'Laravel Rust',
+    type: 'framework',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/laravel-rust/',
   },
   {
     id: 'unity',

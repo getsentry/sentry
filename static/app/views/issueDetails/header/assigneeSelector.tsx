@@ -7,7 +7,7 @@ import {ActorAvatar, TeamAvatar} from '@sentry/scraps/avatar';
 import {MenuComponents} from '@sentry/scraps/compactSelect';
 
 import {openIssueOwnershipRuleModal} from 'sentry/actionCreators/modal';
-import type {AssignmentDetails} from 'sentry/components/assigneeBadge';
+import type {AssignmentDetails} from 'sentry/components/assigneeTooltip';
 import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
 import {
   AssigneeSelector,
@@ -75,10 +75,12 @@ function getAssignmentSource(
   }
 }
 
-function getAssignmentDetails(
-  group: Group,
-  activity: GroupActivityAssigned | undefined
-): AssignmentDetails | undefined {
+/**
+ * Who assigned the group and why, from its latest assignment activity.
+ * Shown in the assignee tooltip.
+ */
+export function getGroupAssignmentDetails(group: Group): AssignmentDetails | undefined {
+  const activity = getCurrentAssignmentActivity(group);
   const source = getAssignmentSource(activity);
 
   if (activity?.user) {
@@ -110,8 +112,7 @@ export function GroupHeaderAssigneeSelector({
     organization,
     group,
   });
-  const assignmentActivity = getCurrentAssignmentActivity(group);
-  const assignmentDetails = getAssignmentDetails(group, assignmentActivity);
+  const assignmentDetails = getGroupAssignmentDetails(group);
   const {data: eventOwners} = useIssueEventOwners({
     eventId: event?.id ?? '',
     projectSlug: project.slug,
@@ -164,10 +165,7 @@ export function GroupHeaderAssigneeCommandPaletteAction({
 }: GroupHeaderAssigneeSelectorProps) {
   const organization = useOrganization();
   const user = useUser();
-  const {handleAssigneeChange} = useHandleAssigneeChange({
-    organization,
-    group,
-  });
+  const {handleAssigneeChange} = useHandleAssigneeChange({organization, group});
   const {data: eventOwners} = useIssueEventOwners({
     eventId: event?.id ?? '',
     projectSlug: project.slug,
@@ -201,13 +199,7 @@ export function GroupHeaderAssigneeCommandPaletteAction({
     : null;
 
   return (
-    <CMDKAction
-      display={{
-        label: t('Assign to'),
-        icon: currentAssigneeIcon,
-      }}
-      limit={4}
-    >
+    <CMDKAction display={{label: t('Assign to'), icon: currentAssigneeIcon}} limit={4}>
       {user && (
         <CMDKAction
           display={{
@@ -221,11 +213,7 @@ export function GroupHeaderAssigneeCommandPaletteAction({
             ),
           }}
           onAction={() =>
-            handleAssigneeChange({
-              assignee: user,
-              id: user.id,
-              type: 'user',
-            })
+            handleAssigneeChange({assignee: user, id: user.id, type: 'user'})
           }
         />
       )}
@@ -252,11 +240,7 @@ export function GroupHeaderAssigneeCommandPaletteAction({
             ),
           }}
           onAction={() =>
-            handleAssigneeChange({
-              assignee: member,
-              id: member.id,
-              type: 'user',
-            })
+            handleAssigneeChange({assignee: member, id: member.id, type: 'user'})
           }
         />
       ))}
@@ -283,22 +267,14 @@ export function GroupHeaderAssigneeCommandPaletteAction({
             label: owner.type === 'team' ? `#${owner.name}` : owner.name,
             icon: (
               <ActorAvatar
-                actor={{
-                  id: owner.id,
-                  name: owner.name,
-                  type: owner.type,
-                }}
+                actor={{id: owner.id, name: owner.name, type: owner.type}}
                 size={16}
                 hasTooltip={false}
               />
             ),
           }}
           onAction={() =>
-            handleAssigneeChange({
-              assignee: owner,
-              id: owner.id,
-              type: owner.type,
-            })
+            handleAssigneeChange({assignee: owner, id: owner.id, type: owner.type})
           }
         />
       ))}

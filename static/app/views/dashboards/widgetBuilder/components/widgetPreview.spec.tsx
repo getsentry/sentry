@@ -35,9 +35,7 @@ describe('WidgetPreview', () => {
   const renderOptions = {
     organization: OrganizationFixture(),
     additionalWrapper: WidgetBuilderProvider,
-    initialRouterConfig: {
-      location: {pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME},
-    },
+    initialRouterConfig: {location: {pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME}},
   };
 
   function ExampleWidgetPreview({
@@ -93,9 +91,7 @@ describe('WidgetPreview', () => {
 
       render(<WidgetPreview dashboard={dashboard} dashboardFilters={{}} />, {
         ...renderOptions,
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({}),
         initialRouterConfig: {
           location: {
             pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME,

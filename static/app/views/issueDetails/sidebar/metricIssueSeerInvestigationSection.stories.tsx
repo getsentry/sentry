@@ -4,16 +4,16 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import * as Storybook from 'sentry/stories';
 import type {Event} from 'sentry/types/event';
 import type {Group, GroupOpenPeriod} from 'sentry/types/group';
+import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
-  InvestigationAgenticDetailFixture,
-  InvestigationHypothesesFixture,
-  InvestigationOrchestrationFixture,
+  InvestigationDetailFixture,
+  InvestigationWorkflowReportFixture,
 } from 'sentry/views/investigations/fixtures';
 import type {
   InvestigationDetail,
-  InvestigationOrchestration,
+  WorkflowReport,
 } from 'sentry/views/investigations/types';
 
 import {MetricIssueSeerInvestigationSection} from './metricDetectorTriggeredSection';
@@ -36,22 +36,17 @@ const openPeriod: GroupOpenPeriod = {
 const group = {id: '1'} as Group;
 const event = {eventID: 'event-1'} as Event;
 
-type Fixtures = {
-  investigation: InvestigationDetail;
-  orchestration: InvestigationOrchestration;
-};
-
 /**
  * Answers every request the section makes from fixtures, polls included, so the
  * story never reaches the API. Per-query options outrank client defaults, which
  * is why this replaces `queryFn` after defaulting rather than setting a default.
  */
 class FixtureQueryClient extends QueryClient {
-  fixtures: Fixtures;
+  investigation: InvestigationDetail;
 
-  constructor(fixtures: Fixtures) {
+  constructor(investigation: InvestigationDetail) {
     super({defaultOptions: {queries: {retry: false}}});
-    this.fixtures = fixtures;
+    this.investigation = investigation;
   }
 
   respond(url: string): unknown {
@@ -59,26 +54,25 @@ class FixtureQueryClient extends QueryClient {
       return [openPeriod];
     }
     if (url.endsWith('/investigations/candidates/')) {
-      return {items: [{status: 'view', investigationId: INVESTIGATION_ID}]};
+      return {
+        items: [{status: 'investigate', workflowInvestigationId: INVESTIGATION_ID}],
+      };
     }
-    if (url.endsWith('/orchestration/')) {
-      return this.fixtures.orchestration;
-    }
-    return this.fixtures.investigation;
+    return this.investigation;
   }
 
   override defaultQueryOptions: QueryClient['defaultQueryOptions'] = options => {
     const defaulted = super.defaultQueryOptions(options);
-    const url = String(defaulted.queryKey[0]);
+    const url = safeParseQueryKey(defaulted.queryKey)?.url ?? '';
     const queryFn = () => Promise.resolve({json: this.respond(url), headers: {}});
     // Each fixture matches the response type of the query that asked for it.
     return {...defaulted, queryFn: queryFn as never};
   };
 }
 
-function SectionWithFixtures(fixtures: Fixtures) {
+function SectionWithFixtures({investigation}: {investigation: InvestigationDetail}) {
   const organization = useOrganization();
-  const [queryClient] = useState(() => new FixtureQueryClient(fixtures));
+  const [queryClient] = useState(() => new FixtureQueryClient(investigation));
 
   return (
     <OrganizationContext.Provider value={{...organization, openMembership: true}}>
@@ -89,25 +83,16 @@ function SectionWithFixtures(fixtures: Fixtures) {
   );
 }
 
-function runningInvestigation(
-  orchestration: Partial<InvestigationOrchestration>
-): Fixtures {
-  return {
-    investigation: InvestigationAgenticDetailFixture({
-      id: INVESTIGATION_ID,
-      blocks: [],
-      orchestration: {
-        phase: orchestration.phase ?? 'intake',
-        status: orchestration.status ?? 'processing',
-        heartbeatAt: '2026-09-30T11:00:00Z',
-        notebookRevision: 1,
-      },
+function withRun(workflowReport: Partial<WorkflowReport>) {
+  return InvestigationDetailFixture({
+    id: INVESTIGATION_ID,
+    blocks: [],
+    workflowReport: InvestigationWorkflowReportFixture({
+      active: true,
+      status: 'running',
+      ...workflowReport,
     }),
-    orchestration: InvestigationOrchestrationFixture({
-      investigationId: INVESTIGATION_ID,
-      ...orchestration,
-    }),
-  };
+  });
 }
 
 export default Storybook.story('Metric issue — Seer investigation section', story => {
@@ -115,25 +100,15 @@ export default Storybook.story('Metric issue — Seer investigation section', st
     <Fragment>
       <p>
         A metric issue's Seer Investigation section shows where a launched run has got to,
-        using the same status line as the investigation page, until the summary is ready.
+        using the same status line as the investigation page.
       </p>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <SectionWithFixtures
-          {...runningInvestigation({
-            phase: 'broad_scan',
-            status: 'processing',
-            hypotheses: [],
-          })}
+          investigation={withRun({phase: 'broad_scan', hypotheses: []})}
         />
       </Storybook.Demo>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
-        <SectionWithFixtures
-          {...runningInvestigation({
-            phase: 'investigating',
-            status: 'processing',
-            hypotheses: InvestigationHypothesesFixture(),
-          })}
-        />
+        <SectionWithFixtures investigation={withRun({phase: 'investigating'})} />
       </Storybook.Demo>
     </Fragment>
   ));
@@ -147,57 +122,45 @@ export default Storybook.story('Metric issue — Seer investigation section', st
       </p>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <SectionWithFixtures
-          {...runningInvestigation({
+          investigation={withRun({
             phase: 'broad_scan',
-            status: 'processing',
-            broadScan: {
-              status: 'running',
-              summary: null,
-              toolActivity: [
-                {
-                  id: 'scan-1',
-                  kind: 'tool',
-                  status: 'running',
-                  title: 'Querying spans for the breached transaction',
-                },
-              ],
-              error: null,
-            },
             hypotheses: [],
+            currentActivity: [
+              {
+                id: 'scan-1',
+                kind: 'tool',
+                status: 'running',
+                title: 'Querying spans for the breached transaction',
+              },
+            ],
           })}
         />
       </Storybook.Demo>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <SectionWithFixtures
-          {...runningInvestigation({
+          investigation={withRun({
             phase: 'broad_scan',
-            status: 'processing',
-            broadScan: {
-              status: 'running',
-              summary: null,
-              toolActivity: [
-                {
-                  id: 'scan-1',
-                  kind: 'tool',
-                  status: 'completed',
-                  title: 'Listing project releases',
-                },
-                {
-                  id: 'scan-2',
-                  kind: 'api',
-                  status: 'failed',
-                  title: 'Fetched deploy history',
-                },
-                {
-                  id: 'scan-3',
-                  kind: 'tool',
-                  status: 'running',
-                  title: 'Querying spans for the breached transaction',
-                },
-              ],
-              error: null,
-            },
             hypotheses: [],
+            currentActivity: [
+              {
+                id: 'scan-1',
+                kind: 'tool',
+                status: 'completed',
+                title: 'Listing project releases',
+              },
+              {
+                id: 'scan-2',
+                kind: 'api',
+                status: 'failed',
+                title: 'Fetched deploy history',
+              },
+              {
+                id: 'scan-3',
+                kind: 'tool',
+                status: 'running',
+                title: 'Querying spans for the breached transaction',
+              },
+            ],
           })}
         />
       </Storybook.Demo>
@@ -208,63 +171,39 @@ export default Storybook.story('Metric issue — Seer investigation section', st
     <Fragment>
       <p>
         Only a run that needs more information asks anything of the viewer, so it is the
-        one state shown in the warning colour, with Seer's own question underneath.
+        one state shown in the warning colour.
       </p>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <SectionWithFixtures
-          {...runningInvestigation({
-            phase: 'planning',
-            status: 'awaiting_input',
-            pendingInput: {
-              prompt: 'Which service owns the checkout endpoint?',
-              missingFields: ['prompt'],
-            },
-          })}
+          investigation={withRun({phase: 'workflow', status: 'awaiting_input'})}
         />
       </Storybook.Demo>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <SectionWithFixtures
-          {...runningInvestigation({
+          investigation={withRun({
+            active: false,
             phase: 'failed',
             status: 'failed',
-            errors: [
-              {
-                code: 'query_timeout',
-                message: 'The metric query timed out.',
-                retryable: false,
-              },
-            ],
+            error: 'The metric query timed out.',
           })}
         />
       </Storybook.Demo>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <SectionWithFixtures
-          {...runningInvestigation({phase: 'cancelled', status: 'cancelled'})}
+          investigation={withRun({
+            active: false,
+            phase: 'cancelled',
+            status: 'cancelled',
+          })}
         />
       </Storybook.Demo>
     </Fragment>
   ));
 
-  story('Once the summary is ready', () => (
+  story('Once the report is ready', () => (
     <Storybook.Demo direction="column" align="stretch" maxHeight="none">
       <SectionWithFixtures
-        investigation={InvestigationAgenticDetailFixture({
-          id: INVESTIGATION_ID,
-          blocks: [],
-          summary: 'Errors rose across releases',
-          summaryDescription: 'All active releases increased together.',
-          orchestration: {
-            phase: 'completed',
-            status: 'completed',
-            heartbeatAt: '2026-09-30T11:00:00Z',
-            notebookRevision: 5,
-          },
-        })}
-        orchestration={InvestigationOrchestrationFixture({
-          investigationId: INVESTIGATION_ID,
-          phase: 'completed',
-          status: 'completed',
-        })}
+        investigation={withRun({active: false, phase: 'completed', status: 'succeeded'})}
       />
     </Storybook.Demo>
   ));

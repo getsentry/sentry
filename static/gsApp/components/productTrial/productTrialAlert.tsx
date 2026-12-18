@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 
@@ -12,7 +13,6 @@ import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {sendUpgradeRequest} from 'getsentry/actionCreators/upsell';
 import {AddEventsCTA, type EventType} from 'getsentry/components/addEventsCTA';
@@ -82,10 +82,7 @@ export function ProductTrialAlert(props: ProductTrialAlertProps) {
         organization={organization}
         source="alert-product-trials"
         requestData={{
-          productTrial: {
-            category: trial.category,
-            reasonCode: trial.reasonCode,
-          },
+          productTrial: {category: trial.category, reasonCode: trial.reasonCode},
         }}
         aria-label={t('Start trial')}
         variant="primary"
@@ -131,11 +128,7 @@ export function ProductTrialAlert(props: ProductTrialAlertProps) {
           action={
             hasBillingRole ? UsageAction.ADD_EVENTS : UsageAction.REQUEST_ADD_EVENTS
           }
-          buttonProps={{
-            variant: 'secondary',
-            size: 'xs',
-            style: {marginBlock: '-2px'},
-          }}
+          buttonProps={{variant: 'secondary', size: 'xs', style: {marginBlock: '-2px'}}}
           eventTypes={eventTypes}
           referrer={`product-trial-alert-${eventTypes.join('-')}`}
           source="product-trial-alert"

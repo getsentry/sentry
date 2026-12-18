@@ -7,9 +7,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
-from typing import Any, TypedDict, cast
+from typing import Any, TypedDict
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from requests import PreparedRequest, Response
@@ -303,12 +303,9 @@ class GithubSetupApiClient(IntegrationProxyClient):
         Authentication: Access Token
         Docs: https://docs.github.com/en/rest/apps/installations?apiVersion=2022-11-28#list-app-installations-accessible-to-the-user-access-token
         """
-        return cast(
-            GithubUserInstallations,
-            self.get(
-                "/user/installations",
-                api_request_type=GitHubApiRequestType.GET_USER_INFO_INSTALLATIONS,
-            ),
+        return self.get(
+            "/user/installations",
+            api_request_type=GitHubApiRequestType.GET_USER_INFO_INSTALLATIONS,
         )
 
     def get_organization_memberships_for_user(self) -> list[GithubUserOrganizationMembership]:
@@ -316,12 +313,9 @@ class GithubSetupApiClient(IntegrationProxyClient):
         Authentication: Access Token
         Docs: https://docs.github.com/en/rest/orgs/members?apiVersion=2022-11-28#get-an-organization-membership-for-the-authenticated-user
         """
-        return cast(
-            list[GithubUserOrganizationMembership],
-            self.get(
-                "/user/memberships/orgs",
-                api_request_type=GitHubApiRequestType.GET_ORGANIZATION_MEMBERSHIPS_FOR_USER,
-            ),
+        return self.get(
+            "/user/memberships/orgs",
+            api_request_type=GitHubApiRequestType.GET_ORGANIZATION_MEMBERSHIPS_FOR_USER,
         )
 
     def create_installation_token(
@@ -346,12 +340,9 @@ class GithubSetupApiClient(IntegrationProxyClient):
         Authentication: Installation access token with organization members read
         Docs: https://docs.github.com/en/rest/orgs/members?apiVersion=2022-11-28#get-organization-membership-for-a-user
         """
-        return cast(
-            GithubOrganizationMembership,
-            self.get(
-                f"/orgs/{org}/memberships/{username}",
-                api_request_type=GitHubApiRequestType.GET_ORGANIZATION_MEMBERSHIP,
-            ),
+        return self.get(
+            f"/orgs/{org}/memberships/{username}",
+            api_request_type=GitHubApiRequestType.GET_ORGANIZATION_MEMBERSHIP,
         )
 
 
@@ -405,7 +396,7 @@ class GithubProxyClient(IntegrationProxyClient):
 
     @control_silo_function
     def _refresh_access_token(self) -> AccessTokenData | None:
-        integration = Integration.objects.filter(id=self.integration.id).first()
+        integration = Integration.objects.get_or_none(id=self.integration.id)
         if not integration:
             return None
 
@@ -423,12 +414,15 @@ class GithubProxyClient(IntegrationProxyClient):
         access_token = data["token"]
         expires_at = datetime.strptime(data["expires_at"], "%Y-%m-%dT%H:%M:%SZ").isoformat()
         permissions = data.get("permissions")
+        # "all" or "selected": whether the installation can see every repo or only chosen ones.
+        repository_selection = data.get("repository_selection")
         last_refresh_at = deprecated_utcnow().isoformat()
         integration.metadata.update(
             {
                 "access_token": access_token,
                 "expires_at": expires_at,
                 "permissions": permissions,
+                "repository_selection": repository_selection,
                 "last_refresh_at": last_refresh_at,
             }
         )
@@ -439,6 +433,7 @@ class GithubProxyClient(IntegrationProxyClient):
         integration.debug_data.update(
             {
                 "permissions": permissions,
+                "repository_selection": repository_selection,
                 "expires_at": expires_at,
                 "last_refresh_at": last_refresh_at,
             }
@@ -536,7 +531,7 @@ class GithubProxyClient(IntegrationProxyClient):
                 organizationintegration__id=self.org_integration_id,
                 provider=EXTERNAL_PROVIDERS[ExternalProviders.GITHUB],
                 status=ObjectStatus.ACTIVE,
-            ).first()
+            ).first()  # noqa: S035
 
         if not integration:
             logger.info("no_integration", extra={"path_url": prepared_request.path_url})
@@ -1011,7 +1006,7 @@ class GitHubBaseClient(
         ``page_number_limit`` while Github was still advertising more pages,
         raises ``ApiPaginationTruncated`` with the partial result attached.
         """
-        if page_number_limit is None or page_number_limit > self.page_number_limit:
+        if page_number_limit is None:
             page_number_limit = self.page_number_limit
 
         def page_items(response: Any) -> Sequence[Any]:
@@ -1057,9 +1052,9 @@ class GitHubBaseClient(
                         # the extra concurrency is what tips installs over
                         # GitHub's secondary rate limits (the ``rate_limited``
                         # outcome), and how wide the fan-outs actually get. These
-                        # fire only on multi-page picker opens, and rate_limited
-                        # is rarer still, so pin sample_rate=1.0 (prod lowers the
-                        # global default) to keep the rare event visible.
+                        # fire only on multi-page picker opens and repo syncs, and
+                        # rate_limited is rarer still, so pin sample_rate=1.0 (prod
+                        # lowers the global default) to keep the rare event visible.
                         metrics.distribution(
                             "integrations.github.parallel_pagination.pages",
                             len(remaining_pages) + 1,

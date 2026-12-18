@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 
-import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import type {AttributesTreeContent} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
@@ -48,17 +48,12 @@ describe('useLogAttributesTreeActions', () => {
     ]);
   });
 
-  it('returns greater/less than actions for numeric values', () => {
+  it('returns greater/less than actions for numeric values', async () => {
     const {result, router} = renderHookWithProviders(
       () => useLogAttributesTreeActions({embedded: false}),
       {
         additionalWrapper: Wrapper,
-        initialRouterConfig: {
-          location: {
-            pathname: '/explore/logs/',
-            query: {},
-          },
-        },
+        initialRouterConfig: {location: {pathname: '/explore/logs/', query: {}}},
       }
     );
 
@@ -87,12 +82,16 @@ describe('useLogAttributesTreeActions', () => {
     act(() => {
       actions.find(action => action.key === 'search-for-greater-than')?.onAction?.();
     });
-    expect(router.location.query.logsQuery).toBe('severity_number:>17');
+    await waitFor(() =>
+      expect(router.location.query.logsQuery).toBe('severity_number:>17')
+    );
 
     act(() => {
       actions.find(action => action.key === 'search-for-less-than')?.onAction?.();
     });
-    expect(router.location.query.logsQuery).toBe('severity_number:<17');
+    await waitFor(() =>
+      expect(router.location.query.logsQuery).toBe('severity_number:<17')
+    );
   });
 
   it('hides column and group-by actions when embedded', () => {

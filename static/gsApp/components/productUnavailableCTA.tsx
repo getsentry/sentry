@@ -9,69 +9,31 @@ import type {Organization} from 'sentry/types/organization';
 import {useApi} from 'sentry/utils/useApi';
 
 import {sendUpgradeRequest} from 'getsentry/actionCreators/upsell';
-import {withSubscription} from 'getsentry/components/withSubscription';
 import {useAM2UpsellModal} from 'getsentry/hooks/useAM2UpsellModal';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {Subscription} from 'getsentry/types';
 import {hasPerformance} from 'getsentry/utils/billing';
 import type {ProductUnavailableUpsellAlert} from 'getsentry/utils/trackGetsentryAnalytics';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
-function getUpdatePlanLabel({
-  hasSessionReplay,
-  hasPerformanceView,
-}: {
-  hasPerformanceView: boolean;
-  hasSessionReplay: boolean;
-}) {
-  if (!hasSessionReplay && !hasPerformanceView) {
-    return t(
-      'Update your organization to the latest version of its plan to use Performance and Session Replay.'
-    );
-  }
-
-  if (!hasSessionReplay) {
-    return t(
-      'Update your organization to the latest version of its plan to use Session Replay.'
-    );
-  }
-
+function getUpdatePlanLabel() {
   return t(
-    'Update your organization to the latest version of its plan to use Performance.'
+    'Update your organization to the latest version of its plan to use Session Replay.'
   );
 }
 
-function getRequestUpdateLabel({
-  hasSessionReplay,
-  hasPerformanceView,
-}: {
-  hasPerformanceView: boolean;
-  hasSessionReplay: boolean;
-}) {
-  if (!hasSessionReplay && !hasPerformanceView) {
-    return t(
-      'To use Performance and Session Replay, request an owner in your organization to update its plan to the latest version.'
-    );
-  }
-
-  if (!hasSessionReplay) {
-    return t(
-      'To use Session Replay, request an owner in your organization to update its plan to the latest version.'
-    );
-  }
-
+function getRequestUpdateLabel() {
   return t(
-    'To use Performance, request an owner in your organization to update its plan to the latest version.'
+    'To use Session Replay, request an owner in your organization to update its plan to the latest version.'
   );
 }
 
 function RequestUpdateAlert({
   children,
   organization,
-  hasPerformanceView,
   hasSessionReplay,
 }: {
   children: React.ReactNode;
-  hasPerformanceView: boolean;
   hasSessionReplay: boolean;
   organization: Organization;
 }) {
@@ -84,11 +46,11 @@ function RequestUpdateAlert({
   } = useMemo(
     () => ({
       organization,
-      has_performance: hasPerformanceView,
+      has_performance: true,
       has_session_replay: hasSessionReplay,
       action: 'request_update',
     }),
-    [organization, hasPerformanceView, hasSessionReplay]
+    [organization, hasSessionReplay]
   );
 
   useEffect(() => {
@@ -142,12 +104,10 @@ function UpdatePlanAlert({
   subscription,
   isAncientPlan,
   canSelfServe,
-  hasPerformanceView,
   hasSessionReplay,
 }: {
   canSelfServe: boolean;
   children: React.ReactNode;
-  hasPerformanceView: boolean;
   hasSessionReplay: boolean;
   isAncientPlan: boolean;
   organization: Organization;
@@ -166,11 +126,11 @@ function UpdatePlanAlert({
   } = useMemo(
     () => ({
       organization,
-      has_performance: hasPerformanceView,
+      has_performance: true,
       has_session_replay: hasSessionReplay,
       action: isAncientPlan || !canSelfServe ? 'manage_subscription' : 'update_plan',
     }),
-    [organization, hasPerformanceView, hasSessionReplay, isAncientPlan, canSelfServe]
+    [organization, hasSessionReplay, isAncientPlan, canSelfServe]
   );
 
   useEffect(() => {
@@ -218,17 +178,15 @@ function UpdatePlanAlert({
   );
 }
 
-function ProductUnavailableCTAContainer({
-  organization,
-  subscription,
-}: {
-  organization: Organization;
-  subscription: Subscription;
-}) {
-  const hasSessionReplay = organization.features.includes('session-replay');
-  const hasPerformanceView = organization.features.includes('performance-view');
+export function ProductUnavailableCTA({organization}: {organization: Organization}) {
+  const subscription = useSubscription({organization});
 
-  if (hasSessionReplay && hasPerformanceView) {
+  if (!subscription) {
+    return null;
+  }
+
+  const hasSessionReplay = organization.features.includes('session-replay');
+  if (hasSessionReplay) {
     return null;
   }
 
@@ -246,24 +204,15 @@ function ProductUnavailableCTAContainer({
       isAncientPlan={isAncientPlan}
       canSelfServe={canSelfServe}
       hasSessionReplay={hasSessionReplay}
-      hasPerformanceView={hasPerformanceView}
     >
-      {getUpdatePlanLabel({hasSessionReplay, hasPerformanceView})}
+      {getUpdatePlanLabel()}
     </UpdatePlanAlert>
   ) : (
-    <RequestUpdateAlert
-      hasSessionReplay={hasSessionReplay}
-      hasPerformanceView={hasPerformanceView}
-      organization={organization}
-    >
-      {getRequestUpdateLabel({hasSessionReplay, hasPerformanceView})}
+    <RequestUpdateAlert hasSessionReplay={hasSessionReplay} organization={organization}>
+      {getRequestUpdateLabel()}
     </RequestUpdateAlert>
   );
 }
-
-export const ProductUnavailableCTA = withSubscription(ProductUnavailableCTAContainer, {
-  noLoader: true,
-});
 
 const AlertWithCustomMargin = styled(Alert)`
   margin: -${p => p.theme.space['2xl']} -${p => p.theme.space['3xl']}

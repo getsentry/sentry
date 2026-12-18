@@ -19,17 +19,11 @@ export const logs = <PlatformOptions extends BasePlatformOptions = BasePlatformO
         {
           type: 'text',
           text: tct(
-            'Install our Go SDK using [code:go get]. The minimum version of the SDK that supports logs is [code:0.33.0].',
-            {
-              code: <code />,
-            }
+            'Install our Go SDK using [code:go get]. The setup below needs version [code:0.47.0] or later.',
+            {code: <code />}
           ),
         },
-        {
-          type: 'code',
-          language: 'bash',
-          code: 'go get github.com/getsentry/sentry-go',
-        },
+        {type: 'code', language: 'bash', code: 'go get github.com/getsentry/sentry-go'},
       ],
     },
   ],
@@ -55,7 +49,6 @@ import (
 func main() {
   err := sentry.Init(sentry.ClientOptions{
     Dsn: "${params.dsn.public}",
-    EnableLogs: true,
   })
   if err != nil {
     log.Fatalf("sentry.Init: %s", err)

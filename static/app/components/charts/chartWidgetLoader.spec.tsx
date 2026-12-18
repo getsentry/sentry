@@ -20,13 +20,7 @@ jest.mock('@tanstack/react-query', () => ({
   useQuery: (options: UseQueryOptions) => mockUseQuery(options),
 }));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: false,
-    },
-  },
-});
+const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
 
 const wrapper = ({children}: {children: React.ReactNode}) => (
   <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -39,24 +33,17 @@ describe('ChartWidgetLoader', () => {
     jest.spyOn(Sentry, 'captureException').mockImplementation(() => '123');
   });
 
-  const defaultProps = {
-    id: 'test-widget' as ChartId,
-    height: '200px',
-  };
+  const defaultProps = {id: 'test-widget' as ChartId, height: '200px'};
 
   it('renders loading state', () => {
-    mockUseQuery.mockReturnValue({
-      isPending: true,
-      isError: false,
-      data: undefined,
-    });
+    mockUseQuery.mockReturnValue({isPending: true, isError: false, data: undefined});
 
     render(<ChartWidgetLoader {...defaultProps} />, {wrapper});
     expect(screen.getByTestId('loading-placeholder')).toBeInTheDocument(); // Placeholder component
   });
 
   it('renders error state when widget import fails', async () => {
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = jest.spyOn(Sentry.logger, 'error').mockImplementation(() => {});
 
     mockUseQuery.mockReturnValue({
       isPending: false,
@@ -72,11 +59,14 @@ describe('ChartWidgetLoader', () => {
     });
 
     expect(Sentry.captureException).toHaveBeenCalled();
-    consoleSpy.mockRestore();
+    expect(logError).toHaveBeenCalledWith('Failed to load chart widget', {
+      'error.type': 'Error',
+    });
+    logError.mockRestore();
   });
 
   it('renders error state when component is missing from loaded module', async () => {
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = jest.spyOn(Sentry.logger, 'error').mockImplementation(() => {});
 
     mockUseQuery.mockReturnValue({
       isPending: false,
@@ -91,7 +81,10 @@ describe('ChartWidgetLoader', () => {
     });
 
     expect(Sentry.captureException).toHaveBeenCalled();
-    consoleSpy.mockRestore();
+    expect(logError).toHaveBeenCalledWith('Failed to load chart widget', {
+      'error.type': 'Error',
+    });
+    logError.mockRestore();
   });
 
   it('renders the widget component when loaded successfully', async () => {

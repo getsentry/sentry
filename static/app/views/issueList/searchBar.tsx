@@ -1,6 +1,5 @@
 import {useCallback, useMemo} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 
 import {fetchFeatureFlagValues} from 'sentry/actionCreators/tags';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -19,6 +18,7 @@ import {
 import type {Organization} from 'sentry/types/organization';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {FieldKey, FieldKind} from 'sentry/utils/fields';
+import {compareTagsByKey, compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
@@ -92,44 +92,30 @@ export function useIssueListSearchBarDataProvider(
       tag => !EXCLUDED_TAGS.includes(tag.key)
     );
 
-    const issueFields = orderBy(
-      allTags.filter(tag => tag.kind === FieldKind.ISSUE_FIELD),
-      ['key']
-    ).map(tag => tag.key);
+    const issueFields = allTags
+      .filter(tag => tag.kind === FieldKind.ISSUE_FIELD)
+      .toSorted(compareTagsByKey)
+      .map(tag => tag.key);
 
-    const eventFields = orderBy(
-      allTags.filter(tag => tag.kind === FieldKind.EVENT_FIELD),
-      ['key']
-    ).map(tag => tag.key);
+    const eventFields = allTags
+      .filter(tag => tag.kind === FieldKind.EVENT_FIELD)
+      .toSorted(compareTagsByKey)
+      .map(tag => tag.key);
 
-    const eventTags = orderBy(
-      allTags.filter(tag => tag.kind === FieldKind.TAG),
-      ['totalValues', 'key'],
-      ['desc', 'asc']
-    ).map(tag => tag.key);
+    const eventTags = allTags
+      .filter(tag => tag.kind === FieldKind.TAG)
+      .toSorted(compareTagsByTotalValuesDescThenKey)
+      .map(tag => tag.key);
 
-    const eventFeatureFlags = orderBy(
-      allTags.filter(tag => tag.kind === FieldKind.FEATURE_FLAG),
-      ['totalValues', 'key'],
-      ['desc', 'asc']
-    ).map(tag => tag.key);
+    const eventFeatureFlags = allTags
+      .filter(tag => tag.kind === FieldKind.FEATURE_FLAG)
+      .toSorted(compareTagsByTotalValuesDescThenKey)
+      .map(tag => tag.key);
 
     const sections = [
-      {
-        value: FieldKind.ISSUE_FIELD,
-        label: t('Issues'),
-        children: issueFields,
-      },
-      {
-        value: FieldKind.EVENT_FIELD,
-        label: t('Event Filters'),
-        children: eventFields,
-      },
-      {
-        value: FieldKind.TAG,
-        label: t('Event Tags'),
-        children: eventTags,
-      },
+      {value: FieldKind.ISSUE_FIELD, label: t('Issues'), children: issueFields},
+      {value: FieldKind.EVENT_FIELD, label: t('Event Filters'), children: eventFields},
+      {value: FieldKind.TAG, label: t('Event Tags'), children: eventTags},
     ];
 
     if (eventFeatureFlags.length > 0) {

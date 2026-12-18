@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -20,7 +21,6 @@ import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
@@ -30,9 +30,7 @@ import {apiTokensOptions} from './apiTokensOptions';
 
 const API_INDEX_ROUTE = '/settings/account/api/auth-tokens/';
 
-type FetchApiTokenParameters = {
-  tokenId: string;
-};
+type FetchApiTokenParameters = {tokenId: string};
 type FetchApiTokenResponse = InternalAppApiToken;
 
 const tokenOptions = ({tokenId}: FetchApiTokenParameters) =>
@@ -41,9 +39,7 @@ const tokenOptions = ({tokenId}: FetchApiTokenParameters) =>
     staleTime: Infinity,
   });
 
-const schema = z.object({
-  name: z.string(),
-});
+const schema = z.object({name: z.string()});
 
 function ApiTokenDetailsForm({token}: {token: InternalAppApiToken}) {
   const navigate = useNavigate();
@@ -139,7 +135,7 @@ function ApiTokenDetailsForm({token}: {token: InternalAppApiToken}) {
   );
 }
 
-function ApiTokenDetails() {
+export default function ApiTokenDetails() {
   const {tokenId} = useParams<{tokenId: string}>();
 
   const {
@@ -162,9 +158,7 @@ function ApiTokenDetails() {
       <TextBlock>
         {tct(
           'For more information on how to use the web API, see our [link:documentation].',
-          {
-            link: <ExternalLink href="https://docs.sentry.io/api/" />,
-          }
+          {link: <ExternalLink href="https://docs.sentry.io/api/" />}
         )}
       </TextBlock>
 
@@ -181,5 +175,3 @@ function ApiTokenDetails() {
     </div>
   );
 }
-
-export default ApiTokenDetails;

@@ -4,7 +4,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
 
@@ -95,7 +95,7 @@ class GithubRequestParser(BaseRequestParser):
         external_id = self._get_external_id(event=event)
         if not external_id:
             return None
-        return Integration.objects.filter(external_id=external_id, provider=self.provider).first()
+        return Integration.objects.get_or_none(external_id=external_id, provider=self.provider)
 
     def _get_drop_response(
         self,

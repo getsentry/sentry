@@ -1,9 +1,10 @@
 from typing import Any, Callable, cast
+from unittest import mock
 
 import punkreq
 import pytest
 from emmett55 import current
-from emmett_core.http.response import HTTPResponse
+from emmett_core.http.response import HTTPBytesResponse, HTTPResponse
 from emmett_core.protocols.rsgi.wrappers import Response
 
 from apigw.proxy import (
@@ -12,6 +13,11 @@ from apigw.proxy import (
     build_proxied_headers,
     build_proxied_url,
 )
+from apigw.topology import build_cells_targets
+from apigw.utils import abort_with_json
+from apigw.web import app as apigw_app
+from sentry.testutils.cell import override_cells
+from sentry.types.cell import Cell
 
 
 class FakeScope:
@@ -50,6 +56,18 @@ def test_proxied_url() -> None:
         assert current.response.status == 400
     finally:
         del current.response
+
+
+def test_abort_with_json_sends_a_bytes_body() -> None:
+    try:
+        current.response = cast("Callable[[Any], Response]", Response)(None)
+        with pytest.raises(HTTPBytesResponse) as excinfo:
+            abort_with_json(404, {"error": "apigateway", "detail": "Not found"})
+    finally:
+        del current.response
+
+    assert excinfo.value.status_code == 404
+    assert excinfo.value.body == b'{"error":"apigateway","detail":"Not found"}'
 
 
 def test_proxied_headers_filtering() -> None:
@@ -95,6 +113,36 @@ def test_proxied_cell_headers_gateway_marker() -> None:
     headers = build_proxied_cell_headers(request, "http://cell-1.internal:9000")
 
     assert ("x-apigateway", "true") in headers
+
+
+def test_cell_target_selection() -> None:
+    cell = Cell(
+        "eu",
+        2,
+        "http://eu",
+        api_gateway_address="http://eu-gw",
+        api_gateway_h2_address="http://eu-h2:8999",
+    )
+    config = apigw_app.config
+    with override_cells([cell]), mock.patch.object(config.endpoints, "use_cell_gw", True):
+        with mock.patch.object(config.endpoints, "protos", {"eu": "h2"}):
+            target = build_cells_targets(config)["eu"]
+            assert target.address == "http://eu-h2:8999"
+            assert target.authority == "http://eu"
+            assert target.aliases == ()
+
+        with mock.patch.object(config.cells, "topology_spread", 2):
+            with mock.patch.object(config.endpoints, "protos", {}):
+                target = build_cells_targets(config)["eu"]
+                assert target.address == "http://eu-gw"
+                assert target.aliases == ()
+            with mock.patch.object(config.endpoints, "protos", {"eu": "h2"}):
+                target = build_cells_targets(config)["eu"]
+                assert target.address == "http://eu-h2:8999"
+                assert target.aliases == (
+                    "http://endpoint1.eu-h2:8999",
+                    "http://endpoint2.eu-h2:8999",
+                )
 
 
 def test_adapt_response_headers_and_cookies() -> None:

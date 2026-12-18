@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.db.models import Exists, OuterRef, Q, QuerySet, Subquery
+from django.db.models.fields.json import KT
 from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
@@ -21,7 +22,9 @@ from sentry.apidocs.response_types import (
     as_validation_errors,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.access import ServiceAccountAccess
 from sentry.auth.principal import acting_user_id
+from sentry.investigations.models import WorkflowRun
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import (
     OrganizationNotebooksBaseEndpoint,
@@ -36,49 +39,47 @@ from sentry.notebooks.endpoints.serializers import (
     NotebookSerializer,
     NotebookSerializerResponse,
 )
+from sentry.notebooks.endpoints.serializers.trigger import (
+    TRIGGER_TYPES,
+    AutomationTrigger,
+    trigger_type,
+)
 from sentry.notebooks.endpoints.validators import NotebookCreateValidator
-from sentry.notebooks.models import Notebook, NotebookStatus
-from sentry.notebooks.services.producer import filter_by_run_status, known_run_statuses
+from sentry.notebooks.models import (
+    Notebook,
+    NotebookEvidenceProject,
+    NotebookProject,
+    NotebookStatus,
+    NotebookWorkflowRun,
+    WorkflowEvidenceScope,
+)
+from sentry.notebooks.services.producer import known_run_statuses
 from sentry.notebooks.services.producer_sources import ProducerSource
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.seer.models.workflow import SeerWorkflowStrategy
-from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 
 SORT_ORDER = {"dateUpdated": "-date_updated", "dateCreated": "-date_added"}
-TRIGGERS = ("me", "user", "automation")
+TRIGGERS = ("me", *TRIGGER_TYPES)
 
 
 def filter_by_trigger(
     notebooks: QuerySet[Notebook],
-    organization: Organization,
     trigger: str | None,
     strategy: str | None,
     viewer_id: int | None,
 ) -> QuerySet[Notebook]:
     if trigger == "me":
         return notebooks.filter(created_by_id=viewer_id)
-    if trigger == "user":
-        return notebooks.filter(created_by_id__isnull=False)
-    if trigger != "automation" and strategy is None:
-        return notebooks
-    # Matches the list's trigger attribution: an investigation a user created belongs to that
-    # user even when an automation later reuses it, and the earliest run link is the one that
-    # started it.
-    first_run_strategy = (
-        SeerWorkflowOutputLink.objects.filter(
-            notebook_id=OuterRef("id"),
-            execution__run__organization_id=organization.id,
-            execution__run__workflow_config__isnull=False,
-        )
-        .order_by("id")
-        .values("execution__run__workflow_config__strategy")[:1]
-    )
-    notebooks = notebooks.filter(created_by_id__isnull=True).annotate(
-        trigger_strategy=Subquery(first_run_strategy)
-    )
     if strategy is not None:
-        return notebooks.filter(trigger_strategy=strategy)
-    return notebooks.filter(trigger_strategy__isnull=False)
+        trigger = AutomationTrigger.type
+    if trigger is None:
+        return notebooks
+    notebooks = notebooks.annotate(trigger_type=trigger_type()).filter(trigger_type=trigger)
+    if strategy is not None:
+        return notebooks.annotate(trigger_strategy=AutomationTrigger.strategy()).filter(
+            trigger_strategy=strategy
+        )
+    return notebooks
 
 
 @extend_schema(tags=["Investigations"])
@@ -128,7 +129,7 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
         trigger = request.GET.get("trigger") or None
         if trigger is not None and trigger not in TRIGGERS:
             return Response(
-                {"detail": "trigger must be me, user, or automation."},
+                {"detail": f"trigger must be one of {', '.join(TRIGGERS)}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         strategy = request.GET.get("strategy") or None
@@ -137,7 +138,7 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
                 return Response(
                     {"detail": "Unknown automation strategy."}, status=status.HTTP_400_BAD_REQUEST
                 )
-            if trigger in ("me", "user"):
+            if trigger not in (None, AutomationTrigger.type):
                 return Response(
                     {"detail": "strategy only applies to investigations an automation started."},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -167,12 +168,46 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
         notebooks: QuerySet[Notebook] = Notebook.objects.filter(
             organization=organization, status=requested_status
         ).filter(Q(source_key__isnull=True) | ~Exists(newer_lineage_revision))
+        if isinstance(request.access, ServiceAccountAccess) and not request.access.has_all_projects:
+            projects = NotebookProject.objects.filter(notebook_id=OuterRef("pk"))
+            evidence = NotebookEvidenceProject.objects.filter(notebook_id=OuterRef("pk"))
+            allowed = list(request.access.accessible_project_ids)
+            notebooks = notebooks.filter(
+                Exists(projects),
+                ~Exists(projects.exclude(project_id__in=allowed)),
+                Q(workflow_evidence_scope=WorkflowEvidenceScope.NONE)
+                | (
+                    Q(workflow_evidence_scope=WorkflowEvidenceScope.PROJECTS)
+                    & Exists(evidence)
+                    & ~Exists(evidence.exclude(project_id__in=allowed))
+                ),
+            )
         query = request.GET.get("query")
         if query:
             notebooks = notebooks.filter(title__icontains=query)
-        notebooks = filter_by_trigger(notebooks, organization, trigger, strategy, viewer_id)
-        if run_statuses:
-            notebooks = filter_by_run_status(notebooks, run_statuses)
+        notebooks = filter_by_trigger(notebooks, trigger, strategy, viewer_id)
+        can_read_workflow = (
+            not isinstance(request.access, ServiceAccountAccess) or request.access.has_all_projects
+        )
+        if can_read_workflow:
+            status_for_binding = WorkflowRun.objects.filter(
+                organization=organization, uuid=OuterRef("run_id")
+            ).values(status_value=KT("checkpoint__status"))[:1]
+            latest = (
+                NotebookWorkflowRun.objects.filter(
+                    organization=organization, notebook_id=OuterRef("pk")
+                )
+                .order_by("-id")
+                .values(latest_status=Subquery(status_for_binding))[:1]
+            )
+            notebooks = notebooks.annotate(workflow_run_status=Subquery(latest))
+            if run_statuses:
+                workflow_names = {"processing": "running", "completed": "succeeded"}
+                notebooks = notebooks.filter(
+                    Q(workflow_run_status__in=[workflow_names.get(s, s) for s in run_statuses])
+                )
+        elif run_statuses:
+            notebooks = notebooks.none()
         return self.paginate(
             request=request,
             queryset=notebooks,
@@ -221,9 +256,9 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
     ):
         """
         Create a blank notebook, or a notebook for a producer's source. Returns 201 with
-        notebook details, blocks, parameters, and orchestration summary, or 200 when an active
-        notebook for the same source already exists. Requires a user or service account.
-        Requires the organizations:investigations feature and open organization membership.
+        notebook details, blocks, and parameters, or 200 when an active notebook for the same
+        source already exists. Requires a user or service account. Requires the
+        organizations:investigations feature and open organization membership.
         """
         require_notebook_writer(request)
         validator = NotebookCreateValidator(

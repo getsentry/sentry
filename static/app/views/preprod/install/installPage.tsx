@@ -25,10 +25,7 @@ export default function InstallPage() {
     ...apiOptions.as<BuildDetailsApiResponse>()(
       '/organizations/$organizationIdOrSlug/preprodartifacts/$headArtifactId/build-details/',
       {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          headArtifactId: artifactId,
-        },
+        path: {organizationIdOrSlug: organization.slug, headArtifactId: artifactId},
         staleTime: 0,
       }
     ),
@@ -47,8 +44,12 @@ export default function InstallPage() {
         <Layout.Body>
           <Layout.Main width="full-constrained">
             <Stack gap="xl">
-              <Container border="primary" radius="lg" overflow="hidden">
-                <Container background="secondary" borderBottom="primary" padding="xl">
+              <Container borderColor="primary" radius="lg" overflow="hidden">
+                <Container
+                  background="secondary"
+                  borderBottomColor="primary"
+                  padding="xl"
+                >
                   <Flex justify="center" align="center" width="100%">
                     <Heading as="h2">{t('Download Build')}</Heading>
                   </Flex>

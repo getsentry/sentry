@@ -11,7 +11,7 @@ import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import {trackAmplitudeEvent} from 'getsentry/utils/trackAmplitudeEvent';
-import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
+import {sendMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 import {trackReloadEvent} from 'getsentry/utils/trackReloadEvent';
 
 jest.mock('sentry/utils/guid');
@@ -33,7 +33,7 @@ describe('rawTrackAnalyticsEvent', () => {
     ConfigStore.set('user', user);
     jest.mocked(trackReloadEvent).mockClear();
     jest.mocked(trackAmplitudeEvent).mockClear();
-    jest.mocked(trackMarketingEvent).mockClear();
+    jest.mocked(sendMarketingEvent).mockClear();
     jest.mocked(uniqueId).mockClear();
   });
 
@@ -71,11 +71,7 @@ describe('rawTrackAnalyticsEvent', () => {
   it('does not consume the custom referrer without an event', () => {
     sessionStorageWrapper.setItem(CUSTOM_REFERRER_KEY, JSON.stringify('batman'));
 
-    rawTrackAnalyticsEvent({
-      eventName: null,
-      eventKey: undefined,
-      organization,
-    });
+    rawTrackAnalyticsEvent({eventName: null, eventKey: undefined, organization});
 
     expect(sessionStorageWrapper.getItem(CUSTOM_REFERRER_KEY)).toBe(
       JSON.stringify('batman')
@@ -139,7 +135,7 @@ describe('rawTrackAnalyticsEvent', () => {
     );
     expect(uniqueId).not.toHaveBeenCalled();
     sessionStorageWrapper.removeItem('ANALYTICS_SESSION');
-    expect(trackMarketingEvent).not.toHaveBeenCalled();
+    expect(sendMarketingEvent).not.toHaveBeenCalled();
   });
 
   it('allows null organization and set analytics session if missing', () => {
@@ -179,10 +175,7 @@ describe('rawTrackAnalyticsEvent', () => {
 
     expect(trackReloadEvent).toHaveBeenCalledWith(
       'test_event',
-      expect.objectContaining({
-        someProp: 'value',
-        org_id,
-      })
+      expect.objectContaining({someProp: 'value', org_id})
     );
 
     expect(trackAmplitudeEvent).toHaveBeenCalledWith(
@@ -203,10 +196,7 @@ describe('rawTrackAnalyticsEvent', () => {
 
     expect(trackReloadEvent).toHaveBeenCalledWith(
       'test_event',
-      expect.objectContaining({
-        someProp: 'value',
-        org_id: undefined,
-      })
+      expect.objectContaining({someProp: 'value', org_id: undefined})
     );
 
     expect(trackAmplitudeEvent).not.toHaveBeenCalled();
@@ -260,11 +250,7 @@ describe('rawTrackAnalyticsEvent', () => {
 
   it('start analytics session', () => {
     rawTrackAnalyticsEvent(
-      {
-        eventKey: 'test_event',
-        eventName: 'Test Event',
-        organization: null,
-      },
+      {eventKey: 'test_event', eventName: 'Test Event', organization: null},
       {startSession: true}
     );
 
@@ -323,14 +309,8 @@ describe('rawTrackAnalyticsEvent', () => {
   });
   it('applys mapValuesFn', () => {
     rawTrackAnalyticsEvent(
-      {
-        eventKey: 'test_event',
-        eventName: 'Test Event',
-        organization,
-      },
-      {
-        mapValuesFn: data => ({...data, new_field: 'test'}),
-      }
+      {eventKey: 'test_event', eventName: 'Test Event', organization},
+      {mapValuesFn: data => ({...data, new_field: 'test'})}
     );
 
     expect(trackReloadEvent).toHaveBeenCalledWith(
@@ -366,7 +346,7 @@ describe('rawTrackAnalyticsEvent', () => {
       {time: undefined}
     );
 
-    expect(trackMarketingEvent).toHaveBeenCalledWith(
+    expect(sendMarketingEvent).toHaveBeenCalledWith(
       'Growth: Onboarding Clicked Need Help'
     );
   });

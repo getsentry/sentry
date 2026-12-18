@@ -37,10 +37,10 @@ import {useUser} from 'sentry/utils/useUser';
 import {TeamBadge} from './idBadge/teamBadge';
 import {UserBadge} from './idBadge/userBadge';
 import {
-  AssignedTooltip,
+  ASSIGNEE_TOOLTIP_MAX_WIDTH,
+  AssigneeTooltip,
   type AssignmentDetails,
-  UnassignedTooltip,
-} from './assigneeBadge';
+} from './assigneeTooltip';
 import {LoadingIndicator} from './loadingIndicator';
 import {SuggestedAvatarStack} from './suggestedAvatarStack';
 
@@ -66,12 +66,7 @@ export type SuggestedAssignee = Actor & {
   suggestedReasonText?: React.ReactNode;
 };
 
-type AssignableTeam = {
-  display: string;
-  email: string;
-  id: string;
-  team: Team;
-};
+type AssignableTeam = {display: string; email: string; id: string; team: Team};
 
 export type AssigneeGroup = Pick<Group, 'assignedTo' | 'id' | 'owners'> & {
   project: Pick<Group['project'], 'id' | 'slug'>;
@@ -135,7 +130,7 @@ function AssigneeAvatar({
   const suggestedReasons: Record<SuggestedOwnerReason, React.ReactNode> = {
     suspectCommit: tct('Suggested based on [commit:commit data]', {
       commit: (
-        <TooltipSubExternalLink href="https://docs.sentry.io/product/sentry-basics/integrate-frontend/configure-scms/" />
+        <ExternalLink href="https://docs.sentry.io/product/sentry-basics/integrate-frontend/configure-scms/" />
       ),
     }),
     ownershipRule: t('Matching Issue Owners Rule'),
@@ -197,6 +192,7 @@ function AssigneeAvatar({
   return (
     <Tooltip
       skipWrapper
+      aria-label={t('Issue assignment')}
       title={
         <Stack gap="xs" align="start">
           <Text as="div" align="left">
@@ -207,7 +203,7 @@ function AssigneeAvatar({
               'You can auto-assign issues by adding [issueOwners:Issue Owner rules].',
               {
                 issueOwners: (
-                  <TooltipSubExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
+                  <ExternalLink href="https://docs.sentry.io/product/error-monitoring/issue-owners/" />
                 ),
               }
             )}
@@ -229,14 +225,8 @@ function AvatarButtonTooltip({
   assignedTo?: Actor | null;
   assignmentDetails?: AssignmentDetails;
 }) {
-  if (assignedTo) {
-    return (
-      <AssignedTooltip assignedTo={assignedTo} assignmentDetails={assignmentDetails} />
-    );
-  }
-
   const suggestion = suggestedActors[0];
-  if (suggestion) {
+  if (!assignedTo && suggestion) {
     return (
       <Stack gap="xs" align="start">
         <Text as="div" align="left" wrap="nowrap">
@@ -254,7 +244,9 @@ function AvatarButtonTooltip({
     );
   }
 
-  return <UnassignedTooltip />;
+  return (
+    <AssigneeTooltip assignedTo={assignedTo} assignmentDetails={assignmentDetails} />
+  );
 }
 
 function isAssignableTeam(assignee: AssignableTeam | User): assignee is AssignableTeam {
@@ -324,11 +316,7 @@ export function AssigneeSelectorDropdown({
         if (owner.type === 'user') {
           const member = currentMemberList.find(user => user.id === owner.id);
           if (member) {
-            return {
-              ...owner,
-              name: owner.name || member.name,
-              assignee: member,
-            };
+            return {...owner, name: owner.name || member.name, assignee: member};
           }
         }
         if (owner.type === 'team') {
@@ -381,23 +369,14 @@ export function AssigneeSelectorDropdown({
         assignableTeam => assignableTeam.team.id === assigneeId
       )!;
       // Convert AssingableTeam to Actor
-      assignee = {
-        id: assignedTeam.id,
-        name: assignedTeam.team.slug,
-        type: 'team',
-      };
+      assignee = {id: assignedTeam.id, name: assignedTeam.team.slug, type: 'team'};
     }
     // Assignee is guaranteed to exist here, but we check to satisfy the type-checker
     if (assignee && onAssign) {
       const suggestedAssignee = getSuggestedAssignees().find(
         actor => actor.type === type && actor.id === assignee.id
       );
-      onAssign({
-        assignee,
-        id: assigneeId,
-        type,
-        suggestedAssignee,
-      });
+      onAssign({assignee, id: assigneeId, type, suggestedAssignee});
     }
   };
 
@@ -586,18 +565,22 @@ export function AssigneeSelectorDropdown({
           aria-label={t('Modify issue assignee: %s', triggerLabel)}
           avatar={
             actor
-              ? getAvatarButtonAvatar({
-                  actor,
-                  assignee,
-                  suggested: !group.assignedTo,
-                })
+              ? getAvatarButtonAvatar({actor, assignee, suggested: !group.assignedTo})
               : undefined
           }
           busy={loading}
           data-test-id="assignee-selector"
           disabled={loading}
           size="xs"
-          tooltipProps={showLabel ? undefined : {maxWidth: 300, title: tooltipTitle}}
+          tooltipProps={
+            showLabel
+              ? undefined
+              : {
+                  maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH,
+                  'aria-label': t('Issue assignment'),
+                  title: tooltipTitle,
+                }
+          }
         />
       );
 
@@ -606,7 +589,12 @@ export function AssigneeSelectorDropdown({
       }
 
       return (
-        <Tooltip maxWidth={300} skipWrapper title={tooltipTitle}>
+        <Tooltip
+          maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH}
+          skipWrapper
+          aria-label={t('Issue assignment')}
+          title={tooltipTitle}
+        >
           <Flex as="label" align="center" gap="sm" htmlFor={props.id}>
             {avatarButton}
             <AssigneeLabel ellipsis>{triggerLabel}</AssigneeLabel>
@@ -702,14 +690,5 @@ const AssigneeLabel = styled(Text)`
 `;
 
 const StyledIconUser = styled(IconUser)`
-  margin-right: 2px;
-`;
-
-const TooltipSubExternalLink = styled(ExternalLink)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-
-  :hover {
-    color: ${p => p.theme.tokens.content.secondary};
-  }
+  margin-right: ${p => p.theme.space['2xs']};
 `;

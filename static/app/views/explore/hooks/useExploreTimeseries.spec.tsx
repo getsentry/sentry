@@ -28,9 +28,7 @@ describe('useExploreTimeseries', () => {
       body: {timeSeries: []},
     });
     renderHookWithProviders(() => useExploreTimeseries({query: '', enabled: true}), {
-      organization: OrganizationFixture({
-        features: ['explore-interpolation-and-smoothing'],
-      }),
+      organization: OrganizationFixture({}),
       additionalWrapper: Wrapper,
       initialRouterConfig: {
         location: {
@@ -57,6 +55,26 @@ describe('useExploreTimeseries', () => {
     expect(request.mock.lastCall![1].query).not.toHaveProperty('transformations[2]');
   });
 
+  it('keeps the same data across rerenders with equal query extras', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [{...TimeSeriesFixture(), yAxis: 'count(span.duration)'}]},
+    });
+    const {result, rerender} = renderHookWithProviders(
+      ({caseInsensitive}: {caseInsensitive: boolean}) =>
+        useExploreTimeseries({query: '', enabled: true, queryExtras: {caseInsensitive}}),
+      {additionalWrapper: Wrapper, initialProps: {caseInsensitive: false}}
+    );
+
+    await waitFor(() => expect(result.current.result.isPending).toBe(false));
+    const {data} = result.current.result;
+    expect(data).toHaveProperty(['count(span.duration)']);
+
+    rerender({caseInsensitive: false});
+
+    expect(result.current.result.data).toBe(data);
+  });
+
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockTimeSeries = TimeSeriesFixture();
 
@@ -67,16 +85,8 @@ describe('useExploreTimeseries', () => {
           {
             ...mockTimeSeries,
             yAxis: 'count(span.duration)',
-            values: [
-              {
-                ...mockTimeSeries.values[0]!,
-                value: 0,
-              },
-            ],
-            meta: {
-              ...mockTimeSeries.meta,
-              dataScanned: 'partial',
-            },
+            values: [{...mockTimeSeries.values[0]!, value: 0}],
+            meta: {...mockTimeSeries.meta, dataScanned: 'partial'},
           },
         ],
       },
@@ -97,14 +107,8 @@ describe('useExploreTimeseries', () => {
       method: 'GET',
     });
     renderHookWithProviders(
-      () =>
-        useExploreTimeseries({
-          query: 'test value',
-          enabled: true,
-        }),
-      {
-        additionalWrapper: Wrapper,
-      }
+      () => useExploreTimeseries({query: 'test value', enabled: true}),
+      {additionalWrapper: Wrapper}
     );
 
     expect(mockNormalRequestUrl).toHaveBeenCalledTimes(1);
@@ -147,19 +151,13 @@ describe('useExploreTimeseries', () => {
     });
 
     renderHookWithProviders(
-      () =>
-        useExploreTimeseries({
-          query: 'test value',
-          enabled: true,
-        }),
+      () => useExploreTimeseries({query: 'test value', enabled: true}),
       {
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {
             pathname: '/organizations/org-slug/explore/traces/',
-            query: {
-              extrapolate: '0',
-            },
+            query: {extrapolate: '0'},
           },
         },
       }
@@ -197,9 +195,7 @@ describe('useExploreTimeseries', () => {
     await waitFor(() => expect(mockRequest).toHaveBeenCalled());
     expect(mockRequest).toHaveBeenCalledWith(
       '/organizations/org-slug/events-timeseries/',
-      expect.objectContaining({
-        query: expect.objectContaining({query}),
-      })
+      expect.objectContaining({query: expect.objectContaining({query})})
     );
   });
 
@@ -210,11 +206,7 @@ describe('useExploreTimeseries', () => {
     });
 
     renderHookWithProviders(
-      () =>
-        useExploreTimeseries({
-          query: 'test value',
-          enabled: true,
-        }),
+      () => useExploreTimeseries({query: 'test value', enabled: true}),
       {
         additionalWrapper: Wrapper,
         initialRouterConfig: {

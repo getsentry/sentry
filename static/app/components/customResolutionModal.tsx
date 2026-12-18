@@ -106,10 +106,7 @@ export function CustomResolutionModal(props: CustomResolutionModalProps) {
       '/organizations/$organizationIdOrSlug/releases/$version/',
       {
         path: shouldLookupExact
-          ? {
-              organizationIdOrSlug: organization.slug,
-              version: exactSearch,
-            }
+          ? {organizationIdOrSlug: organization.slug, version: exactSearch}
           : skipToken,
         staleTime: 30_000,
       }
@@ -149,9 +146,7 @@ export function CustomResolutionModal(props: CustomResolutionModalProps) {
 
   return (
     <form onSubmit={onSubmit}>
-      <Header>
-        <h4>{t('Resolved In')}</h4>
-      </Header>
+      <Header title={t('Resolved In')} />
       <Body>
         <StyledCompactSelect
           id="version"
@@ -217,12 +212,10 @@ export function CustomResolutionModal(props: CustomResolutionModalProps) {
         </Container>
       </Body>
       <Footer>
-        <Flex gap="sm" align="center" justify="end">
-          <Button onClick={props.closeModal}>{t('Cancel')}</Button>
-          <Button type="submit" variant="primary">
-            {t('Resolve')}
-          </Button>
-        </Flex>
+        <Button onClick={props.closeModal}>{t('Cancel')}</Button>
+        <Button type="submit" variant="primary">
+          {t('Resolve')}
+        </Button>
       </Footer>
     </form>
   );

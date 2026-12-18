@@ -46,15 +46,15 @@ export function InboxLayout({
         minHeight={0}
         display={hasSelectedIssue && !isDesktop ? 'none' : 'flex'}
         background="primary"
-        borderRight={isSplitView ? 'muted' : undefined}
+        borderRightColor={isSplitView ? 'secondary' : undefined}
       >
         <Flex
           as="header"
           align="center"
           justify="between"
           padding="md lg"
-          background="secondary"
-          borderBottom="muted"
+          background="primary"
+          borderBottomColor="secondary"
           flexShrink={0}
         >
           <Heading as="h2" size="md">

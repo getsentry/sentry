@@ -65,7 +65,7 @@ describe('AttributeDetailsTooltip', () => {
     expect(
       screen.getByText('The name of the logger that generated this event.')
     ).toBeInTheDocument();
-    expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+    expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
   });
 
   it('renders Markdown in the description', async () => {
@@ -87,9 +87,7 @@ describe('AttributeDetailsTooltip', () => {
       <AttributeDetailsTooltip attributeKey="logger.name" fieldDefinitionType="log" />
     );
 
-    expect(screen.getByText('logger.name')).toHaveStyle({
-      textDecorationStyle: 'dotted',
-    });
+    expect(screen.getByText('logger.name')).toHaveStyle({textDecorationStyle: 'dotted'});
   });
 
   it('renders only the children inline when they are given', async () => {
@@ -126,7 +124,7 @@ describe('AttributeDetailsTooltip', () => {
     expect(
       await screen.findByText('The name of the logger that generated this event.')
     ).toBeInTheDocument();
-    expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+    expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
   });
 
   it.each([
@@ -148,7 +146,7 @@ describe('AttributeDetailsTooltip', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     }
   );
 
@@ -163,7 +161,7 @@ describe('AttributeDetailsTooltip', () => {
 
     await userEvent.hover(screen.getByText('code.line.number'));
 
-    expect(await screen.findByText('Added by Sentry')).toBeInTheDocument();
+    expect(await screen.findByText('Sentry Attribute')).toBeInTheDocument();
   });
 
   it('describes a typed convention attribute with its convention', async () => {
@@ -180,7 +178,7 @@ describe('AttributeDetailsTooltip', () => {
     expect(
       await screen.findByText('Whether the application is currently in the foreground.')
     ).toBeInTheDocument();
-    expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+    expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
   });
 
   it('describes an unknown attribute as a tag and credits nobody', async () => {
@@ -197,7 +195,7 @@ describe('AttributeDetailsTooltip', () => {
     expect(await screen.findByText('boolean')).toBeInTheDocument();
     expect(screen.getByText('Description')).toBeInTheDocument();
     expect(screen.getByText('A tag sent with one or more events')).toBeInTheDocument();
-    expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
   });
 
   it('notes the value was scrubbed when the attribute is scrubbed', async () => {

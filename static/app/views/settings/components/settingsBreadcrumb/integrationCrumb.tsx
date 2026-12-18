@@ -1,4 +1,6 @@
+import {useLocation, useNavigate} from 'react-router';
 import {skipToken, useQuery} from '@tanstack/react-query';
+import {createSerializer, parseAsString} from 'nuqs';
 
 import {SentryAppAvatar} from '@sentry/scraps/avatar';
 
@@ -11,8 +13,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {IntegrationIcon} from 'sentry/views/settings/organizationIntegrations/integrationIcon';
@@ -20,9 +20,9 @@ import {IntegrationIcon} from 'sentry/views/settings/organizationIntegrations/in
 import {SettingsBreadcrumbSelector} from './settingsBreadcrumbSelector';
 import type {SettingsBreadcrumbSelectorProps} from './types';
 
-type IntegrationProviderResponse = {
-  providers: IntegrationProvider[];
-};
+type IntegrationProviderResponse = {providers: IntegrationProvider[]};
+
+const serializeTabQuery = createSerializer({tab: parseAsString});
 
 export function IntegrationCrumb({
   to,
@@ -36,19 +36,14 @@ export function IntegrationCrumb({
   const params = useParams();
   const activeProviderKey = params.integrationSlug ?? params.providerKey;
   const {data: sentryApp, isPending: isSentryAppPending} = useQuery(
-    sentryAppApiOptions({
-      appSlug: isSentryAppRoute ? (activeProviderKey ?? null) : null,
-    })
+    sentryAppApiOptions({appSlug: isSentryAppRoute ? (activeProviderKey ?? null) : null})
   );
   const {data: integration, isPending: isIntegrationPending} = useQuery(
     apiOptions.as<Integration>()(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
       {
         path: params.integrationId
-          ? {
-              organizationIdOrSlug: organization.slug,
-              integrationId: params.integrationId,
-            }
+          ? {organizationIdOrSlug: organization.slug, integrationId: params.integrationId}
           : skipToken,
         staleTime: 0,
       }
@@ -57,10 +52,7 @@ export function IntegrationCrumb({
   const {data, isPending} = useQuery(
     apiOptions.as<IntegrationProviderResponse>()(
       '/organizations/$organizationIdOrSlug/config/integrations/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        staleTime: Infinity,
-      }
+      {path: {organizationIdOrSlug: organization.slug}, staleTime: Infinity}
     )
   );
 
@@ -98,7 +90,6 @@ export function IntegrationCrumb({
       }
       to={activeProviderHref}
       onCrumbSelect={providerKey => {
-        const {tab: _tab, ...queryWithoutTab} = location.query;
         navigate({
           pathname: normalizeUrl(
             replaceRouterParams(switchTo, {
@@ -107,7 +98,7 @@ export function IntegrationCrumb({
               integrationSlug: providerKey,
             })
           ),
-          query: queryWithoutTab,
+          search: serializeTabQuery(location.search, {tab: null}),
         });
       }}
       onOpenChange={open => {

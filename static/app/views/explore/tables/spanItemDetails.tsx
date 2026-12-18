@@ -11,12 +11,14 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {UnixTimestamp} from 'sentry/components/unixTimestamp';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
 import type {EventData} from 'sentry/utils/discover/eventView';
 import type {RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
 import {FieldKey} from 'sentry/utils/fields';
 import {formatDollars} from 'sentry/utils/formatters';
 import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -35,8 +37,6 @@ import {
   useSetQueryParamsGroupBys,
 } from 'sentry/views/explore/queryParams/context';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {SpanFields} from 'sentry/views/insights/types';
 import {sortAttributes} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
@@ -164,7 +164,7 @@ export function SpanItemDetails({
 
 function SpanItemDetailsContainer({children}: {children: React.ReactNode}) {
   return (
-    <Container background="primary" border="primary" radius="md" padding="md">
+    <Container background="primary" borderColor="primary" radius="md" padding="md">
       {children}
     </Container>
   );
@@ -258,14 +258,8 @@ function useSpanAttributeRenderers({
       return (
         <Link
           to={{
-            pathname: makeReplaysPathname({
-              path: `/${item.value}/`,
-              organization,
-            }),
-            query: {
-              event_t: timestamp,
-              referrer: 'trace_explorer.span_samples',
-            },
+            pathname: makeReplaysPathname({path: `/${item.value}/`, organization}),
+            query: {event_t: timestamp, referrer: 'trace_explorer.span_samples'},
           }}
         >
           {basicRendered}

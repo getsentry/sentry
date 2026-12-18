@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 class SentryAppRotateSecretPermission(DemoSafePermission):
     scope_map = {
-        "POST": ["org:write", "org:admin"],
+        "POST": ["org:write", "org:admin", "sentry_app:write"],
     }
 
     def has_object_permission(self, request: Request, view: object, sentry_app: SentryApp) -> bool:

@@ -1,9 +1,10 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex, type FlexProps} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
+import type {OpenPipelineModalOptions} from 'sentry/components/pipeline/modal';
 import {t} from 'sentry/locale';
 import type {Integration, IntegrationProvider} from 'sentry/types/integrations';
 import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
@@ -19,20 +20,27 @@ import {IntegrationContext} from 'sentry/views/settings/organizationIntegrations
 import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
 import {partitionScmProviders} from './scmProviderOrder';
 
-// The install view identifies the host surface. These providers only render in SCM
-// flows, so both install paths always set the variant to `scm`.
-const INSTALL_VIEW = {
-  onboarding: 'onboarding',
-  'project-creation': 'project_creation',
+// The install analytics for each host surface. The view identifies the surface. In
+// onboarding and project creation these providers only render in the SCM variant, so
+// their installs always set the variant to `scm`. The Seer chat has no variants. Its connect
+// modal records installs apart when a link (the one in a member's request email) opened it.
+const INSTALL_ANALYTICS = {
+  onboarding: {view: 'onboarding', variant: 'scm'},
+  'project-creation': {view: 'project_creation', variant: 'scm'},
+  'seer-explorer': {view: 'seer_explorer_connect_scm'},
+  'seer-explorer-link': {view: 'seer_explorer_connect_scm_link'},
 } as const;
 
 interface ScmProviderPillsProps {
-  analyticsFlow: ScmAnalyticsFlow;
+  analyticsFlow: ScmAnalyticsFlow | 'seer-explorer' | 'seer-explorer-link';
   onInstall: (data: Integration) => void;
   providers: IntegrationProvider[];
   // Horizontal alignment of the pill row. Left by default; hosts that center
   // their layout (the onboarding connect step) pass `center`.
   justify?: FlexProps['justify'];
+  // Opens the install flow in place of a modal of its own. For hosts that are
+  // already a modal, which a second modal would replace.
+  openInstallPipeline?: (options: OpenPipelineModalOptions<'integration'>) => void;
 }
 
 export function ScmProviderPills({justify = 'start', ...props}: ScmProviderPillsProps) {
@@ -50,13 +58,17 @@ function ScmProviderPillRow({
   providers,
   onInstall,
   justify,
+  openInstallPipeline,
 }: ScmProviderPillsProps) {
   const organization = useOrganization();
   const {startFlow} = useAddIntegration();
   const {primaryProviders, moreProviders} = partitionScmProviders(providers);
-  const view = INSTALL_VIEW[analyticsFlow];
+  const analyticsParams = {...INSTALL_ANALYTICS[analyticsFlow], already_installed: false};
   const buttonSize = 'md';
   const iconSize = 'sm';
+  const modalParams = openInstallPipeline
+    ? {openPipeline: openInstallPipeline}
+    : undefined;
 
   return (
     <MotionFlex wrap="wrap" justify={justify} gap="md" {...ONBOARDING_STAGGER_CHILDREN}>
@@ -67,12 +79,9 @@ function ScmProviderPillRow({
               provider,
               type: 'first_party',
               installStatus: 'Not Installed',
-              analyticsParams: {
-                view,
-                variant: 'scm',
-                already_installed: false,
-              },
+              analyticsParams,
               suppressSuccessMessage: true,
+              modalParams,
             }}
           >
             <IntegrationButton
@@ -110,12 +119,9 @@ function ScmProviderPillRow({
                   provider,
                   organization,
                   onInstall,
-                  analyticsParams: {
-                    view,
-                    variant: 'scm',
-                    already_installed: false,
-                  },
+                  analyticsParams,
                   suppressSuccessMessage: true,
+                  modalParams,
                 }),
             }))}
           />

@@ -10,19 +10,52 @@ errors raised here are grouped with the rest of PR iteration.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import asdict
 from typing import Any
 
 from sentry.models.organization import Organization
 from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.autofix.pr_iteration.feedback import Feedback, blocks_feedback
+from sentry.seer.autofix.pr_iteration.feedback_sources.check_suite import (
+    CheckSuiteFeedbackSource,
+)
 from sentry.seer.autofix.pr_iteration.missing_permissions import (
     get_blocked_pr_iteration_permissions,
 )
-from sentry.seer.autofix.pr_iteration.out_of_credits import out_of_credits_for_run
+from sentry.seer.autofix.pr_iteration.out_of_credits import (
+    pr_iteration_out_of_credits,
+)
 from sentry.seer.autofix.pr_iteration.pause import PAUSED_EXTRA, pause_reason_from_marker
-from sentry.seer.autofix.pr_iteration.queue import peek_queued_autofix_feedback
+from sentry.seer.autofix.pr_iteration.queue import (
+    QueuedAutofixFeedback,
+    peek_queued_and_in_flight_autofix_feedback,
+)
 from sentry.seer.autofix.pr_iteration.run_markers import get_run_extra
-from sentry.seer.autofix.types import GithubAppPermissionsWarning, PrIterationOutOfCreditsWarning
+from sentry.seer.autofix.types import GithubAppPermissionsWarning
 from sentry.seer.models.run import SeerRun
+
+
+def _feedback_key(feedback: Feedback) -> tuple[str, str]:
+    source = feedback.source
+    if isinstance(source, CheckSuiteFeedbackSource):
+        # A re-run keeps the suite id, so key on the attempt.
+        return (source.type, str(source.check_suite_attempt_key()))
+    return (source.type, feedback.feedback_id)
+
+
+def _in_flight_items(
+    state: SeerRunState,
+    in_flight: Sequence[QueuedAutofixFeedback],
+    queued_items: Sequence[QueuedAutofixFeedback],
+) -> list[QueuedAutofixFeedback]:
+    """In-flight feedback that isn't already in the queue or a Seer block."""
+    if not in_flight:
+        return []
+
+    shown = {_feedback_key(item.feedback) for item in queued_items}
+    shown.update(_feedback_key(feedback) for feedback in blocks_feedback(state.blocks))
+    return [item for item in in_flight if _feedback_key(item.feedback) not in shown]
 
 
 def get_pr_iteration_state_fields(
@@ -33,7 +66,7 @@ def get_pr_iteration_state_fields(
 
     ``run`` is the run's SeerRun row, or None for a legacy run that has none.
     """
-    queued_items = peek_queued_autofix_feedback(state.run_id)
+    queued_items, in_flight = peek_queued_and_in_flight_autofix_feedback(state.run_id)
 
     missing_perms = get_blocked_pr_iteration_permissions(
         organization,
@@ -51,15 +84,24 @@ def get_pr_iteration_state_fields(
         ).dict()
         for repo_name, info in missing_perms.items()
     ]
-    queued_feedback = [item.feedback.dict() for item in queued_items]
+
+    queued_feedback = [
+        item.feedback.dict()
+        for item in [*_in_flight_items(state, in_flight, queued_items), *queued_items]
+    ]
+
     # Off the fetched row, not is_pr_iteration_paused: polled every second.
     paused_marker = get_run_extra(run, PAUSED_EXTRA) if run is not None else None
     pause_reason = pause_reason_from_marker(paused_marker)
-    if run is not None and out_of_credits_for_run(run) is not None:
-        warnings.append(PrIterationOutOfCreditsWarning().dict())
+
+    out_of_credits = pr_iteration_out_of_credits(state, run) if paused_marker is None else None
+
     return {
         "queued_feedback": queued_feedback,
         "pr_iteration_paused": paused_marker is not None,
         "pr_iteration_pause_reason": pause_reason.value if pause_reason else None,
+        "pr_iteration_out_of_credits": (
+            asdict(out_of_credits) if out_of_credits is not None else None
+        ),
         "warnings": warnings,
     }

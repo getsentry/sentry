@@ -2,7 +2,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ExternalLink} from 'sentry/components/links/externalLink';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {
   formatLLMCosts,
   formatLLMCostsExact,
@@ -13,6 +13,13 @@ const COST_DOCS_URL = 'https://docs.sentry.io/product/agents/costs/';
 interface LLMCostsProps {
   cost: number | string | null;
   className?: string;
+}
+
+export function NoCostRecordedMessage() {
+  return tct(
+    'No cost recorded. Cost is calculated from token usage and model pricing on your AI spans. [link:Learn more].',
+    {link: <ExternalLink href={COST_DOCS_URL} />}
+  );
 }
 
 /**
@@ -28,10 +35,8 @@ export function LLMCosts({cost, className}: LLMCostsProps) {
       <InfoText
         className={className}
         variant="inherit"
-        title={tct(
-          'No cost recorded. Cost is calculated from token usage and model pricing on your AI spans. [link:Learn more].',
-          {link: <ExternalLink href={COST_DOCS_URL} />}
-        )}
+        aria-label={t('Missing cost data')}
+        title={<NoCostRecordedMessage />}
       >
         {'—'}
       </InfoText>

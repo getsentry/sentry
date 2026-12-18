@@ -4,17 +4,13 @@ export type PerformanceScore = 'good' | 'needsImprovement' | 'bad' | 'none';
 
 type PerformanceScoreColors = Record<
   PerformanceScore,
-  {
-    border: string;
-    light: string;
-    normal: string;
-  }
+  {border: string; light: string; normal: string}
 >;
 
 export const makePerformanceScoreColors = (theme: Theme): PerformanceScoreColors => {
   return {
     good: {
-      light: theme.colors.gray100,
+      light: theme.tokens.background.transparent.success.muted,
       normal: theme.tokens.content.success,
       border: theme.tokens.border.success.vibrant,
     },

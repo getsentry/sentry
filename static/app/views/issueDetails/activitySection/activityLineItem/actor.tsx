@@ -45,9 +45,12 @@ export function renderActivityLineActor(item: GroupActivity): React.ReactElement
     );
   }
 
+  // Without a user, these come from Seer, e.g. a Seer automation starting an
+  // investigation.
   if (
     SEER_ACTIVITY_TYPES.has(item.type) ||
-    item.type === GroupActivityType.INVESTIGATION_LINKED
+    item.type === GroupActivityType.INVESTIGATION_LINKED ||
+    item.type === GroupActivityType.INVESTIGATION_STARTED
   ) {
     return (
       <Tooltip title={t('Seer')} skipWrapper>
@@ -56,7 +59,7 @@ export function renderActivityLineActor(item: GroupActivity): React.ReactElement
           align="center"
           aria-label={t('Seer activity')}
           background="primary"
-          border="secondary"
+          borderColor="secondary"
           display="inline-flex"
           height="22px"
           justify="center"
@@ -85,16 +88,23 @@ export function renderActivityLineActor(item: GroupActivity): React.ReactElement
 function UserWithSource({user, source}: {source: ActivitySource; user: User}) {
   return (
     <Tooltip
+      aria-label={t('User details')}
       title={
         <Stack gap="2xs">
           <Text size="sm" bold>
-            {userDisplayName(user)}
+            {userDisplayName(user, false)}
           </Text>
+          {user.email && user.email !== user.name ? (
+            <Text size="sm" variant="muted">
+              {user.email}
+            </Text>
+          ) : null}
           <Text size="sm" variant="muted">
             {source.description}
           </Text>
         </Stack>
       }
+      maxWidth={320}
       skipWrapper
     >
       <Flex

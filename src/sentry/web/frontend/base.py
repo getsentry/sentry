@@ -36,7 +36,7 @@ from sentry.middleware.placeholder import placeholder_get_response
 from sentry.models.avatars.base import AvatarBase
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
-from sentry.organizations.absolute_url import generate_organization_url
+from sentry.organizations.absolute_url import generate_organization_url, organization_absolute_url
 from sentry.organizations.services.organization import (
     RpcOrganization,
     RpcOrganizationSummary,
@@ -350,6 +350,11 @@ class OrganizationMixin:
             if is_using_customer_domain(request):
                 url_prefix = generate_organization_url(request.subdomain)
                 url = absolute_uri(url, url_prefix=url_prefix)
+            elif features.has("system:multi-region"):
+                # Go straight to the org's domain: the path-based URL would only redirect there again.
+                url = organization_absolute_url(
+                    has_customer_domain=True, slug=current_org_slug, path=url
+                )
         elif not features.has("organizations:create"):
             session = getattr(request, "session", None)
             if session and (org_slug := session.get("activeorg")):

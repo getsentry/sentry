@@ -66,10 +66,7 @@ function useIssueDetailsTourModal() {
 
     let cancelled = false;
     const dismissTour = () => {
-      mutateAssistant({
-        guide: ISSUE_DETAILS_TOUR_GUIDE_KEY,
-        status: 'dismissed',
-      });
+      mutateAssistant({guide: ISSUE_DETAILS_TOUR_GUIDE_KEY, status: 'dismissed'});
       endTour();
       trackAnalytics('issue_details.tour.skipped', {organization});
     };
@@ -85,12 +82,12 @@ function useIssueDetailsTourModal() {
         openModal(
           props => (
             <StartTourModal
-              closeModal={props.closeModal}
+              {...props}
               img={{
                 src: issueDetailsPreview,
                 alt: t('Preview of the issue details experience'),
               }}
-              header={t('Welcome to issue details')}
+              title={t('Welcome to issue details')}
               description={t(
                 "This is where you'll come every time something breaks. It shows what happened, why it happened, and what to do next.\n\nNew here? Take a tour - we promise you'll be less confused."
               )}

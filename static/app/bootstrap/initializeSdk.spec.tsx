@@ -18,10 +18,7 @@ const ERROR_MAP: Record<number, string | undefined> = {
 
 describe('initializeSdk', () => {
   beforeAll(() => {
-    window.__initialData = {
-      ...window.__initialData,
-      customerDomain: null,
-    };
+    window.__initialData = {...window.__initialData, customerDomain: null};
   });
 
   // This is a regression test for Sentry incident inc-433
@@ -40,68 +37,36 @@ describe('initializeSdk', () => {
     });
 
     expect(Sentry.init).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tracePropagationTargets: expect.arrayContaining([/^\//]),
-      })
+      expect.objectContaining({tracePropagationTargets: expect.arrayContaining([/^\//])})
     );
   });
 
-  it('ignores the ECharts tooltip error thrown when a chart replaces its series (Chrome/V8)', () => {
+  it('keeps console breadcrumbs without forwarding console calls as logs', () => {
     initializeSdk({
       ...window.__initialData,
-      apmSampling: 1,
-      sentryConfig: {
-        allowUrls: [],
-        dsn: '',
-        release: '',
-        tracePropagationTargets: [],
-      },
+      sentryConfig: {allowUrls: [], dsn: '', release: '', tracePropagationTargets: []},
     });
 
-    const ignoreErrors = jest.mocked(Sentry.init).mock.lastCall?.[0]?.ignoreErrors ?? [];
-    const message =
-      "TypeError: Cannot read properties of undefined (reading 'getDataParams')";
+    const options = jest.mocked(Sentry.init).mock.lastCall?.[0];
+    expect(options?.integrations).not.toContainEqual(
+      expect.objectContaining({name: 'ConsoleLogs'})
+    );
 
+    const crumb = {category: 'console', message: 'Loading widget'};
+    expect(options?.beforeBreadcrumb?.(crumb, {})).toEqual(crumb);
     expect(
-      ignoreErrors.some(pattern =>
-        typeof pattern === 'string' ? message.includes(pattern) : pattern.test(message)
+      options?.beforeBreadcrumb?.(
+        {category: 'console', message: 'Hey, you opened the console!'},
+        {}
       )
-    ).toBe(true);
-  });
-
-  it('ignores the ECharts tooltip error thrown when a chart replaces its series (Safari/WebKit)', () => {
-    initializeSdk({
-      ...window.__initialData,
-      apmSampling: 1,
-      sentryConfig: {
-        allowUrls: [],
-        dsn: '',
-        release: '',
-        tracePropagationTargets: [],
-      },
-    });
-
-    const ignoreErrors = jest.mocked(Sentry.init).mock.lastCall?.[0]?.ignoreErrors ?? [];
-    const message =
-      "TypeError: undefined is not an object (evaluating 'a.getDataParams')";
-
-    expect(
-      ignoreErrors.some(pattern =>
-        typeof pattern === 'string' ? message.includes(pattern) : pattern.test(message)
-      )
-    ).toBe(true);
+    ).toBeNull();
   });
 
   it('drops unhandled rejections from crypto wallet extensions', () => {
     initializeSdk({
       ...window.__initialData,
       apmSampling: 1,
-      sentryConfig: {
-        allowUrls: [],
-        dsn: '',
-        release: '',
-        tracePropagationTargets: [],
-      },
+      sentryConfig: {allowUrls: [], dsn: '', release: '', tracePropagationTargets: []},
     });
 
     const beforeSend = jest.mocked(Sentry.init).mock.lastCall?.[0]?.beforeSend;
@@ -322,17 +287,13 @@ describe('isEventWithFileUrl', () => {
 describe('addEndpointTagToRequestError', () => {
   it('adds `endpoint` tag to events with matching message`', () => {
     const event = {
-      exception: {
-        values: [{type: 'RequestError', value: 'GET /dogs/are/great/ 500'}],
-      },
+      exception: {values: [{type: 'RequestError', value: 'GET /dogs/are/great/ 500'}]},
       tags: {},
     };
 
     addEndpointTagToRequestError(event);
 
-    expect(event.tags).toEqual({
-      endpoint: 'GET /dogs/are/great/',
-    });
+    expect(event.tags).toEqual({endpoint: 'GET /dogs/are/great/'});
   });
 
   it("doesn't add `endpoint` tag to events with non-matching message", () => {
@@ -343,12 +304,7 @@ describe('addEndpointTagToRequestError', () => {
     ];
 
     for (const msg of nonmatchingMessages) {
-      const event = {
-        exception: {
-          values: [{type: 'RequestError', value: msg}],
-        },
-        tags: {},
-      };
+      const event = {exception: {values: [{type: 'RequestError', value: msg}]}, tags: {}};
 
       addEndpointTagToRequestError(event);
 
@@ -357,9 +313,7 @@ describe('addEndpointTagToRequestError', () => {
   });
 
   it("doesn't add `endpoint` tag to events with no exception", () => {
-    const event = {
-      tags: {},
-    };
+    const event = {tags: {}};
 
     addEndpointTagToRequestError(event);
 

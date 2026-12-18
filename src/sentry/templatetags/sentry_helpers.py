@@ -10,6 +10,7 @@ from typing import cast
 from urllib.parse import quote, urlencode
 
 from django import template
+from django.conf import settings
 from django.template import Context
 from django.template.defaultfilters import stringfilter
 from django.utils import timezone as django_timezone
@@ -283,7 +284,9 @@ def get_sentry_version(context: Context) -> str:
 
     current = sentry.VERSION
 
-    latest = options.get("sentry:latest_version") or current
+    latest = current
+    if settings.SENTRY_SELF_HOSTED:
+        latest = options.get("sentry:latest_version") or current
     update_available = parse_version(latest) > parse_version(current)
     build = sentry.__build__ or current
 

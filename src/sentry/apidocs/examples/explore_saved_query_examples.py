@@ -30,6 +30,7 @@ EXPLORE_SAVED_QUERY_OBJ = {
     "position": None,
     "isPrebuilt": False,
     "changedReason": None,
+    "queryPriority": "normal",
     "createdBy": {
         "id": "1",
         "name": "Admin",
@@ -38,6 +39,7 @@ EXPLORE_SAVED_QUERY_OBJ = {
         "avatarUrl": "www.example.com",
         "isActive": True,
         "isSuspended": False,
+        "kind": "user",
         "hasPasswordAuth": True,
         "isManaged": False,
         "dateJoined": "2021-10-25T17:07:33.190596Z",
@@ -80,6 +82,7 @@ SAVED_QUERIES = [
         "position": None,
         "isPrebuilt": False,
         "changedReason": None,
+        "queryPriority": "normal",
         "createdBy": {
             "id": "1",
             "name": "Admin",
@@ -88,6 +91,7 @@ SAVED_QUERIES = [
             "avatarUrl": "www.example.com",
             "isActive": True,
             "isSuspended": False,
+            "kind": "user",
             "hasPasswordAuth": True,
             "isManaged": False,
             "dateJoined": "2021-10-25T17:07:33.190596Z",
@@ -128,6 +132,7 @@ SAVED_QUERIES = [
         "position": None,
         "isPrebuilt": False,
         "changedReason": None,
+        "queryPriority": "normal",
         "createdBy": {
             "id": "1",
             "name": "Admin",
@@ -136,6 +141,7 @@ SAVED_QUERIES = [
             "avatarUrl": "www.example.com",
             "isActive": True,
             "isSuspended": False,
+            "kind": "user",
             "hasPasswordAuth": True,
             "isManaged": False,
             "dateJoined": "2021-10-25T17:07:33.190596Z",

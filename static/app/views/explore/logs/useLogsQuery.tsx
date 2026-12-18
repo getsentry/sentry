@@ -1,13 +1,14 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react';
 import type {QueryClient} from '@tanstack/react-query';
-import {useInfiniteQuery, useQueryClient} from '@tanstack/react-query';
+import {notifyManager, useInfiniteQuery, useQueryClient} from '@tanstack/react-query';
 
 import {apiFetch, type ApiResponse} from 'sentry/utils/api/apiFetch';
-import {parseQueryKey, type QueryKeyEndpointOptions} from 'sentry/utils/api/apiQueryKey';
+import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import {type EventsMetaType} from 'sentry/utils/discover/eventView';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useLogsAutoRefreshEnabled} from 'sentry/views/explore/contexts/logs/logsAutoRefreshContext';
+import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {useQueryParamsSortBys} from 'sentry/views/explore/queryParams/context';
 import {getStaleTimeForEventView} from 'sentry/views/insights/common/queries/useSpansQuery';
@@ -23,27 +24,20 @@ import {
   getInitialLogPageParam,
   getLogPageParam,
   getParamBasedQuery,
+  getTotalBytesScanned,
   isAnchoredPageParam,
   type LogPageParam,
 } from './logsInfinitePageParams';
-import {
-  OurLogKnownFieldKey,
-  type EventsLogsResult,
-  type OurLogsResponseItem,
-} from './types';
+import {OurLogKnownFieldKey, type EventsLogsResult} from './types';
 import {useAutoFetchWindow} from './useAutoFetchWindow';
 import {useLogAnchor} from './useLogAnchor';
 import {
   useLogsApiOptionsWithInfinite,
   type LogsInfiniteQueryKey,
 } from './useLogsApiOptions';
-import {isRowVisibleInVirtualStream, useVirtualStreaming} from './useVirtualStreaming';
+import {prepareLogRows, useVirtualStreaming} from './useVirtualStreaming';
 import {getTimeBasedSortBy} from './utils';
 
-/**
- * `maxPages` is evaluated before `useInfiniteQuery` returns `data`, so we base it on the
- * query cache (same snapshot React Query will use for this key).
- */
 function maxPagesForLogsInfiniteQuery(
   client: QueryClient,
   queryKey: LogsInfiniteQueryKey
@@ -51,41 +45,66 @@ function maxPagesForLogsInfiniteQuery(
   const cached = client.getQueryData(queryKey);
   const rows =
     cached?.pages?.reduce((n, page) => n + (page.json?.data?.length ?? 0), 0) ?? 0;
-  return rows < LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES
-    ? MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED
-    : MAX_LOGS_INFINITE_QUERY_PAGES;
+  const limit =
+    rows < LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES
+      ? MAX_LOGS_INFINITE_QUERY_PAGES_EXPANDED
+      : MAX_LOGS_INFINITE_QUERY_PAGES;
+
+  // An empty last page is removed from the cache once the next page loads, so make room for both until
+  // then. Otherwise each empty page would push out one with logs.
+  const pageCount = cached?.pages.length ?? 0;
+  const lastPageIsEmpty = cached?.pages.at(-1)?.json?.data?.length === 0;
+  return lastPageIsEmpty ? Math.max(limit, pageCount + 1) : limit;
+}
+
+/**
+ * `maxPages` is evaluated before `useInfiniteQuery` returns `data`, so we base it on the
+ * query cache (same snapshot React Query will use for this key).
+ *
+ * This subscribes to the cache because the limit changes as pages load. With a plain read during
+ * render, the React Compiler would keep the first value for as long as the query key is the same.
+ */
+function useMaxPages(queryKey: LogsInfiniteQueryKey): number {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      queryClient.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
+    [queryClient]
+  );
+  return useSyncExternalStore(subscribe, () =>
+    maxPagesForLogsInfiniteQuery(queryClient, queryKey)
+  );
 }
 
 export function useInfiniteLogsQuery({
   disabled,
-  highFidelity,
+  highFidelity: requestedHighFidelity,
   staleTime: staleTimeOverride,
-}: {
-  disabled?: boolean;
-  highFidelity?: boolean;
-  staleTime?: number;
-} = {}) {
+}: {disabled?: boolean; highFidelity?: boolean; staleTime?: number} = {}) {
   const _referrer = 'api.explore.logs-table';
   const autoRefresh = useLogsAutoRefreshEnabled();
+  const {isReady: querySpeedReady} = useExploreQuerySpeed();
 
-  const {infiniteApiOptions: anchoredApiOptions} = useLogsApiOptionsWithInfinite({
-    referrer: _referrer,
-    autoRefresh: false,
-    highAccuracy: true,
-  });
+  const {infiniteApiOptions: anchoredApiOptions, pageApiOptions: anchoredPageApiOptions} =
+    useLogsApiOptionsWithInfinite({
+      referrer: _referrer,
+      autoRefresh: false,
+      highAccuracy: true,
+    });
   const {anchor, anchorToLog, clearAnchor} = useLogAnchor({
     autoRefresh,
     queryKey: anchoredApiOptions.queryKey,
   });
 
-  highFidelity = anchor ? false : highFidelity;
+  const highFidelity = anchor ? false : requestedHighFidelity;
 
-  const {infiniteApiOptions: baseApiOptions, other} = useLogsApiOptionsWithInfinite({
-    referrer: _referrer,
-    autoRefresh,
-    highFidelity,
-  });
+  const {
+    infiniteApiOptions: baseApiOptions,
+    pageApiOptions: basePageApiOptions,
+    other,
+  } = useLogsApiOptionsWithInfinite({referrer: _referrer, autoRefresh, highFidelity});
   const infiniteApiOptions = anchor ? anchoredApiOptions : baseApiOptions;
+  const pageApiOptions = anchor ? anchoredPageApiOptions : basePageApiOptions;
   const queryKeyWithInfinite = infiniteApiOptions.queryKey;
   const queryClient = useQueryClient();
 
@@ -102,13 +121,20 @@ export function useInfiniteLogsQuery({
     [sortBys, autoRefresh, highFidelity]
   );
   const getNextPageParam = useCallback(
-    (data: ApiResponse<EventsLogsResult>, _: unknown, pageParam: LogPageParam) =>
-      getLogPageParam(
+    (data: ApiResponse<EventsLogsResult>, _: unknown, pageParam: LogPageParam) => {
+      const nextPageParam = getLogPageParam(
         'next',
         sortBys.slice(),
         autoRefresh,
         highFidelity
-      )(data, _, pageParam),
+      )(data, _, pageParam);
+      return (
+        nextPageParam && {
+          ...nextPageParam,
+          previousBytesScanned: getTotalBytesScanned(data, pageParam),
+        }
+      );
+    },
     [sortBys, autoRefresh, highFidelity]
   );
 
@@ -117,51 +143,38 @@ export function useInfiniteLogsQuery({
     [anchor, autoRefresh, sortBys]
   );
 
+  const maxPages = useMaxPages(queryKeyWithInfinite);
+
   const queryResult = useInfiniteQuery({
+    // Without this, react-query types `data.pageParams` as `unknown[]`.
+    select: infiniteData => infiniteData,
     queryKey: queryKeyWithInfinite,
     queryFn: async ({pageParam, queryKey, client, signal, meta}) => {
-      const {url, options: baseOptions} = parseQueryKey(queryKey);
+      const {options: baseOptions} = parseQueryKey(queryKey);
 
-      // Build a v2 (non-infinite) query key for apiFetch — we drive pagination via
+      // Fetch each page with a non-infinite key — we drive pagination via
       // the query body, not via Link cursors, so we don't need apiFetchInfinite.
-      const fetchContext = {
-        client,
-        signal,
-        meta,
-      };
+      const fetchContext = {client, signal, meta};
 
       async function fetchPage(param: LogPageParam) {
         let response = await apiFetch<EventsLogsResult>({
           ...fetchContext,
-          queryKey: [
-            url,
-            {
-              ...baseOptions,
-              query: getParamBasedQuery(baseOptions?.query, param),
-            },
-            {infinite: false},
-          ],
+          queryKey: pageApiOptions(getParamBasedQuery(baseOptions.query, param)).queryKey,
         });
 
         if (
           !response.json?.data?.length && // no matches found
           response.json?.meta?.dataScanned === 'partial' && // partial scan performed
-          !baseOptions?.data?.highFidelity // not high fidelity mode
+          !baseOptions.data?.highFidelity && // not high fidelity mode
+          baseOptions.query?.sampling !== SAMPLING_MODE.LOW_PRIORITY
         ) {
-          const retryOptions: QueryKeyEndpointOptions = {
-            ...baseOptions,
-            query: {...baseOptions?.query, sampling: SAMPLING_MODE.HIGH_ACCURACY},
+          const retryQuery = {
+            ...baseOptions.query,
+            sampling: SAMPLING_MODE.HIGH_ACCURACY,
           };
           response = await apiFetch<EventsLogsResult>({
             ...fetchContext,
-            queryKey: [
-              url,
-              {
-                ...retryOptions,
-                query: getParamBasedQuery(retryOptions.query, param),
-              },
-              {infinite: false},
-            ],
+            queryKey: pageApiOptions(getParamBasedQuery(retryQuery, param)).queryKey,
           });
         }
 
@@ -198,11 +211,11 @@ export function useInfiniteLogsQuery({
     getPreviousPageParam,
     getNextPageParam,
     initialPageParam,
-    enabled: !disabled,
+    enabled: !disabled && querySpeedReady,
     staleTime:
       staleTimeOverride ??
       (autoRefresh ? Infinity : getStaleTimeForEventView(other.eventView)),
-    maxPages: maxPagesForLogsInfiniteQuery(queryClient, queryKeyWithInfinite),
+    maxPages,
     refetchIntervalInBackground: true, // Don't refetch when tab is not visible
   });
 
@@ -221,33 +234,51 @@ export function useInfiniteLogsQuery({
   } = queryResult;
 
   useEffect(() => {
-    // Remove empty pages from the query data. In the case of auto refresh it's possible that the most recent page in time is empty.
+    if (!data) {
+      return;
+    }
+
+    // Every fetch can add an empty page, so this runs each time `data` changes. Left in the cache, empty
+    // pages count towards `maxPages` and push out the pages that do have logs. Auto refresh adds one to the
+    // start each time there are no new logs.
+    //
+    // The first and last page always stay, because their link headers are still needed. The last one says if
+    // there are more logs to load, and the first one is how auto refresh tells that too many are coming in.
+    //
+    // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
     queryClient.setQueryData(queryKeyWithInfinite, oldData => {
       if (!oldData) {
-        return oldData;
+        return;
       }
 
-      if (highFidelity) {
-        // When high fidelity is enabled, the strategy for cleaning out the cached data is a little different.
-        // Each page contains the cursor to the next page so we can't just remove empty pages. Instead, we
-        // remove all empty pages excluding the first and last page. Those are always kept around.
-        // And allow react-query to pop off pages from the ends as needed once we reach max pages.
-        const keepPages = oldData.pages.map((page, index) => {
-          // always keep the first and last page
-          if (index === 0 || index === oldData.pages.length - 1) {
-            return true;
-          }
-          const pageLength = page.json?.data?.length ?? 0;
-          return pageLength !== 0;
-        });
+      const keepPages = oldData.pages.map(
+        (page, index) =>
+          index === 0 ||
+          index === oldData.pages.length - 1 ||
+          (page.json?.data?.length ?? 0) > 0
+      );
 
-        const pages = oldData.pages.filter((_, index) => keepPages[index]);
-        const pageParams = oldData.pageParams.filter((_, index) => keepPages[index]);
+      if (keepPages.every(Boolean)) {
+        return;
+      }
 
-        return {
-          pages,
-          pageParams,
-        };
+      return {
+        pages: oldData.pages.filter((_, index) => keepPages[index]),
+        pageParams: oldData.pageParams.filter((_, index) => keepPages[index]),
+      };
+    });
+  }, [data, queryClient, queryKeyWithInfinite]);
+
+  useEffect(() => {
+    if (highFidelity) {
+      return;
+    }
+
+    // Remove empty pages from the query data. In the case of auto refresh it's possible that the most recent page in time is empty.
+    // Skip the set when nothing is pruned: any set marks the query successful and clears a failed page's error.
+    queryClient.setQueryData(queryKeyWithInfinite, oldData => {
+      if (!oldData) {
+        return;
       }
 
       const pageIndexWithMostRecentTimestamp =
@@ -256,7 +287,7 @@ export function useInfiniteLogsQuery({
       if (
         (oldData.pages?.[pageIndexWithMostRecentTimestamp]?.json?.data?.length ?? 0) > 0
       ) {
-        return oldData;
+        return;
       }
 
       return {
@@ -272,50 +303,21 @@ export function useInfiniteLogsQuery({
 
   const {virtualStreamedTimestamp} = useVirtualStreaming({data, highFidelity});
 
-  // Due to the way we prune empty pages, we cannot simply compute the sum of bytes scanned
-  // for all pages as most empty pages would have been evicted already.
-  //
-  // Instead, we watch the last page loaded, and keep a running sum that is reset when
-  // the last page is falsey which corresponds to a query change.
-  const [totalBytesScanned, setTotalBytesScanned] = useState(0);
-  const lastPage = data?.pages?.[data?.pages?.length - 1];
-  useEffect(() => {
-    if (!lastPage) {
-      setTotalBytesScanned(0);
-      return;
-    }
+  const lastPage = data?.pages.at(-1);
+  const bytesScanned = lastPage
+    ? getTotalBytesScanned(lastPage, data?.pageParams.at(-1))
+    : 0;
 
-    const bytesScanned = lastPage.json.meta?.bytesScanned;
-    if (!defined(bytesScanned)) {
-      return;
-    }
+  const streaming = Boolean(virtualStreamedTimestamp);
+  const {rowsAt, routingHintsByRow} = useMemo(
+    () => prepareLogRows(data?.pages ?? [], streaming),
+    [data, streaming]
+  );
+  const _data = useMemo(
+    () => rowsAt(virtualStreamedTimestamp),
+    [rowsAt, virtualStreamedTimestamp]
+  );
 
-    setTotalBytesScanned(previousBytesScanned => previousBytesScanned + bytesScanned);
-  }, [lastPage]);
-
-  const {rows: _data, routingHintsByRow} = useMemo(() => {
-    const usedRowIds = new Set();
-    const hints = new Map<OurLogsResponseItem, string | undefined>();
-    const rows =
-      data?.pages.flatMap(page =>
-        page.json.data.filter(row => {
-          if (usedRowIds.has(row[OurLogKnownFieldKey.ID])) {
-            return false;
-          }
-
-          if (!isRowVisibleInVirtualStream(row, virtualStreamedTimestamp)) {
-            return false;
-          }
-
-          usedRowIds.add(row[OurLogKnownFieldKey.ID]);
-          hints.set(row, page.json.meta?.routingHint);
-          return true;
-        })
-      ) ?? [];
-    return {rows, routingHintsByRow: hints};
-  }, [data, virtualStreamedTimestamp]);
-
-  const pageCount = data?.pages?.length;
   const _meta = useMemo<EventsMetaType>(() => {
     return (
       data?.pages.reduce(
@@ -329,8 +331,7 @@ export function useInfiniteLogsQuery({
         {fields: {}, units: {}}
       ) ?? {fields: {}, units: {}}
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageCount]);
+  }, [data]);
 
   const _fetchPreviousPage = useCallback(() => {
     if (autoRefresh || hasPreviousPage) {
@@ -368,7 +369,8 @@ export function useInfiniteLogsQuery({
   const {shouldAutoFetchNextPage, resumeAutoFetch} = useAutoFetchWindow({
     queryKey: queryKeyWithInfinite,
     canAutoFetchNextPage,
-    isFetchingNextPage,
+    isError,
+    isFetching,
     nextPageCursor,
     fetchNextPage: _fetchNextPage,
   });
@@ -406,7 +408,7 @@ export function useInfiniteLogsQuery({
     canResumeAutoFetch: canAutoFetchNextPage,
     resumeAutoFetch,
     dataScanned,
-    bytesScanned: totalBytesScanned,
+    bytesScanned,
     anchor,
     anchorToLog,
     clearAnchor,

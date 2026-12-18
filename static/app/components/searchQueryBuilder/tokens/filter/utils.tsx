@@ -35,7 +35,7 @@ export const OP_LABELS = {
   [TermOperator.DOES_NOT_MATCH]: 'does not match regex',
 };
 
-export const DATE_OP_LABELS = {
+export const DATE_OP_LABELS: Partial<Record<TermOperator, string>> = {
   [TermOperator.GREATER_THAN]: 'is after',
   [TermOperator.GREATER_THAN_EQUAL]: 'is on or after',
   [TermOperator.LESS_THAN]: 'is before',
@@ -295,7 +295,7 @@ export function convertTokenTypeToValueType(tokenType: Token): FieldValueType {
   }
 }
 
-export function getLabelAndOperatorFromToken(token: TokenResult<Token.FILTER>) {
+export function getOperatorFromToken(token: TokenResult<Token.FILTER>) {
   let operator = token.operator;
 
   if (token.negated && token.operator === TermOperator.CONTAINS) {
@@ -306,18 +306,11 @@ export function getLabelAndOperatorFromToken(token: TokenResult<Token.FILTER>) {
     operator = TermOperator.DOES_NOT_END_WITH;
   } else if (token.negated && token.operator === TermOperator.MATCHES) {
     operator = TermOperator.DOES_NOT_MATCH;
-  } else if (token.operator === TermOperator.ENDS_WITH) {
-    operator = TermOperator.ENDS_WITH;
   } else if (token.negated) {
     operator = TermOperator.NOT_EQUAL;
   }
 
-  const label = OP_LABELS[operator] ?? operator;
-
-  return {
-    label,
-    operator,
-  };
+  return operator;
 }
 
 /**

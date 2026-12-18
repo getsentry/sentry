@@ -22,8 +22,8 @@ from sentry.issues.escalating.escalating import (
 )
 from sentry.issues.escalating.escalating_group_forecast import EscalatingGroupForecast
 from sentry.issues.grouptype import GroupCategory, ProfileFileIOGroupType
+from sentry.issues.lifecycle import IssueStateChange
 from sentry.models.group import Group, GroupStatus
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.testutils.cases import (
     PerformanceIssueTestCase,
@@ -286,7 +286,6 @@ class DailyGroupCountsEscalating(BaseGroupCounts):
         assert is_escalating(group) == (False, None)
         assert group.substatus == GroupSubStatus.UNTIL_ESCALATING
         assert group.status == GroupStatus.IGNORED
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @freeze_time(TIME_YESTERDAY)
     def test_hourly_count_query(self) -> None:
@@ -453,7 +452,7 @@ class ManageIssueStatesSnapshotTest(TestCase):
         produce_snapshot.reset_mock()
 
         with action_context_scope(source=ActionSource.SYSTEM, actor=SYSTEM_ACTOR):
-            manage_issue_states(group, GroupInboxReason.ESCALATING)
+            manage_issue_states(group, IssueStateChange.ESCALATING)
 
         assert produce_snapshot.called
 
@@ -463,16 +462,6 @@ class ManageIssueStatesSnapshotTest(TestCase):
         produce_snapshot.reset_mock()
 
         with action_context_scope(source=ActionSource.SYSTEM, actor=SYSTEM_ACTOR):
-            manage_issue_states(group, GroupInboxReason.ONGOING)
-
-        assert produce_snapshot.called
-
-    def test_unignored_emits_snapshot(self, produce_snapshot: mock.MagicMock) -> None:
-        group = self.create_group(status=GroupStatus.IGNORED, substatus=GroupSubStatus.FOREVER)
-
-        produce_snapshot.reset_mock()
-
-        with action_context_scope(source=ActionSource.SYSTEM, actor=SYSTEM_ACTOR):
-            manage_issue_states(group, GroupInboxReason.UNIGNORED)
+            manage_issue_states(group, IssueStateChange.ONGOING)
 
         assert produce_snapshot.called

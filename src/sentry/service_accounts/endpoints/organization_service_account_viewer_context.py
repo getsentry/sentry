@@ -26,7 +26,6 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -36,11 +35,8 @@ from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
-from sentry.seer.auth import SeerRpcViewerContextAuthentication
-from sentry.service_accounts.endpoints.organization_service_accounts import (
-    FEATURE_FLAG,
-    SERVICE_ACCOUNT_ID,
-)
+from sentry.seer.auth import SeerRpcViewerContextAuthentication, verified_viewer_context
+from sentry.service_accounts.endpoints.organization_service_accounts import SERVICE_ACCOUNT_ID
 from sentry.service_accounts.models import ServiceAccountReplica
 from sentry.viewer_context import (
     Actor,
@@ -68,7 +64,7 @@ class SeerSystemViewerContextPermission(BasePermission):
         return isinstance(request.successful_authenticator, SeerRpcViewerContextAuthentication)
 
     def has_object_permission(self, request: Request, view: object, obj: Organization) -> bool:
-        vc = getattr(request, "_seer_rpc_viewer_context", None)
+        vc = verified_viewer_context(request)
         if vc is None:
             return False
         return (
@@ -83,7 +79,7 @@ class OrganizationServiceAccountViewerContextEndpoint(OrganizationEndpoint):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
-    owner = ApiOwner.COMMUNITY
+    owner = ApiOwner.OWNERS_API
     authentication_classes = (SeerRpcViewerContextAuthentication,)
     permission_classes = (SeerSystemViewerContextPermission,)
 
@@ -102,12 +98,9 @@ class OrganizationServiceAccountViewerContextEndpoint(OrganizationEndpoint):
     def post(
         self, request: Request, organization: Organization, service_account_id: str
     ) -> Response:
-        if not features.has(FEATURE_FLAG, organization):
-            raise ResourceDoesNotExist
-
-        service_account = ServiceAccountReplica.objects.filter(
+        service_account = ServiceAccountReplica.objects.get_or_none(
             service_account_id=service_account_id, organization_id=organization.id, is_active=True
-        ).first()
+        )
         if service_account is None:
             raise ResourceDoesNotExist
 

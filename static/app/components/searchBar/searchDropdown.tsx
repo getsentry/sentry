@@ -97,9 +97,7 @@ export function SearchDropdown({
   );
 }
 
-type HeaderItemProps = {
-  group: SearchGroup;
-};
+type HeaderItemProps = {group: SearchGroup};
 
 function HeaderItem({group}: HeaderItemProps) {
   return (
@@ -221,10 +219,7 @@ function ItemTitle({item, searchSubstring, isChild}: ItemTitleProps) {
   );
 }
 
-type KindTagProps = {
-  kind: FieldKind;
-  deprecated?: boolean;
-};
+type KindTagProps = {kind: FieldKind; deprecated?: boolean};
 
 function KindTag({kind, deprecated}: KindTagProps) {
   if (deprecated) {
@@ -382,9 +377,7 @@ function DropdownDocumentation({
   return <Documentation>{documentation}</Documentation>;
 }
 
-type QueryItemProps = {
-  item: SearchItem;
-};
+type QueryItemProps = {item: SearchItem};
 
 function QueryItem({item}: QueryItemProps) {
   if (!item.value) {
@@ -462,7 +455,7 @@ const SearchItemsList = styled('ul')<{maxMenuHeight?: number}>`
 const SearchListItem = styled('li')<{isChild?: boolean; isDisabled?: boolean}>`
   scroll-margin: 40px 0;
   font-size: ${p => p.theme.font.size.lg};
-  padding: 4px ${p => p.theme.space.xl};
+  padding: ${p => p.theme.space.xs} ${p => p.theme.space.xl};
 
   min-height: ${p => (p.isChild ? '30px' : '36px')};
   ${p =>

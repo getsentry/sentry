@@ -69,9 +69,7 @@ function AsyncSearchCompactSelect({
   const {data: options = defaultOptions, isFetching} = useQuery({
     queryKey: [url, {field: searchField, query: debouncedSearch}],
     queryFn: (): Promise<Array<SelectOption<string>>> =>
-      api.requestPromise(url, {
-        query: {field: searchField, query: debouncedSearch},
-      }),
+      api.requestPromise(url, {query: {field: searchField, query: debouncedSearch}}),
     enabled: !!debouncedSearch,
     staleTime: 30_000,
     placeholderData: previousData => (debouncedSearch ? previousData : undefined),
@@ -219,9 +217,7 @@ function useLazyPerItemSelectors({
     queries: itemsToFetch.map(itemKey => ({
       queryKey: [statusUrl, {field: 'status', project: itemKey}] as const,
       queryFn: (): Promise<Array<{label: string; value: string}>> =>
-        api.requestPromise(statusUrl!, {
-          query: {field: 'status', project: itemKey},
-        }),
+        api.requestPromise(statusUrl!, {query: {field: 'status', project: itemKey}}),
       staleTime: 30_000,
     })),
     combine: queryResults => {
@@ -355,10 +351,8 @@ export function ChoiceMapperTable({
                   {...getSelector(itemKey, fieldKey)}
                   options={transformMappedChoices(getSelector(itemKey, fieldKey))}
                   disabled={disabled || loadingItems.has(itemKey)}
-                  isLoading={loadingItems.has(itemKey)}
-                  onChange={(v: {value: string | number | null} | null) =>
-                    setValue(itemKey, fieldKey, v ? v.value : null)
-                  }
+                  loading={loadingItems.has(itemKey)}
+                  onChange={option => setValue(itemKey, fieldKey, option?.value ?? null)}
                   value={value[itemKey]?.[fieldKey] ?? null}
                 />
               </Stack>

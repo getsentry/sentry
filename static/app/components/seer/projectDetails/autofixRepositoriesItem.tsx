@@ -16,14 +16,14 @@ import {
 } from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {RepoProviderIcon} from 'sentry/components/repositories/repoProviderIcon';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
-import {t, tct, tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {AvatarProject} from 'sentry/types/project';
 import {getIntegrationDisplayName} from 'sentry/utils/integrationUtil';
-import {isSeerTokenBasedBillingOnboardingEnabled} from 'sentry/utils/seer/isSeerTokenBasedBillingOnboardingEnabled';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {getMutateSeerProjectRepoOptions} from 'sentry/utils/seer/seerProjectRepos';
 import type {SeerProjectReposResponse} from 'sentry/utils/seer/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -97,12 +97,8 @@ export function AutofixRepositoriesItem({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      branchOverrides: repository.branchOverrides,
-    },
-    validators: {
-      onDynamic: repoSchema,
-    },
+    defaultValues: {branchOverrides: repository.branchOverrides},
+    validators: {onDynamic: repoSchema},
     listeners: {
       onChangeDebounceMs: 1000,
       onChange: ({formApi}) => formApi.handleSubmit(),
@@ -112,8 +108,8 @@ export function AutofixRepositoriesItem({
 
   return (
     <Fragment>
-      <SimpleTable.Row style={isExpanded ? {borderBottom: 'none'} : undefined}>
-        <SimpleTable.RowCell
+      <Table.Row style={isExpanded ? {borderBottom: 'none'} : undefined}>
+        <Table.RowCell
           align="center"
           gap="sm"
           height="100%"
@@ -131,27 +127,23 @@ export function AutofixRepositoriesItem({
               {[repository.owner, repository.name].filter(Boolean).join('/')}
             </Text>
           </RowButton>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
 
-        <SimpleTable.RowCell gap="lg" align="center" justify="end">
+        <Table.RowCell gap="lg" align="center" justify="end">
           <Flex align="center" gap="sm">
             <RepoProviderIcon provider={repository.provider} size="sm" />
             <Text size="sm">{providerDisplayName}</Text>
           </Flex>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
 
-        {!isSeerTokenBasedBillingOnboardingEnabled(organization) && (
-          <SimpleTable.RowCell>
+        {!isTokenBilledSeerEnabled(organization) && (
+          <Table.RowCell>
             <Confirm
               disabled={!canWrite}
               onConfirm={() => onRemoveRepo({repoId: repository.repositoryId})}
-              header={
-                <Heading as="h4">
-                  {tct('Are you sure you want to remove [repo] from Autofix?', {
-                    repo: <code>{repository.name}</code>,
-                  })}
-                </Heading>
-              }
+              header={t('Are you sure you want to remove %(repo)s from Autofix?', {
+                repo: repository.name,
+              })}
               message={
                 repositories.length > 1
                   ? tn(
@@ -176,12 +168,12 @@ export function AutofixRepositoriesItem({
                 variant="transparent"
               />
             </Confirm>
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         )}
-      </SimpleTable.Row>
+      </Table.Row>
 
       {isExpanded && (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <Stack
             gap="lg"
             justify="between"
@@ -334,7 +326,7 @@ export function AutofixRepositoriesItem({
                 mutationOptions={mutationOptions}
               >
                 {field => (
-                  <Stack gap="sm" borderTop="primary" paddingTop="lg">
+                  <Stack gap="sm" borderTopColor="primary" paddingTop="lg">
                     <Heading as="h4">{t('Context for Seer')}</Heading>
                     <field.TextArea
                       size="sm"
@@ -351,7 +343,7 @@ export function AutofixRepositoriesItem({
               </AutoSaveForm>
             )}
           </Stack>
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       )}
     </Fragment>
   );

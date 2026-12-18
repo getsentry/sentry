@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Hotkey} from '@sentry/scraps/hotkey';
@@ -27,6 +27,7 @@ export function AskSeerButton() {
       aria-label={state === 'thinking' ? t('Seer is thinking...') : t('Ask Seer')}
       aria-expanded={isOpen ? true : undefined}
       tooltipProps={{
+        'aria-label': t('Ask Seer shortcut'),
         title: (
           <Flex align="center" gap="sm">
             {t('Ask Seer')}
@@ -98,7 +99,7 @@ const SeerLoader = styled(Flex)`
 `;
 
 const SeerButton = styled(Button)`
-  > span:last-child {
+  && > [data-button-label] {
     overflow: visible;
   }
 `;

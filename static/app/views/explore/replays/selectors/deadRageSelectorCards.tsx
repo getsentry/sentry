@@ -177,7 +177,7 @@ function SelectorCardPlaceholder() {
   return (
     <Fragment>
       <Container paddingTop="md" />
-      <LoadingContainer borderTop="muted">
+      <LoadingContainer borderTopColor="secondary">
         <Stack gap="xs">
           <Placeholder style={{height: '32px'}} />
           <Placeholder style={{height: '32px'}} />
@@ -300,5 +300,5 @@ const EmptyHeader = styled(Flex)`
 `;
 
 const StyledEmptyStateWarning = styled(EmptyStateWarning)`
-  padding: 24px;
+  padding: ${p => p.theme.space['2xl']};
 `;

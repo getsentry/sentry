@@ -15,23 +15,14 @@ from scm.types import (
     Author,
     CreatePullRequestCommentProtocol,
     CreatePullRequestCommentReactionProtocol,
-    CreatePullRequestReviewReactionProtocol,
     CreateReviewCommentReactionProtocol,
-    DeletePullRequestCommentReactionProtocol,
-    DeletePullRequestReviewReactionProtocol,
-    DeleteReviewCommentReactionProtocol,
     DiffLine,
-    GetAuthenticatedActorProtocol,
-    GetPullRequestCommentReactionsProtocol,
     GetPullRequestProtocol,
     GetPullRequestReviewProtocol,
     GetRepositoryUserPermissionProtocol,
-    GetReviewCommentReactionsProtocol,
     GetReviewCommentsProtocol,
     PaginationParams,
     Reaction,
-    ReactionResult,
-    ResourceId,
     Review,
     ReviewComment,
 )
@@ -55,6 +46,7 @@ from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
 from sentry.seer.autofix.feature.dispatch import (
     continue_single_run_from_pr_feedback,
+    get_run_billing_feature,
     require_autofix_run_for_group,
 )
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
@@ -73,10 +65,17 @@ from sentry.seer.autofix.pr_iteration.emit import (
     trigger_pr_iteration_details,
 )
 from sentry.seer.autofix.pr_iteration.feedback import (
+    NOT_REQUESTED,
     Feedback,
     automated_iteration_allowed,
+    feedback_allowed_by_project,
     feedback_kind,
     feedback_text,
+)
+from sentry.seer.autofix.pr_iteration.feedback_reactions import (
+    sync_feedback_reactions,
+    track_feedback,
+    track_started_turn,
 )
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import (
     ConsumeTask,
@@ -88,7 +87,6 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.check_suite import (
     MissingCheckSuiteAutofixRun,
 )
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
-    GithubIssueComment,
     GithubPrCommentFeedbackSource,
     GithubPrCommentFeedbackType,
     GithubPrCommentUser,
@@ -105,10 +103,23 @@ from sentry.seer.autofix.pr_iteration.missing_permissions import (
     block_iteration_for_missing_permissions,
     post_missing_permissions_comment,
 )
+from sentry.seer.autofix.pr_iteration.nudge import (
+    NudgeKind,
+    post_not_requested_nudge,
+    queue_not_requested_nudge,
+)
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
+    clear_stranded_action,
+    feedback_prompt,
     get_out_of_credits,
     mark_out_of_credits,
+    stopped_mid_turn_for_credits,
     take_out_of_credits,
+)
+from sentry.seer.autofix.pr_iteration.out_of_credits_comment import (
+    clear_out_of_credits_comment,
+    post_out_of_credits_comment,
+    queue_out_of_credits_comment,
 )
 from sentry.seer.autofix.pr_iteration.pause import (
     PauseReason,
@@ -128,12 +139,15 @@ from sentry.seer.autofix.pr_iteration.queue import (
     count_queued_autofix_feedback,
     enqueue_autofix_feedback,
     pop_queued_autofix_feedback,
+    record_skipped_autofix_feedback,
+    release_in_flight_autofix_feedback,
     requeue_autofix_feedback,
 )
 from sentry.seer.autofix.pr_iteration.sweep import sweep_stale_pr_iterations
 from sentry.seer.autofix.pr_iteration.tracing import set_pr_iteration_attributes
 from sentry.seer.autofix.single_run import is_single_run
 from sentry.seer.autofix.steps import AutofixStep
+from sentry.seer.credits import SeerCreditDenialReason
 from sentry.seer.models import SeerApiError, SeerPermissionError, SeerUnavailableError
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -429,6 +443,68 @@ def comment_on_missing_permissions(
 
 
 @instrumented_task(
+    name="sentry.tasks.autofix.nudge_not_requested_feedback",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def nudge_not_requested_feedback(
+    run_id: int,
+    organization_id: int,
+    repository_id: int,
+    pr_number: int,
+    kind: str,
+    *args: Any,
+    **kwargs: Any,
+) -> None:
+    """Post the run's one comment saying how to ask for feedback the project gate skipped.
+
+    Split out of the skip so the GitHub call never runs inside a webhook
+    task's deadline. See ``pr_iteration.nudge``.
+    """
+    organization = _organization_for_gate(run_id, organization_id)
+    if organization is None:
+        return
+
+    post_not_requested_nudge(
+        organization=organization,
+        run_id=run_id,
+        repository_id=repository_id,
+        pr_number=pr_number,
+        kind=NudgeKind(kind),
+    )
+
+
+@instrumented_task(
+    name="sentry.tasks.autofix.comment_on_out_of_credits",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def comment_on_out_of_credits(
+    run_id: int,
+    organization_id: int,
+    pr_numbers_by_repo: dict[str, int],
+    denial_reason: str | None,
+    *args: Any,
+    **kwargs: Any,
+) -> None:
+    """Post the comment saying PR iteration stopped for Seer credits, once per credit stop.
+
+    Split out of the refusal so the GitHub call never runs inside a webhook task's
+    deadline or the completion hook. See ``pr_iteration.out_of_credits_comment``.
+    """
+    organization = _organization_for_gate(run_id, organization_id)
+    if organization is None:
+        return
+
+    post_out_of_credits_comment(
+        organization=organization,
+        run_id=run_id,
+        pr_numbers_by_repo=pr_numbers_by_repo,
+        denial_reason=denial_reason,
+    )
+
+
+@instrumented_task(
     name="sentry.tasks.autofix.consume_queued_feedback",
     namespace=seer_tasks,
     processing_deadline_duration=60,
@@ -648,7 +724,7 @@ def _drain_queued_autofix_feedback(
 ) -> None:
     """Pop this run's queued feedback and hand whatever survives to the agent."""
     group = (
-        Group.objects.filter(id=group_id, project__organization_id=organization_id).first()
+        Group.objects.get_or_none(id=group_id, project__organization_id=organization_id)
         if group_id
         else None
     )
@@ -683,12 +759,24 @@ def _drain_queued_autofix_feedback(
     # Redo it here if necessary.
     out_of_credits = get_out_of_credits(run_id=run_id, organization_id=organization_id)
     stranded_action = out_of_credits.stranded_action if out_of_credits else None
-    if stranded_action is not None:
+    if stranded_action is not None and all_changes_pushed:
+        # Something else already did it, e.g. Retry PR in the UI. Work resumed, so the
+        # next credit stop gets its own comment.
         take_out_of_credits(run_id=run_id, organization_id=organization_id)
+        clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+        sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     if stranded_action is not None and not all_changes_pushed:
         from sentry.seer.autofix.pr_iteration.completion import redo_stranded_action
 
+        clear_stranded_action(run_id=run_id, organization_id=organization_id)
         redo_stranded_action(log_ctx, group, run_id, state, stranded_action)
+        # A redo refused for credits marks the run again. Otherwise work resumed, so the next
+        # credit stop gets its own comment.
+        refused = get_out_of_credits(run_id=run_id, organization_id=organization_id)
+        if refused is None or refused.stranded_action is None:
+            take_out_of_credits(run_id=run_id, organization_id=organization_id)
+            clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+            sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
         log_ctx.info(
             "autofix.pr_iteration.consume_feedback.drain",
             outcome="redo_stranded_action",
@@ -776,6 +864,19 @@ def _drain_queued_autofix_feedback(
 
         consumable_items.append(item)
 
+    # Backstop for the project gate the producers apply before queueing: the
+    # setting can be turned off while feedback waits in the queue.
+    project_allowed_items: list[QueuedAutofixFeedback] = []
+    for item in consumable_items:
+        project_decision = feedback_allowed_by_project(
+            organization_id=organization_id, group_id=group.id, feedback=item.feedback
+        )
+        if project_decision.ok:
+            project_allowed_items.append(item)
+        else:
+            dropped.append(_dropped_feedback(item.feedback, project_decision.reason))
+    consumable_items = project_allowed_items
+
     # The same automated-iteration check `trigger_consume_pr_iteration_feedback`
     # applies before scheduling a consume. It has to run again here: the completion hook
     # schedules a drain without it, and a deferred consume can fire long after
@@ -799,6 +900,10 @@ def _drain_queued_autofix_feedback(
             if run_decision.reason == "hard_cap_reached":
                 _hand_off_exhausted_cap(log_ctx, blocked_items)
     feedback_items = [item.feedback for item in consumable_items]
+    consumable_ids = {id(item) for item in consumable_items}
+    release_in_flight_autofix_feedback(
+        run_id, [item for item in queued_items if id(item) not in consumable_ids]
+    )
 
     if not feedback_items:
         log_ctx.info(
@@ -849,6 +954,7 @@ def _drain_queued_autofix_feedback(
         feedback_ids=[item.feedback.feedback_id for item in consumable_items],
         referrer=referrer.value,
         actor_user_id=actor_user_id,
+        finishes_stopped_turn=stopped_mid_turn_for_credits(state),
     )
 
     if iteration_id is not None:
@@ -866,8 +972,9 @@ def _drain_queued_autofix_feedback(
             feedback_bot_logins=bot_logins_for_feedback([item.source for item in feedback_items]),
         )
 
-    if out_of_credits is not None:
-        take_out_of_credits(run_id=run_id, organization_id=organization_id)
+    # A turn that credits stopped partway took its feedback off the queue, so the prompt asks
+    # the agent to finish it first.
+    prompt = feedback_prompt(state, feedback_text(feedback_items))
 
     # a drain (from the log above) with no trigger autofix agent below it means this call never came back.
     try:
@@ -890,19 +997,22 @@ def _drain_queued_autofix_feedback(
             continue_single_run_from_pr_feedback(
                 agent_run,
                 group,
+                reply=prompt,
                 feedback=feedback_items,
                 iteration_index=get_open_iteration_index(state),
                 iteration_id=iteration_id,
                 commit_author=commit_author,
                 referrer=referrer,
+                billing_feature=get_run_billing_feature(state),
             )
         else:
             trigger_autofix_agent(
                 group=group,
                 step=AutofixStep.PR_ITERATION,
                 referrer=referrer,
+                billing_feature=get_run_billing_feature(state),
                 run_id=run_id,
-                user_context=feedback_text(feedback_items),
+                user_context=prompt,
                 feedback=feedback_items,
                 actor_user_id=actor_user_id,
                 commit_author=commit_author,
@@ -938,9 +1048,14 @@ def _drain_queued_autofix_feedback(
                 group_id=group.id,
                 state=state,
                 items=consumable_items,
+                denial_reason=error.denial_reason,
             )
+        else:
+            release_in_flight_autofix_feedback(run_id, consumable_items)
         return
     except Exception as error:
+        # The pause below doesn't clear this for a legacy run with no SeerRun.
+        release_in_flight_autofix_feedback(run_id, consumable_items)
         _stop_after_drain_failure(
             log_ctx=log_ctx,
             run_id=run_id,
@@ -959,6 +1074,11 @@ def _drain_queued_autofix_feedback(
         _record_drain_outcome("failed", trigger_source)
         raise
 
+    if out_of_credits is not None:
+        take_out_of_credits(run_id=run_id, organization_id=organization_id)
+    # Work resumed, so the next credit stop gets its own comment.
+    clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+    track_started_turn(run_id, organization_id, state, feedback_items)
     log_ctx.info(
         "autofix.pr_iteration.consume_feedback.trigger_agent",
         outcome="started",
@@ -976,6 +1096,7 @@ def _hold_for_credits(
     group_id: int,
     state: SeerRunState,
     items: Sequence[QueuedAutofixFeedback],
+    denial_reason: SeerCreditDenialReason | None,
 ) -> None:
     """Put a batch refused for credits back, so the next trigger after a top-up runs it."""
     requeue_autofix_feedback(run_id, items)
@@ -993,7 +1114,10 @@ def _hold_for_credits(
         organization_id=organization_id,
         reason=PrIterationOutcome.SENTRY_OUT_OF_CREDITS.value,
     )
-    mark_out_of_credits(run_id=run_id, organization_id=organization_id)
+    mark_out_of_credits(run_id=run_id, organization_id=organization_id, denial_reason=denial_reason)
+    queue_out_of_credits_comment(
+        run_id=run_id, organization_id=organization_id, state=state, denial_reason=denial_reason
+    )
 
 
 def _stop_after_drain_failure(
@@ -1070,104 +1194,6 @@ def _add_comment_reaction(
             )
     except Exception as e:
         sentry_sdk.capture_exception(e)
-
-
-def _delete_own_comment_eyes_reaction(
-    scm: SourceCodeManager,
-    *,
-    source_type: GithubPrCommentFeedbackType,
-    pr_number: int,
-    comment_id: int,
-) -> None:
-    """Remove the :eyes: we added at trigger time, completing the :eyes:->:tada: swap.
-
-    Both top-level PR comments and inline review comments get the trigger-time
-    :eyes:, so both are cleaned up here. GitHub keeps issue-comment and
-    review-comment reactions in separate namespaces, so the get/delete calls are
-    dispatched off ``source_type``.
-    """
-    if not isinstance(scm, GetAuthenticatedActorProtocol):
-        logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-        return
-
-    def _own_eyes_reaction_ids(reactions: list[ReactionResult], actor_id: ResourceId) -> list[str]:
-        return [
-            str(reaction["id"])
-            for reaction in reactions
-            if reaction["content"] == "eyes"
-            and (author := reaction.get("author")) is not None
-            and author["id"] == actor_id
-        ]
-
-    try:
-        actor = scm_actions.get_authenticated_actor(scm)
-        actor_id = actor["data"]["id"]
-
-        # GitHub keeps issue-comment and review-comment reactions in separate
-        # namespaces, so the get/delete calls are dispatched off ``source_type``.
-        if source_type == "github-pr-review-comment":
-            if not (
-                isinstance(scm, GetReviewCommentReactionsProtocol)
-                and isinstance(scm, DeleteReviewCommentReactionProtocol)
-            ):
-                logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-                return
-            result = scm_actions.get_review_comment_reactions(scm, str(pr_number), str(comment_id))
-            for reaction_id in _own_eyes_reaction_ids(result["data"], actor_id):
-                scm_actions.delete_review_comment_reaction(
-                    scm, str(pr_number), str(comment_id), reaction_id
-                )
-        else:
-            if not (
-                isinstance(scm, GetPullRequestCommentReactionsProtocol)
-                and isinstance(scm, DeletePullRequestCommentReactionProtocol)
-            ):
-                logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-                return
-            result = scm_actions.get_pull_request_comment_reactions(
-                scm, str(pr_number), str(comment_id)
-            )
-            for reaction_id in _own_eyes_reaction_ids(result["data"], actor_id):
-                scm_actions.delete_pull_request_comment_reaction(
-                    scm, str(pr_number), str(comment_id), reaction_id
-                )
-    except Exception:
-        logger.exception("autofix.pr_iteration.completion_reaction.delete_eyes_failed")
-
-
-def _add_review_reaction(
-    scm: SourceCodeManager,
-    *,
-    pr_number: int,
-    review_id: int,
-    reaction: Reaction,
-) -> None:
-    """React to a submitted PR review's body via the SCM platform."""
-    if not isinstance(scm, CreatePullRequestReviewReactionProtocol):
-        logger.warning("autofix.pr_iteration.review_trigger.unsupported_provider")
-        return
-    try:
-        scm_actions.create_pull_request_review_reaction(
-            scm, str(pr_number), str(review_id), reaction
-        )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-
-
-def _delete_own_review_eyes_reaction(
-    scm: SourceCodeManager,
-    *,
-    pr_number: int,
-    review_id: int,
-) -> None:
-    """Remove the :eyes: we added to a review body at trigger time."""
-    if not isinstance(scm, DeletePullRequestReviewReactionProtocol):
-        logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-        return
-    try:
-        scm_actions.delete_pull_request_review_reaction(scm, str(pr_number), str(review_id), "eyes")
-    except Exception:
-        logger.exception("autofix.pr_iteration.completion_reaction.delete_eyes_failed")
 
 
 def _comment_pr_iteration_ineligible(
@@ -1341,7 +1367,7 @@ def _resolve_run_for_pr_comment(
     every cell holding an org on the installation. The stop command therefore
     stays silent and leaves the answer to the cell that owns the run.
     """
-    repo = Repository.objects.filter(id=repo_id, organization_id=organization_id).first()
+    repo = Repository.objects.get_or_none(id=repo_id, organization_id=organization_id)
     if repo is None:
         logger.info(
             "autofix.pr_iteration.comment_trigger.missing_repo",
@@ -1460,10 +1486,11 @@ def _resolve_run_for_pr_comment(
     return ResolvedPrCommentRun(agent_state=agent_state, scm=scm, actor_user=actor_user)
 
 
-# When a Seer lookup gets a server error (during a deploy, say), tasks that
-# start with one try again every minute for five minutes, giving Seer time to
-# recover. Once those run out, the worker reports NoRetriesRemainingError. Other
-# errors, including hitting the processing deadline, are not retried.
+# When a Seer lookup gets a server error or times out (during a deploy, say),
+# tasks that start with one try again every minute for five minutes, giving Seer
+# time to recover. Once those run out, the worker reports
+# NoRetriesRemainingError. Other errors, including hitting the processing
+# deadline, are not retried.
 SEER_UNAVAILABLE_RETRY = Retry(on=(SeerUnavailableError,), times=6, delay=60)
 
 
@@ -1615,17 +1642,7 @@ def _trigger_pr_iteration_from_comment(
 
     metrics.incr("autofix.pr_iteration.comment_trigger.success")
 
-    comment_id = comment.id
-    if comment_id is None:
-        return None
-
-    _add_comment_reaction(
-        resolved.scm,
-        source_type=source.type,
-        pr_number=pr_number,
-        comment_id=comment_id,
-        reaction="eyes",
-    )
+    track_feedback(agent_state.run_id, organization_id, repo_id, pr_number, [feedback_obj])
 
     logger.info(
         "autofix.pr_iteration.comment_trigger.success",
@@ -1935,7 +1952,7 @@ def _trigger_pr_iteration_from_review(
         "author_is_bot": author_is_bot,
     }
 
-    repo = Repository.objects.filter(id=repo_id, organization_id=organization_id).first()
+    repo = Repository.objects.get_or_none(id=repo_id, organization_id=organization_id)
     if repo is None:
         logger.info("autofix.pr_iteration.review_trigger.missing_repo", extra=log_extra)
         return None
@@ -2074,12 +2091,51 @@ def _trigger_pr_iteration_from_review(
     if group_id is None:
         raise ValueError(f"Missing group id in agent run {agent_state.run_id}")
 
+    # Judged per item: with the project's setting off, only the comments that
+    # mention @sentry are queued, not the rest of their review.
+    skipped: list[tuple[Feedback, str]] = []
+    allowed_items: list[Feedback] = []
+    for feedback_obj in feedback_items:
+        project_decision = feedback_allowed_by_project(
+            organization_id=organization_id, group_id=group_id, feedback=feedback_obj
+        )
+        if project_decision.ok:
+            allowed_items.append(feedback_obj)
+        else:
+            skipped.append((feedback_obj, project_decision.reason))
+    feedback_items = allowed_items
+
+    # Nothing left to queue opens no iteration row: nothing will run it.
     log_ctx = bootstrap_iteration(
         logger=logger,
         run_state=agent_state,
         organization_id=organization_id,
         group_id=group_id,
+        create=bool(feedback_items),
     )
+    for feedback_obj, reason in skipped:
+        record_skipped_autofix_feedback(
+            log_ctx=log_ctx,
+            feedback=feedback_obj,
+            reason=reason,
+            referrer=AutofixReferrer.GITHUB_PR_REVIEW,
+            run_state=agent_state,
+        )
+    if not feedback_items:
+        metrics.incr("autofix.pr_iteration.review_trigger.not_requested")
+        logger.info("autofix.pr_iteration.review_trigger.not_requested", extra=log_extra)
+        # Only when the whole review was skipped: a reviewer who mentioned
+        # @sentry on one comment already knows how to ask.
+        if any(reason == NOT_REQUESTED for _, reason in skipped):
+            queue_not_requested_nudge(
+                run_id=agent_state.run_id,
+                organization_id=organization_id,
+                repository_id=repo_id,
+                pr_number=pr_number,
+                kind=NudgeKind.REVIEW,
+            )
+        return None
+
     for feedback_obj in feedback_items:
         enqueue_autofix_feedback(
             log_ctx=log_ctx,
@@ -2111,25 +2167,8 @@ def _trigger_pr_iteration_from_review(
     # TODO: doesn't cover consume's other drop paths (group missing, processing,
     # cap hit mid-drain) — reconcile with consume's outcome later.
     if decision.task is not None:
-        for feedback_obj in feedback_items:
-            source = feedback_obj.source
-            if not source.should_consume(agent_state).ok:
-                continue
-            match source:
-                case GithubPrReviewBodyFeedbackSource():
-                    _add_review_reaction(
-                        scm, pr_number=pr_number, review_id=review_id, reaction="eyes"
-                    )
-                case GithubPrReviewCommentFeedbackSource(
-                    comment=GithubIssueComment(id=int() as comment_id)
-                ):
-                    _add_comment_reaction(
-                        scm,
-                        source_type=source.type,
-                        pr_number=pr_number,
-                        comment_id=comment_id,
-                        reaction="eyes",
-                    )
+        consumable = [item for item in feedback_items if item.source.should_consume(agent_state).ok]
+        track_feedback(agent_state.run_id, organization_id, repo_id, pr_number, consumable)
 
     metrics.incr("autofix.pr_iteration.review_trigger.success")
     logger.info("autofix.pr_iteration.review_trigger.success", extra=log_extra)

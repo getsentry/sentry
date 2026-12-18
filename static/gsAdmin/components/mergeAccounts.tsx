@@ -2,9 +2,9 @@ import {queryOptions, useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -14,10 +14,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
-type Props = ModalRenderProps & {
-  onAction: (data: any) => void;
-  userId: string;
-};
+type Props = ModalRenderProps & {onAction: (data: any) => void; userId: string};
 
 const mergeSchema = z.object({
   users: z.array(z.custom<User>()).min(1, 'Select at least one account'),
@@ -26,9 +23,7 @@ const defaultValues: z.infer<typeof mergeSchema> = {users: []};
 
 export function MergeAccountsModal(props: Props) {
   const {userId, onAction, closeModal, Header, Body, Footer} = props;
-  const endpoint = getApiUrl('/users/$userId/merge-accounts/', {
-    path: {userId},
-  });
+  const endpoint = getApiUrl('/users/$userId/merge-accounts/', {path: {userId}});
   const accountsQueryOptions = apiOptions.as<{users: User[]}>()(
     '/users/$userId/merge-accounts/',
     {path: {userId}, staleTime: 0}
@@ -45,11 +40,7 @@ export function MergeAccountsModal(props: Props) {
   const doMergeMutation = useMutation({
     mutationFn: (userIds: string[]) => {
       toast.loading('Saving changes...');
-      return fetchMutation({
-        url: endpoint,
-        method: 'POST',
-        data: {users: userIds},
-      });
+      return fetchMutation({url: endpoint, method: 'POST', data: {users: userIds}});
     },
     onSuccess: () => {
       toast.dismiss();
@@ -80,9 +71,7 @@ export function MergeAccountsModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Merge Accounts</Heading>
-      </Header>
+      <Header title="Merge Accounts" />
       <Body>
         <Stack gap="sm">
           <Text as="p">Selected accounts will be merged into this user.</Text>
@@ -122,9 +111,7 @@ export function MergeAccountsModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end">
-          <form.SubmitButton>Merge Account(s)</form.SubmitButton>
-        </Flex>
+        <form.SubmitButton>Merge Account(s)</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

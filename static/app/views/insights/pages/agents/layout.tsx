@@ -5,7 +5,7 @@ import {ModuleName} from 'sentry/views/insights/types';
 
 import {AgentsPageHeader} from './agentsPageHeader';
 
-function AgentsLayout() {
+export default function AgentsLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -15,5 +15,3 @@ function AgentsLayout() {
     </Fragment>
   );
 }
-
-export default AgentsLayout;

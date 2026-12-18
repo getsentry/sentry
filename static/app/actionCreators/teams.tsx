@@ -17,16 +17,6 @@ type OrgAndTeamSlug = OrgSlug & {teamId: string};
  */
 type MemberId = {memberId: string};
 
-// Fetch user teams for current org and place them in the team store
-export async function fetchUserTeams(api: Client, params: OrgSlug) {
-  const teams = await api.requestPromise(
-    getApiUrl('/organizations/$organizationIdOrSlug/user-teams/', {
-      path: {organizationIdOrSlug: params.orgId},
-    })
-  );
-  TeamStore.loadUserTeams(teams);
-}
-
 export function updateTeamSuccess(teamId: OrgAndTeamSlug['teamId'], data: Team) {
   TeamStore.onUpdateSuccess(teamId, data);
 }
@@ -46,9 +36,7 @@ export async function joinTeamPromise(
         },
       }
     ),
-    {
-      method: 'POST',
-    }
+    {method: 'POST'}
   );
 
   TeamStore.onUpdateSuccess(params.teamId, data);
@@ -71,9 +59,7 @@ export async function leaveTeamPromise(
         },
       }
     ),
-    {
-      method: 'DELETE',
-    }
+    {method: 'DELETE'}
   );
 
   TeamStore.onUpdateSuccess(params.teamId, data);
@@ -85,14 +71,9 @@ export function removeTeam(api: Client, params: OrgAndTeamSlug) {
   return api
     .requestPromise(
       getApiUrl('/teams/$organizationIdOrSlug/$teamIdOrSlug/', {
-        path: {
-          organizationIdOrSlug: params.orgId,
-          teamIdOrSlug: params.teamId,
-        },
+        path: {organizationIdOrSlug: params.orgId, teamIdOrSlug: params.teamId},
       }),
-      {
-        method: 'DELETE',
-      }
+      {method: 'DELETE'}
     )
     .then(
       data => {

@@ -15,6 +15,7 @@ import {ReplayUnsupportedAlert} from 'sentry/components/replays/alerts/replayUns
 import {replayPlatforms} from 'sentry/data/platformCategories';
 import {t, tct} from 'sentry/locale';
 import {useReplayOnboardingSidebarPanel} from 'sentry/utils/replays/hooks/useReplayOnboarding';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -23,7 +24,6 @@ import {
   WidgetContainer,
 } from 'sentry/views/explore/profiling/landing/styles';
 import {useAllMobileProj} from 'sentry/views/explore/replays/detail/useAllMobileProj';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ReplayPanel} from './replayPanel';
 
@@ -156,7 +156,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
               'To learn more about how we’ve optimized our SDK, please visit [link:our docs].',
               {
                 link: (
-                  <ExternalLink href="https://docs.sentry.io/product/explore/session-replay/performance-overhead/" />
+                  <ExternalLink href="https://docs.sentry.io/product/session-replay/web/performance-overhead/" />
                 ),
               }
             )}
@@ -191,11 +191,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
   const cta =
     primaryAction === 'setup' ? (
       <Tooltip
-        title={
-          <span data-test-id="setup-replays-tooltip">
-            {t('Select a supported project from the projects dropdown.')}
-          </span>
-        }
+        title={t('Select a supported project from the projects dropdown.')}
         disabled={!disabled} // we only want to show the tooltip when the button is disabled
       >
         <Button
@@ -209,19 +205,12 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
       </Tooltip>
     ) : (
       <Tooltip
-        title={
-          <span data-test-id="create-project-tooltip">
-            {t('You do not have permission to create a project.')}
-          </span>
-        }
+        title={t('You do not have permission to create a project.')}
         disabled={!disabled}
       >
         <LinkButton
           data-test-id="create-project-btn"
-          to={makeProjectsPathname({
-            path: '/new/',
-            organization,
-          })}
+          to={makeProjectsPathname({path: '/new/', organization})}
           variant="primary"
           disabled={disabled}
         >
@@ -243,8 +232,8 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
         <LinkButton
           href={
             allMobileProj
-              ? 'https://docs.sentry.io/product/explore/session-replay/mobile/'
-              : 'https://docs.sentry.io/product/explore/session-replay/'
+              ? 'https://docs.sentry.io/product/session-replay/mobile/'
+              : 'https://docs.sentry.io/product/session-replay/'
           }
           external
         >
@@ -256,6 +245,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
           {t('FAQ')}
           <InfoTip
             size="xs"
+            aria-label={t('Replay FAQ')}
             title={tct('See a [link:full list of FAQs].', {
               link: (
                 <ExternalLink href="https://www.sentry.help/en/articles/13964404-session-replay-faq" />

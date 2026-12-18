@@ -1,6 +1,11 @@
+import {IconClock} from '@sentry/icons/clock';
+import {IconFire} from '@sentry/icons/fire';
+import {parseAsStringLiteral, useQueryState} from 'nuqs';
+
 import {Tag} from '@sentry/scraps/badge';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
+import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {NotFound} from 'sentry/components/errors/notFound';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -13,10 +18,24 @@ import {
 } from 'sentry/views/seerWorkflows/utils';
 
 import {MetricAutomationForm} from './metricAutomationForm';
+import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
 
-export default function NewMetricAutomation() {
+const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as const;
+
+const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 'push'});
+
+const SUBTITLES: Record<(typeof STARTING_POINTS)[number], string> = {
+  custom: t('Give Seer a prompt to run on a schedule.'),
+  agentic_triage: t('Seer triages and fixes your most fixable issues on a schedule.'),
+  breached_metrics: t(
+    'Connect metric monitors so Seer can investigate what caused a breach.'
+  ),
+};
+
+export default function NewAutomationPage() {
   const organization = useOrganization();
   const enabled = useAutomationsEnabled();
+  const [start, setStart] = useQueryState('start', startParser);
 
   if (!enabled) {
     return <NotFound />;
@@ -36,19 +55,97 @@ export default function NewMetricAutomation() {
             },
           ]}
         />
-        <Stack gap="sm">
-          <Flex gap="md" align="center" wrap="wrap">
-            <Heading as="h1" size="xl">
-              {t('Create automation')}
-            </Heading>
-            <Tag variant="muted">{t('Breached metrics')}</Tag>
+        {start === null ? (
+          <Flex justify="center" paddingTop="3xl">
+            <Stack gap="2xl" width="100%" maxWidth="720px">
+              <Heading as="h1" size="xl" align="center">
+                {t('What kind of automation do you want to create?')}
+              </Heading>
+              <TemplateCard
+                title={t('Custom automation')}
+                description={t(
+                  'Write a prompt for Seer to run against your projects on a schedule.'
+                )}
+                trigger={
+                  <Tag variant="muted" icon={<IconClock />}>
+                    {t('Runs on your schedule')}
+                  </Tag>
+                }
+                onClick={() => setStart('custom')}
+              />
+              <Stack gap="lg">
+                <Text variant="muted" align="center">
+                  {t('Or start from a template:')}
+                </Text>
+                <Grid columns={{zero: '1fr', sm: '1fr 1fr'}} gap="lg">
+                  <TemplateCard
+                    title={t('Breached Metrics')}
+                    description={t(
+                      'Monitors backend metrics and investigates why certain key metrics were breached.'
+                    )}
+                    trigger={
+                      <Tag variant="muted" icon={<IconFire />}>
+                        {t('Triggered by new metric issues')}
+                      </Tag>
+                    }
+                    onClick={() => setStart('breached_metrics')}
+                  />
+                  <TemplateCard
+                    title={t('Agentic Triage')}
+                    description={t(
+                      'Automatically triage and fix your most fixable issues.'
+                    )}
+                    trigger={
+                      <Tag variant="muted" icon={<IconClock />}>
+                        {t('Runs every night at midnight')}
+                      </Tag>
+                    }
+                    onClick={() => setStart('agentic_triage')}
+                  />
+                </Grid>
+              </Stack>
+            </Stack>
           </Flex>
-          <Text variant="muted">
-            {t('Connect metric monitors so Seer can investigate what caused a breach.')}
-          </Text>
-        </Stack>
-        <MetricAutomationForm mode="create" />
+        ) : (
+          <Stack gap="xl">
+            <Stack gap="sm">
+              <Heading as="h1" size="xl">
+                {t('Create automation')}
+              </Heading>
+              <Text variant="muted">{SUBTITLES[start]}</Text>
+            </Stack>
+            {start === 'breached_metrics' ? (
+              <MetricAutomationForm mode="create" />
+            ) : (
+              <ScheduledInvestigationForm mode="create" kind={start} />
+            )}
+          </Stack>
+        )}
       </Stack>
     </SentryDocumentTitle>
+  );
+}
+
+function TemplateCard({
+  title,
+  description,
+  trigger,
+  onClick,
+}: {
+  description: string;
+  onClick: () => void;
+  title: string;
+  trigger: React.ReactNode;
+}) {
+  return (
+    <ToggleCard variant="button" onClick={onClick}>
+      <Stack gap="sm" align="start">
+        <Text bold size="lg">
+          {title}
+        </Text>
+        <Text>{description}</Text>
+        {trigger}
+      </Stack>
+    </ToggleCard>
   );
 }

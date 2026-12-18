@@ -72,14 +72,12 @@ class SentryAppPublishRequestEndpoint(SentryAppBaseEndpoint):
                 status=400,
             )
 
-        # Permission is enforced by SentryAppPermission which requires org:admin for POST on
-        # unpublished apps (see unpublished_scope_map).
+        # Permission is enforced by SentryAppPermission which requires org:admin or
+        # sentry_app:publish for POST on unpublished apps (see unpublished_scope_map).
         sentry_app.status = SentryAppStatus.PUBLISH_REQUEST_INPROGRESS
         sentry_app.save()
 
-        org_mapping = OrganizationMapping.objects.filter(
-            organization_id=sentry_app.owner_id
-        ).first()
+        org_mapping = OrganizationMapping.objects.get_or_none(organization_id=sentry_app.owner_id)
         if not org_mapping:
             return Response(
                 {"detail": "Cannot publish a custom integration without an organization"},
@@ -116,7 +114,8 @@ class SentryAppPublishRequestEndpoint(SentryAppBaseEndpoint):
         )
 
         # Must send to user & partners so that the reply-to email will be each other
-        # User is guaranteed to be authenticated since this endpoint requires org:admin
+        # User is guaranteed to be authenticated since this endpoint requires org:admin or
+        # sentry_app:publish
         assert isinstance(request.user, (User, RpcUser)), (
             "User must be authenticated for this endpoint"
         )

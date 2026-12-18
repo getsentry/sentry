@@ -17,11 +17,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 
 import {PageHeader} from 'admin/components/pageHeader';
 
-type EventResult = {
-  groupID: string;
-  id: string;
-  title: string;
-};
+type EventResult = {groupID: string; id: string; title: string};
 
 type Result = {data: EventResult; type: 'event'} | {data: User; type: 'user'};
 
@@ -68,7 +64,7 @@ function DataRequestsResults({
                   key={`user-${user.id}`}
                   gap="2xs"
                   padding="md"
-                  border="primary"
+                  borderColor="primary"
                   radius="md"
                   background="primary"
                 >
@@ -87,7 +83,7 @@ function DataRequestsResults({
                   key={`event-${event.id}`}
                   gap="2xs"
                   padding="md"
-                  border="primary"
+                  borderColor="primary"
                   radius="md"
                   background="primary"
                 >
@@ -166,7 +162,7 @@ export function DataRequests() {
           <Flex
             align="center"
             padding="xl"
-            borderBottom="primary"
+            borderBottomColor="primary"
             background="secondary"
             radius="md md 0 0"
           >
@@ -208,7 +204,7 @@ export function DataRequests() {
               </form.AppField>
             </Stack>
           </Container>
-          <Flex justify="end" padding="xl" borderTop="primary">
+          <Flex justify="end" padding="xl" borderTopColor="primary">
             <form.SubmitButton>Search</form.SubmitButton>
           </Flex>
         </Panel>

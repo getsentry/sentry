@@ -61,7 +61,11 @@ from sentry.issues.issue_occurrence import IssueEvidence
 from sentry.models.activity import Activity
 from sentry.models.commit import Commit
 from sentry.models.environment import Environment
-from sentry.models.eventattachment import EventAttachment, PendingEventAttachment
+from sentry.models.eventattachment import (
+    EventAttachment,
+    PendingEventAttachment,
+    get_crashreport_key,
+)
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphash import GroupHash
@@ -2032,6 +2036,36 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
         }
         assert group.title == "Blocked 'script' from 'example.com'"
 
+    def test_csp_event_without_blocked_uri(self) -> None:
+        manager = EventManager(
+            make_event(
+                **{
+                    "csp": {
+                        "effective_directive": "script-src",
+                        "violated_directive": "script-src 'unsafe-inline'",
+                    },
+                    # this normally is normalized in relay as part of ingest
+                    "logentry": {"message": "Blocked unsafe inline 'script'"},
+                }
+            )
+        )
+        manager.normalize()
+        data = manager.get_data()
+        assert data["type"] == "csp"
+        assert "blocked_uri" not in data["csp"]
+
+        event = manager.save(self.project.id)
+
+        group = event.group
+        assert group is not None
+        assert group.data.get("type") == "csp"
+        assert group.data.get("metadata") == {
+            "directive": "script-src",
+            "initial_priority": PriorityLevel.HIGH,
+            "uri": "'self'",
+            "message": "Blocked unsafe inline 'script'",
+        }
+
     def test_transaction_event_type(self) -> None:
         manager = EventManager(
             make_event(
@@ -2539,7 +2573,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
                 self.tasks(),
                 pytest.raises(HashDiscarded),
             ):
-                manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a2])
+                manager.save(self.project.id, attachments=[a1, a2])
 
             assert mock_track_outcome.call_count == 3
 
@@ -2587,7 +2621,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
             ):
                 with self.feature("organizations:event-attachments"):
                     with self.tasks():
-                        manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a2])
+                        manager.save(self.project.id, attachments=[a1, a2])
 
         # The first minidump should be accepted, since the limit is 1
         # Event outcome goes through aggregator (1 call), attachments go through direct track_outcome (2 calls)
@@ -2616,9 +2650,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
             ):
                 with self.feature("organizations:event-attachments"):
                     with self.tasks():
-                        event = manager.save(
-                            self.project.id, cache_key=cache_key, attachments=[a1, a2]
-                        )
+                        event = manager.save(self.project.id, attachments=[a1, a2])
 
         assert event.data["metadata"]["stripped_crash"] is True
 
@@ -2633,6 +2665,35 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
 
         for o in mock_track_outcome.mock_calls[1:]:
             assert o.kwargs["outcome"] == Outcome.ACCEPTED
+
+    def test_crash_report_limit_cache_is_rewritten_after_expiry(self) -> None:
+        # Allow exactly one crash report
+        self.project.update_option("sentry:store_crash_reports", 1)
+        attachment = CachedAttachment(name="a1", data=b"hello", type="event.minidump")
+
+        def save_event(event_id: str) -> Event:
+            manager = EventManager(
+                make_event(message="foo", event_id=event_id, fingerprint=["a" * 32]),
+                project=self.project,
+            )
+            manager.normalize()
+            cache_key = cache_key_for_event(manager.get_data())
+            attachment_cache.set(cache_key, attachments=[attachment], timeout=300)
+            with self.feature("organizations:event-attachments"), self.tasks():
+                return manager.save(self.project.id, attachments=[attachment])
+
+        event = save_event("a" * 32)
+        assert event.group_id is not None
+        crashreports_key = get_crashreport_key(event.group_id)
+        assert cache.get(crashreports_key) == 1
+
+        # Simulate the cache entry expiring while the group is already at the limit.
+        cache.delete(crashreports_key)
+
+        # The limit is reached again on the next crash report, so the cache must be
+        # refilled instead of hitting the database for every following crash report.
+        save_event("b" * 32)
+        assert cache.get(crashreports_key) == 1
 
     def test_event_accepted_outcome(self) -> None:
         manager = EventManager(make_event(message="foo"))
@@ -2668,7 +2729,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
                 mock_track_outcome_aggregated,
             ):
                 with self.feature("organizations:event-attachments"):
-                    manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a3])
+                    manager.save(self.project.id, attachments=[a1, a3])
 
         # Event outcome goes through aggregator (1 call), attachments through direct track_outcome (2 calls)
         assert mock_track_outcome_aggregated.call_count == 1
@@ -2704,7 +2765,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
                 mock_track_outcome_aggregated,
             ):
                 with self.feature("organizations:event-attachments"):
-                    manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a3])
+                    manager.save(self.project.id, attachments=[a1, a3])
 
         # Event outcome goes through aggregator (1 call), attachments through direct track_outcome (2 calls)
         assert mock_track_outcome_aggregated.call_count == 1
@@ -4563,6 +4624,24 @@ def test_cogs_event_manager(
     assert formatted["amount"] >= expected_len
 
 
+@django_db_all
+def test_cogs_not_recorded_when_nodestore_save_fails(default_project: Project) -> None:
+    manager = EventManager(make_event())
+    manager.normalize()
+
+    with (
+        patch("sentry.event_manager.record") as mock_record,
+        patch(
+            "sentry.db.models.fields.node.NodeData.save",
+            side_effect=Exception("nodestore unavailable"),
+        ),
+        pytest.raises(Exception, match="nodestore unavailable"),
+    ):
+        manager.save(default_project.id)
+
+    mock_record.assert_not_called()
+
+
 class EventProcessingErrorAnalyticsTest(TestCase, SnubaTestCase):
     """
     Unit tests for processing error analytics recording.
@@ -4717,7 +4796,6 @@ class SaveAttachmentTest(TestCase):
             mock.patch("sentry.models.eventattachment.EventAttachment.objects.create"),
         ):
             save_attachment(
-                cache_key=None,
                 attachment=attachment,
                 project=self.project,
                 event_id="a" * 32,

@@ -2,9 +2,10 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 
 import {useWidgetBuilderTraceItemConfig} from './useWidgetBuilderTraceItemConfig';
 
@@ -14,9 +15,7 @@ describe('useWidgetBuilderTraceItemConfig', () => {
   });
 
   it('returns undefined query when multiple metrics are selected', () => {
-    const organization = OrganizationFixture({
-      features: ['visibility-explore-view'],
-    });
+    const organization = OrganizationFixture({features: ['visibility-explore-view']});
 
     const {result} = renderHookWithProviders(() => useWidgetBuilderTraceItemConfig(), {
       organization,
@@ -42,9 +41,7 @@ describe('useWidgetBuilderTraceItemConfig', () => {
   });
 
   it('returns a query when a single metric is selected', () => {
-    const organization = OrganizationFixture({
-      features: ['visibility-explore-view'],
-    });
+    const organization = OrganizationFixture({features: ['visibility-explore-view']});
 
     const {result} = renderHookWithProviders(() => useWidgetBuilderTraceItemConfig(), {
       organization,
@@ -68,5 +65,32 @@ describe('useWidgetBuilderTraceItemConfig', () => {
     expect(result.current.enabled).toBe(true);
     expect(result.current.query).toBeDefined();
     expect(result.current.query).toContain('metric_one');
+  });
+
+  it('scopes the query to the source metric of a web vital score', () => {
+    const organization = OrganizationFixture({features: ['visibility-explore-view']});
+
+    const {result} = renderHookWithProviders(() => useWidgetBuilderTraceItemConfig(), {
+      organization,
+      additionalWrapper: WidgetBuilderProvider,
+      initialRouterConfig: {
+        location: {
+          pathname: '/mock-pathname/',
+          query: {
+            dataset: WidgetType.TRACEMETRICS,
+            displayType: 'line',
+            yAxis: [
+              'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+              'p75(value,browser.web_vital.lcp,distribution,millisecond)',
+            ],
+          },
+        },
+      },
+    });
+
+    expect(result.current.enabled).toBe(true);
+    expect(result.current.query).toBe(
+      createTraceMetricFilter({name: 'browser.web_vital.lcp', type: 'distribution'})
+    );
   });
 });

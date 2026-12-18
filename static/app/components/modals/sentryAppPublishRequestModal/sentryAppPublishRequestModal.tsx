@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
@@ -54,18 +54,9 @@ const QUESTIONS: ReadonlyArray<{name: keyof FormValues; question: string}> = [
     question:
       'Provide a one-liner describing your integration. Subject to approval, we’ll use this to describe your integration on Sentry Integrations.',
   },
-  {
-    name: 'question2',
-    question: 'Select what category best describes your integration.',
-  },
-  {
-    name: 'question3',
-    question: 'Link to your documentation page.',
-  },
-  {
-    name: 'supportEmail',
-    question: 'Email address for user support.',
-  },
+  {name: 'question2', question: 'Select what category best describes your integration.'},
+  {name: 'question3', question: 'Link to your documentation page.'},
+  {name: 'supportEmail', question: 'Email address for user support.'},
   {
     name: 'question4',
     question:
@@ -73,10 +64,7 @@ const QUESTIONS: ReadonlyArray<{name: keyof FormValues; question: string}> = [
   },
 ];
 
-const CATEGORY_OPTIONS = INTEGRATION_CATEGORIES.map(([value, label]) => ({
-  value,
-  label,
-}));
+const CATEGORY_OPTIONS = INTEGRATION_CATEGORIES.map(([value, label]) => ({value, label}));
 
 type Props = ModalRenderProps & {
   app: SentryApp;
@@ -143,9 +131,7 @@ export function SentryAppPublishRequestModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <h1>{t('Publish Request Questionnaire')}</h1>
-      </Header>
+      <Header title={t('Publish Request Questionnaire')} />
       <Body>
         <Stack gap="xl">
           <Text as="p">
@@ -178,9 +164,7 @@ export function SentryAppPublishRequestModal({
               <field.Layout.Stack
                 label={tct(
                   'Provide a one-liner describing your integration. Subject to approval, we’ll use this to describe your integration on [link:Sentry Integrations].',
-                  {
-                    link: <ExternalLink href="https://sentry.io/integrations/" />,
-                  }
+                  {link: <ExternalLink href="https://sentry.io/integrations/" />}
                 )}
                 required
               >
@@ -282,10 +266,8 @@ export function SentryAppPublishRequestModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Request Publication')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Request Publication')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

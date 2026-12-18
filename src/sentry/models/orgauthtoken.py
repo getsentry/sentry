@@ -52,6 +52,7 @@ def validate_scope_list(value: list[str]) -> None:
 class OrgAuthToken(ReplicatedControlModel):
     __relocation_scope__ = RelocationScope.Organization
     category = OutboxCategory.ORG_AUTH_TOKEN_UPDATE
+    default_flush = True
 
     organization_id = HybridCloudForeignKey("sentry.Organization", null=False, on_delete="CASCADE")
     # The JWT token in hashed form
@@ -111,7 +112,7 @@ class OrgAuthToken(ReplicatedControlModel):
         # one.
         matching_token_hashed = self.__class__.objects.filter(
             token_hashed=self.token_hashed
-        ).first()
+        ).first()  # noqa: S035
         if (not self.token_hashed) or matching_token_hashed:
             org_slug = pk_map.get_slug(get_model_name(Organization), self.organization_id)
             if org_slug is None:

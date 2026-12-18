@@ -25,7 +25,7 @@ export function TokenReference<T extends Record<string, string | number>>(
       overflowY="hidden"
       overflowX="auto"
       background="primary"
-      border="primary"
+      borderColor="primary"
     >
       {Object.entries(props.tokens).map(([token, value]) => (
         <Token key={token} scale={props.scale} {...{token, value}}>
@@ -51,6 +51,7 @@ function Token({
   const handleCopy = () => copy(formatSnippet({token, scale}));
   return (
     <Tooltip
+      aria-label="Token details"
       maxWidth={640}
       title={
         <Flex gap="md" align="baseline" wrap="wrap-reverse">

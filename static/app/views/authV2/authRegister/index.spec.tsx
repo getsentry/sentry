@@ -1,6 +1,7 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {AuthConfig} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -37,6 +38,31 @@ describe('AuthRegister', () => {
 
   beforeEach(() => {
     ConfigStore.loadInitialData(configState);
+  });
+
+  afterEach(() => {
+    registerOverride('auth:has-signup-form', () => false);
+  });
+
+  it('renders the signup form override instead of the registration form', async () => {
+    const hasSignupForm = jest.fn(() => true);
+    registerOverride('auth:has-signup-form', hasSignupForm);
+    registerOverride(
+      'component:signup-form',
+      () =>
+        function SignupForm() {
+          return <div>SaaS signup</div>;
+        }
+    );
+    mockAuthConfig({canRegister: false});
+
+    renderRegister();
+
+    expect(await screen.findByText('SaaS signup')).toBeInTheDocument();
+    expect(hasSignupForm).toHaveBeenCalledWith(
+      expect.objectContaining({serverHostname: 'sentry.example.com'})
+    );
+    expect(screen.queryByText('Registration is unavailable.')).not.toBeInTheDocument();
   });
 
   it('registers an account and follows the destination from the API', async () => {
@@ -141,9 +167,7 @@ describe('AuthRegister', () => {
       url: '/auth/register/',
       method: 'POST',
       statusCode: 400,
-      body: {
-        email: ['An account is already registered with that email address.'],
-      },
+      body: {email: ['An account is already registered with that email address.']},
     });
 
     renderRegister();

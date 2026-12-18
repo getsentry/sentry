@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from gzip import BadGzipFile, GzipFile
 from io import BytesIO
 from tempfile import SpooledTemporaryFile
-from typing import Annotated, Protocol, TypedDict, cast
+from typing import Annotated, Protocol, TypedDict
 
 import zstandard
 from django.conf import settings
@@ -21,7 +21,7 @@ from sentry import options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationReleasePermission
+from sentry.api.bases.organization import OrganizationArtifactPermission, OrganizationEndpoint
 from sentry.api.utils import generate_locality_url
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -159,9 +159,9 @@ def zstd_chunk(file: UploadedFile, spool_max_memory_size: int | None) -> "File[b
     return _decompress_bounded(reader, file.name, spool_max_memory_size)
 
 
-class ChunkUploadPermission(OrganizationReleasePermission):
+class ChunkUploadPermission(OrganizationArtifactPermission):
     """
-    Allow OrganizationReleasePermission OR Launchpad service authentication
+    Allow OrganizationArtifactPermission OR Launchpad service authentication
     """
 
     def _is_launchpad_authenticated(self, request: Request) -> bool:
@@ -241,6 +241,7 @@ class ChunkUploadEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
         "POST": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
+    project_scope = {"GET": "org-metadata"}
     # Blobs are unique per checksum, so resending a chunk leaves the same single blob.
     idempotent_methods = frozenset({"POST"})
     owner = ApiOwner.OWNERS_INGEST
@@ -468,13 +469,13 @@ def get_files(
 ) -> "Iterator[tuple[File[bytes], str]]":
     for chunk in request.FILES.getlist("file"):
         if encoding == "gzip":
-            yield gzip_chunk(chunk, spool_max_memory_size), cast(str, chunk.name)
+            yield gzip_chunk(chunk, spool_max_memory_size), chunk.name
         elif encoding == "zstd":
-            yield zstd_chunk(chunk, spool_max_memory_size), cast(str, chunk.name)
+            yield zstd_chunk(chunk, spool_max_memory_size), chunk.name
         else:
-            yield chunk, cast(str, chunk.name)
+            yield chunk, chunk.name
 
     # Legacy: older clients send gzipped chunks under `file_gzip` with no
     # Content-Encoding header. Prefer `Content-Encoding: gzip` on `file`.
     for chunk in request.FILES.getlist("file_gzip"):
-        yield gzip_chunk(chunk, spool_max_memory_size), cast(str, chunk.name)
+        yield gzip_chunk(chunk, spool_max_memory_size), chunk.name

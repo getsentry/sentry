@@ -1,35 +1,38 @@
 import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
-import omit from 'lodash/omit';
 
 import {Flex} from '@sentry/scraps/layout';
 
 import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorItems';
+import {TimeRangeItemLabel} from 'sentry/components/timeRangeSelector/timeRangeItemLabel';
 import type {TimeRangeItem} from 'sentry/components/timeRangeSelector/types';
 import {DEFAULT_RELATIVE_PERIODS, MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import {omit} from 'sentry/utils/object/omit';
 
-import UpsellProvider from 'getsentry/components/upsellProvider';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {UpsellProvider} from 'getsentry/components/upsellProvider';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 
 const PREMIUM_PERIODS = ['90d'];
 
-type Props = React.ComponentProps<typeof SelectorItems> & {
-  subscription: Subscription;
-};
+type Props = React.ComponentProps<typeof SelectorItems>;
 
-function DisabledSelectorItems({
-  subscription,
+export function DisabledSelectorItems({
   relativePeriods: relativePeriodsProp,
   shouldShowAbsolute,
   shouldShowRelative,
   handleSelectRelative,
   children,
 }: Props) {
+  const subscription = useSubscription();
+
+  if (!subscription) {
+    return null;
+  }
+
   let hasFeature: boolean;
 
-  if (subscription?.planDetails) {
+  if (subscription.planDetails) {
     hasFeature = subscription.planDetails.retentionDays === MAX_PICKABLE_DAYS;
   } else {
     hasFeature = true;
@@ -51,7 +54,7 @@ function DisabledSelectorItems({
       ? omittedRelativeArr.map(([value, itemLabel]) => ({
           value,
           textValue: typeof itemLabel === 'string' ? itemLabel : String(value),
-          label: <SelectorItemLabel>{itemLabel}</SelectorItemLabel>,
+          label: <TimeRangeItemLabel>{itemLabel}</TimeRangeItemLabel>,
         }))
       : []),
     ...(shouldOmitPremiumPeriods
@@ -63,7 +66,7 @@ function DisabledSelectorItems({
                 ? relativePeriods['90d']
                 : '90d-trial',
             label: (
-              <SelectorItemLabel>
+              <TimeRangeItemLabel>
                 <Flex align="center">
                   {relativePeriods['90d']}
                   <StyledIconBusiness data-test-id="power-icon" />
@@ -74,7 +77,7 @@ function DisabledSelectorItems({
                     ? t('Start Trial for Last 90 Days')
                     : t('Upgrade for Last 90 Days')}
                 </UpsellMessage>
-              </SelectorItemLabel>
+              </TimeRangeItemLabel>
             ),
             onSelect,
           },
@@ -85,7 +88,7 @@ function DisabledSelectorItems({
           {
             value: 'absolute',
             textValue: 'absolute',
-            label: <SelectorItemLabel>{t('Absolute date')}</SelectorItemLabel>,
+            label: <TimeRangeItemLabel>{t('Absolute date')}</TimeRangeItemLabel>,
           },
         ]
       : []),
@@ -104,12 +107,6 @@ function DisabledSelectorItems({
   );
 }
 
-const SelectorItemLabel = styled('div')`
-  margin-left: ${p => p.theme.space.xs};
-  margin-top: ${p => p.theme.space['2xs']};
-  margin-bottom: ${p => p.theme.space['2xs']};
-`;
-
 const UpsellMessage = styled('p')`
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
@@ -121,5 +118,3 @@ const StyledIconBusiness = styled(IconBusiness)`
   align-items: center;
   margin-left: ${p => p.theme.space.xs};
 `;
-
-export default withSubscription(DisabledSelectorItems, {noLoader: true});

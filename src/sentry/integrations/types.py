@@ -108,7 +108,10 @@ class IntegrationProviderSlug(StrEnum):
     DATADOG_PAT = "datadog_pat"
     GCP = "gcp"
     GRAFANA = "grafana"
+    AWS = "aws"
     LINEAR = "linear"
+    SUPABASE = "supabase"
+    PLANETSCALE = "planetscale"
 
 
 MONITORING_PROVIDERS: frozenset[str] = frozenset(
@@ -116,6 +119,16 @@ MONITORING_PROVIDERS: frozenset[str] = frozenset(
         IntegrationProviderSlug.DATADOG,
         IntegrationProviderSlug.DATADOG_PAT,
         IntegrationProviderSlug.GCP,
+    }
+)
+
+# Org-level Seer monitoring providers backed by one shared OAuth grant. The control silo
+# returns, and force-refreshes, access tokens only for these.
+OAUTH_GRANT_ORG_MONITORING_PROVIDERS: frozenset[str] = frozenset(
+    {
+        IntegrationProviderSlug.LINEAR.value,
+        IntegrationProviderSlug.SUPABASE.value,
+        IntegrationProviderSlug.PLANETSCALE.value,
     }
 )
 
@@ -222,13 +235,16 @@ class IntegrationResponse(Generic[T]):
 
 
 HaltReason = Literal[
+    "authorization_failed",
     "configuration_error",
     "connection_reset",
     "host_timeout",
     "host_unreachable",
     "identity_not_found",
     "identity_not_valid",
+    "installation_not_found",
     "installation_suspended",
+    "not_found",
     "rate_limited",
     "too_many_redirects",
     "unauthorized",

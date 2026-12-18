@@ -3,9 +3,8 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
@@ -18,9 +17,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
-type Props = ModalRenderProps & {
-  sentryAppData: any;
-};
+type Props = ModalRenderProps & {sentryAppData: any};
 
 // See Django reference for PositiveSmallIntegerField
 // (https://docs.djangoproject.com/en/3.2/ref/models/fields/#positivesmallintegerfield)
@@ -40,9 +37,7 @@ const schema = z.object({
 export function SentryAppUpdateModal(props: Props) {
   const {sentryAppData, closeModal, Header, Body, Footer} = props;
   const queryClient = useQueryClient();
-  const sentryAppQueryOptions = sentryAppApiOptions({
-    appSlug: sentryAppData.slug,
-  });
+  const sentryAppQueryOptions = sentryAppApiOptions({appSlug: sentryAppData.slug});
 
   const mutation = useMutation({
     mutationFn: (data: {features: number[]; popularity: number}) =>
@@ -70,9 +65,7 @@ export function SentryAppUpdateModal(props: Props) {
       toast.error('Unable to update the Sentry App.');
     },
     onSettled: () => {
-      queryClient.invalidateQueries({
-        queryKey: sentryAppQueryOptions.queryKey,
-      });
+      queryClient.invalidateQueries({queryKey: sentryAppQueryOptions.queryKey});
     },
   });
 
@@ -113,9 +106,7 @@ export function SentryAppUpdateModal(props: Props) {
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h2">Update Sentry App</Heading>
-      </Header>
+      <Header title="Update Sentry App" />
       <Body>
         <Stack gap="lg">
           <form.AppField name="popularity">
@@ -155,10 +146,8 @@ export function SentryAppUpdateModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

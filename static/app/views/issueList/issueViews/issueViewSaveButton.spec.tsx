@@ -18,38 +18,24 @@ import {IssueSortOptions} from 'sentry/views/issueList/utils';
 
 import {IssueViewSaveButton} from './issueViewSaveButton';
 
-const organization = OrganizationFixture({
-  features: ['issue-views'],
-});
+const organization = OrganizationFixture({features: ['issue-views']});
 
-const defaultProps = {
-  query: 'is:unresolved',
-  sort: IssueSortOptions.DATE,
-};
+const defaultProps = {query: 'is:unresolved', sort: IssueSortOptions.DATE};
 
 const mockGroupSearchView = GroupSearchViewFixture({id: '100'});
 const defaultPageFilters = {
   projects: [1],
   environments: ['prod'],
-  datetime: {
-    period: '7d',
-    utc: null,
-    start: null,
-    end: null,
-  },
+  datetime: {period: '7d', utc: null, start: null, end: null},
 };
 
 const initialRouterConfigFeed = {
-  location: {
-    pathname: '/organizations/org-slug/issues/',
-  },
+  location: {pathname: '/organizations/org-slug/issues/'},
   route: '/organizations/:orgId/issues/',
 };
 
 const initialRouterConfigView = {
-  location: {
-    pathname: '/organizations/org-slug/issues/views/100/',
-  },
+  location: {pathname: '/organizations/org-slug/issues/views/100/'},
   route: '/organizations/:orgId/issues/views/:viewId/',
 };
 
@@ -82,10 +68,7 @@ describe('IssueViewSaveButton', () => {
         <IssueViewSaveButton {...defaultProps} />
         <GlobalModal />
       </Fragment>,
-      {
-        initialRouterConfig: initialRouterConfigFeed,
-        organization,
-      }
+      {initialRouterConfig: initialRouterConfigFeed, organization}
     );
 
     await userEvent.click(await screen.findByRole('button', {name: /save as/i}));
@@ -134,10 +117,7 @@ describe('IssueViewSaveButton', () => {
         <IssueViewSaveButton {...defaultProps} />
         <GlobalModal />
       </Fragment>,
-      {
-        initialRouterConfig: initialRouterConfigView,
-        organization,
-      }
+      {initialRouterConfig: initialRouterConfigView, organization}
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'More save options'}));
@@ -212,13 +192,95 @@ describe('IssueViewSaveButton', () => {
 
     expect(mockUpdateIssueView).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        data: expect.objectContaining({
-          environments: ['dev'],
-        }),
-      })
+      expect.objectContaining({data: expect.objectContaining({environments: ['dev']})})
     );
   });
+
+  it.each([
+    {sort: '&sort=freq&sort=new', expected: IssueSortOptions.FREQ},
+    {sort: '', expected: IssueSortOptions.USER},
+  ])(
+    'saves the copied filters with sort parameters "$sort"',
+    async ({sort, expected}) => {
+      PageFiltersStore.onInitializeUrlState(defaultPageFilters);
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/group-search-views/100/',
+        body: {...mockGroupSearchView, querySort: IssueSortOptions.USER},
+      });
+      const filters = {
+        projects: [42, 51],
+        environments: ['qa', 'dev+test'],
+        query: 'is:ignored',
+        querySort: expected,
+        timeFilters: {period: '24h', utc: null, start: null, end: null},
+      };
+      const updateView = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/group-search-views/100/',
+        method: 'PUT',
+        body: {...mockGroupSearchView, ...filters},
+      });
+
+      render(<IssueViewSaveButton {...defaultProps} />, {
+        organization,
+        initialRouterConfig: {
+          ...initialRouterConfigView,
+          location: {
+            pathname:
+              '/organizations/org-slug/issues/views/100/?project=42&project=bad&project=51' +
+              '&environment=qa&environment=dev%2Btest&statsPeriod=24h' +
+              `&query=is%3Aignored&query=other${sort}`,
+          },
+        },
+      });
+
+      await screen.findByTestId('save-button-unsaved');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => {
+        expect(updateView).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({data: {...filters, name: mockGroupSearchView.name}})
+        );
+      });
+      expect(await screen.findByTestId('save-button')).toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    {caseName: 'omitted', queryParam: '', expectedQuery: 'is:unresolved'},
+    {caseName: 'explicitly empty', queryParam: '&query=', expectedQuery: ''},
+  ])(
+    'saves the displayed search when query is $caseName',
+    async ({queryParam, expectedQuery}) => {
+      const updateView = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/group-search-views/100/',
+        method: 'PUT',
+        body: {...mockGroupSearchView, projects: [2], query: expectedQuery},
+      });
+
+      render(<IssueViewSaveButton {...defaultProps} query={expectedQuery} />, {
+        organization,
+        initialRouterConfig: {
+          ...initialRouterConfigView,
+          location: {
+            pathname:
+              initialRouterConfigView.location.pathname +
+              '?project=2&statsPeriod=7d' +
+              queryParam,
+          },
+        },
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+      expect(updateView).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({projects: [2], query: expectedQuery}),
+        })
+      );
+    }
+  );
 
   it('can save as a new view when user has no edit access', async () => {
     MockApiClient.addMockResponse({
@@ -329,9 +391,7 @@ describe('IssueViewSaveButton', () => {
 
   it('shows a feature disabled hovercard when the feature is disabled', async () => {
     render(<IssueViewSaveButton {...defaultProps} />, {
-      organization: OrganizationFixture({
-        features: [],
-      }),
+      organization: OrganizationFixture({features: []}),
     });
     expect(await screen.findByRole('button', {name: /save as/i})).toBeDisabled();
   });

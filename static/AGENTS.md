@@ -8,8 +8,8 @@
 - **Framework**: React 19
 - **Build Tool**: Rsbuild (powered by Rspack)
 - **Package management**: pnpm
-- **State Management**: Reflux, React Query (TanStack Query)
-- **Styling**: Emotion (CSS-in-JS), Less
+- **State Management**: React Query (TanStack Query), Zustand
+- **Styling**: Emotion (CSS-in-JS)
 - **Testing**: Jest, React Testing Library
 
 ## Important Files and Directories
@@ -35,13 +35,16 @@
 - Builds, tests, and typechecks use React Router V8.
 - Import router APIs and types from `react-router`, and `RouterProvider` from
   `react-router/dom`. Use Sentry's Nuqs adapter from `sentry/router/nuqsAdapter`.
+- Import `useNavigate` from `react-router` for new navigation code. The
+  [deprecated Sentry wrapper](app/utils/useNavigate.tsx) supports existing callers
+  that still pass legacy destinations with `query`.
 - Keep using Sentry's routing helpers where required. Use Sentry's
   `reactRouterBrowserTracingIntegration` and `wrapCreateBrowserRouter`.
 - Lazy load route components when possible
 
 ### Frontend API Calls
 
-Use `apiOptions` with `useQuery` from TanStack Query; **never** use the deprecated `useApiQuery`/`getApiQueryData`/`setApiQueryData`. `staleTime` is required. For the full guide (conditional fetching, no call-site generics, response headers/pagination) → use the **`frontend-data-fetching`** skill.
+Use `apiOptions` with `useQuery` from TanStack Query; `staleTime` is required. Never build or index api query keys by hand: use `apiOptions.queryFilter` for cache filters, and `parseQueryKey`/`safeParseQueryKey` to read a key. For the full guide (conditional fetching, no call-site generics, response headers/pagination) → use the **`frontend-data-fetching`** skill.
 
 ### API URLs the Browser Loads Directly
 
@@ -65,7 +68,7 @@ The cell host is cross-origin. A bare `fetch()` needs `credentials: 'include'`, 
 
 ## General Frontend Rules
 
-1. NO new Reflux stores
+1. NO Reflux stores
 2. NO class components
 3. NO CSS files (use [core components](./app/components/core/) or Emotion in edge cases)
 4. ALWAYS use TypeScript
@@ -120,7 +123,7 @@ Use core primitives from `@sentry/scraps` instead of hand-rolling styled compone
 - Use container responsive props (e.g. `{xs: 'column', md: 'row'}`) instead of styled media queries. Do not add viewport `screen:` keys; preserve existing viewport behavior with a lint suppression when a container query would change it.
 - Do not add layout `@media` or `@container` queries to Emotion styles, including tests. Use responsive primitive props. `@media` is allowed for modal sizing in `modalCss`, viewport sizing or placement in the core drawer shell, and non-layout features such as reduced motion, hover, pointer, and color scheme.
 - Split layout from typography — compose `Flex`/`Grid` with `Text`/`Heading`; don't couple them in one styled component.
-- Prefer `InfoTip`/`InfoText` over a raw `Tooltip`.
+- Product code must not render `Tooltip` from `@sentry/scraps/tooltip` directly; it is for Scraps internals. Use a component's `tooltipProps` (`Button`, `LinkButton`, `Checkbox`, `Tabs`, `FeatureBadge`, ...), `InfoTip`, or `InfoText` (e.g. `<Tag variant="danger"><InfoText variant="danger" title={reason}>Not sent</InfoText></Tag>`).
 - Add `*.stories.mdx` stories for new components.
 - Use [core components](./app/components/core/) whenever available; reserve Emotion for genuine edge cases.
 
@@ -129,17 +132,21 @@ Use core primitives from `@sentry/scraps` instead of hand-rolling styled compone
 - **Avatars**: use `<UserAvatar/>`/`<TeamAvatar/>`/`<ProjectAvatar/>`/etc. from `static/app/components/core/avatar` (and `<AvatarList>` for lists) — never raw `<img>`.
 - **Disclosure**: use the core `<Disclosure>` component — don't hand-roll expand/collapse.
 - **Icons**: import SVG icons from explicit `@sentry/icons` subpaths (for example, `@sentry/icons/add`). Keep SvgIcon-based icons in `static/packages/icons/src`; keep app asset wrappers in `static/app/icons`. The icons package must not depend on scraps or app code. Never inline SVGs. Optimize with svgo/svgomg.
-- **Images**: import via the `sentry-images` alias (webpack loader); keep them in `static/app/images`, never reference by static path.
+- **Images**: import via the `sentry-images` alias (defined in `rsbuild.config.ts`); keep them in `static/images`, never reference by static path.
 
 For worked examples of all of the above, use the **`design-system`** skill.
 
 ## React Testing
 
-`test-ci` runs each workspace with its scoped Jest config, with up to two workspaces in parallel. File arguments select tests across workspaces. App, lint, and test-support suites share the global CI test list and load balancing. Standalone packages run once on shard 0 in CI. New small standalone suites can use `runOnFirstShard` from `scripts/jestSingleShard.js`; larger suites can use the shared scoped config. Balance reports are written per workspace under `.artifacts/jest-balance/` and merged by CI.
+`test-ci` runs each workspace with its scoped Jest config, one workspace at a time. File arguments select tests across workspaces. App, lint, and test-support suites share the global CI test list and load balancing. Standalone packages run once on shard 0 in CI. New small standalone suites can use `runOnFirstShard` from `scripts/jestSingleShard.js`; larger suites can use the shared scoped config. Balance reports are written per workspace under `.artifacts/jest-balance/` and merged by CI.
+
+Local runs limit the number of Jest workers and each worker's heap in `scripts/jestLimits.js`, even when `CI=true` or `--maxWorkers` is higher. Use `test-ci` so both limits cover every workspace. Direct `sentry-test` runs that stay in one process skip the heap limit, and standalone packages' own `test` scripts skip both.
 
 `pnpm test` uses one Jest watcher for app, lint, and test-support tests. `pnpm test-all` runs all workspace test scripts once with watch mode disabled.
 
 Writing or editing frontend tests (`*.spec.tsx`, RTL, `MockApiClient`, routing/network tests) → use the **`react-testing`** skill for the full guide (query priority, no hook mocking, fixtures, async assertions, mocking network requests).
+
+Call `render(<Component />)` directly in each test. Do not wrap it in a `renderFoo()` helper: the helper hides what each test renders.
 
 Appearance changes (colors, spacing, sizing, responsive layout) are covered by visual snapshots, not RTL → see the **`react-testing`** skill for the rule and **`generate-snapshot-tests`** for writing them.
 

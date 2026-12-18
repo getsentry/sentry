@@ -6,6 +6,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {useSortByFields} from 'sentry/views/explore/hooks/useSortByFields';
@@ -13,14 +14,10 @@ import {
   useUpdateQueryAtIndex,
   type ReadableExploreQueryParts,
 } from 'sentry/views/explore/multiQueryMode/locationUtils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {Section, SectionHeader, SectionLabel} from './styles';
 
-type Props = {
-  index: number;
-  query: ReadableExploreQueryParts;
-};
+type Props = {index: number; query: ReadableExploreQueryParts};
 
 export function SortBySection({query, index}: Props) {
   const mode = query.groupBys.length === 0 ? Mode.SAMPLES : Mode.AGGREGATE;
@@ -40,16 +37,8 @@ export function SortBySection({query, index}: Props) {
 
   const kindOptions: Array<SelectOption<Sort['kind']>> = useMemo(() => {
     return [
-      {
-        label: 'Desc',
-        value: 'desc',
-        textValue: t('Descending'),
-      },
-      {
-        label: 'Asc',
-        value: 'asc',
-        textValue: t('Ascending'),
-      },
+      {label: 'Desc', value: 'desc', textValue: t('Descending')},
+      {label: 'Asc', value: 'asc', textValue: t('Ascending')},
     ];
   }, []);
 

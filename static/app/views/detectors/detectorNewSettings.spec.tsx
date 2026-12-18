@@ -27,22 +27,15 @@ import {DetectorDataset} from './datasetConfig/types';
 import DetectorNewSettings from './detectorNewSettings';
 
 describe('DetectorEdit', () => {
-  const organization = OrganizationFixture({
-    features: ['visibility-explore-view', 'performance-view'],
-  });
+  const organization = OrganizationFixture({features: ['visibility-explore-view']});
   const organizationWithMonitorDuplication = OrganizationFixture({
     ...organization,
     features: [...organization.features, 'monitor-duplication'],
   });
-  const project = ProjectFixture({
-    organization,
-    environments: ['production'],
-  });
+  const project = ProjectFixture({organization, environments: ['production']});
   const initialRouterConfig = {
     route: '/organizations/:orgId/monitors/new/settings/',
-    location: {
-      pathname: '/organizations/org-slug/monitors/new/settings/',
-    },
+    location: {pathname: '/organizations/org-slug/monitors/new/settings/'},
   };
 
   function getDuplicateRouterConfig(detectorType: DetectorType, duplicateFrom: string) {
@@ -202,14 +195,12 @@ describe('DetectorEdit', () => {
       .closest('section')!;
     expect(within(projectSection).getByText(writableProject.slug)).toBeInTheDocument();
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Select Project'}));
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Select Project'}));
     expect(
-      await screen.findByRole('menuitemradio', {
-        name: otherWritableProject.slug,
-      })
+      await screen.findByRole('option', {name: otherWritableProject.slug})
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('menuitemradio', {name: readOnlyProject.slug})
+      screen.queryByRole('option', {name: readOnlyProject.slug})
     ).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByRole('spinbutton', {name: 'High threshold'}), '100');
@@ -416,14 +407,8 @@ describe('DetectorEdit', () => {
               name: 'Checkout uptime (Copy)',
               type: 'uptime_domain_failure',
               workflowIds: ['100'],
-              dataSources: [
-                expect.objectContaining({
-                  url: 'https://example.com',
-                }),
-              ],
-              config: expect.objectContaining({
-                environment: 'production',
-              }),
+              dataSources: [expect.objectContaining({url: 'https://example.com'})],
+              config: expect.objectContaining({environment: 'production'}),
             }),
           })
         );
@@ -436,10 +421,7 @@ describe('DetectorEdit', () => {
         name: 'iOS download size',
         projectId: project.id,
         workflowIds: ['100'],
-        config: {
-          measurement: 'download_size',
-          thresholdType: 'relative_diff',
-        },
+        config: {measurement: 'download_size', thresholdType: 'relative_diff'},
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/detectors/${sourceDetector.id}/`,
@@ -532,9 +514,7 @@ describe('DetectorEdit', () => {
             data: expect.objectContaining({
               name: 'Edited copy',
               dataSources: [
-                expect.objectContaining({
-                  headers: [['Authorization', 'Bearer secret']],
-                }),
+                expect.objectContaining({headers: [['Authorization', 'Bearer secret']]}),
               ],
             }),
           })
@@ -760,7 +740,7 @@ describe('DetectorEdit', () => {
 
       // Switch to spans dataset to access span aggregates
       await userEvent.click(screen.getByText('Errors'));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Spans'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Spans'}));
 
       // Change aggregate from count() to p75(span.duration)
       await userEvent.click(screen.getByRole('button', {name: 'count'}));
@@ -774,7 +754,7 @@ describe('DetectorEdit', () => {
 
       // Change dataset from Spans to Errors
       await userEvent.click(screen.getByText('Spans'));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Errors'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Errors'}));
 
       await waitFor(() => {
         expect(screen.getByTestId('editable-text-label')).toHaveTextContent(
@@ -784,7 +764,7 @@ describe('DetectorEdit', () => {
 
       // Change interval from 1 hour to 4 hours
       await userEvent.click(screen.getByText('1 hour'));
-      await userEvent.click(screen.getByRole('menuitemradio', {name: '4 hours'}));
+      await userEvent.click(screen.getByRole('option', {name: '4 hours'}));
 
       await waitFor(() => {
         expect(screen.getByTestId('editable-text-label')).toHaveTextContent(
@@ -828,22 +808,12 @@ describe('DetectorEdit', () => {
               workflowIds: [],
               conditionGroup: {
                 conditions: [
-                  {
-                    comparison: 100,
-                    conditionResult: 75,
-                    type: 'gt',
-                  },
-                  {
-                    comparison: 100,
-                    conditionResult: 0,
-                    type: 'lte',
-                  },
+                  {comparison: 100, conditionResult: 75, type: 'gt'},
+                  {comparison: 100, conditionResult: 0, type: 'lte'},
                 ],
                 logicType: 'any',
               },
-              config: {
-                detectionType: 'static',
-              },
+              config: {detectionType: 'static'},
               dataSources: [
                 {
                   aggregate: 'count()',
@@ -968,16 +938,8 @@ describe('DetectorEdit', () => {
               workflowIds: [],
               conditionGroup: {
                 conditions: [
-                  {
-                    comparison: 100,
-                    conditionResult: 75,
-                    type: 'gt',
-                  },
-                  {
-                    comparison: 100,
-                    conditionResult: 0,
-                    type: 'lte',
-                  },
+                  {comparison: 100, conditionResult: 75, type: 'gt'},
+                  {comparison: 100, conditionResult: 0, type: 'lte'},
                 ],
                 logicType: 'any',
               },
@@ -1020,7 +982,8 @@ describe('DetectorEdit', () => {
       await userEvent.keyboard('Foo{enter}');
 
       const description = screen.getByRole('textbox', {name: 'description'});
-      await userEvent.type(description, 'This is my metric monitor description');
+      await userEvent.click(description);
+      await userEvent.paste('This is my metric monitor description');
 
       await userEvent.type(
         screen.getByRole('spinbutton', {name: 'High threshold'}),
@@ -1112,17 +1075,9 @@ describe('DetectorEdit', () => {
               logicType: 'any',
               conditions: [
                 // Main trigger condition at HIGH
-                {
-                  comparison: 100,
-                  conditionResult: 75,
-                  type: 'gt',
-                },
+                {comparison: 100, conditionResult: 75, type: 'gt'},
                 // Manual resolution condition at OK
-                {
-                  comparison: 80,
-                  conditionResult: 0,
-                  type: 'lte',
-                },
+                {comparison: 80, conditionResult: 0, type: 'lte'},
               ],
             },
           }),
@@ -1170,23 +1125,11 @@ describe('DetectorEdit', () => {
               logicType: 'any',
               conditions: [
                 // High priority condition
-                {
-                  comparison: 100,
-                  conditionResult: 75,
-                  type: 'gt',
-                },
+                {comparison: 100, conditionResult: 75, type: 'gt'},
                 // Medium priority condition
-                {
-                  comparison: 50,
-                  conditionResult: 50,
-                  type: 'gt',
-                },
+                {comparison: 50, conditionResult: 50, type: 'gt'},
                 // Default resolution condition uses MEDIUM threshold (50) with swapped operator
-                {
-                  comparison: 50,
-                  conditionResult: 0,
-                  type: 'lte',
-                },
+                {comparison: 50, conditionResult: 0, type: 'lte'},
               ],
             },
           }),
@@ -1194,13 +1137,9 @@ describe('DetectorEdit', () => {
       );
     });
 
-    it('hides transactions dataset when deprecateTransactionAlerts feature flag is enabled for new detectors', async () => {
-      const organizationWithDeprecation = OrganizationFixture({
-        features: ['visibility-explore-view', 'discover-saved-queries-deprecation'],
-      });
-
+    it('hides transactions dataset for new detectors', async () => {
       render(<DetectorNewSettings />, {
-        organization: organizationWithDeprecation,
+        organization,
         initialRouterConfig: metricRouterConfig,
       });
 
@@ -1213,9 +1152,9 @@ describe('DetectorEdit', () => {
       ).not.toBeInTheDocument();
 
       // Verify other datasets are still available
-      expect(screen.getByRole('menuitemradio', {name: 'Errors'})).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'Spans'})).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'Releases'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Errors'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Spans'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
     });
 
     it('creates detector with dynamic detection and no resolution thresholds', async () => {
@@ -1239,15 +1178,15 @@ describe('DetectorEdit', () => {
 
       // Set sensitivity to High
       await userEvent.click(
-        screen.getByRole('textbox', {name: 'Level of responsiveness'})
+        screen.getByRole('combobox', {name: 'Level of responsiveness'})
       );
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'High'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'High'}));
 
       // Set threshold type to Above
       await userEvent.click(
-        screen.getByRole('textbox', {name: 'Direction of anomaly movement'})
+        screen.getByRole('combobox', {name: 'Direction of anomaly movement'})
       );
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Above'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Above'}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
 
@@ -1276,9 +1215,7 @@ describe('DetectorEdit', () => {
                 ],
                 logicType: 'any',
               },
-              config: {
-                detectionType: 'dynamic',
-              },
+              config: {detectionType: 'dynamic'},
               dataSources: [
                 {
                   aggregate: 'count()',
@@ -1314,7 +1251,7 @@ describe('DetectorEdit', () => {
 
       // Switch to Spans dataset to access apdex aggregate
       await userEvent.click(screen.getByText('Errors'));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Spans'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Spans'}));
 
       // Change aggregate from count to apdex
       await userEvent.click(screen.getByRole('button', {name: 'count'}));
@@ -1344,22 +1281,12 @@ describe('DetectorEdit', () => {
               workflowIds: [],
               conditionGroup: {
                 conditions: [
-                  {
-                    comparison: 100,
-                    conditionResult: 75,
-                    type: 'gt',
-                  },
-                  {
-                    comparison: 100,
-                    conditionResult: 0,
-                    type: 'lte',
-                  },
+                  {comparison: 100, conditionResult: 75, type: 'gt'},
+                  {comparison: 100, conditionResult: 0, type: 'lte'},
                 ],
                 logicType: 'any',
               },
-              config: {
-                detectionType: 'static',
-              },
+              config: {detectionType: 'static'},
               dataSources: [
                 {
                   aggregate: 'apdex(span.duration,100)',
@@ -1382,10 +1309,7 @@ describe('DetectorEdit', () => {
     const newMetricQuery = {detectorType: 'metric_issue', project: project.id};
 
     function getRouterConfig(query: Record<string, string>) {
-      return {
-        ...initialRouterConfig,
-        location: {...initialRouterConfig.location, query},
-      };
+      return {...initialRouterConfig, location: {...initialRouterConfig.location, query}};
     }
 
     function getDraft(router: {location: {query: Record<string, unknown>}}) {
@@ -1524,6 +1448,53 @@ describe('DetectorEdit', () => {
       });
     }, 10000);
 
+    it('creates a monitor on the results of the classifier in the draft', async () => {
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '123'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization,
+        initialRouterConfig: getRouterConfig({
+          detectorType: 'metric_issue',
+          draft: JSON.stringify({
+            aggregateFunction: 'count_unique(gen_ai.conversation.id)',
+            classifierId: 10,
+            dataset: 'classifiers',
+            name: 'User frustration: too many matches',
+            projectId: project.id,
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+          }),
+        }),
+      });
+
+      await userEvent.click(await screen.findByLabelText('Interval'));
+      await userEvent.click(screen.getByRole('option', {name: '4 hours'}));
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '25'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => expect(mockCreateDetector).toHaveBeenCalled());
+      expect(mockCreateDetector.mock.calls[0][1].data).toMatchObject({
+        name: 'User frustration: too many matches',
+        config: {classifierId: 10, detectionType: 'static'},
+        conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
+        dataSources: [
+          {
+            aggregate: 'count_unique(gen_ai.conversation.id)',
+            dataset: 'events_analytics_platform',
+            eventTypes: ['trace_item_enrichment'],
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+            timeWindow: 4 * 60 * 60,
+          },
+        ],
+      });
+    });
+
     it('falls back to a writable project when the draft project is not writable', async () => {
       const createDetector = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
@@ -1588,7 +1559,7 @@ describe('DetectorEdit', () => {
   describe('Metric Detector with Metrics dataset', () => {
     it('shows metrics dataset option', async () => {
       const metricsOrganization = OrganizationFixture({
-        features: ['visibility-explore-view', 'performance-view', 'tracemetrics-enabled'],
+        features: ['visibility-explore-view', 'tracemetrics-enabled'],
       });
 
       render(<DetectorNewSettings />, {
@@ -1607,7 +1578,7 @@ describe('DetectorEdit', () => {
       // Open dataset dropdown
       await userEvent.click(screen.getByText('Errors'));
 
-      expect(screen.getByRole('menuitemradio', {name: /Metrics/})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: /Metrics/})).toBeInTheDocument();
     });
 
     it('auto-generates names using application metrics wording', () => {
@@ -1618,7 +1589,7 @@ describe('DetectorEdit', () => {
 
     it('can submit a new metric detector with metrics dataset from URL params', async () => {
       const metricsOrganization = OrganizationFixture({
-        features: ['visibility-explore-view', 'performance-view', 'tracemetrics-enabled'],
+        features: ['visibility-explore-view', 'tracemetrics-enabled'],
       });
 
       MockApiClient.addMockResponse({
@@ -1683,6 +1654,149 @@ describe('DetectorEdit', () => {
         );
       });
     });
+
+    it('prefills the web vital metric when selecting the LCP template', async () => {
+      const metricsOrganization = OrganizationFixture({
+        features: [
+          'visibility-explore-view',
+          'tracemetrics-enabled',
+          'dashboards-web-vitals-trace-metrics',
+        ],
+      });
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/events/`,
+        body: {data: []},
+      });
+
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '999'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: metricsOrganization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {detectorType: 'metric_issue', project: project.id},
+          },
+        },
+      });
+
+      await screen.findByText('New Monitor');
+
+      await userEvent.click(screen.getByTestId('template-selector'));
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'Largest Contentful Paint'})
+      );
+
+      expect(screen.getByTestId('template-selector')).toHaveTextContent(
+        'Largest Contentful Paint'
+      );
+
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '2500'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => {
+        expect(mockCreateDetector).toHaveBeenCalledWith(
+          `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              dataSources: [
+                expect.objectContaining({
+                  aggregate: 'p95(value,browser.web_vital.lcp,distribution,millisecond)',
+                  dataset: 'events_analytics_platform',
+                  eventTypes: ['trace_item_metric'],
+                }),
+              ],
+            }),
+          })
+        );
+      });
+    });
+
+    it('can submit a metric detector on a web vital score metric', async () => {
+      const metricsOrganization = OrganizationFixture({
+        features: [
+          'visibility-explore-view',
+          'tracemetrics-enabled',
+          'dashboards-web-vitals-trace-metrics',
+        ],
+      });
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/events/`,
+        body: {
+          data: [
+            {
+              'metric.name': 'browser.web_vital.lcp',
+              'metric.type': 'distribution',
+              'metric.unit': 'millisecond',
+            },
+          ],
+        },
+      });
+
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '999'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: metricsOrganization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {
+              detectorType: 'metric_issue',
+              project: project.id,
+              dataset: 'metrics',
+            },
+          },
+        },
+      });
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'browser.web_vital.lcp'})
+      );
+      await userEvent.click(
+        await screen.findByRole('option', {name: /browser\.web_vital\.lcp\.score/})
+      );
+
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '0.5'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => {
+        expect(mockCreateDetector).toHaveBeenCalledWith(
+          `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              dataSources: [
+                expect.objectContaining({
+                  aggregate: expect.stringContaining(
+                    '(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)'
+                  ),
+                  eventTypes: ['trace_item_metric'],
+                }),
+              ],
+            }),
+          })
+        );
+      });
+    });
   });
 
   describe('Uptime Detector', () => {
@@ -1727,7 +1841,7 @@ describe('DetectorEdit', () => {
       );
 
       // Change method to POST
-      await selectEvent.select(screen.getByRole('textbox', {name: 'Method'}), 'POST');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Method'}), 'POST');
 
       // Add headers
       await pasteInto(
@@ -1836,7 +1950,7 @@ describe('DetectorEdit', () => {
         await screen.findByRole('textbox', {name: 'URL'}),
         'https://uptime.example.com'
       );
-      await selectEvent.select(screen.getByRole('textbox', {name: 'Method'}), 'POST');
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Method'}), 'POST');
       await pasteInto(
         screen.getByRole('textbox', {name: 'Name of header 1'}),
         'Authorization'
@@ -2022,10 +2136,7 @@ describe('DetectorEdit', () => {
       ...initialRouterConfig,
       location: {
         ...initialRouterConfig.location,
-        query: {
-          detectorType: 'monitor_check_in_failure',
-          project: project.id,
-        },
+        query: {detectorType: 'monitor_check_in_failure', project: project.id},
       },
     };
 
@@ -2168,7 +2279,8 @@ describe('DetectorEdit', () => {
       });
 
       const description = screen.getByRole('textbox', {name: 'description'});
-      await userEvent.type(description, 'This is my cron monitor description');
+      await userEvent.click(description);
+      await userEvent.paste('This is my cron monitor description');
 
       await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
 
@@ -2201,7 +2313,7 @@ describe('DetectorEdit', () => {
       });
 
       await selectEvent.select(
-        await screen.findByRole('textbox', {name: /^Schedule/}),
+        await screen.findByRole('combobox', {name: /^Schedule/}),
         'Interval'
       );
 
@@ -2238,9 +2350,7 @@ describe('DetectorEdit', () => {
         url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
         method: 'POST',
         statusCode: 400,
-        body: {
-          dataSources: {slug: [errorMessage]},
-        },
+        body: {dataSources: {slug: [errorMessage]}},
       });
 
       render(<DetectorNewSettings />, {
@@ -2261,6 +2371,7 @@ describe('DetectorEdit', () => {
           errorMessage
         )
       ).toBeInTheDocument();
+      expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
 
     it('displays schedule config errors on the schedule field and in a toast', async () => {
@@ -2269,11 +2380,7 @@ describe('DetectorEdit', () => {
         url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
         method: 'POST',
         statusCode: 400,
-        body: {
-          dataSources: {
-            config: {schedule: [errorMessage]},
-          },
-        },
+        body: {dataSources: {config: {schedule: [errorMessage]}}},
       });
 
       render(<DetectorNewSettings />, {

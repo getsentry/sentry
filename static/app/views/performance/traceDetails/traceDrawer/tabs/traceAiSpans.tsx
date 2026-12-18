@@ -26,9 +26,7 @@ import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/
 import {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 import {getScrollToPath} from 'sentry/views/performance/traceDetails/useTraceScrollToPath';
 
-const serializeTab = createSerializer({
-  tab: parseAsString,
-});
+const serializeTab = createSerializer({tab: parseAsString});
 
 function useAiSpanSelection(nodes: AITraceSpanNode[]) {
   const organization = useOrganization();
@@ -54,9 +52,7 @@ function useAiSpanSelection(nodes: AITraceSpanNode[]) {
       }
       setSelectedNodeKey(eventId);
 
-      trackAnalytics('agent-monitoring.trace.span-select', {
-        organization,
-      });
+      trackAnalytics('agent-monitoring.trace.span-select', {organization});
 
       const nodeIdentifier: TraceTree.NodePath = `span-${eventId}`;
       setNode([nodeIdentifier]);
@@ -64,7 +60,11 @@ function useAiSpanSelection(nodes: AITraceSpanNode[]) {
     [organization, setNode]
   );
 
-  return {selectedNode, handleSelectNode};
+  return {
+    selectedNode,
+    handleSelectNode,
+    isExplicitSelection: selectedNode?.id === selectedNodeKey,
+  };
 }
 
 interface TraceAiSpansProps {
@@ -92,12 +92,10 @@ export function TraceAiSpans({
   const isLoading = externalIsLoading ?? aiTrace.isLoading;
   const error = externalError ?? aiTrace.error;
 
-  const {selectedNode, handleSelectNode} = useAiSpanSelection(nodes);
+  const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
 
   const handleViewFullTraceClick = () => {
-    trackAnalytics('agent-monitoring.trace.view-full-trace-click', {
-      organization,
-    });
+    trackAnalytics('agent-monitoring.trace.view-full-trace-click', {organization});
   };
 
   if (isLoading) {
@@ -132,6 +130,7 @@ export function TraceAiSpans({
           nodes={nodes}
           onSelectNode={handleSelectNode}
           selectedNodeKey={selectedNode?.id ?? null}
+          scrollToSelected={isExplicitSelection}
         />
       </LeftPanel>
       <Container
@@ -159,7 +158,7 @@ export function AiSpansSplitView({
   nodes: AITraceSpanNode[];
   traceSlug: string;
 }) {
-  const {selectedNode, handleSelectNode} = useAiSpanSelection(nodes);
+  const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
 
   if (nodes.length === 0) {
     return <EmptyMessage>{t('No AI spans found')}</EmptyMessage>;
@@ -175,6 +174,7 @@ export function AiSpansSplitView({
                 nodes={nodes}
                 onSelectNode={handleSelectNode}
                 selectedNodeKey={selectedNode?.id ?? null}
+                scrollToSelected={isExplicitSelection}
               />
             </Container>
           </Flex>

@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from sentry.telemetry_classifiers.datasets.conversations import ConversationDataset
 from sentry.telemetry_classifiers.types import TelemetryInput
+from sentry.utils import json
 from tests.sentry.api.endpoints.test_organization_ai_conversations_base import (
     BaseAIConversationsTestCase,
 )
@@ -82,29 +83,24 @@ class LoadConversationTest(BaseAIConversationsTestCase):
         super().setUp()
         self.start = timezone.now().replace(microsecond=0) - timedelta(minutes=30)
 
-    def test_loads_distinct_messages_oldest_first(self) -> None:
+    def test_loads_message_spans_oldest_first(self) -> None:
+        first_input = [{"role": "user", "content": "Use PostgreSQL."}]
+        first_output = [{"role": "assistant", "content": "Here is MySQL."}]
+        second_input = [{"role": "user", "content": "I said PostgreSQL!"}]
         self.store_ai_span(
             "conversation",
             self.start,
             operation_type="ai_client",
             trace_id="1" * 32,
-            input_messages=[
-                {"role": "system", "content": "You are helpful."},
-                {"role": "user", "content": "Use PostgreSQL."},
-            ],
-            output_messages=[{"role": "assistant", "content": "Here is MySQL."}],
+            input_messages=first_input,
+            output_messages=first_output,
         )
         self.store_ai_span(
             "conversation",
             self.start + timedelta(seconds=5),
             operation_type="ai_client",
             trace_id="2" * 32,
-            input_messages=[
-                {"role": "system", "content": "You are helpful."},
-                {"role": "user", "content": "Use PostgreSQL."},
-                {"role": "assistant", "content": "Here is MySQL."},
-                {"role": "user", "content": "I said PostgreSQL!"},
-            ],
+            input_messages=second_input,
         )
         self.store_ai_span(
             "conversation", self.start + timedelta(seconds=10), operation_type="tool"
@@ -112,20 +108,22 @@ class LoadConversationTest(BaseAIConversationsTestCase):
 
         assert DATASET.load(self.project, "conversation") == TelemetryInput(
             events=[
-                {"role": "user", "content": "Use PostgreSQL."},
-                {"role": "assistant", "content": "Here is MySQL."},
-                {"role": "user", "content": "I said PostgreSQL!"},
+                {
+                    "gen_ai.input.messages": json.dumps(first_input),
+                    "gen_ai.output.messages": json.dumps(first_output),
+                },
+                {"gen_ai.input.messages": json.dumps(second_input), "gen_ai.output.messages": None},
             ],
             truncated=False,
             trace_id="2" * 32,
             timestamp=self.start + timedelta(seconds=5),
             client_sample_rate=1.0,
             conversation_id="conversation",
-            environment=None,
+            copied_attributes={},
         )
 
-    def test_keeps_newest_spans_and_cuts_long_messages(self) -> None:
-        for index, content in enumerate(["oldest", "older", "x" * 20]):
+    def test_keeps_newest_spans(self) -> None:
+        for index, content in enumerate(["oldest", "older", "newest"]):
             self.store_ai_span(
                 "conversation",
                 self.start + timedelta(seconds=index),
@@ -135,37 +133,50 @@ class LoadConversationTest(BaseAIConversationsTestCase):
 
         with (
             patch("sentry.telemetry_classifiers.datasets.conversations.MAX_SPANS", 2),
-            patch("sentry.telemetry_classifiers.datasets.conversations.MAX_MESSAGE_CHARS", 10),
             patch("sentry.telemetry_classifiers.datasets.conversations.metrics.incr") as incr,
         ):
             loaded = DATASET.load(self.project, "conversation")
 
         assert loaded is not None
-        assert loaded.events == [
-            {"role": "user", "content": "older"},
-            {"role": "user", "content": "x" * 10},
+        assert [event["gen_ai.input.messages"] for event in loaded.events] == [
+            json.dumps([{"role": "user", "content": "older"}]),
+            json.dumps([{"role": "user", "content": "newest"}]),
         ]
         assert loaded.truncated
         incr.assert_called_once_with(
             "telemetry_classifiers.load.truncated", tags={"dataset": "conversation"}
         )
 
-    def test_takes_environment_from_newest_span(self) -> None:
-        for index, environment in enumerate(["staging", "production"]):
+    def test_copies_attributes_from_newest_span(self) -> None:
+        for index, name in enumerate(["older", "newest"]):
             span = self.store_ai_span(
                 "conversation",
                 self.start + timedelta(seconds=index),
                 operation_type="ai_client",
-                input_messages=[{"role": "user", "content": environment}],
+                input_messages=[{"role": "user", "content": name}],
+                user_id=f"{name}-id",
+                user_email=f"{name}@example.com",
+                user_username=f"{name}-username",
+                user_ip="127.0.0.1",
                 store=False,
             )
-            span["sentry_tags"]["environment"] = environment
+            span["sentry_tags"]["environment"] = f"{name}-environment"
+            span["sentry_tags"]["release"] = f"{name}-release"
+            span["sentry_tags"]["user"] = f"id:{name}-id"
             self.store_spans([span])
 
         loaded = DATASET.load(self.project, "conversation")
 
         assert loaded is not None
-        assert loaded.environment == "production"
+        assert loaded.copied_attributes == {
+            "sentry.environment": "newest-environment",
+            "sentry.release": "newest-release",
+            "sentry.user": "id:newest-id",
+            "sentry.user.id": "newest-id",
+            "sentry.user.email": "newest@example.com",
+            "sentry.user.username": "newest-username",
+            "sentry.user.ip": "127.0.0.1",
+        }
 
     def test_returns_none_without_message_spans(self) -> None:
         self.store_ai_span("conversation", self.start, operation_type="tool")

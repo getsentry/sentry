@@ -2,10 +2,10 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
+import {FiltersGrid} from 'sentry/components/replays/layout/filtersGrid';
 import {SearchBar} from 'sentry/components/searchBar';
 import {t} from 'sentry/locale';
 import type {ErrorFrame} from 'sentry/utils/replays/types';
-import {FiltersGrid} from 'sentry/views/explore/replays/detail/filtersGrid';
 
 import type {useErrorFilters} from './useErrorFilters';
 
@@ -32,14 +32,8 @@ export function ErrorFilters({
         multiple
         onChange={setFilters as (selection: Array<SelectOption<string>>) => void}
         options={[
-          {
-            label: t('Project'),
-            options: projectOptions,
-          },
-          {
-            label: t('Level'),
-            options: levelOptions,
-          },
+          {label: t('Project'), options: projectOptions},
+          {label: t('Level'), options: levelOptions},
         ]}
         size="sm"
         trigger={triggerProps => (

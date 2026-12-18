@@ -12,9 +12,10 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 
 import {CreateSampleEventButton} from './onboarding/createSampleEventButton';
+import {PeekingBug} from './peekingBug/peekingBug';
 
 type Props = {
   org: Organization;
@@ -28,7 +29,12 @@ type Props = {
   sampleIssueId?: string;
 };
 
-function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function WaitingForEvents({
+  org,
+  project,
+  sampleIssueId: sampleIssueIdProp,
+}: Props) {
   const {data, error, isPending} = useQuery(
     apiOptions.as<Array<{id: string}>>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/',
@@ -37,10 +43,7 @@ function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Prop
         data: {limit: 1},
         path:
           project && sampleIssueIdProp === undefined
-            ? {
-                organizationIdOrSlug: org.slug,
-                projectIdOrSlug: project.slug,
-              }
+            ? {organizationIdOrSlug: org.slug, projectIdOrSlug: project.slug}
             : skipToken,
       }
     )
@@ -87,16 +90,18 @@ function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Prop
       action={
         <Fragment>
           {project && (
-            <LinkButton
-              data-test-id="install-instructions"
-              variant="primary"
-              to={makeProjectsPathname({
-                path: `/${project.slug}/getting-started/`,
-                organization: org,
-              })}
-            >
-              {t('Installation Instructions')}
-            </LinkButton>
+            <PeekingBug>
+              <LinkButton
+                data-test-id="install-instructions"
+                variant="primary"
+                to={makeProjectsPathname({
+                  path: `/${project.slug}/getting-started/`,
+                  organization: org,
+                })}
+              >
+                {t('Installation Instructions')}
+              </LinkButton>
+            </PeekingBug>
           )}
           {sampleLink}
         </Fragment>
@@ -104,5 +109,3 @@ function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Prop
     />
   );
 }
-
-export default WaitingForEvents;

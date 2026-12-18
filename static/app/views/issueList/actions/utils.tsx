@@ -12,8 +12,12 @@ import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowE
 import {t, tct, tn} from 'sentry/locale';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {PageFilters} from 'sentry/types/core';
-import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
+import type {BaseGroup} from 'sentry/types/group';
+import {GroupStatus} from 'sentry/types/group';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
+import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import type {IssueTypeConfig} from 'sentry/utils/issueTypeConfig/types';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {capitalize} from 'sentry/utils/string/capitalize';
 import type {IssueUpdateData} from 'sentry/views/issueList/types';
@@ -37,23 +41,17 @@ function getBulkConfirmMessage(action: string, queryCount: number) {
   if (queryCount > BULK_LIMIT) {
     return tct(
       'Are you sure you want to [action] the first [bulkNumber] issues that match the search?',
-      {
-        action,
-        bulkNumber: BULK_LIMIT_STR,
-      }
+      {action, bulkNumber: BULK_LIMIT_STR}
     );
   }
 
   return tct(
     'Are you sure you want to [action] all [bulkNumber] issues that match the search?',
-    {
-      action,
-      bulkNumber: queryCount,
-    }
+    {action, bulkNumber: queryCount}
   );
 }
 
-function PerformanceIssueAlert({
+function BulkActionAlert({
   allInQuerySelected,
   children,
 }: {
@@ -118,20 +116,27 @@ export function getConfirm({
                 }
               )}
             </p>
-            <PerformanceIssueAlert allInQuerySelected={allInQuerySelected}>
-              {t('Deleting performance issues is not yet supported and will be skipped.')}
-            </PerformanceIssueAlert>
+            <BulkActionAlert allInQuerySelected={allInQuerySelected}>
+              {t('Monitor, regression, and configuration issues will be skipped.')}
+            </BulkActionAlert>
           </Fragment>
         );
         break;
       case ConfirmAction.MERGE:
         message = (
-          <Fragment>
-            <p>{t('Note that unmerging is currently an experimental feature.')}</p>
-            <PerformanceIssueAlert allInQuerySelected={allInQuerySelected}>
-              {t('Merging performance issues is not yet supported and will be skipped.')}
-            </PerformanceIssueAlert>
-          </Fragment>
+          <BulkActionAlert allInQuerySelected={allInQuerySelected}>
+            {t('Merging performance issues is not yet supported and will be skipped.')}
+          </BulkActionAlert>
+        );
+        break;
+      case ConfirmAction.RESOLVE:
+      case ConfirmAction.ARCHIVE:
+      case ConfirmAction.UNRESOLVE:
+      case ConfirmAction.SET_PRIORITY:
+        message = (
+          <BulkActionAlert allInQuerySelected={allInQuerySelected}>
+            {getBulkSkipMessage(action)}
+          </BulkActionAlert>
         );
         break;
       default:
@@ -211,23 +216,20 @@ export function invalidateIssueQueries({
 }) {
   if (itemIds !== undefined) {
     for (const itemId of itemIds) {
-      queryClient.invalidateQueries({
-        queryKey: [`/organizations/${organizationSlug}/issues/${itemId}/`],
-        exact: false,
-      });
+      queryClient.invalidateQueries(
+        apiOptions.queryFilter('/organizations/$organizationIdOrSlug/issues/$issueId/', {
+          path: {organizationIdOrSlug: organizationSlug, issueId: itemId},
+        })
+      );
     }
     return;
   }
 
-  queryClient.invalidateQueries({
-    predicate: apiQuery => {
-      const queryKey = safeParseQueryKey(apiQuery.queryKey);
-      if (!queryKey) {
-        return false;
-      }
-      return queryKey.url.startsWith(`/organizations/${organizationSlug}/issues/`);
-    },
-  });
+  queryClient.invalidateQueries(
+    apiOptions.queryFilter('/organizations/$organizationIdOrSlug/issues/*', {
+      path: {organizationIdOrSlug: organizationSlug},
+    })
+  );
 }
 
 function getBulkUpdateErrorMessage(error: unknown): string {
@@ -238,6 +240,28 @@ function getBulkUpdateErrorMessage(error: unknown): string {
 
   const message = getWorkflowEngineResponseErrorMessage(error.responseJSON);
   return message ? t('Unable to update issues: %s', message) : fallback;
+}
+
+export function getBulkSkipMessage(
+  action:
+    | ConfirmAction.RESOLVE
+    | ConfirmAction.ARCHIVE
+    | ConfirmAction.UNRESOLVE
+    | ConfirmAction.SET_PRIORITY
+) {
+  switch (action) {
+    case ConfirmAction.RESOLVE:
+      return t(
+        'Issues that resolve on their own, like cron and uptime issues, will be skipped.'
+      );
+    case ConfirmAction.ARCHIVE:
+    case ConfirmAction.UNRESOLVE:
+      return t(
+        'Resolved issues that reopen on their own, like cron and uptime issues, will be skipped.'
+      );
+    case ConfirmAction.SET_PRIORITY:
+      return t('Issues whose priority is set by their monitor will be skipped.');
+  }
 }
 
 export async function performBulkUpdate({
@@ -283,4 +307,34 @@ export async function performBulkUpdate({
     toast.dismiss();
     toast.error(getBulkUpdateErrorMessage(error));
   }
+}
+
+export function isActionSupported(
+  selectedIssues: BaseGroup[],
+  actionType: keyof IssueTypeConfig['actions']
+) {
+  for (const issue of selectedIssues) {
+    const info = getConfigForIssueType(issue, issue.project).actions[actionType];
+
+    if (!info.enabled) {
+      return info;
+    }
+  }
+
+  return {enabled: true};
+}
+
+export function isResolveSupported(issues: BaseGroup[], allInQuery: boolean) {
+  if (allInQuery && issues.length > 0) {
+    return issues.some(issue => isActionSupported([issue], 'resolve').enabled);
+  }
+  return isActionSupported(issues, 'resolve').enabled;
+}
+
+export function isStatusLocked(issues: BaseGroup[], allInQuery: boolean) {
+  const isLocked = (issue: BaseGroup) =>
+    issue.status === GroupStatus.RESOLVED &&
+    !isActionSupported([issue], 'resolve').enabled;
+
+  return allInQuery ? issues.length > 0 && issues.every(isLocked) : issues.some(isLocked);
 }

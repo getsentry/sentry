@@ -5,7 +5,7 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router';
-import {isPlainObject, type Event, type Log} from '@sentry/core';
+import {isPlainObject, type Event} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 
 import {NODE_ENV} from 'sentry/constants';
@@ -48,7 +48,6 @@ const ENDPOINT_TAG_REGEX = /^([A-Za-z]+ (\/[^/]+)+\/) \d+$/;
 
 /**
  * Check if the message is from the console banner in `static/app/bootstrap/printConsoleBanner.ts`.
- * Used to filter it from both breadcrumbs and logs.
  */
 function isConsoleBannerMessage(message: string | undefined): boolean {
   return !!message?.includes('Hey, you opened the console!');
@@ -79,8 +78,8 @@ function getSentryIntegrations() {
       behaviour: 'drop-error-if-contains-third-party-frames',
     }),
     Sentry.featureFlagsIntegration(),
-    Sentry.consoleLoggingIntegration(),
     Sentry.userTimingIntegration(),
+    Sentry.experimentalReportSdkConfigIntegration(),
   ];
 
   return integrations;
@@ -163,18 +162,6 @@ export function initializeSdk(config: Config) {
        */
       "NotFoundError: Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node.",
       "NotFoundError: Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node.",
-      /**
-       * ECharts re-shows the last tooltip a tick after every `setOption`,
-       * reusing the series indices it captured before the update. Under
-       * `notMerge: false` (see `chartZoomConfig`) the tooltip component
-       * survives an update that replaces the series, so those indices can
-       * outlive the series they point at and reading them throws.
-       *
-       * Transient and self-healing: the tooltip corrects itself as soon as
-       * the pointer moves.
-       */
-      /Cannot read properties of undefined \(reading 'getDataParams'\)/,
-      /undefined is not an object \(evaluating '[^']*\.getDataParams'\)/,
     ],
 
     beforeBreadcrumb(crumb) {
@@ -210,14 +197,6 @@ export function initializeSdk(config: Config) {
       lastEventId = event.event_id || hint.event_id;
 
       return event;
-    },
-
-    beforeSendLog: log => {
-      if (isFilteredLog(log)) {
-        return null;
-      }
-
-      return log;
     },
   });
 
@@ -341,13 +320,4 @@ export function addEndpointTagToRequestError(event: Event): void {
   if (messageMatch) {
     event.tags = {...event.tags, endpoint: messageMatch[1]};
   }
-}
-
-function isFilteredLog(log: Log): boolean {
-  // Ignore the console banner
-  if (isConsoleBannerMessage(log.message)) {
-    return true;
-  }
-
-  return false;
 }

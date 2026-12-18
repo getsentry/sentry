@@ -8,10 +8,11 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.serializers.rest_framework import DashboardDetailsSerializer
 from sentry.dashboards.models.generate_dashboard_artifact import GeneratedDashboard
@@ -20,6 +21,7 @@ from sentry.models.dashboard import Dashboard
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
+from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.seer_setup import has_seer_access_with_detail
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -81,6 +83,11 @@ Data accuracy:
 - Every field name, span description, span op, tag key, or attribute value you use in a widget \
 query must either come from an actual tool call result or be a field documented in the system prompt.
 - Do not invent or guess values that have not been confirmed via a tool call or the system prompt.
+- Before writing widget queries, list the attributes on the spans or logs you are charting, for \
+example with `sentry.list_trace_attributes("<organization ID>", project=<slug>, period="14d")`, \
+and pick fields from that list. Do not limit yourself to the fields you expect to exist.
+- If a search returns no results, retry it with a longer time range, such as 14 days, before you \
+conclude the data does not exist. The widget interval does not limit how far back you search.
 
 Grid layout (6-column grid):
 - The grid is 6 columns wide. Every widget's x + w must be <= 6.
@@ -123,6 +130,15 @@ Limits:
 - A dashboard can have at most {Dashboard.MAX_WIDGETS} widgets.
 - For non-table, non-big_number chart widgets that have group-by columns, limit must be explicitly \
 set. The maximum is 10 for most chart types, 25 for categorical bar charts, and 20 for table widgets.
+"""
+
+# Code Mode calls take the organization as an argument, and without an explicit value here the
+# agent sometimes guesses a slug, which fails with 403 or 404.
+ORGANIZATION_INSTRUCTIONS = """
+Organization:
+- This organization's ID is {organization_id}. Pass it as a string, `"{organization_id}"`, for the \
+organization argument (`org` or `organization_id_or_slug`) in every API call. Never guess an \
+organization slug.
 
 User Query:
 """
@@ -154,6 +170,11 @@ class OrganizationDashboardGeneratePermission(OrganizationPermission):
     # dashboard:read replaces org:read in orgs with granular scopes.
     rejects_deprecated_scopes = True
 
+    def has_permission(self, request: Request, view: Any) -> bool:
+        if request.method == "POST":
+            refuse_service_account_token(request)
+        return super().has_permission(request, view)
+
 
 @cell_silo_endpoint
 class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
@@ -172,6 +193,7 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
         }
     )
     permission_classes = (OrganizationDashboardGeneratePermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def post(self, request: Request, organization: Organization) -> Response:
         has_access, error = has_seer_access_with_detail(organization)
@@ -183,7 +205,12 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
             return Response(serializer.errors, status=400)
 
         validated_data = serializer.validated_data
-        prompt = DASHBOARD_INSTRUCTIONS + validated_data["prompt"] + "\n"
+        prompt = (
+            DASHBOARD_INSTRUCTIONS
+            + ORGANIZATION_INSTRUCTIONS.format(organization_id=organization.id)
+            + validated_data["prompt"]
+            + "\n"
+        )
         current_dashboard = validated_data.get("current_dashboard")
 
         # If current_dashboard is provided, we're editing; otherwise generating a new dashboard.
@@ -218,6 +245,8 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
                 category_key="dashboard_generate",
                 category_value=str(organization.id),
                 reasoning_effort="medium",
+                enable_code_mode_tools="only",
+                code_mode_read_only=True,
             )
             run = client.start_run(
                 prompt=prompt,
@@ -225,6 +254,7 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
                 artifact_key="dashboard",
                 artifact_schema=GeneratedDashboard,
                 request=request,
+                billing_feature=billing.SEER_BILLING_FEATURE_DASHBOARD_GENERATION,
             )
             return Response(
                 DashboardGenerateResponse(

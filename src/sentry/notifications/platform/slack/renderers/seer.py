@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from slack_sdk.models.blocks import (
     ActionsBlock,
@@ -36,8 +36,10 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixStopped,
     SeerAutofixTrigger,
     SeerAutofixUpdate,
+    SeerAutomationRunStarted,
     SeerInvestigationConclusion,
     SeerInvestigationError,
+    SeerInvestigationNextSteps,
     SeerInvestigationStarted,
     SeerInvestigationStatus,
 )
@@ -51,6 +53,7 @@ from sentry.notifications.platform.types import (
 from sentry.seer.agent.client_models import RepoPRState
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
 from sentry.seer.credits import OUT_OF_CREDITS
+from sentry.utils.strings import truncatechars
 
 if TYPE_CHECKING:
     from sentry.models.group import Group
@@ -62,6 +65,8 @@ class AutofixStageConfig(TypedDict):
     working_text: str
     completed_text: str
 
+
+SEER_AUTO_RELOAD_MODAL_FRAGMENT = "open-seer-auto-reload-modal"
 
 MAX_STEPS = 10
 MAX_CHANGES = 5
@@ -77,7 +82,7 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
     AutofixStoppingPoint.ROOT_CAUSE: AutofixStageConfig(
         heading=":mag:  *Root Cause Analysis*",
         label="Fix with Seer",
-        working_text="Seer is peering into the void...",
+        working_text="Seer is peering into the void... Updates will appear in this thread.",
         completed_text="Seer's eye has seen the root cause",
     ),
     AutofixStoppingPoint.SOLUTION: AutofixStageConfig(
@@ -117,6 +122,8 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+        NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
+        NotificationSource.SEER_AUTOMATION_RUN_STARTED,
     ],
 )
 class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -137,14 +144,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         elif isinstance(data, SeerAutofixError):
             return cls._render_autofix_error(data)
         elif isinstance(data, SeerAutofixStopped):
-            return SlackRenderable(
-                blocks=[
-                    SectionBlock(text="Seer stopped early"),
-                    SectionBlock(text=MarkdownTextObject(text=f">{data.reason}")),
-                    SectionBlock(text=MarkdownTextObject(text=f"*Suggestion:* {data.suggestion}")),
-                ],
-                text="Seer stopped early",
-            )
+            return cls._render_autofix_stopped(data)
         elif isinstance(data, SeerAutofixUpdate):
             return cls._render_autofix_update(data, link_decorator)
         elif isinstance(data, (SeerAutofixOutOfCredits, SeerAgentOutOfCredits)):
@@ -161,8 +161,21 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_status(data, link_decorator)
         elif isinstance(data, SeerInvestigationConclusion):
             return cls._render_investigation_conclusion(data, link_decorator)
+        elif isinstance(data, SeerInvestigationNextSteps):
+            return cls._render_investigation_next_steps(data)
+        elif isinstance(data, SeerAutomationRunStarted):
+            return cls._render_automation_run_started(data, rendered_template, link_decorator)
         else:
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
+
+    @classmethod
+    def _render_section(cls, text: str, expand: bool | None = None) -> SectionBlock:
+        # Slack rejects blocks >3000 characters, truncate anything exceeding that
+        return SectionBlock(
+            text=MarkdownTextObject(text=truncatechars(text, SectionBlock.text_max_length)),
+            # Without expand, Slack hides long text behind "Show more"
+            expand=expand,
+        )
 
     @classmethod
     def create_first_block_id(cls, group_id: int, run_id: int | None) -> str:
@@ -220,35 +233,28 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         message = data.message
         blocks: list[Block] = [SectionBlock(text=message)]
 
-        style: str | None
-        url: str | None
-        if data.has_billing_access:
-            try:
-                organization = Organization.objects.get_from_cache(id=data.organization_id)
-            except Organization.DoesNotExist:
-                return SlackRenderable(blocks=blocks, text=message)
-            text = "Configure auto-reload"
-            action = SlackAction.SEER_VIEW_BILLING
-            style = "primary"
-            url = link_decorator.decorate_url(
-                organization.absolute_url(f"/settings/{organization.slug}/billing/overview/")
-            )
-        else:
-            # TODO(alexsohn): this click does nothing until the handler emails the admins.
-            text = "Contact Admin"
-            action = SlackAction.SEER_REQUEST_CREDITS
-            style = None
-            url = None
+        try:
+            organization = Organization.objects.get_from_cache(id=data.organization_id)
+        except Organization.DoesNotExist:
+            return SlackRenderable(blocks=blocks, text=message)
 
+        fragment = SEER_AUTO_RELOAD_MODAL_FRAGMENT
+        if data.denial_reason:
+            fragment += f":{data.denial_reason}"
         blocks.append(
             ActionsBlock(
                 elements=[
                     ButtonElement(
-                        text=text,
-                        style=style,
-                        url=url,
+                        text="Configure auto-reload",
+                        style="primary",
+                        url=link_decorator.decorate_url(
+                            organization.absolute_url(
+                                f"/settings/{organization.slug}/billing/overview/",
+                                fragment=fragment,
+                            )
+                        ),
                         action_id=encode_action_id(
-                            action=action.value,
+                            action=SlackAction.SEER_VIEW_BILLING.value,
                             organization_id=data.organization_id,
                             project_id=None,
                         ),
@@ -262,10 +268,21 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
     def _render_autofix_error(cls, data: SeerAutofixError) -> SlackRenderable:
         return SlackRenderable(
             blocks=[
-                SectionBlock(text=data.error_title),
-                SectionBlock(text=MarkdownTextObject(text=f">{data.error_message}")),
+                cls._render_section(data.error_title),
+                cls._render_section(f">{data.error_message}"),
             ],
             text=f"Seer stumbled: {data.error_title}",
+        )
+
+    @classmethod
+    def _render_autofix_stopped(cls, data: SeerAutofixStopped) -> SlackRenderable:
+        return SlackRenderable(
+            blocks=[
+                SectionBlock(text="Seer stopped early"),
+                cls._render_section(f">{data.reason}"),
+                cls._render_section(f"*Suggestion:* {data.suggestion}"),
+            ],
+            text="Seer stopped early",
         )
 
     @classmethod
@@ -295,13 +312,45 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                 cls._render_autofix_button(data=SeerAutofixTrigger.from_update(data))
             )
 
-        config = AUTOFIX_CONFIG[data.current_point]
-        blocks: list[Block] = [
-            SectionBlock(text=MarkdownTextObject(text=config["heading"]), block_id=first_block_id)
+        blocks = [
+            block
+            for update in [*data.earlier_stages, data]
+            for block in cls._render_autofix_sections(update)
         ]
+        blocks[0].block_id = first_block_id
+        if isinstance(data.ending, SeerAutofixStopped):
+            blocks.extend(cls._render_autofix_stopped(data.ending)["blocks"])
+        elif isinstance(data.ending, SeerAutofixOutOfCredits):
+            blocks.extend(cls._render_out_of_credits(data.ending, link_decorator)["blocks"])
+        elif isinstance(data.ending, SeerAutofixError):
+            blocks.extend(cls._render_autofix_error(data.ending)["blocks"])
+        for index, pr in enumerate(data.pull_requests[:MAX_PRS]):
+            action_elements.append(
+                LinkButtonElement(
+                    text=f"View PR (#{pr['pr_number']})",
+                    style="primary",
+                    url=link_decorator.decorate_url(pr["pr_url"]),
+                    action_id=encode_action_id(
+                        action=SlackAction.SEER_AUTOFIX_VIEW_PR.value,
+                        organization_id=data.organization_id,
+                        project_id=data.project_id,
+                        suffix=f"{index}-{pr['pr_number']}",
+                    ),
+                )
+            )
+
+        if action_elements:
+            blocks.append(ActionsBlock(elements=action_elements))
+
+        return SlackRenderable(blocks=blocks, text="Seer has emerged with news from its voyage")
+
+    @classmethod
+    def _render_autofix_sections(cls, data: SeerAutofixUpdate) -> list[Block]:
+        config = AUTOFIX_CONFIG[data.current_point]
+        blocks: list[Block] = [SectionBlock(text=MarkdownTextObject(text=config["heading"]))]
 
         if data.summary:
-            blocks.append(SectionBlock(text=MarkdownTextObject(text=data.summary)))
+            blocks.append(cls._render_section(data.summary))
         if data.reasoning:
             if data.reasoning_header:
                 blocks.append(
@@ -326,42 +375,32 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
 
                 if change.get("description"):
                     change_mrkdwn.append(f"{change['description']}")
-                if change.get("diff"):
-                    change_mrkdwn.append(f"```{change['diff']}```")
-                blocks.append(SectionBlock(text=MarkdownTextObject(text="\n".join(change_mrkdwn))))
-        for pr in data.pull_requests[:MAX_PRS]:
-            action_elements.append(
-                LinkButtonElement(
-                    text=f"View PR (#{pr['pr_number']})",
-                    style="primary",
-                    url=link_decorator.decorate_url(pr["pr_url"]),
-                    action_id=encode_action_id(
-                        action=SlackAction.SEER_AUTOFIX_VIEW_PR.value,
-                        organization_id=data.organization_id,
-                        project_id=data.project_id,
-                        suffix=str(pr["pr_number"]),
-                    ),
-                )
-            )
-
-        if action_elements:
-            blocks.append(ActionsBlock(elements=action_elements))
-
-        return SlackRenderable(blocks=blocks, text="Seer has emerged with news from its voyage")
+                text = "\n".join(change_mrkdwn)
+                if diff := change.get("diff"):
+                    # Cut the diff, not the fence, so the code block stays closed.
+                    max_diff_length = SectionBlock.text_max_length - len(text) - len("\n``````")
+                    if max_diff_length >= len("..."):
+                        text += f"\n```{truncatechars(diff, max_diff_length)}```"
+                blocks.append(cls._render_section(text))
+        return blocks
 
     @classmethod
     def _render_agent_error(cls, data: SeerAgentError) -> SlackRenderable:
         return SlackRenderable(
             blocks=[
-                SectionBlock(text=data.error_title),
-                SectionBlock(text=MarkdownTextObject(text=f">{data.error_message}")),
+                cls._render_section(data.error_title),
+                cls._render_section(f">{data.error_message}"),
             ],
             text=f"Seer stumbled: {data.error_title}",
         )
 
     @classmethod
     def _render_investigation_started(cls, data: SeerInvestigationStarted) -> SlackRenderable:
-        text = f"<@{data.slack_user_id}> started a Seer investigation for this alert."
+        text = (
+            f"<@{data.slack_user_id}> started a Seer investigation for this alert."
+            if data.slack_user_id
+            else "Sentry started a Seer investigation for this alert."
+        )
         return SlackRenderable(blocks=[MarkdownBlock(text=text)], text=text)
 
     @classmethod
@@ -373,6 +412,28 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             url=link_decorator.decorate_url(investigation_url),
             value="link_clicked",
         )
+
+    @classmethod
+    def _render_automation_run_started(
+        cls,
+        data: SeerAutomationRunStarted,
+        rendered_template: NotificationRenderedTemplate,
+        link_decorator: NotificationLinkDecorator,
+    ) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        (action,) = rendered_template.actions
+        section = SectionBlock(
+            text=MarkdownTextObject(
+                text=f"*{escape_slack_text(data.automation_name)}* started a run"
+            ),
+            accessory=ButtonElement(
+                text=action.label,
+                url=link_decorator.decorate_url(action.link),
+                value="link_clicked",
+            ),
+        )
+        return SlackRenderable(blocks=[section], text=rendered_template.subject_text)
 
     @classmethod
     def _render_investigation_error(cls, data: SeerInvestigationError) -> SlackRenderable:
@@ -409,7 +470,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         if data.subtitle:
             header += f"\n{escape_slack_text(data.subtitle)}"
         bold = RichTextElementParts.TextStyle(bold=True)
-        blocks: list[Block] = [SectionBlock(text=MarkdownTextObject(text=header))]
+        blocks: list[Block] = [cls._render_section(header)]
         for index, hypothesis in enumerate(data.hypotheses, start=1):
             quote = RichTextQuoteElement(
                 elements=[
@@ -447,13 +508,13 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         text = f"*{escape_slack_text(data.summary)}*"
         if data.summary_description:
             text += f"\n{escape_slack_text(data.summary_description)}"
-        blocks: list[Block] = [SectionBlock(text=MarkdownTextObject(text=text))]
+        blocks: list[Block] = [cls._render_section(text)]
         if data.next_step:
             next_step = (
                 f"*Suggested next step:* {escape_slack_text(data.next_step['title'])}\n"
                 f"{escape_slack_text(data.next_step['rationale'])}"
             )
-            blocks.append(SectionBlock(text=MarkdownTextObject(text=next_step)))
+            blocks.append(cls._render_section(next_step, expand=True))
         blocks.append(DividerBlock())
         blocks.append(
             ActionsBlock(
@@ -468,6 +529,22 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             )
         )
         return SlackRenderable(blocks=blocks, text="Seer finished the investigation")
+
+    @classmethod
+    def _render_investigation_next_steps(cls, data: SeerInvestigationNextSteps) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        text = "Here's what you should do next:"
+        blocks: list[Block] = [cls._render_section(text)]
+        for index, step in enumerate(data.next_steps, start=1):
+            blocks.append(
+                cls._render_section(
+                    f"*{index}. {escape_slack_text(step['title'])}*\n"
+                    f"{escape_slack_text(step['rationale'])}",
+                    expand=True,
+                )
+            )
+        return SlackRenderable(blocks=blocks, text=text)
 
     @classmethod
     def _render_agent_response(
@@ -522,7 +599,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                     f"Updating {pr_text}..." if pr.pr_number else f"Creating a PR in {repo_text}..."
                 )
             case "error" if pr.pr_creation_error_code == OUT_OF_CREDITS:
-                return f"Couldn't push to {pr_text}: your organization is out of Seer credits"
+                return f"Couldn't push to {pr_text}: your organization does not have enough Seer credit"
             case "error":
                 return f"Latest push failed for {pr_text}"
             case "completed":

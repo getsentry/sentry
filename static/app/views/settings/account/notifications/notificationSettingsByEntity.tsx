@@ -4,7 +4,6 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {skipToken, useQuery} from '@tanstack/react-query';
-import keyBy from 'lodash/keyBy';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -23,8 +22,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationSummary} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {NotificationOptionsObject, NotificationSettingsType} from './constants';
 import {NOTIFICATION_SETTING_FIELDS} from './fields';
@@ -54,9 +51,10 @@ export function NotificationSettingsByEntity({
   organizations,
 }: NotificationSettingsByEntityProps) {
   const theme = useTheme();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [organizationIdParam] = useQueryState('organizationId', parseAsString);
+  const [organizationIdParam, setOrganizationId] = useQueryState(
+    'organizationId',
+    parseAsString
+  );
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [selectedValue, setSelectedValue] = useState<Value | null>(null);
 
@@ -85,10 +83,7 @@ export function NotificationSettingsByEntity({
     ...apiOptions.as<Project[]>()('/organizations/$organizationIdOrSlug/projects/', {
       path: organization ? {organizationIdOrSlug: organization.slug} : skipToken,
       host: organization?.links?.regionUrl,
-      query: {
-        all_projects: '1',
-        collapse: ['latestDeploys', 'unusedFeatures'],
-      },
+      query: {all_projects: '1', collapse: ['latestDeploys', 'unusedFeatures']},
       staleTime: Infinity,
     }),
   });
@@ -96,16 +91,10 @@ export function NotificationSettingsByEntity({
   // always loading all projects even though we only need it sometimes
   const entities = entityType === 'project' ? projects || [] : organizations;
   // create maps by the project id for constant time lookups
-  const entityById = keyBy<OrganizationSummary | Project>(entities, 'id');
+  const entityById = Object.fromEntries(entities.map(entity => [entity.id, entity]));
 
   const handleOrgChange = (organizationId: string) => {
-    navigate(
-      {
-        ...location,
-        query: {organizationId},
-      },
-      {replace: true}
-    );
+    void setOrganizationId(organizationId);
   };
 
   const handleAdd = () => {
@@ -160,11 +149,8 @@ export function NotificationSettingsByEntity({
             value={option.value}
             name={`${entity.id}-value`}
             options={valueOptions}
-            onChange={({value}: {value: string}) => {
-              handleEditNotificationOption({
-                ...option,
-                value: value as Value,
-              });
+            onChange={({value}) => {
+              handleEditNotificationOption({...option, value: value as Value});
             }}
           />
           <Container margin="0 xs">
@@ -182,7 +168,7 @@ export function NotificationSettingsByEntity({
   };
 
   const entityOptions = entities
-    .filter(({id}: any) => {
+    .filter(({id}) => {
       const match = notificationOptions.find(
         option =>
           option.scopeType === entityType &&
@@ -191,16 +177,15 @@ export function NotificationSettingsByEntity({
       );
       return !match;
     })
-    .map((obj: any) => {
-      const entity = entityById[obj.id];
+    .map(entity => {
       const idBadgeProps =
         entityType === 'project'
           ? {project: entity as Project}
           : {organization: entity as OrganizationSummary};
 
       return {
-        label: entityType === 'project' ? obj.slug : obj.name,
-        value: obj.id,
+        label: entityType === 'project' ? entity.slug : entity.name,
+        value: entity.id,
         leadingItems: (
           <IdBadge
             {...idBadgeProps}
@@ -212,7 +197,7 @@ export function NotificationSettingsByEntity({
         ),
       };
     })
-    .sort((a: any, b: any) => a.label.localeCompare(b.label));
+    .sort((a, b) => a.label.localeCompare(b.label));
 
   // Group options when displaying projects
   const groupedEntityOptions =
@@ -221,13 +206,13 @@ export function NotificationSettingsByEntity({
           {
             label: t('My Projects'),
             options: entityOptions.filter(
-              (project: any) => (entityById[project.value] as Project).isMember
+              project => (entityById[project.value] as Project).isMember
             ),
           },
           {
             label: t('All Projects'),
             options: entityOptions.filter(
-              (project: any) => !(entityById[project.value] as Project).isMember
+              project => !(entityById[project.value] as Project).isMember
             ),
           },
         ]
@@ -265,7 +250,7 @@ export function NotificationSettingsByEntity({
                 }
                 name={entityType}
                 options={groupedEntityOptions}
-                onChange={({value}: {value: string}) => {
+                onChange={({value}) => {
                   setSelectedEntityId(value);
                 }}
                 value={selectedEntityId}
@@ -275,7 +260,7 @@ export function NotificationSettingsByEntity({
                 value={selectedValue}
                 name="value"
                 options={valueOptions}
-                onChange={({value}: {value: string}) => {
+                onChange={({value}) => {
                   setSelectedValue(value as Value);
                 }}
               />

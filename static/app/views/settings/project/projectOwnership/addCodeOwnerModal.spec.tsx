@@ -6,12 +6,7 @@ import {RepositoryProjectPathConfigFixture} from 'sentry-fixture/repositoryProje
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {AddCodeOwnerModal} from './addCodeOwnerModal';
 
@@ -52,7 +47,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -75,7 +69,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -83,9 +76,9 @@ describe('AddCodeOwnerModal', () => {
       />
     );
 
-    await userEvent.click(await screen.findByRole('textbox'));
+    await userEvent.click(await screen.findByRole('combobox'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {
+      await screen.findByRole('option', {
         name: `Repo Name: ${codeMapping.repoName}, Stack Trace Root: ${codeMapping.stackRoot}, Source Code Root: ${codeMapping.sourceRoot}`,
       })
     );
@@ -109,7 +102,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -117,9 +109,9 @@ describe('AddCodeOwnerModal', () => {
       />
     );
 
-    await userEvent.click(await screen.findByRole('textbox'));
+    await userEvent.click(await screen.findByRole('combobox'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {
+      await screen.findByRole('option', {
         name: `Repo Name: ${codeMapping.repoName}, Stack Trace Root: ${codeMapping.stackRoot}, Source Code Root: ${codeMapping.sourceRoot}`,
       })
     );
@@ -146,7 +138,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -154,9 +145,9 @@ describe('AddCodeOwnerModal', () => {
       />
     );
 
-    await userEvent.click(await screen.findByRole('textbox'));
+    await userEvent.click(await screen.findByRole('combobox'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {
+      await screen.findByRole('option', {
         name: `Repo Name: ${codeMapping.repoName}, Stack Trace Root: ${codeMapping.stackRoot}, Source Code Root: ${codeMapping.sourceRoot}`,
       })
     );
@@ -169,9 +160,7 @@ describe('AddCodeOwnerModal', () => {
     await waitFor(() => {
       expect(addFileRequest).toHaveBeenCalledWith(
         `/projects/${org.slug}/${project.slug}/codeowners/`,
-        expect.objectContaining({
-          data: {codeMappingId: '2', raw: '* @MeredithAnya\n'},
-        })
+        expect.objectContaining({data: {codeMappingId: '2', raw: '* @MeredithAnya\n'}})
       );
     });
 
@@ -192,7 +181,6 @@ describe('AddCodeOwnerModal', () => {
         <AddCodeOwnerModal
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           organization={org}
@@ -220,7 +208,6 @@ describe('AddCodeOwnerModal', () => {
         <AddCodeOwnerModal
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           organization={org}

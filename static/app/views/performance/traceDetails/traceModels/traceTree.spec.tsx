@@ -1,5 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {isParentAutogroupedNode} from 'sentry/views/performance/traceDetails/traceGuards';
+
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {EapSpanNode} from './traceTreeNode/eapSpanNode';
 import type {UptimeCheckNode} from './traceTreeNode/uptimeCheckNode';
@@ -71,6 +73,58 @@ describe('TraceTree', () => {
     it('assembles tree from eap trace', () => {
       const tree = TraceTree.FromTrace(eapTrace, traceOptions);
       expect(tree.build().serialize()).toMatchSnapshot();
+    });
+
+    it('orders siblings by start time and preserves the order of ties', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPError({event_id: 'error', start_timestamp: 4}),
+          makeEAPSpan({
+            event_id: 'parent',
+            children: [
+              makeEAPSpan({event_id: 'later', start_timestamp: 3}),
+              makeEAPSpan({event_id: 'same-1', start_timestamp: 1}),
+              makeEAPSpan({event_id: 'same-2', start_timestamp: 1}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+
+      expect(tree.list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'same-1',
+        'same-2',
+        'later',
+        'error',
+      ]);
+    });
+
+    it('reuses a collapsed transaction summary while building the list', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'first', is_transaction: true}),
+              makeEAPSpan({event_id: 'second', is_transaction: true}),
+            ],
+          }),
+        ]),
+        traceOptions
+      );
+      const parent = tree.root.findChild(node => node.id === 'parent')!;
+      const summary = parent.directVisibleChildren;
+
+      expect(tree.build().list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'first',
+        'second',
+      ]);
+      expect(parent.directVisibleChildren).toBe(summary);
     });
 
     it('assembles tree from eap trace with only errors', () => {
@@ -353,6 +407,40 @@ describe('TraceTree', () => {
       ]);
     });
 
+    it('shares a collapsed summary across row connectors until the tree is rebuilt', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'a', is_transaction: true, start_timestamp: 1}),
+              makeEAPSpan({event_id: 'b', is_transaction: true, start_timestamp: 2}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+      const parent = tree.root.findChild(node => node.id === 'parent');
+      const first = tree.root.findChild(node => node.id === 'a');
+      const last = tree.root.findChild(node => node.id === 'b');
+      assertEAPSpanNode(parent);
+      assertEAPSpanNode(first);
+      assertEAPSpanNode(last);
+      const summary = parent.directVisibleChildren;
+
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(false);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(true);
+      expect(parent.directVisibleChildren).toBe(summary);
+
+      // A clock drift correction can change the order of the summarized transactions.
+      last.space[0] = first.space[0] - 1;
+      tree.rebuild();
+      expect(parent.directVisibleChildren).not.toBe(summary);
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(true);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(false);
+    });
+
     it('reveals a deeply nested span after explicitly collapsing an ancestor', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
@@ -406,6 +494,244 @@ describe('TraceTree', () => {
       ]);
     });
 
+    describe('expand and collapse all', () => {
+      function makeNestedTrace() {
+        return TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              children: [
+                makeEAPSpan({
+                  event_id: 'intermediate',
+                  children: [
+                    makeEAPSpan({
+                      event_id: 'nested',
+                      is_transaction: true,
+                      children: [makeEAPSpan({event_id: 'target'})],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            makeEAPSpan({
+              event_id: 'sibling',
+              is_transaction: true,
+              children: [makeEAPSpan({event_id: 'sibling-child'})],
+            }),
+          ]),
+          traceOptions
+        ).build();
+      }
+
+      it('shows every node when expanding all', () => {
+        const tree = makeNestedTrace();
+
+        TraceTree.ExpandAll(tree);
+
+        const expected = [
+          'root',
+          'parent',
+          'intermediate',
+          'nested',
+          'target',
+          'sibling',
+          'sibling-child',
+        ];
+        expect(tree.list.map(node => node.id)).toEqual(expected);
+        expect(tree.build().list.map(node => node.id)).toEqual(expected);
+      });
+
+      it('shows only the trace roots when collapsing all', () => {
+        const tree = makeNestedTrace();
+
+        TraceTree.CollapseAll(tree);
+
+        expect(tree.list.map(node => node.id)).toEqual(['root', 'parent', 'sibling']);
+        expect(tree.build().list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          'sibling',
+        ]);
+
+        // Nested nodes were collapsed too, so expanding a root reveals one level.
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        expect(tree.list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          'intermediate',
+          'sibling',
+        ]);
+      });
+
+      it('keeps sibling autogroups collapsed when expanding or collapsing all', () => {
+        const tree = TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              children: Array.from({length: 5}, (_, i) =>
+                makeEAPSpan({
+                  event_id: `child-${i}`,
+                  op: 'db',
+                  description: 'SELECT',
+                  start_timestamp: start + i,
+                  end_timestamp: start + i + 1,
+                })
+              ),
+            }),
+          ]),
+          traceOptions
+        );
+        TraceTree.AutogroupSiblingSpanNodes(tree.root, {organization});
+        tree.build();
+
+        TraceTree.ExpandAll(tree);
+
+        expect(tree.list.map(node => node.type)).toEqual(['trace', 'span', 'ag']);
+
+        TraceTree.CollapseAll(tree);
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+
+        expect(tree.list.map(node => node.type)).toEqual(['trace', 'span', 'ag']);
+      });
+
+      // parent -> s1 -> s2 -> after-ag, where s1 and s2 group into a parent
+      // autogroup, followed by a sibling span.
+      function makeParentAutogroupTrace() {
+        return TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              start_timestamp: start,
+              end_timestamp: start + 4,
+              children: [
+                makeEAPSpan({
+                  event_id: 's1',
+                  op: 'http',
+                  start_timestamp: start,
+                  end_timestamp: start + 2,
+                  children: [
+                    makeEAPSpan({
+                      event_id: 's2',
+                      op: 'http',
+                      start_timestamp: start,
+                      end_timestamp: start + 2,
+                      children: [
+                        makeEAPSpan({
+                          event_id: 'after-ag',
+                          op: 'db',
+                          start_timestamp: start,
+                          end_timestamp: start + 1,
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                makeEAPSpan({
+                  event_id: 'next-sibling',
+                  op: 'cache',
+                  start_timestamp: start + 3,
+                  end_timestamp: start + 4,
+                }),
+              ],
+            }),
+          ]),
+          traceOptions
+        );
+      }
+
+      function expectListMatchesBuild(tree: TraceTree) {
+        const list = tree.list.map(node => `${node.type}:${node.id}`);
+        expect(list).toEqual(tree.build().list.map(node => `${node.type}:${node.id}`));
+      }
+
+      it('keeps the list in sync when toggling an expanded parent autogroup after collapsing all', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        const parent = tree.root.findChild(node => node.id === 'parent')!;
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        parent.expand(true, tree);
+        autogroup.expand(true, tree);
+
+        TraceTree.CollapseAll(tree);
+        expect(autogroup.expanded).toBe(true);
+
+        parent.expand(true, tree);
+        autogroup.expand(false, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+
+        autogroup.expand(true, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('next-sibling');
+      });
+
+      it('re-expands a collapsed span inside a parent autogroup when expanding all', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        autogroup.expand(true, tree);
+        autogroup.head.expand(false, tree);
+
+        expect(TraceTree.ExpandAll(tree)).toBe(true);
+        expect(autogroup.head.expanded).toBe(true);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+      });
+
+      it('expands spans below a collapsed parent autogroup when expanding all', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        TraceTree.ExpandAll(tree);
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        expect(autogroup.expanded).toBe(false);
+        expect(tree.list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          's1',
+          'after-ag',
+          'next-sibling',
+        ]);
+        expectListMatchesBuild(tree);
+      });
+
+      it('keeps the list in sync when parent autogrouping runs after collapsing all', () => {
+        const tree = makeParentAutogroupTrace().build();
+
+        TraceTree.CollapseAll(tree);
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.rebuild();
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        autogroup.expand(true, tree);
+        expectListMatchesBuild(tree);
+
+        autogroup.expand(false, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+      });
+
+      it('returns false when nothing changes', () => {
+        const tree = makeNestedTrace();
+
+        expect(TraceTree.ExpandAll(tree)).toBe(true);
+        expect(TraceTree.ExpandAll(tree)).toBe(false);
+        expect(TraceTree.CollapseAll(tree)).toBe(true);
+        expect(TraceTree.CollapseAll(tree)).toBe(false);
+      });
+    });
+
     it('collects measurements', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
@@ -414,10 +740,7 @@ describe('TraceTree', () => {
             start_timestamp: start,
             end_timestamp: start + 2,
             is_transaction: true,
-            measurements: {
-              'measurements.fcp': 100,
-              'measurements.lcp': 200,
-            },
+            measurements: {'measurements.fcp': 100, 'measurements.lcp': 200},
             children: [
               makeEAPSpan({
                 event_id: 'eap-span-2',
@@ -452,18 +775,179 @@ describe('TraceTree', () => {
 
       expect(tree.indicators).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({
-            type: 'fcp',
-            label: 'FCP',
-            measurement: {value: 100},
-          }),
-          expect.objectContaining({
-            type: 'lcp',
-            label: 'LCP',
-            measurement: {value: 200},
-          }),
+          expect.objectContaining({type: 'fcp', label: 'FCP', measurement: {value: 100}}),
+          expect.objectContaining({type: 'lcp', label: 'LCP', measurement: {value: 200}}),
         ])
       );
+    });
+
+    it('collects web vitals from trace metrics', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: null,
+              'sentry.span_id': 'eap-span-1',
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+              'tags[score.ratio.lcp,percentage]': 0.9,
+            },
+          ],
+        }
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({
+          key: 'lcp',
+          measurement: {value: 200},
+          score: 90,
+          timestamp: start * 1e3 + 200,
+        }),
+      ]);
+      expect(tree.vital_types.has('web')).toBe(true);
+      expect(tree.indicators).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({type: 'lcp', label: 'LCP', score: 90}),
+        ])
+      );
+    });
+
+    it('anchors web vital metrics without a span in the trace to the trace', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: null,
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+              'tags[score.ratio.lcp,percentage]': 0.9,
+            },
+            {span_id: 'missing', 'metric.name': 'browser.web_vital.cls', value: 0.1},
+            {span_id: null, 'metric.name': 'browser.web_vital.lcp', value: 300},
+          ],
+        }
+      );
+
+      const traceNode = tree.root.children[0]!;
+      expect(tree.vitals.get(traceNode)).toEqual([
+        expect.objectContaining({
+          key: 'lcp',
+          measurement: {value: 200},
+          score: 90,
+          timestamp: start * 1e3 + 200,
+        }),
+        expect.objectContaining({key: 'cls', measurement: {value: 0.1}}),
+      ]);
+      expect(tree.indicators).toEqual([
+        expect.objectContaining({type: 'lcp', start: start * 1e3 + 200, score: 90}),
+      ]);
+    });
+
+    it('uses the newest metric per web vital and fits its marker in the timeline', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            op: 'ui.webvital.lcp',
+            children: [],
+          }),
+          makeEAPSpan({
+            event_id: 'eap-span-2',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            op: 'ui.webvital.lcp',
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {span_id: 'eap-span-1', 'metric.name': 'browser.web_vital.lcp', value: 3000},
+            {span_id: 'eap-span-2', 'metric.name': 'browser.web_vital.lcp', value: 3500},
+          ],
+        }
+      );
+
+      expect(tree.indicators).toEqual([
+        expect.objectContaining({type: 'lcp', start: start * 1e3 + 3000}),
+      ]);
+      expect(tree.root.space).toEqual([start * 1e3, 3000]);
+    });
+
+    it('ignores span web vitals when trace metrics are provided', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            measurements: {'measurements.lcp': 500},
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: 'eap-span-1',
+              'sentry.span_id': '',
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+            },
+          ],
+        }
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({key: 'lcp', measurement: {value: 200}}),
+      ]);
+    });
+
+    it('keeps mobile vitals from spans when trace metrics are provided', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            measurements: {'measurements.lcp': 500, 'measurements.app_start_cold': 100},
+            children: [],
+          }),
+        ]),
+        {...traceOptions, webVitalMetrics: []}
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({key: 'app_start_cold', measurement: {value: 100}}),
+      ]);
+      expect(tree.vital_types).toEqual(new Set(['mobile']));
     });
 
     it('falls back to browser web vital values for zero measurements', () => {
@@ -474,12 +958,8 @@ describe('TraceTree', () => {
             start_timestamp: start,
             end_timestamp: start + 2,
             is_transaction: true,
-            measurements: {
-              'measurements.lcp': 0,
-            },
-            browser_web_vital: {
-              'browser.web_vital.lcp.value': 200,
-            },
+            measurements: {'measurements.lcp': 0},
+            browser_web_vital: {'browser.web_vital.lcp.value': 200},
             children: [],
           }),
         ]),
@@ -523,14 +1003,8 @@ describe('TraceTree', () => {
       const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
       expect(tree.vitals.get(span1!)).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({
-            key: 'app_start_cold',
-            measurement: {value: 1600},
-          }),
-          expect.objectContaining({
-            key: 'app_start_warm',
-            measurement: {value: 400},
-          }),
+          expect.objectContaining({key: 'app_start_cold', measurement: {value: 1600}}),
+          expect.objectContaining({key: 'app_start_warm', measurement: {value: 400}}),
           expect.objectContaining({
             key: 'time_to_initial_display',
             measurement: {value: 1200},
@@ -554,9 +1028,7 @@ describe('TraceTree', () => {
             start_timestamp: start,
             end_timestamp: start + 2,
             is_transaction: true,
-            measurements: {
-              'measurements.lcp': 500,
-            },
+            measurements: {'measurements.lcp': 500},
             children: [],
           }),
           makeEAPSpan({
@@ -565,9 +1037,7 @@ describe('TraceTree', () => {
             start_timestamp: standaloneStart,
             end_timestamp: standaloneStart + 0.1,
             is_transaction: false,
-            measurements: {
-              'measurements.lcp': 500,
-            },
+            measurements: {'measurements.lcp': 500},
             children: [],
           }),
         ]),
@@ -585,15 +1055,11 @@ describe('TraceTree', () => {
       attributeName: string;
     }>([
       {
-        additionalAttributes: {
-          'tags[browser.performance.time_origin,number]': start,
-        },
+        additionalAttributes: {'tags[browser.performance.time_origin,number]': start},
         attributeName: 'replacement',
       },
       {
-        additionalAttributes: {
-          'tags[performance.timeOrigin,number]': start,
-        },
+        additionalAttributes: {'tags[performance.timeOrigin,number]': start},
         attributeName: 'deprecated',
       },
     ])(
@@ -608,9 +1074,7 @@ describe('TraceTree', () => {
               end_timestamp: start + 2,
               is_transaction: true,
               additional_attributes: additionalAttributes,
-              measurements: {
-                'measurements.lcp': 500,
-              },
+              measurements: {'measurements.lcp': 500},
               children: [],
             }),
             makeEAPSpan({
@@ -619,9 +1083,7 @@ describe('TraceTree', () => {
               start_timestamp: start + 1.5,
               end_timestamp: start + 1.6,
               is_transaction: false,
-              measurements: {
-                'measurements.lcp': 1240,
-              },
+              measurements: {'measurements.lcp': 1240},
               children: [],
             }),
           ]),
@@ -815,14 +1277,8 @@ describe('TraceTree', () => {
     it('returns ONLY_ERRORS for EAP trace with only errors', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
-          makeEAPError({
-            event_id: 'error-1',
-            description: 'Test error',
-          }),
-          makeEAPError({
-            event_id: 'error-2',
-            description: 'Another error',
-          }),
+          makeEAPError({event_id: 'error-1', description: 'Test error'}),
+          makeEAPError({event_id: 'error-2', description: 'Another error'}),
         ]),
         traceOptions
       );
@@ -833,14 +1289,8 @@ describe('TraceTree', () => {
     it('returns NO_ROOT for EAP trace with only non-root spans', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
-          makeEAPSpan({
-            parent_span_id: 'some-parent',
-            is_transaction: false,
-          }),
-          makeEAPSpan({
-            parent_span_id: 'another-parent',
-            is_transaction: false,
-          }),
+          makeEAPSpan({parent_span_id: 'some-parent', is_transaction: false}),
+          makeEAPSpan({parent_span_id: 'another-parent', is_transaction: false}),
         ]),
         traceOptions
       );
@@ -855,10 +1305,7 @@ describe('TraceTree', () => {
             parent_span_id: null,
             is_transaction: true,
             children: [
-              makeEAPSpan({
-                parent_span_id: 'root-span-id',
-                is_transaction: false,
-              }),
+              makeEAPSpan({parent_span_id: 'root-span-id', is_transaction: false}),
             ],
           }),
         ]),
@@ -871,14 +1318,8 @@ describe('TraceTree', () => {
     it('returns BROKEN_SUBTRACES for EAP trace with root and orphan spans', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
-          makeEAPSpan({
-            parent_span_id: null,
-            is_transaction: true,
-          }),
-          makeEAPSpan({
-            parent_span_id: 'non-existent-parent',
-            is_transaction: false,
-          }),
+          makeEAPSpan({parent_span_id: null, is_transaction: true}),
+          makeEAPSpan({parent_span_id: 'non-existent-parent', is_transaction: false}),
         ]),
         traceOptions
       );
@@ -934,15 +1375,8 @@ describe('TraceTree', () => {
     it('handles mixed EAP trace with spans and errors correctly', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
-          makeEAPSpan({
-            parent_span_id: null,
-            is_transaction: true,
-            children: [],
-          }),
-          makeEAPError({
-            event_id: 'error-1',
-            description: 'Orphan error',
-          }),
+          makeEAPSpan({parent_span_id: null, is_transaction: true, children: []}),
+          makeEAPError({event_id: 'error-1', description: 'Orphan error'}),
         ]),
         traceOptions
       );

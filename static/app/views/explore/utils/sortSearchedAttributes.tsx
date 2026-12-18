@@ -5,9 +5,13 @@ import type {
   SelectOptionWithKey,
 } from '@sentry/scraps/compactSelect';
 
-import {getFieldDefinition, type GetFieldDefinitionType} from 'sentry/utils/fields';
+import {TraceItemDataset} from 'sentry/types/traceItem';
+import {
+  getFieldDefinition,
+  prettifyTagKey,
+  type GetFieldDefinitionType,
+} from 'sentry/utils/fields';
 import {fzf} from 'sentry/utils/search/fzf';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 type SortFieldDefinitionType = GetFieldDefinitionType | TraceItemDataset;
 
@@ -38,7 +42,15 @@ export function sortSearchedAttributes<Value extends SelectKey>({
     return {score: 0};
   }
 
-  const result = fzf(text, normalizedSearch, false);
+  // Typed keys like `tags[foo,number]` display as `foo`. Rank on the displayed
+  // name so the `tags[` prefix doesn't cost an exact match its prefix boost.
+  // Fall back to the raw key when the search only matches the typed syntax
+  // (e.g. `tags[foo`), so those searches still match.
+  const displayText = prettifyTagKey(text);
+  const scoreText = displayText.toLowerCase().includes(normalizedSearch)
+    ? displayText
+    : text;
+  const result = fzf(scoreText, normalizedSearch, false);
   if (result.end === -1) {
     return {score: 0};
   }
@@ -85,17 +97,25 @@ function getFieldDefinitionType(
  * before custom attributes, with each group sorted alphabetically by label.
  */
 export function sortKnownAttributes<Value extends SelectOption<string>>(
-  a: Value,
-  b: Value,
+  options: readonly Value[],
   traceItemType: TraceItemDataset
-) {
-  const aKnown =
-    getFieldDefinition(a.value, getFieldDefinitionType(traceItemType)) !== null;
-  const bKnown =
-    getFieldDefinition(b.value, getFieldDefinitionType(traceItemType)) !== null;
-  if (aKnown !== bKnown) {
-    return aKnown ? -1 : 1;
+): Value[] {
+  // Resolve each field once, instead of looking it up on every sort comparison.
+  const type = getFieldDefinitionType(traceItemType);
+  const known: Value[] = [];
+  const custom: Value[] = [];
+  for (const option of options) {
+    if (getFieldDefinition(option.value, type) === null) {
+      custom.push(option);
+    } else {
+      known.push(option);
+    }
   }
+
+  return known.sort(compareLabels).concat(custom.sort(compareLabels));
+}
+
+function compareLabels(a: SelectOption<string>, b: SelectOption<string>) {
   const aLabel = typeof a.label === 'string' ? a.label : (a.textValue ?? '');
   const bLabel = typeof b.label === 'string' ? b.label : (b.textValue ?? '');
   return aLabel.localeCompare(bLabel);

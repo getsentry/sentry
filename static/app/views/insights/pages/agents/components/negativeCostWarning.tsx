@@ -1,7 +1,7 @@
 import {InfoText} from '@sentry/scraps/info';
 
 import {ExternalLink} from 'sentry/components/links/externalLink';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {formatLLMCosts} from 'sentry/views/insights/pages/agents/utils/formatLLMCosts';
 
 export const TOKEN_TROUBLESHOOTING_URL =
@@ -9,6 +9,13 @@ export const TOKEN_TROUBLESHOOTING_URL =
 
 interface NegativeCostInfoProps {
   cost: number | string;
+}
+
+export function NegativeCostMessage() {
+  return tct(
+    'Negative costs indicate an error in token count reporting. [link:Follow this guide] to troubleshoot.',
+    {link: <ExternalLink href={TOKEN_TROUBLESHOOTING_URL} />}
+  );
 }
 
 /**
@@ -19,10 +26,8 @@ export function NegativeCostInfo({cost}: NegativeCostInfoProps) {
   return (
     <InfoText
       variant="warning"
-      title={tct(
-        'Negative costs indicate an error in token count reporting. [link:Follow this guide] to troubleshoot.',
-        {link: <ExternalLink href={TOKEN_TROUBLESHOOTING_URL} />}
-      )}
+      aria-label={t('Negative cost')}
+      title={<NegativeCostMessage />}
     >
       {formatLLMCosts(cost)}
     </InfoText>

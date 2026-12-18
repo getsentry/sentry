@@ -3,7 +3,7 @@ from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.utils import timezone
 from rest_framework.exceptions import ErrorDetail, ValidationError
@@ -19,6 +19,7 @@ from sentry.incidents.logic import (
     DEFAULT_CMP_ALERT_RULE_RESOLUTION_MULTIPLIER,
     get_alert_resolution,
 )
+from sentry.incidents.metric_detector_quota import get_metric_detector_quota
 from sentry.incidents.metric_issue_detector import (
     MetricIssueComparisonConditionValidator,
     MetricIssueDetectorValidator,
@@ -134,16 +135,7 @@ class MetricIssueComparisonConditionValidatorTest(BaseValidatorTest):
         ]
 
 
-# on-demand-metrics-extraction excluded from base features so it does not
-# change transaction-dataset deprecation test behavior.
-_VALIDATOR_BASE_FEATURES = {
-    k: v
-    for k, v in METRIC_SUBSCRIPTION_FEATURE_FLAGS.items()
-    if k != "organizations:on-demand-metrics-extraction"
-}
-
-
-@with_feature(_VALIDATOR_BASE_FEATURES)
+@with_feature(METRIC_SUBSCRIPTION_FEATURE_FLAGS)
 class TestMetricAlertsDetectorValidator(BaseValidatorTest):
     def setUp(self) -> None:
         super().setUp()
@@ -379,13 +371,8 @@ class TestMetricAlertsDetectorValidator(BaseValidatorTest):
 
 
 class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator):
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
-    def test_create_with_valid_data(
-        self,
-        mock_audit: mock.MagicMock,
-        mock_schedule_update_project_config: mock.MagicMock,
-    ) -> None:
+    def test_create_with_valid_data(self, mock_audit: mock.MagicMock) -> None:
         detector = self.create_static_detector()
 
         # Verify audit log
@@ -396,7 +383,6 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
             event=audit_log.get_event_id("DETECTOR_ADD"),
             data=detector.get_audit_log_data(),
         )
-        mock_schedule_update_project_config.assert_called_once_with(detector)
 
     @mock.patch("sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
@@ -620,7 +606,7 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
     @mock.patch("sentry.quotas.backend.get_metric_detector_limit")
     @with_feature("organizations:workflow-engine-metric-detector-limit")
     def test_enforce_quota_within_limit(self, mock_get_limit: mock.MagicMock) -> None:
-        mock_get_limit.return_value = 1
+        mock_get_limit.return_value = 2
 
         # Create a not-metric detector
         self.create_detector(
@@ -640,17 +626,36 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
                 type=MetricIssue.slug,
                 status=status,
             )
+        # Create a disabled detector, which shouldn't count towards the limit
+        self.create_detector(
+            project_id=self.project.id,
+            name="Disabled Detector",
+            type=MetricIssue.slug,
+            status=ObjectStatus.ACTIVE,
+            enabled=False,
+        )
+
+        # none of the detectors above count
+        assert get_metric_detector_quota(self.organization).count == 0
+
+        self.create_detector(
+            project_id=self.project.id,
+            name="Enabled Detector",
+            type=MetricIssue.slug,
+            status=ObjectStatus.ACTIVE,
+            enabled=True,
+        )
 
         validator = MetricIssueDetectorValidator(data=self.valid_data, context=self.context)
         assert validator.is_valid()
         assert validator.save()
-        mock_get_limit.assert_called_once_with(self.project.organization.id)
+        mock_get_limit.assert_called_with(self.project.organization.id)
 
         validator = MetricIssueDetectorValidator(data=self.valid_data, context=self.context)
         validator.is_valid()
         with self.assertRaisesMessage(
             ValidationError,
-            expected_message="Used 1/1 of allowed metric_issue monitors.",
+            expected_message="This would exceed your plan's limit of 2 metric monitors.",
         ):
             validator.save()
 
@@ -667,7 +672,6 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
             validator.save()
         mock_log.assert_called_once()
 
-    @with_feature("organizations:discover-saved-queries-deprecation")
     def test_transaction_dataset_deprecation_transactions(self) -> None:
         data = {
             **self.valid_data,
@@ -691,7 +695,6 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
         ):
             validator.save()
 
-    @with_feature("organizations:discover-saved-queries-deprecation")
     def test_transaction_dataset_deprecation_multiple_data_sources(self) -> None:
         data = {
             **self.valid_data,
@@ -837,12 +840,7 @@ class TestMetricAlertsTraceMetricsValidator(TestMetricAlertsDetectorValidator):
             },
         }
 
-    @with_feature(
-        {
-            "organizations:performance-view": False,
-            "organizations:tracemetrics-enabled": False,
-        }
-    )
+    @with_feature({"organizations:tracemetrics-enabled": False})
     def test_create_detector_trace_metrics_feature_flag_disabled(self) -> None:
         validator = MetricIssueDetectorValidator(
             data=self.trace_metrics_data,
@@ -853,12 +851,7 @@ class TestMetricAlertsTraceMetricsValidator(TestMetricAlertsDetectorValidator):
         assert data_sources_errors is not None
         assert "You do not have access to the metrics alerts feature." in str(data_sources_errors)
 
-    @with_feature(
-        [
-            "organizations:performance-view",
-            "organizations:tracemetrics-enabled",
-        ]
-    )
+    @with_feature(["organizations:tracemetrics-enabled"])
     def test_create_detector_trace_metrics_invalid_aggregate(self) -> None:
         data = {
             **self.trace_metrics_data,
@@ -873,12 +866,7 @@ class TestMetricAlertsTraceMetricsValidator(TestMetricAlertsDetectorValidator):
         assert not validator.is_valid()
         assert "Invalid trace metrics aggregate" in str(validator.errors)
 
-    @with_feature(
-        [
-            "organizations:performance-view",
-            "organizations:tracemetrics-enabled",
-        ]
-    )
+    @with_feature(["organizations:tracemetrics-enabled"])
     def test_create_detector_trace_metrics_valid_aggregates(self) -> None:
         data_per_second = {
             **self.trace_metrics_data,
@@ -931,11 +919,10 @@ class TestMetricAlertsTraceMetricsValidator(TestMetricAlertsDetectorValidator):
         )
 
 
-# No-op Seer and relay interactions — these tests only verify resolution values.
+# No-op Seer interactions because these tests only verify resolution values.
 @mock.patch("sentry.incidents.metric_issue_detector.delete_data_in_seer_for_detector")
 @mock.patch("sentry.incidents.metric_issue_detector.send_new_detector_data")
 @mock.patch("sentry.incidents.metric_issue_detector.update_detector_data")
-@mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
 class TestMetricAlertsResolution(TestMetricAlertsDetectorValidator):
     def _make_data_source(self, **overrides: Any) -> dict[str, Any]:
         return {
@@ -1088,6 +1075,18 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         updated_detector = update_validator.save()
         assert updated_detector.name == new_name
 
+    def test_update_with_empty_data_sources(self) -> None:
+        detector = self.create_static_detector()
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector, data={"dataSources": []}, context=self.context, partial=True
+        )
+
+        assert not update_validator.is_valid()
+        assert update_validator.errors == {
+            "dataSources": [ErrorDetail(string="This list may not be empty.", code="empty")]
+        }
+
     def test_update_enabled_ignores_subscription_outside_detector_project(self) -> None:
         detector = self.create_static_detector()
         other_project = self.create_project(organization=self.create_organization())
@@ -1117,6 +1116,61 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
 
         other_subscription.refresh_from_db()
         assert other_subscription.status == original_status
+
+    @mock.patch("sentry.quotas.backend.get_metric_detector_limit", return_value=3)
+    @with_feature("organizations:workflow-engine-metric-detector-limit")
+    def test_enablement_request_rejected_at_limit(self, mock_get_limit: mock.MagicMock) -> None:
+        self.create_static_detector()
+        self.create_static_detector()
+        disabled = self.create_static_detector()
+        disabled.update(enabled=False)
+        mock_get_limit.return_value = 2
+
+        validator = MetricIssueDetectorValidator(
+            instance=disabled, data={"enabled": True}, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        with self.assertRaisesMessage(
+            ValidationError,
+            expected_message="This would exceed your plan's limit of 2 metric monitors.",
+        ):
+            validator.save()
+
+        disabled.refresh_from_db()
+        assert disabled.enabled is False
+
+    @mock.patch("sentry.quotas.backend.get_metric_detector_limit", return_value=2)
+    @with_feature("organizations:workflow-engine-metric-detector-limit")
+    def test_enable_allowed_under_limit(self, mock_get_limit: mock.MagicMock) -> None:
+        self.create_static_detector()
+        disabled = self.create_static_detector()
+        disabled.update(enabled=False)
+
+        validator = MetricIssueDetectorValidator(
+            instance=disabled, data={"enabled": True}, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        assert validator.save().enabled is True
+
+    @mock.patch("sentry.quotas.backend.get_metric_detector_limit", return_value=3)
+    @with_feature("organizations:workflow-engine-metric-detector-limit")
+    def test_disable_and_edit_allowed_over_limit(self, mock_get_limit: mock.MagicMock) -> None:
+        first = self.create_static_detector()
+        second = self.create_static_detector()
+        self.create_static_detector()
+        mock_get_limit.return_value = 2
+
+        disable = MetricIssueDetectorValidator(
+            instance=first, data={"enabled": False}, context=self.context, partial=True
+        )
+        assert disable.is_valid(), disable.errors
+        assert disable.save().enabled is False
+
+        rename = MetricIssueDetectorValidator(
+            instance=second, data={"name": "Renamed"}, context=self.context, partial=True
+        )
+        assert rename.is_valid(), rename.errors
+        assert rename.save().name == "Renamed"
 
     def test_update_data_source_ignores_subscription_outside_detector_project(self) -> None:
         detector = self.create_static_detector()
@@ -1828,9 +1882,7 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         snuba_query = query_sub.snuba_query
         assert snuba_query.query == "test query"
 
-    @with_feature("organizations:discover-saved-queries-deprecation")
     def test_update_allowed_even_with_deprecated_dataset(self) -> None:
-        # Updates should be allowed even when the feature flag is enabled
         # The deprecation only applies to creation, not updates
         validator = MetricIssueDetectorValidator(data=self.valid_data, context=self.context)
         assert validator.is_valid(), validator.errors
@@ -1883,12 +1935,9 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
             instance=detector, data=update_data, context=self.context, partial=True
         )
         assert update_validator.is_valid(), update_validator.errors
-        with (
-            self.assertRaisesMessage(
-                ValidationError,
-                expected_message="Updates to transaction-based alerts is disabled, as we migrate to the span dataset. Create span-based alerts (dataset: events_analytics_platform) with the is_transaction:true filter instead.",
-            ),
-            with_feature("organizations:discover-saved-queries-deprecation"),
+        with self.assertRaisesMessage(
+            ValidationError,
+            expected_message="Updates to transaction-based alerts is disabled, as we migrate to the span dataset. Create span-based alerts (dataset: events_analytics_platform) with the is_transaction:true filter instead.",
         ):
             update_validator.save()
 
@@ -2166,3 +2215,69 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         detector.refresh_from_db()
         # Only the valid key is kept
         assert detector.config == {"detection_type": AlertRuleDetectionType.STATIC.value}
+
+
+@with_feature("organizations:classifiers-ui")
+class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
+    def setUp(self) -> None:
+        super().setUp()
+        self.classifier = self.create_telemetry_classifier(project=self.project)
+        self.classifier_data: dict[str, Any] = {
+            **self.valid_data,
+            "dataSources": [
+                {
+                    "queryType": SnubaQuery.Type.PERFORMANCE.value,
+                    "dataset": Dataset.EventsAnalyticsPlatform.value,
+                    "query": "",
+                    "aggregate": "count()",
+                    "timeWindow": 3600,
+                    "environment": None,
+                    "eventTypes": ["trace_item_enrichment"],
+                }
+            ],
+            "config": {"detectionType": "static", "classifierId": self.classifier.id},
+        }
+
+    def _validate(self, data: dict[str, Any], instance: Detector | None = None) -> Any:
+        return MetricIssueDetectorValidator(
+            data=data, context=self.context, instance=instance, partial=instance is not None
+        )
+
+    def test_create_requires_classifier(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": {"detectionType": "static"}})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`classifierId` is required."]}
+
+    def test_rejects_classifier_outside_project(self) -> None:
+        other = self.create_telemetry_classifier(project=self.create_project())
+        unlinked = self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        for classifier_id in (other.id, 2**70, None):
+            config = {"detectionType": "static", "classifierId": classifier_id}
+            for instance in (None, unlinked):
+                validator = self._validate({**self.classifier_data, "config": config}, instance)
+                assert not validator.is_valid()
+                assert list(validator.errors) == ["config"]
+
+    def test_create_rejects_non_object_config(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": 5})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`config` must be an object."]}
+
+    def test_create_links_and_update_keeps_classifier(self) -> None:
+        validator = self._validate(self.classifier_data)
+        assert validator.is_valid(), validator.errors
+        detector = validator.save()
+        assert detector.config["classifier_id"] == self.classifier.id
+
+        update = self._validate({"config": {"detectionType": "static"}}, instance=detector)
+        assert update.is_valid(), update.errors
+        assert update.save().config["classifier_id"] == self.classifier.id
+
+    def test_create_stores_string_classifier_id_as_integer(self) -> None:
+        config = {"detectionType": "static", "classifierId": str(self.classifier.id)}
+        validator = self._validate({**self.classifier_data, "config": config})
+        assert validator.is_valid(), validator.errors
+
+        detector = validator.save()
+        assert detector.config["classifier_id"] == self.classifier.id

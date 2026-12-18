@@ -1,20 +1,21 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
+import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {sendTrialRequest, sendUpgradeRequest} from 'getsentry/actionCreators/upsell';
-import TrialStarter from 'getsentry/components/trialStarter';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {TrialStarter} from 'getsentry/components/trialStarter';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {getTrialLength, isTrial} from 'getsentry/utils/billing';
 import {
   trackGetsentryAnalytics,
@@ -37,9 +38,9 @@ type ChildRenderProps = {
 type Props = {
   children: (opts: ChildRenderProps) => React.ReactNode;
   source: string;
-  subscription: Subscription;
   extraAnalyticsParams?: Record<string, any>;
   onTrialStarted?: () => void;
+  organization?: Organization;
   /**
    * When this is true, a Confirm modal will be displayed before activating the trial
    */
@@ -72,9 +73,9 @@ function LoadingButton(props: {
   );
 }
 
-function UpsellProvider({
+export function UpsellProvider({
   onTrialStarted,
-  subscription,
+  organization: organizationProp,
   source,
   extraAnalyticsParams,
   triggerMemberRequests,
@@ -83,7 +84,9 @@ function UpsellProvider({
 }: Props) {
   const api = useApi();
   const navigate = useNavigate();
-  const organization = useOrganization({allowNull: true});
+  const contextOrganization = useOrganization({allowNull: true});
+  const organization = organizationProp ?? contextOrganization;
+  const subscription = useSubscription({organization: organizationProp});
   // if the org or subscription isn't loaded yet, don't render anything
   if (!organization || !subscription) {
     return null;
@@ -97,10 +100,7 @@ function UpsellProvider({
 
   const canTrial = subscription.canTrial && !isTrial(subscription);
   const handleRequest = () => {
-    const args = {
-      api,
-      organization,
-    };
+    const args = {api, organization};
     if (canTrial) {
       return sendTrialRequest(args);
     }
@@ -155,9 +155,7 @@ function UpsellProvider({
         <div data-test-id="confirm-content">
           {tct(
             'Your organization is about to start a [trialLength]-day free trial. Click confirm to start your trial.',
-            {
-              trialLength,
-            }
+            {trialLength}
           )}
         </div>
       );
@@ -174,7 +172,7 @@ function UpsellProvider({
             )}
           </TrialStarter>
         )}
-        header={<h4>{t('Your trial is about to start')}</h4>}
+        header={t('Your trial is about to start')}
       >
         {({open}) =>
           children({
@@ -212,16 +210,16 @@ function UpsellProvider({
                 const baseUrl = subscription.canSelfServe
                   ? `/checkout/${organization.slug}/`
                   : `/settings/${organization.slug}/billing/overview/`;
-                navigate(`${normalizeUrl(baseUrl)}?referrer=upsell-${source}`);
+                navigate({
+                  pathname: normalizeUrl(baseUrl),
+                  search: qs.stringifySearch({referrer: `upsell-${source}`}),
+                });
               }
             } else {
               if (triggerMemberRequests) {
                 handleRequest();
               } else {
-                openUpsellModal({
-                  organization,
-                  source,
-                });
+                openUpsellModal({organization, source});
               }
             }
           },
@@ -230,5 +228,3 @@ function UpsellProvider({
     </TrialStarter>
   );
 }
-
-export default withSubscription(UpsellProvider, {noLoader: true});

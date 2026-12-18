@@ -131,13 +131,8 @@ const MILESTONE_BY_SECTION: Record<AutofixStateKey, MilestoneKey> = {
   merged: 'pull_requests_merged',
 };
 
-export const OVERVIEW_SECTIONS: Array<{
-  key: AutofixStateKey;
-  milestone: MilestoneKey;
-}> = SECTION_ORDER.map(key => ({
-  key,
-  milestone: MILESTONE_BY_SECTION[key],
-}));
+export const OVERVIEW_SECTIONS: Array<{key: AutofixStateKey; milestone: MilestoneKey}> =
+  SECTION_ORDER.map(key => ({key, milestone: MILESTONE_BY_SECTION[key]}));
 
 export interface OverviewPullRequestFile {
   additions: number;
@@ -172,6 +167,18 @@ export interface PullRequestFilesResponse {
   files: PullRequestFileDiff[];
 }
 
+// `repos/pull-request-files/` looks the pull request up on the provider, so its
+// files carry the change details that the overview already has from our database.
+export interface RepositoryPullRequestFile extends PullRequestFileDiff {
+  previousPath: string | null;
+  status: string;
+}
+
+export interface RepositoryPullRequestFilesResponse {
+  files: RepositoryPullRequestFile[];
+  headSha: string | null;
+}
+
 export interface OverviewCodeChangeFile {
   patch: FilePatch;
   repoName: string;
@@ -190,11 +197,7 @@ export interface OverviewRunIssue {
   owners: SuggestedOwner[];
   priority: PriorityLevel | null;
   priorityLockedAt: string | null;
-  project: {
-    id: string;
-    slug: string;
-    platform?: PlatformKey;
-  };
+  project: {id: string; slug: string; platform?: PlatformKey};
   substatus: string | null;
   userCount: number | null;
 }
@@ -211,6 +214,7 @@ export interface OverviewRun {
   status: RunStatus | null;
   title: string;
   codeChanges?: OverviewCodeChangeFile[];
+  isSingleRun?: boolean;
 }
 
 export interface ProjectConfig {

@@ -107,6 +107,7 @@ export function useVirtualStreaming({
     let selectedRow = pageData[0];
     for (const row of pageData) {
       const rowTimestamp = Number(
+        // oxlint-disable-next-line react/todo
         BigInt(row[OurLogKnownFieldKey.TIMESTAMP_PRECISE]) / 1_000_000n
       );
       if (rowTimestamp <= targetTimestamp) {
@@ -116,8 +117,10 @@ export function useVirtualStreaming({
     }
 
     const initialTimestamp = selectedRow
-      ? Number(BigInt(selectedRow[OurLogKnownFieldKey.TIMESTAMP_PRECISE]) / 1_000_000n)
+      ? // oxlint-disable-next-line react/todo
+        Number(BigInt(selectedRow[OurLogKnownFieldKey.TIMESTAMP_PRECISE]) / 1_000_000n)
       : Number(
+          // oxlint-disable-next-line react/todo
           BigInt(pageData[0]?.[OurLogKnownFieldKey.TIMESTAMP_PRECISE] ?? 0n) / 1_000_000n
         );
 
@@ -209,6 +212,7 @@ export function useVirtualStreaming({
     }
 
     // Since data is always sorted by timestamp descending, the first row (index 0) is the latest timestamp.
+    // oxlint-disable-next-line react/todo
     return Number(BigInt(rawTimestamp) / 1_000_000n);
   }, [data]);
 
@@ -252,9 +256,7 @@ export function useVirtualStreaming({
           warnRef.current();
           logger.info(
             'No most recent page data timestamp found, setting auto-refresh to error',
-            {
-              organization: organizationRef.current.slug,
-            }
+            {organization: organizationRef.current.slug}
           );
           setLogsAutoRefresh('error');
           return;
@@ -287,26 +289,58 @@ export function useVirtualStreaming({
     };
   }, [autoRefresh, getMostRecentPageDataTimestamp, refreshInterval, setLogsAutoRefresh]);
 
-  return {
-    virtualStreamedTimestamp: virtualTimestamp,
-  };
+  return {virtualStreamedTimestamp: virtualTimestamp};
 }
 
 /**
- * Checks if a log row should be visible in the virtual stream based on the current virtual timestamp.
+ * Prepare rows once per page update. Only the visibility check needs to run
+ * on every animation frame. Pages can overlap and arrive in either order.
  */
-export function isRowVisibleInVirtualStream(
-  row: OurLogsResponseItem,
-  virtualStreamedTimestamp: number | undefined
-): boolean {
-  if (!virtualStreamedTimestamp) {
-    return true;
+export function prepareLogRows(
+  pages: Array<ApiResponse<EventsLogsResult>>,
+  streaming: boolean
+) {
+  const rows: OurLogsResponseItem[] = [];
+  const routingHintsByRow = new Map<OurLogsResponseItem, string | undefined>();
+  const firstVisibleAt = new Map<string, number>();
+  const visibility: Array<{from: number; until: number}> = [];
+
+  for (const {json} of pages) {
+    for (const row of json.data) {
+      const id = row[OurLogKnownFieldKey.ID];
+      const from = streaming ? getApproximateTimestamp(row) : -Infinity;
+      // The first visible copy in page order wins. An older duplicate may
+      // appear temporarily, until a preceding copy becomes visible.
+      const until = firstVisibleAt.get(id) ?? Infinity;
+      if (Number.isNaN(from) || from >= until) {
+        continue;
+      }
+
+      firstVisibleAt.set(id, from);
+      rows.push(row);
+      routingHintsByRow.set(row, json.meta?.routingHint);
+      if (streaming) {
+        visibility.push({from, until});
+      }
+    }
   }
 
-  const rowTimestamp = getApproximateTimestamp(row);
-
-  // Show rows that are older than or equal to the virtual timestamp
-  return rowTimestamp <= virtualStreamedTimestamp;
+  return {
+    routingHintsByRow,
+    rowsAt(timestamp: number | undefined) {
+      if (!streaming) {
+        return rows;
+      }
+      if (!timestamp) {
+        // Without a cutoff, only the first copy of each ID stays visible indefinitely.
+        return rows.filter((_, i) => visibility[i]!.until === Infinity);
+      }
+      return rows.filter((_, i) => {
+        const {from, until} = visibility[i]!;
+        return from <= timestamp && timestamp < until;
+      });
+    },
+  };
 }
 
 let timestampHasWarned = false;

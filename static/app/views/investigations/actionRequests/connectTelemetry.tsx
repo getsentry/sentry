@@ -8,7 +8,6 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {ActionRequestFollowUp} from 'sentry/views/investigations/api';
 import type {
@@ -62,9 +61,7 @@ function ConnectTelemetryApply({
 }: ActionKindApplyProps<InvestigationConnectTelemetryAction>) {
   const organization = useOrganization();
   const messageId = useId();
-  const to = normalizeUrl(
-    `/settings/${organization.slug}/integrations/${action.provider}/`
-  );
+  const to = `/settings/${organization.slug}/integrations/${action.provider}/`;
   const name = getProviderName(action.provider);
 
   switch (actionRequest.state) {
@@ -185,6 +182,8 @@ function getProviderName(provider: InvestigationConnectTelemetryAction['provider
       return t('Datadog');
     case 'gcp':
       return t('Google Cloud');
+    case 'grafana':
+      return t('Grafana');
     default:
       return provider;
   }

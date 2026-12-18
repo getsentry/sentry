@@ -3,9 +3,12 @@ import threading
 import time
 from unittest.mock import MagicMock, Mock, call, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_AUTOFIX_POST_PROCESS,
+)
 
 from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource, TriggerAutofixAction
 from sentry.issues.grouptype import WebVitalsGroup
@@ -22,6 +25,7 @@ from sentry.seer.autofix.issue_summary import (
     _trigger_autofix_task,
     get_and_update_group_fixability_score,
     get_automation_stopping_point,
+    get_issue_summary_cache_key,
     get_or_generate_issue_summary,
     is_group_eligible_for_automation,
     run_automation,
@@ -45,7 +49,7 @@ class TriggerAutofixTaskTest(TestCase):
     @patch("sentry.seer.autofix.issue_summary.SeerAutofixOperator.has_access", return_value=False)
     @patch("sentry.seer.autofix.issue_summary.trigger_autofix_agent", return_value=123)
     def test_post_process_kickoff_creates_system_activity(
-        self, _mock_trigger_autofix: MagicMock, _mock_operator_access: MagicMock
+        self, mock_trigger_autofix: MagicMock, _mock_operator_access: MagicMock
     ) -> None:
         group = self.create_group()
 
@@ -58,6 +62,10 @@ class TriggerAutofixTaskTest(TestCase):
                 referrer="issue_summary.post_process_fixability",
             )
 
+        assert (
+            mock_trigger_autofix.call_args.kwargs["billing_feature"]
+            == SEER_BILLING_FEATURE_AUTOFIX_POST_PROCESS
+        )
         activity = Activity.objects.get(group=group, type=ActivityType.TRIGGER_AUTOFIX.value)
         assert activity.user_id is None
         assert activity.data == {"referrer": "issue_summary.post_process_fixability"}
@@ -420,8 +428,8 @@ class IssueSummaryTest(APITestCase, SnubaTestCase, OccurrenceTestMixin):
         mock_blocking_acquire.assert_called_once()
         # Ensure generation was NOT called
         mock_generate_summary_core.assert_not_called()
-        # Ensure cache was checked three times (once initially, once after lock failure, and once for hideAiFeatures check)
-        assert mock_cache_get.call_count == 3
+        summary_key = get_issue_summary_cache_key(self.group.id)
+        assert mock_cache_get.call_args_list.count(call(summary_key)) == 2
 
     @patch("sentry.seer.autofix.issue_summary.eventstore.backend.get_event_by_id")
     @patch("sentry.seer.autofix.issue_summary.serialize")
@@ -1304,6 +1312,18 @@ class TestIsGroupEligibleForAutomation(APITestCase, SnubaTestCase):
             seer_run_state_id=1,
         )
         self.create_seer_agent_run(run, source="autofix", group=self.group)
+        assert is_group_eligible_for_automation(self.group) is False
+
+        mock_fixability.assert_not_called()
+
+    @patch("sentry.seer.autofix.issue_summary.get_and_update_group_fixability_score")
+    def test_returns_false_when_live_single_run_exists(self, mock_fixability: MagicMock) -> None:
+        run = self.create_seer_run(
+            organization=self.organization,
+            mirror_status="live",
+            seer_run_state_id=1,
+        )
+        self.create_seer_agent_run(run, source="autofix_single_run", group=self.group)
         assert is_group_eligible_for_automation(self.group) is False
 
         mock_fixability.assert_not_called()

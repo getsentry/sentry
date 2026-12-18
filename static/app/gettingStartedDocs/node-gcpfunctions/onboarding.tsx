@@ -1,5 +1,6 @@
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -72,9 +73,7 @@ export const onboarding: OnboardingConfig = {
             {code: <code />}
           ),
         },
-        getInstallCodeBlock(params, {
-          packageName: '@sentry/google-cloud-serverless',
-        }),
+        getInstallCodeBlock(params, {packageName: '@sentry/google-cloud-serverless'}),
       ],
     },
   ],
@@ -89,11 +88,7 @@ export const onboarding: OnboardingConfig = {
             {code: <code />}
           ),
         },
-        {
-          type: 'code',
-          language: 'javascript',
-          code: getSdkSetupSnippet(params),
-        },
+        {type: 'code', language: 'javascript', code: getSdkSetupSnippet(params)},
       ],
     },
     getUploadSourceMapsStep({
@@ -116,16 +111,12 @@ export const onboarding: OnboardingConfig = {
             "This snippet contains an intentional error and can be used as a test to make sure that everything's working as expected."
           ),
         },
-        {
-          type: 'code',
-          language: 'javascript',
-          code: getVerifySnippet(params),
-        },
+        {type: 'code', language: 'javascript', code: getVerifySnippet(params)},
       ],
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isLogsSelected) {
       steps.push({

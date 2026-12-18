@@ -102,23 +102,12 @@ function ResolveDropdownMenu({
   };
 
   function handleCommitResolution(statusDetails: ResolvedStatusDetails) {
-    onUpdate({
-      status: GroupStatus.RESOLVED,
-      statusDetails,
-      substatus: null,
-    });
+    onUpdate({status: GroupStatus.RESOLVED, statusDetails, substatus: null});
   }
 
   function handleAnotherExistingReleaseResolution(statusDetails: ResolvedStatusDetails) {
-    onUpdate({
-      status: GroupStatus.RESOLVED,
-      statusDetails,
-      substatus: null,
-    });
-    trackAnalytics('resolve_issue', {
-      organization,
-      release: 'anotherExisting',
-    });
+    onUpdate({status: GroupStatus.RESOLVED, statusDetails, substatus: null});
+    trackAnalytics('resolve_issue', {organization, release: 'anotherExisting'});
   }
 
   function handleCurrentReleaseResolution({
@@ -150,17 +139,12 @@ function ResolveDropdownMenu({
     if (hasRelease) {
       onUpdate({
         status: GroupStatus.RESOLVED,
-        statusDetails: {
-          inNextRelease: true,
-        },
+        statusDetails: {inNextRelease: true},
         substatus: null,
       });
     }
 
-    trackAnalytics('resolve_issue', {
-      organization,
-      release: 'next',
-    });
+    trackAnalytics('resolve_issue', {organization, release: 'next'});
   }
 
   function openCustomCommitModal() {
@@ -253,11 +237,7 @@ function ResolveDropdownMenu({
       label: t('Another existing release\u2026'),
       onAction: openCustomReleaseModal,
     },
-    {
-      key: 'a-commit',
-      label: t('A commit\u2026'),
-      onAction: openCustomCommitModal,
-    },
+    {key: 'a-commit', label: t('A commit\u2026'), onAction: openCustomCommitModal},
   ];
 
   const isDisabled = projectSlug ? disableDropdown : disabled;
@@ -291,7 +271,7 @@ function ResolveDropdownMenu({
             : []
       }
       menuTitle={shouldDisplayCta ? <SetupReleasesPrompt /> : t('Resolved In')}
-      isDisabled={isDisabled}
+      disabled={isDisabled}
     />
   );
 }
@@ -306,6 +286,7 @@ interface ResolveActionsProps {
   disableDropdown?: boolean;
   disableResolveInRelease?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   latestRelease?: Project['latestRelease'];
   multipleProjectsSelected?: boolean;
   projectFetchError?: boolean;
@@ -323,6 +304,7 @@ export function ResolveActions({
   confirmMessage,
   shouldConfirm,
   disabled,
+  disabledReason,
   disableDropdown,
   disableResolveInRelease,
   variant = 'secondary',
@@ -347,11 +329,15 @@ export function ResolveActions({
         <Button
           variant={variant}
           size={size}
-          tooltipProps={{
-            delay: 1000,
-            disabled,
-            title: t("We'll nag you with a notification if another event is seen."),
-          }}
+          tooltipProps={
+            disabledReason
+              ? {title: disabledReason}
+              : {
+                  delay: 1000,
+                  disabled,
+                  title: t("We'll nag you with a notification if another event is seen."),
+                }
+          }
           onClick={() =>
             openConfirmModal({
               bypass: !shouldConfirm,

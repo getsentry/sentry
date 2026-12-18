@@ -14,12 +14,12 @@ import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {Placeholder} from 'sentry/components/placeholder';
+import {TabItemContainer} from 'sentry/components/replays/layout/tabItemContainer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import {TabItemContainer} from 'sentry/views/explore/replays/detail/tabItemContainer';
 
 import {ChapterList} from './chapterList';
 import {useReplaySummaryContext} from './replaySummaryContext';
@@ -59,7 +59,7 @@ export function Ai() {
       <Stack
         wrap="nowrap"
         minHeight="0"
-        border="primary"
+        borderColor="primary"
         radius="md"
         data-test-id="replay-details-ai-summary-tab"
       >
@@ -73,21 +73,19 @@ export function Ai() {
     );
   }
 
-  if (!organization.features.includes('replay-ai-summaries') || !areAiFeaturesAllowed) {
+  if (!areAiFeaturesAllowed) {
     return (
       <Stack
         wrap="nowrap"
         minHeight="0"
-        border="primary"
+        borderColor="primary"
         radius="md"
         data-test-id="replay-details-ai-summary-tab"
       >
         <Stack overflow="auto" gap="3xl" padding="xl" align="center">
           <img src={replayEmptyState} height={300} alt="" />
           <Text align="center">
-            {areAiFeaturesAllowed
-              ? t('Replay summaries are not available for this organization.')
-              : t('AI features are not available for this organization.')}
+            {t('AI features are not available for this organization.')}
           </Text>
         </Stack>
       </Stack>
@@ -108,11 +106,11 @@ export function Ai() {
     <Stack
       wrap="nowrap"
       minHeight="0"
-      border="primary"
+      borderColor="primary"
       radius="md"
       data-test-id="replay-details-ai-summary-tab"
     >
-      <Container padding="md lg" borderBottom="primary">
+      <Container padding="md lg" borderBottomColor="primary">
         <Stack gap="xs">
           <Flex align="center" justify="between">
             <Text size="lg" bold>

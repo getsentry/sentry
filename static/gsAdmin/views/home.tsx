@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 import {skipToken} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -17,7 +18,7 @@ import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getCells} from 'sentry/utils/cells';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {AdminSearchCombobox} from 'admin/components/adminSearchCombobox';
 import {Overview} from 'admin/views/overview';
@@ -111,22 +112,14 @@ export function HomePage() {
   const orgSubmit = (query: string) => {
     navigate({
       pathname: '/_admin/customers/',
-      query: {
-        query,
-        regionUrl: localityUrl,
-      },
+      search: qs.stringifySearch({query, regionUrl: localityUrl}),
     });
   };
   const userSelect = (user: User) => {
     navigate(`/_admin/users/${user.id}/`);
   };
   const userSubmit = (query: string) => {
-    navigate({
-      pathname: '/_admin/users/',
-      query: {
-        query,
-      },
-    });
+    navigate({pathname: '/_admin/users/', search: qs.stringifySearch({query})});
   };
   const projSelect = (project: ProjectSearchResult) => {
     navigate(`/_admin/customers/${project.organization.slug}/projects/${project.slug}/`);
@@ -190,10 +183,7 @@ export function HomePage() {
             <OverlayTrigger.Button {...triggerProps} prefix="Region" />
           )}
           value={localityUrl}
-          options={cells.map(c => ({
-            label: c.name,
-            value: c.locality_url,
-          }))}
+          options={cells.map(c => ({label: c.name, value: c.locality_url}))}
           onChange={opt => {
             setLocalityUrl(opt.value);
           }}

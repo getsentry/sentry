@@ -1,12 +1,12 @@
 import * as Amplitude from '@amplitude/analytics-browser';
 import * as Sentry from '@sentry/react';
-import qs from 'query-string';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {setWindowLocation} from 'sentry-test/utils';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
+import * as qs from 'sentry/utils/url/qs';
 
 import {analyticsInitUser} from 'getsentry/overrides/analyticsInitUser';
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
@@ -62,6 +62,21 @@ describe('analyticsInitUser', () => {
     expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', true);
     ConfigStore.set('user', oldConfig.user);
   });
+  it.each([
+    ['an uppercase sentry.io address', 'YOU@Sentry.IO', true],
+    ['a sentry.io subdomain', 'you@eu.sentry.io', true],
+    ['a lookalike domain', 'you@ilovesentry.io', false],
+    ['sentry.io inside another domain', 'you@sentry.io.example.com', false],
+  ])('sets isInternalUser for %s', (_label, email, isInternalUser) => {
+    const externalUser = UserFixture({});
+    externalUser.isSuperuser = false;
+    externalUser.identities = [];
+    externalUser.emails = [{email, is_verified: true, id: '273025'}];
+
+    analyticsInitUser(externalUser);
+
+    expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', isInternalUser);
+  });
   it('handles frontend_events as array', () => {
     const events = [
       {event_name: 'Sign Up', event_label: 'Google'},
@@ -100,7 +115,7 @@ describe('analyticsInitUser', () => {
     expect(trackMarketingEvent).not.toHaveBeenCalled();
   });
   it('tracks the valid events and warns about each invalid one', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest.spyOn(Sentry.logger, 'warn').mockImplementation(() => {});
     const events = [
       {event_name: 'Sign Up', event_label: 'github', extra: true},
       {event_name: ''},
@@ -123,8 +138,8 @@ describe('analyticsInitUser', () => {
     expect(Sentry.captureException).not.toHaveBeenCalled();
     expect(sessionStorageWrapper.getItem('marketing_event_recorded')).toEqual(jsonEvents);
   });
-  it('warns without reporting to Sentry when frontend_events is null', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  it('logs a warning when frontend_events is null', () => {
+    const warn = jest.spyOn(Sentry.logger, 'warn').mockImplementation(() => {});
     setWindowLocation('http://localhost/?frontend_events=null');
     analyticsInitUser(user);
     expect(trackMarketingEvent).not.toHaveBeenCalled();

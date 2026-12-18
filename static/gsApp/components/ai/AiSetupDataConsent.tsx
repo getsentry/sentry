@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconRefresh} from '@sentry/icons/refresh';
 import {IconSeer} from '@sentry/icons/seer';
@@ -18,8 +19,8 @@ import {useSeerAcknowledgeMutation} from 'sentry/components/events/autofix/useSe
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openOnDemandBudgetEditModal} from 'getsentry/actionCreators/modal';
@@ -29,9 +30,12 @@ import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {BillingType, OnDemandBudgetMode} from 'getsentry/types';
 import {getPotentialProductTrial, getSeerTrialCategory} from 'getsentry/utils/billing';
 
-type AiSetupDataConsentProps = {
-  groupId?: string;
+const checkoutTarget = {
+  pathname: '/checkout/',
+  search: qs.stringifySearch({referrer: 'ai_setup_data_consent'}),
 };
+
+type AiSetupDataConsentProps = {groupId?: string};
 
 export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
   const api = useApi({persistInFlight: true});
@@ -82,7 +86,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
   const autofixAcknowledgeMutation = useSeerAcknowledgeMutation();
 
   function handlePurchaseSeer() {
-    navigate('/checkout/?referrer=ai_setup_data_consent');
+    navigate(checkoutTarget);
   }
 
   function handleAddBudget() {
@@ -91,13 +95,10 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
     }
     if (isPerCategoryOnDemand) {
       // Seer does not support per category on demand budgets, so we need to redirect to the checkout page to prompt the user to switch
-      navigate('/checkout/?referrer=ai_setup_data_consent#step2');
+      navigate({...checkoutTarget, hash: '#step2'});
       return;
     }
-    openOnDemandBudgetEditModal({
-      organization,
-      subscription,
-    });
+    openOnDemandBudgetEditModal({organization, subscription});
   }
 
   return (
@@ -129,10 +130,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
               {isTouchCustomer
                 ? tct(
                     'Contact your customer success manager to get access to Seer.[break]Send us an [link:email] if you need help.',
-                    {
-                      link: <ExternalLink href="mailto:sales@sentry.io" />,
-                      break: <br />,
-                    }
+                    {link: <ExternalLink href="mailto:sales@sentry.io" />, break: <br />}
                   )
                 : tct(
                     'Seer is not available on Sponsored plans.[break]Send us an [link:email] if you need help.',
@@ -169,9 +167,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
                     <ErrorText>
                       {tct(
                         "You've run out of [budgetTerm] budget. Please add more to keep using Seer.",
-                        {
-                          budgetTerm: subscription?.planDetails.budgetTerm,
-                        }
+                        {budgetTerm: subscription?.planDetails.budgetTerm}
                       )}
                     </ErrorText>
                     <Flex>
@@ -259,9 +255,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
                 disabled={autofixAcknowledgeMutation.isPending}
                 analyticsEventKey="gen_ai_consent.in_drawer_clicked"
                 analyticsEventName="Gen AI Consent: Clicked In Drawer"
-                analyticsParams={{
-                  is_first_user_in_org: !orgHasAcknowledged,
-                }}
+                analyticsParams={{is_first_user_in_org: !orgHasAcknowledged}}
                 size="md"
               >
                 {autofixAcknowledgeMutation.isPending ? (

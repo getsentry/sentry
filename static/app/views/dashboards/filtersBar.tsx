@@ -1,8 +1,8 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigationType} from 'react-router';
 import {css} from '@emotion/react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconTimer} from '@sentry/icons/timer';
-import type {Location} from 'history';
 import {createParser, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -15,6 +15,7 @@ import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/e
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {getQuerySpeedLabel, QuerySpeedMenu} from 'sentry/components/querySpeedMenu';
 import {
   DEFAULT_RELEASES_SORT,
   RELEASES_SORT_OPTIONS,
@@ -24,6 +25,7 @@ import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
@@ -39,7 +41,6 @@ import {GenericFilterSelector} from './globalFilter/genericFilterSelector';
 import {
   getTagKeysInMultipleDatasets,
   globalFilterKeysAreEqual,
-  globalFiltersAreEqual,
   mergeGlobalFilters,
 } from './globalFilter/utils';
 import {useDashboardChartInterval} from './hooks/useDashboardChartInterval';
@@ -69,13 +70,17 @@ import type {
 import {DashboardFilterKeys} from './types';
 import {getDashboardFiltersFromURL} from './utils';
 
+const EMPTY_RELEASES: string[] = [];
+
 export type FiltersBarProps = {
   filters: DashboardFilters;
   hasUnsavedChanges: boolean;
   isEditingDashboard: boolean;
   isPreview: boolean;
-  location: Location;
-  onDashboardFilterChange: (activeFilters: DashboardFilters) => void;
+  onDashboardFilterChange: (
+    activeFilters: DashboardFilters,
+    options?: {replace: boolean}
+  ) => void;
   dashboard?: DashboardDetails;
   dashboardCreator?: User;
   dashboardPermissions?: DashboardPermissions;
@@ -97,7 +102,6 @@ export function FiltersBar({
   hasUnsavedChanges,
   isEditingDashboard,
   isPreview,
-  location,
   onCancel,
   onDashboardFilterChange,
   onDashboardQueryPrioritySaved,
@@ -106,6 +110,8 @@ export function FiltersBar({
   prebuiltDashboardId,
   storageNamespace,
 }: FiltersBarProps) {
+  const {key, search} = useLocation();
+  const navigationType = useNavigationType();
   const organization = useOrganization();
   const currentUser = useUser();
   const {teams: userTeams} = useUserTeams();
@@ -139,68 +145,68 @@ export function FiltersBar({
   );
 
   const invalidateStarredDashboards = useInvalidateStarredDashboards();
-  const dashboardFiltersFromURL = getDashboardFiltersFromURL(location);
+  const dashboardFiltersFromURL = useMemo(
+    () => getDashboardFiltersFromURL(qs.parse(search)),
+    [search]
+  );
 
   const selectedReleases =
     dashboardFiltersFromURL?.[DashboardFilterKeys.RELEASE] ??
     filters?.[DashboardFilterKeys.RELEASE] ??
-    [];
+    EMPTY_RELEASES;
 
+  const savedFilters = filters?.[DashboardFilterKeys.GLOBAL_FILTER];
+  const defaultFilters = savedFilters?.length ? savedFilters : prebuiltDashboardFilters;
+  const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
   const [activeGlobalFilters, setActiveGlobalFilters] = useState<GlobalFilter[]>(() => {
-    const savedFilters = filters?.[DashboardFilterKeys.GLOBAL_FILTER] ?? [];
-    const initialFilters =
-      savedFilters.length > 0 ? savedFilters : prebuiltDashboardFilters;
-    const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
-
-    if (!urlFilters) {
-      return initialFilters;
+    if (!urlFilters?.length) {
+      return urlFilters ?? defaultFilters;
     }
 
-    // Empty array means user explicitly cleared all filters — respect that
-    if (urlFilters.length === 0) {
-      return urlFilters;
-    }
-
-    const nonOverlapping = initialFilters.filter(
+    const nonOverlapping = defaultFilters.filter(
       saved => !urlFilters.some(url => globalFilterKeysAreEqual(saved, url))
     );
-
     return [...nonOverlapping, ...urlFilters];
   });
 
-  // Sync merged filters to the URL on mount so widgets see the same filters
-  // as the filter bar. Without this, the filter bar shows merged [saved + URL]
-  // filters but widgets only query with raw URL filters.
-  useEffect(() => {
-    const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
+  const [previousLocationKey, setPreviousLocationKey] = useState(key);
+  if (previousLocationKey !== key) {
+    setPreviousLocationKey(key);
+    if (navigationType === 'POP') {
+      // History entries are complete selections. A missing key restores the
+      // dashboard defaults, while an explicitly empty key clears them.
+      setActiveGlobalFilters(urlFilters ?? defaultFilters);
+    } else if (urlFilters) {
+      // Other components can push a partial set of overrides.
+      setActiveGlobalFilters(
+        urlFilters.length ? mergeGlobalFilters(activeGlobalFilters, urlFilters) : []
+      );
+    }
+  }
 
-    // Only sync if URL has non-empty filters AND saved filters were merged in
+  // A shared link or another component can supply only part of the selection.
+  // Complete that entry in place so widgets and Forward see the same filters.
+  const syncedLocationKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (syncedLocationKey.current === key) {
+      return;
+    }
+    syncedLocationKey.current = key;
+
     if (
       urlFilters &&
       urlFilters.length > 0 &&
       activeGlobalFilters.length > urlFilters.length
     ) {
-      onDashboardFilterChange({
-        [DashboardFilterKeys.RELEASE]: selectedReleases,
-        [DashboardFilterKeys.GLOBAL_FILTER]: activeGlobalFilters,
-      });
+      onDashboardFilterChange(
+        {
+          [DashboardFilterKeys.RELEASE]: selectedReleases,
+          [DashboardFilterKeys.GLOBAL_FILTER]: activeGlobalFilters,
+        },
+        {replace: true}
+      );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    // this ensures that when the global filters url is updated from external
-    // components, the global filter selector displays the correct filter values
-    const urlFilters = dashboardFiltersFromURL?.[DashboardFilterKeys.GLOBAL_FILTER];
-    if (urlFilters && urlFilters.length > 0) {
-      for (const filter of urlFilters) {
-        if (!activeGlobalFilters.some(f => globalFiltersAreEqual(f, filter))) {
-          // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
-          setActiveGlobalFilters(mergeGlobalFilters(activeGlobalFilters, urlFilters));
-        }
-      }
-    }
-  }, [activeGlobalFilters, dashboardFiltersFromURL]);
+  }, [activeGlobalFilters, key, onDashboardFilterChange, selectedReleases, urlFilters]);
 
   const updateGlobalFilters = (newGlobalFilters: GlobalFilter[]) => {
     setActiveGlobalFilters(newGlobalFilters);
@@ -231,7 +237,6 @@ export function FiltersBar({
   const [chartInterval, setChartInterval, intervalOptions] = useDashboardChartInterval();
   const {
     enabled: showQueryPriority,
-    options: queryPriorityOptions,
     priority,
     setPriority,
   } = useDashboardQueryPriority(dashboard?.queryPriority);
@@ -285,9 +290,7 @@ export function FiltersBar({
       }
     });
   };
-  const queryPriorityLabel =
-    queryPriorityOptions.find(option => option.value === priority)?.label ??
-    t('Balanced Querying');
+  const queryPriorityLabel = getQuerySpeedLabel(priority);
   return (
     <Flex
       align={{zero: 'stretch', xl: 'start'}}
@@ -387,9 +390,7 @@ export function FiltersBar({
                   f => !globalFilterKeysAreEqual(f, removedFilter)
                 )
               );
-              trackAnalytics('dashboards2.global_filter.remove', {
-                organization,
-              });
+              trackAnalytics('dashboards2.global_filter.remove', {organization});
             }}
           />
         ))}
@@ -399,9 +400,7 @@ export function FiltersBar({
           onFilterKeySearch={onFilterKeySearch}
           onAddFilter={newFilter => {
             updateGlobalFilters([...activeGlobalFilters, newFilter]);
-            trackAnalytics('dashboards2.global_filter.add', {
-              organization,
-            });
+            trackAnalytics('dashboards2.global_filter.add', {organization});
           }}
         />
         {!hasTemporaryFilters &&
@@ -429,12 +428,7 @@ export function FiltersBar({
                 data-test-id="filter-bar-cancel"
                 onClick={() => {
                   onCancel?.();
-                  // Reset local display state, falling back to prebuilt
-                  // defaults when no saved filters exist
-                  const displayFilters = filters.globalFilter?.length
-                    ? filters.globalFilter
-                    : prebuiltDashboardFilters;
-                  setActiveGlobalFilters(displayFilters);
+                  setActiveGlobalFilters(defaultFilters);
                   // Push saved filters (not display fallback) to avoid a
                   // URL/DB mismatch that re-triggers hasUnsavedFilterChanges
                   onDashboardFilterChange(filters);
@@ -447,9 +441,9 @@ export function FiltersBar({
       </Flex>
       <Grid flow="column" align="center" gap="md">
         {showQueryPriority && (
-          <CompactSelect
-            value={priority}
-            onChange={option => handleQueryPriorityChange(option.value)}
+          <QuerySpeedMenu
+            menuWidth={240}
+            onChange={handleQueryPriorityChange}
             trigger={triggerProps => (
               <OverlayTrigger.Button
                 {...triggerProps}
@@ -459,9 +453,7 @@ export function FiltersBar({
                 {queryPriorityLabel}
               </OverlayTrigger.Button>
             )}
-            menuTitle={t('Query Speed')}
-            menuWidth={240}
-            options={queryPriorityOptions}
+            value={priority}
           />
         )}
         <CompactSelect

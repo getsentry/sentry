@@ -38,7 +38,7 @@ export class RequestError extends Error {
     method: 'POST' | 'GET' | 'DELETE' | 'PATCH' | 'PUT' | undefined,
     path: string,
     cause: Error,
-    responseMetadata?: ResponseMeta
+    responseMetadata?: ResponseMeta | RequestError
   ) {
     const options = cause instanceof Error ? {cause} : {};
     super(`${method || 'GET'} ${sanitizePath(path)}`, options);
@@ -54,7 +54,7 @@ export class RequestError extends Error {
   /**
    * Updates Error with XHR response
    */
-  addResponseMetadata(resp: ResponseMeta | undefined) {
+  addResponseMetadata(resp: ResponseMeta | RequestError | undefined) {
     if (resp) {
       // We filter 200's out unless they're the specific case of an undefined
       // body. For the ones which will eventually get filtered, we don't care
@@ -87,13 +87,24 @@ export class RequestError extends Error {
     }
   }
 
-  setNameFromStatus(status: number) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const errorName = ERROR_MAP[status];
+  setNameFromStatus(status: number | undefined) {
+    const errorName = ERROR_MAP[status as keyof typeof ERROR_MAP];
 
     if (errorName) {
       this.name = errorName;
     }
+  }
+}
+
+/**
+ * Thrown before sending a request whose path has a `.` or `..` segment. It
+ * fails the same way on every attempt, so it is never retried.
+ */
+export class RelativePathSegmentError extends Error {
+  constructor() {
+    super('API path contains a relative path segment');
+    Object.setPrototypeOf(this, RelativePathSegmentError.prototype);
+    this.name = 'RelativePathSegmentError';
   }
 }
 

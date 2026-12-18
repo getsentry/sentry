@@ -19,7 +19,10 @@ import type {
 
 import type {DataConditionGroupLogicType, DataConditionType} from './dataConditions';
 
-export type {PreprodMeasurement, PreprodThresholdType};
+export type {
+  MetricType as PreprodMeasurement,
+  MeasurementType as PreprodThresholdType,
+} from 'sentry/views/settings/project/preprod/types';
 
 /**
  * See SnubaQuerySerializer
@@ -52,12 +55,7 @@ export interface SnubaQueryDataSource extends BaseDataSource {
   /**
    * See QuerySubscriptionSerializer
    */
-  queryObj: {
-    id: string;
-    snubaQuery: SnubaQuery;
-    status: number;
-    subscription: string;
-  };
+  queryObj: {id: string; snubaQuery: SnubaQuery; status: number; subscription: string};
   type: 'snuba_query_subscription';
 }
 
@@ -113,10 +111,14 @@ interface MetricDetectorConfigDynamic {
   detectionType: 'dynamic';
 }
 
-export type MetricDetectorConfig =
+export type MetricDetectorConfig = (
   | MetricDetectorConfigStatic
   | MetricDetectorConfigPercent
-  | MetricDetectorConfigDynamic;
+  | MetricDetectorConfigDynamic
+) & {
+  /** Set when a classifier created the monitor, which then owns it */
+  classifierId?: number;
+};
 
 interface UptimeDetectorConfig {
   downtimeThreshold: number;
@@ -255,10 +257,7 @@ export interface MetricDetectorUpdatePayload extends BaseDetectorUpdatePayload {
 }
 
 export interface CronDetectorUpdatePayload extends BaseDetectorUpdatePayload {
-  dataSources: Array<{
-    config: MonitorConfig;
-    name: string;
-  }>;
+  dataSources: Array<{config: MonitorConfig; name: string}>;
   type: 'monitor_check_in_failure';
 }
 

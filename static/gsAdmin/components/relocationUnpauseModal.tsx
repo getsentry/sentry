@@ -18,9 +18,7 @@ type Props = ModalRenderProps & {
   onSuccess?: (relocation: Relocation) => void;
 };
 
-const schema = z.object({
-  untilStep: z.string(),
-});
+const schema = z.object({untilStep: z.string()});
 
 export function RelocationUnpauseModal({
   Body,
@@ -84,7 +82,7 @@ export function RelocationUnpauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Unpause Relocation</Header>
+      <Header title="Unpause Relocation" />
       <Body>
         <form.AppField name="untilStep">
           {field => (

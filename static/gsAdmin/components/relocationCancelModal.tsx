@@ -18,9 +18,7 @@ type Props = ModalRenderProps & {
   onSuccess?: (relocation: Relocation) => void;
 };
 
-const schema = z.object({
-  atStep: z.string().min(1, 'Please select a step'),
-});
+const schema = z.object({atStep: z.string().min(1, 'Please select a step')});
 
 export function RelocationCancelModal({
   Body,
@@ -82,7 +80,7 @@ export function RelocationCancelModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Cancel Relocation</Header>
+      <Header title="Cancel Relocation" />
       <Body>
         <form.AppField name="atStep">
           {field => (

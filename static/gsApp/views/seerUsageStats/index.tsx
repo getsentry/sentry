@@ -1,0 +1,176 @@
+import {Fragment} from 'react';
+import {useTheme} from '@emotion/react';
+import {useQuery} from '@tanstack/react-query';
+
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Text} from '@sentry/scraps/text';
+
+import type {BarChartSeries} from 'sentry/components/charts/barChart';
+import {BarChart} from 'sentry/components/charts/barChart';
+import {ChartContainer, HeaderTitleLegend} from 'sentry/components/charts/styles';
+import * as Layout from 'sentry/components/layouts/thirds';
+import {LoadingError} from 'sentry/components/loadingError';
+import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
+import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
+import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {Panel} from 'sentry/components/panels/panel';
+import {Placeholder} from 'sentry/components/placeholder';
+import {Redirect} from 'sentry/components/redirect';
+import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
+import {t} from 'sentry/locale';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {getDataDatetime} from 'sentry/views/organizationStats';
+import {StatsHeader} from 'sentry/views/organizationStats/header';
+import {makeStatsPathname} from 'sentry/views/organizationStats/pathname';
+import {isDisplayUtc} from 'sentry/views/organizationStats/utils';
+
+import type {SeerUsageStatsResponse, ProductCredits} from './utils';
+import {
+  formatCreditsAsDollars,
+  getProductColors,
+  groupCreditsByProduct,
+  seerUsageStatsOptions,
+} from './utils';
+
+const COLUMNS: TableColumnConfig[] = [
+  {key: 'feature', width: '1fr'},
+  {key: 'credits', width: 'max-content'},
+];
+
+function CreditsChart({
+  products,
+  stats,
+  utc,
+}: {
+  products: ProductCredits[];
+  stats: SeerUsageStatsResponse;
+  utc: boolean;
+}) {
+  const theme = useTheme();
+  const series: BarChartSeries[] = products.map(product => ({
+    seriesName: product.label,
+    data: stats.intervals.map((interval, i) => ({
+      name: interval,
+      value: product.credits[i] ?? 0,
+    })),
+  }));
+
+  return (
+    <BarChart
+      height={200}
+      stacked
+      isGroupedByDate
+      utc={utc}
+      colors={getProductColors(products, theme.chart.getColorPalette)}
+      grid={{bottom: '3px', left: '3px', right: '10px', top: '40px'}}
+      legend={{right: 10, top: 5}}
+      yAxis={{
+        min: 0,
+        // Ticks below a cent would round to repeated labels.
+        minInterval: 1,
+        axisLabel: {formatter: (value: number) => formatCreditsAsDollars(value)},
+      }}
+      tooltip={{
+        trigger: 'axis',
+        valueFormatter: (value: number) => formatCreditsAsDollars(value),
+      }}
+      series={series}
+    />
+  );
+}
+
+function SeerCredits() {
+  const organization = useOrganization();
+  const {selection} = usePageFilters();
+  const dataDatetime = getDataDatetime(selection.datetime);
+  const {data, isPending, isError, refetch} = useQuery(
+    seerUsageStatsOptions(organization, dataDatetime)
+  );
+
+  if (isError) {
+    return <LoadingError onRetry={refetch} />;
+  }
+
+  const products = data ? groupCreditsByProduct(data) : [];
+  const totalCredits = products.reduce((sum, product) => sum + product.totalCredits, 0);
+  const utc = isDisplayUtc(dataDatetime);
+
+  return (
+    <Fragment>
+      <Panel>
+        <ChartContainer>
+          <HeaderTitleLegend>{t('Seer Spend')}</HeaderTitleLegend>
+          {isPending ? (
+            <Placeholder height="200px" />
+          ) : (
+            <CreditsChart products={products} stats={data} utc={utc} />
+          )}
+        </ChartContainer>
+      </Panel>
+      <Table
+        columns={COLUMNS}
+        header={
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Feature')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Spend')}</Table.HeaderCell>
+          </Table.HeaderRow>
+        }
+      >
+        {isPending ? (
+          <Table.Loading />
+        ) : products.length === 0 ? (
+          <Table.Empty>
+            <Text variant="muted">{t('No Seer spend in this date range.')}</Text>
+          </Table.Empty>
+        ) : (
+          <Fragment>
+            {products.map(product => (
+              <Table.Row key={product.label}>
+                <Table.RowCell>{product.label}</Table.RowCell>
+                <Table.RowCell justify="end">
+                  {formatCreditsAsDollars(product.totalCredits)}
+                </Table.RowCell>
+              </Table.Row>
+            ))}
+            <Table.Row>
+              <Table.RowCell>
+                <Text bold>{t('Total')}</Text>
+              </Table.RowCell>
+              <Table.RowCell justify="end">
+                <Text bold>{formatCreditsAsDollars(totalCredits)}</Text>
+              </Table.RowCell>
+            </Table.Row>
+          </Fragment>
+        )}
+      </Table>
+    </Fragment>
+  );
+}
+
+export default function SeerUsageStats() {
+  const organization = useOrganization();
+
+  if (!organization.features.includes('token-billed-seer-enabled')) {
+    return <Redirect to={makeStatsPathname({path: '/', organization})} />;
+  }
+
+  return (
+    <SentryDocumentTitle title={t('Seer Usage')} orgSlug={organization.slug}>
+      <PageFiltersContainer>
+        <StatsHeader organization={organization} activeTab="seer" />
+        <Layout.Main width="full">
+          <Stack gap="xl">
+            <Flex>
+              <PageFilterBar>
+                <DatePageFilter />
+              </PageFilterBar>
+            </Flex>
+            <SeerCredits />
+          </Stack>
+        </Layout.Main>
+      </PageFiltersContainer>
+    </SentryDocumentTitle>
+  );
+}

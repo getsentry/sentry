@@ -1,5 +1,4 @@
 import type {ReactNode} from 'react';
-import qs from 'query-string';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 import {
@@ -15,6 +14,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import * as qs from 'sentry/utils/url/qs';
 import * as useMetricTraceDetailModule from 'sentry/views/explore/metrics/hooks/useMetricTraceDetail';
 import {MetricDetails} from 'sentry/views/explore/metrics/metricInfoTabs/metricDetails';
 import {MetricsSamplesTable} from 'sentry/views/explore/metrics/metricInfoTabs/metricsSamplesTable';
@@ -26,6 +26,7 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
+import {webVitalScoreMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {
@@ -101,11 +102,7 @@ function setupMocks(orgSlug: string) {
     body: [],
   });
 
-  MockApiClient.addMockResponse({
-    url: `/customers/${orgSlug}/`,
-    method: 'GET',
-    body: {},
-  });
+  MockApiClient.addMockResponse({url: `/customers/${orgSlug}/`, method: 'GET', body: {}});
 
   MockApiClient.addMockResponse({
     url: `/organizations/${orgSlug}/trace-items/attributes/`,
@@ -135,9 +132,7 @@ describe('MetricPanel', () => {
   });
 
   const {organization, project, setupPageFilters, setupEventsMock, setupTraceItemsMock} =
-    initializeTraceMetricsTest({
-      orgFeatures: ['tracemetrics-enabled'],
-    });
+    initializeTraceMetricsTest({orgFeatures: ['tracemetrics-enabled']});
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -178,9 +173,6 @@ describe('MetricPanel', () => {
 
     expect(await screen.findByTestId('metric-panel')).toBeInTheDocument();
     expect(await screen.findByText('A')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Add Transformation'})
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Table bottom'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Table right'})).not.toBeInTheDocument();
   });
@@ -248,10 +240,7 @@ describe('MetricPanel', () => {
       },
     });
     render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-interpolation-and-smoothing'],
-      },
+      organization: {...organization},
       additionalWrapper: createWrapper({
         traceMetric,
         queryParams: queryParams.replace({
@@ -273,10 +262,7 @@ describe('MetricPanel', () => {
 
   it('keeps the chart visible without transformation controls for heat maps', async () => {
     render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-interpolation-and-smoothing'],
-      },
+      organization: {...organization},
       additionalWrapper: createWrapper({
         queryParams: queryParams.replace({
           aggregateFields: [
@@ -298,10 +284,7 @@ describe('MetricPanel', () => {
 
   it('shows transformation controls for equations', async () => {
     render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-interpolation-and-smoothing'],
-      },
+      organization: {...organization},
       additionalWrapper: createWrapper({
         queryParams: queryParams.replace({
           aggregateFields: [
@@ -320,7 +303,7 @@ describe('MetricPanel', () => {
     ).toBeInTheDocument();
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     function mockDroppedData() {
       return MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events-dropped/`,
@@ -336,8 +319,8 @@ describe('MetricPanel', () => {
       });
     }
 
-    it('shows the Layers control when metrics were dropped', async () => {
-      mockDroppedData();
+    it('requests dropped metrics with the feature flag', async () => {
+      const droppedDataMock = mockDroppedData();
       setupEventsMock(
         createTraceMetricFixtures(organization, project, new Date()).detailedFixtures,
         [MockApiClient.matchQuery({referrer: 'api.explore.metric-options'})]
@@ -351,10 +334,10 @@ describe('MetricPanel', () => {
         additionalWrapper: createWrapper({queryParams, traceMetric}),
       });
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
+      await waitFor(() => expect(droppedDataMock).toHaveBeenCalled());
     });
 
-    it('hides the Layers control without the feature flag', async () => {
+    it('requests no dropped data without the feature flag', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
@@ -366,7 +349,6 @@ describe('MetricPanel', () => {
         await screen.findByTestId('metric-panel-chart-type-select')
       ).toBeInTheDocument();
       expect(droppedDataMock).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
   });
 
@@ -383,10 +365,7 @@ describe('MetricPanel', () => {
       aggregateSortBys: [{field: 'equation|sum(value) + avg(value)', kind: 'desc'}],
     });
 
-    const equationOrg = {
-      ...organization,
-      features: [...organization.features],
-    };
+    const equationOrg = {...organization, features: [...organization.features]};
 
     render(
       <MetricPanel
@@ -397,10 +376,7 @@ describe('MetricPanel', () => {
       />,
       {
         organization: equationOrg,
-        additionalWrapper: createWrapper({
-          queryParams: equationQueryParams,
-          traceMetric,
-        }),
+        additionalWrapper: createWrapper({queryParams: equationQueryParams, traceMetric}),
       }
     );
 
@@ -427,10 +403,7 @@ describe('MetricPanel', () => {
       aggregateSortBys: [{field: 'equation|sum(value) + avg(value)', kind: 'desc'}],
     });
 
-    const equationOrg = {
-      ...organization,
-      features: [...organization.features],
-    };
+    const equationOrg = {...organization, features: [...organization.features]};
 
     render(
       <MetricPanel
@@ -441,10 +414,7 @@ describe('MetricPanel', () => {
       />,
       {
         organization: equationOrg,
-        additionalWrapper: createWrapper({
-          queryParams: equationQueryParams,
-          traceMetric,
-        }),
+        additionalWrapper: createWrapper({queryParams: equationQueryParams, traceMetric}),
       }
     );
 
@@ -470,10 +440,7 @@ describe('MetricPanel', () => {
       aggregateSortBys: [{field: 'sum(value)', kind: 'desc'}],
     });
 
-    const heatMapOrg = {
-      ...organization,
-      features: [...organization.features],
-    };
+    const heatMapOrg = {...organization, features: [...organization.features]};
 
     render(
       <MetricPanel traceMetric={counterTraceMetric} queryIndex={0} queryLabel="A" />,
@@ -521,6 +488,41 @@ describe('MetricPanel', () => {
 
     expect(await screen.findByText(project.slug)).toBeInTheDocument();
     expect(screen.getAllByText(/ago$/).length).toBeGreaterThan(0);
+  });
+
+  it('filters by the score from a web vital score sample', async () => {
+    const scoreMetric = webVitalScoreMetric('lcp');
+    const metricFixtures = createTraceMetricFixtures(organization, project, new Date());
+    setupEventsMock(
+      [{...metricFixtures.detailedFixtures[0]!, [scoreMetric.attribute]: 0.85}],
+      [MockApiClient.matchQuery({referrer: 'api.explore.metric-samples-table'})]
+    );
+    const setQueryParams = jest.fn();
+
+    render(
+      <MultiMetricsQueryParamsProvider>
+        <MetricsQueryParamsProvider
+          traceMetric={scoreMetric}
+          queryParams={queryParams}
+          setQueryParams={setQueryParams}
+          setTraceMetric={() => {}}
+          removeMetric={() => {}}
+        >
+          <MetricsSamplesTable traceMetric={scoreMetric} />
+        </MetricsQueryParamsProvider>
+      </MultiMetricsQueryParamsProvider>,
+      {organization}
+    );
+
+    const valueCell = await screen.findByRole('cell', {name: /85%/});
+    await userEvent.click(within(valueCell).getByRole('button', {name: 'Actions'}));
+    await userEvent.click(
+      screen.getByRole('menuitemradio', {name: 'Show values less than'})
+    );
+
+    expect(setQueryParams).toHaveBeenCalledWith(
+      expect.objectContaining({query: 'tags[score.ratio.lcp,number]:<0.85'})
+    );
   });
 
   it('adds trace waterfall metric-name actions for connected traces and explore', async () => {
@@ -707,10 +709,7 @@ describe('MetricPanel', () => {
           <MetricDetails dataRow={row} ref={{current: null}} showTelemetry />
         </tbody>
       </table>,
-      {
-        organization,
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      }
+      {organization, additionalWrapper: createWrapper({queryParams, traceMetric})}
     );
 
     await waitFor(() => expect(traceDetailsMock).toHaveBeenCalledTimes(1));
@@ -732,10 +731,7 @@ describe('MetricPanel', () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         match: [MockApiClient.matchQuery({referrer: 'api.explore.metric-samples-table'})],
-        body: {
-          data: [row],
-          meta: {fields: {}, units: {}, routingHint: 'metric-hint'},
-        },
+        body: {data: [row], meta: {fields: {}, units: {}, routingHint: 'metric-hint'}},
       });
       const details = MockApiClient.addMockResponse({
         url: `/projects/${organization.slug}/${project.slug}/trace-items/${row.id}/`,
@@ -835,10 +831,7 @@ describe('MetricPanel', () => {
           <MetricDetails dataRow={row} ref={{current: null}} showTelemetry />
         </tbody>
       </table>,
-      {
-        organization,
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      }
+      {organization, additionalWrapper: createWrapper({queryParams, traceMetric})}
     );
 
     await waitFor(() => expect(traceMetaMock).toHaveBeenCalledTimes(1));
@@ -867,10 +860,7 @@ describe('MetricPanel', () => {
           <MetricDetails dataRow={row} ref={{current: null}} showTelemetry={false} />
         </tbody>
       </table>,
-      {
-        organization,
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      }
+      {organization, additionalWrapper: createWrapper({queryParams, traceMetric})}
     );
 
     expect(screen.getByTestId('error-indicator')).toBeInTheDocument();
@@ -895,10 +885,7 @@ describe('MetricPanel', () => {
           <MetricDetails dataRow={row} ref={{current: null}} showTelemetry={false} />
         </tbody>
       </table>,
-      {
-        organization,
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      }
+      {organization, additionalWrapper: createWrapper({queryParams, traceMetric})}
     );
 
     expect(screen.getByText('No attributes found for this sample')).toBeInTheDocument();
@@ -927,10 +914,7 @@ describe('MetricPanel', () => {
           <MetricDetails dataRow={row} ref={{current: null}} showTelemetry={false} />
         </tbody>
       </table>,
-      {
-        organization,
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      }
+      {organization, additionalWrapper: createWrapper({queryParams, traceMetric})}
     );
 
     expect(traceDetailSpy).toHaveBeenCalledWith(
@@ -948,10 +932,7 @@ describe('MetricPanel', () => {
     const traceDetailSpy = jest
       .spyOn(useMetricTraceDetailModule, 'useMetricTraceDetail')
       .mockReturnValue({
-        data: {
-          attributes: [],
-          meta: {},
-        },
+        data: {attributes: [], meta: {}},
         isError: false,
         isPending: false,
       } as unknown as ReturnType<typeof useMetricTraceDetailModule.useMetricTraceDetail>);
@@ -962,10 +943,7 @@ describe('MetricPanel', () => {
           <MetricDetails dataRow={row} ref={{current: null}} showTelemetry={false} />
         </tbody>
       </table>,
-      {
-        organization,
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      }
+      {organization, additionalWrapper: createWrapper({queryParams, traceMetric})}
     );
 
     expect(screen.getByText('No attributes found for this sample')).toBeInTheDocument();

@@ -138,9 +138,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
     totalSize > 0 ? totalPotentialSavings / totalSize : null;
   const potentialSavingsPercentageText =
     potentialSavingsPercentage !== null && potentialSavingsPercentage !== undefined
-      ? ` (${formatPercentage(potentialSavingsPercentage, 1, {
-          minimumValue: 0.001,
-        })})`
+      ? ` (${formatPercentage(potentialSavingsPercentage, 1, {minimumValue: 0.001})})`
       : undefined;
 
   const metricsCards: MetricCardConfig[] = [
@@ -218,6 +216,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
               <Heading as="h3">
                 {card.componentBreakdown ? (
                   <Tooltip
+                    aria-label={t('App size breakdown')}
                     title={
                       <ComponentBreakdownTooltip
                         appValue={card.componentBreakdown.appValue}
@@ -265,7 +264,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
                             alignItems: 'center',
                             flexWrap: 'wrap',
                             gap: '0.25em',
-                            fontWeight: 'normal',
+                            fontWeight: theme.font.weight.sans.regular,
                           }}
                         >
                           {formattedSizeDiff(card.delta.diff)}
@@ -383,11 +382,7 @@ function calculateDelta(
   const diff = headValue - baseValue;
   const percentageChange = baseValue === 0 ? 0 : diff / baseValue;
 
-  return {
-    baseValue,
-    diff,
-    percentageChange,
-  };
+  return {baseValue, diff, percentageChange};
 }
 
 const MetricValue = styled('span')<{$interactive?: boolean}>`

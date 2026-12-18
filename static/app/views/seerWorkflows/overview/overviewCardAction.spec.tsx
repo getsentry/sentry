@@ -48,9 +48,7 @@ describe('OverviewCardAction', () => {
     MockApiClient.clearMockResponses();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/coding-agents/',
-      body: {
-        integrations: [{id: '123', name: 'Claude Agent', provider: 'claude_code'}],
-      },
+      body: {integrations: [{id: '123', name: 'Claude Agent', provider: 'claude_code'}]},
     });
     MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/seer/repos/',
@@ -113,15 +111,36 @@ describe('OverviewCardAction', () => {
 
       expect(trackAnalytics).toHaveBeenCalledWith(
         'autofix.overview.action_clicked',
-        expect.objectContaining({
-          organization,
-          group_id: '2',
-          run_id: 'run-1',
-          action,
-        })
+        expect.objectContaining({organization, group_id: '2', run_id: 'run-1', action})
       );
     }
   );
+
+  it('opens Seer instead of creating a plan for a single run', async () => {
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    const {router} = render(
+      <OverviewCardAction
+        run={runFixture({isSingleRun: true})}
+        sectionKey="needs_investigation"
+      />,
+      {organization}
+    );
+
+    expect(screen.queryByRole('button', {name: 'Create Plan'})).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Open Autofix'}));
+
+    expect(router.location.query.seerDrawer).toBe('2');
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'autofix.overview.open_seer_clicked',
+      expect.objectContaining({run_id: 'run-1', section: 'needs_investigation'})
+    );
+    expect(postRequest).not.toHaveBeenCalled();
+  });
 
   it('routes a Draft PR card to grant permissions when write access is missing', async () => {
     MockApiClient.addMockResponse({
@@ -151,6 +170,36 @@ describe('OverviewCardAction', () => {
     expect(postRequest).not.toHaveBeenCalled();
   });
 
+  it('disables a Draft PR card when Sentry can only read the repo', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/repos/',
+      body: {repos: [{has_write_access: false, integration_id: 42}]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/42/',
+      body: GitHubIntegrationFixture({
+        externalId: '654321',
+        provider: {...GitHubIntegrationFixture().provider, key: 'bitbucket'},
+      }),
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="code_changes_ready" />, {
+      organization,
+    });
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Draft PR'}));
+    expect(
+      await screen.findByText(
+        "Seer can't open a PR because Sentry can only read this repository."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.queryByRole('button', {name: /permissions/i})).not.toBeInTheDocument();
+  });
+
   it('disables the Draft PR button until the write-access gate resolves', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/repos/',
@@ -162,9 +211,15 @@ describe('OverviewCardAction', () => {
       organization,
     });
 
-    expect(screen.getByRole('button', {name: 'Draft PR'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     await waitFor(() =>
-      expect(screen.getByRole('button', {name: 'Draft PR'})).toBeEnabled()
+      expect(screen.getByRole('button', {name: 'Draft PR'})).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
     );
   });
 
@@ -249,9 +304,7 @@ describe('OverviewCardAction', () => {
   it('defers coding agent fetches until the dropdown is opened', async () => {
     const agentsRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/coding-agents/',
-      body: {
-        integrations: [{id: '123', name: 'Claude Agent', provider: 'claude_code'}],
-      },
+      body: {integrations: [{id: '123', name: 'Claude Agent', provider: 'claude_code'}]},
     });
     const reposRequest = MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/seer/repos/',
@@ -351,9 +404,7 @@ describe('OverviewCardAction', () => {
     const codingAgents = Promise.withResolvers<void>();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/coding-agents/',
-      body: {
-        integrations: [{id: '123', name: 'Claude Agent', provider: 'claude_code'}],
-      },
+      body: {integrations: [{id: '123', name: 'Claude Agent', provider: 'claude_code'}]},
       asyncDelay: codingAgents.promise,
     });
 

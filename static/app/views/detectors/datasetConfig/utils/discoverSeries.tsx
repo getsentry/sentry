@@ -1,13 +1,17 @@
+import {getDuration} from '@sentry/scraps/duration';
+
 import type {Series} from 'sentry/types/echarts';
 import type {EventsStats, Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 import {
   EAP_EXTRAPOLATION_MODE_MAP,
   ExtrapolationMode,
 } from 'sentry/views/alerts/rules/metric/types';
-import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
+import {
+  SAMPLING_MODE,
+  type SamplingMode,
+} from 'sentry/views/explore/hooks/useProgressiveQuery';
 
 /**
  * Transform EventsStats API response into Series format for AreaChart
@@ -18,10 +22,7 @@ export function transformEventsStatsToSeries(
   seriesName: string
 ): Series {
   if (!stats?.data?.length) {
-    return {
-      seriesName,
-      data: [],
-    };
+    return {seriesName, data: []};
   }
 
   return {
@@ -47,10 +48,7 @@ export function transformEventsStatsComparisonSeries(
   );
 
   if (!hasComparisonData || !stats?.data?.length) {
-    return {
-      seriesName: 'Comparison',
-      data: [],
-    };
+    return {seriesName: 'Comparison', data: []};
   }
 
   return {
@@ -89,10 +87,9 @@ interface DiscoverSeriesQueryOptions {
   /**
    * Extra query parameters to pass
    */
-  extra?: {
-    useOnDemandMetrics: 'true';
-  };
+  extra?: {useOnDemandMetrics: 'true'};
   extrapolationMode?: ExtrapolationMode;
+  samplingMode?: SamplingMode;
   start?: string | null;
   /**
    * Relative time period for the query. Example: '7d'.
@@ -113,13 +110,14 @@ export function getDiscoverSeriesQueryOptions({
   start,
   end,
   extrapolationMode,
+  samplingMode,
 }: DiscoverSeriesQueryOptions) {
   return apiOptions.as<EventsStats>()(
     '/organizations/$organizationIdOrSlug/events-stats/',
     {
       path: {organizationIdOrSlug: organization.slug},
       query: {
-        interval: getDuration(interval, 0, false, true),
+        interval: getDuration(interval, {style: 'narrow'}),
         project: [projectId],
         yAxis: aggregate,
         dataset,
@@ -130,9 +128,10 @@ export function getDiscoverSeriesQueryOptions({
         start,
         end,
         sampling:
-          extrapolationMode === ExtrapolationMode.NONE
+          samplingMode ??
+          (extrapolationMode === ExtrapolationMode.NONE
             ? SAMPLING_MODE.HIGH_ACCURACY
-            : SAMPLING_MODE.NORMAL,
+            : SAMPLING_MODE.NORMAL),
         extrapolationMode: extrapolationMode
           ? EAP_EXTRAPOLATION_MODE_MAP[extrapolationMode]
           : undefined,

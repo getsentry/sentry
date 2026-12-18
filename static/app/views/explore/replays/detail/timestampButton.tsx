@@ -2,12 +2,13 @@ import type {MouseEvent} from 'react';
 import styled from '@emotion/styled';
 import {IconPlay} from '@sentry/icons/play';
 
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
-import {DateTime} from 'sentry/components/dateTime';
 import {Duration} from 'sentry/components/duration/duration';
 import {ReplayTooltipTime} from 'sentry/components/replays/replayTooltipTime';
+import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useReplayPrefs} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -35,6 +36,7 @@ export function TimestampButton({
 
   return (
     <Tooltip
+      aria-label={t('Replay timestamp')}
       title={
         <div>
           <ReplayTooltipTime
@@ -58,7 +60,7 @@ export function TimestampButton({
       >
         <IconPlay size="xs" />
         {timestampType === 'absolute' ? (
-          <DateTime timeOnly seconds date={timestampMs} />
+          <DateTime date={timestampMs} mode="time" precision="second" />
         ) : (
           <Duration
             duration={[Math.abs(timestampMs - startTimestampMs), 'ms']}

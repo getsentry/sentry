@@ -3,19 +3,22 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationInstallation
 from sentry.integrations.services.integration import integration_service
+from sentry.integrations.services.integration.model import RpcIntegration
+from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
-from sentry.plugins.providers.integration_repository import RepositoryConfig
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
+from sentry.utils import metrics
 
 if TYPE_CHECKING:
     from sentry.integrations.github.integration import GitHubIntegration  # NOQA
@@ -23,6 +26,22 @@ if TYPE_CHECKING:
 WEBHOOK_EVENTS = ["push", "pull_request"]
 MAX_COMPARE_COMMITS_OPTION_KEY = "github-app.fetch-commits.max-compare-commits"
 logger = logging.getLogger(__name__)
+
+
+def _is_commit_diff_unavailable(exc: ApiError, sha: str) -> bool:
+    """Whether GitHub itself answered that it can't give us this one commit's details."""
+    if type(exc) is not ApiError or exc.code not in (404, 422, 500):
+        return False
+    if not isinstance(exc.json, dict):
+        return False
+    message = exc.json.get("message")
+    if not isinstance(message, str):
+        return False
+    if exc.code == 500 and "diff" not in message.lower():
+        return False
+    if exc.url is None:
+        return False
+    return urlparse(exc.url).path.endswith(f"/commits/{sha}")
 
 
 class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"]):
@@ -60,13 +79,16 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
 
         return config
 
+    def build_repository_url(self, integration: RpcIntegration | None, identifier: str) -> str:
+        return f"https://github.com/{identifier}"
+
     def build_repository_config(
         self, organization: RpcOrganization, data: Mapping[str, Any]
     ) -> RepositoryConfig:
         return {
             "name": data["identifier"],
             "external_id": data["external_id"],
-            "url": "https://github.com/{}".format(data["identifier"]),
+            "url": self.build_repository_url(None, data["identifier"]),
             "config": {"name": data["identifier"]},
             "integration_id": data["integration_id"],
         }
@@ -95,7 +117,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
 
         try:
             commits = client.get_last_commits(name, end_sha, per_page=20)
-            return self._format_commits(client, name, commits)
+            return self._format_commits(client, repo, commits)
         except Exception as e:
             installation.raise_error(e)
 
@@ -127,7 +149,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
                     },
                 )
                 commits = commits[-max_compare_commits:]
-            return self._format_commits(client, name, commits)
+            return self._format_commits(client, repo, commits)
         except Exception as e:
             installation.raise_error(e)
 
@@ -141,7 +163,7 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
     def _format_commits(
         self,
         client: Any,
-        repo_name: str,
+        repo: Repository,
         commit_list: Any,
     ) -> Sequence[Mapping[str, Any]]:
         """Convert GitHub commits into our internal format
@@ -153,6 +175,8 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
 
         See sentry.models.Release.set_commits
         """
+        # use config name because that is kept in sync via webhooks
+        repo_name = repo.config["name"]
         return [
             {
                 "id": c["sha"],
@@ -161,10 +185,36 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
                 "author_name": c["commit"]["author"].get("name"),
                 "message": c["commit"]["message"],
                 "timestamp": self.format_date(c["commit"]["author"].get("date")),
-                "patch_set": self._get_patchset(client, repo_name, c["sha"]),
+                "patch_set": self._get_patchset_if_available(client, repo, repo_name, c["sha"]),
             }
             for c in commit_list
         ]
+
+    def _get_patchset_if_available(
+        self, client: Any, repo: Repository, repo_name: str, sha: str
+    ) -> Sequence[Mapping[str, Any]]:
+        """Get the modified files for a commit, or none if GitHub can't give us its diff."""
+        try:
+            return self._get_patchset(client, repo_name, sha)
+        except ApiError as e:
+            if not _is_commit_diff_unavailable(e, sha):
+                raise
+            metrics.incr(
+                "github.fetch_commits.patchset_unavailable",
+                tags={"provider": self.repo_provider, "status_code": str(e.code)},
+            )
+            logger.warning(
+                "github.fetch_commits.patchset_unavailable",
+                extra={
+                    "provider": self.repo_provider,
+                    "organization_id": repo.organization_id,
+                    "integration_id": repo.integration_id,
+                    "repository_id": repo.id,
+                    "sha": sha,
+                    "status_code": e.code,
+                },
+            )
+            return []
 
     def _get_patchset(self, client: Any, repo_name: str, sha: str) -> Sequence[Mapping[str, Any]]:
         """Get the modified files for a commit"""

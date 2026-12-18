@@ -50,9 +50,7 @@ export function ReauthMonitoringProviderBlock({
             },
           }
         ),
-        data: {
-          return_url: returnUrl ?? monitoringProvidersSettingsPath(organization),
-        },
+        data: {return_url: returnUrl ?? monitoringProvidersSettingsPath(organization)},
       }),
     onSuccess: responseData => {
       testableWindowLocation.assign(responseData.redirectUrl);
@@ -84,7 +82,7 @@ export function ReauthMonitoringProviderBlock({
 
   return (
     <Container padding="xl">
-      <Container padding="xl" border="primary" radius="md">
+      <Container padding="xl" borderColor="primary" radius="md">
         <Stack gap="lg">
           <Text>
             {t('Your %s connection has expired. Reconnect to continue.', providerLabel)}

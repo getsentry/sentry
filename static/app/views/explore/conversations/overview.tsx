@@ -1,5 +1,6 @@
 import {Fragment, type ReactNode, useCallback, useEffect, useMemo} from 'react';
 import {useTheme} from '@emotion/react';
+import {useQuery} from '@tanstack/react-query';
 import {parseAsString, parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -10,6 +11,7 @@ import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter'
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {
   useSpanSearchQueryBuilderProps,
   type UseSpanSearchQueryBuilderProps,
@@ -21,6 +23,8 @@ import type {ConversationsEventParameters} from 'sentry/utils/analytics/conversa
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {classifierListApiOptions} from 'sentry/views/classifiers/hooks/classifierApiOptions';
+import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {
   ExploreBodyContent,
   ExploreBodySearch,
@@ -40,6 +44,8 @@ import {AgentsChartIntervalSelector} from './components/agentsChartsControls';
 import {
   AGENTS_TABLE_TABS,
   AgentsTable,
+  LLM_CALLS_DEFAULT_SEARCH,
+  useOtherProjectIdsWithAgentData,
   type AgentsTableTab,
 } from './components/agentsTable';
 import {ConversationMissingMessagesAlert} from './components/conversationMissingMessagesAlert';
@@ -82,7 +88,7 @@ function MissingMessagesAlert({conversations}: {conversations: Conversation[]}) 
   );
 }
 
-function ConversationsOverviewPage() {
+export default function ConversationsOverviewPage() {
   const theme = useTheme();
   const organization = useOrganization();
   const datePageFilterProps = useDatePageFilterProps({
@@ -156,9 +162,7 @@ function ConversationsOverviewPage() {
   );
 
   useEffect(() => {
-    trackAnalytics('conversations.page-view', {
-      organization,
-    });
+    trackAnalytics('conversations.page-view', {organization});
   }, [organization]);
 
   // Without agentic spans, onboarding replaces every tab, so it is tracked
@@ -172,6 +176,7 @@ function ConversationsOverviewPage() {
     onboardingEmptyState = 'no_conversations';
   }
 
+  const otherProjectsWithData = useOtherProjectIdsWithAgentData().length;
   useEffect(() => {
     if (isOnboardingLoading) {
       return;
@@ -180,20 +185,28 @@ function ConversationsOverviewPage() {
       trackAnalytics('conversations.onboarding.page-view', {
         organization,
         empty_state: onboardingEmptyState,
+        other_projects_with_data: otherProjectsWithData,
       });
     } else {
-      trackAnalytics('conversations.table.page-view', {
-        organization,
-        tab: activeTab,
-      });
+      trackAnalytics('conversations.table.page-view', {organization, tab: activeTab});
     }
-  }, [activeTab, onboardingEmptyState, isOnboardingLoading, organization]);
+  }, [
+    activeTab,
+    onboardingEmptyState,
+    isOnboardingLoading,
+    organization,
+    otherProjectsWithData,
+  ]);
 
+  const initialQuery =
+    searchQuery ?? (activeTab === 'spans' ? LLM_CALLS_DEFAULT_SEARCH : '');
   const searchQueryBuilderProps: UseSpanSearchQueryBuilderProps = useMemo(
     () => ({
-      initialQuery: searchQuery ?? '',
+      initialQuery,
       onSearch: (newQuery, {queryIsValid}) => {
-        if (!queryIsValid) {
+        // The builder also calls this when a tab change swaps the default
+        // query. Writing that to the URL would replace the LLM Calls default.
+        if (!queryIsValid || newQuery === initialQuery) {
           return;
         }
         setSearchQuery(newQuery);
@@ -203,18 +216,29 @@ function ConversationsOverviewPage() {
       searchSource: isConversationsTab ? 'conversations' : 'agents',
       ...(isConversationsTab ? CONVERSATION_SEARCH_QUERY_BUILDER_PROPS : {}),
     }),
-    [isConversationsTab, searchQuery, setSearchQuery, setSpansCursor, unsetCursor]
+    [initialQuery, isConversationsTab, setSearchQuery, setSpansCursor, unsetCursor]
   );
 
   const {spanSearchQueryBuilderProviderProps, spanSearchQueryBuilderProps} =
     useSpanSearchQueryBuilderProps(searchQueryBuilderProps);
 
+  const {selection} = usePageFilters();
+  const classifiersEnabled = useClassifiersEnabled();
+  const {data: classifiers} = useQuery({
+    ...classifierListApiOptions(organization.slug, {
+      project: selection.projects,
+      query: 'dataset:conversation',
+      per_page: 100,
+    }),
+    enabled: classifiersEnabled && isConversationsTab,
+  });
+
   const searchQueryBuilderProviderProps = useMemo(
     () =>
       isConversationsTab
-        ? withConversationFields(spanSearchQueryBuilderProviderProps)
+        ? withConversationFields(spanSearchQueryBuilderProviderProps, classifiers)
         : spanSearchQueryBuilderProviderProps,
-    [isConversationsTab, spanSearchQueryBuilderProviderProps]
+    [classifiers, isConversationsTab, spanSearchQueryBuilderProviderProps]
   );
 
   const resetParamsOnFilterChange = [TableUrlParams.CURSOR, SPANS_CURSOR_URL_PARAM];
@@ -298,5 +322,3 @@ function ConversationsOverviewPage() {
     </SearchQueryBuilderProvider>
   );
 }
-
-export default ConversationsOverviewPage;

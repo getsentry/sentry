@@ -1,5 +1,4 @@
 import {useMemo, useState} from 'react';
-import styled from '@emotion/styled';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -59,17 +58,10 @@ export function FeedbackOnboardingLayout({
       isPerformanceSelected: false,
       isProfilingSelected: false,
       isReplaySelected: false,
-      sourcePackageRegistries: {
-        isLoading: isLoadingRegistry,
-        data: registryData,
-      },
+      sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
       platformOptions: selectedOptions,
       docsFlow,
-      feedbackOptions: {
-        email,
-        name,
-        screenshot,
-      },
+      feedbackOptions: {email, name, screenshot},
       isSelfHosted,
       urlPrefix,
     };
@@ -138,24 +130,18 @@ export function FeedbackOnboardingLayout({
           content: feedbackConfigToggle,
         });
       }
-      return {
-        ...step,
-        content: newContent,
-      };
+      return {...step, content: newContent};
     }
 
-    return {
-      ...step,
-      codeHeader: feedbackConfigToggle,
-    };
+    return {...step, codeHeader: feedbackConfigToggle};
   });
 
   return (
     <AuthTokenGeneratorProvider projectSlug={project.slug}>
       <TabSelectionScope>
-        <Wrapper>
-          {introduction && <Stack marginBottom="3xl">{introduction}</Stack>}
-          <Steps>
+        <Stack gap="3xl">
+          {introduction && <Stack>{introduction}</Stack>}
+          <Stack gap="2xl">
             {transformedSteps.map((step, index) => (
               <Step
                 key={step.title ?? step.type}
@@ -172,29 +158,9 @@ export function FeedbackOnboardingLayout({
                 }
               />
             ))}
-          </Steps>
-        </Wrapper>
+          </Stack>
+        </Stack>
       </TabSelectionScope>
     </AuthTokenGeneratorProvider>
   );
 }
-
-const Steps = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-`;
-
-const Wrapper = styled('div')`
-  h4 {
-    margin-bottom: 0.5em;
-  }
-  && {
-    p {
-      margin-bottom: 0;
-    }
-    h5 {
-      margin-bottom: 0;
-    }
-  }
-`;

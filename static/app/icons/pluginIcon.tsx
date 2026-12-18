@@ -24,12 +24,14 @@ import opsgenie from 'sentry-logos/logo-opsgenie.svg';
 import pagerduty from 'sentry-logos/logo-pagerduty.svg';
 import perforce from 'sentry-logos/logo-perforce.svg';
 import pivotal from 'sentry-logos/logo-pivotaltracker.svg';
+import planetscale from 'sentry-logos/logo-planetscale.svg';
 import pushover from 'sentry-logos/logo-pushover.svg';
 import redmine from 'sentry-logos/logo-redmine.svg';
 import segment from 'sentry-logos/logo-segment.svg';
 import sentry from 'sentry-logos/logo-sentry.svg';
 import slack from 'sentry-logos/logo-slack.svg';
 import splunk from 'sentry-logos/logo-splunk.svg';
+import supabase from 'sentry-logos/logo-supabase.svg';
 import trello from 'sentry-logos/logo-trello.svg';
 import twilio from 'sentry-logos/logo-twilio.svg';
 import vercel from 'sentry-logos/logo-vercel.svg';
@@ -50,6 +52,7 @@ const PLUGIN_ICONS = {
   webhooks: sentry,
   sqs: aws,
   'amazon-sqs': aws,
+  aws,
   aws_lambda: aws,
   claude_code,
   codex,
@@ -78,12 +81,14 @@ const PLUGIN_ICONS = {
   pagerduty,
   perforce,
   pivotal,
+  planetscale,
   pushover,
   redmine,
   segment,
   slack,
   slack_staging: slack,
   splunk,
+  supabase,
   trello,
   twilio,
   visualstudio,
@@ -109,9 +114,7 @@ export function PluginIcon({pluginId, size = 20, ref, className}: PluginIconProp
   );
 }
 
-const StyledPluginIconContainer = styled('div')<{
-  size: number;
-}>`
+const StyledPluginIconContainer = styled('div')<{size: number}>`
   height: ${p => p.size}px;
   width: ${p => p.size}px;
   min-width: ${p => p.size}px;
@@ -122,10 +125,7 @@ const StyledPluginIconContainer = styled('div')<{
   justify-content: center;
 `;
 
-const StyledPluginIcon = styled('div')<{
-  pluginSrc: string;
-  size: number;
-}>`
+const StyledPluginIcon = styled('div')<{pluginSrc: string; size: number}>`
   position: relative;
   height: ${p => p.size - p.size * 0.2}px;
   width: ${p => p.size - p.size * 0.2}px;

@@ -1,8 +1,7 @@
 import {Fragment, useState} from 'react';
-import {css} from '@emotion/react';
+import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import sortBy from 'lodash/sortBy';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -14,11 +13,12 @@ import {
   useStore,
 } from '@sentry/scraps/form';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Client} from 'sentry/api';
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {canUseMetricsPiiScrubbingUI} from 'sentry/views/explore/metrics/metricsFlags';
@@ -85,6 +85,7 @@ export function DataScrubFormModal({
   Body,
   Footer,
 }: DataScrubFormModalProps) {
+  const theme = useTheme();
   const organization = useOrganization();
   const traceItemDatasetsEnabled = areScrubbingDatasetsEnabled(organization);
   const enabledDatasets = [AllowedDataScrubbingDatasets.DEFAULT];
@@ -125,9 +126,7 @@ export function DataScrubFormModal({
       dataset: initialDataset,
       eventId: sourceGroupData.eventId,
     },
-    validators: {
-      onDynamic: dataScrubSchema,
-    },
+    validators: {onDynamic: dataScrubSchema},
     onSubmit: async ({value}) => {
       // Strip dataset and eventId from values before creating rules
       const {dataset: _dataset, eventId: _eventId, ...ruleValues} = value;
@@ -142,14 +141,10 @@ export function DataScrubFormModal({
         switch (parsedError.type) {
           case ErrorType.INVALID_SELECTOR:
           case ErrorType.ATTRIBUTE_INVALID:
-            setFieldErrors(form, {
-              source: {message: parsedError.message},
-            });
+            setFieldErrors(form, {source: {message: parsedError.message}});
             break;
           case ErrorType.REGEX_PARSE:
-            setFieldErrors(form, {
-              pattern: {message: parsedError.message},
-            });
+            setFieldErrors(form, {pattern: {message: parsedError.message}});
             break;
           default:
             toast.error(parsedError.message);
@@ -169,9 +164,7 @@ export function DataScrubFormModal({
 
     const validation = validateTraceItemFieldSelector(traceItemField);
     if (!validation.isValid && validation.error) {
-      setFieldErrors(form, {
-        source: {message: validation.error},
-      });
+      setFieldErrors(form, {source: {message: validation.error}});
     }
   };
 
@@ -179,18 +172,19 @@ export function DataScrubFormModal({
     return /(^|[^.])\*\*$/.test(source);
   };
 
-  const methodOptions = sortBy(Object.values(MethodType)).map(value => ({
-    ...getMethodLabel(value),
-    value,
-    details: getMethodLabel(value).description
-      ? `(${getMethodLabel(value).description})`
-      : undefined,
-  }));
+  const methodOptions = Object.values(MethodType)
+    .toSorted()
+    .map(value => ({
+      ...getMethodLabel(value),
+      value,
+      details: getMethodLabel(value).description
+        ? `(${getMethodLabel(value).description})`
+        : undefined,
+    }));
 
-  const typeOptions = sortBy(Object.values(RuleType)).map(value => ({
-    label: getRuleLabel(value),
-    value,
-  }));
+  const typeOptions = Object.values(RuleType)
+    .toSorted()
+    .map(value => ({label: getRuleLabel(value), value}));
 
   const eventIdFieldBlock = (
     <form.AppField name="eventId">
@@ -225,9 +219,7 @@ export function DataScrubFormModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <h5>{title}</h5>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>
           {traceItemDatasetsEnabled && (
@@ -248,7 +240,7 @@ export function DataScrubFormModal({
                       variant="compact"
                     >
                       <Stack gap="lg">
-                        {sortBy(enabledDatasets).map(value => (
+                        {enabledDatasets.toSorted().map(value => (
                           <Item key={value} value={value}>
                             {getDatasetLabelLong(value)}
                           </Item>
@@ -451,9 +443,15 @@ export function DataScrubFormModal({
                             </sourceField.Base>
                           </sourceField.Layout.Stack>
                           {containsRootDeepWildcard(sourceValue) && (
-                            <Alert variant="warning" style={{marginTop: '8px'}}>
-                              {t(
-                                "Deep wildcards ('**') apply to all datasets unless negated (eg. ** || !$logs.**)"
+                            <Alert variant="warning" style={{marginTop: theme.space.md}}>
+                              {tct(
+                                'Deep wildcards ([wildcard]) also apply to log and metric attributes marked as [conventionsLink:auto scrubbed in Sentry Conventions], and to attributes not listed there.',
+                                {
+                                  wildcard: <code>**</code>,
+                                  conventionsLink: (
+                                    <ExternalLink href="https://conventions.sentry.dev/attributes/?scrubbing=auto" />
+                                  ),
+                                }
                               )}
                             </Alert>
                           )}
@@ -538,10 +536,8 @@ export function DataScrubFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="lg">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

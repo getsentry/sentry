@@ -1,6 +1,5 @@
 import type {PageFilters} from 'sentry/types/core';
 import type {Group} from 'sentry/types/group';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {IssuesConfig} from 'sentry/views/dashboards/datasetConfig/issues';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 
@@ -50,11 +49,5 @@ export function IssueWidgetQueries({
     widgetInterval,
   });
 
-  return getDynamicText({
-    value: children({
-      loading,
-      ...rest,
-    }),
-    fixed: <div />,
-  });
+  return children({loading, ...rest});
 }

@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from string import ascii_letters, digits
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.contrib.auth.signals import user_logged_out
 from django.db import IntegrityError, models, router, transaction
-from django.db.models import Count, Subquery
+from django.db.models import Subquery
 from django.db.models.functions import Upper
-from django.db.models.query import QuerySet
 from django.dispatch import receiver
 from django.forms import model_to_dict
 from django.http.request import HttpRequest
@@ -38,7 +38,6 @@ from sentry.db.models.manager.base import BaseManager
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.hybridcloud.models.outbox import ControlOutboxBase, outbox_context
 from sentry.hybridcloud.outbox.category import OutboxCategory
-from sentry.integrations.types import EXTERNAL_PROVIDERS, ExternalProviders
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.models.orgauthtoken import OrgAuthToken
@@ -61,35 +60,15 @@ RANDOM_PASSWORD_ALPHABET = ascii_letters + digits
 RANDOM_PASSWORD_LENGTH = 32
 
 
-class UserManager(BaseManager["User"], DjangoUserManager["User"]):
-    def get_users_with_only_one_integration_for_provider(
-        self, provider: ExternalProviders, organization_id: int
-    ) -> QuerySet[User]:
-        """
-        For a given organization, get the list of members that are only
-        connected to a single integration.
-        """
-        from sentry.integrations.models.organization_integration import OrganizationIntegration
-        from sentry.models.organizationmembermapping import OrganizationMemberMapping
+def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
+    # None means a full save, which writes every field
+    if written_fields is None:
+        return True
+    return "is_staff" in written_fields
 
-        org_user_ids = OrganizationMemberMapping.objects.filter(
-            organization_id=organization_id
-        ).values("user_id")
-        org_members_with_provider = (
-            OrganizationMemberMapping.objects.values("user_id")
-            .annotate(org_counts=Count("organization_id"))
-            .filter(
-                user_id__in=Subquery(org_user_ids),
-                organization_id__in=Subquery(
-                    OrganizationIntegration.objects.filter(
-                        integration__provider=EXTERNAL_PROVIDERS[provider]
-                    ).values("organization_id")
-                ),
-                org_counts=1,
-            )
-            .values("user_id")
-        )
-        return self.filter(id__in=Subquery(org_members_with_provider))
+
+class UserManager(BaseManager["User"], DjangoUserManager["User"]):
+    pass
 
 
 @control_silo_model
@@ -246,9 +225,14 @@ class User(Model, AbstractBaseUser):
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
         ):
-            for outbox in self.outboxes_for_update():
+            if _writes_staff_access(kwds.keys()):
+                was_staff = User.read_staff_access(self.pk)
+            else:
+                was_staff = self.is_staff
+            result = super().update(*args, **kwds)
+            for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
-            return super().update(*args, **kwds)
+            return result
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         is_test_user = kwargs.pop("is_test_user", False)
@@ -274,8 +258,13 @@ class User(Model, AbstractBaseUser):
                             if User.objects.filter(email=self.email).count() == 1
                             else None
                         )
+                written_fields = kwargs.get("update_fields")
+                if self.pk is not None and _writes_staff_access(written_fields):
+                    was_staff = User.read_staff_access(self.pk)
+                else:
+                    was_staff = self.is_staff
                 result = super().save(*args, **kwargs)
-                for outbox in self.outboxes_for_update():
+                for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
                 return result
         except IntegrityError:
@@ -337,7 +326,6 @@ class User(Model, AbstractBaseUser):
     def send_signed_url_confirm_email_singular(
         self, email: str, signed_data: str, is_new_user: bool = False
     ) -> None:
-        from sentry import options
         from sentry.utils.email import MessageBuilder
 
         context = {
@@ -348,7 +336,7 @@ class User(Model, AbstractBaseUser):
         }
 
         msg = MessageBuilder(
-            subject="{}Confirm Email".format(options.get("mail.subject-prefix")),
+            subject=f"{settings.EMAIL_SUBJECT_PREFIX}Confirm Email",
             template="sentry/emails/confirm_email.txt",
             html_template="sentry/emails/confirm_email.html",
             type="user.confirm_email",
@@ -357,7 +345,6 @@ class User(Model, AbstractBaseUser):
         msg.send_async([email])
 
     def send_confirm_email_singular(self, email: UserEmail, is_new_user: bool = False) -> None:
-        from sentry import options
         from sentry.utils.email import MessageBuilder
 
         if not email.hash_is_valid():
@@ -373,7 +360,7 @@ class User(Model, AbstractBaseUser):
             "is_new_user": is_new_user,
         }
         msg = MessageBuilder(
-            subject="{}Confirm Email".format(options.get("mail.subject-prefix")),
+            subject=f"{settings.EMAIL_SUBJECT_PREFIX}Confirm Email",
             template="sentry/emails/confirm_email.txt",
             html_template="sentry/emails/confirm_email.html",
             type="user.confirm_email",
@@ -386,17 +373,41 @@ class User(Model, AbstractBaseUser):
         for email in email_list:
             self.send_confirm_email_singular(email, is_new_user)
 
-    def outboxes_for_update(self, is_user_delete: bool = False) -> list[ControlOutboxBase]:
-        return User.outboxes_for_user_update(self.id, is_user_delete=is_user_delete)
+    @staticmethod
+    def read_staff_access(user_id: int) -> bool:
+        stored_row = User.objects.filter(pk=user_id).values_list("is_staff", flat=True)
+        stored_is_staff = stored_row.first()
+        if stored_is_staff is None:
+            return False
+        return stored_is_staff
+
+    def outboxes_for_update(
+        self, is_user_delete: bool = False, was_staff: bool = False
+    ) -> list[ControlOutboxBase]:
+        involves_staff = was_staff or self.is_staff
+        return User.outboxes_for_user_update(
+            self.id,
+            is_user_delete=is_user_delete,
+            involves_staff=involves_staff,
+            is_active=self.is_active,
+        )
 
     @staticmethod
     def outboxes_for_user_update(
-        identifier: int, is_user_delete: bool = False
+        identifier: int,
+        is_user_delete: bool = False,
+        involves_staff: bool = False,
+        is_active: bool = True,
     ) -> list[ControlOutboxBase]:
         # User deletions must fan out to all cells to ensure cascade behavior
         # of anything with a HybridCloudForeignKey, even if the user is no longer
         # a member of any organizations in that cell.
         if is_user_delete:
+            user_cells = set(find_all_cell_names())
+        # Staff can open _admin in any cell, so any cell may cache them, including
+        # a user whose staff access this change removes. A deactivated user may still
+        # be cached as active in a cell they have left.
+        elif involves_staff or not is_active:
             user_cells = set(find_all_cell_names())
         else:
             user_cells = find_cells_for_user(identifier)
@@ -630,7 +641,7 @@ class User(Model, AbstractBaseUser):
         # server-generated and `username` is unique, so matching on username alone is safe.
         # Reuse the existing account instead of inserting.
         if flags.merge_users:
-            username_match = User.objects.filter(username__iexact=self.username).first()
+            username_match = User.objects.filter(username__iexact=self.username).first()  # noqa: S035
             if username_match:
                 return (username_match.pk, ImportKind.Existing)
 

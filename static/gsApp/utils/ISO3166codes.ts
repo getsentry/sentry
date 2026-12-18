@@ -1,10 +1,6 @@
-type CountryCode = {
-  code: string;
-  'country-code': string;
-  name: string;
-};
+type CountryCode = {code: string; 'country-code': string; name: string};
 
-const countryCodes: CountryCode[] = [
+export const countryCodes: CountryCode[] = [
   // prioritize the US, since majority of customers are from there
   {name: 'United States', code: 'US', 'country-code': '840'},
 
@@ -270,7 +266,5 @@ const countryCodes: CountryCode[] = [
   {name: 'Zimbabwe', code: 'ZW', 'country-code': '716'},
 ];
 
-const getCountryByCode = (code?: string | null): CountryCode | undefined =>
+export const getCountryByCode = (code?: string | null): CountryCode | undefined =>
   code ? countryCodes.find(c => c.code === code) : undefined;
-
-export {countryCodes, getCountryByCode};

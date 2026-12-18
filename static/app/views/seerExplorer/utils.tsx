@@ -20,6 +20,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
 
+import {getStringArray, getText, parseToolArgs, type ToolParams} from './toolParams';
 import type {
   Artifact,
   Block,
@@ -35,9 +36,9 @@ import type {
  * Implement one for each tool that needs custom display.
  */
 type ToolFormatter = (
-  args: Record<string, any>,
+  args: ToolParams,
   isLoading: boolean,
-  toolLinkParams?: Record<string, any> | null
+  toolLinkParams?: ToolParams | null
 ) => string;
 
 export const seerExplorerApiOptions = (
@@ -47,7 +48,7 @@ export const seerExplorerApiOptions = (
   runId
     ? apiOptions.as<SeerExplorerResponse>()(
         '/organizations/$organizationIdOrSlug/seer/explorer-chat/$runId/',
-        {path: {organizationIdOrSlug: orgSlug, runId}, staleTime: 0}
+        {path: {organizationIdOrSlug: orgSlug, runId: String(runId)}, staleTime: 0}
       )
     : apiOptions.as<SeerExplorerResponse>()(
         '/organizations/$organizationIdOrSlug/seer/explorer-chat/',
@@ -59,32 +60,39 @@ export const makeSeerExplorerQueryKey = (
   runId: SeerExplorerRunId | null
 ) => seerExplorerApiOptions(orgSlug, runId).queryKey;
 
+function getIssueArgs(args: ToolParams) {
+  return {
+    issue_id: getText(args.issue_id),
+    event_id: getText(args.event_id),
+    start: getText(args.start),
+    end: getText(args.end),
+  };
+}
+
 /**
  * Registry of custom tool formatters.
  * Add new tools here to customize their display.
  */
 export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   telemetry_index_list_nodes: (args, isLoading) => {
-    const keyword = args.keyword || 'items';
+    const keyword = getText(args.keyword) || 'items';
     return isLoading ? `Scanning for ${keyword}...` : `Scanned for ${keyword}`;
   },
 
   telemetry_index_dependencies: (args, isLoading) => {
-    const title = args.title || 'item';
+    const title = getText(args.title) || 'item';
     return isLoading ? `Tracing the flow of ${title}...` : `Traced the flow of ${title}`;
   },
 
   google_search: (args, isLoading) => {
-    const question = args.question || 'query';
+    const question = getText(args.question) || 'query';
     return isLoading ? `Googling '${question}'...` : `Googled '${question}'`;
   },
 
   telemetry_live_search: (args, isLoading, resultMetadata) => {
-    const question = args.question || 'data';
+    const question = getText(args.question) || 'data';
     const dataset = args.dataset || 'spans';
-    const projectSlugs: string[] = args.project_slugs
-      ? ([] as string[]).concat(args.project_slugs)
-      : [];
+    const projectSlugs = getStringArray(args.project_slugs).filter(Boolean);
 
     const projectInfo = projectSlugs.length > 0 ? ` in ${projectSlugs.join(', ')}` : '';
 
@@ -121,8 +129,8 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_trace_waterfall: (args, isLoading) => {
-    const traceId = args.trace_id || '';
-    const spanId = args.span_id;
+    const traceId = getText(args.trace_id);
+    const spanId = getText(args.span_id);
     if (spanId) {
       return isLoading
         ? `Digging into span ${spanId.slice(0, 8)}...`
@@ -134,7 +142,7 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_issue_details: (args, isLoading, resultMetadata) => {
-    const {issue_id, start, end, event_id} = args;
+    const {issue_id, start, end, event_id} = getIssueArgs(args);
 
     if (event_id) {
       // For backwards compatibility. event_id arg only present in an older version (issue_and_event_details)
@@ -144,14 +152,15 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
     }
 
     if (issue_id) {
+      const shortId = getText(resultMetadata?.short_id);
       if (start && end) {
         return isLoading
           ? `Inspecting issue ${issue_id} between ${start} to ${end}...`
-          : `Inspected issue ${resultMetadata?.short_id || issue_id} between ${start} to ${end}`;
+          : `Inspected issue ${shortId || issue_id} between ${start} to ${end}`;
       }
       return isLoading
         ? `Inspecting issue ${issue_id}...`
-        : `Inspected issue ${resultMetadata?.short_id || issue_id}`;
+        : `Inspected issue ${shortId || issue_id}`;
     }
 
     // shouldn't happen (issue_id required)
@@ -159,7 +168,7 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_event_details: (args, isLoading, resultMetadata) => {
-    const {event_id, issue_id, start, end} = args;
+    const {event_id, issue_id, start, end} = getIssueArgs(args);
 
     // event ID mode
     if (event_id) {
@@ -170,14 +179,15 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
 
     // recommended event mode
     if (issue_id) {
+      const shortId = getText(resultMetadata?.short_id);
       if (start && end) {
         return isLoading
           ? `Analyzing recommended event for issue ${issue_id}, sampled from ${start} to ${end}...`
-          : `Analyzed recommended event for ${resultMetadata?.short_id || `issue ${issue_id}`}, sampled from ${start} to ${end}`;
+          : `Analyzed recommended event for ${shortId || `issue ${issue_id}`}, sampled from ${start} to ${end}`;
       }
       return isLoading
         ? `Analyzing recommended event for issue ${issue_id}...`
-        : `Analyzed recommended event for ${resultMetadata?.short_id || `issue ${issue_id}`}`;
+        : `Analyzed recommended event for ${shortId || `issue ${issue_id}`}`;
     }
 
     // shouldn't happen (either event_id or issue_id required)
@@ -185,10 +195,10 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   code_search: (args, isLoading) => {
-    const repoName = args.repo_name || 'repository';
+    const repoName = getText(args.repo_name) || 'repository';
     const mode = args.mode || 'search';
-    const path = args.path;
-    const pattern = args.pattern;
+    const path = getText(args.path);
+    const pattern = getText(args.pattern);
 
     switch (mode) {
       case 'read_file':
@@ -229,11 +239,11 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   git_search: (args, isLoading) => {
-    const repoName = args.repo_name || 'repository';
-    const sha = args.sha;
-    const filePath = args.file_path;
-    const startDate = args.start_date;
-    const endDate = args.end_date;
+    const repoName = getText(args.repo_name) || 'repository';
+    const sha = getText(args.sha);
+    const filePath = getText(args.file_path);
+    const startDate = getText(args.start_date);
+    const endDate = getText(args.end_date);
 
     if (sha) {
       const shortSha = sha.slice(0, 7);
@@ -266,7 +276,7 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_replay_details: (args, isLoading) => {
-    const replayId = args.replay_id || '';
+    const replayId = getText(args.replay_id);
     const shortReplayId = replayId.slice(0, 8);
     return isLoading
       ? `Watching replay ${shortReplayId}...`
@@ -274,7 +284,7 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_profile_flamegraph: (args, isLoading) => {
-    const profileId = args.profile_id || '';
+    const profileId = getText(args.profile_id);
     const shortProfileId = profileId.slice(0, 8);
     return isLoading
       ? `Sampling profile ${shortProfileId}...`
@@ -282,8 +292,8 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_metric_attributes: (args, isLoading) => {
-    const metricName = args.metric_name || '';
-    const traceId = args.trace_id || '';
+    const metricName = getText(args.metric_name);
+    const traceId = getText(args.trace_id);
     const shortTraceId = traceId.slice(0, 8);
     return isLoading
       ? `Double-clicking on metric '${metricName}' in trace ${shortTraceId}...`
@@ -291,8 +301,8 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   get_log_attributes: (args, isLoading) => {
-    const message = args.log_message_substring || '';
-    const traceId = args.trace_id || '';
+    const message = getText(args.log_message_substring);
+    const traceId = getText(args.trace_id);
     const shortTraceId = traceId.slice(0, 8);
     return isLoading
       ? `Examining logs matching '*${message.slice(0, 20)}*' in trace ${shortTraceId}...`
@@ -300,8 +310,8 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   code_file_edit: (args, isLoading, toolLinkParams) => {
-    const repoName = args.repo_name || 'repository';
-    const path = args.path || 'file';
+    const repoName = getText(args.repo_name) || 'repository';
+    const path = getText(args.path) || 'file';
 
     if (toolLinkParams?.empty_results) {
       return `Edit to ${path} in ${repoName} was rejected`;
@@ -315,8 +325,8 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   code_file_write: (args, isLoading, toolLinkParams) => {
-    const repoName = args.repo_name || 'repository';
-    const path = args.path || 'file';
+    const repoName = getText(args.repo_name) || 'repository';
+    const path = getText(args.path) || 'file';
     const content = args.content;
 
     // Determine action based on content
@@ -339,7 +349,7 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   search_sentry_docs: (args, isLoading) => {
-    const question = args.question || 'query';
+    const question = getText(args.question) || 'query';
     return isLoading
       ? `Scouring Sentry docs: '${question}'...`
       : `Scoured Sentry docs: '${question}'`;
@@ -347,11 +357,11 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
 
   todo_write: (args, isLoading, toolLinkParams) => {
     if (isLoading) {
-      const count = args.todos?.length || 0;
+      const count = Array.isArray(args.todos) ? args.todos.length : 0;
       return count === 1 ? 'Updating todo list...' : `Updating ${count} todos...`;
     }
     // Use the summary from metadata if available
-    return toolLinkParams?.summary || 'Updated todo list';
+    return getText(toolLinkParams?.summary) || 'Updated todo list';
   },
 
   ask_user_question: (args, isLoading, toolLinkParams) => {
@@ -369,20 +379,20 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
   },
 
   read_file: (args, isLoading) => {
-    const repo = args.repo_name || 'repository';
-    const path = args.path || 'file';
+    const repo = getText(args.repo_name) || 'repository';
+    const path = getText(args.path) || 'file';
     return isLoading ? `Reading ${path} from ${repo}...` : `Read ${path} from ${repo}`;
   },
 
   edit_file: (args, isLoading) => {
-    const repo = args.repo_name || 'repository';
-    const path = args.path || 'file';
+    const repo = getText(args.repo_name) || 'repository';
+    const path = getText(args.path) || 'file';
     return isLoading ? `Editing ${path} in ${repo}...` : `Edited ${path} in ${repo}`;
   },
 
   write_file: (args, isLoading) => {
-    const repo = args.repo_name || 'repository';
-    const path = args.path || 'file';
+    const repo = getText(args.repo_name) || 'repository';
+    const path = getText(args.path) || 'file';
     return isLoading ? `Writing ${path} in ${repo}...` : `Wrote ${path} in ${repo}`;
   },
 
@@ -390,47 +400,42 @@ export const TOOL_FORMATTERS: Record<string, ToolFormatter> = {
     if (!args.description || typeof args.description !== 'string') {
       return isLoading ? 'Using bash tool' : 'Used bash tool';
     }
-    const description = args.description || '';
-    return (description[0] || '').toUpperCase() + args.description.slice(1);
+    return args.description.charAt(0).toUpperCase() + args.description.slice(1);
   },
 };
 
-/**
- * Parse JSON args safely, returning empty object on failure
- */
-function parseToolArgs(argsString: string): Record<string, any> {
-  try {
-    return JSON.parse(argsString);
-  } catch {
-    return {};
-  }
+// Links align with results by index, but results can arrive in a different order than calls.
+export function getToolLinksByCallId(
+  results: Block['tool_results'],
+  links: Block['tool_links']
+) {
+  const byCallId = new Map<string, ToolLink>();
+  results?.forEach((result, idx) => {
+    const link = links?.[idx];
+    if (result?.tool_call_id && link) {
+      byCallId.set(result.tool_call_id, link);
+    }
+  });
+  return byCallId;
 }
 
 /**
  * Get display strings for all tool calls in a block.
  * Uses custom formatters from TOOL_FORMATTERS registry, falls back to generic message.
- * Tool links are aligned with tool calls by index and contain metadata like rejection status.
  */
-export function getToolsStringFromBlock(block: Block): string[] {
+export function getToolsStringFromBlock(
+  block: Block,
+  toolLinkByCallId = getToolLinksByCallId(block.tool_results, block.tool_links)
+): string[] {
   const tools: string[] = [];
   const isLoading = block.loading ?? false;
   const toolCalls = block.message.tool_calls || [];
-  const toolLinks = block.tool_links || [];
-  const toolResults = block.tool_results || [];
-
-  const toolLinkByCallId = new Map<string, ToolLink | null>();
-  toolResults.forEach((result, idx) => {
-    if (result?.tool_call_id) {
-      toolLinkByCallId.set(result.tool_call_id, toolLinks[idx] ?? null);
-    }
-  });
 
   for (const tool of toolCalls) {
-    const toolLink = (tool.id ? toolLinkByCallId.get(tool.id) : undefined) ?? null;
     const formatter = TOOL_FORMATTERS[tool.function];
 
     if (formatter) {
-      // Use custom formatter with tool link params for metadata like rejection status
+      const toolLink = tool.id ? toolLinkByCallId.get(tool.id) : undefined;
       const args = parseToolArgs(tool.args);
       tools.push(formatter(args, isLoading, toolLink?.params));
     } else if (tool.function.startsWith('artifact_write_')) {
@@ -454,13 +459,21 @@ export function getToolsStringFromBlock(block: Block): string[] {
 }
 
 /**
+ * The route string (normalized path) of the current page, e.g. /issues/:groupId/.
+ * Use usePageReferrer for a stable getter, e.g. in effects and callbacks.
+ */
+export function usePageRouteString(): string {
+  const matches = useMatches();
+  return getRouteStringFromRoutes({matches});
+}
+
+/**
  * Returns a callback to get the route string (normalized path) of the current page for analytics, e.g. /issues/:groupId/.
  * This callback is stable to avoid triggering analytics and re-renders when the location changes.
  */
 export function usePageReferrer(): {getPageReferrer: () => string} {
   // Track the normalized path of the current page (e.g. /issues/:groupId/) for analytics.
-  const matches = useMatches();
-  const routeString = getRouteStringFromRoutes({matches});
+  const routeString = usePageRouteString();
   const routeStringRef = useRef(routeString);
 
   useEffect(() => {
@@ -476,9 +489,17 @@ export function usePageReferrer(): {getPageReferrer: () => string} {
 const RUN_ID_QUERY_PARAM = 'explorerRunId';
 const RESUME_RUN_QUERY_PARAM = 'explorerRunResume';
 
+/** Harness v2 conversation ids, e.g. `conv_4fT9kQ2xLmP8rZ1a`. */
+export function isHarnessConversationId(runId: SeerExplorerRunId): runId is string {
+  return typeof runId === 'string' && /^conv_[A-Za-z0-9]{16}$/.test(runId);
+}
+
 export function parseRunIdParam(value: string): SeerExplorerRunId | null {
   if (/^\d+$/.test(value)) {
     return Number(value);
+  }
+  if (isHarnessConversationId(value)) {
+    return value;
   }
   return isUUID(value) ? value : null;
 }

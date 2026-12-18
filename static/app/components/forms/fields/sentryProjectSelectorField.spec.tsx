@@ -12,11 +12,7 @@ describe('SentryProjectSelectorField', () => {
     const mock = jest.fn();
     const projects = [
       ProjectFixture(),
-      ProjectFixture({
-        id: '23',
-        slug: 'my-proj',
-        name: 'My Proj',
-      }),
+      ProjectFixture({id: '23', slug: 'my-proj', name: 'My Proj'}),
     ];
     render(
       <Form>
@@ -33,16 +29,8 @@ describe('SentryProjectSelectorField', () => {
     const mock = jest.fn();
     const projects = [
       ProjectFixture(),
-      ProjectFixture({
-        id: '23',
-        slug: 'my-proj',
-        name: 'My Proj',
-      }),
-      ProjectFixture({
-        id: '24',
-        slug: 'other-project',
-        name: 'My Other Project',
-      }),
+      ProjectFixture({id: '23', slug: 'my-proj', name: 'My Proj'}),
+      ProjectFixture({id: '24', slug: 'other-project', name: 'My Other Project'}),
     ];
     render(
       <Form>
@@ -83,7 +71,7 @@ describe('SentryProjectSelectorField', () => {
       </Form>
     );
 
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
 
     await selectEvent.select(input, 'project-a');
     expect(mock).toHaveBeenLastCalledWith(['1'], expect.anything());

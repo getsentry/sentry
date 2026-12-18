@@ -5,16 +5,13 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import {getIntegrationNoun} from 'sentry/utils/integrationUtil';
 
 import {IntegrationIcon} from './integrationIcon';
 
-type Props = {
-  integration: Integration;
-  requiresUpgrade?: boolean | undefined;
-};
+type Props = {integration: Integration; requiresUpgrade?: boolean | undefined};
 
 export function IntegrationItem({integration, requiresUpgrade}: Props) {
   return (
@@ -30,8 +27,8 @@ export function IntegrationItem({integration, requiresUpgrade}: Props) {
           {requiresUpgrade && (
             <Tooltip
               containerDisplayMode="flex"
-              title={tct(
-                "There's a new update for your [displayName] integration, please update your [noun]",
+              title={t(
+                "There's a new update for your %(displayName)s integration, please update your %(noun)s",
                 {
                   displayName: integration.provider.name,
                   noun: getIntegrationNoun(integration.provider.key),

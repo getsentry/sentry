@@ -1,6 +1,7 @@
 import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
@@ -11,11 +12,13 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {FieldKind} from 'sentry/utils/fields';
+import {SavedDashboardQueryPriorityProvider} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {
   DashboardFilterKeys,
@@ -35,22 +38,15 @@ jest.mock('sentry/views/dashboards/widgetCard/releaseWidgetQueries');
 
 describe('Dashboards > WidgetCard', () => {
   const {organization} = initializeOrg({
-    organization: OrganizationFixture({
-      features: ['discover-basic'],
-    }),
+    organization: OrganizationFixture({features: ['discover-basic']}),
   });
 
   const renderWithProviders = (component: React.ReactElement, features: string[] = []) =>
     render(component, {
-      organization: {
-        ...organization,
-        features: [...organization.features, ...features],
-      },
+      organization: {...organization, features: [...organization.features, ...features]},
       initialRouterConfig: {
         route: '/organizations/:orgId/dashboard/:dashboardId/',
-        location: {
-          pathname: '/organizations/org-slug/dashboard/42/',
-        },
+        location: {pathname: '/organizations/org-slug/dashboard/42/'},
       },
     });
 
@@ -112,12 +108,7 @@ describe('Dashboards > WidgetCard', () => {
   const selection = {
     projects: [1],
     environments: ['prod'],
-    datetime: {
-      period: '14d',
-      start: null,
-      end: null,
-      utc: false,
-    },
+    datetime: {period: '14d', start: null, end: null, utc: false},
   };
 
   let eventsMock: jest.Mock;
@@ -146,10 +137,7 @@ describe('Dashboards > WidgetCard', () => {
     });
     eventsMock = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        meta: {fields: {title: 'string'}},
-        data: [{title: 'title'}],
-      },
+      body: {meta: {fields: {title: 'string'}}, data: [{title: 'title'}]},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/releases/stats/',
@@ -162,7 +150,6 @@ describe('Dashboards > WidgetCard', () => {
   });
 
   it('renders with Open in Explore button and opens the Query Selector Modal when clicked', async () => {
-    const spy = jest.spyOn(modal, 'openDashboardWidgetQuerySelectorModal');
     renderWithProviders(
       <WidgetCard
         widget={multipleQueryWidget}
@@ -178,10 +165,12 @@ describe('Dashboards > WidgetCard', () => {
 
     await userEvent.click(await screen.findByLabelText('Widget actions'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Open in Explore'}));
-    expect(spy).toHaveBeenCalledWith({
-      organization,
-      widget: multipleQueryWidget,
-    });
+    renderGlobalModal();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getAllByRole('button', {name: 'Open in Explore'})).toHaveLength(
+      multipleQueryWidget.queries.length
+    );
   });
 
   it('renders with Open in Explore button', async () => {
@@ -508,11 +497,7 @@ describe('Dashboards > WidgetCard', () => {
     await waitFor(() => {
       expect(eventsMock).toHaveBeenCalledWith(
         '/organizations/org-slug/events/',
-        expect.objectContaining({
-          query: expect.objectContaining({
-            per_page: 20,
-          }),
-        })
+        expect.objectContaining({query: expect.objectContaining({per_page: 20})})
       );
     });
   });
@@ -539,11 +524,7 @@ describe('Dashboards > WidgetCard', () => {
     await waitFor(() => {
       expect(eventsMock).toHaveBeenCalledWith(
         '/organizations/org-slug/events/',
-        expect.objectContaining({
-          query: expect.objectContaining({
-            per_page: 5,
-          }),
-        })
+        expect.objectContaining({query: expect.objectContaining({per_page: 5})})
       );
     });
   });
@@ -705,11 +686,14 @@ describe('Dashboards > WidgetCard', () => {
     expect(ReleaseWidgetQueries).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the widget viewer modal when a widget has no id', async () => {
+  it.each([
+    [DisplayType.LINE, 'event.type'],
+    [DisplayType.TABLE, '-count()'],
+  ] as const)('opens an unsaved %s widget', async (displayType, expectedSort) => {
     const widget: Widget = {
       title: 'Widget',
       interval: '5m',
-      displayType: DisplayType.LINE,
+      displayType,
       widgetType: WidgetType.ERRORS,
       queries: [
         {
@@ -718,12 +702,13 @@ describe('Dashboards > WidgetCard', () => {
           columns: [],
           aggregates: ['count()'],
           name: '',
-          orderby: '',
+          orderby: '-count()',
         },
       ],
     };
+    const dashboard = DashboardFixture([widget]);
 
-    const {router} = renderWithProviders(
+    const {router} = render(
       <WidgetCard
         widget={widget}
         selection={selection}
@@ -735,13 +720,29 @@ describe('Dashboards > WidgetCard', () => {
         index="10"
         isPreview
         widgetLegendState={widgetLegendState}
-      />
+      />,
+      {
+        organization,
+        initialRouterConfig: {
+          route: '/organizations/:orgId/dashboard/:dashboardId/',
+          location: {
+            pathname: '/organizations/org-slug/dashboard/42/',
+            query: {project: ['1', '2'], sort: 'event.type'},
+            state: {dashboard},
+          },
+        },
+      }
     );
 
     await userEvent.click(await screen.findByLabelText('Open Full-Screen View'));
     expect(router.location.pathname).toBe(
       '/organizations/org-slug/dashboard/42/widget/10/'
     );
+    expect(router.location.query).toEqual({project: ['1', '2'], sort: expectedSort});
+    expect(router.location.state).toBeNull();
+
+    router.navigate(-1);
+    expect(router.location.state).toEqual({dashboard});
   });
 
   it('removes only widget viewer params when the viewer modal closes without a dashboard', async () => {
@@ -949,6 +950,30 @@ describe('Dashboards > WidgetCard', () => {
       await userEvent.click(await screen.findByLabelText('Widget actions'));
       expect(screen.getByText('Open in Explore')).toBeInTheDocument();
     });
+
+    it('keeps the dashboard query speed on the Open in Explore link', async () => {
+      renderWithProviders(
+        <SavedDashboardQueryPriorityProvider priority="faster">
+          <WidgetCard
+            widget={spansWidget}
+            selection={selection}
+            onDelete={() => {}}
+            onEdit={() => {}}
+            onDuplicate={() => {}}
+            showContextMenu
+            widgetLimitReached={false}
+            widgetLegendState={widgetLegendState}
+          />
+        </SavedDashboardQueryPriorityProvider>,
+        ['visibility-explore-view', 'low-priority-queries']
+      );
+
+      await userEvent.click(await screen.findByLabelText('Widget actions'));
+      const link = screen.getByRole('menuitemradio', {name: 'Open in Explore'});
+      const url = new URL(link.getAttribute('href')!, 'https://example.com');
+      expect(url.pathname).toBe('/organizations/org-slug/explore/traces/');
+      expect(url.searchParams.get('queryPriority')).toBe('faster');
+    });
   });
 
   describe('conflicting filter warning', () => {
@@ -1082,7 +1107,95 @@ describe('Dashboards > WidgetCard', () => {
         ['data-browsing-time-series-confidence']
       );
 
-      expect(await screen.findByText('Low confidence data')).toBeInTheDocument();
+      expect(await screen.findByText('Data is of low confidence.')).toBeInTheDocument();
+    });
+  });
+
+  describe('chart layers', () => {
+    const spansWidget: Widget = {
+      title: 'Span Count',
+      interval: '5m',
+      displayType: DisplayType.LINE,
+      widgetType: WidgetType.SPANS,
+      queries: [
+        {
+          conditions: '',
+          fields: ['count()'],
+          aggregates: ['count()'],
+          columns: [],
+          name: '',
+          orderby: '',
+        },
+      ],
+    };
+    it('offers only Releases in the Layers menu without the flag', async () => {
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'Releases',
+      ]);
+    });
+
+    it('offers only Releases in the Layers menu with the dropped data flag', async () => {
+      const droppedDataRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-dropped/',
+        body: {
+          droppedEvents: [OutcomeRowFixture({count: 10})],
+          acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 90})],
+          meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+        },
+      });
+
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />,
+        ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations']
+      );
+
+      await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
+      await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'Releases',
+      ]);
+    });
+
+    it('fetches annotations instead of offering the Releases layer', async () => {
+      const annotationStatsRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />,
+        ['timeseries-annotations']
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
+      expect(
+        screen.queryByRole('button', {name: 'Chart layers'})
+      ).not.toBeInTheDocument();
     });
   });
 });

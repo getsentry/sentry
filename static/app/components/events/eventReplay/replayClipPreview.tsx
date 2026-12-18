@@ -9,16 +9,14 @@ interface ReplayClipPreviewProps extends Omit<
   React.ComponentProps<typeof ReplayClipPreviewPlayer>,
   'replayReaderResult'
 > {
-  clipOffsets: {
-    durationAfterMs: number;
-    durationBeforeMs: number;
-  };
+  clipOffsets: {durationAfterMs: number; durationBeforeMs: number};
   eventTimestampMs: number;
   orgSlug: string;
   replaySlug: string;
   overlayContent?: React.ReactNode;
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplayClipPreview({
   analyticsContext,
   clipOffsets,

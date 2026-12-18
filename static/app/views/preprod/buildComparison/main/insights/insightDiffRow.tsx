@@ -57,7 +57,7 @@ export function InsightDiffRow({
         );
 
   return (
-    <Container background="primary" radius="lg" padding="0" border="primary">
+    <Container background="primary" radius="lg" padding="0" borderColor="primary">
       <Stack gap="0">
         <Flex align="center" justify="between" padding="xl">
           <Stack gap="xs" flex={1}>
@@ -105,9 +105,7 @@ export function InsightDiffRow({
                   <IconChevron
                     direction={isExpanded ? 'up' : 'down'}
                     size="sm"
-                    style={{
-                      transition: 'transform 0.2s ease',
-                    }}
+                    style={{transition: 'transform 0.2s ease'}}
                   />
                 </Button>
               </Flex>

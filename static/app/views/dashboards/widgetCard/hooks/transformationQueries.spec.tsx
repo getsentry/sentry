@@ -53,9 +53,7 @@ describe('dashboard transformation queries', () => {
   ])(
     'requests and returns independent transformed $widgetType series',
     async ({widgetType, useSeriesQuery, aggregate, expectedSeriesNames}) => {
-      const organization = OrganizationFixture({
-        features: ['explore-interpolation-and-smoothing'],
-      });
+      const organization = OrganizationFixture({});
       const widget = WidgetFixture({
         widgetType,
         displayType: DisplayType.LINE,
@@ -115,16 +113,12 @@ describe('dashboard transformation queries', () => {
     });
     const request = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events-timeseries/',
-      body: {
-        timeSeries: [TimeSeriesFixture({yAxis: 'count()'})],
-      },
+      body: {timeSeries: [TimeSeriesFixture({yAxis: 'count()'})]},
     });
     const {result} = renderHookWithProviders(() =>
       useSpansSeriesQuery({
         widget,
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({}),
         pageFilters,
         enabled: true,
       })

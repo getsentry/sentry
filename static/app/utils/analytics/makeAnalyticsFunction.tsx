@@ -1,7 +1,8 @@
 import {getOverride} from 'sentry/overrideRegistry';
 import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
-import {localStorageWrapper} from 'sentry/utils/localStorage';
+
+import {logEventWithoutDestinations} from './analyticsDebug';
 
 /**
  * Should NOT be used directly. Instead, use makeAnalyticsFunction to generate
@@ -11,14 +12,19 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
  * analytics.tsx imports makeAnalyticsFunction, and makeAnalyticsFunction calls
  * rawTrackAnalyticsEvent.
  */
-const rawTrackAnalyticsEvent: Overrides['analytics:raw-track-event'] = (data, options) =>
-  getOverride('analytics:raw-track-event')?.(data, options);
-
-const hasAnalyticsDebug = () => localStorageWrapper.getItem('DEBUG_ANALYTICS') === '1';
-
-type OptionalOrg = {
-  organization: Organization | string | null;
+const rawTrackAnalyticsEvent: Overrides['analytics:raw-track-event'] = (
+  data,
+  options
+) => {
+  const trackEvent = getOverride('analytics:raw-track-event');
+  if (trackEvent) {
+    trackEvent(data, options);
+    return;
+  }
+  logEventWithoutDestinations(data);
 };
+
+type OptionalOrg = {organization: Organization | string | null};
 type Options = Parameters<Overrides['analytics:raw-track-event']>[1];
 
 /**
@@ -45,16 +51,7 @@ export function makeAnalyticsFunction<
     options?: Options
   ) => {
     const eventName = eventKeyToNameMap[eventKey];
-    const params = {
-      eventKey,
-      eventName,
-      ...analyticsParams,
-    };
-
-    if (hasAnalyticsDebug()) {
-      // eslint-disable-next-line no-console
-      console.log('analyticsEvent', params);
-    }
+    const params = {eventKey, eventName, ...analyticsParams};
 
     // only apply options if required to make mock assertions easier
     if (options) {

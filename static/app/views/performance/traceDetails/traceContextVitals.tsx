@@ -2,12 +2,13 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {parseAsFloat, parseAsString, useQueryStates} from 'nuqs';
 
+import {getDuration} from '@sentry/scraps/duration';
 import {Flex, type Responsive, useResponsivePropValue} from '@sentry/scraps/layout';
+import {Separator} from '@sentry/scraps/separator';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 import {MobileVital, type WebVital} from 'sentry/utils/fields';
 import {VITAL_DETAILS} from 'sentry/utils/performance/vitals/constants';
 import type {Vital, Vital as VitalDetails} from 'sentry/utils/performance/vitals/types';
@@ -23,7 +24,6 @@ import {
   scoreToStatus,
   STATUS_TEXT,
 } from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
-import {SectionDivider} from 'sentry/views/issueDetails/foldSection';
 
 import type {TraceRootEventQueryResults} from './traceApi/useTraceRootEvent';
 import type {TraceTree} from './traceModels/traceTree';
@@ -34,10 +34,7 @@ import {
 import {useTraceContextSections} from './useTraceContextSections';
 import {TraceLayoutTabKeys} from './useTraceLayoutTabs';
 
-type Props = {
-  rootEventResults: TraceRootEventQueryResults;
-  tree: TraceTree;
-};
+type Props = {rootEventResults: TraceRootEventQueryResults; tree: TraceTree};
 
 const zoomToVitalParsers = {
   tab: parseAsString,
@@ -120,9 +117,7 @@ export function TraceContextVitals({rootEventResults, tree}: Props) {
             onClick={
               vital
                 ? () => {
-                    trackAnalytics('trace.trace_layout.zoom_to_fill', {
-                      organization,
-                    });
+                    trackAnalytics('trace.trace_layout.zoom_to_fill', {organization});
                     setZoomToVitalParams({
                       tab: TraceLayoutTabKeys.WATERFALL,
                       zoomToNode: vital.node.pathToNode()[0] ?? null,
@@ -136,7 +131,7 @@ export function TraceContextVitals({rootEventResults, tree}: Props) {
         );
       })}
       {secondaryVitals.length > 0 && (
-        <Tooltip showUnderline title={tooltipTitle}>
+        <Tooltip showUnderline aria-label={t('Web vitals')} title={tooltipTitle}>
           <SecondaryVitalsCount>
             +{secondaryVitals.length} {t('more')}
           </SecondaryVitalsCount>
@@ -169,7 +164,7 @@ function VitalPill({onClick, vital, vitalDetails}: VitalPillProps) {
       <div>{description}</div>
       {status === 'none' ? null : (
         <Fragment>
-          <SectionDivider orientation="horizontal" />
+          <Separator orientation="horizontal" margin="lg 0" />
           <div>
             {formattedMeterValueText} - {STATUS_TEXT[status]}
           </div>
@@ -182,7 +177,9 @@ function VitalPill({onClick, vital, vitalDetails}: VitalPillProps) {
   const contents = (
     <Fragment>
       <VitalPillName status={status}>
-        <Tooltip title={toolTipTitle}>{acronym}</Tooltip>
+        <Tooltip aria-label={t('Web vitals')} title={toolTipTitle}>
+          {acronym}
+        </Tooltip>
       </VitalPillName>
       <VitalPillValue>{formattedMeterValueText}</VitalPillValue>
     </Fragment>
@@ -287,7 +284,7 @@ function getFormattedValue(
 
 function defaultVitalValueFormatter(vital: Vital, value: number) {
   if (vital?.type === 'duration') {
-    return getDuration(value / 1000, 2, true);
+    return getDuration(value / 1000, {precision: 2, style: 'short'});
   }
 
   if (vital?.type === 'integer') {

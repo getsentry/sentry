@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
@@ -13,8 +14,10 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {useOnboardingContext} from './onboardingContext';
 
 type CreateSampleEventButtonProps = ButtonProps & {
   source: string;
@@ -34,6 +37,7 @@ export function CreateSampleEventButton({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const organization = useOrganization();
+  const {discardOnboardingSession} = useOnboardingContext();
   const pollingAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -56,9 +60,7 @@ export function CreateSampleEventButton({
     mutationFn: () => {
       const url = getApiUrl(
         '/projects/$organizationIdOrSlug/$projectIdOrSlug/create-sample/',
-        {
-          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project!.slug},
-        }
+        {path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project!.slug}}
       );
       return fetchMutation<{groupID: string}>({method: 'POST', url});
     },
@@ -91,7 +93,10 @@ export function CreateSampleEventButton({
       const t0 = performance.now();
       let retries = 0;
 
-      queryClient
+      // Returning the poll keeps the mutation pending, and the button disabled,
+      // until the event is ready. A second click during the poll would create a
+      // duplicate sample event.
+      return queryClient
         .fetchQuery({
           ...apiOptions.as<unknown>()(
             '/organizations/$organizationIdOrSlug/issues/$issueId/events/$eventId/',
@@ -129,11 +134,15 @@ export function CreateSampleEventButton({
             source,
           });
 
-          navigate(
-            normalizeUrl(
-              `/organizations/${organization.slug}/issues/${groupID}/?project=${project!.id}&referrer=sample-error`
-            )
-          );
+          // Outside onboarding the context is a no-op. Inside it, this click leaves
+          // the flow, so the next onboarding visit must not resume this session.
+          discardOnboardingSession();
+          navigate({
+            pathname: normalizeUrl(
+              `/organizations/${organization.slug}/issues/${groupID}/`
+            ),
+            search: qs.stringifySearch({project: project!.id, referrer: 'sample-error'}),
+          });
         })
         .catch(() => {
           if (abortController.signal.aborted) {

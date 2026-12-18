@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.endpoints.debug_files import has_download_permission
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.releases import ensure_access_to_release_projects
@@ -32,7 +32,6 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.parameters import GlobalParams, ReleaseParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.debug_files.release_files import maybe_renew_releasefiles
 from sentry.models.distribution import Distribution
 from sentry.models.project import Project
 from sentry.models.release import Release
@@ -140,9 +139,7 @@ class ReleaseFileDetailsMixin:
             raise ResourceDoesNotExist
         if isinstance(id, int):
             try:
-                releasefile = ReleaseFile.public_objects.get(release_id=release.id, id=file_id)
-                maybe_renew_releasefiles([releasefile])
-                return releasefile
+                return ReleaseFile.public_objects.get(release_id=release.id, id=file_id)
             except ReleaseFile.DoesNotExist:
                 raise ResourceDoesNotExist
         else:
@@ -247,7 +244,7 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
         "PUT": ApiPublishStatus.PUBLIC,
     }
     idempotent_methods = frozenset({"PUT"})
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     @extend_schema(
         operation_id="getProjectReleaseFile",

@@ -1,0 +1,403 @@
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import meteorjson as orjson
+import pytest
+import responses
+from cryptography.fernet import Fernet
+from django.core.cache import cache
+from requests.exceptions import ReadTimeout
+from responses import matchers
+
+from sentry.constants import ObjectStatus
+from sentry.integrations.atlassian_forge.installation import (
+    FORGE_SYSTEM_TOKEN_MIN_TTL,
+    uninstalled_cache_key,
+)
+from sentry.integrations.bitbucket.tasks import store_forge_push_commits, sync_forge_installation
+from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.models.commit import Commit
+from sentry.models.commitauthor import CommitAuthor
+from sentry.shared_integrations.exceptions import ApiError, ApiTimeoutError, ApiUnauthorized
+from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import (
+    assume_test_silo_mode_of,
+    cell_silo_test,
+    control_silo_test,
+)
+
+WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
+INSTALLATION_ID = "ari:cloud:ecosystem::installation/test"
+API_BASE_URL = "https://api.bitbucket.org"
+SYSTEM_TOKEN = "opaque-system-token"
+SYSTEM_TOKEN_EXPIRES_AT = 1900000000
+WORKSPACE_URL = f"{API_BASE_URL}/2.0/workspaces/{WORKSPACE_UUID}"
+
+
+@control_silo_test
+class SyncForgeInstallationTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        cache.clear()
+        self.fernet = Fernet(Fernet.generate_key())
+
+    def sync(self, system_token_expires_at: int = SYSTEM_TOKEN_EXPIRES_AT) -> None:
+        payload = {
+            "app_id": "ari:cloud:ecosystem::app/test",
+            "installation_id": INSTALLATION_ID,
+            "workspace_uuid": WORKSPACE_UUID,
+            "api_base_url": API_BASE_URL,
+            "system_token": SYSTEM_TOKEN,
+            "system_token_expires_at": system_token_expires_at,
+        }
+        with patch(
+            "sentry.integrations.atlassian_forge.installation.FernetKeyStore.get_fernet_for_key_id",
+            return_value=self.fernet,
+        ):
+            sync_forge_installation("key", self.fernet.encrypt(orjson.dumps(payload)).decode())
+
+    def forge_metadata(
+        self, system_token_expires_at: int = SYSTEM_TOKEN_EXPIRES_AT
+    ) -> dict[str, object]:
+        return {
+            "workspace_uuid": WORKSPACE_UUID,
+            "installation_id": INSTALLATION_ID,
+            "api_base_url": API_BASE_URL,
+            "system_token": SYSTEM_TOKEN,
+            "system_token_expires_at": system_token_expires_at,
+        }
+
+    @responses.activate
+    def test_creates_integration_keyed_by_workspace_uuid(self) -> None:
+        responses.get(
+            WORKSPACE_URL,
+            json={
+                "uuid": WORKSPACE_UUID,
+                "slug": "acme",
+                "links": {"avatar": {"href": "https://bitbucket.org/acme/avatar"}},
+            },
+        )
+
+        self.sync()
+
+        integration = Integration.objects.get(provider="bitbucket", external_id=WORKSPACE_UUID)
+        assert integration.name == "acme"
+        assert integration.metadata == {
+            "domain_name": "bitbucket.org/acme",
+            "icon": "https://bitbucket.org/acme/avatar",
+            "uuid": WORKSPACE_UUID,
+            "type": "team",
+            "forge": self.forge_metadata(),
+        }
+        assert not integration.organizationintegration_set.exists()
+        assert responses.calls[0].request.headers["Authorization"] == f"Bearer {SYSTEM_TOKEN}"
+
+    @responses.activate
+    def test_refreshes_token_on_existing_integration(self) -> None:
+        integration = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            name="acme",
+            metadata={"domain_name": "bitbucket.org/acme", "forge": self.forge_metadata()},
+        )
+
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+        # A delayed retry with an older token doesn't replace the newer one.
+        self.sync()
+
+        integration.refresh_from_db()
+        assert integration.metadata["forge"] == self.forge_metadata(SYSTEM_TOKEN_EXPIRES_AT + 3600)
+        assert not responses.calls
+
+    def test_ignores_sync_queued_before_uninstall(self) -> None:
+        integration = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            status=ObjectStatus.DISABLED,
+            metadata={"domain_name": "bitbucket.org/acme"},
+        )
+        cache.set(
+            uninstalled_cache_key("bitbucket", INSTALLATION_ID),
+            SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL,
+            60,
+        )
+
+        self.sync()
+
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.DISABLED
+        assert "forge" not in integration.metadata
+
+
+FORGE_API_BASE_URL = "https://api.atlassian.com/ex/bitbucket/cloud-id"
+REPOSITORY_UUID = "{66666666-7777-8888-9999-000000000000}"
+# Braces are percent-encoded in request paths.
+REPOSITORY_PATH = (
+    f"{FORGE_API_BASE_URL}/2.0/repositories/"
+    f"%7B{WORKSPACE_UUID.strip('{}')}%7D/%7B{REPOSITORY_UUID.strip('{}')}%7D"
+)
+BEFORE = "0" * 40
+OLD = "a" * 40
+NEW = "b" * 40
+UNRELATED = "c" * 40
+COMPARE_URL = f"{REPOSITORY_PATH}/commits"
+
+
+def api_commit(sha: str, message: str, author: str) -> dict[str, object]:
+    return {
+        "hash": sha,
+        "message": message,
+        "date": "2026-12-10T12:00:00+00:00",
+        "author": {"raw": author},
+        "repository": {"full_name": "my-workspace/renamed-repo"},
+    }
+
+
+@cell_silo_test
+class StoreForgePushCommitsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            metadata={
+                "forge": {
+                    "installation_id": INSTALLATION_ID,
+                    "api_base_url": FORGE_API_BASE_URL,
+                    "system_token": SYSTEM_TOKEN,
+                }
+            },
+        )
+        self.repo = self.create_repo(
+            project=self.project,
+            name="my-workspace/test-repo",
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+            external_id=REPOSITORY_UUID,
+        )
+        self.repo.update(config={"name": "my-workspace/test-repo"})
+
+    def store(
+        self,
+        commit_hashes: list[str],
+        before: str | None = BEFORE,
+        repository_ids: list[int] | None = None,
+    ) -> None:
+        store_forge_push_commits(
+            integration_id=self.integration.id,
+            repository_ids=repository_ids or [self.repo.id],
+            workspace_uuid=WORKSPACE_UUID,
+            repository_uuid=REPOSITORY_UUID,
+            after=NEW,
+            before=before,
+            commit_hashes=commit_hashes,
+        )
+
+    def stored_keys(self, repo_id: int) -> set[str]:
+        return set(Commit.objects.filter(repository_id=repo_id).values_list("key", flat=True))
+
+    @responses.activate
+    def test_stores_pushed_commits_from_the_api(self) -> None:
+        responses.add(
+            responses.GET,
+            COMPARE_URL,
+            match=[
+                matchers.query_param_matcher({"include": NEW, "exclude": BEFORE, "pagelen": "100"})
+            ],
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW, OLD])
+
+        assert len(responses.calls) == 1
+        assert responses.calls[0].request.headers["Authorization"] == f"Bearer {SYSTEM_TOKEN}"
+        commits = Commit.objects.filter(repository_id=self.repo.id)
+        assert {(c.key, c.message) for c in commits} == {(NEW, "Second"), (OLD, "First")}
+        author = CommitAuthor.objects.get(organization_id=self.organization.id)
+        assert (author.name, author.email) == ("Jane Doe", "jane@example.com")
+        assert {c.author_id for c in commits} == {author.id}
+        self.repo.refresh_from_db()
+        assert self.repo.name == "my-workspace/renamed-repo"
+        assert self.repo.config["name"] == "my-workspace/renamed-repo"
+
+    @responses.activate
+    def test_stores_the_commits_the_push_event_left_out(self) -> None:
+        responses.add(
+            responses.GET,
+            COMPARE_URL,
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW])
+
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+
+    @responses.activate
+    def test_reads_the_pushed_hashes_when_before_is_gone(self) -> None:
+        # Such as after a force push.
+        responses.add(responses.GET, COMPARE_URL, status=404, json={})
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"pagelen": "1"})],
+            json={"values": [api_commit(NEW, "Second", "Jane Doe <jane@example.com>")]},
+        )
+
+        self.store([NEW])
+
+        assert self.stored_keys(self.repo.id) == {NEW}
+
+    @responses.activate
+    def test_stores_a_new_branch(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"pagelen": "2"})],
+            json={
+                "values": [
+                    api_commit(NEW, "Second", "Jane Doe <jane@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                    api_commit(UNRELATED, "Not pushed", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW, OLD], before=None)
+
+        assert len(responses.calls) == 1
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+
+    @responses.activate
+    def test_reads_new_branch_commits_the_listing_misses_one_by_one(self) -> None:
+        # A merge: the page fills up with the other parent's history.
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{NEW}",
+            match=[matchers.query_param_matcher({"pagelen": "3"})],
+            json={
+                "values": [
+                    api_commit(NEW, "Merge", "Jane Doe <jane@example.com>"),
+                    api_commit(UNRELATED, "Not pushed", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+        responses.add(
+            responses.GET,
+            f"{REPOSITORY_PATH}/commits/{OLD}",
+            match=[matchers.query_param_matcher({"pagelen": "1"})],
+            json={"values": [api_commit(OLD, "First", "Jane Doe <jane@example.com>")]},
+        )
+        # Gone since the push.
+        gone = "d" * 40
+        responses.add(responses.GET, f"{REPOSITORY_PATH}/commits/{gone}", status=404, json={})
+
+        self.store([NEW, OLD, gone], before=None)
+
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+
+    @responses.activate
+    def test_skips_repositories_no_longer_linked(self) -> None:
+        self.repo.update(status=ObjectStatus.DISABLED)
+
+        self.store([NEW])
+
+        assert len(responses.calls) == 0
+        assert not Commit.objects.filter(repository_id=self.repo.id).exists()
+
+    @responses.activate
+    def test_stores_commits_in_every_linked_organization(self) -> None:
+        other_org = self.create_organization(owner=self.user)
+        self.create_organization_integration(
+            organization_id=other_org.id, integration=self.integration
+        )
+        other_repo = self.create_repo(
+            project=self.create_project(organization=other_org),
+            name="my-workspace/test-repo",
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+            external_id=REPOSITORY_UUID,
+        )
+        responses.add(
+            responses.GET,
+            COMPARE_URL,
+            json={"values": [api_commit(NEW, "Second", "Jane Doe <jane@example.com>")]},
+        )
+
+        self.store([NEW], repository_ids=[self.repo.id, other_repo.id])
+
+        assert self.stored_keys(self.repo.id) == {NEW}
+        assert self.stored_keys(other_repo.id) == {NEW}
+        assert CommitAuthor.objects.filter(email="jane@example.com").count() == 2
+        other_repo.refresh_from_db()
+        assert other_repo.name == "my-workspace/renamed-repo"
+
+    @responses.activate
+    def test_truncates_long_author_names(self) -> None:
+        responses.add(
+            responses.GET,
+            COMPARE_URL,
+            json={
+                "values": [
+                    api_commit(NEW, "Second", f"{'J' * 200} <long@example.com>"),
+                    api_commit(OLD, "First", "Jane Doe <jane@example.com>"),
+                ]
+            },
+        )
+
+        self.store([NEW, OLD])
+
+        assert self.stored_keys(self.repo.id) == {NEW, OLD}
+        assert CommitAuthor.objects.get(email="long@example.com").name == "J" * 128
+
+    @responses.activate
+    def test_gives_up_when_access_is_gone(self) -> None:
+        responses.add(responses.GET, COMPARE_URL, status=403, json={})
+
+        self.store([NEW])
+
+        assert not Commit.objects.filter(repository_id=self.repo.id).exists()
+
+    @responses.activate
+    def test_gives_up_when_the_organization_was_unlinked(self) -> None:
+        with assume_test_silo_mode_of(OrganizationIntegration):
+            OrganizationIntegration.objects.filter(integration_id=self.integration.id).delete()
+
+        self.store([NEW])
+
+        assert len(responses.calls) == 0
+        assert not Commit.objects.filter(repository_id=self.repo.id).exists()
+
+    @responses.activate
+    def test_raises_for_a_retry_when_bitbucket_fails(self) -> None:
+        responses.add(responses.GET, COMPARE_URL, status=500, json={})
+
+        with pytest.raises(ApiError):
+            self.store([NEW])
+
+    @responses.activate
+    def test_raises_for_a_retry_when_bitbucket_times_out(self) -> None:
+        responses.add(responses.GET, COMPARE_URL, body=ReadTimeout())
+
+        with pytest.raises(ApiTimeoutError):
+            self.store([NEW])
+
+    @responses.activate
+    def test_raises_for_a_retry_when_the_token_is_rejected(self) -> None:
+        responses.add(responses.GET, COMPARE_URL, status=401, json={})
+
+        with pytest.raises(ApiUnauthorized):
+            self.store([NEW])

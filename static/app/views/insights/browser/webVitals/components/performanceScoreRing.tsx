@@ -3,10 +3,7 @@ import {useMemo} from 'react';
 import type {SerializedStyles, Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
-type TextProps = {
-  theme: Theme;
-  textCss?: Props['textCss'];
-};
+type TextProps = {theme: Theme; textCss?: Props['textCss']};
 
 type Props = {
   backgroundColors: readonly string[];
@@ -85,7 +82,6 @@ export function PerformanceScoreRing({
         : 0;
       const rotate = currentRotate;
       if (sumMaxValues) {
-        // oxlint-disable-next-line react/immutability
         currentRotate += (360 * maxValue) / sumMaxValues;
       }
       const cx = radius + barWidth / 2;

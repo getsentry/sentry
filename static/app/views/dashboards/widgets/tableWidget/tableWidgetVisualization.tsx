@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconStar} from '@sentry/icons/star';
@@ -31,7 +32,6 @@ import {
 import {FieldValueType, prettifyTagKey} from 'sentry/utils/fields';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/dashboards/widgets/common/settings';
@@ -125,7 +125,7 @@ interface TableWidgetVisualizationProps {
    */
   onTriggerCellAction?: (
     action: Actions,
-    value: string | number,
+    value: TableDataRow[string] | undefined,
     dataRow: TabularRow
   ) => void;
   /**
@@ -158,10 +158,7 @@ export const FRAMELESS_STYLES = {
  */
 const STARRED_COLUMN_WIDTH = 'max-content';
 
-const tableUrlParsers = {
-  sort: parseAsSort,
-  width: parseAsNativeArrayOf(parseAsString),
-};
+const tableUrlParsers = {sort: parseAsSort, width: parseAsNativeArrayOf(parseAsString)};
 
 const loadTableUrlParams = createLoader(tableUrlParsers);
 const serializeTableUrlParams = createSerializer(tableUrlParsers);
@@ -226,14 +223,7 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
   ): RenderFunctionBaggage => {
     const unit = meta.units?.[field] as string | undefined;
 
-    return {
-      organization,
-      theme,
-      location,
-      navigate,
-      unit,
-      projects,
-    };
+    return {organization, theme, location, navigate, unit, projects};
   };
 
   const {data, meta} = tableData;
@@ -255,10 +245,7 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
 
   // Fallback to extracting fields from the tableData if no columns are provided
   const columnOrder: TabularColumn[] =
-    columns?.map((column, index) => ({
-      ...column,
-      width: widths[index],
-    })) ??
+    columns?.map((column, index) => ({...column, width: widths[index]})) ??
     Object.keys(meta.fields).map((key, index) => ({
       key,
       width: widths[index],
@@ -314,10 +301,9 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
             return <StarColumnHeader columnKey={column.key} />;
           }
 
-          let name: React.ReactNode =
-            aliases?.[column.key] || prettifyColumnKey(column.key);
+          let name = aliases?.[column.key] || prettifyColumnKey(column.key);
           if (isEquation(column.key)) {
-            name = stripEquationPrefix(name as string);
+            name = stripEquationPrefix(name);
           }
 
           return <StyledTooltip title={name}>{name}</StyledTooltip>;
@@ -333,22 +319,14 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
           const column = columnOrder[columnIndex]!;
           const cellAllowedActions =
             typeof allowedCellActions === 'function'
-              ? allowedCellActions({
-                  column,
-                  dataRow,
-                  columnIndex,
-                  rowIndex,
-                })
+              ? allowedCellActions({column, dataRow, columnIndex, rowIndex})
               : allowedCellActions;
           const formattedColumn = {
             key: column.key,
             name: column.key,
             isSortable: !!column.sortable,
             type: column.type ?? FieldValueType.NEVER,
-            column: {
-              field: column.key,
-              kind: 'field',
-            } as Column,
+            column: {field: column.key, kind: 'field'} as Column,
           };
 
           return (
@@ -356,7 +334,7 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
               key={`${rowIndex}-${columnIndex}:${tableColumn.name}`}
               column={formattedColumn}
               dataRow={dataRow as TableDataRow}
-              handleCellAction={(action: Actions, value: string | number) => {
+              handleCellAction={(action, value) => {
                 onTriggerCellAction?.(action, value, dataRow);
                 switch (action) {
                   case Actions.COPY_TO_CLIPBOARD:

@@ -29,6 +29,7 @@ function ReleaseOverflow({releases}: {releases: BaseRelease[]}) {
       as="span"
       density="comfortable"
       variant="muted"
+      aria-label={t('Releases')}
       title={
         <Stack gap="xs">
           {visibleReleases.map(release => (
@@ -70,10 +71,7 @@ export function getResolvedInCommitDetails(
   const commitChip = <CommitChip commit={commit} />;
 
   if (!firstRelease) {
-    return tct('by [commit] on [provider]', {
-      commit: commitChip,
-      provider,
-    });
+    return tct('by [commit] on [provider]', {commit: commitChip, provider});
   }
 
   const releaseChip = (

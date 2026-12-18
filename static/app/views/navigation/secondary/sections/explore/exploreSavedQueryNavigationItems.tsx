@@ -1,11 +1,11 @@
 import {useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {useQueryState} from 'nuqs';
 
 import {InfoText} from '@sentry/scraps/info';
 
 import {defined} from 'sentry/utils/defined';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
@@ -16,15 +16,10 @@ import {useReorderStarredSavedQueries} from 'sentry/views/explore/hooks/useReord
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 
-type Props = {
-  queries: CombinedSavedQuery[];
-};
+type Props = {queries: CombinedSavedQuery[]};
 
 // ReorderableList keys by `item.id`, and ids are only unique within a table.
-type ReorderableItem = {
-  id: string;
-  query: CombinedSavedQuery;
-};
+type ReorderableItem = {id: string; query: CombinedSavedQuery};
 
 export function ExploreSavedQueryNavigationItems({queries}: Props) {
   const organization = useOrganization();

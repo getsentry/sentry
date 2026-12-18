@@ -6,11 +6,10 @@ from collections.abc import Callable
 from math import ceil
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.http.request import HttpRequest
 from django.http.response import HttpResponse, HttpResponseBase
-from sentry_sdk import traces
 
 from sentry.api.base import apply_cors_headers
 from sentry.ratelimits import (
@@ -24,6 +23,7 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.ratelimits.utils import EndpointFunction
 from sentry.types.ratelimit import RateLimit, RateLimitCategory, RateLimitMeta, RateLimitType
 from sentry.utils import metrics
+from sentry.utils.http import absolute_uri_for_logging
 
 DEFAULT_ERROR_MESSAGE = (
     "You are attempting to use this endpoint too frequently. Limit is "
@@ -55,12 +55,9 @@ class RatelimitMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         # process_view is automatically called by Django
-        with traces.start_span(
-            name="ratelimit.__call__", attributes={"sentry.op": "ratelimit.__call__"}
-        ):
-            response = self.get_response(request)
-            self.process_response(request, response)
-            return response
+        response = self.get_response(request)
+        self.process_response(request, response)
+        return response
 
     def _apply_impersonation_limits(self, rate_limit_config: RateLimitConfig) -> RateLimitConfig:
         """Takes the minimum between the impersonation_limit and the API's rate limit configuration
@@ -185,7 +182,7 @@ class RatelimitMiddleware:
                         "sentry.api.rate-limit.exceeded",
                         extra={
                             "key": rate_limit_key,
-                            "url": request.build_absolute_uri(),
+                            "url": absolute_uri_for_logging(request),
                             "limit": rate_limit_metadata.limit,
                             "window": rate_limit_metadata.window,
                         },

@@ -1,4 +1,3 @@
-import range from 'lodash/range';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
@@ -21,23 +20,16 @@ describe('TeamMisery', () => {
       fields: {
         transaction: 'string',
         project: 'string',
-        tpm: 'number',
-        'count_unique(user)': 'number',
-        'count_miserable(user)': 'number',
-        'user_misery()': 'number',
+        'epm()': 'rate',
+        'count_unique(user)': 'integer',
+        'user_misery(span.duration,300)': 'number',
       },
     };
-    const extraData = {
-      project: project.slug,
-      tpm: 30,
-      count_unique_user: 1000,
-      count_miserable_user: 122,
-      project_threshold_config: ['duration', 300],
-    };
+    const extraData = {project: project.slug, 'epm()': 30, 'count_unique(user)': 1000};
     const noChangeItems = 10;
-    const noChange = range(0, noChangeItems).map(x => ({
+    const noChange = Array.from({length: noChangeItems}, (_, x) => ({
       transaction: `/apple/${x}`,
-      'user_misery()': 0.1,
+      'user_misery(span.duration,300)': 0.1,
       ...extraData,
     }));
 
@@ -48,12 +40,12 @@ describe('TeamMisery', () => {
         data: [
           {
             transaction: '/apple/cart',
-            'user_misery()': 0.5,
+            'user_misery(span.duration,300)': 0.5,
             ...extraData,
           },
           {
             transaction: '/apple/checkout',
-            'user_misery()': 0.1,
+            'user_misery(span.duration,300)': 0.1,
             ...extraData,
           },
           ...noChange,
@@ -68,12 +60,12 @@ describe('TeamMisery', () => {
         data: [
           {
             transaction: '/apple/cart',
-            'user_misery()': 0.25,
+            'user_misery(span.duration,300)': 0.25,
             ...extraData,
           },
           {
             transaction: '/apple/checkout',
-            'user_misery()': 0.2,
+            'user_misery(span.duration,300)': 0.2,
             ...extraData,
           },
           ...noChange,

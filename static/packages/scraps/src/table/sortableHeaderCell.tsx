@@ -7,6 +7,7 @@ import {IconArrow} from '@sentry/icons/arrow';
 import {FLEX_JUSTIFY_CONTENT, type FlexJustify} from '@sentry/scraps/layout';
 import {Link, type LinkProps} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 export type SortDirection = 'asc' | 'desc';
 
@@ -57,6 +58,7 @@ export function SortableHeaderCell({
   to,
   ...props
 }: SortableHeaderCellProps) {
+  const {t} = useTranslation();
   return (
     <HeaderCellContent
       {...props}
@@ -68,7 +70,12 @@ export function SortableHeaderCell({
       type={!to && onSort ? 'button' : undefined}
     >
       {overlays}
-      <Tooltip showOnlyOnOverflow skipWrapper title={children}>
+      <Tooltip
+        showOnlyOnOverflow
+        skipWrapper
+        title={children}
+        aria-label={t('Column name')}
+      >
         <Label align={align} grow={!direction}>
           {children}
         </Label>
@@ -106,12 +113,7 @@ const Label = styled('div', {
 export const HeaderCellContent = styled('div', {
   shouldForwardProp: prop =>
     prop !== 'align' && (prop === 'to' || prop === 'replace' || isPropValid(prop)),
-})<{
-  align?: ColumnAlign;
-  replace?: boolean;
-  to?: LinkProps['to'];
-  type?: 'button';
-}>`
+})<{align?: ColumnAlign; replace?: boolean; to?: LinkProps['to']; type?: 'button'}>`
   align-items: center;
   background: none;
   border: 0;

@@ -1,4 +1,5 @@
 import {lazy} from 'react';
+import * as Sentry from '@sentry/react';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -6,9 +7,7 @@ import {ROOT_ELEMENT} from 'sentry/constants';
 
 import {LazyLoad} from './lazyLoad';
 
-type TestProps = {
-  testProp?: boolean;
-};
+type TestProps = {testProp?: boolean};
 
 function FooComponent() {
   return <div>my foo component</div>;
@@ -79,7 +78,8 @@ describe('LazyLoad', () => {
   });
 
   it('renders with error message when promise is rejected', async () => {
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = jest.spyOn(Sentry.logger, 'error');
     const getComponent = () => Promise.reject(new Error('Could not load component'));
 
     render(<LazyLoad LazyComponent={lazy(getComponent)} />);
@@ -90,8 +90,9 @@ describe('LazyLoad', () => {
       })
     ).toBeInTheDocument();
 
-    // eslint-disable-next-line no-console
-    expect(console.error).toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith('Failed to load component', {
+      'error.type': 'Error',
+    });
   });
 
   it('refetches only when component changes', async () => {

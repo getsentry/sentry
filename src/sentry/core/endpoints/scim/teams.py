@@ -339,6 +339,8 @@ class OrganizationSCIMTeamDetails(SCIMEndpoint, TeamDetailsEndpoint):
         "PUT": ApiPublishStatus.EXPERIMENTAL,
         "PATCH": ApiPublishStatus.PUBLIC,
     }
+    # Not checked against this endpoint's handler, so don't inherit the parent's.
+    project_scope = {}
     idempotent_methods = frozenset()
     permission_classes = (OrganizationSCIMTeamPermission,)
     _allow_idp_changes = True
@@ -511,7 +513,7 @@ class OrganizationSCIMTeamDetails(SCIMEndpoint, TeamDetailsEndpoint):
                 organizationmember_id=cast("str | int", member_id),
             )
             .select_related("organizationmember")
-            .first()
+            .get_or_none()
         )
         if omt is not None:
             self._remove_members_operation(request, [omt], team)

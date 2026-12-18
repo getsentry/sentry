@@ -8,9 +8,7 @@ import type {Subscription} from 'getsentry/types';
 import {isTrial} from 'getsentry/utils/billing';
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 
-type Props = {
-  customer: Subscription;
-};
+type Props = {customer: Subscription};
 
 const getLabel = (item: Subscription) => {
   if (item.isEnterpriseTrial) {
@@ -69,7 +67,11 @@ export function CustomerStatus({customer}: Props) {
     <Fragment>
       {typeof label !== 'object' && label}
       <br />
-      <InfoText variant="inherit" title={getTooltip(customer)}>
+      <InfoText
+        variant="inherit"
+        aria-label="Subscription details"
+        title={getTooltip(customer)}
+      >
         <Text size="xs">{`${customer.planDetails?.name} Plan (${customer.planDetails?.id})`}</Text>
       </InfoText>
     </Fragment>

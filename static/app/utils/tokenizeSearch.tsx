@@ -30,11 +30,7 @@ const FILTER_TOKENS = [
   TokenType.REGEX_FILTER,
 ];
 
-type Token = {
-  type: TokenType;
-  value: string;
-  key?: string;
-};
+type Token = {type: TokenType; value: string; key?: string};
 
 function isOp(t: Token) {
   return t.type === TokenType.OPERATOR;
@@ -414,11 +410,11 @@ export class MutableSearch {
     }
 
     this.addOp('(');
-    for (let i = 0; i < values.length; i++) {
+    for (const [i, value] of values.entries()) {
       if (i > 0) {
         this.addOp('OR');
       }
-      this.addFilterValue(key, values[i]!);
+      this.addFilterValue(key, value);
     }
     this.addOp(')');
     return this;

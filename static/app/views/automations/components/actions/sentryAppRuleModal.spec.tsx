@@ -6,8 +6,6 @@ import {SentryAppInstallationFixture} from 'sentry-fixture/sentryAppInstallation
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import type {
   FieldFromSchema,
   SchemaFormConfig,
@@ -47,16 +45,8 @@ describe('SentryAppRuleModal', () => {
     uri: '/integration/test/',
     description: '',
     required_fields: [
-      {
-        type: 'text',
-        label: 'Alert Title',
-        name: 'title',
-      },
-      {
-        type: 'textarea',
-        label: 'Alert Description',
-        name: 'description',
-      },
+      {type: 'text', label: 'Alert Title', name: 'title'},
+      {type: 'textarea', label: 'Alert Description', name: 'description'},
       {
         type: 'select',
         label: 'Team Channel',
@@ -69,37 +59,16 @@ describe('SentryAppRuleModal', () => {
       },
     ],
     optional_fields: [
-      {
-        type: 'text',
-        label: 'Extra Details',
-        name: 'extra',
-      },
-      {
-        type: 'select',
-        label: 'Assignee',
-        name: 'assignee',
-        uri: '/link/assignee/',
-      },
-      {
-        type: 'select',
-        label: 'Workspace',
-        name: 'workspace',
-        uri: '/link/workspace/',
-      },
+      {type: 'text', label: 'Extra Details', name: 'extra'},
+      {type: 'select', label: 'Assignee', name: 'assignee', uri: '/link/assignee/'},
+      {type: 'select', label: 'Workspace', name: 'workspace', uri: '/link/workspace/'},
     ],
   };
 
   const resetValues = {
     settings: [
-      {
-        name: 'extra',
-        value: 'saved details from last edit',
-      },
-      {
-        name: 'assignee',
-        value: 'edna-mode',
-        label: 'Edna Mode',
-      },
+      {name: 'extra', value: 'saved details from last edit'},
+      {name: 'assignee', value: 'edna-mode', label: 'Edna Mode'},
     ],
   };
 
@@ -114,7 +83,6 @@ describe('SentryAppRuleModal', () => {
         onSubmitSuccess={() => {}}
         resetValues={resetValues}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => {})}
         Body={styledWrapper()}
         Footer={styledWrapper()}
         {...props}
@@ -156,7 +124,7 @@ describe('SentryAppRuleModal', () => {
       await userEvent.type(descriptionInput, 'some description');
 
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Team Channel'}),
+        screen.getByRole('combobox', {name: 'Team Channel'}),
         'valor'
       );
 
@@ -173,12 +141,7 @@ describe('SentryAppRuleModal', () => {
       const schema: SchemaFormConfig = {
         uri: '/api/sentry/issue-link/create/',
         required_fields: [
-          {
-            type: 'text',
-            label: 'Task Name',
-            name: 'title',
-            default: 'issue.title',
-          },
+          {type: 'text', label: 'Task Name', name: 'title', default: 'issue.title'},
         ],
         optional_fields: [
           {
@@ -195,14 +158,8 @@ describe('SentryAppRuleModal', () => {
       };
       const defaultValues = {
         settings: [
-          {
-            name: 'title',
-            value: 'poiggers',
-          },
-          {
-            name: 'complexity',
-            value: 'low',
-          },
+          {name: 'title', value: 'poiggers'},
+          {name: 'complexity', value: 'low'},
         ],
       };
 
@@ -227,13 +184,7 @@ describe('SentryAppRuleModal', () => {
 
       const schema: SchemaFormConfig = {
         uri: '/api/sentry/issue-link/create/',
-        required_fields: [
-          {
-            type: 'text',
-            label: 'Task Name',
-            name: 'title',
-          },
-        ],
+        required_fields: [{type: 'text', label: 'Task Name', name: 'title'}],
         optional_fields: [
           {
             type: 'select',
@@ -247,12 +198,7 @@ describe('SentryAppRuleModal', () => {
         ],
       };
       const defaultValues = {
-        settings: [
-          {
-            name: 'extra',
-            value: 'saved details from last edit',
-          },
-        ],
+        settings: [{name: 'extra', value: 'saved details from last edit'}],
       };
 
       createWrapper({config: schema, resetValues: defaultValues});
@@ -279,12 +225,7 @@ describe('SentryAppRuleModal', () => {
       const schema: SchemaFormConfig = {
         uri: '/api/sentry/issue-link/create/',
         required_fields: [
-          {
-            type: 'text',
-            label: 'Task Name',
-            name: 'title',
-            default: 'issue.title',
-          },
+          {type: 'text', label: 'Task Name', name: 'title', default: 'issue.title'},
           {
             type: 'select',
             label: "What's the status of this task?",
@@ -318,7 +259,7 @@ describe('SentryAppRuleModal', () => {
       await waitFor(() => expect(mockApi).toHaveBeenCalled());
 
       // Check if complexity options are loaded
-      const complexityInput = await screen.findByRole('textbox', {
+      const complexityInput = await screen.findByRole('combobox', {
         name: 'What is the estimated complexity?',
       });
 
@@ -365,19 +306,9 @@ describe('SentryAppRuleModal', () => {
       };
       const defaultValues = {
         settings: [
-          {
-            name: 'extra',
-            value: 'saved details from last edit',
-          },
-          {
-            name: 'assignee',
-            value: 'edna-mode',
-            label: 'Edna Mode',
-          },
-          {
-            name: 'complexity',
-            value: 'low',
-          },
+          {name: 'extra', value: 'saved details from last edit'},
+          {name: 'assignee', value: 'edna-mode', label: 'Edna Mode'},
+          {name: 'complexity', value: 'low'},
         ],
       };
 
@@ -428,14 +359,7 @@ describe('SentryAppRuleModal', () => {
           },
         ],
       };
-      const defaultValues = {
-        settings: [
-          {
-            name: 'title',
-            value: 'yay',
-          },
-        ],
-      };
+      const defaultValues = {settings: [{name: 'title', value: 'yay'}]};
 
       createWrapper({config: schema, resetValues: defaultValues});
 
@@ -483,14 +407,7 @@ describe('SentryAppRuleModal', () => {
           },
         ],
       };
-      const defaultValues = {
-        settings: [
-          {
-            name: 'title',
-            value: 'yay',
-          },
-        ],
-      };
+      const defaultValues = {settings: [{name: 'title', value: 'yay'}]};
 
       createWrapper({config: schema, resetValues: defaultValues});
 
@@ -537,14 +454,7 @@ describe('SentryAppRuleModal', () => {
           },
         ],
       };
-      const defaultValues = {
-        settings: [
-          {
-            name: 'title',
-            value: 'yay',
-          },
-        ],
-      };
+      const defaultValues = {settings: [{name: 'title', value: 'yay'}]};
 
       createWrapper({config: schema, resetValues: defaultValues});
 

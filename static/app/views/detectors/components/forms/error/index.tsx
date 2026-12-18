@@ -132,11 +132,7 @@ export function EditExistingErrorDetectorForm({
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {workflowIds: detector.workflowIds},
-    validators: {
-      onDynamic: z.object({
-        workflowIds: z.array(z.string()),
-      }),
-    },
+    validators: {onDynamic: z.object({workflowIds: z.array(z.string())})},
     onSubmit: async ({value}) => {
       await submitEditDetector({
         detectorId: detector.id,
@@ -193,6 +189,7 @@ export function EditExistingErrorDetectorForm({
             size="sm"
             disabled={!canEditWorkflowConnections}
             tooltipProps={{
+              'aria-label': t('Monitor permissions'),
               title: canEditWorkflowConnections
                 ? undefined
                 : getNoPermissionToEditMonitorTooltip(),

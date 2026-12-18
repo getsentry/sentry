@@ -10,6 +10,8 @@ on:
       - '**.tsx'
       - '**.ts'
       - '**.py'
+      - '.github/workflows/codeql.yml'
+      - '.github/codeql/**'
       - '!tests/**'
   schedule:
     - cron: '44 12 * * 1'
@@ -18,9 +20,40 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
+  files-changed:
+    name: detect what files changed
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # Scheduled runs skip the filter step and scan every language.
+      languages: ${{ steps.changes.outputs.changes || '["javascript", "python"]' }}
+    steps:
+      - name: Check which languages changed
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # v4.0.2
+        id: changes
+        with:
+          token: ${{ github.token }}
+          filters: |
+            javascript:
+              - &workflow '.github/workflows/codeql.yml'
+              - &config '.github/codeql/**'
+              - '**/*.{js,ejs,ts,tsx}'
+            python:
+              - *workflow
+              - *config
+              - '**/*.py'
+
   analyze:
     name: Analyze
+    needs: files-changed
+    if: needs.files-changed.outputs.languages != '[]'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -30,17 +63,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: ['javascript', 'python']
+        language: ${{ fromJSON(needs.files-changed.outputs.languages) }}
         # CodeQL supports [ 'cpp', 'csharp', 'go', 'java', 'javascript', 'python', 'ruby' ]
         # Learn more about CodeQL language support at https://git.io/codeql-language-support
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
 
       # Initializes the CodeQL tools for scanning.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@0116bc2df50751f9724a2e35ef1f24d22f90e4e1 # v2.22.3
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           trap-caching: false
           config-file: ./.github/codeql/codeql-config.yml
@@ -53,7 +88,7 @@ jobs:
       # Autobuild attempts to build any compiled languages  (C/C++, C#, or Java).
       # If this step fails, then you should remove it and run the build manually (see below)
       # - name: Autobuild
-      #   uses: github/codeql-action/autobuild@0116bc2df50751f9724a2e35ef1f24d22f90e4e1 # v2.22.3
+      #   uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
 
       # ℹ️ Command-line programs to run using the OS shell.
       # 📚 https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#jobsjob_idstepsrun
@@ -67,6 +102,6 @@ jobs:
       #   make release
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@0116bc2df50751f9724a2e35ef1f24d22f90e4e1 # v2.22.3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: '/language:${{matrix.language}}'
