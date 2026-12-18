@@ -351,8 +351,14 @@ def _session_count_for_status(
         errored_set = label_data.get("errored_set_count", zeros)
         crashed = label_data.get("sum_session_crashed", zeros)
         abnormal = label_data.get("sum_session_abnormal", zeros)
+        unhandled = label_data.get("sum_session_unhandled", zeros)
         result_e: list[float | None] = [
-            int(max(errored_preaggr[i] + errored_set[i] - crashed[i] - abnormal[i], 0))
+            int(
+                max(
+                    errored_preaggr[i] + errored_set[i] - crashed[i] - abnormal[i] - unhandled[i],
+                    0,
+                )
+            )
             for i in range(n)
         ]
         return result_e, sum(v for v in result_e if v is not None)
@@ -380,8 +386,9 @@ def _user_count_for_status(
         errored = label_data.get("uniq_user_errored", zeros)
         crashed = label_data.get("uniq_user_crashed", zeros)
         abnormal = label_data.get("uniq_user_abnormal", zeros)
+        unhandled = label_data.get("uniq_user_unhandled", zeros)
         result_e: list[float | None] = [
-            int(max(errored[i] - crashed[i] - abnormal[i], 0)) for i in range(n)
+            int(max(errored[i] - crashed[i] - abnormal[i] - unhandled[i], 0)) for i in range(n)
         ]
         return result_e, sum(v for v in result_e if v is not None)
 
