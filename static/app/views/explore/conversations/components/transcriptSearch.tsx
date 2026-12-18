@@ -69,6 +69,7 @@ export function TranscriptSearch({
       style={{zIndex: theme.zIndex.initial}}
     >
       <Global
+        // oxlint-disable-next-line react/todo
         styles={css`
           ::highlight(conversation-search-match) {
             background-color: ${theme.colors.yellow100};

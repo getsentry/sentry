@@ -3,7 +3,6 @@ import {useMemo} from 'react';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {AggregationKey} from 'sentry/utils/fields';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {useLogsAutoRefreshEnabled} from 'sentry/views/explore/contexts/logs/logsAutoRefreshContext';
 import {defaultAggregateSortBys} from 'sentry/views/explore/contexts/pageParamsContext/aggregateSortBys';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
@@ -47,10 +46,6 @@ export function useLogsTimeseriesRequest({
   const [caseInsensitive] = useCaseInsensitivity();
   const autorefreshEnabled = useLogsAutoRefreshEnabled();
   const [interval] = useChartInterval();
-  const organization = useOrganization();
-  const transformationsEnabled = organization.features.includes(
-    'explore-interpolation-and-smoothing'
-  );
 
   return useMemo(() => {
     const search = logsSearch.copy();
@@ -63,7 +58,7 @@ export function useLogsTimeseriesRequest({
 
     const queries = yAxesOverride
       ? yAxesOverride.map(yAxis => ({yAxis, transformations: []}))
-      : getVisualizeTimeseriesQueries(visualizes, transformationsEnabled);
+      : getVisualizeTimeseriesQueries(visualizes);
     if (
       queries.some(query => query.yAxis === DEFAULT_LOGS_TIMESERIES_Y_AXIS) &&
       !queries.some(
@@ -94,9 +89,7 @@ export function useLogsTimeseriesRequest({
       enabled: enabled && !skippedForInvalidConditionalFilter,
       search,
       yAxis: yAxes,
-      transformations: transformationsEnabled
-        ? queries.map(query => query.transformations)
-        : undefined,
+      transformations: queries.map(query => query.transformations),
       interval,
       fields,
       topEvents: topEventsLimit,
@@ -114,7 +107,6 @@ export function useLogsTimeseriesRequest({
     logsSearch,
     queryExtras,
     timeseriesIngestDelay,
-    transformationsEnabled,
     topEventsLimit,
     unvalidatedVisualizes,
     visualizes,

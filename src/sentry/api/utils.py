@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import datetime
 import logging
-import sys
-import traceback
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -17,7 +15,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ParseError, Throttled, ValidationError
 from rest_framework.status import HTTP_503_SERVICE_UNAVAILABLE, HTTP_504_GATEWAY_TIMEOUT
-from sentry_sdk import Scope, traces
+from sentry_sdk import traces
 from snuba_sdk.column import InvalidColumnError
 from urllib3.exceptions import MaxRetryError, ReadTimeoutError, TimeoutError
 
@@ -58,7 +56,6 @@ from sentry.silo.base import SiloMode
 from sentry.types.cell import get_local_locality, get_locality_name_for_cell
 from sentry.utils import json
 from sentry.utils.dates import parse_stats_period
-from sentry.utils.sdk import capture_exception, merge_context_into_scope
 from sentry.utils.snuba import (
     DatasetSelectionError,
     QueryConnectionFailed,
@@ -354,26 +351,6 @@ def generate_locality_url(locality_name: str | None = None) -> str:
         url_prefix = options.get("system.url-prefix")
         return url_prefix
     return region_url_template.replace("{region}", locality_name)
-
-
-def print_and_capture_handler_exception(
-    exception: Exception,
-    handler_context: Mapping[str, Any] | None = None,
-    scope: Scope | None = None,
-) -> str | None:
-    """
-    Logs the given exception locally, then sends it to Sentry, along with the given context data.
-    Returns the id of the captured event.
-    """
-
-    sys.stderr.write(traceback.format_exc())
-
-    scope = scope or Scope()
-    if handler_context:
-        merge_context_into_scope("Request Handler Data", handler_context, scope)
-    event_id: str | None = capture_exception(exception, scope=scope)
-
-    return event_id
 
 
 def get_auth_api_token_type(auth: object) -> str | None:

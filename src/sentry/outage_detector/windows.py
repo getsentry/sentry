@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import batched
@@ -107,11 +107,17 @@ class WindowCounts:
     # Estimated calls by outcome, for logs.
     outcomes: Mapping[Outcome, int] = field(default_factory=dict)
 
-    def active_orgs(self, settings: ClassSettings) -> int:
-        return sum(1 for org in self.orgs.values() if votes(org, settings))
+    def active_orgs(self, settings: ClassSettings, skip: Collection[int] = frozenset()) -> int:
+        return sum(
+            1 for org_id, org in self.orgs.items() if org_id not in skip and votes(org, settings)
+        )
 
-    def failing_orgs(self, settings: ClassSettings) -> int:
-        return sum(1 for org in self.orgs.values() if is_failing(org, settings))
+    def failing_orgs(self, settings: ClassSettings, skip: Collection[int] = frozenset()) -> int:
+        return sum(
+            1
+            for org_id, org in self.orgs.items()
+            if org_id not in skip and is_failing(org, settings)
+        )
 
     def vote_kinds(self, settings: ClassSettings) -> Counter[VoteKind]:
         return Counter(vote_kind(org, settings) for org in self.orgs.values())

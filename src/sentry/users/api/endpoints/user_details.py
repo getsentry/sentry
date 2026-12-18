@@ -54,6 +54,7 @@ from sentry.service_accounts.identity import (
 from sentry.service_accounts.models import ServiceAccount
 from sentry.users.api.bases.user import UserAndStaffPermission, UserEndpoint
 from sentry.users.api.parsers.display_preference import (
+    DEFAULT_HOMEPAGE_CHOICES,
     DEFAULT_ISSUE_EVENT_CHOICES,
     STACKTRACE_ORDER_CHOICES,
     THEME_CHOICES,
@@ -174,6 +175,7 @@ class UserOptionsSerializer(serializers.Serializer[UserOption]):
     theme = serializers.ChoiceField(choices=THEME_CHOICES, required=False)
     themeVariantDark = serializers.ChoiceField(choices=THEME_VARIANT_DARK_CHOICES, required=False)
     defaultIssueEvent = serializers.ChoiceField(choices=DEFAULT_ISSUE_EVENT_CHOICES, required=False)
+    defaultHomepage = serializers.ChoiceField(choices=DEFAULT_HOMEPAGE_CHOICES, required=False)
     prefersIssueDetailsStreamlinedUI = serializers.BooleanField(required=False)
 
 
@@ -432,6 +434,7 @@ class UserDetailsEndpoint(UserEndpoint):
         :param string theme: UI theme, either "light", "dark", or "system"
         :param string themeVariantDark: Palette used in dark mode
         :param string default_issue_event: Event displayed by default, "recommended", "latest" or "oldest"
+        :param string defaultHomepage: Account-wide homepage, "default", "inbox" or "issues".
         :auth: required
         """
         # `email` is not writable here: primary email changes go through UserEmailsEndpoint

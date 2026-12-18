@@ -184,6 +184,7 @@ class ApiTokenManager(ControlOutboxProducingManager["ApiToken"]):
 class ApiToken(ReplicatedControlModel, HasApiScopes):
     __relocation_scope__ = {RelocationScope.Global, RelocationScope.Config}
     category = OutboxCategory.API_TOKEN_UPDATE
+    default_flush = True
     replication_version = 2
 
     # users can generate tokens without being application-bound
@@ -639,3 +640,14 @@ def is_api_token_auth(auth: object) -> TypeGuard[AuthenticatedToken | ApiToken |
     if isinstance(auth, AuthenticatedToken):
         return auth.kind == "api_token"
     return isinstance(auth, ApiToken) or isinstance(auth, ApiTokenReplica)
+
+
+def get_api_token_id_from_auth(auth: object) -> int | None:
+    from sentry.auth.services.auth import AuthenticatedToken
+    from sentry.hybridcloud.models.apitokenreplica import ApiTokenReplica
+
+    if isinstance(auth, (ApiToken, ApiTokenReplica)):
+        return auth.id
+    if isinstance(auth, AuthenticatedToken):
+        return auth.entity_id
+    return None

@@ -6,7 +6,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Organization} from 'sentry/types/organization';
@@ -75,9 +75,7 @@ function ChangeAgenticTriageCohortModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h4">Change Agentic Triage Cohort</Heading>
-      </Header>
+      <Header title="Change Agentic Triage Cohort" />
       <Body>
         <Stack gap="xl">
           <Text>

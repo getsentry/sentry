@@ -1006,7 +1006,7 @@ class GitHubBaseClient(
         ``page_number_limit`` while Github was still advertising more pages,
         raises ``ApiPaginationTruncated`` with the partial result attached.
         """
-        if page_number_limit is None or page_number_limit > self.page_number_limit:
+        if page_number_limit is None:
             page_number_limit = self.page_number_limit
 
         def page_items(response: Any) -> Sequence[Any]:
@@ -1052,9 +1052,9 @@ class GitHubBaseClient(
                         # the extra concurrency is what tips installs over
                         # GitHub's secondary rate limits (the ``rate_limited``
                         # outcome), and how wide the fan-outs actually get. These
-                        # fire only on multi-page picker opens, and rate_limited
-                        # is rarer still, so pin sample_rate=1.0 (prod lowers the
-                        # global default) to keep the rare event visible.
+                        # fire only on multi-page picker opens and repo syncs, and
+                        # rate_limited is rarer still, so pin sample_rate=1.0 (prod
+                        # lowers the global default) to keep the rare event visible.
                         metrics.distribution(
                             "integrations.github.parallel_pagination.pages",
                             len(remaining_pages) + 1,
