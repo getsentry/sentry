@@ -36,7 +36,6 @@ import {ToolRibbon} from 'sentry/views/insights/common/components/ribbon';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
 import {useDefaultToAllProjects} from 'sentry/views/insights/common/utils/useDefaultToAllProjects';
-import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {STARRED_SEGMENT_TABLE_QUERY_KEY} from 'sentry/views/insights/common/utils/useStarredSegment';
 import {QueryParameterNames} from 'sentry/views/insights/common/views/queryParameters';
 import {DomainOverviewPageProviders} from 'sentry/views/insights/pages/domainOverviewPageProviders';
@@ -56,7 +55,6 @@ import {PerformanceWidgetSetting} from 'sentry/views/performance/landing/widgets
 import {LegacyOnboarding} from 'sentry/views/performance/onboarding';
 import {ProjectPerformanceType} from 'sentry/views/performance/utils';
 
-import {Am1MobileOverviewPage} from './am1OverviewPage';
 import {isAValidSort, MobileOverviewTable, type ValidSort} from './mobileOverviewTable';
 import {Referrer} from './referrers';
 import {DEFAULT_SORT, OVERVIEW_PAGE_ALLOWED_OPS} from './settings';
@@ -122,8 +120,7 @@ function EAPMobileOverviewPage({datePageFilterProps}: EAPMobileOverviewPageProps
     location,
     projects,
     generateGenericPerformanceEventView(location, withStaticFilters),
-    withStaticFilters,
-    true
+    withStaticFilters
   );
 
   const doubleChartRowEventView = eventView.clone(); // some of the double chart rows rely on span metrics, so they can't be queried the same way
@@ -280,14 +277,9 @@ function EAPMobileOverviewPage({datePageFilterProps}: EAPMobileOverviewPageProps
 export default function MobileOverviewPageWithProviders() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
-  const useEap = useInsightsEap();
   return (
     <DomainOverviewPageProviders maxPickableDays={maxPickableDays.maxPickableDays}>
-      {useEap ? (
-        <EAPMobileOverviewPage datePageFilterProps={datePageFilterProps} />
-      ) : (
-        <Am1MobileOverviewPage datePageFilterProps={datePageFilterProps} />
-      )}
+      <EAPMobileOverviewPage datePageFilterProps={datePageFilterProps} />
     </DomainOverviewPageProviders>
   );
 }

@@ -15,7 +15,6 @@ import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
 
@@ -27,10 +26,8 @@ import {
 import {getPerformanceIssueSettingsQueryOptions} from './detectors/useDetectorFieldMutationOptions';
 import {SamplingPrioritiesSection} from './samplingPriorities/samplingPrioritiesSection';
 import {GeneralSettingsSection} from './generalSettingsSection';
-import {ThresholdSettingsSection} from './thresholdSettingsSection';
 import {getGeneralSettingsQueryOptions} from './useGeneralSettingsMutationOptions';
 import {useProjectPerformanceReset} from './useProjectPerformanceReset';
-import {getThresholdQueryOptions} from './useThresholdSettingsMutationOptions';
 
 export {retentionPrioritiesLabels} from './samplingPriorities/retentionPrioritySettings';
 
@@ -41,15 +38,10 @@ export function ProjectPerformance() {
   const {
     detectorResetVersion,
     isResettingDetectorSettings,
-    isResettingThresholdSettings,
     isSavingDetectorSettings,
-    isSavingThresholdSettings,
     resetDetectorSettings,
-    resetThresholdSettings,
-    thresholdResetVersion,
   } = useProjectPerformanceReset();
 
-  const thresholdQueryOptions = getThresholdQueryOptions(organization.slug, projectSlug);
   const performanceIssueSettingsQueryOptions = getPerformanceIssueSettingsQueryOptions(
     organization.slug,
     projectSlug
@@ -69,14 +61,6 @@ export function ProjectPerformance() {
     organization.features.includes('ai-issue-detection') &&
     areAiFeaturesAllowed(organization);
 
-  // Apdex and User Misery thresholds only apply to the transactions dataset.
-  const hasThresholdSettings = !useInsightsEap();
-  const {
-    data: threshold,
-    isLoading: isLoadingThreshold,
-    isError: isErrorThreshold,
-  } = useQuery({...thresholdQueryOptions, enabled: hasThresholdSettings});
-
   const {
     data: performanceIssueSettings,
     isPending: isPendingPerformanceIssueSettings,
@@ -89,12 +73,7 @@ export function ProjectPerformance() {
     isError: isErrorGeneral,
   } = useQuery(generalSettingsQueryOptions);
 
-  if (
-    isLoadingThreshold ||
-    isPendingPerformanceIssueSettings ||
-    isPendingGeneral ||
-    isPendingProject
-  ) {
+  if (isPendingPerformanceIssueSettings || isPendingGeneral || isPendingProject) {
     return (
       <Container padding="lg">
         <LoadingIndicator />
@@ -102,12 +81,7 @@ export function ProjectPerformance() {
     );
   }
 
-  if (
-    isErrorThreshold ||
-    isErrorPerformanceIssueSettings ||
-    isErrorGeneral ||
-    isErrorProject
-  ) {
+  if (isErrorPerformanceIssueSettings || isErrorGeneral || isErrorProject) {
     return <LoadingError />;
   }
 
@@ -129,16 +103,6 @@ export function ProjectPerformance() {
       <SettingsPageHeader title={t('Performance')} />
       <ProjectPermissionAlert project={project} />
       <GeneralSettingsSection general={general} hasWriteAccess={hasWriteAccess} />
-      {hasThresholdSettings && threshold ? (
-        <ThresholdSettingsSection
-          key={thresholdResetVersion}
-          threshold={threshold}
-          hasWriteAccess={hasWriteAccess}
-          isResetting={isResettingThresholdSettings}
-          isSaving={isSavingThresholdSettings}
-          onResetAll={resetThresholdSettings}
-        />
-      ) : null}
       <SamplingPrioritiesSection project={project} hasWriteAccess={hasWriteAccess} />
       {isActiveSuperuser() && (
         <AdminRegressionSettingsSection

@@ -1,6 +1,5 @@
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
-import {IconSettings} from '@sentry/icons/settings';
 import {IconStar} from '@sentry/icons/star';
 import type {Location} from 'history';
 
@@ -21,13 +20,10 @@ import type {EventView} from 'sentry/utils/discover/eventView';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {MAX_TEAM_KEY_TRANSACTIONS} from 'sentry/utils/performance/constants';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
-import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {getTransactionSummaryParentCrumbs} from 'sentry/views/performance/breadcrumb';
 
-import type {TransactionThresholdMetric} from './transactionThresholdModal';
 import {useEventViewProject} from './useEventViewProject';
-import {useTransactionThreshold} from './useTransactionThreshold';
 
 interface TransactionBreadcrumbsProps {
   eventView: EventView;
@@ -36,7 +32,6 @@ interface TransactionBreadcrumbsProps {
   projectId: string;
   projects: Project[];
   transactionName: string;
-  onChangeThreshold?: (threshold: number, metric: TransactionThresholdMetric) => void;
 }
 
 interface ContentProps extends TransactionBreadcrumbsProps {
@@ -158,7 +153,6 @@ function TransactionBreadcrumbsContent({
   projectId,
   projects,
   transactionName,
-  onChangeThreshold,
 }: ContentProps) {
   const starForTeamItem = useStarForTeamItem({
     areTeamsLoaded,
@@ -167,16 +161,6 @@ function TransactionBreadcrumbsContent({
     projects,
     transactionName,
   });
-  // Apdex and User Misery thresholds only apply to the transactions dataset.
-  const isInsightsEap = useInsightsEap();
-  const {isLoading: isThresholdLoading, openThresholdModal} = useTransactionThreshold({
-    eventView,
-    organization,
-    transactionName,
-    enabled: !isInsightsEap,
-    onChangeThreshold,
-  });
-
   const project = projects.find(p => p.id === projectId);
 
   const parentItems = getTransactionSummaryParentCrumbs({
@@ -202,20 +186,7 @@ function TransactionBreadcrumbsContent({
           type: 'menu',
           triggerLabel: t('Transaction Actions'),
           triggerIcon: <IconEllipsis />,
-          items: [
-            starForTeamItem,
-            ...(isInsightsEap
-              ? []
-              : [
-                  {
-                    key: 'set-transaction-threshold',
-                    label: t('Transaction Settings'),
-                    leadingItems: <IconSettings variant="muted" />,
-                    disabled: isThresholdLoading,
-                    onAction: openThresholdModal,
-                  },
-                ]),
-          ],
+          items: [starForTeamItem],
         },
       }}
       items={parentItems}

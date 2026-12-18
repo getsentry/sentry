@@ -2,7 +2,6 @@ import {useTheme, type Theme} from '@emotion/react';
 
 import {t} from 'sentry/locale';
 import {DATA_TYPE_PLURAL as RESOURCES_DATA_TYPE_PLURAL} from 'sentry/views/insights/browser/resources/settings';
-import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {DATA_TYPE_PLURAL as QUERIES_DATA_TYPE_PLURAL} from 'sentry/views/insights/database/settings';
 
 import {GenericPerformanceWidgetDataType} from './types';
@@ -48,19 +47,12 @@ export function useWidgetDefinitions(): Record<
   ChartDefinition
 > {
   const theme = useTheme();
-  const useEap = useInsightsEap();
-  return getWidgetDefinitions({theme, useEap});
+  return getWidgetDefinitions(theme);
 }
 
-function getWidgetDefinitions({
-  theme,
-  useEap,
-}: {
-  theme: Theme;
-  useEap: boolean;
-}): Record<PerformanceWidgetSetting, ChartDefinition> {
-  const durationField = useEap ? 'span.duration' : 'transaction.duration';
-
+function getWidgetDefinitions(
+  theme: Theme
+): Record<PerformanceWidgetSetting, ChartDefinition> {
   return {
     [PerformanceWidgetSetting.TPM_AREA]: {
       title: t('Transactions Per Minute'),
@@ -78,28 +70,28 @@ function getWidgetDefinitions({
     },
     [PerformanceWidgetSetting.P50_DURATION_AREA]: {
       title: t('p50 Duration'),
-      fields: [`p50(${durationField})`],
+      fields: ['p50(span.duration)'],
       dataType: GenericPerformanceWidgetDataType.AREA,
       chartColor: theme.chart.getColorPalette(3)[1],
       allowsOpenInDiscover: true,
     },
     [PerformanceWidgetSetting.P75_DURATION_AREA]: {
       title: t('p75 Duration'),
-      fields: [`p75(${durationField})`],
+      fields: ['p75(span.duration)'],
       dataType: GenericPerformanceWidgetDataType.AREA,
       chartColor: theme.chart.getColorPalette(3)[1],
       allowsOpenInDiscover: true,
     },
     [PerformanceWidgetSetting.P95_DURATION_AREA]: {
       title: t('p95 Duration'),
-      fields: [`p95(${durationField})`],
+      fields: ['p95(span.duration)'],
       dataType: GenericPerformanceWidgetDataType.AREA,
       chartColor: theme.chart.getColorPalette(3)[1],
       allowsOpenInDiscover: true,
     },
     [PerformanceWidgetSetting.P99_DURATION_AREA]: {
       title: t('p99 Duration'),
-      fields: [`p99(${durationField})`],
+      fields: ['p99(span.duration)'],
       dataType: GenericPerformanceWidgetDataType.AREA,
       chartColor: theme.chart.getColorPalette(3)[1],
       allowsOpenInDiscover: true,

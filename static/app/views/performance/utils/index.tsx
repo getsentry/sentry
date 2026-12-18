@@ -183,10 +183,6 @@ export function isSummaryViewFrontend(eventView: EventView, projects: Project[])
   );
 }
 
-export function getTransactionSearchQuery(search: QueryValue, query = '') {
-  return decodeScalar(search, query).trim();
-}
-
 export function removeTracingKeysFromSearch(currentFilter: MutableSearch) {
   currentFilter.getFilterKeys().forEach(tagKey => {
     if (shouldExcludeTracingKeys(tagKey)) {

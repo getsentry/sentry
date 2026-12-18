@@ -17,7 +17,6 @@ import {useReplayCountForTransaction} from 'sentry/utils/replayCount/useReplayCo
 import {projectSupportsReplay} from 'sentry/utils/replays/projectSupportsReplay';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useNavigate} from 'sentry/utils/useNavigate';
-import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {BackendHeader} from 'sentry/views/insights/pages/backend/backendPageHeader';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FrontendHeader} from 'sentry/views/insights/pages/frontend/frontendPageHeader';
@@ -35,8 +34,6 @@ import {TAB_ANALYTICS} from './tabAnalytics';
 import {Tab} from './tabs';
 import {TeamKeyTransactionButton} from './teamKeyTransactionButton';
 import {TransactionBreadcrumbs} from './transactionBreadcrumbs';
-import {TransactionThresholdButton} from './transactionThresholdButton';
-import type {TransactionThresholdMetric} from './transactionThresholdModal';
 import {transactionSummaryRouteWithQuery} from './utils';
 
 const REPLAY_COUNT_LIMIT = 50;
@@ -50,7 +47,6 @@ type Props = {
   projectId: string;
   projects: Project[];
   transactionName: string;
-  onChangeThreshold?: (threshold: number, metric: TransactionThresholdMetric) => void;
 };
 
 export function TransactionHeader({
@@ -61,13 +57,10 @@ export function TransactionHeader({
   projectId,
   location,
   transactionName,
-  onChangeThreshold,
   currentTab,
 }: Props) {
   const {isInDomainView, view} = useDomainViewFilters();
   const navigate = useNavigate();
-  // Apdex and User Misery thresholds only apply to the transactions dataset.
-  const isInsightsEap = useInsightsEap();
 
   const getNewRoute = useCallback(
     (newTab: Tab) => {
@@ -195,14 +188,6 @@ export function TransactionHeader({
             organization={organization}
             transactionName={transactionName}
           />
-          {isInsightsEap ? null : (
-            <TransactionThresholdButton
-              organization={organization}
-              transactionName={transactionName}
-              eventView={eventView}
-              onChangeThreshold={onChangeThreshold}
-            />
-          )}
         </Fragment>
       ),
     };
@@ -226,7 +211,6 @@ export function TransactionHeader({
         projectId={projectId}
         projects={projects}
         transactionName={transactionName}
-        onChangeThreshold={onChangeThreshold}
       />
       <HeaderTabList outerWrapStyles={{gridColumn: '1 / -1'}}>
         <HeaderTabList.Item key={Tab.TRANSACTION_SUMMARY}>

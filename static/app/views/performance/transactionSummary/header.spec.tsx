@@ -10,7 +10,6 @@ import {Tabs} from '@sentry/scraps/tabs';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
-import type {PlatformKey} from 'sentry/types/platform';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -19,16 +18,13 @@ import {Tab} from './tabs';
 
 const TRANSACTION_NAME = 'transaction_name';
 
-type InitialOpts = {features?: string[]; platform?: PlatformKey};
-
-function initializeData(opts?: InitialOpts) {
-  const {features, platform} = opts ?? {};
+function initializeData() {
   const teams = [
     TeamFixture({id: '1', slug: 'team1', name: 'Team 1'}),
     TeamFixture({id: '2', slug: 'team2', name: 'Team 2'}),
   ];
-  const project = ProjectFixture({platform, teams});
-  const organization = OrganizationFixture({features: features ?? []});
+  const project = ProjectFixture({teams});
+  const organization = OrganizationFixture();
 
   ProjectsStore.loadInitialData([project]);
   TeamStore.loadInitialData(teams, false, null);
@@ -86,10 +82,6 @@ describe('Performance > Transaction Summary Header', () => {
       body: {},
     });
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/project-transaction-threshold-override/',
-      body: {threshold: '800', metric: 'lcp'},
-    });
-    MockApiClient.addMockResponse({
       url: '/organizations/org-slug/key-transactions-list/',
       body: [],
     });
@@ -112,27 +104,8 @@ describe('Performance > Transaction Summary Header', () => {
     ).toBeInTheDocument();
   });
 
-  it('offers the star and threshold actions from the title menu', async () => {
+  it('offers only the star action from the title menu', async () => {
     renderHeader();
-
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Transaction Actions'})
-    );
-
-    expect(
-      await screen.findByRole('menuitem', {name: 'Star for Team'})
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitemradio', {name: 'Transaction Settings'})
-    ).toBeInTheDocument();
-  });
-
-  it('hides the threshold action for EAP organizations', async () => {
-    const overrideRequest = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/project-transaction-threshold-override/',
-      body: {threshold: '800', metric: 'lcp'},
-    });
-    renderHeader(initializeData({features: ['insights-modules-use-eap']}));
 
     await userEvent.click(
       await screen.findByRole('button', {name: 'Transaction Actions'})
@@ -144,7 +117,6 @@ describe('Performance > Transaction Summary Header', () => {
     expect(
       screen.queryByRole('menuitemradio', {name: 'Transaction Settings'})
     ).not.toBeInTheDocument();
-    expect(overrideRequest).not.toHaveBeenCalled();
   });
 
   it('disables the star action until the viewer teams have finished loading', async () => {

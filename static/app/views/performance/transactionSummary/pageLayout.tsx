@@ -46,7 +46,6 @@ import {TransactionHeader} from './header';
 import {TAB_ANALYTICS} from './tabAnalytics';
 import {Tab} from './tabs';
 import {TransactionSummaryContext} from './transactionSummaryContext';
-import type {TransactionThresholdMetric} from './transactionThresholdModal';
 import {generateTransactionSummaryRoute, transactionSummaryRouteWithQuery} from './utils';
 
 type Props = {
@@ -71,10 +70,6 @@ export function PageLayout(props: Props) {
   const navigate = useNavigate();
   const transactionName = getTransactionName(location.query.transaction);
   const [error, setError] = useState<string | undefined>();
-  const [transactionThreshold, setTransactionThreshold] = useState<number | undefined>();
-  const [transactionThresholdMetric, setTransactionThresholdMetric] = useState<
-    TransactionThresholdMetric | undefined
-  >();
 
   const dataCategories: [DataCategory, ...DataCategory[]] = useMemo(() => {
     switch (tab) {
@@ -265,23 +260,11 @@ export function PageLayout(props: Props) {
                 projectId={projectId}
                 transactionName={transactionName}
                 currentTab={tab}
-                onChangeThreshold={(threshold, metric) => {
-                  setTransactionThreshold(threshold);
-                  setTransactionThresholdMetric(metric);
-                }}
               />
               <StyledBody fillSpace={props.fillSpace} hasError={defined(error)}>
                 {defined(error) && <StyledAlert variant="danger">{error}</StyledAlert>}
                 <TransactionSummaryContext
-                  value={{
-                    organization,
-                    projectId,
-                    projects,
-                    setError,
-                    transactionName,
-                    transactionThreshold,
-                    transactionThresholdMetric,
-                  }}
+                  value={{organization, projectId, projects, setError, transactionName}}
                 >
                   <Outlet />
                 </TransactionSummaryContext>

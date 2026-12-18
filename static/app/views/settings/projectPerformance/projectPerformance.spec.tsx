@@ -9,7 +9,6 @@ import {
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
-import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {IssueTitle, IssueType} from 'sentry/types/group';
@@ -76,9 +75,6 @@ function getDetectorSlider({label, index}: {index: number; label: string}) {
 describe('projectPerformance', () => {
   const org = OrganizationFixture();
   const project = ProjectFixture();
-  const configUrl = '/projects/org-slug/project-slug/transaction-threshold/configure/';
-  let getMock: jest.Mock;
-  let postMock: jest.Mock;
 
   const initialRouterConfig = {
     routes: ['/settings/:orgId/projects/:projectId/performance/'],
@@ -92,19 +88,6 @@ describe('projectPerformance', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     ProjectsStore.loadInitialData([project]);
-    getMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'GET',
-      body: {id: project.id, threshold: '300', metric: 'duration'},
-      statusCode: 200,
-    });
-    postMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'POST',
-      body: {id: project.id, threshold: '400', metric: 'lcp'},
-      statusCode: 200,
-    });
-    MockApiClient.addMockResponse({url: configUrl, method: 'DELETE', statusCode: 200});
     MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/',
       method: 'GET',
@@ -138,50 +121,6 @@ describe('projectPerformance', () => {
       method: 'GET',
       body: {},
     });
-  });
-
-  it('renders the fields', async () => {
-    render(<ProjectPerformance />, {initialRouterConfig});
-
-    expect(
-      await screen.findByRole('textbox', {name: 'Response Time Threshold (ms)'})
-    ).toHaveValue('300');
-
-    expect(getMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides threshold settings for EAP organizations', async () => {
-    render(<ProjectPerformance />, {
-      initialRouterConfig,
-      organization: OrganizationFixture({
-        features: [...org.features, 'insights-modules-use-eap'],
-      }),
-    });
-
-    expect(
-      await screen.findByText('Performance Issues - Detector Threshold Settings')
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Threshold Settings')).not.toBeInTheDocument();
-    expect(getMock).not.toHaveBeenCalled();
-  });
-
-  it('updates the field', async () => {
-    render(<ProjectPerformance />, {initialRouterConfig});
-
-    const input = await screen.findByRole('textbox', {
-      name: 'Response Time Threshold (ms)',
-    });
-
-    await userEvent.clear(input);
-    await userEvent.type(input, '400');
-    await userEvent.tab();
-
-    expect(postMock).toHaveBeenCalledWith(
-      configUrl,
-      expect.objectContaining({data: {threshold: '400'}})
-    );
-
-    expect(input).toHaveValue('400');
   });
 
   // Two sequential saves and project refetches can exceed 5s on shared CI workers.
@@ -298,151 +237,6 @@ describe('projectPerformance', () => {
 
     expect(await screen.findByText('Failed to save')).toBeInTheDocument();
     expect(prioritySwitch).not.toBeChecked();
-  });
-
-  it('resets threshold settings', async () => {
-    const initialThreshold = {id: project.id, threshold: '300', metric: 'duration'};
-    let currentThreshold = initialThreshold;
-    const thresholdGetMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'GET',
-      body: () => currentThreshold,
-    });
-    const thresholdPostMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'POST',
-      body: (_url: string, options: {data: Partial<typeof currentThreshold>}) => {
-        currentThreshold = {...currentThreshold, ...options.data};
-        return currentThreshold;
-      },
-    });
-    const thresholdDeleteMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'DELETE',
-      body: () => {
-        currentThreshold = initialThreshold;
-        return {};
-      },
-    });
-
-    render(<ProjectPerformance />, {initialRouterConfig});
-
-    await selectEvent.select(
-      await screen.findByText('Transaction Duration'),
-      'Largest Contentful Paint'
-    );
-    await waitFor(() => {
-      expect(thresholdPostMock).toHaveBeenCalledWith(
-        configUrl,
-        expect.objectContaining({data: {metric: 'lcp'}})
-      );
-    });
-
-    const input = await screen.findByRole('textbox', {
-      name: 'Response Time Threshold (ms)',
-    });
-    await userEvent.clear(input);
-    await userEvent.type(input, '400');
-    await userEvent.tab();
-    await waitFor(() => {
-      expect(thresholdPostMock).toHaveBeenCalledWith(
-        configUrl,
-        expect.objectContaining({data: {threshold: '400'}})
-      );
-      expect(
-        screen.getByRole('textbox', {name: 'Response Time Threshold (ms)'})
-      ).toHaveValue('400');
-    });
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Reset All'}));
-
-    await waitFor(() => {
-      expect(thresholdDeleteMock).toHaveBeenCalled();
-      expect(thresholdGetMock).toHaveBeenCalledTimes(2);
-      expect(screen.getByText('Transaction Duration')).toBeInTheDocument();
-      expect(
-        screen.getByRole('textbox', {name: 'Response Time Threshold (ms)'})
-      ).toHaveValue('300');
-    });
-  });
-
-  it('serializes metric and threshold updates', async () => {
-    const firstUpdate = Promise.withResolvers<{
-      id: string;
-      metric: string;
-      threshold: string;
-    }>();
-    let updateCount = 0;
-    const thresholdPostMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'POST',
-      body: () => {
-        updateCount += 1;
-        return updateCount === 1
-          ? firstUpdate.promise
-          : {id: project.id, metric: 'lcp', threshold: '400'};
-      },
-    });
-
-    render(<ProjectPerformance />, {initialRouterConfig});
-
-    await selectEvent.select(
-      await screen.findByText('Transaction Duration'),
-      'Largest Contentful Paint'
-    );
-    await waitFor(() => expect(thresholdPostMock).toHaveBeenCalledTimes(1));
-
-    const input = screen.getByRole('textbox', {name: 'Response Time Threshold (ms)'});
-    await userEvent.clear(input);
-    await userEvent.type(input, '400');
-    await userEvent.tab();
-
-    expect(thresholdPostMock).toHaveBeenCalledTimes(1);
-
-    firstUpdate.resolve({id: project.id, metric: 'lcp', threshold: '300'});
-
-    await waitFor(() => expect(thresholdPostMock).toHaveBeenCalledTimes(2));
-    expect(thresholdPostMock).toHaveBeenLastCalledWith(
-      configUrl,
-      expect.objectContaining({data: {threshold: '400'}})
-    );
-  });
-
-  it('prevents threshold edits from racing with reset', async () => {
-    const save = Promise.withResolvers<{id: string; metric: string; threshold: string}>();
-    const thresholdPostMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'POST',
-      body: () => save.promise,
-    });
-    const pendingReset = Promise.withResolvers<Record<string, never>>();
-    const thresholdDeleteMock = MockApiClient.addMockResponse({
-      url: configUrl,
-      method: 'DELETE',
-      body: () => pendingReset.promise,
-    });
-
-    render(<ProjectPerformance />, {initialRouterConfig});
-
-    const input = await screen.findByRole('textbox', {
-      name: 'Response Time Threshold (ms)',
-    });
-    const resetButton = screen.getByRole('button', {name: 'Reset All'});
-
-    await userEvent.clear(input);
-    await userEvent.type(input, '400');
-    await userEvent.tab();
-
-    expect(thresholdPostMock).toHaveBeenCalled();
-    expect(resetButton).toBeDisabled();
-
-    save.resolve({id: project.id, metric: 'duration', threshold: '400'});
-    await waitFor(() => expect(resetButton).toBeEnabled());
-
-    await userEvent.click(resetButton);
-
-    expect(thresholdDeleteMock).toHaveBeenCalled();
-    expect(input).toBeDisabled();
   });
 
   it('renders detector threshold configuration - admin ui', async () => {

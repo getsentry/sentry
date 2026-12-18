@@ -30,12 +30,12 @@ export enum TransactionThresholdMetric {
   LARGEST_CONTENTFUL_PAINT = 'lcp',
 }
 
-export interface ThresholdResponse {
+interface ThresholdResponse {
   metric: TransactionThresholdMetric;
   threshold: number;
 }
 
-export function projectTransactionThresholdApiOptions({
+function projectTransactionThresholdApiOptions({
   organization,
   project,
 }: {

@@ -9,19 +9,15 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {DisplayModes, SavedQueryDatasets} from 'sentry/utils/discover/types';
-import {omit} from 'sentry/utils/object/omit';
+import {DisplayModes} from 'sentry/utils/discover/types';
 import {pick} from 'sentry/utils/object/pick';
 import {usePerformanceDisplayType} from 'sentry/utils/performance/contexts/performanceDisplayContext';
 import {encodeSort} from 'sentry/utils/queryString';
-import * as qs from 'sentry/utils/url/qs';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
-import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {GenericPerformanceWidgetDataType} from 'sentry/views/performance/landing/widgets/types';
 import {
   _setChartSetting,
@@ -165,8 +161,6 @@ function WidgetInteractiveTitle({
   const navigate = useNavigate();
   const organization = useOrganization();
   const menuOptions: Array<SelectOption<string>> = [];
-  const useEap = useInsightsEap();
-
   const settingsMap = useWidgetDefinitions();
   for (const setting of allowedCharts) {
     const options = settingsMap[setting];
@@ -180,11 +174,7 @@ function WidgetInteractiveTitle({
   const chartDefinition = settingsMap[chartSetting];
 
   if (chartDefinition.allowsOpenInDiscover) {
-    if (useEap) {
-      menuOptions.push({label: t('Open in Explore'), value: 'open_in_explore'});
-    } else {
-      menuOptions.push({label: t('Open in Explore'), value: 'open_in_discover'});
-    }
+    menuOptions.push({label: t('Open in Explore'), value: 'open_in_explore'});
   }
 
   const handleChange = (option: {value: string | number}) => {
@@ -203,8 +193,6 @@ function WidgetInteractiveTitle({
           groupBy: eventView.fields.map(field => field.field),
         })
       );
-    } else if (option.value === 'open_in_discover') {
-      navigate(getEventViewDiscoverPath(organization, eventView));
     } else {
       setChartSetting(option.value as PerformanceWidgetSetting);
     }
@@ -236,25 +224,6 @@ const StyledCompactSelect = styled(CompactSelect)`
     font-size: ${p => p.theme.font.size.lg};
   }
 `;
-
-const getEventViewDiscoverPath = (
-  organization: Organization,
-  eventView: EventView
-): string => {
-  const discoverUrlTarget = eventView.getResultsViewUrlTarget(
-    organization,
-    false,
-    hasDatasetSelector(organization) ? SavedQueryDatasets.TRANSACTIONS : undefined
-  );
-
-  // The landing page EventView has some additional conditions, but
-  // `EventView#getResultsViewUrlTarget` omits those! Get them manually
-  discoverUrlTarget.query.query = eventView.getQueryWithAdditionalConditions();
-
-  return `${discoverUrlTarget.pathname}?${qs.stringify(
-    omit(discoverUrlTarget.query, ['widths']) // Column widths are not useful in this case
-  )}`;
-};
 
 /**
  * Constructs an `EventView` that matches a widget's chart definition.

@@ -6,9 +6,9 @@ import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useProjects} from 'sentry/utils/useProjects';
 import {isCrossPlatform} from 'sentry/views/insights/mobile/screenload/utils';
 
-export const PLATFORM_LOCAL_STORAGE_KEY = 'mobile-performance-platform';
-export const PLATFORM_QUERY_PARAM = 'platform';
-export const DEFAULT_PLATFORM = 'Android';
+const PLATFORM_LOCAL_STORAGE_KEY = 'mobile-performance-platform';
+const PLATFORM_QUERY_PARAM = 'platform';
+const DEFAULT_PLATFORM = 'Android';
 
 export function useCrossPlatformProject() {
   const {selection} = usePageFilters();

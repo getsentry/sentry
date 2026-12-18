@@ -11,10 +11,6 @@ import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {PageAlert, PageAlertProvider} from 'sentry/utils/performance/contexts/pageAlert';
 import {PerformanceDisplayContext} from 'sentry/utils/performance/contexts/performanceDisplayContext';
-import {
-  generateGenericPerformanceEventView,
-  generateMobilePerformanceEventView,
-} from 'sentry/views/performance/data';
 import {QUERY_LIMIT_PARAM} from 'sentry/views/performance/landing/widgets/utils';
 import {PerformanceWidgetSetting} from 'sentry/views/performance/landing/widgets/widgetDefinitions';
 import {ProjectPerformanceType} from 'sentry/views/performance/utils';
@@ -27,7 +23,7 @@ const initializeData = (query = {}, rest: InitializeDataSettings = {}) => {
     ...rest,
   });
 
-  data.eventView.additionalConditions.addFilterValues('transaction.op', ['pageload']);
+  data.eventView.additionalConditions.addFilterValues('span.op', ['pageload']);
 
   return data;
 };
@@ -173,7 +169,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
         query: expect.objectContaining({
           interval: '1h',
           partial: '1',
-          query: 'transaction.op:pageload',
+          query: 'span.op:pageload',
           statsPeriod: '28d',
           yAxis: 'epm()',
         }),
@@ -239,7 +235,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
         query: expect.objectContaining({
           interval: '1h',
           partial: '1',
-          query: 'transaction.op:pageload',
+          query: 'span.op:pageload',
           statsPeriod: '14d',
           yAxis: 'epm()',
         }),
@@ -268,7 +264,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
         query: expect.objectContaining({
           interval: '1h',
           partial: '1',
-          query: 'transaction.op:pageload',
+          query: 'span.op:pageload',
           statsPeriod: '14d',
           yAxis: 'failure_rate()',
         }),
@@ -380,7 +376,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
           per_page: QUERY_LIMIT_PARAM,
           project: ['-42'],
           query:
-            'has:sentry.normalized_description has:span.group span.category:db !span.op:[db.sql.room,db.redis] transaction.op:pageload',
+            'has:sentry.normalized_description has:span.group span.category:db !span.op:[db.sql.room,db.redis] span.op:pageload',
           sort: '-time_spent_percentage()',
           statsPeriod: '7d',
         }),
@@ -471,7 +467,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
           per_page: QUERY_LIMIT_PARAM,
           project: ['-42'],
           query:
-            'has:sentry.normalized_description !sentry.normalized_description:browser-extension://* resource.render_blocking_status:blocking ( span.op:resource.script OR file_extension:css OR file_extension:[woff,woff2,ttf,otf,eot] OR file_extension:[jpg,jpeg,png,gif,svg,webp,apng,avif] OR span.op:resource.img ) transaction.op:pageload',
+            'has:sentry.normalized_description !sentry.normalized_description:browser-extension://* resource.render_blocking_status:blocking ( span.op:resource.script OR file_extension:css OR file_extension:[woff,woff2,ttf,otf,eot] OR file_extension:[jpg,jpeg,png,gif,svg,webp,apng,avif] OR span.op:resource.img ) span.op:pageload',
           sort: '-time_spent_percentage()',
           statsPeriod: '7d',
         }),
@@ -619,7 +615,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
           noPagination: true,
           per_page: QUERY_LIMIT_PARAM,
           project: ['-42'],
-          query: 'transaction.op:pageload count():>1 avg(measurements.frames_slow):>0',
+          query: 'span.op:pageload count():>1 avg(measurements.frames_slow):>0',
           sort: '-avg(measurements.frames_slow)',
           statsPeriod: '7d',
         }),
@@ -655,7 +651,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
           noPagination: true,
           per_page: QUERY_LIMIT_PARAM,
           project: ['-42'],
-          query: 'transaction.op:pageload count():>1 avg(measurements.frames_slow):>0',
+          query: 'span.op:pageload count():>1 avg(measurements.frames_slow):>0',
           sort: '-avg(measurements.frames_slow)',
           statsPeriod: '7d',
         }),
@@ -696,7 +692,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
           noPagination: true,
           per_page: QUERY_LIMIT_PARAM,
           project: ['-42'],
-          query: 'transaction.op:pageload count():>1 avg(measurements.frames_frozen):>0',
+          query: 'span.op:pageload count():>1 avg(measurements.frames_frozen):>0',
           sort: '-avg(measurements.frames_frozen)',
           statsPeriod: '7d',
         }),
@@ -798,73 +794,6 @@ describe('Performance > Widgets > WidgetContainer', () => {
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({query: expect.not.stringContaining('release:')}),
-      })
-    );
-  });
-
-  it('queries slow screens by TTID spans without the transaction event type when the event view is for AM1', async () => {
-    const data = initializeData();
-    data.eventView = generateMobilePerformanceEventView(
-      data.location,
-      data.projects,
-      generateGenericPerformanceEventView(data.location, false),
-      false
-    );
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/releases/',
-      body: [{version: '1.0.0', dateCreated: '2024-01-01T00:00:00Z'}],
-    });
-    const listMock = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events/',
-      body: {
-        data: [
-          {
-            transaction: 'MainActivity',
-            'project.id': 1,
-            'avg(measurements.time_to_initial_display)': 100,
-            'count()': 10,
-          },
-        ],
-        meta: {},
-      },
-      match: [
-        MockApiClient.matchQuery({
-          referrer: 'api.insights.generic-widget-chart.slow-screens-by-ttid',
-        }),
-      ],
-    });
-    const chartMock = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-stats/',
-      body: {'1.0.0': {data: [[1704067200, [{count: 100}]]], order: 0}},
-      match: [MockApiClient.matchQuery({referrer: 'performance-line-chart-widget'})],
-    });
-
-    render(
-      <WrappedComponent
-        data={data}
-        defaultChartSetting={PerformanceWidgetSetting.SLOW_SCREENS_BY_TTID}
-      />,
-      {initialRouterConfig: data.initialRouterConfig}
-    );
-
-    expect(await screen.findByText('MainActivity')).toBeInTheDocument();
-    await waitFor(() => expect(chartMock).toHaveBeenCalled());
-    expect(listMock).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        query: expect.objectContaining({
-          dataset: 'spans',
-          query: 'span.op:ui.load is_transaction:true',
-        }),
-      })
-    );
-    expect(chartMock).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        query: expect.objectContaining({
-          dataset: 'spans',
-          query: 'span.op:ui.load transaction:MainActivity is_transaction:true',
-        }),
       })
     );
   });
