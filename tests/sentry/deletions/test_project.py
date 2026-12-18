@@ -337,11 +337,27 @@ class DeleteWorkflowEngineModelsTest(DeleteProjectTest):
         ).exists()
         assert not DataCondition.objects.filter(id=self.detector_trigger.id).exists()
 
-    def test_not_delete_workflow(self) -> None:
+    def test_delete_workflow_only_linked_to_deleted_project(self) -> None:
         self.ScheduledDeletion.schedule(instance=self.workflow_engine_project, days=0)
 
         with self.tasks():
             run_scheduled_deletions()
 
         assert not DetectorWorkflow.objects.filter(id=self.detector_workflow.id).exists()
+        assert not Workflow.objects.filter(id=self.workflow.id).exists()
+
+    def test_not_delete_workflow_linked_to_other_project(self) -> None:
+        other_project = self.create_project(name="other_workflow_engine_test")
+        other_detector = self.create_detector(name="other_detector", project=other_project)
+        other_detector_workflow = self.create_detector_workflow(
+            detector=other_detector, workflow=self.workflow
+        )
+
+        self.ScheduledDeletion.schedule(instance=self.workflow_engine_project, days=0)
+
+        with self.tasks():
+            run_scheduled_deletions()
+
+        assert not DetectorWorkflow.objects.filter(id=self.detector_workflow.id).exists()
+        assert DetectorWorkflow.objects.filter(id=other_detector_workflow.id).exists()
         assert Workflow.objects.filter(id=self.workflow.id).exists()
