@@ -12,7 +12,7 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/semgrep.yml'
   schedule:
-    - cron: '0 6 * * *'
+    - cron: '37 6 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +25,9 @@ jobs:
   scan:
     name: semgrep ci
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    # Cross-file analysis gives up after 3 hours and rescans single-file, so
+    # the job needs room for both.
+    timeout-minutes: 300
     permissions:
       contents: read
     container:
@@ -41,6 +43,8 @@ jobs:
         if: github.event_name == 'push'
         run: semgrep ci --supply-chain
 
+      # Semgrep recommends 8 GB per job for cross-file analysis. Standard
+      # runners have 16 GB.
       - name: Full scan
         if: github.event_name != 'push'
-        run: semgrep ci
+        run: semgrep ci --jobs 2
