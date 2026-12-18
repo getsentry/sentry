@@ -583,8 +583,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
         ``nextFireAt`` is when the automation next starts a run on its schedule, or null
-        if it isn't scheduled to run. Runs are spread out, so it is up to an hour after
-        the time the cron schedule reads.
+        if it isn't scheduled to run.
         ``dateLastRun`` is the latest visible run's creation time and ``lastRunStatus``
         is its status (null for older runs that predate status tracking). Both are
         omitted if no runs are visible under the runs endpoint's project-scope rules.
