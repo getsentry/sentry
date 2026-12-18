@@ -5,7 +5,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {ChecklistProduct} from './getPlatformProducts';
 import type {RepoSelection} from './useChecklistScmData';
 
-export const CHECKLIST_STEPS = [
+const CHECKLIST_STEPS = [
   'connect-code',
   'framework',
   'products',

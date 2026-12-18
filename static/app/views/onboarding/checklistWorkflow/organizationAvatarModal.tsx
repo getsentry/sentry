@@ -2,7 +2,7 @@ import {Fragment} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {OrganizationAvatarChooser} from 'sentry/components/avatarChooser/organizationAvatarChooser';
 import {t} from 'sentry/locale';
@@ -13,9 +13,7 @@ function OrganizationAvatarModal({Body, Header}: ModalRenderProps) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Organization avatar')}</Heading>
-      </Header>
+      <Header title={t('Organization avatar')} />
       <Body>
         {/* Says the logo is optional here, not in the shared chooser, so org
             settings keeps its own wording. */}

@@ -4,10 +4,10 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {IconUser} from '@sentry/icons/user';
 
 import {Button} from '@sentry/scraps/button';
+import {DisabledTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {isJavaScriptPlatform} from 'sentry/components/onboarding/gettingStartedDoc/utils';
@@ -57,31 +57,24 @@ export function ProductsStep() {
           const isRequired = product === ProductSolution.ERROR_MONITORING;
           const {description, icon, label} = getProductInfo(product);
           return (
-            <Tooltip
+            <FeatureRow
               key={product}
-              title={t('Errors are always included')}
-              disabled={!isRequired}
-              delay={500}
-              skipWrapper
-            >
-              <FeatureRow
-                icon={icon}
-                label={label}
-                description={description}
-                checked={isRequired || checked.includes(product)}
-                isLocked={isRequired}
-                onChange={isOn =>
-                  setProducts(
-                    isOn
-                      ? availableProducts.filter(
-                          item => item === product || checked.includes(item)
-                        )
-                      : checked.filter(item => item !== product),
-                    dataCollection(userInfo)
-                  )
-                }
-              />
-            </Tooltip>
+              icon={icon}
+              label={label}
+              description={description}
+              checked={isRequired || checked.includes(product)}
+              lockedReason={isRequired ? t('Errors are always included') : undefined}
+              onChange={isOn =>
+                setProducts(
+                  isOn
+                    ? availableProducts.filter(
+                        item => item === product || checked.includes(item)
+                      )
+                    : checked.filter(item => item !== product),
+                  dataCollection(userInfo)
+                )
+              }
+            />
           );
         })}
         {hasDataCollection ? (
@@ -107,9 +100,9 @@ interface FeatureRowProps {
   label: string;
   onChange: (isOn: boolean) => void;
   /**
-   * On and cannot be turned off.
+   * Why the feature is on and cannot be turned off.
    */
-  isLocked?: boolean;
+  lockedReason?: string;
 }
 
 /**
@@ -120,10 +113,11 @@ function FeatureRow({
   checked,
   description,
   icon: Icon,
-  isLocked = false,
   label,
+  lockedReason,
   onChange,
 }: FeatureRowProps) {
+  const isLocked = lockedReason !== undefined;
   return (
     <Flex
       as="label"
@@ -141,7 +135,10 @@ function FeatureRow({
           <Icon size="sm" variant="secondary" aria-hidden />
         </Flex>
         <Stack gap="xs" minWidth="0">
-          <Text bold>{label}</Text>
+          <Flex align="center" gap="xs">
+            <Text bold>{label}</Text>
+            {isLocked ? <DisabledTip title={lockedReason} size="xs" /> : null}
+          </Flex>
           <Text variant="muted" bold={false} textWrap="pretty">
             {description}
           </Text>
