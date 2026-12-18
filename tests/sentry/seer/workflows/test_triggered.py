@@ -8,8 +8,8 @@ from sentry.models.activity import Activity
 from sentry.seer.models.workflow import SeerWorkflowRun, SeerWorkflowStrategy
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
 from sentry.seer.workflows.base import IssueTrigger, SelectedProjects
-from sentry.seer.workflows.issue_events import IssueEventSettings
 from sentry.seer.workflows.scheduled import start_automation_prompt
+from sentry.seer.workflows.triggered import TriggerSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.services.eventstore.models import GroupEvent
 from sentry.testutils.cases import TestCase
@@ -24,17 +24,17 @@ PROMPT = "Triage this issue."
 
 
 @with_feature("organizations:seer-automations")
-class IssueEventAutomationTest(TestCase):
+class TriggeredAutomationTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.detector = self.create_detector(project=self.project, type=IssueStreamGroupType.slug)
         self.config = Factories.create_seer_workflow_config(
             self.organization,
-            strategy=SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION,
+            strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
             enabled=True,
             service_account_id=1,
             extras={
-                "trigger_settings": IssueEventSettings(
+                "trigger_settings": TriggerSettings(
                     triggers=[IssueTrigger.ISSUE_CREATED, IssueTrigger.ISSUE_RESOLVED]
                 ).dict()
             },

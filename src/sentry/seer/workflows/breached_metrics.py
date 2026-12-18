@@ -26,37 +26,29 @@ from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowExecutionExtras,
     SeerWorkflowRunExecution,
-    SeerWorkflowRunSource,
     SeerWorkflowStrategy,
     WorkflowRunError,
 )
 from sentry.seer.workflows.base import (
-    AcceptedRun,
     ActionAdmission,
     AutomationDefinition,
     ConfigUpdate,
     IgnoredRun,
     IssueTrigger,
     NoSettings,
-    RejectedRun,
     ScopeSelection,
     SelectedMonitors,
     WorkflowUpdateError,
-    lock_config,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.executions import finish_execution_if_outputs_done
 from sentry.services.eventstore.models import GroupEvent
 from sentry.viewer_context import ActorId, ActorType
 from sentry.workflow_engine.models import (
-    Action,
     DataCondition,
-    DataConditionGroup,
-    DataConditionGroupAction,
     Detector,
     DetectorWorkflow,
     Workflow,
-    WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation
@@ -106,20 +98,13 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
         )
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
-        organization_id = update.config.organization_id
         self.set_triggers(workflow, [IssueTrigger.ISSUE_CREATED])
-        action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
-        action_group = DataConditionGroup.objects.create(
-            organization_id=organization_id, logic_type=DataConditionGroup.Type.ALL
-        )
         DataCondition.objects.create(
-            condition_group=action_group,
+            condition_group=self.add_investigation_action(workflow),
             type=Condition.ISSUE_TYPE,
             comparison={"value": MetricIssue.slug},
             condition_result=True,
         )
-        WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=action_group)
-        DataConditionGroupAction.objects.create(condition_group=action_group, action=action)
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         """Callers must authorize and audit the change."""
@@ -182,29 +167,15 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
         except ValidationError:
             return IgnoredRun("invalid_source")
 
-        try:
-            with lock_config(group.organization.id, config_id) as config:
-                if not self.is_enabled(config):
-                    return IgnoredRun("config_disabled")
-                if not self.covers(config, group.project_id, inputs.environment):
-                    return IgnoredRun("out_of_scope")
-
-                run = self.admit_run(
-                    config,
-                    trigger_key=f"issue_created:{group.id}",
-                    source=SeerWorkflowRunSource.EVENT,
-                    inputs=inputs,
-                )
-                if run.rejection is not None:
-                    return RejectedRun(
-                        run=run.lifecycle.get_run(), reason=run.rejection, created=run.created
-                    )
-                if run.created:
-                    run.lifecycle.start()
-                    self.dispatch(config, run.lifecycle, inputs)
-                return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
-        except SeerWorkflowConfig.DoesNotExist:
-            return IgnoredRun("configuration_unavailable")
+        return self.admit_issue_run(
+            group.organization.id,
+            config_id,
+            project_id=group.project_id,
+            environment=inputs.environment,
+            trigger_key=f"issue_created:{group.id}",
+            inputs=inputs,
+            dispatch=lambda config, run: self.dispatch(config, run, inputs),
+        )
 
     def dispatch(
         self, config: SeerWorkflowConfig, run: SeerWorkflowRunLifecycle, inputs: MetricBreachInputs
