@@ -9,7 +9,7 @@ const REPLAY_LOGS_MIN_SUPPORTED_VERSION: Record<string, string | null> = {
   'sentry.cocoa': '9.0.0',
 };
 
-function parseVersion(version: string): number[] | null {
+function parseVersion(version: string): [number, number, number] | null {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
   if (!match) {
     return null;
@@ -23,12 +23,15 @@ function isVersionAtLeast(version: string, minimum: string): boolean {
   if (!parsedVersion || !parsedMinimum) {
     return false;
   }
-  for (let i = 0; i < parsedMinimum.length; i++) {
-    if (parsedVersion[i]! !== parsedMinimum[i]!) {
-      return parsedVersion[i]! > parsedMinimum[i]!;
-    }
+  const [versionMajor, versionMinor, versionPatch] = parsedVersion;
+  const [minimumMajor, minimumMinor, minimumPatch] = parsedMinimum;
+  if (versionMajor !== minimumMajor) {
+    return versionMajor > minimumMajor;
   }
-  return true;
+  if (versionMinor !== minimumMinor) {
+    return versionMinor > minimumMinor;
+  }
+  return versionPatch >= minimumPatch;
 }
 
 export function isLogsUnsupportedBySDK(
