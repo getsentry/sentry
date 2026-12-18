@@ -9,8 +9,10 @@ from unittest.mock import patch
 
 from click.testing import CliRunner, Result
 from django.db import connections, router
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.test import override_settings
 
+from sentry.new_migrations.monkey.special import SafeRunSQL, SqlOperations
 from sentry.runner.commands.migrations import migrations
 from sentry.testutils.cases import TransactionTestCase
 
@@ -92,21 +94,30 @@ class MigrationsRunTest(TransactionTestCase):
 
     def test_sigterm_cancels_running_query(self) -> None:
         original_handler = signal.getsignal(signal.SIGTERM)
+        original_run_sql = SafeRunSQL._run_sql
+        sql_started = threading.Event()
+
+        def run_sql(
+            op: SafeRunSQL, schema_editor: BaseDatabaseSchemaEditor, sqls: SqlOperations
+        ) -> None:
+            sql_started.set()
+            original_run_sql(op, schema_editor, sqls)
 
         def send_sigterm() -> None:
-            # Wait for the command to install its handler, then give the
-            # worker thread a moment to start the slow query.
-            deadline = time.monotonic() + 10
-            while signal.getsignal(signal.SIGTERM) is original_handler:
-                assert time.monotonic() < deadline
-                time.sleep(0.05)
-            time.sleep(0.5)
-            os.kill(os.getpid(), signal.SIGTERM)
+            # Signal only once the operation has started. A signal that arrives
+            # earlier, such as while the migration graph loads, cancels the run
+            # before the operation. A cancel sent just before the query starts
+            # is fine: the command re-sends it every POLL_INTERVAL.
+            if sql_started.wait(timeout=30):
+                os.kill(os.getpid(), signal.SIGTERM)
 
         killer = threading.Thread(target=send_sigterm)
-        with override_settings(
-            INSTALLED_APPS=("fixtures.safe_migrations_apps.migration_test_app",),
-            MIGRATION_MODULES={},
+        with (
+            override_settings(
+                INSTALLED_APPS=("fixtures.safe_migrations_apps.migration_test_app",),
+                MIGRATION_MODULES={},
+            ),
+            patch.object(SafeRunSQL, "_run_sql", run_sql),
         ):
             killer.start()
             start = time.monotonic()
