@@ -73,10 +73,7 @@ from sentry.seer.workflows.breached_metrics import (
     get_monitor_project_ids,
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
-from sentry.seer.workflows.issue_events import (
-    IssueEventSettings,
-    IssueTrigger,
-)
+from sentry.seer.workflows.issue_events import IssueEventSettings, IssueTrigger
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
@@ -997,13 +994,11 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     environments is not None and environments != config_filters.environments
                 )
                 # Nor is resending the stored cron schedules or triggers.
-                trigger_settings = (
-                    ScheduleSettings(cron_schedules=cron_schedules).dict()
-                    if cron_schedules is not None
-                    else IssueEventSettings(triggers=triggers).dict()
-                    if triggers is not None
-                    else None
-                )
+                trigger_settings = None
+                if cron_schedules is not None:
+                    trigger_settings = ScheduleSettings(cron_schedules=cron_schedules).dict()
+                elif triggers is not None:
+                    trigger_settings = IssueEventSettings(triggers=triggers).dict()
                 trigger_settings_changed = (
                     trigger_settings is not None
                     and trigger_settings
