@@ -16,8 +16,6 @@ export type CheckoutFormData = BaseCheckoutData & {
 };
 
 export type CheckoutAPIData = BaseCheckoutData & {
-  paymentIntent?: string;
-  previewToken?: string;
   referrer?: string;
 } & Partial<Reservations>;
 
