@@ -44,11 +44,14 @@ async def proxy_cell_from_org(
     return await proxy_cell_request(cell, request, timeout)
 
 
-# NOTE: this is defined before `proxy_control_from_org` since coding-agents is
-#       a cell endpoint living under the org integrations path, which is
-#       otherwise routed to control
+# NOTE: this is defined before `proxy_control_from_org` since coding-agents and
+#       health are cell endpoints living under the org integrations path, which
+#       is otherwise routed to control
 proxy.route(
-    "/api/0/organizations/<str:org>/integrations/coding-agents",
+    [
+        "/api/0/organizations/<str:org>/integrations/coding-agents",
+        "/api/0/organizations/<str:org>/integrations/health",
+    ],
     methods=["get", "post", "put", "patch", "delete", "head", "options"],
     pipeline=[db.pipe_ctx],
     name="proxy_cell_from_org_integrations",
