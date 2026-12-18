@@ -2922,7 +2922,7 @@
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
   "views/performance/traceDetails/clockDriftIndicators.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 3}
+    "@sentry/scraps/no-direct-tooltip": {"count": 2}
   },
   "views/performance/traceDetails/collapsedGapMarkers.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}

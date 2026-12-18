@@ -2,6 +2,7 @@ import {Fragment, useLayoutEffect, useRef} from 'react';
 import {IconClock} from '@sentry/icons/clock';
 
 import {Tag} from '@sentry/scraps/badge';
+import {InfoText} from '@sentry/scraps/info';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -84,11 +85,11 @@ export function ClockDriftTag({offsetMs}: {offsetMs: number}) {
         );
 
   return (
-    <Tooltip title={title} skipWrapper>
-      <Tag variant="muted" icon={<IconClock />}>
+    <Tag variant="muted" icon={<IconClock />}>
+      <InfoText variant="inherit" title={title}>
         {t('Shifted %s', formatClockDriftOffset(offsetMs))}
-      </Tag>
-    </Tooltip>
+      </InfoText>
+    </Tag>
   );
 }
 
