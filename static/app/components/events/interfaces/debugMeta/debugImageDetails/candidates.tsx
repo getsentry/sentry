@@ -220,6 +220,7 @@ export function Candidates({
             >
               {t('Debug File Candidates')}
               <InfoTip
+                aria-label={t('Debug information files')}
                 title={tct(
                   'These are the Debug Information Files (DIFs) corresponding to this image which have been looked up on [docLink:symbol servers] during the processing of the stacktrace.',
                   {

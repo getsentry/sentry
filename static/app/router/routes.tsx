@@ -434,7 +434,7 @@ export function buildRoutes(): RouteObject[] {
     },
     {
       path: 'subscriptions/',
-      name: t('Subscriptions'),
+      name: t('Marketing Emails'),
       component: make(() => import('sentry/views/settings/account/accountSubscriptions')),
     },
     {

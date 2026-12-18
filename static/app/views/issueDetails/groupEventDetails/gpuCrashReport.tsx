@@ -53,7 +53,7 @@ type Lane = {label: string; stages: Stage[]};
 type MarkerData = {Pipe?: string; Status?: string; Type?: string; frames?: string[]};
 
 type FlowStep = {
-  detail: ReactNode;
+  detail: string;
   icon: ReactNode;
   label: string;
   variant: 'danger' | 'warning' | 'success';
@@ -290,6 +290,7 @@ function StageTag({crash, stage}: {crash: GPUCrashContext; stage: Stage}) {
     >
       <InfoText
         variant="inherit"
+        aria-label={t('GPU crash details')}
         title={
           <Stack gap="xs">
             <Text bold>{t('%s (%s)', stage.name, stage.code)}</Text>

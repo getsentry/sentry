@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
+    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
 ]
 supported-markers = [
-    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
+    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
 ]
 
 [[package]]
@@ -1392,7 +1392,7 @@ source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
 dependencies = [
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (platform_machine == 'aarch64' and sys_platform == 'linux')" },
+    { name = "hf-xet", marker = "platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -3289,7 +3289,7 @@ requires-dist = [
     { name = "sentry-protos", specifier = ">=0.139.0" },
     { name = "sentry-redis-tools", specifier = ">=0.6.0" },
     { name = "sentry-relay", specifier = ">=0.10.4" },
-    { name = "sentry-scm", specifier = ">=4.7.0" },
+    { name = "sentry-scm", specifier = ">=4.8.0" },
     { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.2.0b1" },
     { name = "sentry-usage-accountant", specifier = ">=0.0.10" },
     { name = "sentry-viewercontext", specifier = ">=0.2.0" },
@@ -3505,7 +3505,7 @@ wheels = [
 
 [[package]]
 name = "sentry-scm"
-version = "4.7.0"
+version = "4.8.0"
 source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -3514,9 +3514,9 @@ dependencies = [
     { name = "requests" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://sfw.security.sentry.io/pypi/packages/32/98/7824e7f1fd54d9f8f8dbd9b6f29c234607430ce2a6d50e532f634e3d819c/sentry_scm-4.7.0.tar.gz", hash = "sha256:fa9c09a9ac2cfbcac736317edcc94e66632380988bbd476952825277fe9d9a66", size = 148545, upload-time = "2026-12-16T19:46:12.15Z" }
+sdist = { url = "https://sfw.security.sentry.io/pypi/packages/63/8c/3dd917c98355b6807c0fe6b48cfc83c545261bac4dc27350da1dbffd58a4/sentry_scm-4.8.0.tar.gz", hash = "sha256:f6e39029d8ad3805e6a756b511dd6c14c840a776d01a75b3cf664aa1b3221461", size = 149003, upload-time = "2026-12-18T12:20:10.977Z" }
 wheels = [
-    { url = "https://sfw.security.sentry.io/pypi/packages/a5/f5/772d3a8c254c38507d9a730d61089e2b584a444e680d19e49a041f1dcbe8/sentry_scm-4.7.0-py3-none-any.whl", hash = "sha256:df13b594ab755acc07be2122fecbde0e17fcb1cdf83b207f195aafd628e2f459", size = 166158, upload-time = "2026-12-16T19:46:10.836Z" },
+    { url = "https://sfw.security.sentry.io/pypi/packages/fb/9d/0e2b43cd4d695b5095e8d172f01d4663f0319a8ba49a4f56057f28c3ea85/sentry_scm-4.8.0-py3-none-any.whl", hash = "sha256:921077bdba7252f607ba9d2fe29c3bf5b473f00eccad1454c4ac71ee86072db2", size = 166649, upload-time = "2026-12-18T12:20:09.883Z" },
 ]
 
 [[package]]

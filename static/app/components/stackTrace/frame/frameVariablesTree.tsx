@@ -203,6 +203,7 @@ function Variable({
       // eslint-disable-next-line @sentry/scraps/prefer-info-text -- Omitted values use a plain placeholder without a dotted underline.
       <Tooltip
         skipWrapper
+        aria-label={t('Data scrubbing')}
         title={
           ruleId === undefined ? undefined : getTooltipText({rule_id: ruleId, remark})
         }

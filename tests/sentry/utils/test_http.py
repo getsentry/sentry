@@ -7,16 +7,20 @@ from unittest import mock
 import pytest
 from django.core.handlers.wsgi import LimitedStream
 from django.http import HttpRequest
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 
 from sentry import options
 from sentry.testutils.cases import TestCase
+from sentry.testutils.cell import override_cells
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.silo import create_test_cells
 from sentry.utils.http import (
     BodyWithLength,
     ChunkedEncodingDecoder,
     absolute_uri,
     absolute_uri_for_logging,
     get_origins,
+    is_credentialed_origin,
     is_valid_ip,
     is_valid_origin,
     origin_from_request,
@@ -302,6 +306,52 @@ class OriginFromRequestTestCase(TestCase):
 
         request.META["HTTP_REFERER"] = "http://example.com"
         assert origin_from_request(request) == "http://example.com"
+
+
+@override_settings(
+    SENTRY_BASE_HOSTNAME="sentry.io",
+    ALLOWED_CREDENTIAL_ORIGINS=["https://docs.sentry.io"],
+    SENTRY_NON_APP_SUBDOMAINS=frozenset({"docs", "status"}),
+)
+class IsCredentialedOriginTestCase(TestCase):
+    @pytest.fixture(autouse=True)
+    def setup(self) -> Generator[None]:
+        with (
+            override_cells(create_test_cells("us", "de")),
+            override_options({"system.url-prefix": "https://sentry.io"}),
+        ):
+            yield
+
+    def test_allowed(self) -> None:
+        for origin in [
+            "https://sentry.io",
+            "https://us.sentry.io",
+            "https://acme.sentry.io",
+            "https://docs.sentry.io",
+        ]:
+            assert is_credentialed_origin(origin), origin
+
+    def test_rejected(self) -> None:
+        for origin in [
+            None,
+            "https://evil.com",
+            "https://evilsentry.io",
+            "https://foo.bar.sentry.io",
+            "https://[x.sentry.io",
+            "https://status.sentry.io",
+            "http://acme.sentry.io",
+            "https://acme.sentry.io, https://sentry.io",
+        ]:
+            assert not is_credentialed_origin(origin), origin
+
+    @override_settings(SENTRY_BASE_HOSTNAME=None)
+    def test_no_base_hostname(self) -> None:
+        assert not is_credentialed_origin("https://docs.sentry.io")
+        assert not is_credentialed_origin("https://acme.sentry.io")
+
+    def test_http_allowed_when_url_prefix_is_http(self) -> None:
+        with override_options({"system.url-prefix": "http://sentry.io"}):
+            assert is_credentialed_origin("http://acme.sentry.io")
 
 
 class TestIsValidIP:

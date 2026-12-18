@@ -10,6 +10,8 @@ import {
   type RelativeTimeOptions,
 } from '@sentry/scraps/relativeTime';
 
+import {t} from 'sentry/locale';
+
 interface Props extends Omit<
   React.TimeHTMLAttributes<HTMLTimeElement>,
   'color' | 'title'
@@ -74,6 +76,7 @@ interface Props extends Omit<
 }
 
 export function TimeSince({
+  'aria-label': ariaLabel,
   date,
   disabledAbsoluteTooltip,
   tooltipShowSeconds,
@@ -118,6 +121,8 @@ export function TimeSince({
       dateTime={dateObj?.toISOString()}
       variant={variant}
       maxWidth={maxWidth ?? (showsCard ? RELATIVE_TIME_MAX_WIDTH : undefined)}
+      triggerLabel={ariaLabel}
+      aria-label={typeof tooltipPrefix === 'string' ? tooltipPrefix : t('Timestamp')}
       title={
         disabledAbsoluteTooltip
           ? null

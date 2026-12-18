@@ -68,7 +68,7 @@ interface FieldProps {
    * Explore state that "View similar spans/traces" links on old rows keep.
    */
   similarEventsQueryParams?: SimilarEventsQueryParams;
-  tooltipTitle?: React.ReactNode;
+  tooltipTitle?: string;
   unit?: string;
   usePortalOnDropdown?: boolean;
 }
@@ -274,6 +274,7 @@ function ExploreFieldValue({
       rendered = (
         <ScrapsContainer maxWidth="fit-content">
           <InfoText
+            aria-label={t('Similar traces')}
             title={
               <Text>
                 {tct(
@@ -341,6 +342,7 @@ function ExploreFieldValue({
       rendered = (
         <ScrapsContainer maxWidth="fit-content">
           <InfoText
+            aria-label={t('Similar spans')}
             title={
               <Text>
                 {tct('Span is older than 30 days. [similarSpans] in the past 24 hours.', {
