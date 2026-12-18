@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
 from typing import Any, TypeVar, get_type_hints, is_typeddict
 
+import msgspec
 from drf_spectacular.drainage import get_override, set_override
 from rest_framework.serializers import BaseSerializer
 
@@ -175,19 +176,22 @@ def _check_deprecated_against(klass: type, deprecate: Mapping[str, DeprecatedFie
     field has a date
     """
     is_request_serializer = isinstance(klass, type) and issubclass(klass, BaseSerializer)
+    is_struct = isinstance(klass, type) and issubclass(klass, msgspec.Struct)
     if is_typeddict(klass):
         fields = set(getattr(klass, "__required_keys__", ())) | set(
             getattr(klass, "__optional_keys__", ())
         )
     elif is_request_serializer:
         fields = set(getattr(klass, "_declared_fields", {}))
+    elif is_struct:
+        fields = {field.encode_name or field.name for field in msgspec.structs.fields(klass)}
     else:
         raise TypeError(
             f"{klass.__name__} declares deprecate=, which needs a TypedDict or a request "
             f"serializer to check the replacement against."
         )
     for path, field in deprecate.items():
-        if is_request_serializer and field.date is not None:
+        if (is_request_serializer or is_struct) and field.date is not None:
             # nothing browns out request fields, so a date would promise a brownout that won't happen
             raise ValueError(
                 f"deprecate[{path!r}] on {klass.__name__} has a date, but request fields have "
