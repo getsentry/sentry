@@ -6,7 +6,7 @@ import {SubscriptionContext} from 'getsentry/views/subscriptionContext';
 
 export const settingsRoutes = (): SentryRouteObject => ({
   children: [
-    {path: 'billing/history/', redirectTo: '/settings/:orgId/billing/usage/'},
+    {path: 'billing/history/', redirectTo: '/settings/:orgId/stats/'},
     {path: 'subscription/cancel/', redirectTo: '/settings/:orgId/billing/cancel/'},
     {
       handle: {
@@ -37,11 +37,7 @@ export const settingsRoutes = (): SentryRouteObject => ({
           name: 'Overview',
           component: make(() => import('getsentry/views/subscriptionPage/overview')),
         },
-        {
-          path: 'usage/',
-          name: 'Usage History',
-          component: make(() => import('getsentry/views/subscriptionPage/usageHistory')),
-        },
+        {path: 'usage/', redirectTo: '/settings/:orgId/stats/'},
         {
           path: 'receipts/',
           name: 'Receipts',

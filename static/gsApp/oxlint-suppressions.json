@@ -245,10 +245,6 @@
   "views/subscriptionPage/usageAlert.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/subscriptionPage/usageHistory.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3},
-    "@sentry/scraps/no-manual-table": {"count": 14}
-  },
   "views/subscriptionPage/usageLog.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
