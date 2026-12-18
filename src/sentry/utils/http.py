@@ -293,6 +293,8 @@ def is_credentialed_origin(origin: str | None) -> bool:
     from sentry.types.cell import get_global_directory
 
     basehost = settings.SENTRY_BASE_HOSTNAME
+    # A comma means several Origin headers were joined into one value, and that
+    # value can still end with the base host. Browsers send exactly one origin.
     if not basehost or not origin or "," in origin:
         return False
 

@@ -235,6 +235,8 @@ def apply_cors_headers(
     else:
         response["Access-Control-Allow-Origin"] = origin
 
+    # TODO: Remove legacy_allowed and api.cors.enforce-credentialed-origins once
+    # the logs show enforcement is safe, leaving only is_credentialed_origin.
     basehost = settings.SENTRY_BASE_HOSTNAME
     legacy_allowed = bool(
         basehost
