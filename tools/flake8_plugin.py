@@ -708,6 +708,37 @@ def _looks_like_a_class_variable(func: ast.expr) -> bool:
     return name.endswith(("_cls", "serializer", "validator"))
 
 
+def _msgspec_validator(node: ast.Call) -> tuple[ast.expr, str] | None:
+    qualified = _name_of(node.func)
+    if qualified == "msgspec.convert":
+        data_arg = (
+            node.args[0]
+            if node.args
+            else next((kw.value for kw in node.keywords if kw.arg == "obj"), None)
+        )
+        schema = (
+            node.args[1]
+            if len(node.args) > 1
+            else next((kw.value for kw in node.keywords if kw.arg == "type"), None)
+        )
+    elif qualified == "msgspec.json.decode":
+        data_arg = (
+            node.args[0]
+            if node.args
+            else next((kw.value for kw in node.keywords if kw.arg == "buf"), None)
+        )
+        schema = (
+            node.args[1]
+            if len(node.args) > 1
+            else next((kw.value for kw in node.keywords if kw.arg == "type"), None)
+        )
+    else:
+        return None
+    if data_arg is None or schema is None:
+        return None
+    return data_arg, _name_of(schema).rsplit(".", 1)[-1]
+
+
 def _is_request(node: ast.expr) -> bool:
     """The handler's request argument, as `request` or `self.request`."""
     if isinstance(node, ast.Name):
@@ -2543,6 +2574,8 @@ class SentryVisitor(ast.NodeVisitor):
             kw.arg == "data" for kw in node.keywords
         ):
             return
+        if _msgspec_validator(node) is not None:
+            return
         name = _name_of(func).rsplit(".", 1)[-1]
         if name in _CONTAINER_OPS:
             return
@@ -2564,6 +2597,21 @@ class SentryVisitor(ast.NodeVisitor):
     def _record_validator(self, node: ast.Call) -> None:
         """A serializer built from the query string or the request body."""
         ctx = self._input_stack[-1]
+        msgspec_validator = _msgspec_validator(node)
+        if msgspec_validator is not None:
+            data_arg, name = msgspec_validator
+            source = ctx.source_of(data_arg)
+            if source is not None:
+                ctx.validated_sources.append((source, name))
+            if ctx.is_query(data_arg):
+                ctx.query_validators.append((_start_and_end(node), name))
+            elif ctx.is_body(data_arg):
+                ctx.body_validators.append((_start_and_end(node), name))
+            else:
+                placeholder = ctx.param_source_of(data_arg)
+                if placeholder is not None:
+                    ctx.param_validators.append((_start_and_end(node), name, placeholder))
+            return
         for keyword in node.keywords:
             if keyword.arg != "data":
                 continue

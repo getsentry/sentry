@@ -12,6 +12,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import Direction
 
 from sentry.api.serializers.rest_framework.base import snake_to_camel_case
+from sentry.apidocs.msgspec_schema import msgspec_struct_schema
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 from sentry.conf.server import GRANULAR_SCOPES
 
@@ -339,6 +340,17 @@ class SentryInlineResponseSerializerExtension(_TypedExtension, OpenApiSerializer
 
     def map_serializer(self, auto_schema: AutoSchema, direction: Direction) -> Any:
         return resolve_type_hint(self.target.typeSchema)
+
+
+class MsgspecStructSerializerExtension(_TypedExtension, OpenApiSerializerExtension):
+    target_class = "msgspec.Struct"
+    match_subclasses = True
+
+    def get_name(self, auto_schema: AutoSchema, direction: Direction) -> str:
+        return self.target.__name__
+
+    def map_serializer(self, auto_schema: AutoSchema, direction: Direction) -> dict[str, Any]:
+        return msgspec_struct_schema(self.target)
 
 
 class SentryAppIssueActionSerializerExtension(_TypedExtension, OpenApiSerializerExtension):
