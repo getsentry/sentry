@@ -174,12 +174,12 @@ const ENVIRONMENTS = ['production', 'staging', 'development'];
  */
 const ALL_ENVIRONMENTS = '__all__';
 
-type CreateScheduledAutomationFormProps = CreateAutomationFormProps & {
+type CreateInvestigationAutomationFormProps = CreateAutomationFormProps & {
   kind: 'custom' | 'agentic_triage';
 };
 
-export function ScheduledInvestigationForm(
-  props: CreateScheduledAutomationFormProps | EditAutomationFormProps
+export function InvestigationAutomationForm(
+  props: CreateInvestigationAutomationFormProps | EditAutomationFormProps
 ) {
   const organization = useOrganization();
   const navigate = useNavigate();

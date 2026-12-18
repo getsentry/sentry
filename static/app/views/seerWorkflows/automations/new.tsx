@@ -17,8 +17,8 @@ import {
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
+import {InvestigationAutomationForm} from './investigationAutomationForm';
 import {MetricAutomationForm} from './metricAutomationForm';
-import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
 
 const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as const;
 
@@ -117,7 +117,7 @@ export default function NewAutomationPage() {
             {start === 'breached_metrics' ? (
               <MetricAutomationForm mode="create" />
             ) : (
-              <ScheduledInvestigationForm mode="create" kind={start} />
+              <InvestigationAutomationForm mode="create" kind={start} />
             )}
           </Stack>
         )}

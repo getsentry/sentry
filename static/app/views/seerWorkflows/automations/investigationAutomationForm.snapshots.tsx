@@ -6,7 +6,7 @@ import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
 
-import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
+import {InvestigationAutomationForm} from './investigationAutomationForm';
 import {
   AutomationSnapshotFrame,
   freezeSnapshotTime,
@@ -82,7 +82,7 @@ function renderEdit(
     : undefined;
   return (
     <AutomationSnapshotFrame width={width} queryClient={queryClient}>
-      <ScheduledInvestigationForm
+      <InvestigationAutomationForm
         mode="edit"
         config={config}
         formId="automation-config-7"
@@ -96,7 +96,7 @@ function renderEdit(
   );
 }
 
-describe('ScheduledInvestigationForm', () => {
+describe('InvestigationAutomationForm', () => {
   freezeSnapshotTime();
 
   loadSnapshotProjects([
@@ -112,7 +112,7 @@ describe('ScheduledInvestigationForm', () => {
     'create',
     () => (
       <AutomationSnapshotFrame width={1024}>
-        <ScheduledInvestigationForm mode="create" kind="agentic_triage" />
+        <InvestigationAutomationForm mode="create" kind="agentic_triage" />
       </AutomationSnapshotFrame>
     ),
     wide
@@ -122,7 +122,7 @@ describe('ScheduledInvestigationForm', () => {
     'create-all-projects',
     () => (
       <AutomationSnapshotFrame width={1024} organization={ownerOrganization}>
-        <ScheduledInvestigationForm mode="create" kind="agentic_triage" />
+        <InvestigationAutomationForm mode="create" kind="agentic_triage" />
       </AutomationSnapshotFrame>
     ),
     wide
@@ -132,7 +132,7 @@ describe('ScheduledInvestigationForm', () => {
     'create-custom',
     () => (
       <AutomationSnapshotFrame width={1024} organization={ownerOrganization}>
-        <ScheduledInvestigationForm mode="create" kind="custom" />
+        <InvestigationAutomationForm mode="create" kind="custom" />
       </AutomationSnapshotFrame>
     ),
     wide

@@ -17,9 +17,9 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import AutomationConfiguration from './detail/configuration';
 import AutomationDetail from './detail';
-import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
+import {InvestigationAutomationForm} from './investigationAutomationForm';
 
-describe('ScheduledInvestigationForm', () => {
+describe('InvestigationAutomationForm', () => {
   const access = [
     ...OrganizationFixture().access,
     'event:read',
@@ -92,7 +92,7 @@ describe('ScheduledInvestigationForm', () => {
         body: config,
       });
       const {router} = render(
-        <ScheduledInvestigationForm mode="create" kind="agentic_triage" />,
+        <InvestigationAutomationForm mode="create" kind="agentic_triage" />,
         {
           organization,
           initialRouterConfig: {
@@ -134,7 +134,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="custom" />, {organization});
+      render(<InvestigationAutomationForm mode="create" kind="custom" />, {organization});
 
       expect(screen.getByRole('textbox', {name: 'Name'})).toHaveValue(
         'Custom automation'
@@ -170,7 +170,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -202,7 +202,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -239,7 +239,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -273,7 +273,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -293,7 +293,7 @@ describe('ScheduledInvestigationForm', () => {
     });
 
     it('defaults to the first accessible project without all-project access', () => {
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization: memberOrganization,
       });
 
@@ -312,7 +312,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -330,7 +330,7 @@ describe('ScheduledInvestigationForm', () => {
         body: config,
       });
       ProjectsStore.loadInitialData([]);
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization: memberOrganization,
       });
 
@@ -353,7 +353,7 @@ describe('ScheduledInvestigationForm', () => {
         statusCode: 400,
         body: {detail: 'Automations are limited to 10 per organization.'},
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -371,7 +371,7 @@ describe('ScheduledInvestigationForm', () => {
 
   describe('scope and service account', () => {
     it('includes scope projects in the service account and locks them', async () => {
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -391,7 +391,7 @@ describe('ScheduledInvestigationForm', () => {
     });
 
     it('drops a project from the service account when it leaves the scope, even if it was added manually first', async () => {
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -431,7 +431,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -466,7 +466,7 @@ describe('ScheduledInvestigationForm', () => {
         method: 'POST',
         body: config,
       });
-      render(<ScheduledInvestigationForm mode="create" kind="agentic_triage" />, {
+      render(<InvestigationAutomationForm mode="create" kind="agentic_triage" />, {
         organization,
       });
 
@@ -495,7 +495,7 @@ describe('ScheduledInvestigationForm', () => {
   describe('edit', () => {
     function EditForm({editConfig}: {editConfig: typeof config}) {
       return (
-        <ScheduledInvestigationForm
+        <InvestigationAutomationForm
           mode="edit"
           config={editConfig}
           formId="automation-form"
