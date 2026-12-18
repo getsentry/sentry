@@ -7,6 +7,10 @@ ID. `ad2-log-observations` reads that topic and logs each observation, and
 `ad2-aggregate-observations` aggregates it into series values per time bucket (1/N of
 a minute) and produces each closed bucket to `ad2-series-buckets`, one message per
 project and bucket. `ad2-log-series-buckets` logs those values.
+
+Each stage also sends `Progress` for its input partitions to every partition of its
+output topic. The aggregator closes buckets against the slowest extraction source, and
+the next stage can do the same with the aggregator's.
 """
 
 from __future__ import annotations
@@ -15,7 +19,8 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from arroyo.backends.abstract import Producer, ProducerFuture
 from arroyo.backends.kafka import KafkaPayload, KafkaProducer
@@ -25,24 +30,36 @@ from arroyo.processing.strategies.produce import Produce
 from arroyo.processing.strategies.run_task import RunTask
 from arroyo.types import FILTERED_PAYLOAD, BrokerValue, Commit, FilteredPayload, Message, Partition
 from arroyo.types import Topic as ArroyoTopic
+from confluent_kafka import Consumer as ConfluentConsumer
+from confluent_kafka import TopicPartition
+from confluent_kafka.admin import AdminClient
 
 from sentry.anomaly_detection.streaming.aggregate import (
     SERIES_BUCKETS_TOPIC,
     AggregatorState,
-    ProjectBucket,
+    SeriesMessage,
     bucket_width_ms,
     by_project_bucket,
+    closed_progress,
 )
 from sentry.anomaly_detection.streaming.extract import extract_error, extract_span, is_span
 from sentry.anomaly_detection.streaming.observation import (
     OBSERVATIONS_TOPIC,
     Observation,
-    decode_batch,
-    encode_batch,
+    ObservationBatch,
+    Progress,
+    Source,
+    decode_message,
+    encode_message,
 )
+from sentry.conf.types.kafka_definition import Topic
 from sentry.utils.arroyo_producer import get_arroyo_producer
 from sentry.utils.batching_kafka_consumer import create_topics
-from sentry.utils.kafka_config import get_topic_definition
+from sentry.utils.kafka_config import (
+    get_kafka_admin_cluster_options,
+    get_kafka_consumer_cluster_options,
+    get_topic_definition,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +74,21 @@ def _ensure_topic(name: str) -> str:
     return definition["real_topic_name"]
 
 
+def _partition_count(topic: Topic | str) -> int:
+    definition = get_topic_definition(topic)
+    name = definition["real_topic_name"]
+    admin = AdminClient(get_kafka_admin_cluster_options(definition["cluster"]))
+    return len(admin.list_topics(topic=name, timeout=10).topics[name].partitions)
+
+
+def _timestamp_ms(value: BrokerValue[KafkaPayload]) -> int:
+    timestamp = value.timestamp
+    if timestamp.tzinfo is None:
+        # Arroyo's Kafka timestamps are UTC without a tzinfo.
+        timestamp = timestamp.replace(tzinfo=UTC)
+    return int(timestamp.timestamp() * 1000)
+
+
 def _to_payload(
     message: Message[KafkaPayload], extract: Callable[[KafkaPayload], Sequence[Observation]]
 ) -> KafkaPayload | FilteredPayload:
@@ -67,9 +99,12 @@ def _to_payload(
         return FILTERED_PAYLOAD
     if not observations:
         return FILTERED_PAYLOAD
+    value = message.value
+    assert isinstance(value, BrokerValue)
+    source = Source(topic=value.partition.topic.name, partition=value.partition.index)
     # One input message describes one event, so its observations share a project.
     key = str(observations[0].project_id).encode("ascii")
-    return KafkaPayload(key, encode_batch(observations), [])
+    return KafkaPayload(key, encode_message(ObservationBatch(source, list(observations))), [])
 
 
 def build_extract_strategy(
@@ -95,35 +130,156 @@ def extract_span_payload(payload: KafkaPayload) -> Sequence[Observation]:
     return extract_span(payload.value)
 
 
+@dataclass
+class _InputPosition:
+    next_offset: int
+    # Kafka time of the last message consumed; None until there is one.
+    consumed_ms: int | None = None
+    # The last progress sent, which later progress never goes below.
+    reported_ms: int = 0
+
+
+class ReportProgress(ProcessingStrategy[KafkaPayload]):
+    """Run `inner`, and every `interval` send how far each input partition has been consumed.
+
+    While a partition is behind, that's the Kafka time of its last message. Once everything
+    in it has been consumed it's the current time, so an idle partition still advances.
+    Nothing is reported for a partition that's behind and hasn't been read from yet.
+
+    `inner` has to produce with the same producer by the time its `submit` returns, which
+    is what keeps progress behind the data it covers.
+    """
+
+    def __init__(
+        self,
+        inner: ProcessingStrategy[KafkaPayload],
+        producer: Producer[KafkaPayload],
+        output_topic: ArroyoTopic,
+        output_partitions: int,
+        source_partitions: int,
+        starting_offsets: Mapping[Partition, int],
+        end_offset: Callable[[Partition], int],
+        interval: timedelta,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.inner = inner
+        self.producer = producer
+        self.output_topic = output_topic
+        self.output_partitions = output_partitions
+        self.source_partitions = source_partitions
+        self.positions = {
+            partition: _InputPosition(offset) for partition, offset in starting_offsets.items()
+        }
+        self.end_offset = end_offset
+        self.interval = interval
+        self.now = now
+        self.next_report = now()
+
+    def submit(self, message: Message[KafkaPayload]) -> None:
+        value = message.value
+        assert isinstance(value, BrokerValue)
+        # Raises MessageRejected under backpressure, before the position moves.
+        self.inner.submit(message)
+        position = self.positions[value.partition]
+        position.next_offset = value.next_offset
+        position.consumed_ms = _timestamp_ms(value)
+
+    def poll(self) -> None:
+        self.inner.poll()
+        if self.now() >= self.next_report:
+            self._report()
+            self.next_report = self.now() + self.interval
+
+    def _report(self) -> None:
+        for partition, position in self.positions.items():
+            # Read the clock before the end offset, so messages that land after the check
+            # are about as new as `now_ms` or newer. The lateness allowance covers the rest.
+            now_ms = int(self.now().timestamp() * 1000)
+            caught_up = position.next_offset >= self.end_offset(partition)
+            through_ms = now_ms if caught_up else position.consumed_ms
+            if through_ms is None:
+                continue
+            position.reported_ms = max(position.reported_ms, through_ms)
+            progress = Progress(
+                source=Source(topic=partition.topic.name, partition=partition.index),
+                through_ms=position.reported_ms,
+                source_partitions=self.source_partitions,
+            )
+            payload = KafkaPayload(None, encode_message(progress), [])
+            for index in range(self.output_partitions):
+                self.producer.produce(Partition(self.output_topic, index), payload)
+
+    def join(self, timeout: float | None = None) -> None:
+        self.inner.join(timeout)
+
+    def close(self) -> None:
+        self.inner.close()
+
+    def terminate(self) -> None:
+        self.inner.terminate()
+
+
 class _ExtractStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
-    def __init__(self, extract: Callable[[KafkaPayload], Sequence[Observation]]) -> None:
+    def __init__(
+        self,
+        input_topic: Topic,
+        extract: Callable[[KafkaPayload], Sequence[Observation]],
+        progress_interval_seconds: float,
+    ) -> None:
         self.extract = extract
+        self.progress_interval = timedelta(seconds=progress_interval_seconds)
         self.topic = ArroyoTopic(_ensure_topic(OBSERVATIONS_TOPIC))
+        self.output_partitions = _partition_count(OBSERVATIONS_TOPIC)
+        self.source_partitions = _partition_count(input_topic)
         self.producer: KafkaProducer = get_arroyo_producer(
             f"sentry.anomaly_detection.streaming.{type(self).__name__}", OBSERVATIONS_TOPIC
         )
+        # Only asked for end offsets. It never subscribes, so its group is never used.
+        cluster = get_topic_definition(input_topic)["cluster"]
+        self.offsets_client = ConfluentConsumer(
+            {**get_kafka_consumer_cluster_options(cluster), "group.id": "ad2-extract-end-offsets"}
+        )
+
+    def _end_offset(self, partition: Partition) -> int:
+        _, high = self.offsets_client.get_watermark_offsets(
+            TopicPartition(partition.topic.name, partition.index), timeout=5
+        )
+        return high
 
     def create_with_partitions(
         self, commit: Commit, partitions: Mapping[Partition, int]
     ) -> ProcessingStrategy[KafkaPayload]:
-        return build_extract_strategy(self.extract, self.producer, self.topic, commit)
+        return ReportProgress(
+            build_extract_strategy(self.extract, self.producer, self.topic, commit),
+            self.producer,
+            self.topic,
+            self.output_partitions,
+            self.source_partitions,
+            partitions,
+            self._end_offset,
+            self.progress_interval,
+        )
 
     def shutdown(self) -> None:
         self.producer.close()
+        self.offsets_client.close()
 
 
 class ExtractErrorsStrategyFactory(_ExtractStrategyFactory):
-    def __init__(self) -> None:
-        super().__init__(extract_error_payload)
+    def __init__(self, progress_interval_seconds: float) -> None:
+        super().__init__(Topic.EVENTS, extract_error_payload, progress_interval_seconds)
 
 
 class ExtractSpansStrategyFactory(_ExtractStrategyFactory):
-    def __init__(self) -> None:
-        super().__init__(extract_span_payload)
+    def __init__(self, progress_interval_seconds: float) -> None:
+        super().__init__(Topic.SNUBA_ITEMS, extract_span_payload, progress_interval_seconds)
 
 
 def _log_observations(message: Message[KafkaPayload]) -> None:
-    for observation in decode_batch(message.payload.value):
+    decoded = decode_message(message.payload.value)
+    if isinstance(decoded, Progress):
+        return
+    for observation in decoded.observations:
         logger.info("ad2.observation", extra=observation.to_dict())
 
 
@@ -151,15 +307,19 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
         lateness: timedelta,
         commit: Commit,
         input_topic: ArroyoTopic,
+        input_partitions: int,
         producer: Producer[KafkaPayload],
         output_topic: ArroyoTopic,
+        output_partitions: int,
     ) -> None:
         self.state = state
         self.lateness = lateness
         self.commit = commit
         self.input_topic = input_topic
+        self.input_partitions = input_partitions
         self.producer = producer
         self.output_topic = output_topic
+        self.output_partitions = output_partitions
         self.pending: deque[
             tuple[list[ProducerFuture[BrokerValue[KafkaPayload]]], dict[Partition, int]]
         ] = deque()
@@ -167,14 +327,28 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
     def submit(self, message: Message[KafkaPayload | FilteredPayload]) -> None:
         value = message.value
         assert isinstance(value, BrokerValue)
-        observations: list[Observation] = []
+        state = self.state.partitions[value.partition.index]
+        decoded: ObservationBatch | Progress | None = None
         if not isinstance(message.payload, FilteredPayload):
             try:
-                observations = decode_batch(message.payload.value)
+                decoded = decode_message(message.payload.value)
             except Exception:
                 logger.exception("ad2.aggregate.decode_failed")
-        timestamp_ms = int(value.timestamp.timestamp() * 1000)
-        self.state.partitions[value.partition.index].apply(value.offset, timestamp_ms, observations)
+        if isinstance(decoded, Progress):
+            state.apply_progress(value.offset, decoded)
+        else:
+            observations = decoded.observations if decoded is not None else []
+            late, early = state.late, state.early
+            state.apply_observations(value.offset, _timestamp_ms(value), observations)
+            if (state.late, state.early) != (late, early):
+                logger.info(
+                    "ad2.aggregate.dropped",
+                    extra={
+                        "partition": value.partition.index,
+                        "late": state.late - late,
+                        "early": state.early - early,
+                    },
+                )
 
     def poll(self) -> None:
         self._close()
@@ -184,22 +358,19 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
         futures: list[ProducerFuture[BrokerValue[KafkaPayload]]] = []
         offsets: dict[Partition, int] = {}
         for index, partition_state in self.state.partitions.items():
-            dropped_before = (partition_state.late, partition_state.early)
+            closed_before = partition_state.closed_before
             rows = partition_state.close(self.lateness)
             for project_bucket in by_project_bucket(rows, partition_state.width_ms):
-                payload = KafkaPayload(
-                    str(project_bucket.project_id).encode("ascii"),
-                    project_bucket.json().encode(),
-                    [],
-                )
+                key = str(project_bucket.project_id).encode("ascii")
+                payload = self._payload(key, SeriesMessage(bucket=project_bucket))
                 futures.append(self.producer.produce(self.output_topic, payload))
-            late = partition_state.late - dropped_before[0]
-            early = partition_state.early - dropped_before[1]
-            if late or early:
-                logger.info(
-                    "ad2.aggregate.dropped",
-                    extra={"partition": index, "late": late, "early": early},
-                )
+            if partition_state.closed_before != closed_before:
+                source = Source(topic=self.input_topic.name, partition=index)
+                progress = closed_progress(partition_state, source, self.input_partitions)
+                payload = self._payload(None, SeriesMessage(progress=progress))
+                for output_index in range(self.output_partitions):
+                    output = Partition(self.output_topic, output_index)
+                    futures.append(self.producer.produce(output, payload))
             offsets[Partition(self.input_topic, index)] = partition_state.low_water()
         if not offsets:
             return
@@ -208,6 +379,10 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
             self.pending[-1] = (self.pending[-1][0], offsets)
         else:
             self.pending.append((futures, offsets))
+
+    @staticmethod
+    def _payload(key: bytes | None, message: SeriesMessage) -> KafkaPayload:
+        return KafkaPayload(key, message.json(exclude_none=True).encode(), [])
 
     def _commit_delivered(self, force: bool) -> None:
         delivered: dict[Partition, int] | None = None
@@ -236,30 +411,51 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
 
 
 class AggregateObservationsStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
-    def __init__(self, lateness_seconds: int, buckets_per_minute: int) -> None:
+    def __init__(
+        self, lateness_seconds: int, buckets_per_minute: int, source_topics: Sequence[str]
+    ) -> None:
         self.input_topic = ArroyoTopic(_ensure_topic(OBSERVATIONS_TOPIC))
+        self.input_partitions = _partition_count(OBSERVATIONS_TOPIC)
         self.output_topic = ArroyoTopic(_ensure_topic(SERIES_BUCKETS_TOPIC))
+        self.output_partitions = _partition_count(SERIES_BUCKETS_TOPIC)
         self.producer: KafkaProducer = get_arroyo_producer(
             "sentry.anomaly_detection.streaming.aggregate", SERIES_BUCKETS_TOPIC
         )
         self.lateness = timedelta(seconds=lateness_seconds)
         # Outlives the strategy, which arroyo recreates on every assignment change.
-        self.state = AggregatorState(width_ms=bucket_width_ms(buckets_per_minute))
+        self.state = AggregatorState(
+            width_ms=bucket_width_ms(buckets_per_minute),
+            source_topics=[
+                get_topic_definition(Topic(name))["real_topic_name"] for name in source_topics
+            ],
+        )
 
     def create_with_partitions(
         self, commit: Commit, partitions: Mapping[Partition, int]
     ) -> ProcessingStrategy[KafkaPayload]:
         self.state.assign({partition.index: offset for partition, offset in partitions.items()})
         return AggregateObservations(
-            self.state, self.lateness, commit, self.input_topic, self.producer, self.output_topic
+            self.state,
+            self.lateness,
+            commit,
+            self.input_topic,
+            self.input_partitions,
+            self.producer,
+            self.output_topic,
+            self.output_partitions,
         )
 
     def shutdown(self) -> None:
         self.producer.close()
 
 
-def _log_project_bucket(message: Message[KafkaPayload]) -> None:
-    project_bucket = ProjectBucket.parse_raw(message.payload.value)
+def _log_series_message(message: Message[KafkaPayload]) -> None:
+    decoded = SeriesMessage.parse_raw(message.payload.value)
+    if decoded.progress is not None:
+        logger.info("ad2.series_progress", extra=decoded.progress.dict())
+    project_bucket = decoded.bucket
+    if project_bucket is None:
+        return
     for row in project_bucket.rows():
         logger.info(
             "ad2.series_bucket",
@@ -279,4 +475,4 @@ class LogSeriesBucketsStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
     def create_with_partitions(
         self, commit: Commit, partitions: Mapping[Partition, int]
     ) -> ProcessingStrategy[KafkaPayload]:
-        return RunTask(function=_log_project_bucket, next_step=CommitOffsets(commit))
+        return RunTask(function=_log_series_message, next_step=CommitOffsets(commit))

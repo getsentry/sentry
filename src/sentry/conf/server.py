@@ -4090,10 +4090,26 @@ if IS_DEV:
             "ad2-extract-errors": {
                 "topic": Topic.EVENTS,
                 "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractErrorsStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--progress-interval-seconds", "progress_interval_seconds"],
+                        default=2.0,
+                        type=float,
+                        help="How often to report progress through the input.",
+                    ),
+                ],
             },
             "ad2-extract-spans": {
                 "topic": Topic.SNUBA_ITEMS,
                 "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractSpansStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--progress-interval-seconds", "progress_interval_seconds"],
+                        default=2.0,
+                        type=float,
+                        help="How often to report progress through the input.",
+                    ),
+                ],
             },
             "ad2-log-observations": {
                 "topic": "ad2-observations",
@@ -4114,6 +4130,13 @@ if IS_DEV:
                         default=1,
                         type=int,
                         help="Aggregate into buckets of 1/N of a minute.",
+                    ),
+                    click.Option(
+                        ["--source-topic", "source_topics"],
+                        default=("events", "snuba-items"),
+                        multiple=True,
+                        help="Extraction input topics to wait for. Pass only the ones whose "
+                        "extractors are running, or no bucket closes.",
                     ),
                 ],
             },

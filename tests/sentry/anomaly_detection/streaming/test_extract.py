@@ -12,8 +12,11 @@ from sentry.anomaly_detection.streaming.extract import (
 from sentry.anomaly_detection.streaming.observation import (
     Kind,
     Observation,
-    decode_batch,
-    encode_batch,
+    ObservationBatch,
+    Progress,
+    Source,
+    decode_message,
+    encode_message,
 )
 
 
@@ -136,7 +139,7 @@ def test_is_span_reads_the_item_type_header() -> None:
     assert not is_span([])
 
 
-def test_batch_round_trip() -> None:
+def test_messages_round_trip() -> None:
     error = extract_error(_insert([["environment", "prod"]]))
     spans = extract_span(
         _span(
@@ -148,5 +151,9 @@ def test_batch_round_trip() -> None:
     )
 
     assert error is not None
-    assert decode_batch(encode_batch([error])) == [error]
-    assert decode_batch(encode_batch(spans)) == spans
+    source = Source(topic="snuba-items", partition=3)
+    for observations in ([error], spans):
+        batch = ObservationBatch(source, observations)
+        assert decode_message(encode_message(batch)) == batch
+    progress = Progress(source=source, through_ms=1, source_partitions=8)
+    assert decode_message(encode_message(progress)) == progress

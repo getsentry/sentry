@@ -10,14 +10,21 @@ from arroyo.types import BrokerValue, Message, Partition, Topic
 from arroyo.utils.clock import MockedClock
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, Signal, utc_minute
-from sentry.anomaly_detection.streaming.aggregate import AggregatorState, ProjectBucket
+from sentry.anomaly_detection.streaming.aggregate import AggregatorState, SeriesMessage
 from sentry.anomaly_detection.streaming.consumers import (
     AggregateObservations,
+    ReportProgress,
     build_extract_strategy,
     extract_error_payload,
 )
-from sentry.anomaly_detection.streaming.extract import extract_error
-from sentry.anomaly_detection.streaming.observation import Kind, decode_batch, encode_batch
+from sentry.anomaly_detection.streaming.observation import (
+    Kind,
+    ObservationBatch,
+    Progress,
+    Source,
+    decode_message,
+    encode_message,
+)
 
 SOURCE = Partition(Topic("events"), 0)
 OUTPUT = Topic("ad2-observations")
@@ -49,10 +56,69 @@ def test_extract_strategy_produces_keyed_observations_and_commits() -> None:
     produced = storage.consume(Partition(OUTPUT, 0), 0)
     assert produced is not None
     assert produced.payload.key == b"42"
-    (observation,) = decode_batch(produced.payload.value)
-    assert (observation.project_id, observation.kind) == (42, Kind.ERROR)
+    batch = decode_message(produced.payload.value)
+    assert isinstance(batch, ObservationBatch)
+    assert batch.source == Source(topic="events", partition=0)
+    assert [(o.project_id, o.kind) for o in batch.observations] == [(42, Kind.ERROR)]
     assert storage.consume(Partition(OUTPUT, 0), 1) is None
     commit.assert_any_call({SOURCE: 2})
+
+
+START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+
+
+def _drain(storage: MemoryMessageStorage[KafkaPayload], partition: Partition) -> list[KafkaPayload]:
+    payloads: list[KafkaPayload] = []
+    while (message := storage.consume(partition, len(payloads))) is not None:
+        payloads.append(message.payload)
+    return payloads
+
+
+def _message(
+    payload: KafkaPayload, partition: Partition, offset: int, seconds: float
+) -> Message[KafkaPayload]:
+    # Arroyo's Kafka timestamps are UTC without a tzinfo.
+    timestamp = (START + timedelta(seconds=seconds)).replace(tzinfo=None)
+    return Message(BrokerValue(payload, partition, offset, timestamp))
+
+
+def test_report_progress_uses_the_clock_only_once_caught_up() -> None:
+    storage: MemoryMessageStorage[KafkaPayload] = MemoryMessageStorage()
+    broker = LocalBroker(storage, MockedClock())
+    broker.create_topic(OUTPUT, partitions=2)
+    producer = broker.get_producer()
+    unread = Partition(Topic("events"), 1)
+    end_offsets = {SOURCE: 2, unread: 5}
+    now = START
+    strategy = ReportProgress(
+        build_extract_strategy(extract_error_payload, producer, OUTPUT, mock.Mock()),
+        producer,
+        OUTPUT,
+        output_partitions=2,
+        source_partitions=2,
+        # Partition 1 is behind and nothing has been read from it, so it reports nothing.
+        starting_offsets={SOURCE: 0, unread: 3},
+        end_offset=end_offsets.__getitem__,
+        interval=timedelta(seconds=2),
+        now=lambda: now,
+    )
+
+    now = START + timedelta(seconds=30)
+    strategy.submit(_message(_event("insert", 42), SOURCE, 0, seconds=10))
+    strategy.poll()  # Behind: one message left.
+    strategy.submit(_message(_event("start_delete_groups", 42), SOURCE, 1, seconds=11))
+    strategy.poll()  # Caught up, but within the interval.
+    now = START + timedelta(seconds=32)
+    strategy.poll()
+
+    start_ms = int(START.timestamp() * 1000)
+    for index in range(2):
+        decoded = [decode_message(p.value) for p in _drain(storage, Partition(OUTPUT, index))]
+        progress = [m for m in decoded if isinstance(m, Progress)]
+        assert [p.through_ms for p in progress] == [start_ms + 10_000, start_ms + 32_000]
+        assert {p.source for p in progress} == {Source(topic="events", partition=0)}
+        # Progress comes after the observations it covers.
+        assert isinstance(decoded[-1], Progress)
 
 
 def test_aggregate_strategy_produces_closed_buckets_then_commits_low_water() -> None:
@@ -61,34 +127,39 @@ def test_aggregate_strategy_produces_closed_buckets_then_commits_low_water() -> 
     storage: MemoryMessageStorage[KafkaPayload] = MemoryMessageStorage()
     broker = LocalBroker(storage, MockedClock())
     broker.create_topic(buckets, partitions=1)
-    state = AggregatorState()
+    state = AggregatorState(source_topics=["events"])
     state.assign({0: 10})
     commit = mock.Mock()
     strategy = AggregateObservations(
-        state, timedelta(seconds=90), commit, OUTPUT, broker.get_producer(), buckets
+        state, timedelta(seconds=90), commit, OUTPUT, 1, broker.get_producer(), buckets, 1
     )
-    error = extract_error(_event("insert", 42).value)
-    assert error is not None
-    start = datetime(2024, 1, 8, 12, tzinfo=UTC)
+    source = Source(topic="events", partition=0)
+    batch = ObservationBatch(source, list(extract_error_payload(_event("insert", 42))))
+    start_ms = int(START.timestamp() * 1000)
 
-    batch = KafkaPayload(b"42", encode_batch([error]), [])
-    strategy.submit(Message(BrokerValue(batch, observations, 10, start + timedelta(seconds=5))))
+    payload = KafkaPayload(b"42", encode_message(batch), [])
+    strategy.submit(_message(payload, observations, 10, seconds=5))
     strategy.poll()
 
     commit.assert_called_with({observations: 10}, force=False)
-    assert storage.consume(Partition(buckets, 0), 0) is None
+    assert _drain(storage, Partition(buckets, 0)) == []
 
-    empty = KafkaPayload(b"42", encode_batch([]), [])
-    strategy.submit(Message(BrokerValue(empty, observations, 11, start + timedelta(seconds=150))))
+    done = Progress(source=source, through_ms=start_ms + 150_000, source_partitions=1)
+    payload = KafkaPayload(None, encode_message(done), [])
+    strategy.submit(_message(payload, observations, 11, seconds=150))
     strategy.poll()
 
-    produced = storage.consume(Partition(buckets, 0), 0)
-    assert produced is not None
-    assert produced.payload.key == b"42"
+    bucket, progress = _drain(storage, Partition(buckets, 0))
+    assert bucket.key == b"42"
+    closed = SeriesMessage.parse_raw(bucket.value).bucket
+    assert closed is not None
     key = SeriesKey(42, "", Signal.ERRORS, Metric.COUNT)
-    assert ProjectBucket.parse_raw(produced.payload.value).rows() == [
-        SeriesRow(utc_minute(2024, 1, 8, 12), key, 1.0)
-    ]
+    assert closed.rows() == [SeriesRow(utc_minute(2024, 1, 8, 12), key, 1.0)]
+    assert SeriesMessage.parse_raw(progress.value).progress == Progress(
+        source=Source(topic="ad2-observations", partition=0),
+        through_ms=start_ms + 60_000,
+        source_partitions=1,
+    )
     commit.assert_called_with({observations: 12}, force=False)
 
 
@@ -97,18 +168,19 @@ def test_aggregate_strategy_holds_commits_until_delivery() -> None:
     producer = mock.Mock()
     delivery: Future[BrokerValue[KafkaPayload]] = Future()
     producer.produce.return_value = delivery
-    state = AggregatorState()
+    state = AggregatorState(source_topics=["events"])
     state.assign({0: 0})
     commit = mock.Mock()
     strategy = AggregateObservations(
-        state, timedelta(seconds=90), commit, OUTPUT, producer, Topic("ad2-series-buckets")
+        state, timedelta(seconds=90), commit, OUTPUT, 1, producer, Topic("ad2-series-buckets"), 1
     )
-    error = extract_error(_event("insert", 42).value)
-    assert error is not None
-    start = datetime(2024, 1, 8, 12, tzinfo=UTC)
+    through_ms = int(START.timestamp() * 1000) + 150_000
+    done = Progress(
+        source=Source(topic="events", partition=0), through_ms=through_ms, source_partitions=1
+    )
 
-    batch = KafkaPayload(b"42", encode_batch([error]), [])
-    strategy.submit(Message(BrokerValue(batch, observations, 0, start + timedelta(seconds=150))))
+    payload = KafkaPayload(None, encode_message(done), [])
+    strategy.submit(_message(payload, observations, 0, seconds=150))
     strategy.poll()
     strategy.poll()
 

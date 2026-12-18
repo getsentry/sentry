@@ -1,18 +1,18 @@
-"""Facts about one event that streaming AD2 measures, as extraction emits them.
+"""What streaming AD2's extraction emits: observations, and progress through its input.
 
-An observation says what happened, not which AD2 series it feeds: aggregation
-derives that, so series definitions live in one place.
+An observation is facts about one event. It says what happened, not which AD2 series
+it feeds: aggregation derives that, so series definitions live in one place.
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any
 
 import meteorjson as orjson
+from pydantic import BaseModel
 
 # Dev-only topic, keyed by project ID. It isn't registered in sentry-kafka-schemas.
 OBSERVATIONS_TOPIC = "ad2-observations"
@@ -58,10 +58,58 @@ class Observation:
         return cls(**{**data, "kind": Kind(data["kind"])})
 
 
-def encode_batch(observations: Sequence[Observation]) -> bytes:
-    """Encode the observations from one input message, which all share a project."""
-    return orjson.dumps([observation.to_dict() for observation in observations])
+class Source(BaseModel):
+    """One input partition."""
+
+    topic: str
+    partition: int
+
+    class Config:
+        frozen = True
 
 
-def decode_batch(raw: bytes) -> list[Observation]:
-    return [Observation.from_dict(data) for data in orjson.loads(raw)]
+class Progress(BaseModel):
+    """`source` has been consumed through `through_ms`, in epoch ms of Kafka time.
+
+    A stage sends one for each of its input partitions to every partition of its output
+    topic, after everything it produced from that input. Kafka keeps order per partition,
+    so a reader that has a source's progress also has all of its data up to that time.
+    Reading is complete up to the minimum across all sources.
+    """
+
+    source: Source
+    through_ms: int
+    # Partitions in `source.topic`, so a reader knows how many sources to wait for.
+    source_partitions: int
+
+
+@dataclass(frozen=True)
+class ObservationBatch:
+    """The observations from one input message. They describe one event, so share a project."""
+
+    source: Source
+    observations: list[Observation]
+
+
+ExtractionMessage = ObservationBatch | Progress
+
+
+def encode_message(message: ExtractionMessage) -> bytes:
+    if isinstance(message, Progress):
+        return orjson.dumps({"progress": message.dict()})
+    return orjson.dumps(
+        {
+            "source": message.source.dict(),
+            "observations": [observation.to_dict() for observation in message.observations],
+        }
+    )
+
+
+def decode_message(raw: bytes) -> ExtractionMessage:
+    data: dict[str, Any] = orjson.loads(raw)
+    if "progress" in data:
+        return Progress.parse_obj(data["progress"])
+    return ObservationBatch(
+        Source.parse_obj(data["source"]),
+        [Observation.from_dict(observation) for observation in data["observations"]],
+    )

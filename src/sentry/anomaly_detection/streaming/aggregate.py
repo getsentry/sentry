@@ -19,10 +19,15 @@ with nothing lost and nothing counted twice.
 The consumer commits each partition's low-water offset: the earliest offset still
 feeding an open bucket. Without a dump, replay from there rebuilds the open buckets.
 
+A bucket closes once the watermark is `lateness` past its end. The watermark is the
+slowest of extraction's input partitions, from their `Progress` messages, so a source
+that's behind or stopped holds buckets open rather than leaving its data out of them.
+Aggregation passes its own progress on the same way: after a partition's closed buckets
+it sends a `Progress` saying everything before `closed_before` is out.
+
 Not yet covered: unique users and p95 (they need mergeable sketches), new issues,
-derived rates, zeros for tracked series with no data in a bucket, and watermarks from
-extraction's progress messages. Until extraction sends those, a partition's watermark is
-the latest Kafka timestamp read from it, so an idle partition doesn't close buckets.
+derived rates, and zeros for tracked series with no data in a bucket. The watermark
+implies those zeros, so the stage that tracks series can fill them.
 """
 
 from __future__ import annotations
@@ -35,7 +40,12 @@ from typing import Any
 from pydantic import BaseModel, Field, PrivateAttr, root_validator, validator
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
-from sentry.anomaly_detection.streaming.observation import Kind, Observation
+from sentry.anomaly_detection.streaming.observation import (
+    Kind,
+    Observation,
+    Progress,
+    Source,
+)
 
 MINUTE_MS = 60_000
 # Observations this far ahead of their message's Kafka timestamp are dropped. A skewed
@@ -174,11 +184,15 @@ class PartitionState(BaseModel):
     """One input partition's aggregation."""
 
     width_ms: int = MINUTE_MS
+    # Extraction's input topics. Every partition of each has to report progress.
+    source_topics: list[str] = Field(default_factory=list)
     # The next input offset to apply. Anything below it has been applied already.
     next_offset: int = 0
-    # Latest Kafka timestamp applied, in epoch ms. Buckets close against it.
-    watermark_ms: int = 0
-    # Every bucket before this has been emitted. None until the first observation.
+    # How far each source has been consumed, in epoch ms, by `topic/partition`.
+    through_ms: dict[str, int] = Field(default_factory=dict)
+    # Partition count of each source topic, from its progress messages.
+    source_partitions: dict[str, int] = Field(default_factory=dict)
+    # Every bucket before this has been emitted. None until something is applied.
     closed_before: datetime | None = None
     # A list, because JSON can't key by a datetime; `_by_start` indexes it.
     open: list[OpenBucket] = Field(default_factory=list)
@@ -193,12 +207,12 @@ class PartitionState(BaseModel):
         super().__init__(**data)
         self._by_start = {bucket.start: bucket for bucket in self.open}
 
-    def apply(self, offset: int, timestamp_ms: int, observations: Iterable[Observation]) -> bool:
+    def apply_observations(
+        self, offset: int, timestamp_ms: int, observations: Iterable[Observation]
+    ) -> bool:
         """Apply one input message. Returns False if it was already applied."""
-        if offset < self.next_offset:
+        if not self._take(offset):
             return False
-        self.next_offset = offset + 1
-        self.watermark_ms = max(self.watermark_ms, timestamp_ms)
         for observation in observations:
             if observation.timestamp_ms > timestamp_ms + MAX_FUTURE_MS:
                 self.early += 1
@@ -221,6 +235,34 @@ class PartitionState(BaseModel):
                 bucket.partial(key).add(observation)
         return True
 
+    def apply_progress(self, offset: int, progress: Progress) -> bool:
+        """Apply one input message. Returns False if it was already applied."""
+        if not self._take(offset):
+            return False
+        topic = progress.source.topic
+        key = f"{topic}/{progress.source.partition}"
+        # A restarted extractor can report less than it did before, so never move back.
+        self.through_ms[key] = max(self.through_ms.get(key, 0), progress.through_ms)
+        self.source_partitions[topic] = progress.source_partitions
+        return True
+
+    def _take(self, offset: int) -> bool:
+        if offset < self.next_offset:
+            return False
+        self.next_offset = offset + 1
+        return True
+
+    def watermark_ms(self) -> int | None:
+        """The slowest source's progress; None until every source has reported."""
+        through: list[int] = []
+        for topic in self.source_topics:
+            for partition in range(self.source_partitions.get(topic, 1)):
+                source_ms = self.through_ms.get(f"{topic}/{partition}")
+                if source_ms is None:
+                    return None
+                through.append(source_ms)
+        return min(through, default=None)
+
     def _open_bucket(self, start: datetime, offset: int) -> OpenBucket:
         bucket = self._by_start.get(start)
         if bucket is None:
@@ -230,9 +272,12 @@ class PartitionState(BaseModel):
 
     def close(self, lateness: timedelta) -> list[SeriesRow[datetime]]:
         """Emit and drop every open bucket that ended `lateness` before the watermark."""
+        watermark_ms = self.watermark_ms()
+        if watermark_ms is None:
+            return []
         lateness_ms = int(lateness.total_seconds() * 1000)
-        before = bucket_of(self.watermark_ms - lateness_ms, self.width_ms)
-        if self.closed_before is None or before <= self.closed_before:
+        before = bucket_of(watermark_ms - lateness_ms, self.width_ms)
+        if self.closed_before is not None and before <= self.closed_before:
             return []
         closing = sorted((b for b in self.open if b.start < before), key=lambda b: b.start)
         rows: list[SeriesRow[datetime]] = []
@@ -254,28 +299,30 @@ class PartitionState(BaseModel):
 class AggregatorState(BaseModel):
     """Everything the aggregator holds, by input partition index.
 
-    `.json()` dumps it and `AggregatorState.parse_raw` restores it. Restoring under a
-    different bucket width fails rather than mixing widths.
+    `.json()` dumps it and `AggregatorState.parse_raw` restores it.
     """
 
     width_ms: int = MINUTE_MS
+    source_topics: list[str] = Field(default_factory=list)
     partitions: dict[int, PartitionState] = Field(default_factory=dict)
 
     @root_validator(skip_on_failure=True, allow_reuse=True)
-    def _one_width(cls, values: dict[str, Any]) -> dict[str, Any]:
+    def _one_config(cls, values: dict[str, Any]) -> dict[str, Any]:
         width_ms = values["width_ms"]
         if width_ms < 1 or MINUTE_MS % width_ms:
             raise ValueError(f"{width_ms}ms isn't a whole fraction of a minute")
         for index, partition in values["partitions"].items():
-            if partition.width_ms != width_ms:
-                raise ValueError(f"Partition {index} has {partition.width_ms}ms buckets")
+            if partition.width_ms != width_ms or partition.source_topics != values["source_topics"]:
+                raise ValueError(f"Partition {index} was aggregated under another config")
         return values
 
     def assign(self, starting_offsets: Mapping[int, int]) -> None:
         """Keep state for partitions still assigned, and start new ones at their offset."""
         self.partitions = {
             index: self.partitions.get(index)
-            or PartitionState(width_ms=self.width_ms, next_offset=offset)
+            or PartitionState(
+                width_ms=self.width_ms, source_topics=self.source_topics, next_offset=offset
+            )
             for index, offset in sorted(starting_offsets.items())
         }
 
@@ -308,3 +355,20 @@ def by_project_bucket(rows: Iterable[SeriesRow[datetime]], width_ms: int) -> lis
         ProjectBucket(project_id=project_id, start=start, width_ms=width_ms, values=values)
         for (project_id, start), values in grouped.items()
     ]
+
+
+class SeriesMessage(BaseModel):
+    """A message on `ad2-series-buckets`: a project's closed bucket, or progress."""
+
+    bucket: ProjectBucket | None = None
+    progress: Progress | None = None
+
+
+def closed_progress(
+    state: PartitionState, source: Source, source_partitions: int
+) -> Progress | None:
+    """Progress saying every bucket before `closed_before` is out, for the next stage."""
+    if state.closed_before is None:
+        return None
+    through_ms = int(state.closed_before.timestamp() * 1000)
+    return Progress(source=source, through_ms=through_ms, source_partitions=source_partitions)
