@@ -267,6 +267,7 @@ class Referrer(StrEnum):
     API_AI_CONVERSATIONS = "api.ai-conversations"
     API_AI_CONVERSATIONS_CLASSIFIERS = "api.ai-conversations.classifiers"
     API_AI_CONVERSATIONS_COMPLETE = "api.ai-conversations.complete"
+    API_AI_CONVERSATIONS_TREE = "api.ai-conversations.tree"
     API_AI_CONVERSATION_DETAILS = "api.ai-conversation-details"
     API_AI_CONVERSATION_DETAILS_ISSUES = "api.ai-conversation-details.issues"
     API_AI_PIPELINES_VIEW = "api.ai-pipelines.view"

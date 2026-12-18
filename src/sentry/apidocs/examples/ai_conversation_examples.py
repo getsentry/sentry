@@ -10,6 +10,7 @@ class AIConversationExamples:
                 "title": "Check San Francisco weather",
                 "projects": [{"id": 1, "name": "Weather Assistant", "slug": "weather-assistant"}],
                 "webUrl": "https://sentry.io/organizations/org-slug/explore/agents/conversations/01JQZ4W8X7J2Q9B4R5M6N7P8T9/?project=1",
+                "conversationTree": "01JQZ4W8X7J2Q9B4R5M6N7P8T9",
                 "stats": {
                     "cacheReadTokens": 0,
                     "cacheWriteTokens": 0,
@@ -97,6 +98,7 @@ class AIConversationExamples:
                     ],
                     "webUrl": "https://sentry.io/organizations/org-slug/explore/agents/conversations/01JQZ4W8X7J2Q9B4R5M6N7P8T9/?project=1",
                     "flow": ["Weather Assistant"],
+                    "conversationTree": "01JQZ4W8X7J2Q9B4R5M6N7P8T9",
                     "errors": 0,
                     "llmCalls": 2,
                     "toolCalls": 1,
