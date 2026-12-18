@@ -145,6 +145,7 @@ class SentryAppInstallationCreator:
         with SentryAppInteractionEvent(
             operation_type=SentryAppInteractionType.MANAGEMENT,
             event_type=SentryAppEventType.INSTALLATION_CREATE,
+            sentry_app=self.sentry_app,
         ).capture() as lifecycle:
             with transaction.atomic(router.db_for_write(ApiGrant)):
                 api_grant = self._create_api_grant()

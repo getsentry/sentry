@@ -41,6 +41,7 @@ class ManualTokenRefresher:
         with SentryAppInteractionEvent(
             operation_type=SentryAppInteractionType.AUTHORIZATIONS,
             event_type=SentryAppEventType.MANUAL_REFRESHER,
+            sentry_app=self.install.sentry_app,
         ).capture() as lifecycle:
             context = {
                 "installation_uuid": self.install.uuid,
