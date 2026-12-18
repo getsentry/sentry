@@ -1,0 +1,36 @@
+# Semgrep defaults. A repo .semgrepignore replaces them, so they're copied here.
+.git
+.svn
+.hg
+_darcs
+CVS
+# Anchored to the repo root. The default `build/` silently skipped src/sentry/build/.
+/build/
+vendor/
+dist/
+*.min.js
+.env/
+.tox/
+node_modules/
+.npm/
+.yarn/
+.venv/
+_opam/
+_build/
+_cargo/
+test/
+tests/
+testsuite/
+*_test.go
+
+# Test-only code and data
+/fixtures/
+src/sentry/testutils/
+*.spec.ts
+*.spec.tsx
+*.spec.js
+*.spec.jsx
+
+# Generated or data-only files that time out cross-file analysis
+**/migrations/0001_squashed_*.py
+src/sentry/api/helpers/android_models.py
