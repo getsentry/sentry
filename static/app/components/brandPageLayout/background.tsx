@@ -1,5 +1,5 @@
 import {Fragment, useRef} from 'react';
-import {keyframes, type SerializedStyles} from '@emotion/react';
+import {css, keyframes, type SerializedStyles} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import nebulaTile from 'sentry-images/brandPageLayout/animated/nebula-tile.svg';
@@ -13,6 +13,9 @@ import {
 } from './artworkEntrance';
 import {ARTWORK_HEIGHT, ARTWORK_PLAYBACK_RATE} from './artworkLayers';
 import {
+  BURST_CYCLE,
+  BURSTS,
+  PING_DOTS,
   SPARKLE_ORIGIN,
   SPARKLE_PATH,
   SPARKLES,
@@ -102,13 +105,42 @@ export function BrandPageBackground() {
                     >
                       <path
                         d={SPARKLE_PATH}
-                        data-twinkle="true"
+                        data-sparkle="true"
                         style={{
-                          animationDelay: `${(-index * 0.83) / ARTWORK_PLAYBACK_RATE}s`,
-                          animationDuration: `${(5 + (index % 3)) / ARTWORK_PLAYBACK_RATE}s`,
+                          // The comp breathes its crosses in two alternating groups.
+                          animationDelay: index % 2 ? '-0.8s' : '0s',
                           animationPlayState: twinklePlayState,
                         }}
                       />
+                    </g>
+                  ))}
+                  {PING_DOTS.map((dot, index) => (
+                    <circle
+                      key={`${dot.x}-${dot.y}`}
+                      cx={dot.x}
+                      cy={dot.y}
+                      r={dot.radius}
+                      data-ping={index}
+                      style={{animationPlayState: twinklePlayState}}
+                    />
+                  ))}
+                  {BURSTS.map((burst, index) => (
+                    <g
+                      key={index}
+                      transform={`translate(${burst.x} ${burst.y})`}
+                      style={{
+                        animationDelay: `${burst.at - BURST_CYCLE}s`,
+                        animationPlayState: twinklePlayState,
+                      }}
+                    >
+                      <path
+                        d={BURST_CROSS}
+                        stroke="white"
+                        strokeWidth={1.9}
+                        strokeLinecap="round"
+                        data-burst-cross="true"
+                      />
+                      <circle r={9.57} data-burst-dot="true" />
                     </g>
                   ))}
                 </g>
@@ -163,6 +195,44 @@ const Tile = styled('img')`
   max-width: none;
 `;
 
+// One burst from the star comp: the cross stretches out over 0.2s while a dot
+// flashes, then both shrink away by 0.5s.
+const BURST_CROSS = 'M0 -27.75V27.75M-21.05 0H21.05';
+const burstEnd = (0.5 / BURST_CYCLE) * 100;
+
+const burstCross = keyframes`
+  0% { opacity: 1; transform: scale(0.04); }
+  ${(0.2 / BURST_CYCLE) * 100}% { transform: scale(1); }
+  ${burstEnd}% { opacity: 1; transform: scale(0.04); }
+  ${burstEnd + 0.01}%, 100% { opacity: 0; transform: scale(0.04); }
+`;
+
+const burstDot = keyframes`
+  0% { opacity: 1; transform: scale(0.0125); }
+  ${(0.1 / BURST_CYCLE) * 100}% { transform: scale(1); }
+  ${burstEnd}% { opacity: 1; transform: scale(0.1); }
+  ${burstEnd + 0.01}%, 100% { opacity: 0; transform: scale(0.1); }
+`;
+
+const PING_ANIMATIONS = PING_DOTS.map(
+  dot => keyframes`
+    0%, 100% { transform: scale(1); }
+    ${dot.pings
+      .map(at => {
+        const percent = (seconds: number) => (seconds / dot.cycle) * 100;
+        return `${percent(at)}% { transform: scale(1); }
+          ${percent(at + 0.1)}% { transform: scale(${dot.peak}); }
+          ${percent(at + 0.3)}% { transform: scale(1); }`;
+      })
+      .join('\n')}
+  `
+);
+
+const breathe = keyframes`
+  0%, 100% { transform: scale(1, 1); }
+  60% { transform: scale(1.32, 1.92); }
+`;
+
 const twinkle = keyframes`
   0%, 100% { opacity: 0.35; transform: scale(0.85); }
   50% { opacity: 1; transform: scale(1.1); }
@@ -175,14 +245,56 @@ const Twinkles = styled('svg')`
   height: 100%;
   aspect-ratio: ${(STAR_TILE_WIDTH * TWINKLE_TILES) / STAR_TILE_HEIGHT};
 
-  [data-twinkle] {
+  [data-twinkle],
+  [data-sparkle],
+  [data-ping],
+  [data-burst-cross],
+  [data-burst-dot] {
     transform-box: fill-box;
     transform-origin: center;
+  }
+
+  [data-twinkle] {
     animation: ${twinkle} ${5 / ARTWORK_PLAYBACK_RATE}s ease-in-out infinite;
   }
 
+  [data-sparkle] {
+    animation: ${breathe} 2s ease-in-out infinite;
+  }
+
+  ${PING_DOTS.map(
+    (dot, index) => css`
+      [data-ping='${index}'] {
+        animation: ${PING_ANIMATIONS[index]} ${dot.cycle}s linear infinite;
+      }
+    `
+  )}
+
+  /* Bursts stay hidden unless their animation shows them. */
+  [data-burst-cross],
+  [data-burst-dot] {
+    opacity: 0;
+    animation-duration: ${BURST_CYCLE}s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    animation-delay: inherit;
+    animation-play-state: inherit;
+  }
+
+  [data-burst-cross] {
+    animation-name: ${burstCross};
+  }
+
+  [data-burst-dot] {
+    animation-name: ${burstDot};
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    [data-twinkle] {
+    [data-twinkle],
+    [data-sparkle],
+    [data-ping],
+    [data-burst-cross],
+    [data-burst-dot] {
       animation: none;
     }
   }

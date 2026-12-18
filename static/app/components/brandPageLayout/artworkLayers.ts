@@ -320,8 +320,7 @@ export const ARTWORK_LAYERS: readonly ArtworkLayer[] = [
     height: 347.68,
     frames: 2,
     playback: 'idle',
-    // Bobs straight down first, so it never backs up along its flight path.
-    drift: {y: 24},
+    drift: {x: 37, y: -29},
     entrance: {
       from: {x: 569.61, y: -432.78},
       startFrame: 17,

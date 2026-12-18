@@ -336,10 +336,12 @@ const float = keyframes`
   to { transform: translate(var(--drift-x), var(--drift-y)); }
 `;
 
+// Floats start from their far end, so a layer that flies in lands there and
+// drifts on the way it came before turning back.
 const Drift = styled(Container)<{$x: string; $y: string}>`
   --drift-x: ${p => p.$x};
   --drift-y: ${p => p.$y};
-  animation: ${float} ${3 / ARTWORK_PLAYBACK_RATE}s ease-in-out infinite alternate;
+  animation: ${float} ${3 / ARTWORK_PLAYBACK_RATE}s ease-in-out infinite alternate-reverse;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
