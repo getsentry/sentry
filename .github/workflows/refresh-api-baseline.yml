@@ -9,6 +9,8 @@ on:
       - .github/workflows/refresh-api-baseline.yml
       - .github/workflows/scripts/publish-api-baseline.ts
       - .github/workflows/scripts/publish-api-baseline.test.ts
+      - .github/workflows/scripts/latest-response-check-run.ts
+      - .github/workflows/scripts/latest-response-check-run.test.ts
 
 permissions:
   contents: read
@@ -21,6 +23,9 @@ jobs:
   scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # used to find and download master's response check reports
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -29,6 +34,28 @@ jobs:
       - uses: $/.github/actions/setup-sentry
         with:
           mode: migrations
+
+      - name: Find master's latest response check reports
+        id: reports
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {setLatestResponseCheckRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/latest-response-check-run.ts`
+            );
+            await setLatestResponseCheckRun({github, context, core, requireComplete: true});
+
+      # make api-baseline records the reports it finds here. Without them it only rescans the code,
+      # and the S036/S037 entries stay as they are
+      - name: Download master's response check reports
+        if: steps.reports.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: openapi-response-check-v2-*
+          path: .artifacts/openapi-response-check
+          merge-multiple: true
+          run-id: ${{ steps.reports.outputs.run-id }}
+          github-token: ${{ github.token }}
 
       - run: make api-owner-map
       - run: make api-baseline ARGS="--update"
