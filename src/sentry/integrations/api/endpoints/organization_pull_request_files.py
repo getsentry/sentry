@@ -4,6 +4,8 @@ import logging
 from collections.abc import Mapping
 from typing import NamedTuple, TypedDict
 
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import APIException, ParseError, PermissionDenied, Throttled
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -26,7 +28,6 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.utils import to_valid_int_id
-from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
 from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
@@ -63,6 +64,21 @@ class RepositoryPullRequestFilesResponse(TypedDict):
     # compares this to its own commit to tell whether the files include that push, and
     # refetches until it does.
     headSha: str | None
+
+
+class RepositoryPullRequestFilesQuerySerializer(serializers.Serializer):
+    repo = serializers.CharField(
+        help_text="The repository's name or its path in the provider's URLs, such as `owner/name`."
+    )
+    number = serializers.RegexField(r"^[0-9]+$", help_text="The pull request's number.")
+    url = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "The pull request's URL on the provider. It picks the repository when more than one "
+            "matches `repo`."
+        ),
+    )
 
 
 class _PullRequestFiles(NamedTuple):
@@ -233,31 +249,28 @@ class OrganizationRepositoryPullRequestFilesEndpoint(OrganizationEndpoint):
     authentication_classes = (SessionNoAuthTokenAuthentication,)
     permission_classes = (OrganizationPermission,)
 
+    @extend_schema(parameters=[RepositoryPullRequestFilesQuerySerializer])
     def get(
         self, request: Request, organization: Organization
     ) -> Response[RepositoryPullRequestFilesResponse]:
         _require_user_session(request)
-        repo_name = request.GET.get("repo")
-        number = request.GET.get("number", "")
-        if not repo_name or not number.isdigit():
+        query = RepositoryPullRequestFilesQuerySerializer(data=request.GET)
+        if not query.is_valid():
             raise ParseError(
                 "Pass the repository's name as `repo` and the PR's number as `number`."
             )
+        number = query.validated_data["number"]
 
         # Names aren't unique (e.g. the same repo on GitHub and GitHub Enterprise, or rows
         # left by a reinstall), so refuse to guess, like `Repository.objects.resolve_active`,
         # rather than show another repo's PR with the same number.
-        matches = list(
-            Repository.objects.filter(
-                organization_id=organization.id,
-                name=repo_name,
-                status=ObjectStatus.ACTIVE,
-                integration_id__isnull=False,
-            ).order_by("id")[:2]
+        repository, _resolution = Repository.objects.resolve_active_for_pull_request(
+            organization_id=organization.id,
+            repo_name=query.validated_data["repo"],
+            pull_request_url=query.validated_data.get("url"),
         )
-        if len(matches) != 1:
+        if repository is None:
             raise ResourceDoesNotExist
-        repository = matches[0]
 
         fetched = _fetch_files(
             organization.id,

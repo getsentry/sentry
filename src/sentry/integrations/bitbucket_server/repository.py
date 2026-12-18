@@ -181,6 +181,12 @@ class BitbucketServerRepositoryProvider(
         except Exception as e:
             installation.raise_error(e)
 
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name
+
+    def repository_web_url(self, repo: Repository) -> str | None:
+        return repo.url.removesuffix("/browse") if repo.url else None
+
     def repository_external_slug(self, repo: Repository) -> str:
         return repo.name
 
