@@ -31,23 +31,19 @@ fi
 # merges into master, the run for the merge releases whatever landed meanwhile.
 branches=$(timeout 60 git ls-remote --heads origin "refs/heads/${tag_prefix%@}/release/*")
 
-# Fetch the tags after listing the branches. A release tags its commit before
-# its branch merges and goes away, so a release whose branch is already gone
-# has its tag here. The checkout's tags can predate a release that finished
-# while this run waited, and trusting them cuts that version a second time.
+# Fetch the tags after listing the branches, as Craft reads them: a release
+# tags its commit before its branch goes away, so a finished release always
+# shows up as tagged. The checkout's tags can predate a release that finished
+# while this run waited.
 timeout 120 git fetch --quiet --force --tags origin
 
-# A branch whose version is tagged on another commit is a duplicate prepare
-# that never published, and it would block every later release. A branch
-# whose tag is on its own head is a release that is still merging.
+# Like Craft, count only untagged release branches as pending. A tagged one
+# is a finished release whose branch was left behind, and Craft ignores it.
 pending=''
-while read -r sha ref; do
+while read -r _ ref; do
   [ -n "$ref" ] || continue
   tag="$tag_prefix${ref#"refs/heads/${tag_prefix%@}/release/"}"
-  if tagged=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") && [ "$tagged" != "$sha" ]; then
-    printf '::notice::Deleting %s: %s is already released from %s.\n' "$ref" "$tag" "$tagged"
-    timeout 60 git push --quiet origin --delete "$ref" </dev/null
-  else
+  if ! git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
     pending="$pending $ref"
   fi
 done <<BRANCHES
