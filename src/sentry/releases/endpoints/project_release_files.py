@@ -21,6 +21,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import BaseEndpointMixin, cell_silo_endpoint
 from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.releases import ensure_access_to_release_projects
 from sentry.api.paginator import ChainPaginator
 from sentry.api.serializers import serialize
@@ -34,7 +35,7 @@ from sentry.apidocs.constants import (
 )
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, ReleaseParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.constants import MAX_RELEASE_FILES_OFFSET
+from sentry.constants import MAX_RELEASE_FILES_OFFSET, RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.distribution import Distribution
 from sentry.models.files.file import File
 from sentry.models.project import Project
@@ -300,6 +301,7 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
 
     @extend_schema(
         operation_id="listProjectReleaseFiles",
+        deprecated=True,
         summary="List a Project's Release Files",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -332,6 +334,19 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
             404: RESPONSE_NOT_FOUND,
         },
     )
+    # Deprecated, but never browns out and is never removed (FS-678):
+    # - sentry-cli 2.4-2.12 call this (without `checksum`) to dedupe before every source map
+    #   upload, and any error, 404 and 410 included, fails the whole upload. Those uploads go
+    #   through `releases/{version}/assemble/`, which keeps working.
+    #   https://github.com/getsentry/sentry-cli/blob/2.12.0/src/commands/sourcemaps/upload.rs#L337-L344
+    # - Once release files are gone, keep answering 200 with an empty list. Their dedup finds
+    #   nothing here anyway: gen-2 assemble stores artifact bundles, not release files, since
+    #   https://github.com/getsentry/sentry/pull/59091.
+    # - It stays deprecated so the header, metric and OpenAPI flag still warn other callers,
+    #   such as scripts, and track usage. Only the 410 is skipped.
+    # - Drop this once `releases/{version}/assemble/` is retired, or once sentry-cli 2.4-2.12
+    #   without `--no-dedupe` is no longer supported.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="all")
     def get(
         self, request: Request, project: Project, version: str
     ) -> Response[list[ReleaseFileSerializerResponse]]:
@@ -349,6 +364,7 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
 
     @extend_schema(
         operation_id="uploadProjectReleaseFile",
+        deprecated=True,
         summary="Upload a New Project Release File",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -366,6 +382,10 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
             404: RESPONSE_NOT_FOUND,
             409: RESPONSE_CONFLICT,
         },
+    )
+    @deprecated(
+        RELEASE_FILES_API_DEPRECATION_DATE,
+        suggested_api="sentry-api-0-organization-artifactbundle-assemble",
     )
     def post(
         self, request: Request, project: Project, version: str

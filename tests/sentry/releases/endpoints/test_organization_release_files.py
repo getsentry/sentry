@@ -1,14 +1,20 @@
+from datetime import timedelta
+
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.files.file import File
 from sentry.models.release import Release
 from sentry.models.releasefile import ReleaseFile
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import freeze_time
 
 
 class ReleaseFilesListTest(APITestCase):
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         project = self.create_project(name="foo")
 
@@ -35,6 +41,9 @@ class ReleaseFilesListTest(APITestCase):
         response = self.client.get(url)
 
         assert response.status_code == 200, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(releasefile.id)
 
@@ -204,6 +213,25 @@ class ReleaseFilesListTest(APITestCase):
         assert response.status_code == 200, response.content
         assert len(response.data) == 0
 
+    @override_settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True)
+    def test_browns_out(self) -> None:
+        release = Release.objects.create(organization_id=self.organization.id, version="1")
+        release.add_project(self.project)
+        url = reverse(
+            "sentry-api-0-organization-release-files",
+            kwargs={"organization_id_or_slug": self.organization.slug, "version": release.version},
+        )
+        brownout = RELEASE_FILES_API_DEPRECATION_DATE + timedelta(days=1, hours=12)
+
+        with freeze_time(brownout):
+            token = self.create_user_auth_token(user=self.user, scope_list=["project:releases"])
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}")
+
+        assert response.status_code == 410, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
+
 
 class ReleaseFileCreateTest(APITestCase):
     def test_no_access_to_all_projects(self) -> None:
@@ -244,6 +272,7 @@ class ReleaseFileCreateTest(APITestCase):
 
         assert response.status_code == 404
 
+    @override_settings(SENTRY_SELF_HOSTED=False)
     def test_simple(self) -> None:
         project = self.create_project(name="foo")
 
@@ -277,6 +306,9 @@ class ReleaseFileCreateTest(APITestCase):
         assert release.count_artifacts() == 1
 
         assert response.status_code == 201, response.content
+        assert response["X-Sentry-Deprecation-Date"] == (
+            RELEASE_FILES_API_DEPRECATION_DATE.isoformat()
+        )
 
         releasefile = ReleaseFile.objects.get(release_id=release.id)
         assert releasefile.name == "http://example.com/application.js"

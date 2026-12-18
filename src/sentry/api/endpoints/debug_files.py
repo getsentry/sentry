@@ -34,6 +34,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.debug_file import DebugFileSerializerResponse
@@ -51,7 +52,11 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.access import Access
 from sentry.auth.superuser import is_active_superuser
 from sentry.auth.system import is_system_auth
-from sentry.constants import DEBUG_FILES_ROLE_DEFAULT, KNOWN_DIF_FORMATS
+from sentry.constants import (
+    DEBUG_FILES_ROLE_DEFAULT,
+    KNOWN_DIF_FORMATS,
+    RELEASE_FILES_API_DEPRECATION_DATE,
+)
 from sentry.debug_files.debug_files import maybe_renew_debug_files
 from sentry.debug_files.upload import find_missing_chunks
 from sentry.lang.native.sources import record_last_upload
@@ -1196,6 +1201,9 @@ class SourceMapsEndpoint(ProjectEndpoint):
     }
     permission_classes = (ProjectArtifactPermission,)
 
+    # TODO(FS-678): the Settings > Source Maps UI still calls this. Exempt its requests from
+    # brownouts, so the page keeps working and shows the removal date; API callers still get them.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="session")
     def get(self, request: Request, project: Project) -> Response:
         """
         List a Project's Source Map Archives
@@ -1263,6 +1271,16 @@ class SourceMapsEndpoint(ProjectEndpoint):
             on_results=serialize_results,
         )
 
+    # Deprecated, but never browns out and is never removed (FS-678):
+    # - `cleanArtifacts` in webpack-plugin 1.x, bundler plugins < 2.17.0 and vite-plugin-sentry
+    #   runs `sentry-cli releases files <release> delete --all`, which sends this DELETE on every
+    #   build, and those plugins fail the build on any CLI error, 410 included.
+    #   https://github.com/getsentry/sentry-cli/blob/2.58.6/src/api/mod.rs#L659-L680
+    # - Once release files are gone, answer 204 and do nothing: artifact bundles never needed
+    #   this cleanup.
+    # - It stays deprecated so the header, metric and OpenAPI flag still warn other callers and
+    #   track usage. Only the 410 is skipped.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="all")
     def delete(self, request: Request, project: Project) -> Response:
         """
         Delete an Archive

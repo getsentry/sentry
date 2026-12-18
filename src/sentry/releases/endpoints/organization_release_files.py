@@ -12,6 +12,7 @@ from sentry.api.bases.organization import (
     OrganizationReleasesBaseEndpoint,
 )
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.serializers.models.release_file import ReleaseFileSerializerResponse
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -22,6 +23,7 @@ from sentry.apidocs.constants import (
 )
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, ReleaseParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.organization import Organization
 from sentry.models.release import Release
 from sentry.ratelimits.config import RateLimitConfig
@@ -77,6 +79,7 @@ class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, Release
 
     @extend_schema(
         operation_id="listOrganizationReleaseFiles",
+        deprecated=True,
         summary="List an Organization's Release Files",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -94,6 +97,9 @@ class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, Release
             404: RESPONSE_NOT_FOUND,
         },
     )
+    # Browns out, unlike the project list: sentry-cli 2.4-2.12 never call it, and 2.13-2.57
+    # ignore its errors.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def get(
         self, request: Request, organization: Organization, version: str
     ) -> Response[list[ReleaseFileSerializerResponse]]:
@@ -112,6 +118,7 @@ class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, Release
 
     @extend_schema(
         operation_id="uploadOrganizationReleaseFile",
+        deprecated=True,
         summary="Upload a New Organization Release File",
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ReleaseParams.VERSION],
         request={"multipart/form-data": ReleaseFileUploadSerializer},
@@ -125,6 +132,10 @@ class OrganizationReleaseFilesEndpoint(OrganizationReleasesBaseEndpoint, Release
             404: RESPONSE_NOT_FOUND,
             409: RESPONSE_CONFLICT,
         },
+    )
+    @deprecated(
+        RELEASE_FILES_API_DEPRECATION_DATE,
+        suggested_api="sentry-api-0-organization-artifactbundle-assemble",
     )
     def post(
         self, request: Request, organization: Organization, version: str

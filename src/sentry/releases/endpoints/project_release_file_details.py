@@ -16,6 +16,7 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.endpoints.debug_files import has_download_permission
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.releases import ensure_access_to_release_projects
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.release_file import (
@@ -32,6 +33,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.parameters import GlobalParams, ReleaseParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.distribution import Distribution
 from sentry.models.project import Project
 from sentry.models.release import Release
@@ -248,6 +250,7 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
 
     @extend_schema(
         operation_id="getProjectReleaseFile",
+        deprecated=True,
         summary="Retrieve a Project Release's File",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -271,6 +274,9 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
             404: RESPONSE_NOT_FOUND,
         },
     )
+    # TODO(FS-678): the Settings > Source Maps UI still calls this. Exempt its requests from
+    # brownouts, so the page keeps working and shows the removal date; API callers still get them.
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE, brownout_exempt="session")
     def get(
         self, request: Request, project: Project, version: str, file_id: str
     ) -> Response[ReleaseFileSerializerResponse] | FileResponse | Response[None]:
@@ -294,6 +300,7 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
 
     @extend_schema(
         operation_id="updateProjectReleaseFile",
+        deprecated=True,
         summary="Update a Project Release File",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -312,6 +319,7 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
             404: RESPONSE_NOT_FOUND,
         },
     )
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def put(
         self, request: Request, project: Project, version: str, file_id: str
     ) -> Response[ReleaseFileSerializerResponse] | Response[ValidationErrorResponse]:
@@ -331,6 +339,7 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
 
     @extend_schema(
         operation_id="deleteProjectReleaseFile",
+        deprecated=True,
         summary="Delete a Project Release's File",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -345,6 +354,7 @@ class ProjectReleaseFileDetailsEndpoint(ProjectEndpoint, ReleaseFileDetailsMixin
             404: RESPONSE_NOT_FOUND,
         },
     )
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def delete(
         self, request: Request, project: Project, version: str, file_id: str
     ) -> Response[None]:

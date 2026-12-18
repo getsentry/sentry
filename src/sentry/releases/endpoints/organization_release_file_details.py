@@ -12,6 +12,7 @@ from sentry.api.bases.organization import (
 )
 from sentry.api.endpoints.debug_files import has_download_permission
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.serializers.models.release_file import ReleaseFileSerializerResponse
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -23,6 +24,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.parameters import GlobalParams, ReleaseParams
 from sentry.apidocs.response_types import ValidationErrorResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.constants import RELEASE_FILES_API_DEPRECATION_DATE
 from sentry.models.organization import Organization
 from sentry.models.release import Release
 from sentry.releases.endpoints.project_release_file_details import (
@@ -57,6 +59,7 @@ class OrganizationReleaseFileDetailsEndpoint(
 
     @extend_schema(
         operation_id="getOrganizationReleaseFile",
+        deprecated=True,
         summary="Retrieve an Organization Release's File",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -79,6 +82,7 @@ class OrganizationReleaseFileDetailsEndpoint(
             404: RESPONSE_NOT_FOUND,
         },
     )
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def get(
         self, request: Request, organization: Organization, version: str, file_id: str
     ) -> Response[ReleaseFileSerializerResponse] | FileResponse | Response[None]:
@@ -103,6 +107,7 @@ class OrganizationReleaseFileDetailsEndpoint(
 
     @extend_schema(
         operation_id="updateOrganizationReleaseFile",
+        deprecated=True,
         summary="Update an Organization Release File",
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ReleaseParams.VERSION, ReleaseParams.FILE_ID],
         request=ReleaseFileSerializer,
@@ -116,6 +121,7 @@ class OrganizationReleaseFileDetailsEndpoint(
             404: RESPONSE_NOT_FOUND,
         },
     )
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def put(
         self, request: Request, organization: Organization, version: str, file_id: str
     ) -> Response[ReleaseFileSerializerResponse] | Response[ValidationErrorResponse]:
@@ -137,6 +143,7 @@ class OrganizationReleaseFileDetailsEndpoint(
 
     @extend_schema(
         operation_id="deleteOrganizationReleaseFile",
+        deprecated=True,
         summary="Delete an Organization Release's File",
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ReleaseParams.VERSION, ReleaseParams.FILE_ID],
         responses={
@@ -146,6 +153,7 @@ class OrganizationReleaseFileDetailsEndpoint(
             404: RESPONSE_NOT_FOUND,
         },
     )
+    @deprecated(RELEASE_FILES_API_DEPRECATION_DATE)
     def delete(
         self, request: Request, organization: Organization, version: str, file_id: str
     ) -> Response[None]:
