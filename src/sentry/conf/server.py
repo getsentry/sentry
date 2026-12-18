@@ -850,20 +850,6 @@ SENTRY_FALLBACK_CELL: str = "--monolith--"
 SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 
 
-# We prefer using crontab, as the time for timedelta will reset on each deployment.
-TIMEDELTA_ALLOW_LIST = {
-    "cadence-tick",
-    "outage-detector-detect",
-    "deliver-from-outbox-control",
-    "deliver-webhooks-control",
-    "flush-buffers",
-    "flush-delayed-workflows",
-    "sync-options",
-    "sync-options-control",
-    "schedule-digests",
-    "snuba-broken-subscription-recheck",
-}
-
 BGTASKS: dict[str, BgTaskConfig] = {
     "sentry.bgtasks.clean_dsymcache:clean_dsymcache": {
         "interval": 5 * 60,
