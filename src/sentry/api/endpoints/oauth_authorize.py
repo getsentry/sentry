@@ -175,10 +175,9 @@ class OAuthAuthorizeEndpoint(Endpoint):
             ),
             organizations=organizations,
             service_account_organizations=service_account_organizations,
-            # Skipping the prompt would hide the service account option from someone who can
-            # use it, since clients such as MCP don't ask for the prompt on a return visit.
-            has_existing_consent=not service_account_organizations
-            and has_existing_consent(application, request.user.id, authorization.scopes),
+            has_existing_consent=has_existing_consent(
+                application, request.user.id, authorization.scopes
+            ),
         )
         analytics.record(
             OAuthConsentEvent(

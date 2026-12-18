@@ -138,8 +138,7 @@ class OAuthAuthorizeGetTest(APITestCase):
         assert response.data["serviceAccountOrganizationOptions"] == [
             {"id": str(organization.id), "slug": organization.slug, "name": organization.name}
         ]
-        # The prompt shows despite existing consent, so the approver can pick an account.
-        assert response.data["hasExistingConsent"] is False
+        assert response.data["hasExistingConsent"] is True
 
     def test_implicit_flow_offers_no_service_accounts(self) -> None:
         self.login_as(self.user)
