@@ -24,7 +24,7 @@ HTTP_P95 = (
 DETECT = f"""
 [[detect]]
 series = {HTTP_P95}
-onset = 2026-10-19T20:21:00Z
+onset = 2025-01-01T20:21:00Z
 """
 
 
@@ -42,13 +42,13 @@ incident = "INC-1"
 
 [[detect]]
 series = {HTTP_P95}
-onset = 2026-10-19T20:21:00Z
+onset = 2025-01-01T20:21:00Z
 note = "p95 up"
 
 [[noise]]
 series = {ERRORS}
-start = 2026-10-19T19:00:00Z
-end = 2026-10-19T20:00:00Z
+start = 2025-01-01T19:00:00Z
+end = 2025-01-01T20:00:00Z
 
 [[same]]
 series = [{HTTP_P95}, {ERRORS}]
@@ -58,7 +58,7 @@ series = [{ERRORS}, {HTTP_P95}]
 
 [[known_miss]]
 series = {ERRORS}
-onset = 2026-10-19T20:30:00Z
+onset = 2025-01-01T20:30:00Z
 reason = "too sparse"
 """,
     )
@@ -71,11 +71,11 @@ reason = "too sparse"
         case="inc-1",
         downsampled=True,
         incident="INC-1",
-        detect=[Detect(http_p95, utc_minute(2026, 10, 19, 20, 21), "p95 up")],
-        noise=[Noise(errors, utc_minute(2026, 10, 19, 19, 0), utc_minute(2026, 10, 19, 20, 0))],
+        detect=[Detect(http_p95, utc_minute(2025, 1, 1, 20, 21), "p95 up")],
+        noise=[Noise(errors, utc_minute(2025, 1, 1, 19, 0), utc_minute(2025, 1, 1, 20, 0))],
         same=[SeriesGroup([http_p95, errors])],
         apart=[SeriesGroup([errors, http_p95])],
-        known_miss=[KnownMiss(errors, utc_minute(2026, 10, 19, 20, 30), "too sparse")],
+        known_miss=[KnownMiss(errors, utc_minute(2025, 1, 1, 20, 30), "too sparse")],
     )
 
 
@@ -114,12 +114,12 @@ def test_a_case_needs_no_labels_of_any_kind(tmp_path: Path) -> None:
             id="no timezone",
         ),
         pytest.param(
-            DETECT.replace("2026-10-19T20:21:00Z", '"2026-10-19T20:21:00Z"'),
+            DETECT.replace("2025-01-01T20:21:00Z", '"2025-01-01T20:21:00Z"'),
             "Expected `datetime`, got `str`",
             id="quoted time",
         ),
         pytest.param(
-            DETECT.replace("onset = 2026-10-19T20:21:00Z", ""),
+            DETECT.replace("onset = 2025-01-01T20:21:00Z", ""),
             "missing required field `onset`",
             id="missing onset",
         ),
@@ -127,8 +127,8 @@ def test_a_case_needs_no_labels_of_any_kind(tmp_path: Path) -> None:
             f"""
 [[noise]]
 series = {ERRORS}
-start = 2026-10-19T20:00:00Z
-end = 2026-10-19T20:00:00Z
+start = 2025-01-01T20:00:00Z
+end = 2025-01-01T20:00:00Z
 """,
             "`start` must be before `end`",
             id="empty noise window",
@@ -137,7 +137,7 @@ end = 2026-10-19T20:00:00Z
             f"[[same]]\nseries = [{ERRORS}]", "Expected `array` of length >= 2", id="group of one"
         ),
         pytest.param(
-            f'[[known_miss]]\nseries = {ERRORS}\nonset = 2026-10-19T20:30:00Z\nreason = ""',
+            f'[[known_miss]]\nseries = {ERRORS}\nonset = 2025-01-01T20:30:00Z\nreason = ""',
             "Expected `str` of length >= 1",
             id="known miss without a reason",
         ),

@@ -9,13 +9,13 @@ the bucket. Labels describe internal incidents, so they never go in the repo. Th
 
     [[detect]]                    # a real problem the detector must report
     series = { project_id = 1, env = "production", signal = "outbound_http", metric = "p95", dim_value = "example.com" }
-    onset = 2026-10-19T20:21:00Z  # the first minute the problem shows in the data
-    note = "p95 ~1.3s -> ~60s"    # optional
+    onset = 2025-01-01T20:21:00Z  # the first minute the problem shows in the data
+    note = "p95 up 10x"    # optional
 
     [[noise]]                     # must not open an anomaly
     series = { project_id = 1, env = "production", signal = "errors" }
-    start = 2026-10-19T19:00:00Z
-    end = 2026-10-19T20:00:00Z
+    start = 2025-01-01T19:00:00Z
+    end = 2025-01-01T20:00:00Z
 
     [[same]]                      # these series belong in one anomaly
     series = [{ ... }, { ... }]
@@ -25,7 +25,7 @@ the bucket. Labels describe internal incidents, so they never go in the repo. Th
 
     [[known_miss]]                # a real problem the detector misses, on purpose for now
     series = { ... }
-    onset = 2026-10-19T20:21:00Z
+    onset = 2025-01-01T20:21:00Z
     reason = "too sparse"
 
 A series selector names `SeriesKey` fields; leave out `metric` or `dim_value` to match every
