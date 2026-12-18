@@ -1,11 +1,13 @@
 import logging
 from collections import Counter
+from collections.abc import Generator
 from dataclasses import replace
 from datetime import UTC, datetime
 
 import meteorjson as orjson
 import pytest
 from django.test import override_settings
+from redis.exceptions import ResponseError
 
 from sentry.outage_detector import domain_tasks
 from sentry.outage_detector.collect import (
@@ -30,6 +32,7 @@ from sentry.outage_detector.domains import (
     registered_domain,
 )
 from sentry.spans.consumers.process.factory import OUTAGE_DETECTOR_SPAN_DECODER
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.utils import redis
@@ -45,6 +48,13 @@ SAMPLED = replace(CONFIG, domain_sample_rate=1.0)
 TRIM_OPTIONS = {"outage_detector.collect": True}
 
 
+# Keep each test in one ranking week. The keys expire on Redis's clock, so freeze at the real time.
+@pytest.fixture(autouse=True)
+def frozen_clock() -> Generator[None]:
+    with freeze_time():
+        yield
+
+
 @pytest.mark.parametrize(
     "host,domain",
     [
@@ -54,6 +64,10 @@ TRIM_OPTIONS = {"outage_detector.collect": True}
         ("sqs.us-east-1.amazonaws.com", "amazonaws.com"),
         ("xn--bcher-kva.example", None),
         ("api.xn--bcher-kva.com", "xn--bcher-kva.com"),
+        ("api.bücher.com", "xn--bcher-kva.com"),
+        ("api.例え.jp", "xn--r8jz45g.jp"),
+        ("bücher.example", None),
+        (f"{'ü' * 70}.com", None),
         ("10.0.0.1", None),
         ("localhost", None),
         ("payments.svc.cluster.local", None),
@@ -133,6 +147,46 @@ def test_ranks_unlisted_domains_by_orgs(cluster: str) -> None:
     finally:
         for key in keys:
             client.delete(key)
+
+
+@pytest.mark.parametrize("cluster", ["default", "cluster"])
+def test_failed_score_write_is_fixed_by_next_write(cluster: str) -> None:
+    week = _week()
+    client = redis.redis_clusters.get(cluster)
+    keys = [domains_key(week), domain_orgs_key(week, "example.com")]
+    client.delete(*keys)
+    try:
+        client.set(domains_key(week), "not a sorted set")
+        with pytest.raises(ResponseError):
+            add_domains(cluster, [("example.com", 1), ("example.com", 2)], datetime.now(UTC))
+        client.delete(domains_key(week))
+
+        # Org 1 is already in the HyperLogLog, but the score still catches up.
+        add_domains(cluster, [("example.com", 1)], datetime.now(UTC))
+        assert client.zscore(domains_key(week), "example.com") == 2
+        assert client.execute_command("PFCOUNT", domain_orgs_key(week, "example.com")) == 2
+    finally:
+        client.delete(*keys)
+
+
+def test_trimmed_domain_is_readded_with_its_new_count() -> None:
+    week = _week()
+    key = domains_key(week)
+    client = redis.redis_clusters.get("default")
+    client.delete(key)
+    client.zadd(key, {f"d{i}.example.com": i + 10 for i in range(MAX_RANKED_DOMAINS)})
+    add_domains(
+        "default", [("trimmed.example.com", org_id) for org_id in range(3)], datetime.now(UTC)
+    )
+    with override_options(TRIM_OPTIONS):
+        trim_domain_ranking()
+    assert client.zscore(key, "trimmed.example.com") is None
+    assert client.exists(domain_orgs_key(week, "trimmed.example.com")) == 0
+
+    # A writer that raced the trim left its old count behind without a HyperLogLog.
+    client.zadd(key, {"trimmed.example.com": 3})
+    add_domains("default", [("trimmed.example.com", 7)], datetime.now(UTC))
+    assert client.zscore(key, "trimmed.example.com") == 1
 
 
 def test_unsampled_calls_are_not_ranked() -> None:

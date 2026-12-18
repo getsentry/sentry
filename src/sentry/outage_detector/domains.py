@@ -37,6 +37,11 @@ def domain_orgs_key(week: str, domain: str) -> str:
 
 def registered_domain(host: str) -> str | None:
     """Return the host's registered domain, or None for IPs and internal names."""
+    if not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return None
     domain = extractor.extract_str(host).registered_domain
     return domain if domain and _DOMAIN.match(domain) else None
 
