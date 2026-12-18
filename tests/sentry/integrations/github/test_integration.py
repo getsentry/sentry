@@ -483,6 +483,128 @@ class GitHubIntegrationTest(IntegrationTestCase):
             },
         ]
 
+    def _get_repository_info_installation(self) -> GitHubIntegration:
+        with self.tasks():
+            self.assert_setup_flow()
+        integration = Integration.objects.get(provider=self.provider.key)
+        # In production the integration is named after the installed account's login.
+        integration.update(name="Test-Organization")
+        return get_installation_of_type(GitHubIntegration, integration, self.organization.id)
+
+    def _add_repo_response(self, **overrides: Any) -> None:
+        responses.add(
+            responses.GET,
+            f"{self.base_url}/repos/Test-Organization/example",
+            json={
+                "id": 10,
+                "name": "example",
+                "full_name": "Test-Organization/example",
+                "default_branch": "main",
+                **overrides,
+            },
+        )
+
+    def _search_was_called(self) -> bool:
+        return any("/search/repositories" in call.request.url for call in responses.calls)
+
+    @responses.activate
+    def test_get_repository_info_fetches_repo_directly(self) -> None:
+        installation = self._get_repository_info_installation()
+        self._add_repo_response()
+
+        assert installation.get_repository_info("Test-Organization/example") == {
+            "name": "example",
+            "identifier": "Test-Organization/example",
+            "external_id": "10",
+            "default_branch": "main",
+        }
+        assert not self._search_was_called()
+
+    @responses.activate
+    def test_get_repository_default_branch_uses_repo_endpoint(self) -> None:
+        installation = self._get_repository_info_installation()
+        repo = self.create_repo(
+            project=self.project,
+            name="Test-Organization/example",
+            provider="integrations:github",
+            integration_id=installation.model.id,
+        )
+        self._add_repo_response()
+
+        assert installation.get_repository_default_branch(repo) == "main"
+        assert not self._search_was_called()
+
+    @responses.activate
+    def test_get_repository_info_not_found(self) -> None:
+        installation = self._get_repository_info_installation()
+        responses.add(
+            responses.GET,
+            f"{self.base_url}/repos/Test-Organization/example",
+            status=404,
+            json={"message": "Not Found"},
+        )
+
+        assert installation.get_repository_info("Test-Organization/example") is None
+
+    @responses.activate
+    def test_get_repository_info_raises_other_errors(self) -> None:
+        installation = self._get_repository_info_installation()
+        responses.add(
+            responses.GET,
+            f"{self.base_url}/repos/Test-Organization/example",
+            status=500,
+            json={"message": "Server Error"},
+        )
+
+        with pytest.raises(ApiError):
+            installation.get_repository_info("Test-Organization/example")
+
+    @responses.activate
+    def test_get_repository_info_ignores_repos_of_other_accounts(self) -> None:
+        installation = self._get_repository_info_installation()
+
+        assert installation.get_repository_info("someone-else/example") is None
+        assert not any("/repos/someone-else" in call.request.url for call in responses.calls)
+
+    @responses.activate
+    def test_get_repository_info_extra_path_segments_fall_back_to_search(self) -> None:
+        installation = self._get_repository_info_installation()
+        responses.add(responses.GET, f"{self.base_url}/search/repositories", json={"items": []})
+
+        assert installation.get_repository_info("Test-Organization/example/commits") is None
+        assert self._search_was_called()
+
+    @responses.activate
+    def test_get_repository_info_requires_exact_name(self) -> None:
+        installation = self._get_repository_info_installation()
+        # GitHub resolves names case-insensitively and follows renames.
+        self._add_repo_response(full_name="Test-Organization/Example")
+
+        assert installation.get_repository_info("Test-Organization/example") is None
+
+    @responses.activate
+    def test_get_repository_info_bare_name_falls_back_to_search(self) -> None:
+        installation = self._get_repository_info_installation()
+        responses.add(
+            responses.GET,
+            f"{self.base_url}/search/repositories",
+            json={
+                "items": [
+                    {
+                        "id": 10,
+                        "name": "example",
+                        "full_name": "Test-Organization/example",
+                        "default_branch": "main",
+                    }
+                ]
+            },
+        )
+
+        repo_info = installation.get_repository_info("example")
+        assert repo_info is not None
+        assert repo_info["identifier"] == "Test-Organization/example"
+        assert self._search_was_called()
+
     @responses.activate
     def test_get_repositories_accessible_only(self) -> None:
         """accessible_only+query filters cached repo list locally."""

@@ -39,8 +39,7 @@ def get_code_mapping_from_request(
     request: Request, installation: RepositoryIntegration
 ) -> CodeMapping:
     repo_name = request.data["repoName"]
-    repos = installation.get_repositories(query=repo_name)
-    repo_info = RepositoryIntegration.find_repo_info(repos, repo_name)
+    repo_info = installation.get_repository_info(repo_name)
     if not repo_info:
         raise ValueError(f"Repository {repo_name} not found on provider")
     external_id = repo_info["external_id"]
