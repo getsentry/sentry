@@ -22,10 +22,14 @@ import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
+import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
-import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
+import type {
+  SeerWorkflowConfigCreateRequest,
+  SeerWorkflowConfigResponse,
+} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -33,12 +37,25 @@ import {
 
 import {useCreateConfig, useUpdateConfig} from './hooks/configs';
 import {
+  DEFAULT_STARTS,
+  getSavedStarts,
+  getScheduleFields,
+  getStartFields,
+  getTriggerFields,
+  START_COVERS_ALL_PROJECTS,
+  START_KINDS,
+  START_LABELS,
+  START_STRATEGIES,
+  startsSchema,
+  type Starts,
+} from './automationStarts';
+import {
   FormSection,
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
 import {ISSUE_TRIGGER_LABELS, ISSUE_TRIGGERS} from './issueTriggers';
-import {isValidCrontab, ScheduleField, ScheduleSummary} from './scheduleField';
+import {ScheduleField, ScheduleSummary} from './scheduleField';
 import {
   DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getServiceAccountProjectIds,
@@ -56,63 +73,8 @@ import {
 } from './slackChannel';
 import {SlackNotificationsField} from './slackNotificationsField';
 
-/**
- * The most schedules one automation can run on. The backend supports storing
- * multiple crons but we simplify to 1 cron per config for now.
- */
-const MAX_SCHEDULES = 1;
-
 // Matches the backend's limit
 const MAX_PROMPT_LENGTH = 4096;
-
-/**
- * Every day at midnight
- */
-const DEFAULT_CRONTAB = '0 0 * * *';
-
-const DEFAULT_TIMEZONE = 'UTC';
-
-const startsSchema = z.discriminatedUnion('on', [
-  z.object({
-    on: z.literal('schedule'),
-    crontabs: z
-      .array(
-        z
-          .string()
-          .trim()
-          .max(64, t('A crontab schedule can be at most 64 characters.'))
-          .refine(isValidCrontab, {
-            message: t('Enter a valid crontab schedule, e.g. 0 0 * * *'),
-          })
-      )
-      .min(1)
-      .max(MAX_SCHEDULES),
-    /**
-     * IANA name that every schedule is evaluated in
-     */
-    timezone: z.string(),
-    /**
-     * Empty means all environments
-     */
-    environment: z.string(),
-  }),
-  z.object({
-    on: z.literal('trigger'),
-    triggers: z.array(z.enum(ISSUE_TRIGGERS)).min(1, t('Choose at least one trigger.')),
-  }),
-]);
-
-type Starts = z.infer<typeof startsSchema>;
-
-const DEFAULT_STARTS: {[On in Starts['on']]: Extract<Starts, {on: On}>} = {
-  schedule: {
-    on: 'schedule',
-    crontabs: [DEFAULT_CRONTAB],
-    timezone: DEFAULT_TIMEZONE,
-    environment: '',
-  },
-  trigger: {on: 'trigger', triggers: ['issue.created']},
-};
 
 const schema = z
   .object({
@@ -140,32 +102,10 @@ const schema = z
       ),
     slackChannel: slackChannelSchema,
   })
-  // Triggers can't cover every project until all-project detectors roll out
-  .refine(value => value.starts.on === 'schedule' || !value.projects.allProjects, {
-    path: ['projects'],
-    message: t('Choose the projects whose issues start a run.'),
-  });
-
-/**
- * How a saved automation starts. The form has one timezone for every crontab, so it
- * uses the first schedule's.
- */
-function getSavedStarts(config: SeerWorkflowConfigResponse): Starts {
-  if (config.strategy === 'triggered_investigation') {
-    return {on: 'trigger', triggers: config.triggers ?? []};
-  }
-  const cronSchedules = config.cronSchedules ?? [];
-  const [first] = cronSchedules;
-  if (!first) {
-    return {...DEFAULT_STARTS.schedule, environment: config.environments[0] ?? ''};
-  }
-  return {
-    on: 'schedule',
-    crontabs: cronSchedules.slice(0, MAX_SCHEDULES).map(schedule => schedule.crontab),
-    timezone: first.timezone,
-    environment: config.environments[0] ?? '',
-  };
-}
+  .refine(
+    value => START_COVERS_ALL_PROJECTS[value.starts.on] || !value.projects.allProjects,
+    {path: ['projects'], message: t('Choose the projects whose issues start a run.')}
+  );
 
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
@@ -193,7 +133,7 @@ export function InvestigationAutomationForm(
     props.mode === 'create'
       ? props.kind === 'custom'
       : 'prompt' in props.config.actionSettings;
-  const canStartOnTrigger = props.mode === 'create' && isCustom;
+  const canChooseStart = props.mode === 'create' && isCustom;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects
@@ -253,32 +193,35 @@ export function InvestigationAutomationForm(
     };
     if (props.mode === 'create') {
       const createFields = {...sharedFields, enabled: value.enabled, name: value.name};
-      const config = await createConfig.mutateAsync(
-        starts.on === 'trigger'
-          ? {
-              ...createFields,
-              strategy: 'triggered_investigation',
-              triggers: starts.triggers,
-              actionSettings: {prompt: value.prompt},
-            }
-          : {
-              ...createFields,
-              ...getScheduleFields(starts),
-              strategy: 'scheduled_investigation',
-              actionSettings: isCustom
-                ? {prompt: value.prompt}
-                : {skill: 'agentic_triage'},
-            }
-      );
+      let request: SeerWorkflowConfigCreateRequest;
+      switch (starts.on) {
+        case 'schedule':
+          request = {
+            ...createFields,
+            ...getScheduleFields(starts),
+            strategy: START_STRATEGIES.schedule,
+            actionSettings: isCustom ? {prompt: value.prompt} : {skill: 'agentic_triage'},
+          };
+          break;
+        case 'trigger':
+          request = {
+            ...createFields,
+            ...getTriggerFields(starts),
+            strategy: START_STRATEGIES.trigger,
+            actionSettings: {prompt: value.prompt},
+          };
+          break;
+        default:
+          return unreachable(starts);
+      }
+      const config = await createConfig.mutateAsync(request);
       toast.success(t('Automation created.'));
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
     const config = await updateConfig.mutateAsync({
       ...sharedFields,
-      ...(starts.on === 'trigger'
-        ? {triggers: starts.triggers}
-        : getScheduleFields(starts)),
+      ...getStartFields(starts),
       ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
       name: props.name,
     });
@@ -297,7 +240,7 @@ export function InvestigationAutomationForm(
           ? isCustom
             ? t('Custom automation')
             : t('Agentic Triage')
-          : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
+          : (props.config.name ?? STRATEGY_META[START_STRATEGIES[savedStarts.on]].label),
       starts: savedStarts,
       projects: defaultProjects,
       prompt: savedPrompt,
@@ -358,6 +301,129 @@ export function InvestigationAutomationForm(
   const scopeProjects = useStore(form.store, state => state.values.projects);
   const scopeProjectIds = scopeProjects.allProjects ? [] : scopeProjects.projectIds;
 
+  const renderStartFields = () => {
+    switch (starts.on) {
+      case 'schedule':
+        return (
+          <form.AppField name="starts.crontabs" mode="array">
+            {field => (
+              <Flex
+                direction={{zero: 'column', md: 'row'}}
+                align={{zero: 'stretch', md: 'start'}}
+                justify="between"
+                gap={{zero: 'md', md: 'xl'}}
+              >
+                <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
+                  <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
+                  <field.Meta.HintText>
+                    {t('How often Seer runs this automation.')}
+                  </field.Meta.HintText>
+                </Stack>
+                <Stack gap="md" flexGrow={1}>
+                  {field.state.value.map((_, index) => (
+                    <form.AppField key={index} name={`starts.crontabs[${index}]`}>
+                      {crontabField => (
+                        <crontabField.Base<HTMLInputElement>>
+                          {({disabled: _disabled, ...inputProps}) => (
+                            <ScheduleField
+                              // Leaving edit mode can reset the crontab under the picker
+                              key={String(readOnly)}
+                              value={crontabField.state.value}
+                              onChange={crontabField.handleChange}
+                              disabled={readOnly}
+                              inputProps={inputProps}
+                            />
+                          )}
+                        </crontabField.Base>
+                      )}
+                    </form.AppField>
+                  ))}
+                  <form.AppField name="starts.timezone">
+                    {timezoneField => (
+                      <timezoneField.Base>
+                        {() => (
+                          <Stack width="100%">
+                            <Select
+                              aria-label={t('Timezone')}
+                              value={timezoneField.state.value}
+                              options={timezoneOptions}
+                              disabled={readOnly}
+                              onChange={option =>
+                                timezoneField.handleChange(option.value)
+                              }
+                            />
+                          </Stack>
+                        )}
+                      </timezoneField.Base>
+                    )}
+                  </form.AppField>
+                  {starts.crontabs.map((crontab, index) => (
+                    <ScheduleSummary key={index} crontab={crontab} />
+                  ))}
+                </Stack>
+              </Flex>
+            )}
+          </form.AppField>
+        );
+      case 'trigger':
+        return (
+          <form.AppField name="starts.triggers">
+            {field => (
+              <field.Layout.Row
+                label={t('Triggers')}
+                hintText={t('Seer runs once for each issue a trigger happens to.')}
+                required
+              >
+                <field.Select
+                  multiple
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  disabled={readOnly}
+                  options={ISSUE_TRIGGERS.map(trigger => ({
+                    value: trigger,
+                    label: ISSUE_TRIGGER_LABELS[trigger],
+                  }))}
+                />
+              </field.Layout.Row>
+            )}
+          </form.AppField>
+        );
+      default:
+        return unreachable(starts);
+    }
+  };
+  const renderStartScopeFields = () => {
+    switch (starts.on) {
+      case 'schedule':
+        return (
+          <form.AppField name="starts.environment">
+            {field => (
+              <field.Layout.Row label={t('Environments')}>
+                <field.Select
+                  value={field.state.value || ALL_ENVIRONMENTS}
+                  onChange={value =>
+                    field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
+                  }
+                  disabled={readOnly}
+                  options={[
+                    {value: ALL_ENVIRONMENTS, label: t('All environments')},
+                    ...environmentOptions.map(environment => ({
+                      value: environment,
+                      label: environment,
+                    })),
+                  ]}
+                />
+              </field.Layout.Row>
+            )}
+          </form.AppField>
+        );
+      case 'trigger':
+        return null;
+      default:
+        return unreachable(starts);
+    }
+  };
+
   return (
     <Container maxWidth="960px" width="100%" containerType="inline-size">
       <form.AppForm form={form}>
@@ -386,13 +452,7 @@ export function InvestigationAutomationForm(
               {props.mode === 'edit' && (
                 <Container padding="lg xl">
                   <Text variant="muted">
-                    {
-                      STRATEGY_META[
-                        starts.on === 'trigger'
-                          ? 'triggered_investigation'
-                          : 'scheduled_investigation'
-                      ].description
-                    }
+                    {STRATEGY_META[START_STRATEGIES[starts.on]].description}
                   </Text>
                 </Container>
               )}
@@ -401,7 +461,7 @@ export function InvestigationAutomationForm(
 
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
-              {canStartOnTrigger && (
+              {canChooseStart && (
                 <form.AppField name="starts">
                   {field => (
                     <field.Layout.Row label={t('Starts')}>
@@ -410,10 +470,10 @@ export function InvestigationAutomationForm(
                           <field.CompactSelect
                             value={field.state.value.on}
                             onChange={value => field.handleChange(DEFAULT_STARTS[value])}
-                            options={[
-                              {value: 'schedule' as const, label: t('On a schedule')},
-                              {value: 'trigger' as const, label: t('On a trigger')},
-                            ]}
+                            options={START_KINDS.map(kind => ({
+                              value: kind,
+                              label: START_LABELS[kind],
+                            }))}
                           />
                         </Container>
                       </Flex>
@@ -421,88 +481,7 @@ export function InvestigationAutomationForm(
                   )}
                 </form.AppField>
               )}
-              {starts.on === 'trigger' ? (
-                <form.AppField name="starts.triggers">
-                  {field => (
-                    <field.Layout.Row
-                      label={t('Triggers')}
-                      hintText={t('Seer runs once for each issue a trigger happens to.')}
-                      required
-                    >
-                      <field.Select
-                        multiple
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        disabled={readOnly}
-                        options={ISSUE_TRIGGERS.map(trigger => ({
-                          value: trigger,
-                          label: ISSUE_TRIGGER_LABELS[trigger],
-                        }))}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-              ) : (
-                <form.AppField name="starts.crontabs" mode="array">
-                  {field => (
-                    <Flex
-                      direction={{zero: 'column', md: 'row'}}
-                      align={{zero: 'stretch', md: 'start'}}
-                      justify="between"
-                      gap={{zero: 'md', md: 'xl'}}
-                    >
-                      <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
-                        <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
-                        <field.Meta.HintText>
-                          {t('How often Seer runs this automation.')}
-                        </field.Meta.HintText>
-                      </Stack>
-                      <Stack gap="md" flexGrow={1}>
-                        {field.state.value.map((_, index) => (
-                          <form.AppField key={index} name={`starts.crontabs[${index}]`}>
-                            {crontabField => (
-                              <crontabField.Base<HTMLInputElement>>
-                                {({disabled: _disabled, ...inputProps}) => (
-                                  <ScheduleField
-                                    // Leaving edit mode can reset the crontab under the picker
-                                    key={String(readOnly)}
-                                    value={crontabField.state.value}
-                                    onChange={crontabField.handleChange}
-                                    disabled={readOnly}
-                                    inputProps={inputProps}
-                                  />
-                                )}
-                              </crontabField.Base>
-                            )}
-                          </form.AppField>
-                        ))}
-                        <form.AppField name="starts.timezone">
-                          {timezoneField => (
-                            <timezoneField.Base>
-                              {() => (
-                                <Stack width="100%">
-                                  <Select
-                                    aria-label={t('Timezone')}
-                                    value={timezoneField.state.value}
-                                    options={timezoneOptions}
-                                    disabled={readOnly}
-                                    onChange={option =>
-                                      timezoneField.handleChange(option.value)
-                                    }
-                                  />
-                                </Stack>
-                              )}
-                            </timezoneField.Base>
-                          )}
-                        </form.AppField>
-                        {starts.crontabs.map((crontab, index) => (
-                          <ScheduleSummary key={index} crontab={crontab} />
-                        ))}
-                      </Stack>
-                    </Flex>
-                  )}
-                </form.AppField>
-              )}
+              {renderStartFields()}
             </form.FieldGroup>
           </FormSection>
 
@@ -548,28 +527,7 @@ export function InvestigationAutomationForm(
                   </field.Layout.Stack>
                 )}
               </form.AppField>
-              {starts.on === 'schedule' && (
-                <form.AppField name="starts.environment">
-                  {field => (
-                    <field.Layout.Row label={t('Environments')}>
-                      <field.Select
-                        value={field.state.value || ALL_ENVIRONMENTS}
-                        onChange={value =>
-                          field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
-                        }
-                        disabled={readOnly}
-                        options={[
-                          {value: ALL_ENVIRONMENTS, label: t('All environments')},
-                          ...environmentOptions.map(environment => ({
-                            value: environment,
-                            label: environment,
-                          })),
-                        ]}
-                      />
-                    </field.Layout.Row>
-                  )}
-                </form.AppField>
-              )}
+              {renderStartScopeFields()}
             </form.FieldGroup>
           </FormSection>
 
@@ -703,13 +661,6 @@ export function InvestigationAutomationForm(
       </form.AppForm>
     </Container>
   );
-}
-
-function getScheduleFields(starts: Extract<Starts, {on: 'schedule'}>) {
-  return {
-    cronSchedules: starts.crontabs.map(crontab => ({crontab, timezone: starts.timezone})),
-    environments: starts.environment ? [starts.environment] : [],
-  };
 }
 
 function getSavedPrompt({actionSettings}: SeerWorkflowConfigResponse): string {
