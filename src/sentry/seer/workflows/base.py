@@ -261,10 +261,14 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         if set(existing.values_list("type", flat=True)) == wanted:
             return
         existing.delete()
-        for condition in sorted(wanted):
-            DataCondition.objects.create(
-                condition_group=group, type=condition, comparison=True, condition_result=True
-            )
+        DataCondition.objects.bulk_create(
+            [
+                DataCondition(
+                    condition_group=group, type=condition, comparison=True, condition_result=True
+                )
+                for condition in sorted(wanted)
+            ]
+        )
 
     def selected_projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
         projects = Project.objects.filter(
