@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.replays.lib.cache import AutoCache, BoundedFifoCache, TimeLimitedCache
+from sentry.replays.lib.cache import AutoCache, BoundedFifoCache
 
 
 def test_bounded_fifo_cache() -> None:
@@ -28,24 +28,6 @@ def test_bounded_fifo_cache() -> None:
     assert 1 in cache
     assert 2 not in cache
     assert 3 in cache
-
-
-def test_time_limited_cache() -> None:
-    str_cache: TimeLimitedCache[str, str] = TimeLimitedCache(BoundedFifoCache(maxlen=3), maxage=0)
-
-    str_cache["hello"] = "world"
-    with pytest.raises(KeyError):
-        str_cache["hello"]
-
-    int_cache: TimeLimitedCache[int, int] = TimeLimitedCache(BoundedFifoCache(maxlen=3), maxage=1)
-    int_cache[0] = 0
-    int_cache[1] = 1
-    int_cache[2] = 2
-    int_cache[3] = 3
-    assert 0 not in int_cache
-    assert 1 in int_cache
-    assert 2 in int_cache
-    assert 3 in int_cache
 
 
 def test_auto_cache() -> None:
