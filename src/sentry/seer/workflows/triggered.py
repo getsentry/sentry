@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import partial
 from typing import Annotated, Literal, assert_never
 from uuid import uuid4
@@ -128,6 +129,23 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             id__in=DetectorWorkflow.objects.filter(
                 workflow_id=config.backing_workflow_id, detector__type=IssueStreamGroupType.slug
             ).values("detector__project_id")
+        )
+
+    def connected_project_ids(
+        self, configs: Sequence[SeerWorkflowConfig], project_ids: Sequence[int]
+    ) -> list[tuple[int, int]]:
+        """Return (config id, project id) for each of ``project_ids`` the configs are connected to."""
+        return list(
+            DetectorWorkflow.objects.filter(
+                workflow__seer_workflow_config__in=[
+                    config for config in configs if config.strategy == self.strategy
+                ],
+                detector__type=IssueStreamGroupType.slug,
+                detector__project_id__in=project_ids,
+            )
+            .order_by("detector__project_id")
+            .values_list("workflow__seer_workflow_config", "detector__project_id")
+            .distinct()
         )
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
