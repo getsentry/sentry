@@ -1,17 +1,12 @@
-import {Fragment} from 'react';
-import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconEdit} from '@sentry/icons/edit';
 import {IconStack} from '@sentry/icons/stack';
 
-import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
+import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
 
-import {EditAdminOptionModal} from 'admin/components/editAdminOptionModal';
 import {PageHeader} from 'admin/components/pageHeader';
 
 export interface SerializedOption {
@@ -21,72 +16,54 @@ export interface SerializedOption {
   groupingInfo?: {name: string; order: number};
 }
 
-const getRow = (row: SerializedOption, allRows: SerializedOption[]) =>
-  row.groupingInfo && row.groupingInfo.order !== 0
-    ? []
-    : [
-        <EditableOption
-          key="option"
-          row={row}
-          allRows={allRows}
-          path="/_admin/options/"
-        />,
-      ];
-
-function EditableOption({
-  row,
-  path,
-  allRows,
-}: {
-  allRows: SerializedOption[];
-  path: string;
-  row: SerializedOption;
-}) {
-  const {openModal} = useModal();
-
-  return (
-    <Fragment>
-      <Table.RowCell key="name">
-        {row.groupingInfo ? (
-          <Flex as="span" align="center" gap="md">
-            {row.groupingInfo.name} <IconStack size="xs" />
-          </Flex>
-        ) : (
-          row.name
-        )}
-      </Table.RowCell>
+/**
+ * The endpoint sorts options by group, then by order within the group, so a
+ * group renders as one row, on its first member, listing every member's value.
+ */
+function getRow(row: SerializedOption, allRows: SerializedOption[]) {
+  if (!row.groupingInfo) {
+    return [
+      <Table.RowCell key="name">{row.name}</Table.RowCell>,
       <Table.RowCell key="value" justify="end">
-        {row.groupingInfo ? null : (
-          <Flex align="center" gap="md">
-            {row.fieldType === 'rate' && isNum(row.value) ? (
-              <FormattedValue>{`(${row.value * 100}%)`}</FormattedValue>
-            ) : null}
-            <span>{JSON.stringify(row.value)}</span>
+        <OptionValue option={row} />
+      </Table.RowCell>,
+    ];
+  }
+
+  if (row.groupingInfo.order !== 0) {
+    return [];
+  }
+
+  const groupName = row.groupingInfo.name;
+  const members = allRows.filter(option => option.groupingInfo?.name === groupName);
+
+  return [
+    <Table.RowCell key="name">
+      <Flex as="span" align="center" gap="md">
+        {groupName} <IconStack size="xs" />
+      </Flex>
+    </Table.RowCell>,
+    <Table.RowCell key="value" justify="end">
+      <Stack align="end" gap="xs">
+        {members.map(member => (
+          <Flex key={member.name} align="baseline" gap="md">
+            <Text variant="muted">{member.name}</Text>
+            <OptionValue option={member} />
           </Flex>
-        )}
-      </Table.RowCell>
-      <Table.RowCell key="edit">
-        <Button
-          variant="transparent"
-          icon={<IconEdit size="xs" />}
-          size="zero"
-          aria-label="edit"
-          onClick={() =>
-            openModal(
-              deps => (
-                <EditAdminOptionModal
-                  {...deps}
-                  option={row}
-                  allOptions={allRows}
-                  path={path}
-                />
-              ),
-              {modalCss}
-            )
-          }
-        />
-      </Table.RowCell>
-    </Fragment>
+        ))}
+      </Stack>
+    </Table.RowCell>,
+  ];
+}
+
+function OptionValue({option}: {option: SerializedOption}) {
+  return (
+    <Flex align="center" gap="md">
+      {option.fieldType === 'rate' && typeof option.value === 'number' ? (
+        <FormattedValue>{`(${option.value * 100}%)`}</FormattedValue>
+      ) : null}
+      <span>{JSON.stringify(option.value)}</span>
+    </Flex>
   );
 }
 
@@ -101,7 +78,6 @@ export function Options() {
         columns={[
           {key: 'name', label: 'Option Name'},
           {key: 'value', label: 'Option Value', align: 'right'},
-          {key: 'edit', label: 'Edit', hideLabel: true, width: 50},
         ]}
         columnsForRow={getRow}
         hasSearch
@@ -114,12 +90,3 @@ const FormattedValue = styled('span')`
   color: ${p => p.theme.colors.gray500};
   opacity: 0.5;
 `;
-
-const modalCss = css`
-  width: 100%;
-  max-width: 900px;
-`;
-
-function isNum(input: any): input is number {
-  return typeof input === 'number' && !isNaN(input);
-}
