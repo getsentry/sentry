@@ -25,7 +25,7 @@ const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as cons
 const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 'push'});
 
 const SUBTITLES: Record<(typeof STARTING_POINTS)[number], string> = {
-  custom: t('Give Seer a prompt to run on a schedule.'),
+  custom: t('Give Seer a prompt to run on a schedule or a trigger.'),
   agentic_triage: t('Seer triages and fixes your most fixable issues on a schedule.'),
   breached_metrics: t(
     'Connect metric monitors so Seer can investigate what caused a breach.'
