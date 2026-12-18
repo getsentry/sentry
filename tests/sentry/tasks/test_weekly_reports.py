@@ -1571,6 +1571,7 @@ class WeeklyReportsTest(
         mock_prepare_organization_report.delay.assert_any_call(
             timestamp, ONE_DAY * 7, org3.id, mock.ANY, dry_run=False
         )
+        assert mock_prepare_organization_report.delay.call_count == 2
 
         # Verify that Redis key was deleted after completion
         assert redis_cluster.get(f"weekly_reports_org_id_min:{timestamp}") is None
@@ -1692,6 +1693,69 @@ class WeeklyReportsTest(
             timestamp=datetime(2026, 11, 28, tzinfo=zoneinfo.ZoneInfo("UTC")).timestamp(),
             duration=None,
         )
+
+    @mock.patch("sentry.tasks.summaries.weekly_reports.SCHEDULE_ORGANIZATIONS_BATCH_SIZE", 2)
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
+    def test_schedule_organizations_chains_the_next_batch(
+        self,
+        mock_prepare_organization_report: mock.MagicMock,
+        mock_schedule_delay: mock.MagicMock,
+    ) -> None:
+        """A full batch chains an activation that resumes after the last scheduled org."""
+        timestamp = self.timestamp
+        redis_cluster = redis.redis_clusters.get_binary("default")
+        key = f"weekly_reports_org_id_min:{timestamp}"
+        orgs = sorted(
+            [
+                self.organization,
+                self.create_organization(name="Org 2"),
+                self.create_organization(name="Org 3"),
+            ],
+            key=lambda org: org.id,
+        )
+
+        schedule_organizations(timestamp=timestamp)
+
+        assert [c.args[2] for c in mock_prepare_organization_report.delay.call_args_list] == [
+            orgs[0].id,
+            orgs[1].id,
+        ]
+        mock_schedule_delay.assert_called_once_with(
+            dry_run=False, timestamp=timestamp, duration=None
+        )
+        assert redis_cluster.get(key) == str(orgs[1].id).encode()
+
+        mock_prepare_organization_report.reset_mock()
+        mock_schedule_delay.reset_mock()
+
+        schedule_organizations(timestamp=timestamp)
+
+        assert [c.args[2] for c in mock_prepare_organization_report.delay.call_args_list] == [
+            orgs[2].id
+        ]
+        mock_schedule_delay.assert_not_called()
+        assert redis_cluster.get(key) is None
+
+    @mock.patch("sentry.tasks.summaries.weekly_reports.SCHEDULE_ORGANIZATIONS_BATCH_SIZE", 1)
+    @mock.patch("sentry.tasks.summaries.weekly_reports.current_task")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
+    def test_schedule_organizations_redelivery_after_chaining_does_nothing(
+        self,
+        mock_prepare_organization_report: mock.MagicMock,
+        mock_schedule_delay: mock.MagicMock,
+        mock_current_task: mock.MagicMock,
+    ) -> None:
+        """A redelivered batch activation that already chained does not schedule orgs again."""
+        mock_current_task.return_value = SimpleNamespace(id="weekly-report-batch-activation")
+        self.create_organization(name="Org 2")
+
+        schedule_organizations(timestamp=self.timestamp)
+        schedule_organizations(timestamp=self.timestamp)
+
+        assert mock_prepare_organization_report.delay.call_count == 1
+        mock_schedule_delay.assert_called_once()
 
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
     def test_schedule_organizations_starts_from_beginning_when_no_redis_key(
