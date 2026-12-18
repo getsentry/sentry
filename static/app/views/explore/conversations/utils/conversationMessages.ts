@@ -1034,7 +1034,7 @@ export function isSubConversationCall(call: TurnCall): call is SubConversationCa
   return call.kind === 'subconversation';
 }
 
-export function isToolCall(call: TurnCall): call is ToolCall {
+function isToolCall(call: TurnCall): call is ToolCall {
   return call.kind === undefined || call.kind === 'tool';
 }
 

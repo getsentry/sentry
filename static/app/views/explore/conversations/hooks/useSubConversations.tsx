@@ -10,7 +10,7 @@ import {getPaddedConversationWindow} from './useConversation';
 import type {Conversation} from './useConversations';
 
 /** The most sub-conversations a transcript shows; the rest are a link away. */
-export const SUB_CONVERSATIONS_LIMIT = 100;
+const SUB_CONVERSATIONS_LIMIT = 100;
 
 interface UseSubConversationsOptions {
   /** The open conversation's time window, in milliseconds. */
