@@ -1092,6 +1092,66 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     );
   });
 
+  story('Tooltips', () => {
+    return (
+      <Fragment>
+        <p>
+          Each plottable provides its own tooltip content. <code>Line</code>,{' '}
+          <code>Area</code>, <code>Bars</code>, and <code>Samples</code> already do this,
+          so you only need these methods if you're writing a new <code>Plottable</code>:
+        </p>
+        <ul>
+          <li>
+            <code>renderTooltipRow</code> returns the row for a hovered point. Without it,
+            the plottable doesn't appear in the tooltip. Use <code>TooltipSeriesRow</code>{' '}
+            to match the other rows.
+          </li>
+          <li>
+            <code>renderTooltipExtra</code> returns content to show below all the rows, or{' '}
+            <code>null</code> for none. The chart adds the spacing and separator.
+          </li>
+        </ul>
+
+        <CodeBlock language="tsx">
+          {`
+class MyPlottable implements Plottable {
+  // ...
+
+  renderTooltipRow(param: CallbackDataParams, {formatValue}: PlottableTooltipContext) {
+    const value = Array.isArray(param.value) ? param.value[1] : undefined;
+    if (typeof value !== 'number') {
+      return null;
+    }
+    return (
+      <TooltipSeriesRow
+        color={param.color}
+        label={this.label}
+        value={formatValue(value, this.dataType)}
+      />
+    );
+  }
+
+  renderTooltipExtra({timestamp}: PlottableTooltipContext) {
+    const note = this.getNoteAt(timestamp);
+    return note ? <Text>{note}</Text> : null;
+  }
+}
+          `}
+        </CodeBlock>
+
+        <p>
+          Tooltips are rendered to static HTML, so event handlers don't work in them, and
+          neither do components that need context other than the theme. If a plottable
+          needs data from another plottable, share it with <code>getBaggage</code>.
+        </p>
+        <p>
+          To add content to a single chart, use the{' '}
+          <code>renderTooltipSeriesDetails</code> prop instead. It returns an HTML string.
+        </p>
+      </Fragment>
+    );
+  });
+
   story('Click Events', () => {
     const [sampleId, setSampleId] = useState<string>();
 
