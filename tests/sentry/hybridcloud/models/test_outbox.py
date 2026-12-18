@@ -299,7 +299,7 @@ class ControlOutboxDrainTest(TransactionTestCase):
             replica = ApiTokenReplica.objects.get(apitoken_id=token.id)
             assert replica.token == token.token
 
-    @patch("sentry.hybridcloud.models.outbox.process_control_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_control_outbox.send")
     def test_reconnects_after_interface_error(self, mock_send: Mock) -> None:
         original_process = ControlOutbox.process
         with patch.object(ControlOutbox, "process", autospec=True) as mock_process:
@@ -335,7 +335,7 @@ class ControlOutboxDrainTest(TransactionTestCase):
         assert not self.connection.in_atomic_block
         assert ControlOutbox.objects.filter(id=self.outbox.id).exists()
 
-    @patch("sentry.hybridcloud.models.outbox.process_control_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_control_outbox.send")
     def test_retries_disconnection_only_once(self, mock_send: Mock) -> None:
         mock_send.side_effect = self.terminate_connection
 
@@ -346,7 +346,7 @@ class ControlOutboxDrainTest(TransactionTestCase):
         assert not self.connection.in_atomic_block
         assert ControlOutbox.objects.filter(id=self.outbox.id).exists()
 
-    @patch("sentry.hybridcloud.models.outbox.process_control_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_control_outbox.send")
     def test_does_not_retry_async_drain(self, mock_send: Mock) -> None:
         mock_send.side_effect = self.terminate_connection
 
@@ -391,7 +391,7 @@ class ControlOutboxDrainTest(TransactionTestCase):
         mock_process.assert_called_once()
         assert ControlOutbox.objects.filter(id=self.outbox.id).exists()
 
-    @patch("sentry.hybridcloud.models.outbox.process_control_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_control_outbox.send")
     def test_reconnects_after_disconnect_during_organization_provisioning(
         self, mock_send: Mock
     ) -> None:
@@ -411,7 +411,7 @@ class ControlOutboxDrainTest(TransactionTestCase):
         assert not self.connection.in_atomic_block
         assert not ControlOutbox.objects.filter(id=outbox.id).exists()
 
-    @patch("sentry.hybridcloud.models.outbox.process_control_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_control_outbox.send")
     def test_retries_organization_provisioning_disconnect_only_once(self, mock_send: Mock) -> None:
         outbox = self._save_outbox(
             OutboxScope.PROVISION_SCOPE, OutboxCategory.PROVISION_ORGANIZATION
@@ -427,7 +427,7 @@ class ControlOutboxDrainTest(TransactionTestCase):
 
 
 class OutboxDrainTest(TransactionTestCase):
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_draining_with_disabled_shards(self, mock_send: Mock) -> None:
         outbox1 = Organization(id=1).outbox_for_update()
         outbox2 = Organization(id=1).outbox_for_update()
@@ -466,7 +466,7 @@ class OutboxDrainTest(TransactionTestCase):
             ),
         )
 
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_draining_org_auth_token_rows_with_disabled_org(self, mock_send: Mock) -> None:
         outbox1 = self._org_auth_token_outbox(token_id=10, organization_id=1)
         outbox2 = self._org_auth_token_outbox(token_id=10, organization_id=1)
@@ -491,7 +491,7 @@ class OutboxDrainTest(TransactionTestCase):
 
             assert mock_send.call_count == 1
 
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_org_auth_token_row_without_payload_is_not_skipped(self, mock_send: Mock) -> None:
         outbox = self._org_auth_token_outbox(token_id=10, organization_id=None)
         with outbox_context(flush=False):
@@ -504,7 +504,7 @@ class OutboxDrainTest(TransactionTestCase):
             outbox.refresh_from_db()
         assert mock_send.call_count == 1
 
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_drain_shard_not_flush_all__upper_bound(self, mock_send: Mock) -> None:
         # outbox2 is in the same shard but not in outbox1's coalesce group. A coalesce
         # group has no upper bound, so outbox2 would be drained with outbox1 whenever
@@ -533,7 +533,7 @@ class OutboxDrainTest(TransactionTestCase):
         assert not CellOutbox.objects.filter(id=outbox1.id).first()
         assert CellOutbox.objects.filter(id=outbox2.id).first()
 
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_drain_shard_not_flush_all__concurrent_processing(
         self, mock_process_cell_outbox: Mock
     ) -> None:
@@ -573,7 +573,7 @@ class OutboxDrainTest(TransactionTestCase):
 
         assert mock_process_cell_outbox.call_count == 2
 
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_drain_shard_flush_all__upper_bound(self, mock_send: Mock) -> None:
         # See test_drain_shard_not_flush_all__upper_bound: outbox2 needs its own
         # coalesce group, so it is drained in a second iteration.
@@ -605,7 +605,7 @@ class OutboxDrainTest(TransactionTestCase):
         assert not CellOutbox.objects.filter(id=outbox1.id).first()
         assert not CellOutbox.objects.filter(id=outbox2.id).first()
 
-    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    @patch("sentry.hybridcloud.outbox.signals.process_cell_outbox.send")
     def test_drain_shard_flush_all__concurrent_processing__cooperation(
         self, mock_process_cell_outbox: Mock
     ) -> None:
@@ -670,7 +670,7 @@ def _enqueued_drain_tags(mock_incr: Mock) -> list[dict[str, str]]:
 
 
 class OutboxContextDepthTest(TestCase):
-    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch("sentry.utils.metrics.incr")
     def test_reports_contexts_at_or_beyond_min_depth(self, mock_incr: Mock) -> None:
         request = RequestFactory().put("/")
         request.resolver_match = ResolverMatch(
@@ -702,7 +702,7 @@ class OutboxContextDepthTest(TestCase):
         ]
 
     @override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 1})
-    @patch("sentry.hybridcloud.models.outbox._current_caller", side_effect=RuntimeError)
+    @patch("sentry.hybridcloud.models.outbox.context._current_caller", side_effect=RuntimeError)
     def test_context_still_opens_when_reporting_fails(self, mock_current_caller: Mock) -> None:
         with outbox_context(flush=False):
             pass
@@ -710,8 +710,8 @@ class OutboxContextDepthTest(TestCase):
         mock_current_caller.assert_called_once_with()
 
     @override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 1})
-    @patch("sentry.hybridcloud.models.outbox.enforce_constraints", side_effect=RuntimeError)
-    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch("sentry.hybridcloud.models.outbox.context.enforce_constraints", side_effect=RuntimeError)
+    @patch("sentry.utils.metrics.incr")
     def test_skips_context_that_fails_to_open(
         self, mock_incr: Mock, mock_enforce_constraints: Mock
     ) -> None:
@@ -737,7 +737,7 @@ class OutboxContextDepthTest(TestCase):
         assert get_outbox_flush_override() is None
         mock_drain_shard.assert_called_once_with()
 
-    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch("sentry.utils.metrics.incr")
     @patch("sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay")
     def test_drain_soon_covers_nested_contexts_that_do_not_flush(
         self, mock_delay: Mock, mock_incr: Mock
@@ -762,7 +762,7 @@ class OutboxContextDepthTest(TestCase):
         enqueued = [tags["category"] for tags in _enqueued_drain_tags(mock_incr)]
         assert enqueued == ["ORGANIZATION_UPDATE"]
 
-    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    @patch("sentry.utils.metrics.incr")
     @patch(
         "sentry.hybridcloud.tasks.deliver_from_outbox.drain_outbox_shards.delay",
         side_effect=RuntimeError,
@@ -782,7 +782,7 @@ class OutboxContextDepthTest(TestCase):
 
 class CellOutboxTest(TestCase):
     @patch.object(CellOutbox, "drain_shard")
-    @patch("sentry.hybridcloud.models.outbox.metrics.timer")
+    @patch("sentry.utils.metrics.timer")
     def test_sync_shard_drain_records_duration(
         self, mock_timer: Mock, mock_drain_shard: Mock
     ) -> None:
@@ -799,7 +799,7 @@ class CellOutboxTest(TestCase):
         {"hybridcloud.outbox.sync_drain_caller_tag.categories": ["ORGANIZATION_UPDATE"]}
     )
     @patch.object(CellOutbox, "drain_shard")
-    @patch("sentry.hybridcloud.models.outbox.metrics.timer")
+    @patch("sentry.utils.metrics.timer")
     def test_sync_shard_drain_tags_calling_endpoint(
         self, mock_timer: Mock, mock_drain_shard: Mock
     ) -> None:
@@ -822,9 +822,9 @@ class CellOutboxTest(TestCase):
     @override_options(
         {"hybridcloud.outbox.sync_drain_caller_tag.categories": ["ORGANIZATION_UPDATE"]}
     )
-    @patch("sentry.hybridcloud.models.outbox.current_task")
+    @patch("sentry.hybridcloud.models.outbox.context.current_task")
     @patch.object(CellOutbox, "drain_shard")
-    @patch("sentry.hybridcloud.models.outbox.metrics.timer")
+    @patch("sentry.utils.metrics.timer")
     def test_sync_shard_drain_tags_calling_task(
         self, mock_timer: Mock, mock_drain_shard: Mock, mock_current_task: Mock
     ) -> None:
@@ -839,7 +839,7 @@ class CellOutboxTest(TestCase):
         {"hybridcloud.outbox.sync_drain_caller_tag.categories": ["ORGANIZATION_MEMBER_UPDATE"]}
     )
     @patch.object(CellOutbox, "drain_shard")
-    @patch("sentry.hybridcloud.models.outbox.metrics.timer")
+    @patch("sentry.utils.metrics.timer")
     def test_sync_shard_drain_skips_caller_for_unlisted_category(
         self, mock_timer: Mock, mock_drain_shard: Mock
     ) -> None:
@@ -854,9 +854,9 @@ class CellOutboxTest(TestCase):
     @override_options(
         {"hybridcloud.outbox.sync_drain_caller_tag.categories": ["ORGANIZATION_UPDATE"]}
     )
-    @patch("sentry.hybridcloud.models.outbox._current_caller", side_effect=RuntimeError)
+    @patch("sentry.hybridcloud.models.outbox.outboxbase._current_caller", side_effect=RuntimeError)
     @patch.object(CellOutbox, "drain_shard")
-    @patch("sentry.hybridcloud.models.outbox.metrics.timer")
+    @patch("sentry.utils.metrics.timer")
     def test_sync_shard_drain_still_drains_when_caller_lookup_fails(
         self, mock_timer: Mock, mock_drain_shard: Mock, mock_current_caller: Mock
     ) -> None:
@@ -942,7 +942,7 @@ class CellOutboxTest(TestCase):
 
         assert not Organization(id=100).outbox_for_update().should_skip_shard()
 
-    @patch("sentry.hybridcloud.models.outbox.metrics")
+    @patch("sentry.hybridcloud.models.outbox.outboxbase.metrics")
     def test_concurrent_coalesced_object_processing(self, mock_metrics: Mock) -> None:
         # Two objects coalesced
         outbox = OrganizationMember(id=1, organization_id=1).outbox_for_update()
@@ -1005,7 +1005,7 @@ class CellOutboxTest(TestCase):
 
     def test_outbox_rescheduling(self) -> None:
         with patch(
-            "sentry.hybridcloud.models.outbox.process_cell_outbox.send"
+            "sentry.hybridcloud.outbox.signals.process_cell_outbox.send"
         ) as mock_process_cell_outbox:
 
             def raise_exception(**kwargs: Any) -> None:
@@ -1068,7 +1068,7 @@ class CellOutboxTest(TestCase):
     def test_outbox_converges(self) -> None:
         with (
             patch(
-                "sentry.hybridcloud.models.outbox.process_cell_outbox.send"
+                "sentry.hybridcloud.outbox.signals.process_cell_outbox.send"
             ) as mock_process_cell_outbox,
             outbox_context(flush=False),
         ):
@@ -1579,7 +1579,7 @@ class NonCoalescingCategoryTest(TestCase):
         assert not OutboxCategory.ORGANIZATION_MEMBER_UPDATE.is_non_coalescing()
         assert not OutboxCategory.ORGANIZATION_UPDATE.is_non_coalescing()
 
-    @patch("sentry.hybridcloud.models.outbox.logger")
+    @patch("sentry.hybridcloud.models.outbox.outboxbase.logger")
     def test_non_coalescing_category_logs_error_when_coalesced(self, mock_logger: Mock) -> None:
         non_coalescing_category = OutboxCategory.ORGANIZATION_MEMBER_UPDATE
         outbox = OrganizationMember(id=1, organization_id=1).outbox_for_update()
@@ -1615,7 +1615,7 @@ class NonCoalescingCategoryTest(TestCase):
         assert extra["coalesced_id"] == latest_outbox_id
         assert extra["outbox_type"] == "CellOutbox"
 
-    @patch("sentry.hybridcloud.models.outbox.logger")
+    @patch("sentry.hybridcloud.models.outbox.outboxbase.logger")
     def test_non_coalescing_category_no_log_when_not_coalesced(self, mock_logger: Mock) -> None:
         non_coalescing_category = OutboxCategory.ORGANIZATION_MEMBER_UPDATE
         outbox = OrganizationMember(id=1, organization_id=1).outbox_for_update()
@@ -1639,7 +1639,7 @@ class NonCoalescingCategoryTest(TestCase):
         ]
         assert error_calls == []
 
-    @patch("sentry.hybridcloud.models.outbox.logger")
+    @patch("sentry.hybridcloud.models.outbox.outboxbase.logger")
     def test_coalescing_category_does_not_log_when_coalesced(self, mock_logger: Mock) -> None:
         outbox = OrganizationMember(id=1, organization_id=1).outbox_for_update()
         with (
@@ -1659,7 +1659,7 @@ class NonCoalescingCategoryTest(TestCase):
         ]
         assert error_calls == []
 
-    @patch("sentry.hybridcloud.models.outbox.logger")
+    @patch("sentry.hybridcloud.models.outbox.outboxbase.logger")
     def test_unknown_category_logs_warning(self, mock_logger: Mock) -> None:
         outbox = OrganizationMember(id=1, organization_id=1).outbox_for_update()
         outbox.category = 99999
