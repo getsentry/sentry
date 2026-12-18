@@ -34,6 +34,8 @@ export interface Conversation {
   endTimestamp: number;
   errors: number;
   firstInput: string | null;
+  // Names of the agents in the conversation.
+  flow: string[];
   // Summed duration (ms) of the conversation's generation (ai_client) spans.
   generationDuration: number;
   inputTokens: number;
@@ -60,6 +62,9 @@ export interface Conversation {
   user: ConversationUser | null;
   // Only returned with the classifiers-ui feature.
   classifiers?: ConversationClassifier[];
+  // `gen_ai.conversation.tree`: conversation IDs from the root conversation down
+  // to this one. See `parseConversationTree`. Optional while the API rolls out.
+  conversationTree?: string | null;
 }
 
 export function getMatchedClassifiers(classifiers: ConversationClassifier[] = []) {

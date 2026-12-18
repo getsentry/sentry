@@ -36,10 +36,15 @@ function findMatches(root: HTMLElement, query: string): TranscriptMatch[] {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     // Only text inside transcript blocks, which carry the span they render. Skip
     // collapsed blocks' titles: they preview the block's own text, so it would count
-    // twice until the block opens.
+    // twice until the block opens. Skip sub-conversations too: their spans belong to
+    // another conversation, so they can't be selected here.
     const element = node.parentElement;
     const spanId = element?.closest('[data-node-id]')?.getAttribute('data-node-id');
-    if (!spanId || element?.closest('summary')) {
+    if (
+      !spanId ||
+      element?.closest('summary') ||
+      element?.closest('[data-sub-conversation]')
+    ) {
       continue;
     }
     for (const match of (node.nodeValue ?? '').matchAll(pattern)) {

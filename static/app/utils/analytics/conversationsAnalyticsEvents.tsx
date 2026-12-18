@@ -6,16 +6,26 @@ export type ConversationsEventParameters = {
   'conversations.detail.copy-conversation': Record<string, unknown>;
   'conversations.detail.copy-conversation-id': Record<string, unknown>;
   'conversations.detail.expand-embedding': {expanded: boolean};
+  'conversations.detail.expand-sub-conversation': {expanded: boolean};
   'conversations.detail.expand-subagent': {expanded: boolean};
   'conversations.detail.expand-system-prompt': {expanded: boolean};
   'conversations.detail.expand-thinking': {expanded: boolean};
   'conversations.detail.expand-tool-calls': {expanded: boolean};
   'conversations.detail.export-conversation': Record<string, unknown>;
   'conversations.detail.jump-to-end': Record<string, unknown>;
-  'conversations.detail.page-view': Record<string, unknown>;
+  // `referrer` names the link the page was opened from, such as a parent's
+  // sub-conversation (`conversation-tree-child`).
+  'conversations.detail.page-view': {referrer: string | null};
   'conversations.detail.select-span': Record<string, unknown>;
   'conversations.detail.span-limit-reached': Record<string, unknown>;
   'conversations.detail.tab-switch': {fromTab: string; toTab: string};
+  // Opened a conversation that is part of a tree.
+  'conversations.detail.tree-view': {
+    child_count: number;
+    // Ancestors above the conversation; 0 for a root.
+    depth: number;
+    has_more_children: boolean;
+  };
   'conversations.message.click': Record<string, unknown>;
   'conversations.message.click-evaluation': Record<string, unknown>;
   'conversations.message.click-extraction': Record<string, unknown>;
@@ -61,6 +71,8 @@ export const conversationsEventMap: Record<keyof ConversationsEventParameters, s
   'conversations.table.page-view': 'Conversations: Table Page View',
   'conversations.table.paginate': 'Conversations: Table Paginate',
   'conversations.detail.expand-embedding': 'Conversations: Detail Expand Embedding',
+  'conversations.detail.expand-sub-conversation':
+    'Conversations: Detail Expand Sub-Conversation',
   'conversations.detail.expand-subagent': 'Conversations: Detail Expand Sub-Agent',
   'conversations.detail.expand-system-prompt':
     'Conversations: Detail Expand System Prompt',
@@ -69,6 +81,7 @@ export const conversationsEventMap: Record<keyof ConversationsEventParameters, s
   'conversations.detail.jump-to-end': 'Conversations: Detail Jump To End',
   'conversations.detail.page-view': 'Conversations: Detail Page View',
   'conversations.detail.tab-switch': 'Conversations: Detail Tab Switch',
+  'conversations.detail.tree-view': 'Conversations: Detail Tree View',
   'conversations.detail.select-span': 'Conversations: Detail Select Span',
   'conversations.detail.span-limit-reached': 'Conversations: Detail Span Limit Reached',
   'conversations.detail.copy-conversation': 'Conversations: Detail Copy Conversation',

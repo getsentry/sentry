@@ -146,10 +146,16 @@ export interface ConversationApiResponse {
   title: string | null;
   // Only returned with the classifiers-ui feature.
   classifiers?: ConversationClassifier[];
+  /**
+   * `gen_ai.conversation.tree`, on the first page only. See `parseConversationTree`.
+   * Optional while the API rolls out.
+   */
+  conversationTree?: string | null;
 }
 
 interface UseConversationResult {
   canAutoFetchNextPage: boolean;
+  conversationTree: string | null;
   error: boolean;
   hasNextPage: boolean;
   hasReachedPageLimit: boolean;
@@ -303,7 +309,7 @@ const RETENTION_CUTOFF_SLACK_MS = 10 * 60 * 1000;
  * Pads the conversation's window by an hour on each side, but never starts it
  * before the API's 30-day cutoff, which rejects such requests with a 400.
  */
-function getPaddedConversationWindow(
+export function getPaddedConversationWindow(
   startTimestamp: number,
   endTimestamp: number,
   now: number
@@ -522,6 +528,7 @@ export function useConversation(
   const firstPage = data?.pages[0]?.json;
   const title = firstPage?.title ?? null;
   const stats = firstPage?.stats ?? null;
+  const conversationTree = firstPage?.conversationTree ?? null;
 
   const {nodes, nodeTraceMap} = useMemo(
     () => buildConversationNodes(allSpans, {organization, markScrubbed: true}),
@@ -534,6 +541,7 @@ export function useConversation(
       stats: null,
       nodes: [],
       canAutoFetchNextPage: false,
+      conversationTree: null,
       nodeTraceMap: new Map(),
       hasNextPage: false,
       hasReachedPageLimit: false,
@@ -555,6 +563,7 @@ export function useConversation(
     nodes,
     nodeTraceMap,
     canAutoFetchNextPage,
+    conversationTree,
     hasNextPage: Boolean(hasNextPage),
     hasReachedPageLimit: Boolean(hasNextPage && pageCount >= MAX_PAGES),
     isFetchingNextPage,
