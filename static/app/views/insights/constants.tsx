@@ -1,83 +1,24 @@
 import type {FilterKeySection} from 'sentry/components/searchQueryBuilder/types';
-import {t} from 'sentry/locale';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
-import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
 
 import {SpanFields, SpanFunction} from './types';
 
 export const STARFISH_AGGREGATION_FIELDS: Record<
   string,
-  FieldDefinition & {defaultOutputType: AggregationOutputType}
+  {defaultOutputType: AggregationOutputType}
 > = {
-  [SpanFunction.EPM]: {
-    desc: t('Events per second'),
-    kind: FieldKind.FUNCTION,
-    defaultOutputType: 'number',
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.TPM]: {
-    desc: t('Transactions per minute'),
-    kind: FieldKind.FUNCTION,
-    defaultOutputType: 'number',
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.TIME_SPENT_PERCENTAGE]: {
-    desc: t('Span time spent percentage'),
-    defaultOutputType: 'percentage',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.HTTP_RESPONSE_COUNT]: {
-    desc: t('Count of HTTP responses by code'),
-    defaultOutputType: 'integer',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.HTTP_RESPONSE_RATE]: {
-    desc: t('Percentage of HTTP responses by code'),
-    defaultOutputType: 'percentage',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.CACHE_HIT_RATE]: {
-    desc: t('Percentage of cache hits'),
-    defaultOutputType: 'percentage',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.CACHE_MISS_RATE]: {
-    desc: t('Percentage of cache misses'),
-    defaultOutputType: 'percentage',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.COUNT_OP]: {
-    desc: t('Count of spans with matching operation'),
-    defaultOutputType: 'integer',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.TRACE_STATUS_RATE]: {
-    desc: t('Percentage of spans with matching trace status'),
-    defaultOutputType: 'percentage',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.FAILURE_RATE_IF]: {
-    desc: t('Failed event percentage based on span.status'),
-    defaultOutputType: 'percentage',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-  [SpanFunction.COUNT]: {
-    desc: t('Count of spans'),
-    defaultOutputType: 'integer',
-    kind: FieldKind.FUNCTION,
-    valueType: FieldValueType.NUMBER,
-  },
-} satisfies Partial<
-  Record<SpanFunction, FieldDefinition & {defaultOutputType: AggregationOutputType}>
->;
+  [SpanFunction.EPM]: {defaultOutputType: 'number'},
+  [SpanFunction.TPM]: {defaultOutputType: 'number'},
+  [SpanFunction.TIME_SPENT_PERCENTAGE]: {defaultOutputType: 'percentage'},
+  [SpanFunction.HTTP_RESPONSE_COUNT]: {defaultOutputType: 'integer'},
+  [SpanFunction.HTTP_RESPONSE_RATE]: {defaultOutputType: 'percentage'},
+  [SpanFunction.CACHE_HIT_RATE]: {defaultOutputType: 'percentage'},
+  [SpanFunction.CACHE_MISS_RATE]: {defaultOutputType: 'percentage'},
+  [SpanFunction.COUNT_OP]: {defaultOutputType: 'integer'},
+  [SpanFunction.TRACE_STATUS_RATE]: {defaultOutputType: 'percentage'},
+  [SpanFunction.FAILURE_RATE_IF]: {defaultOutputType: 'percentage'},
+  [SpanFunction.COUNT]: {defaultOutputType: 'integer'},
+} satisfies Partial<Record<SpanFunction, {defaultOutputType: AggregationOutputType}>>;
 
 const RELEASE_FILTERS: FilterKeySection = {
   value: 'release_filters',

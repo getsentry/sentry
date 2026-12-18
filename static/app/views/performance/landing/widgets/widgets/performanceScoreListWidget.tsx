@@ -75,7 +75,6 @@ export function PerformanceScoreListWidget(props: PerformanceWidgetProps) {
             order
           )}
           type={ChartType.AREA}
-          disableXAxis
           loading={false}
           grid={{left: 5, right: 5, top: 5, bottom: 0}}
           dataMax={100}

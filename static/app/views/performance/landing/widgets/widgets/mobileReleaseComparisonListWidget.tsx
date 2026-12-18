@@ -285,8 +285,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
             valueFormatter: value =>
               tooltipFormatterUsingAggregateOutputType(value, 'duration'),
           }}
-          disableXAxis
-          showLegend={false}
         />
       ),
     }));

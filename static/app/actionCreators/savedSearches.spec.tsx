@@ -37,7 +37,11 @@ describe('useFetchRecentSearches', () => {
 
     const {result} = renderHookWithProviders(
       () =>
-        useFetchRecentSearches({savedSearchType: SavedSearchType.TRACEMETRIC, namespace}),
+        useFetchRecentSearches({
+          limit: 10,
+          savedSearchType: SavedSearchType.TRACEMETRIC,
+          namespace,
+        }),
       {organization}
     );
 
