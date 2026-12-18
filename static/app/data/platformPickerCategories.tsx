@@ -121,6 +121,7 @@ const server = new Set<PlatformKey>([
   'ruby-rails',
   'rust',
   'rust-laravel',
+  'rust-tracing',
 ]);
 
 const mobile = new Set<PlatformKey>([
