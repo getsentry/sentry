@@ -1048,6 +1048,86 @@ class OrganizationAuthSettingsManagerSSOTest(AuthProviderTestCase):
         assert resp.status_code == 403
         assert not AuthProvider.objects.filter(organization_id=self.organization.id).exists()
 
+    def test_manager_cannot_enable_scim(self) -> None:
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {
+                    "op": "settings",
+                    "require_link": True,
+                    "enable_scim": True,
+                    "default_role": "member",
+                },
+            )
+        assert resp.status_code == 200
+        assert resp.context["form"].fields["enable_scim"].disabled
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert not auth_provider.flags.scim_enabled
+        assert not SentryAppInstallationForProvider.objects.filter(
+            organization_id=self.organization.id
+        ).exists()
+
+    def test_manager_cannot_disable_scim(self) -> None:
+        self.auth_provider_inst.enable_scim(self.owner)
+        self.auth_provider_inst.save()
+
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {"op": "settings", "require_link": True, "default_role": "member"},
+            )
+        assert resp.status_code == 200
+
+        auth_provider = AuthProvider.objects.get(id=self.auth_provider_inst.id)
+        assert auth_provider.flags.scim_enabled
+
+    def test_manager_sees_masked_scim_token(self) -> None:
+        self.auth_provider_inst.enable_scim(self.owner)
+        self.auth_provider_inst.save()
+        token = self.auth_provider_inst.get_scim_token()
+        assert token is not None
+
+        self.login_as(self.manager, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"):
+            resp = self.client.get(self.path)
+        assert resp.status_code == 200
+        display = resp.context["scim_token_display"]
+        assert display is not None
+        assert display.is_visible is False
+        assert display.token is None
+        assert display.token_last_characters == token[-4:]
+        assert token.encode() not in resp.content
+
+    def test_owner_sees_new_scim_token(self) -> None:
+        self.auth_provider_inst.enable_scim(self.owner)
+        self.auth_provider_inst.save()
+
+        self.login_as(self.owner, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"):
+            resp = self.client.get(self.path)
+        display = resp.context["scim_token_display"]
+        assert display is not None
+        assert display.is_visible is True
+        assert display.token == self.auth_provider_inst.get_scim_token()
+
+    def test_owner_can_enable_scim(self) -> None:
+        self.login_as(self.owner, organization_id=self.organization.id)
+        with self.feature("organizations:sso-basic"), outbox_runner():
+            resp = self.client.post(
+                self.path,
+                {
+                    "op": "settings",
+                    "require_link": True,
+                    "enable_scim": True,
+                    "default_role": "member",
+                },
+            )
+        assert resp.status_code == 200
+        assert AuthProvider.objects.get(id=self.auth_provider_inst.id).flags.scim_enabled
+
 
 @control_silo_test
 class OrganizationAuthSettingsManagerSetupTest(AuthProviderTestCase):
