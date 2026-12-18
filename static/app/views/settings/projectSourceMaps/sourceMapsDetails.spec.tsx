@@ -119,7 +119,7 @@ describe('SourceMapsDetails', () => {
         screen.getByRole('link', {name: 'Read the migration guide'})
       ).toHaveAttribute(
         'href',
-        'https://docs.sentry.io/platforms/javascript/sourcemaps/migrate-to-artifact-bundles/'
+        'https://docs.sentry.io/platforms/javascript/sourcemaps/migrate-from-legacy-source-maps/'
       );
 
       // Search bar
@@ -184,7 +184,7 @@ describe('SourceMapsDetails', () => {
         await screen.findByRole('link', {name: 'Read the migration guide'})
       ).toHaveAttribute(
         'href',
-        'https://docs.sentry.io/platforms/javascript/sourcemaps/migrate-to-artifact-bundles/'
+        'https://docs.sentry.io/platforms/javascript/sourcemaps/migrate-from-legacy-source-maps/'
       );
     });
 
