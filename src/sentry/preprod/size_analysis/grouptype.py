@@ -7,10 +7,12 @@ from datetime import timezone as dt_timezone
 from typing import TYPE_CHECKING, Any, NotRequired, TypeAlias, TypedDict, override
 from uuid import uuid4
 
+from rest_framework import serializers
+
 from sentry.exceptions import InvalidSearchQuery
 from sentry.issues.grouptype import GroupCategory, GroupType, NotificationConfig
 from sentry.issues.issue_occurrence import IssueEvidence
-from sentry.preprod.artifact_search import artifact_matches_query
+from sentry.preprod.artifact_search import artifact_matches_query, validate_artifact_query
 from sentry.types.group import PriorityLevel
 from sentry.workflow_engine.endpoints.validators.base import BaseDetectorTypeValidator
 from sentry.workflow_engine.handlers.detector.base import (
@@ -356,6 +358,15 @@ class PreprodSizeAnalysisDetectorHandler(
 
 class PreprodSizeAnalysisDetectorValidator(BaseDetectorTypeValidator):
     data_source_required = False
+
+    def validate_config(self, value: dict[str, Any]) -> dict[str, Any]:
+        query = value.get("query") if isinstance(value, dict) else None
+        if isinstance(query, str) and query.strip():
+            try:
+                validate_artifact_query(query)
+            except InvalidSearchQuery as e:
+                raise serializers.ValidationError(f"Invalid query: {e}")
+        return value
 
 
 @dataclass(frozen=True)
