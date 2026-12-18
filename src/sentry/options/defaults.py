@@ -3877,6 +3877,13 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Count a sample of the spans handed to Snuba by the minute Relay received them.
+register(
+    "ingest_health.spans_handed_off.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Score each recent minute against the same minute of past weeks.
 register(
     "ingest_health.scoring.enabled",
