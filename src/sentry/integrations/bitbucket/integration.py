@@ -50,7 +50,7 @@ from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps
 from sentry.scm.errors import to_api_error
 from sentry.scm.factory import new_installation
-from sentry.shared_integrations.exceptions import ApiPaginationTruncated
+from sentry.shared_integrations.exceptions import ApiPaginationTruncated, IntegrationError
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
@@ -58,6 +58,7 @@ from .forge.pipeline import (
     FORGE_LINK_STATE_KEY,
     BitbucketForgeConfirmInstallStep,
     BitbucketInitialDataSerializer,
+    is_link_for_pipeline_organization,
 )
 from .repository import BitbucketRepositoryProvider, bitbucket_scm
 from .utils import parse_bitbucket_src_url
@@ -385,6 +386,11 @@ class BitbucketIntegrationProvider(IntegrationProvider):
                 },
             }
         else:
+            # A Forge link only finishes in the organization it was made for.
+            if state.get(FORGE_LINK_STATE_KEY):
+                pipeline = getattr(self, "pipeline", None)
+                if pipeline is None or not is_link_for_pipeline_organization(pipeline):
+                    raise IntegrationError("This link is for a different Sentry organization.")
             return {
                 "provider": self.key,
                 "external_id": state["external_id"],

@@ -16,14 +16,22 @@ from sentry.integrations.bitbucket.forge.pipeline import (
     BitbucketForgeConfirmInstallStep,
     BitbucketInitialDataSerializer,
 )
+from sentry.integrations.bitbucket.integration import BitbucketIntegrationProvider
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
+from sentry.models.organization import Organization
 from sentry.pipeline.types import PipelineStepAction
+from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.utils.signing import sign
 
 WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
+
+
+def signed_params_for(external_id: str, organization: Organization) -> str:
+    link = build_forge_configure_link(external_id, organization.id, organization.slug)
+    return parse_qs(urlparse(link).query)["signed_params"][0]
 
 
 @control_silo_test
@@ -41,13 +49,14 @@ class BitbucketInitialDataSerializerTest(TestCase):
         self.create_provider_integration(
             provider="bitbucket", external_id=WORKSPACE_UUID, metadata=metadata
         )
-        signed_params = build_forge_configure_link(WORKSPACE_UUID).split("signed_params=")[1]
+        signed_params = signed_params_for(WORKSPACE_UUID, self.organization)
 
         # Only the workspace name is kept, not the Forge token.
         assert self.validate({"signedParams": signed_params}) == {
             "external_id": WORKSPACE_UUID,
             "metadata": {"domain_name": "bitbucket.org/acme"},
             "forge_link": True,
+            "forge_link_organization_id": self.organization.id,
         }
 
     def test_rejects_bad_links(self) -> None:
@@ -55,8 +64,28 @@ class BitbucketInitialDataSerializerTest(TestCase):
         self.create_provider_integration(
             provider="bitbucket", external_id=WORKSPACE_UUID, metadata={}
         )
-        signed = sign(salt=FORGE_CONFIGURE_LINK_SALT, external_id=WORKSPACE_UUID)
-        for signed_params in (signed, "tampered", sign(salt="other", external_id=WORKSPACE_UUID)):
+        signed = signed_params_for(WORKSPACE_UUID, self.organization)
+        other_salt = sign(
+            salt="other", external_id=WORKSPACE_UUID, organization_id=self.organization.id
+        )
+        for signed_params in (signed, "tampered", other_salt):
+            with pytest.raises(Exception):
+                self.validate({"signedParams": signed_params})
+
+    def test_rejects_links_without_an_organization(self) -> None:
+        self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            metadata={"forge": {"installation_id": "abc"}},
+        )
+        for signed_params in (
+            sign(salt=FORGE_CONFIGURE_LINK_SALT, external_id=WORKSPACE_UUID),
+            sign(
+                salt=FORGE_CONFIGURE_LINK_SALT,
+                external_id=WORKSPACE_UUID,
+                organization_id=str(self.organization.id),
+            ),
+        ):
             with pytest.raises(Exception):
                 self.validate({"signedParams": signed_params})
 
@@ -70,9 +99,17 @@ class BitbucketForgeConfirmInstallStepTest(TestCase):
             metadata={"domain_name": "bitbucket.org/acme", "forge": {"installation_id": "abc"}},
         )
 
-    def confirm(self, external_id: str = WORKSPACE_UUID, state: str = "sig") -> bool:
+    def confirm(
+        self,
+        external_id: str = WORKSPACE_UUID,
+        state: str = "sig",
+        link_organization_id: int | None = None,
+    ) -> bool:
         pipeline = MagicMock(signature="sig", organization=self.organization)
-        pipeline.fetch_state.side_effect = {"external_id": external_id}.get
+        pipeline.fetch_state.side_effect = {
+            "external_id": external_id,
+            "forge_link_organization_id": link_organization_id or self.organization.id,
+        }.get
         result = BitbucketForgeConfirmInstallStep().handle_post(
             {"state": state}, pipeline, MagicMock()
         )
@@ -95,6 +132,10 @@ class BitbucketForgeConfirmInstallStepTest(TestCase):
     def test_rejects_bad_state_and_missing_integrations(self) -> None:
         assert not self.confirm(state="other")
         assert not self.confirm(external_id="{11111111-2222-3333-4444-555555555555}")
+
+    def test_rejects_a_link_for_another_organization(self) -> None:
+        other = self.create_organization()
+        assert not self.confirm(link_organization_id=other.id)
 
     def test_rejects_an_inactive_or_non_forge_integration(self) -> None:
         self.integration.update(status=ObjectStatus.DISABLED)
@@ -123,13 +164,16 @@ class BitbucketForgeLinkPipelineTest(APITestCase):
         )
         return self.client.post(url, data=data, format="json")
 
-    def initialize(self) -> Any:
-        query = parse_qs(urlparse(build_forge_configure_link(WORKSPACE_UUID)).query)
+    def initialize(self, link_organization: Organization | None = None) -> Any:
         return self.post(
             {
                 "action": "initialize",
                 "provider": "bitbucket",
-                "initialData": {"signedParams": query["signed_params"][0]},
+                "initialData": {
+                    "signedParams": signed_params_for(
+                        WORKSPACE_UUID, link_organization or self.organization
+                    )
+                },
             }
         )
 
@@ -153,12 +197,11 @@ class BitbucketForgeLinkPipelineTest(APITestCase):
         assert self.integration.name == "acme"
 
     def link(self, external_id: str = WORKSPACE_UUID) -> Any:
-        query = parse_qs(urlparse(build_forge_configure_link(external_id)).query)
         resp = self.post(
             {
                 "action": "initialize",
                 "provider": "bitbucket",
-                "initialData": {"signedParams": query["signed_params"][0]},
+                "initialData": {"signedParams": signed_params_for(external_id, self.organization)},
             }
         )
         assert resp.status_code == 200, resp.data
@@ -219,3 +262,46 @@ class BitbucketForgeLinkPipelineTest(APITestCase):
         resp = self.post({"state": resp.data["data"]["state"]})
         assert resp.status_code == 400
         assert not OrganizationIntegration.objects.filter(integration=self.integration).exists()
+
+    def test_does_not_link_with_a_link_for_another_organization(self) -> None:
+        # The user can add integrations to both organizations, but the link names the other.
+        other = self.create_organization(owner=self.user)
+        resp = self.initialize(link_organization=other)
+        assert resp.status_code == 200, resp.data
+
+        resp = self.post({"state": resp.data["data"]["state"]})
+        assert resp.status_code == 400
+        assert resp.data["data"]["detail"] == "This link is for a different Sentry organization."
+        assert not OrganizationIntegration.objects.filter(integration=self.integration).exists()
+
+
+@control_silo_test
+class BitbucketForgeLinkBuildIntegrationTest(TestCase):
+    def build(self, pipeline: Any) -> Any:
+        provider = BitbucketIntegrationProvider()
+        if pipeline is not None:
+            provider.set_pipeline(pipeline)
+        return provider.build_integration(
+            {
+                "external_id": WORKSPACE_UUID,
+                "forge_link": True,
+                "forge_link_organization_id": self.organization.id,
+            }
+        )
+
+    def pipeline_in(self, organization: Any) -> MagicMock:
+        pipeline = MagicMock(organization=organization)
+        pipeline.fetch_state.side_effect = {"forge_link_organization_id": self.organization.id}.get
+        return pipeline
+
+    def test_builds_in_the_link_organization(self) -> None:
+        assert self.build(self.pipeline_in(self.organization))["external_id"] == WORKSPACE_UUID
+
+    def test_refuses_to_build_elsewhere(self) -> None:
+        for pipeline in (
+            None,
+            self.pipeline_in(self.create_organization()),
+            self.pipeline_in(None),
+        ):
+            with pytest.raises(IntegrationError):
+                self.build(pipeline)
