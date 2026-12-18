@@ -571,8 +571,8 @@ type TextFilterToken = {
   negated: boolean;
   operator: TermOperator;
   value: {
-    items?: Array<{value: {value: string} | null}>;
     type: Token;
+    items?: Array<{value: {value: string} | null}>;
     value?: string;
   };
 };
@@ -592,8 +592,15 @@ function textFilterValues(token: TextFilterToken): string[] | null {
     return [token.value.value];
   }
   if (token.value.type === Token.VALUE_TEXT_LIST && token.value.items) {
-    const values = token.value.items.map(item => item.value?.value);
-    return values.every(value => value !== undefined) ? (values as string[]) : null;
+    const values: string[] = [];
+    for (const item of token.value.items) {
+      const value = item.value?.value;
+      if (value === undefined) {
+        return null;
+      }
+      values.push(value);
+    }
+    return values;
   }
   return null;
 }
@@ -672,13 +679,11 @@ function filterMatchesValue(token: TextFilterToken, candidate: string): boolean 
  */
 function filtersConflict(a: TextFilterToken, b: TextFilterToken): boolean {
   const exactA = exactFilterValues(a);
-  if (exactA && exactA.every(value => filterMatchesValue(b, value) === false)) {
+  if (exactA?.every(value => filterMatchesValue(b, value) === false)) {
     return true;
   }
   const exactB = exactFilterValues(b);
-  return Boolean(
-    exactB && exactB.every(value => filterMatchesValue(a, value) === false)
-  );
+  return exactB?.every(value => filterMatchesValue(a, value) === false) ?? false;
 }
 
 function parseTextFilters(conditions: string): TextFilterToken[] {
