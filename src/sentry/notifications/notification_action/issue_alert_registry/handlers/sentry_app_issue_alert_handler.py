@@ -9,7 +9,7 @@ from sentry.notifications.notification_action.types import BaseIssueAlertHandler
 from sentry.sentry_apps.services.app import app_service
 from sentry.sentry_apps.utils.errors import SentryAppError
 from sentry.workflow_engine.models import Action
-from sentry.workflow_engine.types import ActionInvocation
+from sentry.workflow_engine.types import ActionInvocation, ActionTargetNotFoundError
 from sentry.workflow_engine.typings.notification_action import (
     ActionFieldMapping,
     ActionFieldMappingKeys,
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 ValidationError = serializers.ValidationError
 
 
-class SentryAppInstallationNotFound(ValueError):
+class SentryAppInstallationNotFound(ActionTargetNotFoundError):
     """The action's sentry app is no longer installed in the organization."""
 
 
