@@ -109,7 +109,12 @@ export function useInviteModal({organization, initialData, source}: Props) {
   }, [organization]);
 
   const {mutateAsync: createInvite} = useMutation({
-    mutationFn: (data: {email: string; role: string; teams: string[]}) =>
+    mutationFn: (data: {
+      email: string;
+      role: string;
+      teams: string[];
+      referrer?: string;
+    }) =>
       fetchMutation({
         url: willInvite
           ? getApiUrl('/organizations/$organizationIdOrSlug/members/', {
@@ -125,7 +130,13 @@ export function useInviteModal({organization, initialData, source}: Props) {
 
   const sendInvite = useCallback(
     async (invite: NormalizedInvite) => {
-      const data = {email: invite.email, teams: [...invite.teams], role: invite.role};
+      // The backend records the referrer on the member.invited event.
+      const data = {
+        email: invite.email,
+        teams: [...invite.teams],
+        role: invite.role,
+        referrer: source,
+      };
 
       setState(prev => ({
         ...prev,
@@ -166,7 +177,7 @@ export function useInviteModal({organization, initialData, source}: Props) {
         inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: true}},
       }));
     },
-    [createInvite]
+    [createInvite, source]
   );
 
   const removeSentInvites = useCallback(() => {
