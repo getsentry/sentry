@@ -448,6 +448,44 @@ describe('DropdownMenu', () => {
     expect(screen.getByRole('menuitemradio', {name: 'Item Two'})).not.toBeChecked();
   });
 
+  it('keeps checkbox items in a multi-select submenu accessible by keyboard', async () => {
+    const onAction = jest.fn();
+    render(
+      <DropdownMenu
+        triggerLabel="Menu"
+        closeOnSelect={false}
+        items={[
+          {
+            key: 'columns',
+            label: 'Columns',
+            submenu: {selectionMode: 'multiple'},
+            children: [
+              {key: 'name', label: 'Name', isSelected: true},
+              {key: 'status', label: 'Status', isSelected: false, onAction},
+            ],
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Menu'}));
+    const columns = screen.getByRole('menuitem', {name: 'Columns'});
+    await waitFor(() => expect(columns).toHaveFocus());
+    await userEvent.keyboard('{ArrowRight}');
+    const name = await screen.findByRole('menuitemcheckbox', {name: 'Name'});
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toBeChecked();
+
+    const status = screen.getByRole('menuitemcheckbox', {name: 'Status'});
+    expect(status).not.toBeChecked();
+    await userEvent.keyboard('{ArrowDown} ');
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(status).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(columns).toHaveFocus();
+  });
+
   it('renders disabled items', async () => {
     const onAction = jest.fn();
 

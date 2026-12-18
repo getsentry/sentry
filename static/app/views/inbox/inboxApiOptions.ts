@@ -13,6 +13,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 
 import {
   INBOX_EVENT_TYPES,
+  INBOX_RECIPIENTS,
   INBOX_SUBJECT_TYPES,
   type InboxItem,
   type InboxSubjectRef,
@@ -60,13 +61,18 @@ export function inboxItemsApiOptions(organization: Organization, filters: InboxF
           ...(filters.eventType.length !== INBOX_EVENT_TYPES.length && {
             event_type: filters.eventType,
           }),
-          ...(filters.recipient !== 'all' && {recipient: [filters.recipient]}),
+          ...(filters.recipient.length !== INBOX_RECIPIENTS.length && {
+            recipient: filters.recipient,
+          }),
           ...(filters.status === 'unread' && {is_read: 'false'}),
         },
         staleTime: 30_000,
       }
     ),
-    enabled: filters.eventType.length > 0 && filters.subjectType.length > 0,
+    enabled:
+      filters.eventType.length > 0 &&
+      filters.subjectType.length > 0 &&
+      filters.recipient.length > 0,
     refetchOnWindowFocus: 'always' as const,
   };
 }

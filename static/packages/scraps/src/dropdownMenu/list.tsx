@@ -318,6 +318,7 @@ function DropdownMenuRows({
 
 function DropdownMenuList({
   closeOnSelect = true,
+  selectionMode = 'single',
   onClose,
   size,
   menuTitle,
@@ -343,7 +344,7 @@ function DropdownMenuList({
   const isRootMenu = menuLevel.type === 'root';
   const rootMenuState = isRootMenu ? menuLevel.state : context.rootMenuState;
   const submenuLevel = isRootMenu ? 0 : menuLevel.level + 1;
-  const state = useTreeState<MenuItemProps>({...props, selectionMode: 'single'});
+  const state = useTreeState<MenuItemProps>({...props, selectionMode});
   const stateCollection = useMemo(() => [...state.collection], [state.collection]);
   const flatNodes = useMemo(() => flattenSections(stateCollection), [stateCollection]);
   const items = useMemo(
@@ -373,7 +374,7 @@ function DropdownMenuList({
       ...props,
       // A searchable menu focuses its search field instead (see FocusScope below).
       autoFocus: searchState ? false : autoFocus,
-      selectionMode: 'single',
+      selectionMode,
     },
     state,
     menuRef
@@ -704,7 +705,10 @@ function DropdownSubmenu({
       !portalContainer?.parentElement?.contains(target),
     position: options.position ?? 'right-start',
     offset: -4,
-    preventOverflowOptions: {boundary: document.body, crossAxis: true},
+    preventOverflowOptions: {
+      boundary: submenuState.isOpen ? document.body : undefined,
+      crossAxis: true,
+    },
   });
   const {submenuTriggerProps, submenuProps} = useSubmenuTrigger<MenuItemProps>(
     {parentMenuRef, submenuRef, isDisabled, type: 'menu'},
@@ -737,6 +741,7 @@ function DropdownSubmenu({
               closeOnSelect={closeOnSelect}
               disableTextSelection={disableTextSelection}
               menuTitle={options.title}
+              selectionMode={options.selectionMode}
               emptyMessage={options.emptyMessage}
               maxHeight={options.maxHeight}
               maxWidth={options.maxWidth}

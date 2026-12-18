@@ -42,7 +42,8 @@ export function hasInboxFilters(filters: InboxFilters) {
     filters.archived ||
     filters.subjectType.length !== INBOX_SUBJECT_TYPES.length ||
     filters.eventType.length !== INBOX_EVENT_TYPES.length ||
-    filters.recipient !== DEFAULT_INBOX_RECIPIENT ||
+    filters.recipient.length !== 1 ||
+    filters.recipient[0] !== DEFAULT_INBOX_RECIPIENT ||
     filters.status === 'unread'
   );
 }

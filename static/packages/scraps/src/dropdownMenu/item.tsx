@@ -9,6 +9,8 @@ import type {Node} from '@react-types/shared';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconChevron} from '@sentry/icons/chevron';
 
+import {Checkbox} from '@sentry/scraps/checkbox';
+import {Flex} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
 import {useLinkBehavior} from '@sentry/scraps/link/linkBehaviorContext';
 import {
@@ -84,7 +86,7 @@ export interface MenuItemProps extends ListItemProps {
    * from the selection manager.
    */
   hidden?: boolean;
-  /** Shows a selection checkmark and reserves its space when false. */
+  /** Shows a checkmark, or a checkbox in a multi-select menu. */
   isSelected?: boolean;
   /**
    * Menu item label. Should preferably be a string. If not, provide a `textValue` prop
@@ -115,6 +117,8 @@ export interface MenuItemProps extends ListItemProps {
         emptyMessage?: React.ReactNode;
         position?: UseOverlayProps['position'];
         search?: DropdownMenuSearchOptions;
+        /** Use multiple for independently checked menu items. */
+        selectionMode?: 'single' | 'multiple';
         title?: string;
       });
   /**
@@ -355,12 +359,24 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
           ? leadingItems
           : itemState => (
               <Fragment>
-                <IconCheckmark
-                  size="md"
-                  variant="accent"
-                  aria-hidden
-                  visibility={isSelected ? 'visible' : 'hidden'}
-                />
+                {state.selectionManager.selectionMode === 'multiple' ? (
+                  <Flex aria-hidden pointerEvents="none">
+                    <Checkbox
+                      size={size === 'xs' ? 'xs' : 'sm'}
+                      checked={isSelected}
+                      disabled={isDisabled}
+                      readOnly
+                      tabIndex={-1}
+                    />
+                  </Flex>
+                ) : (
+                  <IconCheckmark
+                    size="md"
+                    variant="accent"
+                    aria-hidden
+                    visibility={isSelected ? 'visible' : 'hidden'}
+                  />
+                )}
                 {typeof leadingItems === 'function'
                   ? leadingItems(itemState)
                   : leadingItems}

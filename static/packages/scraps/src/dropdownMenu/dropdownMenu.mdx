@@ -198,6 +198,8 @@ Group related items by adding `children` without setting `submenu`. Use `to` for
 
 Submenus open on hover or with the right arrow key. Pass an object to `submenu` to set a title or change the submenu position.
 
+For independent toggles, set `submenu: {selectionMode: 'multiple'}` and give each child an `isSelected` boolean and an `onAction` handler. Set `closeOnSelect={false}` on the menu to keep it open between changes.
+
 ### Moving into a submenu
 
 Choose Left or Right to change the submenu direction. Move the pointer diagonally from Export toward a format near the bottom of its submenu. The submenu stays open while crossing neighboring items. Moving away or pausing over a neighboring item activates that item.
