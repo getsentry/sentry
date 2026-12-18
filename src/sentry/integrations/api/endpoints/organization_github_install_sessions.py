@@ -4,6 +4,7 @@ from typing import TypedDict
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -87,6 +88,7 @@ class OrganizationGithubInstallSessionsEndpoint(ControlSiloOrganizationEndpoint)
     permission_classes = (GithubInstallSessionPermission,)
     requires_user = True
 
+    @extend_schema(request=GithubInstallSessionRequestSerializer)
     def post(
         self,
         request: Request,
@@ -109,8 +111,8 @@ class OrganizationGithubInstallSessionsEndpoint(ControlSiloOrganizationEndpoint)
         ):
             raise ResourceDoesNotExist
 
-        # requires_user lets through org auth tokens, whose principal is anonymous, and the bot
-        # users of Sentry Apps, which would show up as the person who started this.
+        # The bot users of Sentry Apps pass requires_user, and would show up as the person who
+        # started this.
         user_id = acting_user_id(request.user)
         if user_id is None or request.user.is_sentry_app:
             raise UserRequired
@@ -182,6 +184,10 @@ class OrganizationGithubInstallSessionDetailsEndpoint(ControlSiloOrganizationEnd
         `detail` may say how the app is set up on the account that the caller named, but never
         names another GitHub account.
         """
+        if not features.has(
+            "organizations:github-headless-install", organization, actor=request.user
+        ):
+            raise ResourceDoesNotExist
         if acting_user_id(request.user) is None:
             raise UserRequired
 
