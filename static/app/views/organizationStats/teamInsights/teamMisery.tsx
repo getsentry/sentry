@@ -21,11 +21,14 @@ import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {QueryError} from 'sentry/utils/discover/genericDiscoverQuery';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {transactionSummaryRouteWithQuery} from 'sentry/views/performance/transactionSummary/utils';
 
 import {ProjectBadge, ProjectBadgeContainer, TeamInsightsTable} from './styles';
 import {groupByTrend} from './utils';
+
+const USER_MISERY_FIELD = 'user_misery(span.duration,300)';
 
 type TeamMiseryProps = {
   isLoading: boolean;
@@ -52,7 +55,7 @@ function TeamMisery({
   const theme = useTheme();
   const miseryRenderer =
     periodTableData?.meta &&
-    getFieldRenderer('user_misery()', periodTableData.meta, false);
+    getFieldRenderer(USER_MISERY_FIELD, periodTableData.meta, false);
 
   // Calculate trend, so we can sort based on it
   const sortedTableData = (periodTableData?.data ?? [])
@@ -62,7 +65,8 @@ function TeamMisery({
       );
 
       const trend = weekRow
-        ? ((dataRow['user_misery()'] as number) - (weekRow['user_misery()'] as number)) *
+        ? ((dataRow[USER_MISERY_FIELD] as number) -
+            (weekRow[USER_MISERY_FIELD] as number)) *
           100
         : null;
 
@@ -236,19 +240,13 @@ export function TeamMiseryWrapper({
 
   const commonEventView = {
     id: undefined,
-    query: 'transaction.duration:<15m team_key_transaction:true',
+    query: 'span.duration:<15m is_starred_transaction:true is_transaction:true',
+    dataset: DiscoverDatasets.SPANS,
     projects: [],
     version: 2 as SavedQueryVersions,
-    orderby: '-tpm',
+    orderby: '-epm',
     teams: [Number(teamId)],
-    fields: [
-      'transaction',
-      'project',
-      'tpm()',
-      'count_unique(user)',
-      'count_miserable(user)',
-      'user_misery()',
-    ],
+    fields: ['transaction', 'project', 'epm()', 'count_unique(user)', USER_MISERY_FIELD],
   };
   const periodEventView = EventView.fromSavedQuery({
     ...commonEventView,

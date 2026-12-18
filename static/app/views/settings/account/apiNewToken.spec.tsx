@@ -1,5 +1,4 @@
 import {ApiTokenFixture} from 'sentry-fixture/apiToken';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
   render,
@@ -295,38 +294,28 @@ describe('ApiNewToken', () => {
   });
 
   it.each([
-    {features: [], selection: 'Read', scopes: ['inbox:read']},
-    {features: [], selection: 'Read & Write', scopes: ['inbox:read', 'inbox:write']},
-    {
-      features: ['granular-permission-scopes-ui'] as const,
-      selection: 'Write',
-      scopes: ['inbox:read', 'inbox:write'],
-    },
-  ])(
-    'submits personal inbox scopes for $selection with $features',
-    async ({features, selection, scopes}) => {
-      MockApiClient.clearMockResponses();
-      const createToken = MockApiClient.addMockResponse({
-        method: 'POST',
-        url: '/api-tokens/',
-      });
-      render(<ApiNewToken />, {
-        organization: OrganizationFixture({features: [...features]}),
-      });
+    {selection: 'Read', scopes: ['inbox:read']},
+    {selection: 'Read & Write', scopes: ['inbox:read', 'inbox:write']},
+  ])('submits personal inbox scopes for $selection', async ({selection, scopes}) => {
+    MockApiClient.clearMockResponses();
+    const createToken = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
+    render(<ApiNewToken />);
 
-      await selectEvent.select(
-        screen.getByRole('combobox', {name: 'Personal Inbox'}),
-        selection
-      );
-      expect(screen.getByText(scopes.join(', '))).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Personal Inbox'}),
+      selection
+    );
+    expect(screen.getByText(scopes.join(', '))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
 
-      expect(createToken).toHaveBeenCalledWith(
-        '/api-tokens/',
-        expect.objectContaining({data: expect.objectContaining({scopes})})
-      );
-    }
-  );
+    expect(createToken).toHaveBeenCalledWith(
+      '/api-tokens/',
+      expect.objectContaining({data: expect.objectContaining({scopes})})
+    );
+  });
 
   it('submits service account scopes', async () => {
     MockApiClient.clearMockResponses();
@@ -354,56 +343,5 @@ describe('ApiNewToken', () => {
         })
       )
     );
-  });
-
-  describe('with granular-permission-scopes-ui', () => {
-    const organization = OrganizationFixture({
-      features: ['granular-permission-scopes-ui'],
-    });
-
-    it('replaces the existing permissions with granular ones', () => {
-      render(<ApiNewToken />, {organization});
-      expect(screen.getByRole('combobox', {name: 'Dashboards'})).toBeInTheDocument();
-      expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
-    });
-
-    it('submits the selected levels and the levels before them', async () => {
-      MockApiClient.clearMockResponses();
-      const assignMock = MockApiClient.addMockResponse({
-        method: 'POST',
-        url: '/api-tokens/',
-      });
-
-      render(<ApiNewToken />, {organization});
-
-      await selectEvent.select(
-        screen.getByRole('combobox', {name: 'Dashboards'}),
-        'Write'
-      );
-      await selectEvent.select(screen.getByRole('combobox', {name: 'Members'}), 'Read');
-      await selectEvent.select(
-        screen.getByRole('combobox', {name: 'Member Invites'}),
-        'Invite'
-      );
-
-      const expectedScopes = [
-        'dashboard:read',
-        'dashboard:write',
-        'member:invite',
-        'member:read',
-      ];
-      expect(screen.getByText(expectedScopes.join(', '))).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
-
-      await waitFor(() =>
-        expect(assignMock).toHaveBeenCalledWith(
-          '/api-tokens/',
-          expect.objectContaining({
-            data: expect.objectContaining({scopes: expectedScopes}),
-          })
-        )
-      );
-    });
   });
 });

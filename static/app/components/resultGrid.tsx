@@ -1204,6 +1204,7 @@ export function ResultGrid({
         wrap="wrap"
         gap="lg"
         marginBottom={hasSelectors || hasSearch || statusNote ? 'md' : '0'}
+        // oxlint-disable-next-line react/todo
         css={css`
           /* Keep adjacent dropdowns above each other. */
           button + div {

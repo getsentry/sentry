@@ -1785,8 +1785,14 @@ SENTRY_ENABLE_INVITES = True
 SENTRY_ALLOW_ORIGIN: str | None = None
 
 # Origins that are allowed to use credentials. This list is in addition
-# to all subdomains of system.url-prefix
+# to SENTRY_BASE_HOSTNAME, its locality subdomains, and its single-label
+# subdomains not in SENTRY_NON_APP_SUBDOMAINS. See is_credentialed_origin.
 ALLOWED_CREDENTIAL_ORIGINS: Sequence[str] = []
+
+# Single-label subdomains of SENTRY_BASE_HOSTNAME served by something other
+# than Sentry (marketing, status page, third parties). They never get
+# credentialed CORS, even if an organization has the same slug.
+SENTRY_NON_APP_SUBDOMAINS: frozenset[str] = frozenset()
 
 # Buffer backend
 SENTRY_BUFFER = "sentry.buffer.Buffer"
@@ -1804,19 +1810,6 @@ SENTRY_CACHE_OPTIONS: dict[str, Any] = {"is_default_cache": True}
 # Attachment blob cache backend
 SENTRY_ATTACHMENTS = "sentry.attachments.default.DefaultAttachmentCache"
 SENTRY_ATTACHMENTS_OPTIONS: dict[str, str] = {}
-
-# Events blobs processing backend
-SENTRY_EVENT_PROCESSING_STORE = (
-    "sentry.services.eventstore.processing.redis.RedisClusterEventProcessingStore"
-)
-SENTRY_EVENT_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
-
-# Transactions processing backend
-# If these are set, transactions will be written to a different processing store
-# than errors. If these are set to none, Events(errors) and transactions will
-# both write to the EVENT_PROCESSING_STORE.
-SENTRY_TRANSACTION_PROCESSING_STORE: str | None = None
-SENTRY_TRANSACTION_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
 
 
 # The internal Django cache is still used in many places
@@ -2044,10 +2037,13 @@ SENTRY_SCOPES = {
     "integration:read",
     "integration:write",
     "integration:admin",
+    "member_directory:read",
     "membership:read",
     "membership:write",
     "membership:invite",
     "membership:admin",
+    "organization_meta:read",
+    "project_meta:read",
     "release:read",
     "release:write",
     "replay:read",
@@ -2084,7 +2080,10 @@ SENTRY_READONLY_SCOPES = {
     "dashboard:read",
     "inbox:read",
     "integration:read",
+    "member_directory:read",
     "membership:read",
+    "organization_meta:read",
+    "project_meta:read",
     "release:read",
     "replay:read",
     "saved_query:read",
@@ -2130,6 +2129,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     # Explicit by design: write does not grant read, and admin does not grant either.
     "integration:write": {"integration:write"},
     "integration:admin": {"integration:admin"},
+    "member_directory:read": {"member_directory:read"},
     "membership:read": {"membership:read"},
     "membership:write": {"membership:write"},
     "membership:invite": {"membership:invite"},
@@ -2137,6 +2137,8 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "attachment:read": {"attachment:read"},
     # Explicit by design: holding write does not grant read.
     "attachment:write": {"attachment:write"},
+    "organization_meta:read": {"organization_meta:read"},
+    "project_meta:read": {"project_meta:read"},
     "release:read": {"release:read"},
     # Explicit by design: holding write does not grant read.
     "release:write": {"release:write"},
@@ -2193,6 +2195,9 @@ GRANULAR_SCOPES = frozenset(
         "telemetry:read",
         "release:read",
         "release:write",
+        "member_directory:read",
+        "organization_meta:read",
+        "project_meta:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2293,6 +2298,9 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "event:read",
             "inbox:read",
             "integration:read",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "release:read",
             "replay:read",
             "saved_query:read",
@@ -2310,6 +2318,12 @@ SENTRY_SCOPE_SETS = (
         ("org:admin", "Read, write, and admin access to organization details."),
         ("org:write", "Read and write access to organization details."),
         ("org:read", "Read access to organization details."),
+    ),
+    (
+        (
+            "organization_meta:read",
+            "Read access to the organization itself: its details, settings, and onboarding tasks.",
+        ),
     ),
     (
         (
@@ -2360,6 +2374,12 @@ SENTRY_SCOPE_SETS = (
             "Read access to releases, their commits and deploys, and release threshold statuses.",
         ),
     ),
+    (
+        (
+            "project_meta:read",
+            "Read access to projects: listing them, their details and settings, and their teams.",
+        ),
+    ),
     (("project:distribution", "Access to app distribution and preprod artifacts."),),
     (
         ("event:admin", "Read, write, and admin access to events."),
@@ -2382,6 +2402,12 @@ SENTRY_SCOPE_SETS = (
         ("integration:admin", "Admin access to installed integrations, such as uninstalling them."),
         ("integration:write", "Write access to installed integrations, such as installing them."),
         ("integration:read", "Read access to installed integrations."),
+    ),
+    (
+        (
+            "member_directory:read",
+            "Read access to the organization's members, their teams, and pending invite requests.",
+        ),
     ),
     (
         ("membership:admin", "Admin access to organization and team membership."),
@@ -2441,9 +2467,10 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, events and issues, releases, saved queries, "
-            "session replays, Seer automations, teams, and your own inbox, stars, recent searches, "
-            "and dismissed prompts. Sentry may add more read-only access to this bundle.",
+            "Read-only access to the data you need to investigate issues: errors, traces, logs, "
+            "replays, releases, alerts, dashboards, and project and organization details. It "
+            "can't create, edit, or delete anything. Sentry may add more read-only access to this "
+            "bundle over time.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2499,6 +2526,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
     },
     {
@@ -2553,6 +2583,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
         "is_retired": True,
     },
@@ -2602,6 +2635,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2662,6 +2698,9 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2761,6 +2800,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
     },
     {
@@ -2815,6 +2857,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
         },
         "is_retired": True,
     },
@@ -2864,6 +2909,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2924,6 +2972,9 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "telemetry:read",
             "release:read",
             "release:write",
+            "member_directory:read",
+            "organization_meta:read",
+            "project_meta:read",
             "service_account:read",
             "service_account:write",
         },
@@ -3041,7 +3092,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.1"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
@@ -3748,12 +3799,12 @@ SENTRY_USE_GRANIAN = True
 # Configure service wrapper for reprocessing2 state
 SENTRY_REPROCESSING_STORE = "sentry.services.eventstore.reprocessing.redis.RedisReprocessingStore"
 # Which cluster is used to store auxiliary data for reprocessing. Note that
-# this cluster is not used to store attachments etc, that still happens on
-# rc-processing. This is just for buffering up event IDs and storing a counter
-# for synchronization/progress report.
+# this cluster is not used to store attachments, which live in the attachment
+# cache. This is just for buffering up event IDs and storing a counter for
+# synchronization/progress report.
 SENTRY_REPROCESSING_STORE_OPTIONS: dict[str, Any] = {"cluster": "default"}
 
-# When copying attachments for to-be-reprocessed events into processing store,
+# When copying attachments for to-be-reprocessed events into the attachment cache,
 # how large is an individual file chunk? Each chunk is stored as Redis key.
 SENTRY_REPROCESSING_ATTACHMENT_CHUNK_SIZE = 2**20
 
@@ -4021,8 +4072,6 @@ SENTRY_SERVICE_MONITORING_REDIS_CLUSTER = "default"
 # the service is assumed to be healthy.
 # However, the service *must* be defined.
 SENTRY_PROCESSING_SERVICES: Mapping[str, Any] = {
-    "processing-store": {},  # "redis": "processing"},
-    "processing-store-transactions": {},
     "processing-locks": {"redis": "default"},
     "post-process-locks": {"redis": "default"},
 }
@@ -4100,7 +4149,6 @@ APIGATEWAY_PROXY_MAX_FAILURES = int(os.environ.get("SENTRY_APIGW_PROXY_MAX_FAILU
 APIGATEWAY_PROXY_FAILURE_WINDOW = int(os.environ.get("SENTRY_APIGW_PROXY_FAILURE_WINDOW", 60))
 
 # Shared resource ids for accounting
-EVENT_PROCESSING_STORE = "rc_processing_redis"
 COGS_EVENT_STORE_LABEL = "bigtable_nodestore"
 
 SEER_SIMILARITY_MODEL_VERSION = "v0"

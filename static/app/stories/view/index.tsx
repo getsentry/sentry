@@ -233,6 +233,7 @@ function GlobalStoryStyles() {
   const location = useLocation();
   const isIndex = isLandingPage(location);
   const sidebarWidth = useResponsivePropValue(SIDEBAR_WIDTH);
+  // oxlint-disable-next-line react/todo
   const styles = css`
     /* match body background with header story styles */
     body {
