@@ -22,6 +22,7 @@ class Migration(CheckedMigration):
 
     dependencies = [
         ("seer", "0054_add_seerrunfeedbackreaction"),
+        ("sentry", "1296_remove_groupopenperiod_resolution_activity_constraint"),
     ]
 
     operations = [
@@ -29,5 +30,13 @@ class Migration(CheckedMigration):
             model_name="seerrun",
             name="conversation_id",
             field=models.CharField(max_length=255, null=True),
+        ),
+        migrations.AddConstraint(
+            model_name="seerrun",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("conversation_id__isnull", False)),
+                fields=("organization", "conversation_id"),
+                name="seer_unique_org_conversation",
+            ),
         ),
     ]
