@@ -667,6 +667,8 @@ class SCIMPrivilegeManagementTest(SCIMTestCase):
             superuser_team = self.create_team(
                 organization=self.organization, slug="snty-superuser-read", idp_provisioned=True
             )
+            staff_team = self.create_team(organization=self.organization, slug="snty-staff")
+            self.create_team_membership(team=staff_team, member=self.member_two)
 
             assert not self.user_two.is_superuser
 
@@ -834,6 +836,8 @@ class SCIMPrivilegeManagementTest(SCIMTestCase):
             superuser_write_team = self.create_team(
                 organization=self.organization, slug="snty-superuser-write", idp_provisioned=True
             )
+            staff_team = self.create_team(organization=self.organization, slug="snty-staff")
+            self.create_team_membership(team=staff_team, member=self.member_one)
 
             self.base_data["Operations"] = [
                 {

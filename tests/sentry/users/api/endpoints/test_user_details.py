@@ -719,7 +719,7 @@ class UserDetailsSuperuserUpdateTest(UserDetailsTest):
                 "actor_id": self.superuser.id,
                 "ip_address": "127.0.0.1",
                 "form_data": {"isSuperuser": "true"},
-                "changed_fields": {"is_superuser"},
+                "changed_fields": {"is_staff", "is_superuser"},
             },
         )
 
@@ -841,6 +841,45 @@ class UserDetailsSuperuserUpdateTest(UserDetailsTest):
 
             user = User.objects.get(id=self.user.id)
             assert not user.is_staff
+
+    def test_adding_superuser_also_adds_staff(self) -> None:
+        UserPermission.objects.create(user=self.superuser, permission="users.admin")
+        self.login_as(user=self.superuser, superuser=True)
+
+        self.get_success_response(self.user.id, isSuperuser="true", isStaff="false")
+
+        user = User.objects.get(id=self.user.id)
+        assert user.is_superuser
+        assert user.is_staff
+
+    def test_cannot_remove_staff_from_superuser(self) -> None:
+        self.user.update(is_superuser=True, is_staff=True)
+        UserPermission.objects.create(user=self.superuser, permission="users.admin")
+        self.login_as(user=self.superuser, superuser=True)
+
+        self.get_error_response(self.user.id, isStaff="false", status_code=400)
+
+        user = User.objects.get(id=self.user.id)
+        assert user.is_superuser
+        assert user.is_staff
+
+        self.get_success_response(self.user.id, isStaff="false", isSuperuser="false")
+
+        user = User.objects.get(id=self.user.id)
+        assert not user.is_superuser
+        assert not user.is_staff
+
+    @override_settings(SENTRY_MODE=SentryMode.SAAS)
+    def test_removing_staff_from_superuser_outside_default_org_revokes_both(self) -> None:
+        self.user.update(is_superuser=True, is_staff=True)
+        UserPermission.objects.create(user=self.superuser, permission="users.admin")
+        self.login_as(user=self.superuser, superuser=True)
+
+        self.get_error_response(self.user.id, isStaff="false", status_code=403)
+
+        user = User.objects.get(id=self.user.id)
+        assert not user.is_superuser
+        assert not user.is_staff
 
 
 @control_silo_test
@@ -1124,7 +1163,7 @@ class UserDetailsStaffUpdateTest(UserDetailsTest):
                 "actor_id": self.staff_user.id,
                 "ip_address": "127.0.0.1",
                 "form_data": {"isSuperuser": "true"},
-                "changed_fields": {"is_superuser"},
+                "changed_fields": {"is_staff", "is_superuser"},
             },
         )
 

@@ -506,6 +506,21 @@ class UserDetailsEndpoint(UserEndpoint):
                         status=status.HTTP_403_FORBIDDEN,
                     )
 
+        # A superuser must also be staff. Checked after the default organization check, so that
+        # refusing the request never stops that check from revoking both privileges.
+        requested_changes = serializer.validated_data
+        stays_superuser = requested_changes.get("is_superuser", user.is_superuser)
+        removes_staff = user.is_staff and requested_changes.get("is_staff") is False
+        if stays_superuser and removes_staff:
+            return Response(
+                {
+                    "detail": "A superuser must also be staff. Remove superuser access as well to remove staff access."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if requested_changes.get("is_superuser"):
+            requested_changes["is_staff"] = True
+
         options_result: DisplayPreferencesData = serializer_options.validated_data
         write_display_preferences(user, options_result)
 
