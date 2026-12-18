@@ -17,7 +17,7 @@ describe('javascript-remix onboarding docs', () => {
 
     // Includes configure statement
     expect(
-      screen.getByText(textWithMarkupMatcher(/npx @sentry\/wizard@latest -i remix/))
+      screen.getByText(textWithMarkupMatcher(/npx sentry@latest wizard \S+\/\S+ remix/))
     ).toBeInTheDocument();
   });
 

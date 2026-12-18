@@ -5,12 +5,9 @@ import type {
   DocsParams,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {tct} from 'sentry/locale';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
-export function getInstallContent({
-  isSelfHosted,
-  organization,
-  project,
-}: DocsParams): ContentBlock[] {
+export function getInstallContent({organization, project}: DocsParams): ContentBlock[] {
   return [
     {
       type: 'text',
@@ -26,7 +23,7 @@ export function getInstallContent({
     {
       type: 'code',
       language: 'bash',
-      code: `npx @sentry/wizard@latest -i remix ${isSelfHosted ? '' : '--saas'}  --org ${organization.slug} --project ${project.slug}`,
+      code: getWizardSnippet('remix', {organization, project}),
     },
   ];
 }

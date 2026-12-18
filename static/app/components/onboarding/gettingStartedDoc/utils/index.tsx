@@ -17,7 +17,7 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getSourceMapsWizardSnippet} from 'sentry/utils/getSourceMapsWizardSnippet';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 
 export function getUploadSourceMapsStep({
@@ -26,7 +26,6 @@ export function getUploadSourceMapsStep({
   platformKey,
   project,
   docsFlow,
-  isSelfHosted,
   description,
 }: DocsParams & {description?: React.ReactNode; guideLink?: string}): OnboardingStep {
   function trackEvent(eventName: string) {
@@ -65,7 +64,7 @@ export function getUploadSourceMapsStep({
               )
             }
           >
-            {getSourceMapsWizardSnippet({isSelfHosted, organization, project})}
+            {getWizardSnippet('sourcemaps', {organization, project})}
           </OnboardingCodeSnippet>
         ),
       },

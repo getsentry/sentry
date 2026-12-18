@@ -17,7 +17,7 @@ describe('javascript-nextjs onboarding docs', () => {
 
     // Includes configure statement
     expect(
-      screen.getByText(textWithMarkupMatcher(/npx @sentry\/wizard@latest -i nextjs/))
+      screen.getByText(textWithMarkupMatcher(/npx sentry@latest wizard \S+\/\S+ nextjs/))
     ).toBeInTheDocument();
 
     // States the minimum supported Next.js version
