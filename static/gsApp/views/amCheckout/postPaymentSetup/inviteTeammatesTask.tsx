@@ -1,6 +1,5 @@
 import inviteTeammatesIllustration from 'sentry-images/checkout/invite-teammates.png';
 
-import {Button, LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 
 import {openInviteMembersModal} from 'sentry/actionCreators/modal';
@@ -9,7 +8,12 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
-import {SetupTaskCard, SetupTaskIllustration} from './setupTaskCard';
+import {
+  SetupTaskButton,
+  SetupTaskCard,
+  SetupTaskIllustration,
+  SetupTaskManageLink,
+} from './setupTaskCard';
 
 const ILLUSTRATION_PLACEMENT = {
   width: '434px',
@@ -38,6 +42,7 @@ export function InviteTeammatesTask({hasTeammates, isPrimary}: InviteTeammatesTa
 
   return (
     <SetupTaskCard
+      task="invite"
       illustration={
         <SetupTaskIllustration
           src={inviteTeammatesIllustration}
@@ -51,18 +56,17 @@ export function InviteTeammatesTask({hasTeammates, isPrimary}: InviteTeammatesTa
     >
       {hasTeammates ? (
         <Stack gap="md">
-          <LinkButton
-            variant="transparent"
-            to={`/settings/${organization.slug}/members/`}
-          >
+          <SetupTaskManageLink to={`/settings/${organization.slug}/members/`}>
             {t('Manage members')}
-          </LinkButton>
-          <Button onClick={openInvite}>{t('Add another member')}</Button>
+          </SetupTaskManageLink>
+          <SetupTaskButton isPrimary={isPrimary} isDone onClick={openInvite}>
+            {t('Add another member')}
+          </SetupTaskButton>
         </Stack>
       ) : (
-        <Button variant={isPrimary ? 'primary' : 'secondary'} onClick={openInvite}>
+        <SetupTaskButton isPrimary={isPrimary} onClick={openInvite}>
           {t('Invite Teammates')}
-        </Button>
+        </SetupTaskButton>
       )}
     </SetupTaskCard>
   );

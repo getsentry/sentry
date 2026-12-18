@@ -4,7 +4,6 @@ import gitlabLogo from 'sentry-logos/logo-gitlab.svg';
 
 import connectCodeIllustration from 'sentry-images/checkout/connect-code.png';
 
-import {Button} from '@sentry/scraps/button';
 import {openModal} from '@sentry/scraps/modal';
 
 import {
@@ -20,6 +19,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {NoIntegrationAccessButton} from './noIntegrationAccessButton';
 import {
+  SetupTaskButton,
   SetupTaskCard,
   SetupTaskConnected,
   SetupTaskIllustration,
@@ -45,6 +45,7 @@ interface ConnectCodeTaskProps {
 export function ConnectCodeTask({isPrimary}: ConnectCodeTaskProps) {
   return (
     <SetupTaskCard
+      task="code"
       illustration={
         <SetupTaskIllustration
           src={connectCodeIllustration}
@@ -94,9 +95,9 @@ function ConnectCodeAction({isPrimary}: ConnectCodeTaskProps) {
   }
 
   return (
-    <Button variant={isPrimary ? 'primary' : 'secondary'} onClick={openConnectCodeModal}>
+    <SetupTaskButton isPrimary={isPrimary} onClick={openConnectCodeModal}>
       {label}
-    </Button>
+    </SetupTaskButton>
   );
 }
 
