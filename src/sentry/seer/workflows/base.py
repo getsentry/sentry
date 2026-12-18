@@ -15,6 +15,7 @@ from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
 
 from sentry.constants import ObjectStatus
+from sentry.issues.grouptype import GroupType
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -252,15 +253,13 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         """Remove anything the trigger keeps outside the config, before it is deleted."""
         return None
 
-    def add_investigation_action(self, workflow: Workflow) -> DataConditionGroup:
-        """Give the backing workflow its investigation action, returning the action's filters."""
+    def add_investigation_action(self, workflow: Workflow) -> None:
         action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
         filters = DataConditionGroup.objects.create(
             organization_id=workflow.organization_id, logic_type=DataConditionGroup.Type.ALL
         )
         WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=filters)
         DataConditionGroupAction.objects.create(condition_group=filters, action=action)
-        return filters
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))
@@ -429,8 +428,17 @@ class ProjectScopedDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
 class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
-    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
-        """Make the backing workflow fire when any of ``triggers`` happens to an issue."""
+    def set_triggers(
+        self,
+        workflow: Workflow,
+        triggers: Collection[IssueTrigger],
+        *,
+        issue_type: type[GroupType] | None = None,
+    ) -> None:
+        """Make the backing workflow fire when any of ``triggers`` happens to an issue.
+
+        ``issue_type`` limits it to issues of that type.
+        """
         group = workflow.when_condition_group
         if group is None:
             group = DataConditionGroup.objects.create(
@@ -439,18 +447,32 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             )
             workflow.when_condition_group = group
             workflow.save(update_fields=["when_condition_group", "date_updated"])
+        self._set_conditions(
+            group,
+            {condition: True for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]},
+        )
+        # Workflow engine keeps what an issue must match on the action, apart from what happened.
+        for filters in DataConditionGroup.objects.filter(
+            workflowdataconditiongroup__workflow=workflow
+        ):
+            self._set_conditions(
+                filters, {Condition.ISSUE_TYPE: {"value": issue_type.slug}} if issue_type else {}
+            )
 
-        wanted = {condition for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]}
+    def _set_conditions(self, group: DataConditionGroup, wanted: Mapping[Condition, Any]) -> None:
         existing = DataCondition.objects.filter(condition_group=group)
-        if set(existing.values_list("type", flat=True)) == wanted:
+        if dict(existing.values_list("type", "comparison")) == wanted:
             return
         existing.delete()
         DataCondition.objects.bulk_create(
             [
                 DataCondition(
-                    condition_group=group, type=condition, comparison=True, condition_result=True
+                    condition_group=group,
+                    type=condition,
+                    comparison=comparison,
+                    condition_result=True,
                 )
-                for condition in sorted(wanted)
+                for condition, comparison in sorted(wanted.items())
             ]
         )
 
