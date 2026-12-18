@@ -282,11 +282,10 @@ function Graph({
     />
   );
 
-  const samplingWarningReason = getSamplingWarningReason(
-    aggregate,
-    chartInfo.series,
-    chartInfo.dataScanned
-  );
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarningReason = hasExtrapolationConfidenceFooter
+    ? null
+    : getSamplingWarningReason(aggregate, chartInfo.series, chartInfo.dataScanned);
   const TitleBadges =
     samplingWarningReason || showLowConfidenceTimeSeriesBadge ? (
       <Fragment>
