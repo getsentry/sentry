@@ -38,6 +38,7 @@ SEER_CONFIGURABLE_WORKFLOW_STRATEGIES = frozenset(
     {
         SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
         SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+        SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION,
     }
 )
 
