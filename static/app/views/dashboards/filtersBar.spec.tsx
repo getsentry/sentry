@@ -3,7 +3,14 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ReleaseFixture} from 'sentry-fixture/release';
 import {TagsFixture} from 'sentry-fixture/tags';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  type RouterConfig,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {Organization} from 'sentry/types/organization';
 import {FieldKind} from 'sentry/utils/fields';
@@ -30,9 +37,9 @@ describe('FiltersBar', () => {
   });
 
   const renderFilterBar = ({
-    query,
+    location = {pathname: '/'},
     ...overrides
-  }: Partial<FiltersBarProps> & {query?: Record<string, string>} = {}) => {
+  }: Partial<FiltersBarProps> & {location?: RouterConfig['location']} = {}) => {
     const props: FiltersBarProps = {
       filters: {},
       hasUnsavedChanges: false,
@@ -44,7 +51,7 @@ describe('FiltersBar', () => {
 
     return render(<FiltersBar {...props} />, {
       organization,
-      initialRouterConfig: {location: {pathname: '/', query}},
+      initialRouterConfig: {location},
     });
   };
 
@@ -132,14 +139,17 @@ describe('FiltersBar', () => {
   });
 
   it('should render basic global filter', async () => {
-    const query = {
-      [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
-        dataset: WidgetType.SPANS,
-        tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
-        value: 'browser.name:[Chrome]',
-      } satisfies GlobalFilter),
+    const newLocation = {
+      pathname: '/',
+      query: {
+        [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
+          dataset: WidgetType.SPANS,
+          tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
+          value: 'browser.name:[Chrome]',
+        } satisfies GlobalFilter),
+      },
     };
-    renderFilterBar({query});
+    renderFilterBar({location: newLocation});
     expect(
       await screen.findByRole('button', {name: /browser\.name.*Chrome/i})
     ).toBeInTheDocument();
@@ -234,29 +244,35 @@ describe('FiltersBar', () => {
   });
 
   it('should render save button with unsaved changes', async () => {
-    const query = {
-      [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
-        dataset: WidgetType.SPANS,
-        tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
-        value: 'browser.name:[Chrome]',
-      } satisfies GlobalFilter),
+    const newLocation = {
+      pathname: '/',
+      query: {
+        [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
+          dataset: WidgetType.SPANS,
+          tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
+          value: 'browser.name:[Chrome]',
+        } satisfies GlobalFilter),
+      },
     };
-    renderFilterBar({query, hasUnsavedChanges: true});
+    renderFilterBar({location: newLocation, hasUnsavedChanges: true});
     expect(await screen.findByRole('button', {name: 'Save'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
   });
 
   it('should not render save button with temporary filter', async () => {
-    const query = {
-      [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
-        dataset: WidgetType.SPANS,
-        tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
-        value: 'browser.name:[Chrome]',
-        isTemporary: true,
-      } satisfies GlobalFilter),
+    const newLocation = {
+      pathname: '/',
+      query: {
+        [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
+          dataset: WidgetType.SPANS,
+          tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
+          value: 'browser.name:[Chrome]',
+          isTemporary: true,
+        } satisfies GlobalFilter),
+      },
     };
 
-    renderFilterBar({query});
+    renderFilterBar({location: newLocation});
     expect(
       await screen.findByRole('button', {name: /browser\.name.*Chrome/i})
     ).toBeInTheDocument();
@@ -275,11 +291,14 @@ describe('FiltersBar', () => {
       tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
       value: 'browser.name:[Chrome]',
     };
-    const query = {[DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify(urlFilter)};
+    const newLocation = {
+      pathname: '/',
+      query: {[DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify(urlFilter)},
+    };
 
     const onDashboardFilterChange = jest.fn();
     renderFilterBar({
-      query,
+      location: newLocation,
       filters: {[DashboardFilterKeys.GLOBAL_FILTER]: [savedFilter]},
       onDashboardFilterChange,
     });
@@ -345,20 +364,10 @@ describe('FiltersBar', () => {
       url: '/organizations/org-slug/trace-items/attributes/transaction/values/',
       body: [],
     });
-    const {router} = render(
-      <FiltersBar
-        filters={{}}
-        prebuiltDashboardId={PrebuiltDashboardId.BACKEND_OVERVIEW}
-        hasUnsavedChanges={false}
-        isEditingDashboard={false}
-        isPreview={false}
-        onDashboardFilterChange={jest.fn()}
-      />,
-      {
-        organization,
-        initialRouterConfig: {location: {pathname: '/', query: {statsPeriod: '7d'}}},
-      }
-    );
+    const {router} = renderFilterBar({
+      prebuiltDashboardId: PrebuiltDashboardId.BACKEND_OVERVIEW,
+      location: {pathname: '/', query: {statsPeriod: '7d'}},
+    });
     const all = /transaction contains All/i;
     const selected = /transaction.*no value/i;
     expect(await screen.findByRole('button', {name: all})).toBeInTheDocument();
@@ -392,10 +401,13 @@ describe('FiltersBar', () => {
       tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
       value: 'browser.name:[Chrome]',
     };
-    const query = {[DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify(urlFilter)};
+    const newLocation = {
+      pathname: '/',
+      query: {[DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify(urlFilter)},
+    };
 
     const onDashboardFilterChange = jest.fn();
-    renderFilterBar({query, onDashboardFilterChange});
+    renderFilterBar({location: newLocation, onDashboardFilterChange});
 
     // Wait for any effects to settle
     await waitFor(() => {
@@ -414,11 +426,11 @@ describe('FiltersBar', () => {
       value: 'os.name:[Windows]',
     };
     // Empty string simulates cleared filters (handleChangeFilter stores [''])
-    const query = {[DashboardFilterKeys.GLOBAL_FILTER]: ''};
+    const newLocation = {pathname: '/', query: {[DashboardFilterKeys.GLOBAL_FILTER]: ''}};
 
     const onDashboardFilterChange = jest.fn();
     renderFilterBar({
-      query,
+      location: newLocation,
       filters: {[DashboardFilterKeys.GLOBAL_FILTER]: [savedFilter]},
       onDashboardFilterChange,
     });
@@ -433,15 +445,18 @@ describe('FiltersBar', () => {
   });
 
   it('should render save and cancel buttons on prebuilt dashboard with unsaved changes', async () => {
-    const query = {
-      [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
-        dataset: WidgetType.SPANS,
-        tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
-        value: 'browser.name:[Chrome]',
-      } satisfies GlobalFilter),
+    const newLocation = {
+      pathname: '/',
+      query: {
+        [DashboardFilterKeys.GLOBAL_FILTER]: JSON.stringify({
+          dataset: WidgetType.SPANS,
+          tag: {key: 'browser.name', name: 'Browser Name', kind: FieldKind.FIELD},
+          value: 'browser.name:[Chrome]',
+        } satisfies GlobalFilter),
+      },
     };
     renderFilterBar({
-      query,
+      location: newLocation,
       hasUnsavedChanges: true,
       prebuiltDashboardId: PrebuiltDashboardId.FRONTEND_SESSION_HEALTH,
     });

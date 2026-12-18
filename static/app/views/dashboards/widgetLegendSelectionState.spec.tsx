@@ -1,5 +1,6 @@
 import type {Path} from 'react-router';
 import {DashboardFixture} from 'sentry-fixture/dashboard';
+import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import type {Organization} from 'sentry/types/organization';
@@ -39,11 +40,10 @@ describe('WidgetLegend functions util', () => {
           },
         ],
       };
-      location = {
+      location = LocationFixture({
         pathname: '/dashboard/1/',
-        search: '?unselectedSeries=12345%3AReleases',
-        hash: '',
-      };
+        query: {unselectedSeries: [`12345${WIDGET_ID_DELIMITER}Releases`]},
+      });
       organization = {...OrganizationFixture()};
 
       dashboard = {...DashboardFixture([widget, {...widget, id: '23456'}])};
@@ -73,7 +73,7 @@ describe('WidgetLegend functions util', () => {
     it('updates legend query param when legend option toggled but not in query params', () => {
       const legendState = new WidgetLegendSelectionState({
         dashboard,
-        location: {...location, search: ''},
+        location: LocationFixture(),
         organization,
         navigate: mockNavigate,
       });
@@ -96,7 +96,9 @@ describe('WidgetLegend functions util', () => {
         dashboard,
         organization,
         navigate: mockNavigate,
-        location: {...location, search: '?unselectedSeries=23456%3AReleases'},
+        location: LocationFixture({
+          query: {unselectedSeries: `23456${WIDGET_ID_DELIMITER}Releases`},
+        }),
       });
 
       legendState.setWidgetSelectionState(
