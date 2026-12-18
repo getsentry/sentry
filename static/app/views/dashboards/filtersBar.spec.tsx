@@ -364,10 +364,20 @@ describe('FiltersBar', () => {
       url: '/organizations/org-slug/trace-items/attributes/transaction/values/',
       body: [],
     });
-    const {router} = renderFilterBar({
-      prebuiltDashboardId: PrebuiltDashboardId.BACKEND_OVERVIEW,
-      location: {pathname: '/', query: {statsPeriod: '7d'}},
-    });
+    const {router} = render(
+      <FiltersBar
+        filters={{}}
+        prebuiltDashboardId={PrebuiltDashboardId.BACKEND_OVERVIEW}
+        hasUnsavedChanges={false}
+        isEditingDashboard={false}
+        isPreview={false}
+        onDashboardFilterChange={jest.fn()}
+      />,
+      {
+        organization,
+        initialRouterConfig: {location: {pathname: '/', query: {statsPeriod: '7d'}}},
+      }
+    );
     const all = /transaction contains All/i;
     const selected = /transaction.*no value/i;
     expect(await screen.findByRole('button', {name: all})).toBeInTheDocument();
