@@ -3283,7 +3283,7 @@ requires-dist = [
     { name = "sentry-arroyo", specifier = ">=2.50.1" },
     { name = "sentry-conventions", specifier = ">=0.38.0" },
     { name = "sentry-forked-email-reply-parser", specifier = ">=0.5.12.post1" },
-    { name = "sentry-kafka-schemas", specifier = ">=3.0.2" },
+    { name = "sentry-kafka-schemas", specifier = ">=3.0.3" },
     { name = "sentry-ophio", specifier = ">=1.3.1" },
     { name = "sentry-options", specifier = ">=1.2.15" },
     { name = "sentry-protos", specifier = ">=0.139.0" },
@@ -3423,7 +3423,7 @@ wheels = [
 
 [[package]]
 name = "sentry-kafka-schemas"
-version = "3.0.2"
+version = "3.0.3"
 source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
 dependencies = [
     { name = "fastjsonschema" },
@@ -3433,9 +3433,9 @@ dependencies = [
     { name = "sentry-protos" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://sfw.security.sentry.io/pypi/packages/0a/1c/2f35641896c77802353d66733f6016c87c870d28aa26334a1a0d48f69989/sentry_kafka_schemas-3.0.2.tar.gz", hash = "sha256:a660e80ee262fbd786a6821592995dff8e834e1be9fc2dbcf6acc90c3d532cac", size = 161601, upload-time = "2026-09-14T17:53:35.402Z" }
+sdist = { url = "https://sfw.security.sentry.io/pypi/packages/f8/d4/885e1954e9ba9ae27b69cc80f864dcc85817ffda40bd130277a400044707/sentry_kafka_schemas-3.0.3.tar.gz", hash = "sha256:a4cc34770ee1c2e4a51a0d106511d983754d0e7b2fc131b1cfc6b98fa868fdea", size = 162223, upload-time = "2026-12-03T17:30:09.104Z" }
 wheels = [
-    { url = "https://sfw.security.sentry.io/pypi/packages/64/bc/e6aff8c26fbf9a26de9d5646d1354c26b02a37f1ff87e0719b3e0e3021a6/sentry_kafka_schemas-3.0.2-py2.py3-none-any.whl", hash = "sha256:6ca1e2a72d215f8b5bf0752089deea414162e869b61d2d6ccfd1272de5293791", size = 278588, upload-time = "2026-09-14T17:53:34.045Z" },
+    { url = "https://sfw.security.sentry.io/pypi/packages/13/ba/f066c5564e39508fff0339a7ed6dcc0d397c9907d53c4c322c8e7b6b97d5/sentry_kafka_schemas-3.0.3-py2.py3-none-any.whl", hash = "sha256:67d49ad82672278966dc4065448614304eb3f104b973b767acfb6365d1fa53b2", size = 279727, upload-time = "2026-12-03T17:30:07.878Z" },
 ]
 
 [[package]]
