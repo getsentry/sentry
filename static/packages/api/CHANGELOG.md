@@ -1,3 +1,9 @@
+## 4.3.1
+
+### New Features ✨
+
+- (slack) Add organization and project default Slack channel options by @leeandher in [#135353](https://github.com/getsentry/sentry/pull/135353)
+
 ## 4.3.0
 
 ### New Features ✨
