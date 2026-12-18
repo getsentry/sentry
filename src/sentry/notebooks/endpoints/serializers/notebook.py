@@ -25,6 +25,10 @@ from sentry.notebooks.endpoints.serializers.block import (
 from sentry.notebooks.endpoints.serializers.parameter import (
     NotebookParameterSerializerResponse,
 )
+from sentry.notebooks.endpoints.serializers.trigger import (
+    NotebookTriggerResponse,
+    serialize_triggers,
+)
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
@@ -128,6 +132,12 @@ class NotebookSerializerResponse(TypedDict):
     workflowStatus: NotRequired[
         Annotated[str, ApiDescription("Status of the latest bound workflow run")]
     ]
+    trigger: Annotated[
+        NotebookTriggerResponse | None,
+        ApiDescription(
+            "What started the notebook: the user who created it, else the automation run or detector that started it, else null"
+        ),
+    ]
 
 
 class SerializedNotebookDetails(NotebookSerializerResponse):
@@ -205,10 +215,13 @@ class NotebookSerializer(Serializer):
                 ).values_list("notebook_id", flat=True)
             )
 
+        triggers = serialize_triggers(item_list, user)
+
         return {
             notebook: {
                 "block_count": block_counts.get(notebook.id, 0),
                 "is_favorited": notebook.id in favorited_ids,
+                "trigger": triggers.get(notebook.id),
             }
             for notebook in item_list
         }
@@ -244,6 +257,7 @@ class NotebookSerializer(Serializer):
             "version": obj.version,
             "blockCount": attrs["block_count"],
             "isFavorited": attrs["is_favorited"],
+            "trigger": attrs["trigger"],
         }
         if workflow_status := getattr(obj, "workflow_run_status", None):
             result["workflowStatus"] = workflow_status
