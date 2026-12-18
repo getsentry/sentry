@@ -60,7 +60,7 @@ def test_parse_settings_rejects_bad_overrides(
 def test_fit_ready_waits(
     overrides: dict[str, int], window_seconds: int, fits: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
-    settings = ClassSettings(org_min_calls=7, **overrides)
+    settings = msgspec.structs.replace(ClassSettings(org_min_calls=7), **overrides)
     with caplog.at_level(logging.ERROR, logger="sentry.outage_detector.settings"):
         fitted = fit_ready_waits(settings, window_seconds)
     assert fitted == (settings if fits else DEFAULT_SETTINGS)

@@ -284,8 +284,9 @@ export function SignupForm({
           </Stack>
           <Text as="p" size="xs" variant="muted">
             {tct(
-              "This form is protected by reCAPTCHA. [privacy:Google's Privacy Policy] and [terms:Google's Terms of Service] apply.",
+              "This form is protected by reCAPTCHA.[break][privacy:Google's Privacy Policy] and [terms:Google's Terms of Service] apply.",
               {
+                break: <br />,
                 privacy: <ExternalLink href="https://policies.google.com/privacy" />,
                 terms: <ExternalLink href="https://policies.google.com/terms" />,
               }

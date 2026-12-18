@@ -569,7 +569,11 @@ function OverviewSectionList({
             <GroupHeader>
               <Disclosure.Title>
                 <Flex gap="sm" align="center">
-                  <Tooltip title={<StatusGroupTooltip groupKey={key} />} skipWrapper>
+                  <Tooltip
+                    aria-label={t('Issue fix progress')}
+                    title={<StatusGroupTooltip groupKey={key} />}
+                    skipWrapper
+                  >
                     <meta.Icon size="sm" aria-hidden />
                   </Tooltip>
                   <Text bold>{meta.label}</Text>

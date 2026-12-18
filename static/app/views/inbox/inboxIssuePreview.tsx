@@ -493,6 +493,7 @@ function InboxIssueRelatedRow({
         <Tooltip
           skipWrapper
           maxWidth={350}
+          aria-label={t('Issue preview')}
           title={
             <Stack gap="xs">
               <Text bold>

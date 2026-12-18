@@ -64,6 +64,7 @@ export function CreateAlertFromViewButton({
       icon={<IconSiren />}
       to={to}
       tooltipProps={{
+        'aria-label': t('Alert permissions'),
         title: canCreateAlert ? undefined : permissionTooltipText,
         position: 'top',
         maxWidth: 270,

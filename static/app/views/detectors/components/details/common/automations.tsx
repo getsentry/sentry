@@ -219,9 +219,10 @@ export function DetectorDetailsAutomations({detector}: Props) {
     );
   };
 
-  const permissionTooltipText = canEditWorkflowConnections
-    ? undefined
-    : getNoAlertWritePermissionTooltip();
+  const permissionTooltip = {
+    'aria-label': t('Alert permissions'),
+    title: canEditWorkflowConnections ? undefined : getNoAlertWritePermissionTooltip(),
+  };
 
   return (
     <Fragment>
@@ -234,7 +235,7 @@ export function DetectorDetailsAutomations({detector}: Props) {
               icon={<IconAdd />}
               onClick={openCreateDrawer}
               disabled={!canEditWorkflowConnections}
-              tooltipProps={{title: permissionTooltipText}}
+              tooltipProps={permissionTooltip}
             >
               {t('New Alert')}
             </Button>
@@ -242,7 +243,7 @@ export function DetectorDetailsAutomations({detector}: Props) {
               size="xs"
               onClick={toggleDrawer}
               disabled={!canEditWorkflowConnections}
-              tooltipProps={{title: permissionTooltipText}}
+              tooltipProps={permissionTooltip}
               icon={<IconEdit />}
             >
               {t('Edit Alerts')}
@@ -260,7 +261,7 @@ export function DetectorDetailsAutomations({detector}: Props) {
                     size="sm"
                     onClick={toggleDrawer}
                     disabled={!canEditWorkflowConnections}
-                    tooltipProps={{title: permissionTooltipText}}
+                    tooltipProps={permissionTooltip}
                   >
                     {t('Connect Existing Alerts')}
                   </Button>
@@ -269,7 +270,7 @@ export function DetectorDetailsAutomations({detector}: Props) {
                     icon={<IconAdd />}
                     onClick={openCreateDrawer}
                     disabled={!canEditWorkflowConnections}
-                    tooltipProps={{title: permissionTooltipText}}
+                    tooltipProps={permissionTooltip}
                   >
                     {t('Create a New Alert')}
                   </Button>

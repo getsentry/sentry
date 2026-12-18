@@ -68,6 +68,7 @@ export function ScmFeatureSelectionCards({
         return (
           <Fragment key={feature}>
             <Tooltip
+              aria-label={t('Feature availability')}
               title={disabledReason}
               disabled={!disabledReason}
               delay={500}
