@@ -108,14 +108,49 @@ export function getLogPageParam(
 }
 
 /**
- * The bytes scanned by a page and every page before it. Empty pages are removed from the cache, so
- * adding up the cached pages would leave them out. Each page param carries the sum so far instead.
+ * Pages are only added at the start or the end, so the newest one is the first or the last.
+ */
+function getNewestPageIndex(pageParams: LogPageParam[]) {
+  const firstCount = pageParams[0]?.previousFetchCount ?? 0;
+  const lastCount = pageParams.at(-1)?.previousFetchCount ?? 0;
+  return firstCount > lastCount ? 0 : pageParams.length - 1;
+}
+
+/**
+ * The bytes scanned by every page fetched so far. Empty pages and pages over `maxPages` are removed from
+ * the cache, so adding up the cached pages would leave them out. Each page param carries the sum so far
+ * instead, and the newest page completes it.
  */
 export function getTotalBytesScanned(
-  page: ApiResponse<EventsLogsResult>,
-  pageParam: LogPageParam
+  pages: Array<ApiResponse<EventsLogsResult>>,
+  pageParams: LogPageParam[]
 ) {
-  return (pageParam?.previousBytesScanned ?? 0) + (page.json.meta?.bytesScanned ?? 0);
+  const newestPageIndex = getNewestPageIndex(pageParams);
+  const bytesScanned = pages[newestPageIndex]?.json.meta?.bytesScanned ?? 0;
+
+  // A refetch starts with the param of the first cached page, which can carry a sum from before the
+  // refetch. Leaving that sum out while there is only one page makes the total start over.
+  return pages.length > 1
+    ? bytesScanned + (pageParams[newestPageIndex]?.previousBytesScanned ?? 0)
+    : bytesScanned;
+}
+
+/**
+ * Adds what `getTotalBytesScanned` needs to the param of the next page to fetch, in either direction.
+ */
+export function withScanProgress(
+  pageParam: LogPageParam,
+  pages: Array<ApiResponse<EventsLogsResult>>,
+  pageParams: LogPageParam[]
+): LogPageParam {
+  const newestPageParam = pageParams[getNewestPageIndex(pageParams)];
+  return (
+    pageParam && {
+      ...pageParam,
+      previousBytesScanned: getTotalBytesScanned(pages, pageParams),
+      previousFetchCount: (newestPageParam?.previousFetchCount ?? 0) + 1,
+    }
+  );
 }
 
 const JSON_NUMBER_NANOSECOND_ROUNDING = 256n;
@@ -211,8 +246,10 @@ interface BaseLogsPageParams {
   autoRefresh: boolean;
   // The original sort direction of the query.
   sortByDirection: Sort['kind'];
-  // The bytes scanned by all the pages before this one, including pages since removed from the cache.
+  // The bytes scanned by all the pages fetched before this one, including pages since removed from the cache.
   previousBytesScanned?: number;
+  // How many pages were fetched before this one. The newest page has the highest count.
+  previousFetchCount?: number;
   // When scrolling is happening towards current time, or during auto refresh, we flip the sort direction passed to the query to get X more rows in the future starting from the last seen row.
   querySortDirection?: Sort;
 }

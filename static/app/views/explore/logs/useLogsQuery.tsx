@@ -26,6 +26,7 @@ import {
   getParamBasedQuery,
   getTotalBytesScanned,
   isAnchoredPageParam,
+  withScanProgress,
   type LogPageParam,
 } from './logsInfinitePageParams';
 import {OurLogKnownFieldKey, type EventsLogsResult} from './types';
@@ -111,29 +112,36 @@ export function useInfiniteLogsQuery({
   const sortBys = useQueryParamsSortBys();
 
   const getPreviousPageParam = useCallback(
-    (data: ApiResponse<EventsLogsResult>, _: unknown, pageParam: LogPageParam) =>
-      getLogPageParam(
+    (
+      data: ApiResponse<EventsLogsResult>,
+      pages: Array<ApiResponse<EventsLogsResult>>,
+      pageParam: LogPageParam,
+      pageParams: LogPageParam[]
+    ) => {
+      const previousPageParam = getLogPageParam(
         'previous',
         sortBys.slice(),
         autoRefresh,
         highFidelity
-      )(data, _, pageParam),
+      )(data, pages, pageParam);
+      return withScanProgress(previousPageParam, pages, pageParams);
+    },
     [sortBys, autoRefresh, highFidelity]
   );
   const getNextPageParam = useCallback(
-    (data: ApiResponse<EventsLogsResult>, _: unknown, pageParam: LogPageParam) => {
+    (
+      data: ApiResponse<EventsLogsResult>,
+      pages: Array<ApiResponse<EventsLogsResult>>,
+      pageParam: LogPageParam,
+      pageParams: LogPageParam[]
+    ) => {
       const nextPageParam = getLogPageParam(
         'next',
         sortBys.slice(),
         autoRefresh,
         highFidelity
-      )(data, _, pageParam);
-      return (
-        nextPageParam && {
-          ...nextPageParam,
-          previousBytesScanned: getTotalBytesScanned(data, pageParam),
-        }
-      );
+      )(data, pages, pageParam);
+      return withScanProgress(nextPageParam, pages, pageParams);
     },
     [sortBys, autoRefresh, highFidelity]
   );
@@ -303,10 +311,7 @@ export function useInfiniteLogsQuery({
 
   const {virtualStreamedTimestamp} = useVirtualStreaming({data, highFidelity});
 
-  const lastPage = data?.pages.at(-1);
-  const bytesScanned = lastPage
-    ? getTotalBytesScanned(lastPage, data?.pageParams.at(-1))
-    : 0;
+  const bytesScanned = data ? getTotalBytesScanned(data.pages, data.pageParams) : 0;
 
   const streaming = Boolean(virtualStreamedTimestamp);
   const {rowsAt, routingHintsByRow} = useMemo(
