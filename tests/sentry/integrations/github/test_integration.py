@@ -2370,6 +2370,28 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         mock_incr.assert_any_call("integrations.github.installation.missing_installer")
 
     @responses.activate
+    def test_org_selection_installation_recorded_for_another_github_user(self) -> None:
+        """A raw installation id only connects when the GitHub user who signed in is the
+        installer the webhook recorded."""
+        self.create_provider_integration(
+            provider="github",
+            external_id=self.installation_id,
+            metadata={"sender": {"id": 2, "login": "someone-else"}},
+        )
+        self._advance_to_org_selection()
+
+        resp = self._advance_step({"installation_id": self.installation_id})
+
+        assert resp.status_code == 400
+        assert resp.data["status"] == "error"
+        assert GitHubInstallationError.USER_MISMATCH in resp.data["data"]["detail"]
+        assert not OrganizationIntegration.objects.filter(
+            organization_id=self.organization.id,
+            integration__provider="github",
+            integration__external_id=self.installation_id,
+        ).exists()
+
+    @responses.activate
     def test_org_selection_ignores_other_provider_with_same_external_id(self) -> None:
         """Installation ids are only unique per provider; another provider's row with the
         same external_id carries no GitHub sender metadata and must not be consulted."""
