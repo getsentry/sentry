@@ -20,9 +20,11 @@ from sentry.incidents.typings.metric_detector import (
     MetricIssueContext,
     OpenPeriodContext,
 )
+from sentry.integrations.metric_alerts import format_aggregate
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.snuba.metrics import format_mri_field, is_mri_field
+from sentry.snuba.models import SnubaQueryEventType
 from sentry.snuba.utils import build_query_strings
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
@@ -77,6 +79,8 @@ def generate_incident_trigger_email_context(
         aggregate = format_mri_field(aggregate)
     elif CRASH_RATE_ALERT_AGGREGATE_ALIAS in aggregate:
         aggregate = aggregate.split(f"AS {CRASH_RATE_ALERT_AGGREGATE_ALIAS}")[0].strip()
+    elif SnubaQueryEventType.EventType.TRACE_ITEM_METRIC in snuba_query.event_types:
+        aggregate = format_aggregate(aggregate, trace_metric=True)
 
     threshold: None | str | float = None
     if alert_context.detection_type == AlertRuleDetectionType.DYNAMIC:
