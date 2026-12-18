@@ -25,6 +25,10 @@ interface ScmConnectModalProps extends ModalRenderProps {
   isOfferedProvider: (provider: IntegrationProvider) => boolean;
   onInstall: (integration: Integration) => void;
   title: string;
+  /**
+   * Shown under the provider buttons.
+   */
+  children?: React.ReactNode;
 }
 
 /**
@@ -33,6 +37,7 @@ interface ScmConnectModalProps extends ModalRenderProps {
  */
 export function ScmConnectModal({
   analyticsFlow,
+  children,
   description,
   isOfferedProvider,
   onInstall,
@@ -84,6 +89,7 @@ export function ScmConnectModal({
               openInstallPipeline={openPipeline}
             />
           )}
+          {children}
         </Stack>
       </Body>
     </Fragment>
