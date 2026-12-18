@@ -19,6 +19,7 @@ the bucket. Labels describe internal incidents, so they never go in the repo. Th
 
     [[same]]                      # these series belong in one anomaly
     series = [{ ... }, { ... }]
+    note = "seen from both sides" # optional, also for apart
 
     [[apart]]                     # these series must never share one
     series = [{ ... }, { ... }]
@@ -85,6 +86,7 @@ class Noise(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
 
 class SeriesGroup(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     series: Annotated[list[SeriesSelector], msgspec.Meta(min_length=2)]
+    note: str = ""
 
 
 class KnownMiss(msgspec.Struct, frozen=True, forbid_unknown_fields=True):

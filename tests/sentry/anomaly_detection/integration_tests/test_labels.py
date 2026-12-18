@@ -52,6 +52,7 @@ end = 2025-01-01T20:00:00Z
 
 [[same]]
 series = [{HTTP_P95}, {ERRORS}]
+note = "one outage"
 
 [[apart]]
 series = [{ERRORS}, {HTTP_P95}]
@@ -73,7 +74,7 @@ reason = "too sparse"
         incident="INC-1",
         detect=[Detect(http_p95, utc_minute(2025, 1, 1, 20, 21), "p95 up")],
         noise=[Noise(errors, utc_minute(2025, 1, 1, 19, 0), utc_minute(2025, 1, 1, 20, 0))],
-        same=[SeriesGroup([http_p95, errors])],
+        same=[SeriesGroup([http_p95, errors], "one outage")],
         apart=[SeriesGroup([errors, http_p95])],
         known_miss=[KnownMiss(errors, utc_minute(2025, 1, 1, 20, 30), "too sparse")],
     )
