@@ -123,7 +123,11 @@ export function useOAuthAuthorizeFlow() {
       void contextQuery.refetch();
     },
 
-    decide: (op: OAuthDecision, selectedOrganizationId?: string) => {
+    decide: (
+      op: OAuthDecision,
+      selectedOrganizationId?: string,
+      selectedServiceAccountId?: string
+    ) => {
       if (
         consent?.stage === 'consent' &&
         !decision.isPending &&
@@ -131,7 +135,12 @@ export function useOAuthAuthorizeFlow() {
         !session.hasLoggedOut &&
         !session.needsAuthentication
       ) {
-        mutate({transactionId: consent.transactionId, op, selectedOrganizationId});
+        mutate({
+          transactionId: consent.transactionId,
+          op,
+          selectedOrganizationId,
+          selectedServiceAccountId,
+        });
       }
     },
   };
