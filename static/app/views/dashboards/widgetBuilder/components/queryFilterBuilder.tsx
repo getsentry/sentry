@@ -10,8 +10,8 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getDatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {DatasetSearchBar} from 'sentry/views/dashboards/widgetBuilder/buildSteps/filterResultsStep/datasetSearchBar';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
 import {useDisableTransactionWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useDisableTransactionWidget';
@@ -41,7 +41,6 @@ export function WidgetBuilderQueryFilterBuilder({
   const disableTransactionWidget = useDisableTransactionWidget();
 
   const widgetType = state.dataset ?? WidgetType.ERRORS;
-  const datasetConfig = getDatasetConfig(state.dataset);
 
   const widget = convertBuilderStateToWidget(state);
 
@@ -167,7 +166,8 @@ export function WidgetBuilderQueryFilterBuilder({
       />
       {state.query?.map((_, index) => (
         <QueryFieldRowWrapper key={index}>
-          <datasetConfig.SearchBar
+          <DatasetSearchBar
+            widgetType={widgetType}
             getFilterWarning={undefined}
             disabled={disableTransactionWidget}
             pageFilters={selection}

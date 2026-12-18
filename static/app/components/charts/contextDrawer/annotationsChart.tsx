@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {parseAsInteger, useQueryStates} from 'nuqs';
+import {useQueryStates} from 'nuqs';
 
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -30,15 +30,11 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
+import {ANNOTATION_FOCUS_PARSERS} from './chartContextParsers';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
 const HOVER_AREA_NAME = 'hover';
-
-export const ANNOTATION_FOCUS_PARSERS = {
-  contextStart: parseAsInteger,
-  contextEnd: parseAsInteger,
-};
 
 const CHART_HEIGHT = '112px';
 // Stronger than the hovered chip's wash, so the two can be told apart

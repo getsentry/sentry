@@ -4,7 +4,6 @@ import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 
-import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
@@ -63,25 +62,9 @@ import {
 } from 'sentry/views/explore/utils/groupByValidation';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
-import {HiddenLogSearchFields} from './constants';
+import {HiddenLogSearchFields, LOG_AGGREGATES} from './constants';
 import {OurLogKnownFieldKey, type OurLogsAggregate} from './types';
 import {useValidateLogsTab} from './useValidateLogsTab';
-
-export const LOG_AGGREGATES: Array<SelectOption<OurLogsAggregate>> = [
-  {label: t('count'), value: AggregationKey.COUNT},
-  {label: t('count unique'), value: AggregationKey.COUNT_UNIQUE},
-  {label: t('sum'), value: AggregationKey.SUM},
-  {label: t('avg'), value: AggregationKey.AVG},
-  {label: t('p50'), value: AggregationKey.P50},
-  {label: t('p75'), value: AggregationKey.P75},
-  {label: t('p90'), value: AggregationKey.P90},
-  {label: t('p95'), value: AggregationKey.P95},
-  {label: t('p99'), value: AggregationKey.P99},
-  {label: t('max'), value: AggregationKey.MAX},
-  {label: t('min'), value: AggregationKey.MIN},
-  {label: t('per second'), value: AggregationKey.EPS},
-  {label: t('per minute'), value: AggregationKey.EPM},
-];
 
 export function LogsToolbar() {
   return (

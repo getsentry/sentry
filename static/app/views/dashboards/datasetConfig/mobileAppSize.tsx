@@ -1,7 +1,5 @@
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
-import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
 import type {Aggregation, QueryFieldValue} from 'sentry/utils/discover/fields';
@@ -16,19 +14,10 @@ import {
 import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {generateFieldOptions} from 'sentry/views/discover/utils';
-import {useTraceItemSearchQueryBuilderProps} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
-import {HIDDEN_PREPROD_ATTRIBUTES} from 'sentry/views/explore/constants';
-import {usePreprodItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {PreprodSearchBar} from 'sentry/views/preprod/components/preprodSearchBar';
 
 import {handleOrderByReset} from './utils/handleOrderByReset';
 import {mobileAppSizeResponseTransforms} from './utils/mobileAppSizeResponseTransforms';
-import type {
-  DatasetConfig,
-  SearchBarData,
-  SearchBarDataProviderProps,
-  WidgetBuilderSearchBarProps,
-} from './base';
+import type {DatasetConfig} from './base';
 import {getTimeseriesSortOptions} from './events';
 
 const DEFAULT_WIDGET_QUERY: WidgetQuery = {
@@ -145,75 +134,11 @@ function getGroupByFieldOptions(
   return tagOptions;
 }
 
-function MobileAppSizeSearchBar({
-  widgetQuery,
-  onSearch,
-  portalTarget,
-  onClose,
-}: Pick<
-  WidgetBuilderSearchBarProps,
-  'widgetQuery' | 'onSearch' | 'portalTarget' | 'onClose'
->) {
-  const {
-    selection: {projects},
-  } = usePageFilters();
-
-  return (
-    <PreprodSearchBar
-      initialQuery={widgetQuery.conditions}
-      projects={projects}
-      onSearch={onSearch}
-      portalTarget={portalTarget}
-      searchSource="dashboards"
-      onChange={(query, state) => {
-        onClose?.(query, {validSearch: state.queryIsValid});
-      }}
-    />
-  );
-}
-
-function useMobileAppSizeSearchBarDataProvider(
-  props: SearchBarDataProviderProps
-): SearchBarData {
-  const {
-    selection: {projects},
-  } = usePageFilters();
-
-  const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
-    usePreprodItemAttributes({enabled: true}, 'string', HIDDEN_PREPROD_ATTRIBUTES);
-  const {attributes: numberAttributes, secondaryAliases: numberSecondaryAliases} =
-    usePreprodItemAttributes({enabled: true}, 'number', HIDDEN_PREPROD_ATTRIBUTES);
-  const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
-    usePreprodItemAttributes({enabled: true}, 'boolean', HIDDEN_PREPROD_ATTRIBUTES);
-
-  const {filterKeys, filterKeySections, getTagValues} =
-    useTraceItemSearchQueryBuilderProps({
-      itemType: TraceItemDataset.PREPROD,
-      numberAttributes,
-      stringAttributes,
-      booleanAttributes,
-      numberSecondaryAliases,
-      stringSecondaryAliases,
-      booleanSecondaryAliases,
-      searchSource: 'dashboards',
-      initialQuery: props.widgetQuery?.conditions ?? '',
-      projects,
-      hiddenAttributeKeys: HIDDEN_PREPROD_ATTRIBUTES,
-    });
-  return {
-    getFilterKeySections: () => filterKeySections,
-    getFilterKeys: () => filterKeys,
-    getTagValues,
-  };
-}
-
 export const MobileAppSizeConfig: DatasetConfig<EventsTimeSeriesResponse, TableData> = {
   axisRange: 'dataMin',
   defaultField: DEFAULT_FIELD,
   defaultWidgetQuery: DEFAULT_WIDGET_QUERY,
   enableEquations: false,
-  SearchBar: MobileAppSizeSearchBar,
-  useSearchBarDataProvider: useMobileAppSizeSearchBarDataProvider,
   supportedDisplayTypes: [DisplayType.LINE, DisplayType.BAR],
   getTableFieldOptions: getPrimaryFieldOptions,
   filterYAxisAggregateParams: () => filterAggregateParams,
