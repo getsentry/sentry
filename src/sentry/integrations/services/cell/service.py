@@ -21,8 +21,8 @@ class IntegrationCellService(RpcService):
     @abstractmethod
     def clear_integration_references(self, *, organization_id: int, integration_id: int) -> None:
         """
-        Removes the cell's references to an integration the organization uninstalled. Called for
-        every delivery of the deletion outbox, so it must be idempotent.
+        Removes the cell's references to an integration after an organization has uninstalled.
+        Called for every delivery of the deletion outbox, so it must be idempotent.
         """
 
 
