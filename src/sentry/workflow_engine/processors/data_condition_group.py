@@ -35,7 +35,11 @@ def _group_id_from_condition(condition: DataCondition) -> tuple[int]:
     recalculate=False,
 )
 def get_data_conditions_for_group(data_condition_group_id: int) -> list[DataCondition]:
-    return list(DataCondition.objects.filter(condition_group_id=data_condition_group_id))
+    # Without an explicit order, Postgres returns rows in physical order, which can
+    # change as dead tuples are reclaimed, so evaluation order would not be stable.
+    return list(
+        DataCondition.objects.filter(condition_group_id=data_condition_group_id).order_by("id")
+    )
 
 
 @scopedstats.timer()
