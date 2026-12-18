@@ -78,6 +78,13 @@ EXTRA_DIR_TO_TEST_MAPPING: dict[str, list[str]] = {
     "src/sentry/integrations/aws/cloudformation/": ["tests/sentry/integrations/aws/test_client.py"],
     # 74 parametrized JSON fixtures loaded via os.listdir(); coverage won't see them
     "fixtures/search-syntax/": ["tests/sentry/api/test_event_search.py"],
+    # Notification platform email templates (html/txt); coverage won't see them
+    "src/sentry/templates/sentry/emails/platform/": [
+        "tests/sentry/data_export/test_models.py",
+        "tests/sentry/models/test_repository.py",
+        "tests/sentry/notifications/platform/email/renderers/test_deploy.py",
+        "tests/sentry/notifications/platform/email/test_provider.py",
+    ],
 }
 
 EXCLUDED_TEST_PATTERNS: list[re.Pattern[str]] = [
