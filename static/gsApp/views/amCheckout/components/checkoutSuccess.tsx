@@ -8,7 +8,7 @@ import {motion} from 'motion/react';
 import Barcode from 'sentry-images/checkout/barcode.png';
 import SentryLogo from 'sentry-images/checkout/sentry-receipt-logo.png';
 
-import {LinkButton} from '@sentry/scraps/button';
+import {LinkButton, type ButtonProps} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
@@ -48,7 +48,7 @@ import * as utils from 'getsentry/views/amCheckout/utils';
 const RECEIPT_LOGO_SIZE = {width: 124, height: 27};
 const RECEIPT_BARCODE_SIZE = {width: 280, height: 31};
 
-interface CheckoutSuccessProps {
+export interface CheckoutSuccessProps {
   nextQueryParams: string[];
   basePlan?: Plan;
   invoice?: Invoice;
@@ -431,7 +431,17 @@ const checkoutSuccessFeedbackOptions = {
   tags: {'feedback.source': 'checkout_success', 'feedback.owner': 'billing'},
 };
 
-function EditPlanButton() {
+export function CheckoutSuccessFeedbackButton({variant}: Pick<ButtonProps, 'variant'>) {
+  return (
+    <FeedbackButton
+      variant={variant}
+      feedbackOptions={checkoutSuccessFeedbackOptions}
+      size="md"
+    />
+  );
+}
+
+export function EditPlanButton() {
   const organization = useOrganization();
 
   return (
@@ -481,7 +491,7 @@ function getCheckoutTiming({invoice, previewData}: CheckoutResult) {
 /**
  * The heading and sentence that confirm the checkout.
  */
-function getCheckoutSuccessCopy(result: CheckoutResult) {
+export function getCheckoutSuccessCopy(result: CheckoutResult) {
   const {isImmediateCharge, effectiveToday, renewalDate, effectiveDate} =
     getCheckoutTiming(result);
 
@@ -507,7 +517,7 @@ function getCheckoutSuccessCopy(result: CheckoutResult) {
 /**
  * The printed receipt for a charge now, or the changes still to come.
  */
-function CheckoutSuccessChanges({
+export function CheckoutSuccessChanges({
   basePlan,
   invoice,
   previewData,
@@ -601,11 +611,7 @@ export function CheckoutSuccess({
               {t('View your subscription')}
             </LinkButton>
             <EditPlanButton />
-            <FeedbackButton
-              variant="secondary"
-              feedbackOptions={checkoutSuccessFeedbackOptions}
-              size="md"
-            />
+            <CheckoutSuccessFeedbackButton variant="secondary" />
           </Flex>
         </Stack>
       </Stack>
