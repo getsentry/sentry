@@ -1518,6 +1518,28 @@ describe('SearchQueryBuilder', () => {
       ).toBeInTheDocument();
     });
 
+    it('keeps every value chip button in the tab order', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="browser.name:[Firefox,Chrome]"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+      );
+
+      for (const name of [
+        'Edit value: Firefox',
+        'Remove value: Firefox',
+        'Edit value: Chrome',
+        'Remove value: Chrome',
+      ]) {
+        expect(screen.getByRole('button', {name})).not.toHaveAttribute('tabindex');
+      }
+    });
+
     it('strips multiple wildcards into a single wildcard', async () => {
       const mockOnChange = jest.fn();
       render(
