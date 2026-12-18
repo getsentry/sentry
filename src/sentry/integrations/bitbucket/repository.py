@@ -208,6 +208,9 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             "patch_set": patch_set,
         }
 
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name
+
     def repository_external_slug(self, repo: Repository) -> str | None:
         return repo.name
 

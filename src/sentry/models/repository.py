@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from urllib.parse import unquote
 
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import models, router, transaction
@@ -45,6 +47,21 @@ RepoResolution = Literal["resolved", "not_found", "ambiguous"]
 RepoLookup = Literal["external_id", "name"]
 
 
+def only_match(matches: Sequence[Repository]) -> tuple[Repository | None, RepoResolution]:
+    if len(matches) == 1:
+        return matches[0], "resolved"
+    return None, "ambiguous" if matches else "not_found"
+
+
+def repositories_named(repos: models.QuerySet[Repository], name: str) -> list[Repository]:
+    candidates = repos.filter(models.Q(name=name) | models.Q(url__iendswith=f"/{name}"))
+    return [repo for repo in candidates.order_by("id") if repo.is_named(name)]
+
+
+def _without_scheme(url: str) -> str:
+    return unquote(url.partition("://")[2]).casefold()
+
+
 class RepositoryManager(BaseManager["Repository"]):
     def provider_match(self, provider: str) -> models.Q:
         """Match a provider against both stored shapes.
@@ -78,10 +95,7 @@ class RepositoryManager(BaseManager["Repository"]):
             candidates = candidates.filter(self.provider_match(normalized_provider))
 
         # Two is enough: we only need to know whether there is exactly one.
-        matches = list(candidates.order_by("id")[:2])
-        if len(matches) == 1:
-            return matches[0], "resolved"
-        return None, "ambiguous" if matches else "not_found"
+        return only_match(list(candidates.order_by("id")[:2]))
 
     def resolve_active(
         self, *, organization_id: int, name: str, normalized_provider: str | None
@@ -113,6 +127,21 @@ class RepositoryManager(BaseManager["Repository"]):
             normalized_provider=normalized_provider,
             external_id=external_id,
         )
+
+    def resolve_active_for_pull_request(
+        self, *, organization_id: int, repo_name: str, pull_request_url: str | None
+    ) -> tuple[Repository | None, RepoResolution]:
+        matches = repositories_named(
+            self.filter(
+                organization_id=organization_id,
+                status=ObjectStatus.ACTIVE,
+                integration_id__isnull=False,
+            ),
+            repo_name,
+        )
+        if pull_request_url:
+            matches = [repo for repo in matches if repo.contains_url(pull_request_url)]
+        return only_match(matches)
 
     def resolve_active_by_reference(
         self,
@@ -194,6 +223,21 @@ class Repository(Model):
         assert provider is not None
         provider_cls = bindings.get("integration-repository.provider").get(provider)
         return provider_cls(provider)
+
+    def url_path(self) -> str | None:
+        provider = self.get_provider()
+        return provider.repository_url_path(self) if provider else self.name
+
+    def is_named(self, name: str) -> bool:
+        names = (self.name, self.url_path())
+        return name.casefold() in [known.casefold() for known in names if known]
+
+    def contains_url(self, url: str) -> bool:
+        provider = self.get_provider()
+        web_url = provider.repository_web_url(self) if provider else self.url
+        if not web_url:
+            return False
+        return _without_scheme(url).startswith(_without_scheme(web_url).rstrip("/") + "/")
 
     def generate_delete_fail_email(self, error_message: str) -> MessageBuilder:
         provider = self.get_provider()

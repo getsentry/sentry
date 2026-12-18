@@ -102,6 +102,9 @@ class PerforceRepositoryProvider(IntegrationRepositoryProvider[PerforceIntegrati
 
         return config
 
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name
+
     def build_repository_config(
         self, organization: RpcOrganization, data: Mapping[str, Any]
     ) -> RepositoryConfig:

@@ -398,11 +398,42 @@ class OrganizationRepositoryPullRequestFilesTest(APITestCase):
             )
 
     @mock.patch(_MAKE_SCM)
-    def test_ambiguous_gitlab_url_path_returns_404(self, mock_make_scm: MagicMock) -> None:
+    def test_mirrors_without_a_pull_request_url_return_404(self, mock_make_scm: MagicMock) -> None:
         self._create_gitlab_repo("getsentry/sentry")
         self.get_error_response(
             self.organization.slug,
             qs_params={"repo": "getsentry/sentry", "number": "42"},
+            status_code=404,
+        )
+        mock_make_scm.assert_not_called()
+
+    @mock.patch(_MAKE_SCM)
+    def test_pull_request_url_picks_between_mirrors(self, mock_make_scm: MagicMock) -> None:
+        gitlab_repo = self._create_gitlab_repo("getsentry/sentry")
+        for url, repo in (
+            ("https://github.com/getsentry/sentry/pull/42", self.repo),
+            ("https://gitlab.com/getsentry/sentry/-/merge_requests/42", gitlab_repo),
+        ):
+            mock_make_scm.return_value = _FakeScm(pages=[_page([_file("a.py")])])
+            self.get_success_response(
+                self.organization.slug,
+                qs_params={"repo": "getsentry/sentry", "number": "42", "url": url},
+            )
+            mock_make_scm.assert_called_with(
+                self.organization.id, repo.id, referrer="pull-request-files"
+            )
+
+    @mock.patch(_MAKE_SCM)
+    def test_pull_request_url_of_an_unknown_repo_returns_404(
+        self, mock_make_scm: MagicMock
+    ) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            qs_params={
+                "repo": "getsentry/sentry",
+                "number": "42",
+                "url": "https://gitlab.com/getsentry/sentry/-/merge_requests/42",
+            },
             status_code=404,
         )
         mock_make_scm.assert_not_called()

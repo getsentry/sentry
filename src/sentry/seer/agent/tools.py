@@ -8,7 +8,6 @@ from typing import Any, Literal, TypedDict, cast
 
 from django.core.exceptions import BadRequest
 from django.db import models
-from django.db.models import Q
 from rest_framework.exceptions import ParseError
 from sentry_protos.snuba.v1.endpoint_get_trace_pb2 import GetTraceRequest
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
@@ -50,7 +49,12 @@ from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey, ProjectKeyStatus, UseCase
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.release import Release
-from sentry.models.repository import RepoResolution, Repository
+from sentry.models.repository import (
+    RepoResolution,
+    Repository,
+    only_match,
+    repositories_named,
+)
 from sentry.models.team import Team, TeamStatus
 from sentry.processing_errors.grouptype import LowValueSpanConfigurationType
 from sentry.replays.post_process import process_raw_response
@@ -1007,21 +1011,6 @@ def get_repo_account_installation_url(
     return None
 
 
-def _unique(matches: list[Repository]) -> tuple[Repository | None, RepoResolution]:
-    """The one repository in ``matches``, or why there isn't one. Two or more is ambiguous: picking
-    one could point Seer at the wrong repository. Same rule as
-    ``RepositoryManager._resolve_active_unique``."""
-    if len(matches) == 1:
-        return matches[0], "resolved"
-    return None, "ambiguous" if matches else "not_found"
-
-
-def _is_named(repo: Repository, repo_full_name: str) -> bool:
-    """Whether ``repo_full_name`` is the repository's name or URL path, ignoring case."""
-    requested = repo_full_name.casefold()
-    return requested in (repo.name.casefold(), get_repo_url_path(repo).casefold())
-
-
 def _find_repository_by_external_id(
     organization_id: int, external_id: str, repo_full_name: str, providers: list[str]
 ) -> tuple[Repository | None, RepoResolution]:
@@ -1035,10 +1024,10 @@ def _find_repository_by_external_id(
     )
     if len(matches) > 1:
         # The name picks among the repositories this id names, never outside them.
-        named = [repo for repo in matches if _is_named(repo, repo_full_name)]
+        named = [repo for repo in matches if repo.is_named(repo_full_name)]
         if len(named) == 1:
             return named[0], "resolved"
-    return _unique(matches)
+    return only_match(matches)
 
 
 def _find_repository(
@@ -1049,20 +1038,9 @@ def _find_repository(
 
     Several matches are ambiguous: one name can be on two supported providers, and a GitHub
     repository and its GitLab mirror share a URL path."""
-    candidates = (
-        openable_repositories(organization_id, providers)
-        .filter(Q(name=repo_full_name) | Q(url__iendswith=f"/{repo_full_name}"))
-        .order_by("id")
+    return only_match(
+        repositories_named(openable_repositories(organization_id, providers), repo_full_name)
     )
-    matches: list[Repository] = []
-    for repo in candidates:
-        # A URL can also end this way for a repository further down: ".../parent/my-group/app".
-        if _is_named(repo, repo_full_name):
-            matches.append(repo)
-            # Two is enough: we only need to know whether there is exactly one.
-            if len(matches) == 2:
-                break
-    return _unique(matches)
 
 
 def _repository_lookup_failure(
