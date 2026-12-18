@@ -174,7 +174,8 @@ export function ChartContent({
               )
             ).toISOString(),
             period: null,
-            utc: true,
+            // Draw in the viewer's timezone, like the rest of Sentry's charts.
+            utc: false,
           },
           environments: [],
           projects: [],
