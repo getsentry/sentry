@@ -2,12 +2,16 @@ import {GroupFixture} from 'sentry-fixture/group';
 
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
+
 import {IssuesQuery} from './issuesQuery';
 import {
   getEmbedLinkHref,
   renderEmbed,
   renderEmbedMarkdown,
 } from './resourceEmbedTestUtils';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('issues query embed', () => {
   it('carries the search string and page filters into the issue stream', () => {

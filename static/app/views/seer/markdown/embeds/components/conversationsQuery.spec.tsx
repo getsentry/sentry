@@ -1,6 +1,7 @@
 import {act, screen, waitFor, within} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 
 import {getEmbedLinkHref, renderEmbed} from './resourceEmbedTestUtils';
 
@@ -37,6 +38,8 @@ function conversationFixture(overrides: Record<string, unknown> = {}) {
 function searchParams(href: string) {
   return new URLSearchParams(href.split('?')[1] ?? '');
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('conversationsQuery embed', () => {
   beforeAll(async () => {

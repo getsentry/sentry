@@ -10,7 +10,7 @@ import {buildRoutes} from 'sentry/router/routes';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {seerEmbedsToJsonSchemas} from './embeds/schemas';
-import {SeerEmbedRegistry} from './embeds';
+import {preloadSeerEmbeds, SeerEmbedRegistry} from './embeds';
 import {SeerEmbed, SeerMarkdown} from '.';
 
 // Replace USING_CUSTOMER_DOMAIN with a getter so it can be toggled per test.
@@ -54,6 +54,8 @@ function renderWithLeadingEmbedActions(raw: string) {
   );
   return {...result, onClaim, release};
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('SeerMarkdown', () => {
   it('has an Explorer renderer for every block widget offered to notebook writers', () => {

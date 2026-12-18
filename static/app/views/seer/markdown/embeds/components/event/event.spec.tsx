@@ -4,6 +4,7 @@ import {TagsFixture} from 'sentry-fixture/tags';
 
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {
   getEmbedLinkHref,
   renderEmbed,
@@ -43,6 +44,8 @@ function renderEventEmbed(data: Record<string, unknown> = {}) {
     data: {id: EVENT_ID, issueId: ISSUE_ID, shortId: 'JAVASCRIPT-22SP', ...data},
   });
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('Seer event embed', () => {
   beforeEach(() => {
