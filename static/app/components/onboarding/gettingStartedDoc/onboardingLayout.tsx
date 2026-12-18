@@ -34,6 +34,7 @@ import {TabSelectionScope} from './selectedCodeTabContext';
 import {Step} from './step';
 import {
   ProductSolution,
+  type BasePlatformOptions,
   type ConfigType,
   type Docs,
   type DocsFlow,
@@ -78,9 +79,9 @@ export type OnboardingLayoutProps = {
 
 const EMPTY_ARRAY: never[] = [];
 
-function getStepsForPart(
-  doc: OnboardingConfig<any>,
-  docParams: DocsParams<any>,
+function getStepsForPart<PlatformOptions extends BasePlatformOptions>(
+  doc: OnboardingConfig<PlatformOptions>,
+  docParams: DocsParams<PlatformOptions>,
   docsPart: OnboardingLayoutProps['docsPart']
 ): OnboardingStep[] {
   switch (docsPart) {
