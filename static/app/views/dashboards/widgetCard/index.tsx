@@ -29,6 +29,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import {
   isWidgetViewerPath,
+  serializeWidgetViewer,
   widgetViewerParsers,
 } from 'sentry/views/dashboards/modals/widgetViewerModal/utils';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
@@ -305,9 +306,8 @@ function WidgetCard(props: Props) {
       }
       const search =
         widget.displayType === DisplayType.TABLE
-          ? qs.stringifySearch({
-              ...qs.parse(location.search),
-              sort: widget.queries[0]?.orderby,
+          ? serializeWidgetViewer(location.search, {
+              sort: widget.queries[0]?.orderby ?? null,
             })
           : location.search;
       navigate({pathname: widgetPathname, search}, {preventScrollReset: true});

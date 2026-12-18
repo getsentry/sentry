@@ -76,7 +76,8 @@ export function getLinkedDashboardUrl({
     });
   }
 
-  const filterParams = pick(locationQuery, [
+  // Preserve project, environment, and time range query params
+  const filterParams: Record<string, unknown> = pick(locationQuery, [
     'release',
     'environment',
     'project',
@@ -85,17 +86,23 @@ export function getLinkedDashboardUrl({
     'end',
   ]);
 
-  const search = qs.stringifySearch({
-    ...filterParams,
-    project: projectIdOverride || filterParams.project,
-    [DashboardFilterKeys.GLOBAL_FILTER]: newTemporaryFilters.map(filter =>
-      JSON.stringify(filter)
-    ),
-  });
+  // Override project if provided (e.g., from table row data)
+  if (projectIdOverride) {
+    filterParams.project = projectIdOverride;
+  }
 
-  return normalizeUrl(
-    `/organizations/${organizationSlug}/dashboard/${linkedDashboard.dashboardId}/${search}`
+  const url = normalizeUrl(
+    `/organizations/${organizationSlug}/dashboard/${linkedDashboard.dashboardId}/?${qs.stringify(
+      {
+        [DashboardFilterKeys.GLOBAL_FILTER]: newTemporaryFilters.map(filter =>
+          JSON.stringify(filter)
+        ),
+        ...filterParams,
+      }
+    )}`
   );
+
+  return url;
 }
 
 export function findLinkedDashboardForField(
