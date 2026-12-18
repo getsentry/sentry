@@ -1,4 +1,5 @@
 import {useEffect, useMemo} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -29,8 +30,6 @@ import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useHasProjectAccess} from 'sentry/utils/useHasProjectAccess';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
 import {
@@ -202,9 +201,7 @@ export default function ManageDashboards() {
   function onGenerateDashboard() {
     trackAnalytics('dashboards_manage.generate.start', {organization});
     navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboards/new/from-seer/`,
-      })
+      normalizeUrl(`/organizations/${organization.slug}/dashboards/new/from-seer/`)
     );
   }
 
