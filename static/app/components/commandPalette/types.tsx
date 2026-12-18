@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react';
 import {keepPreviousData, type UseQueryOptions} from '@tanstack/react-query';
-import type {LocationDescriptor} from 'history';
+
+import type {NativeTo} from 'sentry/router/types';
 
 interface Action {
   display: {
@@ -39,11 +40,12 @@ export function cmdkQueryOptions<TData = unknown>(
 
 interface CommandPaletteActionLink extends Action {
   /** Navigate to a route when selected */
-  to: LocationDescriptor;
+  to: NativeTo;
 }
 
 interface CommandPaletteActionCallback extends Action {
   onAction: () => void;
+  to?: never;
 }
 
 export type CommandPaletteAction =
@@ -54,4 +56,5 @@ export type CommandPaletteAction =
 interface CommandPaletteActionGroup extends Action {
   /** Nested actions to show when this action is selected */
   actions: CommandPaletteAction[];
+  to?: never;
 }

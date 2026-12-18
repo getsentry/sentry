@@ -1,9 +1,11 @@
 import {useEffect, useRef} from 'react';
 import {useNavigate} from 'react-router';
-import type {LocationDescriptor, LocationDescriptorObject} from 'history';
+import type {LocationDescriptorObject} from 'history';
 
 import {Container} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
+
+import type {NativeTo} from 'sentry/router/types';
 
 import {ContextPickerModalContainer as ContextPickerModal} from './contextPickerModal';
 
@@ -19,7 +21,7 @@ type Props = {
   /**
    * Path used on the redirect router if the user did not select a project
    */
-  noProjectRedirectPath: LocationDescriptor;
+  noProjectRedirectPath: NativeTo;
   projects: Project[];
   allowAllProjectsSelection?: boolean;
 };

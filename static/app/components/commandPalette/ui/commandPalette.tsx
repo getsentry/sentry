@@ -501,7 +501,7 @@ export function CommandPalette({
       // newly opened modal instead of the palette.
       closeModal?.();
 
-      if ('to' in action) {
+      if (action.to !== undefined) {
         const normalizedTo = normalizeUrl(action.to);
         if (isExternalLocation(normalizedTo) || options?.modifierKeys?.shiftKey) {
           window.open(getLocationHref(normalizedTo), '_blank', 'noreferrer');
@@ -1121,19 +1121,19 @@ function makeMenuItemFromAction(
   prefixMap: Map<string, string[]>
 ): CommandPaletteActionMenuItem {
   const prefix = prefixMap.get(action.key);
-  const isExternal = 'to' in action ? isExternalLocation(action.to) : false;
-  const linkIndicator =
-    'to' in action ? (
-      <Flex
-        align="center"
-        data-link-type={isExternal ? 'external' : 'internal'}
-        data-test-id="command-palette-link-indicator"
-      >
-        <IconDefaultsProvider size="xs" variant="muted">
-          {isExternal ? <IconOpen /> : <IconLink />}
-        </IconDefaultsProvider>
-      </Flex>
-    ) : undefined;
+  const isLink = action.to !== undefined;
+  const isExternal = isLink && isExternalLocation(action.to);
+  const linkIndicator = isLink ? (
+    <Flex
+      align="center"
+      data-link-type={isExternal ? 'external' : 'internal'}
+      data-test-id="command-palette-link-indicator"
+    >
+      <IconDefaultsProvider size="xs" variant="muted">
+        {isExternal ? <IconOpen /> : <IconLink />}
+      </IconDefaultsProvider>
+    </Flex>
+  ) : undefined;
   const trailingItems =
     (action.display.trailingItem ?? linkIndicator) ? (
       <Fragment>

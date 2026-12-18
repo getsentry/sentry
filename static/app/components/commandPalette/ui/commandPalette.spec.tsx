@@ -1,5 +1,6 @@
-import {Fragment} from 'react';
+import {Fragment, type ComponentProps} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
+import {expectTypeOf} from 'expect-type';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -36,7 +37,7 @@ import * as modalActions from '@sentry/scraps/modal';
 import type {CommandPaletteAction} from 'sentry/components/commandPalette/types';
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
 
-import {CMDKAction, CommandPaletteProvider} from './cmdk';
+import {CMDKAction, type CMDKActionData, CommandPaletteProvider} from './cmdk';
 import {CommandPalette} from './commandPalette';
 import {CommandPaletteSlot} from './commandPaletteSlot';
 import type {CommandPaletteDispatch} from './commandPaletteStateContext';
@@ -105,6 +106,17 @@ function AllActions() {
 describe('CommandPalette', () => {
   beforeEach(() => {
     jest.resetAllMocks();
+  });
+
+  it('rejects legacy query objects in link destinations', () => {
+    type LegacyLink = {
+      display: {label: string};
+      to: {pathname: string; query: {project: string}};
+    };
+
+    expectTypeOf<LegacyLink>().not.toMatchTypeOf<ComponentProps<typeof CMDKAction>>();
+    expectTypeOf<LegacyLink>().not.toMatchTypeOf<CommandPaletteAction>();
+    expectTypeOf<LegacyLink>().not.toMatchTypeOf<CMDKActionData>();
   });
 
   it('clicking a link item navigates and closes modal', async () => {
