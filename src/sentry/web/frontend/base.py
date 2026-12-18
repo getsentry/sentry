@@ -31,6 +31,7 @@ from sentry.api.utils import is_member_disabled_from_limit
 from sentry.auth import access
 from sentry.auth.superuser import is_active_superuser
 from sentry.constants import ObjectStatus
+from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.middleware.placeholder import placeholder_get_response
 from sentry.models.avatars.base import AvatarBase
@@ -214,6 +215,20 @@ def _try_superuser_org_lookup(
         return None
 
 
+def _try_demo_org_lookup(
+    organization_slug: str, request: HttpRequest
+) -> RpcUserOrganizationContext | None:
+    """Let any signed-in user open a demo organization without being a member of it."""
+    if not is_demo_mode_enabled():
+        return None
+    org_context = organization_service.get_organization_by_slug(
+        user_id=request.user.id, slug=organization_slug, only_visible=True
+    )
+    if org_context is None or not is_demo_org(org_context.organization):
+        return None
+    return org_context
+
+
 def _try_finding_org_from_slug(
     is_implicit: bool,
     organization_slug: str,
@@ -251,6 +266,8 @@ def _lookup_organizations(
                 active_organization = _try_finding_org_from_slug(
                     is_implicit, organization_slug, organizations, request
                 )
+        if active_organization is None and organization_slug and not is_implicit:
+            active_organization = _try_demo_org_lookup(organization_slug, request)
     return active_organization, backup_organization
 
 
@@ -639,6 +656,10 @@ class AbstractOrganizationView(BaseView, abc.ABC):
         **kwargs: Any,
     ) -> bool:
         if organization is None:
+            return False
+        if isinstance(
+            request.access, access.DemoOrganizationViewerAccess
+        ) and request.method not in ("GET", "HEAD", "OPTIONS"):
             return False
         if self.valid_sso_required:
             if request.access.requires_sso and not request.access.sso_is_valid:
