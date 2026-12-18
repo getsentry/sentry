@@ -9,7 +9,6 @@ import {IconStar} from '@sentry/icons/star';
 import type {BreadcrumbListProps} from '@sentry/scraps/breadcrumbList';
 import {Button} from '@sentry/scraps/button';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
-import type {LinkProps} from '@sentry/scraps/link';
 import {toast} from '@sentry/scraps/toast';
 
 import {openSaveQueryModal} from 'sentry/actionCreators/modal';
@@ -69,7 +68,7 @@ interface SurfaceConfig {
   /** Parent crumbs, in order. Never includes the page itself. */
   items: BreadcrumbItems;
   /** Where the page returns to once its query is deleted. */
-  landingTo: LinkProps['to'];
+  landingTo: string;
   saveQueryModalSource: 'explorer' | 'conversations';
 }
 
