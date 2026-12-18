@@ -164,7 +164,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
   const {traceItemType, ...traceItemOptions} = useWidgetBuilderTraceItemConfig();
   const transformationDataset =
     supportsWidgetTransformations(state.dataset, state.displayType) &&
-    organization.features.includes('explore-interpolation-and-smoothing') &&
     !isEquationMode &&
     (traceItemType === TraceItemDataset.SPANS ||
       traceItemType === TraceItemDataset.LOGS ||

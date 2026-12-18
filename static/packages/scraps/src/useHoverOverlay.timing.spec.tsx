@@ -7,6 +7,7 @@ import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
 
 import {lightTheme} from '@sentry/scraps/theme';
+import {Tooltip} from '@sentry/scraps/tooltip';
 import {HoverOverlayGroupProvider, useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
 
 const OPEN_DELAY = 400;
@@ -123,6 +124,89 @@ describe('useHoverOverlay timing', () => {
       screen.getByRole('button', {name: 'a', description: 'Overlay a'})
     ).toHaveFocus();
   });
+
+  it('keeps the tooltip open while its content has focus or is hovered', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(
+      <Fragment>
+        <Tooltip
+          aria-label="Actions"
+          title={
+            <Fragment>
+              <button>Copy</button>
+              <span>Details</span>
+            </Fragment>
+          }
+        >
+          <button>Show details</button>
+        </Tooltip>
+        <Trigger label="Other" />
+      </Fragment>
+    );
+
+    await user.tab();
+    await user.tab();
+    advance(CLOSE_DELAY);
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    expect(copy).toHaveFocus();
+
+    await user.hover(screen.getByRole('button', {name: 'Other'}));
+    expect(copy).toHaveFocus();
+
+    await user.click(screen.getByText('Details'));
+    expect(copy).not.toHaveFocus();
+    advance(CLOSE_DELAY);
+    expect(
+      screen.getByRole('button', {name: 'Show details'})
+    ).toHaveAccessibleDescription();
+  });
+
+  it('keeps the tooltip open when the pointer leaves a focused button', async () => {
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+    renderInGroup(
+      <Tooltip aria-label="Actions" title={<button>Copy</button>}>
+        <button>Show details</button>
+      </Tooltip>
+    );
+
+    const trigger = screen.getByRole('button', {name: 'Show details'});
+    await user.hover(trigger);
+    advance(OPEN_DELAY);
+    const copy = screen.getByRole('button', {name: 'Copy'});
+    await user.click(copy);
+    expect(copy).toHaveFocus();
+
+    await user.unhover(copy);
+    advance(CLOSE_DELAY);
+    expect(trigger).toHaveAccessibleDescription('Copy');
+    expect(copy).toHaveFocus();
+  });
+
+  it.each(['Tab', 'Escape'])(
+    'skips the closing tooltip when pressing Tab immediately after %s',
+    async key => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      renderInGroup(
+        <Fragment>
+          <Tooltip aria-label="Documentation" title={<a href="/learn/">Learn more</a>}>
+            <button>Details</button>
+          </Tooltip>
+          {key === 'Tab' && <button>Next</button>}
+        </Fragment>
+      );
+
+      await user.tab();
+      await user.tab();
+      expect(screen.getByRole('link', {name: 'Learn more'})).toHaveFocus();
+      await user.keyboard(`{${key}}`);
+      expect(
+        screen.getByRole('button', {name: key === 'Tab' ? 'Next' : 'Details'})
+      ).toHaveFocus();
+
+      await user.tab();
+      expect(document.body).toHaveFocus();
+    }
+  );
 
   it('keeps the open delay when a pointer focuses the trigger', async () => {
     const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});

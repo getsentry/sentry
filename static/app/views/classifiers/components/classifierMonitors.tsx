@@ -66,6 +66,7 @@ export function ClassifierMonitors({classifier}: {classifier: TelemetryClassifie
           size="xs"
           disabled={!canCreate}
           tooltipProps={{
+            'aria-label': t('Monitor permissions'),
             title: canCreate ? undefined : getNoPermissionToCreateMonitorsTooltip(),
           }}
           to={{

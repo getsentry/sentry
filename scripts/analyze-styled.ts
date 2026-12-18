@@ -1472,14 +1472,13 @@ function runHistoryAnalysis(c: Config) {
 
     logger.log(`Analyzing ${commits.length} commits at ${c.interval}-day intervals`);
 
-    for (let i = 0; i < commits.length; i++) {
+    for (const [i, commit] of commits.entries()) {
       // Check for interrupt before processing each commit
       if (interruptRequested) {
         logger.log(`\n⚠️  Interrupt received, stopping after ${i} commits processed.`);
         break;
       }
 
-      const commit = commits[i]!;
       logger.log(
         `\n[${i + 1}/${commits.length}] Processing commit ${commit.hash.substring(0, 7)} (${commit.date})`
       );

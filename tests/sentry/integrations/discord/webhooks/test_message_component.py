@@ -21,6 +21,7 @@ from sentry.integrations.discord.webhooks.message_component import (
     NO_IDENTITY,
     NO_PROJECT_ACCESS,
     NOT_IN_ORG,
+    NOT_MANUALLY_RESOLVABLE,
     RESOLVE_DIALOG_OPTIONS,
     RESOLVED,
     RESOLVED_IN_CURRENT_RELEASE,
@@ -30,6 +31,7 @@ from sentry.integrations.discord.webhooks.message_component import (
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.models.group import Group, GroupStatus
 from sentry.models.release import Release
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_slo_metric
 from sentry.testutils.cases import APITestCase
@@ -228,6 +230,36 @@ class DiscordMessageComponentInteractionTest(APITestCase):
         )
         assert response.status_code == 200
         assert self.get_message_content(response) == RESOLVED
+
+    def test_cannot_resolve_cron_issue(self) -> None:
+        self.group.update(type=MonitorIncidentType.type_id)
+        for custom_id in (CustomIds.RESOLVE, CustomIds.RESOLVE_DIALOG):
+            response = self.send_interaction(
+                {
+                    "component_type": DiscordMessageComponentTypes.BUTTON,
+                    "custom_id": f"{custom_id}:{self.group.id}",
+                }
+            )
+            assert response.status_code == 200
+            assert self.get_message_content(response) == NOT_MANUALLY_RESOLVABLE
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
+
+    def test_cannot_change_status_of_resolved_cron_issue(self) -> None:
+        self.group.update(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
+        for custom_id in (CustomIds.UNRESOLVE, CustomIds.ARCHIVE):
+            response = self.send_interaction(
+                {
+                    "component_type": DiscordMessageComponentTypes.BUTTON,
+                    "custom_id": f"{custom_id}:{self.group.id}",
+                }
+            )
+            assert response.status_code == 200
+            assert self.get_message_content(response) == NOT_MANUALLY_RESOLVABLE
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.RESOLVED
 
     def test_resolve_now_from_dialog(self) -> None:
         response = self.send_interaction(
