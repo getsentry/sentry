@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import Any, cast, get_type_hints
 
+from drf_spectacular.drainage import get_override
 from drf_spectacular.extensions import (
     OpenApiAuthenticationExtension,
     OpenApiSerializerExtension,
@@ -350,7 +351,25 @@ class MsgspecStructSerializerExtension(_TypedExtension, OpenApiSerializerExtensi
         return self.target.__name__
 
     def map_serializer(self, auto_schema: AutoSchema, direction: Direction) -> dict[str, Any]:
-        return msgspec_struct_schema(self.target)
+        schema = msgspec_struct_schema(self.target)
+        excluded = set(get_override(self.target, "exclude_fields", []) or [])
+        deprecated = set(get_override(self.target, "deprecate_fields", []) or [])
+        properties = schema.get("properties")
+        if isinstance(properties, dict):
+            for field_name in excluded:
+                properties.pop(field_name, None)
+            for field_name in deprecated:
+                property_schema = properties.get(field_name)
+                if isinstance(property_schema, dict):
+                    property_schema["deprecated"] = True
+        required = schema.get("required")
+        if isinstance(required, list) and excluded:
+            remaining = [name for name in required if name not in excluded]
+            if remaining:
+                schema["required"] = remaining
+            else:
+                schema.pop("required", None)
+        return schema
 
 
 class SentryAppIssueActionSerializerExtension(_TypedExtension, OpenApiSerializerExtension):
