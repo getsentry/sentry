@@ -75,7 +75,7 @@ from sentry.seer.workflows.breached_metrics import (
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
-from sentry.seer.workflows.triggered import TriggerSettings
+from sentry.seer.workflows.triggered import TriggeredDefinition, TriggerSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import (
@@ -1335,6 +1335,11 @@ def get_selected_project_ids(
         config__in=configs, project_id__in=accessible_project_ids
     ).order_by("project_id")
     for config_id, project_id in links.values_list("config_id", "project_id"):
+        selected_projects[config_id].append(project_id)
+    # Triggered automations keep their projects as monitor connections.
+    for config_id, project_id in TriggeredDefinition().connected_project_ids(
+        configs, accessible_project_ids
+    ):
         selected_projects[config_id].append(project_id)
     return selected_projects
 
