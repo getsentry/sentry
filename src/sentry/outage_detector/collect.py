@@ -288,7 +288,11 @@ class CountFlusher:
                         "outage_detector.collect.dropped", extra={"dropped": counts.dropped}
                     )
             if counts.domain_dropped:
-                metrics.incr("outage_detector.collect.domain_dropped", amount=counts.domain_dropped)
+                metrics.incr(
+                    "outage_detector.collect.domain_dropped",
+                    amount=counts.domain_dropped,
+                    tags={"reason": "pending_cap"},
+                )
 
             if counts.fields or counts.volume:
                 try:
@@ -298,11 +302,15 @@ class CountFlusher:
                             counts.fields,
                             counts.volume,
                         )
-                except Exception:
+                except Exception as error:
                     metrics.incr("outage_detector.collect.flush_error")
-                    if time.monotonic() >= self._next_error_log_at:
-                        self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
-                        logger.exception("outage_detector.collect.flush_error")
+                    if counts.domain_orgs:
+                        metrics.incr(
+                            "outage_detector.collect.domain_dropped",
+                            amount=len(counts.domain_orgs),
+                            tags={"reason": "flush_error"},
+                        )
+                    self._log_flush_error("outage_detector.collect.flush_error", error)
                     return False
                 metrics.incr("outage_detector.collect.flushed_fields", amount=len(counts.fields))
             # Do this after the counts, in its own try, so a ranking error doesn't lose this
@@ -314,12 +322,16 @@ class CountFlusher:
                         counts.domain_orgs,
                         datetime.now(UTC),
                     )
-                except Exception:
+                except Exception as error:
                     metrics.incr("outage_detector.collect.domain_flush_error")
-                    if time.monotonic() >= self._next_error_log_at:
-                        self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
-                        logger.exception("outage_detector.collect.domain_flush_error")
+                    self._log_flush_error("outage_detector.collect.domain_flush_error", error)
             return True
+
+    def _log_flush_error(self, message: str, error: Exception) -> None:
+        # Log only the error type: a traceback's frame locals hold the pending (domain, org) pairs.
+        if time.monotonic() >= self._next_error_log_at:
+            self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+            logger.error(message, extra={"error": type(error).__name__})
 
 
 def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
