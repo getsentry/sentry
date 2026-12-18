@@ -1,0 +1,49 @@
+name: semgrep
+
+# Managed Scans only run a full scan of master once a week, so findings
+# lingered for days after a fix merged. This adds a nightly full scan, and a
+# Supply Chain scan whenever a merge changes a lockfile. Both report to the
+# same Semgrep project as Managed Scans.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'uv.lock'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/semgrep.yml'
+  schedule:
+    - cron: '37 6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  scan:
+    name: semgrep ci
+    runs-on: ubuntu-latest
+    # Cross-file analysis gives up after 3 hours and rescans single-file, so
+    # the job needs room for both.
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    container:
+      image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+    env:
+      SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan dependencies
+        if: github.event_name == 'push'
+        run: semgrep ci --supply-chain --no-suppress-errors
+
+      # Two workers exceeded the Semgrep Pro memory limit on this repo.
+      - name: Full scan
+        if: github.event_name != 'push'
+        run: semgrep ci --jobs 1 --no-suppress-errors
