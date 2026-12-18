@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {lazy, useMemo} from 'react';
 import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -8,6 +8,7 @@ import isEqual from 'lodash/isEqual';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {PlaceholderProps} from 'sentry/components/placeholder';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -42,7 +43,6 @@ import {
 import {eventViewFromWidget} from 'sentry/views/dashboards/utils';
 import {getWidgetTableRowExploreUrlFunction} from 'sentry/views/dashboards/utils/getWidgetExploreUrl';
 import {getSelectedAggregateIndex} from 'sentry/views/dashboards/widgetBuilder/utils/getSelectedAggregateIndex.ts';
-import {AgentsTracesTableWidgetVisualization} from 'sentry/views/dashboards/widgets/agentsTracesTableWidget/agentsTracesTableWidgetVisualization';
 import {BigNumberWidgetVisualization} from 'sentry/views/dashboards/widgets/bigNumberWidget/bigNumberWidgetVisualization';
 import {CategoricalSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/categoricalSeriesWidget/categoricalSeriesWidgetVisualization';
 import {Bars} from 'sentry/views/dashboards/widgets/categoricalSeriesWidget/plottables/bars';
@@ -54,20 +54,16 @@ import type {
   TabularColumn,
   TabularData,
 } from 'sentry/views/dashboards/widgets/common/types';
-import {DetailsWidgetVisualization} from 'sentry/views/dashboards/widgets/detailsWidget/detailsWidgetVisualization';
 import type {DefaultDetailWidgetFields} from 'sentry/views/dashboards/widgets/detailsWidget/types';
 import {HeatMapWidgetVisualization} from 'sentry/views/dashboards/widgets/heatMapWidget/heatMapWidgetVisualization';
 import {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
-import {RageAndDeadClicksWidgetVisualization} from 'sentry/views/dashboards/widgets/rageAndDeadClicksWidget/rageAndDeadClicksVisualization';
-import {ServerTreeWidgetVisualization} from 'sentry/views/dashboards/widgets/serverTreeWidget/serverTreeWidgetVisualization';
 import {TableWidgetVisualization} from 'sentry/views/dashboards/widgets/tableWidget/tableWidgetVisualization';
 import {
   convertTableDataToTabularData,
   decodeColumnAliases,
 } from 'sentry/views/dashboards/widgets/tableWidget/utils';
 import {TextWidgetVisualization} from 'sentry/views/dashboards/widgets/textWidget/textWidgetVisualization';
-import {WheelWidgetVisualization} from 'sentry/views/dashboards/widgets/wheelWidget/wheelWidgetVisualization';
 import {WidgetError} from 'sentry/views/dashboards/widgets/widget/widgetError';
 import {Actions} from 'sentry/views/discover/table/cellAction';
 import {navigationTypeSuppressesThresholds} from 'sentry/views/insights/browser/webVitals/navigationType/utils';
@@ -75,6 +71,34 @@ import {SpanFields} from 'sentry/views/insights/types';
 import type {SpanResponse} from 'sentry/views/insights/types';
 
 import {type GenericWidgetQueriesResult} from './genericWidgetQueries';
+
+// Few dashboards use these widgets, and each brings in UI from another product area.
+// Every widget card imports this file, so load them only for the widgets that need them.
+const LazyAgentsTracesTableWidgetVisualization = lazy(() =>
+  import('sentry/views/dashboards/widgets/agentsTracesTableWidget/agentsTracesTableWidgetVisualization').then(
+    module => ({default: module.AgentsTracesTableWidgetVisualization})
+  )
+);
+const LazyDetailsWidgetVisualization = lazy(() =>
+  import('sentry/views/dashboards/widgets/detailsWidget/detailsWidgetVisualization').then(
+    module => ({default: module.DetailsWidgetVisualization})
+  )
+);
+const LazyRageAndDeadClicksWidgetVisualization = lazy(() =>
+  import('sentry/views/dashboards/widgets/rageAndDeadClicksWidget/rageAndDeadClicksVisualization').then(
+    module => ({default: module.RageAndDeadClicksWidgetVisualization})
+  )
+);
+const LazyServerTreeWidgetVisualization = lazy(() =>
+  import('sentry/views/dashboards/widgets/serverTreeWidget/serverTreeWidgetVisualization').then(
+    module => ({default: module.ServerTreeWidgetVisualization})
+  )
+);
+const LazyWheelWidgetVisualization = lazy(() =>
+  import('sentry/views/dashboards/widgets/wheelWidget/wheelWidgetVisualization').then(
+    module => ({default: module.WheelWidgetVisualization})
+  )
+);
 
 type TableComponentProps = Pick<
   GenericWidgetQueriesResult,
@@ -142,7 +166,12 @@ function WidgetCardChart(props: WidgetCardChartProps) {
   }
 
   if (widget.displayType === DisplayType.RAGE_AND_DEAD_CLICKS) {
-    return <RageAndDeadClicksWidgetVisualization />;
+    return (
+      <LazyLoad
+        LazyComponent={LazyRageAndDeadClicksWidgetVisualization}
+        loadingFallback={<LoadingPlaceholder />}
+      />
+    );
   }
 
   if (widget.displayType === DisplayType.WHEEL) {
@@ -174,7 +203,9 @@ function WidgetCardChart(props: WidgetCardChartProps) {
   if (widget.displayType === DisplayType.AGENTS_TRACES_TABLE) {
     return (
       <TableWrapper>
-        <AgentsTracesTableWidgetVisualization
+        <LazyLoad
+          LazyComponent={LazyAgentsTracesTableWidgetVisualization}
+          loadingFallback={<LoadingPlaceholder />}
           limit={widget.limit ?? undefined}
           tableWidths={widget.tableWidths}
           dashboardFilters={props.dashboardFilters}
@@ -482,7 +513,13 @@ function DetailsComponent(props: TableComponentProps): React.ReactNode {
     return <WidgetError error={MISSING_DATA_MESSAGE} />;
   }
 
-  return <DetailsWidgetVisualization span={singleSpan} />;
+  return (
+    <LazyLoad
+      LazyComponent={LazyDetailsWidgetVisualization}
+      loadingFallback={<LoadingPlaceholder />}
+      span={singleSpan}
+    />
+  );
 }
 
 function ServerTreeComponent({
@@ -496,12 +533,23 @@ function ServerTreeComponent({
     filter => filter.tag.key === 'transaction' && filter.dataset === WidgetType.SPANS
   );
 
-  return <ServerTreeWidgetVisualization query={transactionFilter?.value} />;
+  return (
+    <LazyLoad
+      LazyComponent={LazyServerTreeWidgetVisualization}
+      loadingFallback={<LoadingPlaceholder />}
+      query={transactionFilter?.value}
+    />
+  );
 }
 
 function WheelComponent(props: TableComponentProps): React.ReactNode {
   return (
-    <WheelWidgetVisualization tableResults={props.tableResults} widget={props.widget} />
+    <LazyLoad
+      LazyComponent={LazyWheelWidgetVisualization}
+      loadingFallback={<LoadingPlaceholder />}
+      tableResults={props.tableResults}
+      widget={props.widget}
+    />
   );
 }
 
