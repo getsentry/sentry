@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import {useTheme} from '@emotion/react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
@@ -87,6 +88,7 @@ function ChatHistorySelect({
   | 'onHistoryOpenChange'
   | 'onSearchChange'
 >) {
+  const theme = useTheme();
   return (
     <CompactSelect
       options={sessionOptions}
@@ -116,6 +118,8 @@ function ChatHistorySelect({
       strategy="fixed"
       position="bottom-end"
       offset={[100, 8]}
+      // Seer can sit beside the widget builder, and this menu opens past Seer's edge
+      menuZIndex={theme.zIndex.sidebarPanel}
       preventOverflowOptions={{boundary: document.body}}
       size="xs"
       menuWidth={320}
@@ -210,6 +214,7 @@ export function SeerExplorerHeaderActionsMenu({
   onHistoryOpenChange,
   onSearchChange,
 }: SeerExplorerHeaderActionsProps) {
+  const theme = useTheme();
   const popOutItem: MenuItemProps | null =
     isPipSupported && !canChangeDockPosition && !isPoppedOut
       ? {
@@ -246,6 +251,8 @@ export function SeerExplorerHeaderActionsMenu({
         position="bottom-end"
         // Let submenus extend beyond the Seer panel's overflow boundary.
         strategy="fixed"
+        // Seer can sit beside the widget builder, and this menu opens past Seer's edge
+        zIndex={theme.zIndex.sidebarPanel}
         trigger={triggerProps => (
           <OverlayTrigger.IconButton
             {...triggerProps}

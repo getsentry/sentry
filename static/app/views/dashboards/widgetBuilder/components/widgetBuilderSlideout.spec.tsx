@@ -229,6 +229,42 @@ describe('WidgetBuilderSlideout', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    {title: 'closes on Escape when focus is outside Seer', inSeer: false, closes: true},
+    {
+      title: 'stays open on Escape when focus is inside Seer',
+      inSeer: true,
+      closes: false,
+    },
+  ])('$title', async ({inSeer, closes}) => {
+    const onClose = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={onClose}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+        <div data-seer-explorer-root={inSeer ? '' : undefined}>
+          <button>Seer control</button>
+        </div>
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+    renderGlobalModal();
+
+    await screen.findByPlaceholderText('Name');
+    screen.getByRole('button', {name: 'Seer control'}).focus();
+    await userEvent.keyboard('{Escape}');
+
+    expect(onClose).toHaveBeenCalledTimes(closes ? 1 : 0);
+  });
+
   it('should not save and close the widget builder if the widget is invalid', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/dashboards/widgets/',

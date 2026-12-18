@@ -372,6 +372,30 @@ describe('SeerExplorerContent', () => {
       ).toBeInTheDocument();
     });
 
+    it('keeps focus inside Seer when its empty state is clicked', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.click(
+        await screen.findByText('Ask Seer anything about your application.')
+      );
+
+      expect(
+        document
+          .querySelector('[data-seer-explorer-root]')
+          ?.contains(document.activeElement)
+      ).toBe(true);
+    });
+
     it('shows input', async () => {
       render(
         <PictureInPictureProvider>

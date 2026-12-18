@@ -10,10 +10,12 @@ function ExplorerMenuInput({
   onNew,
   onKeyDown,
   canInvestigate,
+  isPoppedOut = false,
 }: {
   onKeyDown: React.KeyboardEventHandler<HTMLInputElement>;
   onNew: () => void;
   canInvestigate?: boolean;
+  isPoppedOut?: boolean;
 }) {
   const composerRef = useRef<HTMLInputElement>(null);
   const [inputValue, setInputValue] = useState('');
@@ -24,12 +26,13 @@ function ExplorerMenuInput({
     focusInput: () => composerRef.current?.focus(),
     inputAnchorRef: composerRef,
     inputValue,
+    isPoppedOut,
     panelSize: 'max',
     slashCommandHandlers: {onNew, onFeedback: undefined, canInvestigate},
   });
 
   return (
-    <div data-seer-explorer-root="">
+    <div data-seer-explorer-root="" data-test-id="seer-root">
       {menu}
       {toolbarMenu}
       <Input
@@ -44,6 +47,29 @@ function ExplorerMenuInput({
 }
 
 describe('Explorer toolbar menu', () => {
+  it.each([
+    {isPoppedOut: false, inSeer: false},
+    {isPoppedOut: true, inSeer: true},
+  ])(
+    'renders commands in Seer: $inSeer when isPoppedOut is $isPoppedOut',
+    async ({isPoppedOut, inSeer}) => {
+      render(
+        <ExplorerMenuInput
+          onNew={jest.fn()}
+          onKeyDown={jest.fn()}
+          isPoppedOut={isPoppedOut}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Commands'}));
+
+      expect(await screen.findByRole('menu')).toBeVisible();
+      expect(within(screen.getByTestId('seer-root')).queryByRole('menu') !== null).toBe(
+        inSeer
+      );
+    }
+  );
+
   it('opens and dismisses commands without changing the draft', async () => {
     render(<ExplorerMenuInput onNew={jest.fn()} onKeyDown={jest.fn()} />);
     const input = screen.getByRole('textbox', {name: 'Ask Seer a question'});

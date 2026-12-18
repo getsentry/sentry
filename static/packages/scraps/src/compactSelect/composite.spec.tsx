@@ -40,6 +40,33 @@ describe('CompositeSelect', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({value: 'choice_two'}));
   });
 
+  it('stacks the menu at menuZIndex when one is provided', async () => {
+    render(
+      <CompositeSelect
+        usePortal
+        menuZIndex={1019}
+        trigger={props => (
+          <OverlayTrigger.Button {...props}>Open menu</OverlayTrigger.Button>
+        )}
+      >
+        <CompositeSelect.Region
+          label="Region 1"
+          value="choice_one"
+          onChange={jest.fn()}
+          options={[{value: 'choice_one', label: 'Choice One'}]}
+        />
+      </CompositeSelect>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open menu'}));
+
+    expect(
+      // oxlint-disable-next-line testing-library/no-node-access -- The z-index is on the menu's positioning wrapper, which has no role.
+      screen.getByRole('listbox', {name: 'Region 1'}).closest('[data-overlay-root]')
+    ).toHaveStyle({zIndex: '1019'});
+  });
+
   it('renders', async () => {
     render(
       <CompositeSelect

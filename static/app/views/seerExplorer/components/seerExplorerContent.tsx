@@ -668,6 +668,7 @@ export function SeerExplorerContent({
     inputValue: inputValue.text,
     focusInput,
     composerRef,
+    isPoppedOut,
     panelSize: 'max',
     slashCommandHandlers: {
       onNew: startNewChat,
@@ -979,9 +980,12 @@ export function SeerExplorerContent({
       reportOutOfCredits={isComposerShown ? reportOutOfCredits : undefined}
       sendMessage={readOnly || isSendBlocked ? undefined : postMessage}
     >
+      {/* Focusable so clicking anywhere in Seer keeps keys like Escape inside it */}
       <Stack
         ref={rootRef}
         data-seer-explorer-root=""
+        tabIndex={-1}
+        style={{outline: 'none'}}
         width="100%"
         height="100%"
         position="relative"

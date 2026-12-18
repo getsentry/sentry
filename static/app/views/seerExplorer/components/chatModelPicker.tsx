@@ -1,3 +1,5 @@
+import {useTheme} from '@emotion/react';
+
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -59,6 +61,7 @@ export function ChatModelPicker({
   const model = getSeerModel(models, selection.model);
   const modelLabel = model?.label ?? selection.model;
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
+  const theme = useTheme();
 
   // A click on the chosen entry isn't a pick: it would turn a followed default into a hand
   // pick, or reset a hand-picked effort to the model's default effort.
@@ -111,6 +114,8 @@ export function ChatModelPicker({
       size="sm"
       position="top-end"
       usePortal
+      // Seer can sit beside the widget builder, and this menu opens past Seer's edge
+      zIndex={theme.zIndex.sidebarPanel}
       // Wide enough that the org default's model and effort stay on one line.
       minMenuWidth={220}
       preventOverflowOptions={{boundary: document.body}}

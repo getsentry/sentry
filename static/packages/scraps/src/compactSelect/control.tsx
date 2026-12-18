@@ -132,6 +132,7 @@ export interface ControlProps
    */
   menuTitle?: React.ReactNode;
   menuWidth?: number | string;
+  menuZIndex?: number;
   /**
    * Minimum width for the menu overlay. When unset, the overlay's min-width matches
    * the trigger's width (overlay default). When set, this value is used instead —
@@ -207,6 +208,7 @@ export function Control<Value extends SelectKey>({
   menuTitle,
   maxMenuHeight = '32rem',
   menuWidth,
+  menuZIndex,
   minMenuWidth,
   menuHeight,
   menuHeaderTrailingItems,
@@ -533,7 +535,7 @@ export function Control<Value extends SelectKey>({
   const menu = (
     <StyledPositionWrapper
       visible={overlayIsOpen}
-      zIndex={theme.zIndex?.dropdown}
+      zIndex={menuZIndex ?? theme.zIndex?.dropdown}
       {...overlayProps}
       onFocusCapture={() => {
         pendingAutoFocus.current = false;
