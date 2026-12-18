@@ -1,5 +1,5 @@
 import {Fragment, useMemo, useState, type ReactNode} from 'react';
-import {parseAsStringLiteral, useQueryStates} from 'nuqs';
+import {useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
 import {DrawerBody, DrawerHeader} from '@sentry/scraps/drawer';
@@ -41,10 +41,7 @@ import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AnnotationsPanel} from './annotationsPanel';
-
-const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
-
-type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
+import {CHART_CONTEXT_TAB_PARSERS, type ChartContextTab} from './chartContextParsers';
 
 const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
 
@@ -53,10 +50,6 @@ export interface ChartContextDrawerTarget {
   focus?: TimeRange;
   tab?: ChartContextTab;
 }
-
-export const CHART_CONTEXT_TAB_PARSERS = {
-  contextTab: parseAsStringLiteral(CHART_CONTEXT_TABS),
-};
 
 interface ChartContextDrawerProps extends UseDroppedDataParams {
   source: DroppedDataAnalyticsSource;

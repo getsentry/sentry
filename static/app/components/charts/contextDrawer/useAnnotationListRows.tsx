@@ -1,11 +1,8 @@
 import {useState} from 'react';
 import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query';
-import {parseAsArrayOf, parseAsStringLiteral, useQueryStates} from 'nuqs';
+import {useQueryStates} from 'nuqs';
 
-import {
-  ANNOTATION_CATEGORIES,
-  annotationKindOf,
-} from 'sentry/components/charts/annotations/kinds';
+import {annotationKindOf} from 'sentry/components/charts/annotations/kinds';
 import {
   annotationTypeParam,
   DATASET_SCOPES,
@@ -27,22 +24,15 @@ import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
-const SORTS = ['time', 'kind'] as const;
-const SORT_DIRECTIONS = ['asc', 'desc'] as const;
-
-export type AnnotationListSort = (typeof SORTS)[number];
-export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
+import {
+  ANNOTATION_LIST_PARSERS,
+  type AnnotationListSort,
+  type AnnotationListSortDirection,
+} from './chartContextParsers';
 
 const SORT_FIELDS: Record<AnnotationListSort, string> = {
   time: 'timestamp',
   kind: 'annotationType',
-};
-
-export const ANNOTATION_LIST_PARSERS = {
-  contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
-  contextSort: parseAsStringLiteral(SORTS).withDefault('time'),
-  contextSortDir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('desc'),
 };
 
 const PAGE_SIZE = 15;
