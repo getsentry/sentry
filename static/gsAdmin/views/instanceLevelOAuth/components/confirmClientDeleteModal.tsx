@@ -4,7 +4,6 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -32,9 +31,7 @@ export function ConfirmClientDeleteModal({Body, Footer, Header, clientID, name}:
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">Delete client: {name}</Heading>
-      </Header>
+      <Header title={`Delete client: ${name}`} />
       <Body>
         <b>WARNING: THIS ACTION WILL PERMANENTLY DELETE CLIENT WITH ID</b> {clientID}
       </Body>

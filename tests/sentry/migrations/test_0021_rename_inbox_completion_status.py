@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from django.db.migrations.state import StateApps
@@ -10,6 +11,7 @@ from sentry.testutils.silo import control_silo_test
 class RenameInboxCompletionStatusTest(TestMigrations):
     app = "notifications"
     connection = "control"
+    run_until = date(2026, 12, 30)
     migrate_from = "0020_inboxitem_is_archived"
     migrate_to = "0021_rename_inbox_completion_status"
 

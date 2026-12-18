@@ -1,8 +1,8 @@
 import {Fragment} from 'react';
+import type {Path} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Location} from 'history';
 
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -20,6 +20,7 @@ import type {FieldFormatterRenderFunctionPartial} from 'sentry/utils/discover/fi
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {Container, FieldShortId, OverflowLink} from 'sentry/utils/discover/styles';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import * as qs from 'sentry/utils/url/qs';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {FieldKey} from 'sentry/views/dashboards/widgetBuilder/issueWidget/fields';
 import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext/quickContextWrapper';
@@ -31,7 +32,7 @@ import {IssueAssignee} from './issueAssignee';
  * Types, functions and definitions for rendering fields in discover results.
  */
 type RenderFunctionBaggage = {
-  location: Location;
+  location: Pick<Path, 'search'>;
   organization: Organization;
   eventView?: EventView;
 };
@@ -91,7 +92,9 @@ const SPECIAL_FIELDS: SpecialFields = {
 
       const target = {
         pathname: `/organizations/${organization.slug}/issues/${issueID}/`,
-        query: extractSelectionParameters(location.query),
+        search: qs.stringifySearch({
+          ...extractSelectionParameters(qs.parse(location.search)),
+        }),
       };
 
       return (
@@ -206,6 +209,7 @@ const issuesCountRenderer = (
     <Container>
       <Tooltip
         skipWrapper
+        aria-label={isUserField ? t('User count') : t('Event count')}
         title={
           <div data-tooltip-section>
             {filteredCount ? (
@@ -262,11 +266,12 @@ const getDiscoverUrl = (
     query: `issue.id:${data.id}${filtered ? data.discoverSearchQuery : ''}`,
     version: 2,
   });
-  return discoverView.getResultsViewUrlTarget(
+  const {pathname, query} = discoverView.getResultsViewUrlTarget(
     organization,
     false,
     hasDatasetSelector(organization) ? SavedQueryDatasets.ERRORS : undefined
   );
+  return {pathname, search: qs.stringifySearch(query)};
 };
 
 export function getSortField(field: string): string | null {

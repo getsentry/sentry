@@ -882,8 +882,7 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
 
     with transaction.atomic(using=router.db_for_write(ProjectOption)):
         if options_to_clear:
-            # Use _raw_delete to skip per-row post_delete signals that each trigger reload_cache.
-            # For efficiency, we reload once per project after the transaction instead.
+            # Skip per-row post_delete signals so we only invalidate once per project.
             ProjectOption.objects.filter(
                 project_id__in=project_ids, key__in=options_to_clear
             )._raw_delete(using=router.db_for_write(ProjectOption))
@@ -900,10 +899,9 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
                 update_fields=["value"],
             )
 
-    # Manually reload each project's cache, since _raw_delete and bulk_create
-    # bypass the cache reloading in update_option and delete_option.
+    # Both _raw_delete and bulk_create bypass the option signals.
     for project_id in project_ids:
-        ProjectOption.objects.reload_cache(project_id, "projectoption.bulk_set_value")
+        ProjectOption.objects.invalidate_cache(project_id, "projectoption.bulk_set_value")
 
 
 class BranchOverrideData(TypedDict):

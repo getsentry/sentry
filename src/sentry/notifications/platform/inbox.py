@@ -220,6 +220,7 @@ def _send_notifications[SubjectT, DataT: InboxEventData](
         organization_id=organization.id,
         user_ids=[event.inbox_item.user_id for event in events],
         settings_key=event_type.notification_setting,
+        project=event_type.item_type.get_project(subject),
     )
     thread_key = event_type.item_type.get_thread_key(subject=subject)
     threading_options = ThreadingOptions(thread_key=thread_key) if thread_key is not None else None
