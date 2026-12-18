@@ -70,11 +70,11 @@ def _unwrap_type(annotation: Any) -> Any:
         args = [arg for arg in get_args(annotation) if arg is not type(None)]
         return _unwrap_type(args[0]) if len(args) == 1 else annotation
     if origin in (list, tuple, set, frozenset):
-        args = get_args(annotation)
-        return _unwrap_type(args[0]) if args else object
+        raw_args = get_args(annotation)
+        return _unwrap_type(raw_args[0]) if raw_args else object
     if origin in (dict, Mapping):
-        args = get_args(annotation)
-        return _unwrap_type(args[1]) if len(args) == 2 else object
+        raw_args = get_args(annotation)
+        return _unwrap_type(raw_args[1]) if len(raw_args) == 2 else object
     return annotation
 
 
