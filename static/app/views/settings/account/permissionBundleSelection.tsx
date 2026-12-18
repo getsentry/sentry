@@ -1,10 +1,10 @@
+import type * as React from 'react';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Disclosure} from '@sentry/scraps/disclosure';
-import {Flex, Stack} from '@sentry/scraps/layout';
-import {Radio} from '@sentry/scraps/radio';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -29,119 +29,86 @@ const scopeBundlesOptions = apiOptions.as<Record<string, ScopeBundle>>()(
   {staleTime: Infinity}
 );
 
-type OptionProps = {
-  checked: boolean;
-  description: string;
-  label: React.ReactNode;
-  onSelect: () => void;
-  textValue: string;
-  children?: React.ReactNode;
-};
-
-function PermissionOption({
-  checked,
-  description,
-  label,
-  onSelect,
-  textValue,
-  children,
-}: OptionProps) {
+export function PermissionBundleIntro() {
   return (
     <Stack gap="md" padding="xl" borderBottomColor="secondary">
-      <Flex as="label" align="center" gap="lg" margin="0">
-        <Radio
-          name="token-permissions"
-          aria-label={textValue}
-          checked={checked}
-          onChange={onSelect}
-        />
-        <Stack gap="xs">
-          <Text bold>{label}</Text>
-          <Text size="sm" variant="muted" bold={false}>
-            {description}
-          </Text>
-        </Stack>
-      </Flex>
-      {children}
+      <Text>
+        {t(
+          'A bundle is a Sentry-managed group of permissions for a common use. Sentry may add permissions to a bundle over time, and tokens that hold it get them automatically.'
+        )}
+      </Text>
+      <Alert variant="info" showIcon>
+        {t(
+          'Your role still limits every permission. In each organization, the token only gets the permissions your role there already has, even if the bundle includes more.'
+        )}
+      </Alert>
     </Stack>
   );
 }
 
+type RadioItem = (props: {
+  children: React.ReactNode;
+  value: string;
+  description?: React.ReactNode;
+}) => React.JSX.Element;
+
 type Props = {
-  onChange: (selection: string) => void;
   /**
-   * A bundle scope, `CUSTOM_PERMISSIONS`, or null before the user chooses.
+   * The `Item` from the `field.RadioGroup` that holds the selection.
    */
-  selected: string | null;
+  Item: RadioItem;
 };
 
 /**
- * Pick one Sentry-managed bundle, or custom permissions. Bundles replace
- * custom permissions rather than adding to them.
+ * One option for each Sentry-managed bundle, then custom permissions. Bundles
+ * replace custom permissions rather than adding to them.
  */
-export function PermissionBundleSelection({selected, onChange}: Props) {
+export function PermissionBundleOptions({Item}: Props) {
   const {data: bundles, isPending, isError, refetch} = useQuery(scopeBundlesOptions);
 
   return (
-    <Stack>
-      <Stack gap="md" padding="xl" borderBottomColor="secondary">
-        <Text>
-          {t(
-            'A bundle is a Sentry-managed group of permissions for a common use. Sentry may add permissions to a bundle over time, and tokens that hold it get them automatically.'
-          )}
-        </Text>
-        <Alert variant="info" showIcon>
-          {t(
-            'Your role still limits every permission. In each organization, the token only gets the permissions your role there already has, even if the bundle includes more.'
-          )}
-        </Alert>
-      </Stack>
+    <Stack gap="xl">
       {isPending ? (
         <LoadingIndicator />
       ) : isError ? (
         <LoadingError onRetry={refetch} />
       ) : (
         Object.entries(bundles).map(([scope, bundle]) => (
-          <PermissionOption
-            key={scope}
-            checked={selected === scope}
-            onSelect={() => onChange(scope)}
-            textValue={bundle.label}
-            label={
+          <Stack key={scope} gap="sm">
+            <Item value={scope} description={bundle.description}>
               <Flex as="span" align="center" gap="sm">
                 {bundle.label}
                 <FeatureBadge type="experimental" />
               </Flex>
-            }
-            description={bundle.description}
-          >
-            <Disclosure size="xs">
-              <Disclosure.Title>{t('View permissions')}</Disclosure.Title>
-              <Disclosure.Content>
-                <Stack gap="sm">
-                  {bundle.permissions.map(permission => (
-                    <Stack key={permission.label} gap="2xs">
-                      <Text size="sm" bold>
-                        {permission.label}
-                      </Text>
-                      <Text size="sm" variant="muted">
-                        {permission.description}
-                      </Text>
-                    </Stack>
-                  ))}
-                </Stack>
-              </Disclosure.Content>
-            </Disclosure>
-          </PermissionOption>
+            </Item>
+            <Container paddingLeft="3xl">
+              <Disclosure size="xs">
+                <Disclosure.Title>{t('View permissions')}</Disclosure.Title>
+                <Disclosure.Content>
+                  <Stack gap="sm">
+                    {bundle.permissions.map(permission => (
+                      <Stack key={permission.label} gap="2xs">
+                        <Text size="sm" bold>
+                          {permission.label}
+                        </Text>
+                        <Text size="sm" variant="muted">
+                          {permission.description}
+                        </Text>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Disclosure.Content>
+              </Disclosure>
+            </Container>
+          </Stack>
         ))
       )}
-      <PermissionOption
-        checked={selected === CUSTOM_PERMISSIONS}
-        onSelect={() => onChange(CUSTOM_PERMISSIONS)}
-        textValue={t('Custom')}
-        label={t('Custom')}
+      <Item
+        value={CUSTOM_PERMISSIONS}
         description={t('Choose individual permissions, up to what your role allows.')}
-      />
+      >
+        {t('Custom')}
+      </Item>
     </Stack>
   );
 }

@@ -437,7 +437,7 @@ describe('ApiNewToken', () => {
     it('hides bundles without the flag', () => {
       const scopeBundles = mockScopeBundles();
       render(<ApiNewToken />);
-      expect(screen.queryByRole('radio', {name: 'Custom'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('radio', {name: /^Custom/})).not.toBeInTheDocument();
       expect(scopeBundles).not.toHaveBeenCalled();
     });
 
@@ -446,9 +446,9 @@ describe('ApiNewToken', () => {
       render(<ApiNewToken />, {organization});
 
       expect(
-        await screen.findByRole('radio', {name: 'Read-only bundle'})
+        await screen.findByRole('radio', {name: /^Read-only bundle/})
       ).not.toBeChecked();
-      expect(screen.getByRole('radio', {name: 'Custom'})).not.toBeChecked();
+      expect(screen.getByRole('radio', {name: /^Custom/})).not.toBeChecked();
       expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
       expect(screen.getByLabelText('experimental')).toBeInTheDocument();
@@ -472,10 +472,10 @@ describe('ApiNewToken', () => {
       mockScopeBundles();
       render(<ApiNewToken />, {organization});
 
-      await userEvent.click(await screen.findByRole('radio', {name: 'Custom'}));
+      await userEvent.click(await screen.findByRole('radio', {name: /^Custom/}));
       expect(screen.getByRole('combobox', {name: 'Project'})).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('radio', {name: 'Read-only bundle'}));
+      await userEvent.click(screen.getByRole('radio', {name: /^Read-only bundle/}));
       expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
     });
 
@@ -488,9 +488,9 @@ describe('ApiNewToken', () => {
 
       render(<ApiNewToken />, {organization});
 
-      await userEvent.click(await screen.findByRole('radio', {name: 'Custom'}));
+      await userEvent.click(await screen.findByRole('radio', {name: /^Custom/}));
       await selectEvent.select(screen.getByRole('combobox', {name: 'Project'}), 'Read');
-      await userEvent.click(screen.getByRole('radio', {name: 'Read-only bundle'}));
+      await userEvent.click(screen.getByRole('radio', {name: /^Read-only bundle/}));
       await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
 
       await waitFor(() =>

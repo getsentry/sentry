@@ -1,10 +1,15 @@
-import {useCallback, useState} from 'react';
+import {Fragment, useCallback, useState} from 'react';
 import {useNavigate} from 'react-router';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, DisplayField, useScrapsForm} from '@sentry/scraps/form';
+import {
+  defaultFormOptions,
+  DisplayField,
+  useScrapsForm,
+  useStore,
+} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -45,11 +50,19 @@ import {
   granularPermissionsToScopes,
   type GranularPermissions,
 } from './granularPermissionSelection';
-import {CUSTOM_PERMISSIONS, PermissionBundleSelection} from './permissionBundleSelection';
+import {
+  CUSTOM_PERMISSIONS,
+  PermissionBundleIntro,
+  PermissionBundleOptions,
+} from './permissionBundleSelection';
 
 const API_INDEX_ROUTE = '/settings/account/api/auth-tokens/';
 
-const schema = z.object({name: z.string()});
+const schema = z.object({
+  name: z.string(),
+  // A bundle scope, CUSTOM_PERMISSIONS, or empty until the user picks one.
+  permissionSelection: z.string(),
+});
 
 const INITIAL_PERMISSIONS: Permissions = {
   Event: 'no-access',
@@ -95,8 +108,6 @@ function getPermissionsPreview(scopes: string[]): string {
 export default function ApiNewToken() {
   const [permissions, setPermissions] = useState({...INITIAL_PERMISSIONS});
   const [granularPermissions, setGranularPermissions] = useState<GranularPermissions>({});
-  // A bundle scope, or CUSTOM_PERMISSIONS. Nothing is chosen until the user picks one.
-  const [permissionSelection, setPermissionSelection] = useState<string | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -113,29 +124,25 @@ export default function ApiNewToken() {
     [navigate]
   );
 
-  const usesCustomPermissions =
-    !hasPermissionBundles || permissionSelection === CUSTOM_PERMISSIONS;
-
-  const scopes = Array.from(
-    new Set<string>(
-      usesCustomPermissions
-        ? hasGranularPermissions
+  const getScopes = (permissionSelection: string): string[] => {
+    if (hasPermissionBundles && permissionSelection !== CUSTOM_PERMISSIONS) {
+      return permissionSelection ? [permissionSelection] : [];
+    }
+    return Array.from(
+      new Set<string>(
+        hasGranularPermissions
           ? granularPermissionsToScopes(granularPermissions)
           : permissionStateToList(permissions, false, DISPLAYED_PERMISSIONS)
-        : permissionSelection
-          ? [permissionSelection]
-          : []
-    )
-  ).sort();
-
-  const allPermissionsNoAccess = scopes.length === 0;
+      )
+    ).sort();
+  };
 
   const mutation = useMutation({
-    mutationFn: (data: z.infer<typeof schema>) =>
+    mutationFn: (data: {name: string; scopes: string[]}) =>
       fetchMutation<NewInternalAppApiToken>({
         url: getApiUrl('/api-tokens/'),
         method: 'POST',
-        data: {...data, scopes},
+        data,
       }),
     onSuccess: token => {
       toast.success(t('Created personal token.'));
@@ -151,14 +158,23 @@ export default function ApiNewToken() {
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {name: ''},
+    defaultValues: {name: '', permissionSelection: ''},
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
       toast.loading(t('Saving changes...'));
-      return mutation.mutateAsync(value).catch(() => {});
+      return mutation
+        .mutateAsync({name: value.name, scopes: getScopes(value.permissionSelection)})
+        .catch(() => {});
     },
   });
 
+  const permissionSelection = useStore(
+    form.store,
+    state => state.values.permissionSelection
+  );
+  const usesCustomPermissions =
+    !hasPermissionBundles || permissionSelection === CUSTOM_PERMISSIONS;
+  const scopes = getScopes(permissionSelection);
   const permissionsPreview = getPermissionsPreview(scopes);
 
   return (
@@ -199,10 +215,25 @@ export default function ApiNewToken() {
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
               {hasPermissionBundles && (
-                <PermissionBundleSelection
-                  selected={permissionSelection}
-                  onChange={setPermissionSelection}
-                />
+                <Fragment>
+                  <PermissionBundleIntro />
+                  <form.AppField name="permissionSelection">
+                    {field => (
+                      <field.RadioGroup
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      >
+                        {({Item}) => (
+                          <Flex flexGrow={1} padding="xl" borderBottomColor="secondary">
+                            <field.Layout.Stack label={t('Bundle or Custom Permissions')}>
+                              <PermissionBundleOptions Item={Item} />
+                            </field.Layout.Stack>
+                          </Flex>
+                        )}
+                      </field.RadioGroup>
+                    )}
+                  </form.AppField>
+                </Fragment>
               )}
               {usesCustomPermissions &&
                 (hasGranularPermissions ? (
@@ -232,7 +263,7 @@ export default function ApiNewToken() {
           </Panel>
           <Flex justify="end" gap="md" padding="md">
             <Button onClick={handleGoBack}>{t('Cancel')}</Button>
-            <form.SubmitButton disabled={mutation.isSuccess || allPermissionsNoAccess}>
+            <form.SubmitButton disabled={mutation.isSuccess || scopes.length === 0}>
               {t('Create Token')}
             </form.SubmitButton>
           </Flex>
