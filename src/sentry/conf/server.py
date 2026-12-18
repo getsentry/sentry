@@ -1805,19 +1805,6 @@ SENTRY_CACHE_OPTIONS: dict[str, Any] = {"is_default_cache": True}
 SENTRY_ATTACHMENTS = "sentry.attachments.default.DefaultAttachmentCache"
 SENTRY_ATTACHMENTS_OPTIONS: dict[str, str] = {}
 
-# Events blobs processing backend
-SENTRY_EVENT_PROCESSING_STORE = (
-    "sentry.services.eventstore.processing.redis.RedisClusterEventProcessingStore"
-)
-SENTRY_EVENT_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
-
-# Transactions processing backend
-# If these are set, transactions will be written to a different processing store
-# than errors. If these are set to none, Events(errors) and transactions will
-# both write to the EVENT_PROCESSING_STORE.
-SENTRY_TRANSACTION_PROCESSING_STORE: str | None = None
-SENTRY_TRANSACTION_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
-
 
 # The internal Django cache is still used in many places
 # TODO(dcramer): convert uses over to Sentry's backend
@@ -4155,7 +4142,6 @@ APIGATEWAY_PROXY_MAX_FAILURES = int(os.environ.get("SENTRY_APIGW_PROXY_MAX_FAILU
 APIGATEWAY_PROXY_FAILURE_WINDOW = int(os.environ.get("SENTRY_APIGW_PROXY_FAILURE_WINDOW", 60))
 
 # Shared resource ids for accounting
-EVENT_PROCESSING_STORE = "rc_processing_redis"
 COGS_EVENT_STORE_LABEL = "bigtable_nodestore"
 
 SEER_SIMILARITY_MODEL_VERSION = "v0"
