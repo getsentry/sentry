@@ -62,6 +62,7 @@ import {IntegrationExternalTeamMappings} from './integrationExternalTeamMappings
 import {IntegrationExternalUserMappings} from './integrationExternalUserMappings';
 import {IntegrationIcon} from './integrationIcon';
 import {IntegrationServerlessFunctions} from './integrationServerlessFunctions';
+import {SlackDefaultChannels} from './slackDefaultChannels';
 
 const LazyVercelIntegrationForm = lazy(() =>
   import('./vercelIntegrationForm').then(module => ({
@@ -391,7 +392,12 @@ function IntegrationMainTab({
         </Alert.Container>
       )}
 
-      {provider.features.includes('alert-rule') && <IntegrationAlertRules />}
+      {['slack', 'slack_staging'].includes(provider.key) &&
+      organization.features.includes('investigations-first-class-slack') ? (
+        <SlackDefaultChannels integration={integration} />
+      ) : (
+        provider.features.includes('alert-rule') && <IntegrationAlertRules />
+      )}
 
       {provider.features.includes('serverless') && (
         <IntegrationServerlessFunctions integration={integration} />
