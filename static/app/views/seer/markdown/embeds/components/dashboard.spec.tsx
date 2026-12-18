@@ -13,12 +13,14 @@ import {Dashboard} from './dashboard';
 import {renderEmbed, renderEmbedMarkdown} from './resourceEmbedTestUtils';
 
 describe('dashboard embed', () => {
+  let initialConfig: Config;
+
   beforeAll(async () => {
-    // The block is behind `lazy()`; compile its module graph here, not inside the first `findBy*`.
+    // The block is behind `lazy()`. Compiling its module graph on first render
+    // costs more than a `findBy*` will wait for, so pay it here instead of
+    // inside the first block assertion.
     await import('./dashboardBlock');
   }, 60_000);
-
-  let initialConfig: Config;
 
   beforeEach(() => {
     initialConfig = ConfigStore.getState();

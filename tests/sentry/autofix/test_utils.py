@@ -113,7 +113,7 @@ class TestGetRepoFromCodeMappings(TestCase):
             ("integrations:cursor_origin", "acme", "rocket")
         ]
 
-    def test_bitbucket_repos_need_the_feature_flag(self) -> None:
+    def test_bitbucket_repos_are_supported(self) -> None:
         project = self.create_project()
         bitbucket_repo = self.create_repo(
             name="acme/rocket",
@@ -123,10 +123,7 @@ class TestGetRepoFromCodeMappings(TestCase):
         )
         self.create_code_mapping(project=project, repo=bitbucket_repo)
 
-        assert get_autofix_repos_from_project_code_mappings(project) == []
-
-        with self.feature("organizations:seer-bitbucket-support"):
-            repos = get_autofix_repos_from_project_code_mappings(project)
+        repos = get_autofix_repos_from_project_code_mappings(project)
         assert [(r["provider"], r["owner"], r["name"]) for r in repos] == [
             ("integrations:bitbucket", "acme", "rocket")
         ]

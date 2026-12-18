@@ -1,3 +1,15 @@
+## 4.4.0
+
+### New Features ✨
+
+- (workflow_engine) Provision organization activity detectors by @shashjar in [#132443](https://github.com/getsentry/sentry/pull/132443)
+
+## 4.3.1
+
+### New Features ✨
+
+- (slack) Add organization and project default Slack channel options by @leeandher in [#135353](https://github.com/getsentry/sentry/pull/135353)
+
 ## 4.3.0
 
 ### New Features ✨
