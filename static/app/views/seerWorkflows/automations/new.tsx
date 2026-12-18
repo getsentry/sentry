@@ -69,7 +69,7 @@ export default function NewAutomationPage() {
                 trigger={
                   <Tag variant="muted" icon={<IconClock />}>
                     {organization.features.includes('seer-issue-event-automations')
-                      ? t('Runs on a schedule or an event')
+                      ? t('Runs on a schedule or a trigger')
                       : t('Runs on your schedule')}
                   </Tag>
                 }

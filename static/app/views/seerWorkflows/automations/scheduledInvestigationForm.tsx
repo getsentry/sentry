@@ -310,7 +310,7 @@ export function ScheduledInvestigationForm(
       if (value.startsOn === 'issue_event') {
         if (value.issueTriggers.length === 0) {
           setFieldErrors(formApi, {
-            issueTriggers: {message: t('Choose at least one event.')},
+            issueTriggers: {message: t('Choose at least one trigger.')},
           });
           return;
         }
@@ -415,23 +415,20 @@ export function ScheduledInvestigationForm(
               {canStartOnIssueEvents && (
                 <form.AppField name="startsOn">
                   {field => (
-                    <field.RadioGroup
-                      value={field.state.value}
-                      onChange={value => {
-                        // A hidden invalid schedule would block submitting
-                        form.resetField('crontabs');
-                        field.handleChange(value);
-                      }}
-                    >
-                      {({Item}) => (
-                        <field.Layout.Row label={t('Starts')}>
-                          <Flex gap="xl">
-                            <Item value="schedule">{t('On a schedule')}</Item>
-                            <Item value="issue_event">{t('On an event')}</Item>
-                          </Flex>
-                        </field.Layout.Row>
-                      )}
-                    </field.RadioGroup>
+                    <field.Layout.Row label={t('Starts')}>
+                      <field.Select
+                        value={field.state.value}
+                        onChange={value => {
+                          // A hidden invalid schedule would block submitting
+                          form.resetField('crontabs');
+                          field.handleChange(value);
+                        }}
+                        options={[
+                          {value: 'schedule' as const, label: t('On a schedule')},
+                          {value: 'issue_event' as const, label: t('On a trigger')},
+                        ]}
+                      />
+                    </field.Layout.Row>
                   )}
                 </form.AppField>
               )}
@@ -439,8 +436,8 @@ export function ScheduledInvestigationForm(
                 <form.AppField name="issueTriggers">
                   {field => (
                     <field.Layout.Row
-                      label={t('Events')}
-                      hintText={t('Seer runs once for each issue an event happens to.')}
+                      label={t('Triggers')}
+                      hintText={t('Seer runs once for each issue a trigger happens to.')}
                       required
                     >
                       <field.Select
