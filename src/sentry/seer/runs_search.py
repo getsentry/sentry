@@ -80,7 +80,7 @@ def queryset_for_query(
     """
     Build a ``SeerRun`` queryset for ``organization`` filtered by ``query``.
 
-    All runs for the organization are listed by default; ``is:agent`` /
+    Runs served by the run API are listed by default; ``is:agent`` /
     ``!is:agent`` opts in/out of runs that have a ``SeerAgentRun`` row, and
     ``is:mine`` / ``!is:mine`` opts in/out of runs owned by ``user_id``.
 
@@ -88,7 +88,8 @@ def queryset_for_query(
         InvalidSearchQuery: if the query string is invalid.
     """
     search_filters = parse_search_query(query, config=search_config)
-    queryset = SeerRun.objects.filter(organization=organization)
+    # Harness conversations have their own listing and access rules.
+    queryset = SeerRun.objects.filter(organization=organization, conversation_id__isnull=True)
     return apply_filters(queryset, search_filters, user_id)
 
 

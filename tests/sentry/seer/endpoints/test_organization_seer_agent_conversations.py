@@ -1,11 +1,13 @@
 from unittest.mock import MagicMock, patch
 
 import meteorjson as orjson
+from django.db import DatabaseError
 from django.test import override_settings
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
 
 from sentry.seer.agent import agent_registry
+from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 
@@ -157,6 +159,73 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         }
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-1"
 
+        run = SeerRun.objects.get(organization=self.organization)
+        assert run.conversation_id == CONVERSATION_ID
+        assert run.seer_run_state_id is None
+        assert run.type == SeerRunType.EXPLORER
+        assert run.user_id == self.user.id
+        assert run.mirror_status == SeerRunMirrorStatus.LIVE
+
+    @patch(REQUEST_PATH)
+    def test_create_retries_reuse_run_within_organization(self, mock_request: MagicMock) -> None:
+        self.create_seer_run(
+            organization=self.create_organization(), conversation_id=CONVERSATION_ID
+        )
+        mock_request.return_value = seer_response({"conversation": {"id": CONVERSATION_ID}}, 201)
+
+        def create() -> SeerRun:
+            self.get_success_response(
+                self.organization.slug,
+                AGENT,
+                method="post",
+                status_code=201,
+                extra_headers={"HTTP_IDEMPOTENCY_KEY": "retry"},
+            )
+            return SeerRun.objects.get(organization=self.organization)
+
+        original = create()
+        replay = create()
+        assert replay.uuid == original.uuid
+        assert replay.last_triggered_at == original.last_triggered_at
+
+    @patch(REQUEST_PATH)
+    def test_only_mirrors_valid_create_responses(self, mock_request: MagicMock) -> None:
+        for status, data in (
+            (409, {"conversation": {"id": CONVERSATION_ID}}),
+            (201, {}),
+            (201, {"conversation": {"id": 42}}),
+            (201, {"conversation": {"id": "bad/id"}}),
+            (201, {"conversation": {"id": "a" * 256}}),
+        ):
+            mock_request.return_value = seer_response(data, status)
+            response = self.get_response(
+                self.organization.slug,
+                AGENT,
+                method="post",
+                conversation={"id": "from_client"},
+                extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
+            )
+            assert response.status_code == status
+            assert response.data == data
+        assert not SeerRun.objects.filter(organization=self.organization).exists()
+
+    @patch(REQUEST_PATH)
+    def test_mirror_failure_preserves_created_conversation(self, mock_request: MagicMock) -> None:
+        created = {"conversation": {"id": CONVERSATION_ID}, "message": {"status": "queued"}}
+        mock_request.return_value = seer_response(created, 201)
+
+        with patch.object(SeerRun.objects, "get_or_create", side_effect=DatabaseError) as mirror:
+            response = self.get_success_response(
+                self.organization.slug,
+                AGENT,
+                method="post",
+                status_code=201,
+                extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
+            )
+
+        mirror.assert_called_once()
+        assert response.data == created
+
     @with_feature({"organizations:enable-harness-v2": False})
     @patch(REQUEST_PATH)
     def test_create_requires_harness_v2(self, mock_request: MagicMock) -> None:
@@ -260,6 +329,16 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
             extra_headers={"HTTP_IDEMPOTENCY_KEY": "query-1"},
         )
         assert response.status_code == status_code, response.data
+
+    @patch(REQUEST_PATH)
+    def test_mirrors_assisted_query(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({"conversation": {"id": CONVERSATION_ID}}, 201)
+        self.create_query({"projectIds": [self.project.id]}, 201)
+
+        run = SeerRun.objects.get(organization=self.organization, conversation_id=CONVERSATION_ID)
+        assert run.type == SeerRunType.ASSISTED_QUERY
+        assert run.user_id == self.user.id
+        assert run.mirror_status == SeerRunMirrorStatus.LIVE
 
     @patch(REQUEST_PATH)
     def test_create_forwards_scope_unchanged(self, mock_request: MagicMock) -> None:
@@ -491,6 +570,7 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
             "content": content,
         }
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-2"
+        assert not SeerRun.objects.filter(organization=self.organization).exists()
 
 
 class OrganizationSeerAgentConversationCancelEndpointTest(
