@@ -12,6 +12,7 @@ from sentry.apidocs.extensions import (
     _metric_condition_schema,
     _metric_config_schema,
 )
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.incidents.grouptype import MetricIssueDetectorSettings
 from sentry.workflow_engine.endpoints.serializers.response_schemas import (
     condition_comparison_sources,
@@ -58,6 +59,28 @@ def test_msgspec_struct_openapi_schema_documents_request() -> None:
         "nullable": True,
         "default": None,
     }
+
+
+def test_msgspec_struct_openapi_schema_applies_omissions_and_deprecations() -> None:
+    @sentry_schema_serializer(
+        omit_from_public_schema={"secret": "Internal only."},
+        deprecate={
+            "oldName": DeprecatedField(
+                "Use name.", replacement=None, no_replacement_reason="Unused."
+            )
+        },
+    )
+    class Request(msgspec.Struct, rename="camel"):
+        name: str
+        secret: str
+        old_name: str = ""
+
+    schema = MsgspecStructSerializerExtension(Request).map_serializer(Mock(), "request")
+
+    assert set(schema["properties"]) == {"name", "oldName"}
+    assert schema["properties"]["oldName"]["deprecated"] is True
+    assert "deprecated" not in schema["properties"]["name"]
+    assert schema["required"] == ["name"]
 
 
 def test_workflow_action_openapi_schema_documents_public_contract() -> None:
