@@ -281,6 +281,7 @@ ISSUE_TEAM_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
     item_type=ISSUE,
     data_class=IssuePRReadyForReviewData,
     notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+    required_notification_setting=NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
     notifier=IssueActivityNotifier[IssuePRReadyForReviewData](get_activity_id=_get_activity_id),
 )
 

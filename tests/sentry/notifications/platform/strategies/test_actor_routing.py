@@ -214,6 +214,26 @@ class InboxUserRoutingStrategyTest(TestCase):
         assert self._get_targets() == {(NotificationProviderKey.SLACK, "U123")}
         assert self._get_targets(NotificationSettingEnum.INBOX_PULL_REQUESTS_READY) == set()
 
+    def test_required_setting(self) -> None:
+        def get_targets() -> set[tuple[NotificationProviderKey, str]]:
+            targets = InboxUserRoutingStrategy(
+                organization_id=self.organization.id,
+                user_ids=[self.user.id],
+                settings_key=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+                required_settings_key=NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
+            ).get_targets()
+            return {(target.provider_key, target.resource_id) for target in targets}
+
+        # Team assignments start off.
+        assert get_targets() == set()
+
+        self._set_option(self.user, NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS, "always")
+
+        assert get_targets() == {
+            (NotificationProviderKey.EMAIL, self.user.email),
+            (NotificationProviderKey.SLACK, "U123"),
+        }
+
     def test_settings_are_per_user(self) -> None:
         other_user = self.create_user(email="other@example.com")
         self.create_member(organization=self.organization, user=other_user)

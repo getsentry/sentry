@@ -134,6 +134,8 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
     data_class: type[DataT]
     # Personal notification setting category that controls email and Slack for this event.
     notification_setting: NotificationSettingEnum
+    # Another category that must also be on to notify, such as Your Team for team deliveries.
+    required_notification_setting: NotificationSettingEnum | None = None
     # Without a notifier, recipients see the event in their inbox but get no email or Slack message.
     notifier: InboxNotifier[SubjectT, DataT] | None = None
     recipient: Literal["team", "user"] = "user"

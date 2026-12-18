@@ -60,31 +60,34 @@ def _get_participant_map(
 
 
 def _get_inbox_participant_map(
-    recipients: list[Actor], settings_key: NotificationSettingEnum
+    recipients: list[Actor],
+    settings_key: NotificationSettingEnum,
+    required_settings_key: NotificationSettingEnum | None = None,
 ) -> ParticipantMap:
-    if not recipients:
-        return ParticipantMap()
-
     # Inbox settings are user-level and apply to all of a user's organizations, so they're never
     # scoped to a project or organization.
-    providers_by_recipient = notifications_service.get_participants(
-        recipients=recipients, type=settings_key, project_ids=None, organization_id=None
-    )
-    if settings_key != NotificationSettingEnum.INBOX:
-        # A category such as mentions only turns its notifications on or off. The master `inbox`
-        # setting picks email and Slack for every category, and turns them all off when set to never.
-        enabled_recipients = [
-            recipient for recipient in recipients if providers_by_recipient.get(recipient.id)
-        ]
-        if not enabled_recipients:
-            return ParticipantMap()
-        recipients = enabled_recipients
-        providers_by_recipient = notifications_service.get_participants(
-            recipients=recipients,
-            type=NotificationSettingEnum.INBOX,
-            project_ids=None,
-            organization_id=None,
+    # A category such as mentions only turns its notifications on or off. The master `inbox`
+    # setting picks email and Slack for every category, and turns them all off when set to never.
+    for category_key in (settings_key, required_settings_key):
+        if category_key is None or category_key == NotificationSettingEnum.INBOX:
+            continue
+        if not recipients:
+            break
+        enabled_by_recipient = notifications_service.get_participants(
+            recipients=recipients, type=category_key, project_ids=None, organization_id=None
         )
+        recipients = [
+            recipient for recipient in recipients if enabled_by_recipient.get(recipient.id)
+        ]
+
+    if not recipients:
+        return ParticipantMap()
+    providers_by_recipient = notifications_service.get_participants(
+        recipients=recipients,
+        type=NotificationSettingEnum.INBOX,
+        project_ids=None,
+        organization_id=None,
+    )
     return _build_participant_map(recipients, providers_by_recipient)
 
 
@@ -117,10 +120,14 @@ class InboxUserRoutingStrategy(NotificationStrategy):
     organization_id: int
     user_ids: list[int]
     settings_key: NotificationSettingEnum
+    # Another Inbox category that must also be on, such as Your Team for team deliveries.
+    required_settings_key: NotificationSettingEnum | None = None
 
     def get_targets(self) -> list[NotificationTarget]:
         recipients = _get_member_actors(self.organization_id, self.user_ids)
-        participant_map = _get_inbox_participant_map(recipients, self.settings_key)
+        participant_map = _get_inbox_participant_map(
+            recipients, self.settings_key, self.required_settings_key
+        )
         return get_targets_from_participant_map(
             participant_map, organization_id=self.organization_id
         )
