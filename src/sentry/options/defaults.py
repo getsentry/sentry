@@ -782,6 +782,16 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Repo webhooks the hourly backfill may create in each cell, across all workspaces. 0 turns it
+# off. Bitbucket allows 1,000 webhook requests an hour, and repo syncs and users adding repos
+# share them.
+register(
+    "bitbucket.webhook-backfill.hourly-limit",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Slack Integration
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
