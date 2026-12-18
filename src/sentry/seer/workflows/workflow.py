@@ -128,7 +128,7 @@ class SeerWorkflow:
         organization_id: int,
         strategy: Literal[
             SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
-            SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION,
+            SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
         ],
         enabled: bool = ...,
         scope: ProjectSelection,

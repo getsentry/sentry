@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -38,7 +38,14 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
-from sentry.workflow_engine.models import Action, DataCondition, DataConditionGroup, Workflow
+from sentry.workflow_engine.models import (
+    Action,
+    DataCondition,
+    DataConditionGroup,
+    DataConditionGroupAction,
+    Workflow,
+    WorkflowDataConditionGroup,
+)
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowType
 
@@ -245,6 +252,16 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         """Remove anything the trigger keeps outside the config, before it is deleted."""
         return None
 
+    def add_investigation_action(self, workflow: Workflow) -> DataConditionGroup:
+        """Give the backing workflow its investigation action, returning the action's filters."""
+        action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
+        filters = DataConditionGroup.objects.create(
+            organization_id=workflow.organization_id, logic_type=DataConditionGroup.Type.ALL
+        )
+        WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=filters)
+        DataConditionGroupAction.objects.create(condition_group=filters, action=action)
+        return filters
+
     def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
         """Make the backing workflow fire when any of ``triggers`` happens to an issue."""
         group = workflow.when_condition_group
@@ -313,6 +330,45 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             filters.all_projects = all_projects
             config.filters = config.filters | filters.dict()
             update.mark("filters")
+
+    def admit_issue_run(
+        self,
+        organization_id: int,
+        config_id: int,
+        *,
+        project_id: int,
+        environment: str | None,
+        trigger_key: str,
+        inputs: Inputs,
+        dispatch: Callable[[SeerWorkflowConfig, SeerWorkflowRunLifecycle], None],
+        accepts: Callable[[SeerWorkflowConfig], bool] = lambda config: True,
+    ) -> ActionAdmission:
+        """Start at most one run per ``trigger_key`` if the config is enabled and covers the issue."""
+        try:
+            with lock_config(organization_id, config_id) as config:
+                if not self.is_enabled(config):
+                    return IgnoredRun("config_disabled")
+                if not accepts(config):
+                    return IgnoredRun("unsupported_trigger")
+                if not self.covers(config, project_id, environment):
+                    return IgnoredRun("out_of_scope")
+
+                run = self.admit_run(
+                    config,
+                    trigger_key=trigger_key,
+                    source=SeerWorkflowRunSource.EVENT,
+                    inputs=inputs,
+                )
+                if run.rejection is not None:
+                    return RejectedRun(
+                        run=run.lifecycle.get_run(), reason=run.rejection, created=run.created
+                    )
+                if run.created:
+                    run.lifecycle.start()
+                    dispatch(config, run.lifecycle)
+                return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
+        except SeerWorkflowConfig.DoesNotExist:
+            return IgnoredRun("configuration_unavailable")
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))

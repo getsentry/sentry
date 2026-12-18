@@ -24,7 +24,7 @@ class SeerWorkflowStrategy(models.TextChoices):
     DUPLICATE_MONITORS = "duplicate_monitors"
     BREACHED_METRIC_INVESTIGATION = "breached_metric_investigation"
     SCHEDULED_INVESTIGATION = "scheduled_investigation"
-    ISSUE_EVENT_INVESTIGATION = "issue_event_investigation"
+    TRIGGERED_INVESTIGATION = "triggered_investigation"
 
 
 # Strategies with one config per organization, found or created by get_or_create_for_strategy.
@@ -38,7 +38,7 @@ SEER_CONFIGURABLE_WORKFLOW_STRATEGIES = frozenset(
     {
         SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
         SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
-        SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION,
+        SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
     }
 )
 

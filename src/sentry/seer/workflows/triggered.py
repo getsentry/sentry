@@ -19,38 +19,31 @@ from sentry.seer.models.workflow import (
     SeerWorkflowExecutionExtras,
     SeerWorkflowFilters,
     SeerWorkflowRunExecution,
-    SeerWorkflowRunSource,
     SeerWorkflowStrategy,
     WorkflowRunError,
 )
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
-    AcceptedRun,
     ActionAdmission,
     AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     IgnoredRun,
     IssueTrigger,
-    RejectedRun,
     ScopeSelection,
     SelectedMonitors,
     WorkflowUpdateError,
-    lock_config,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
-from sentry.seer.workflows.scheduled import start_automation_prompt
+from sentry.seer.workflows.scheduled import start_prompt_workflow
 from sentry.services.eventstore.models import GroupEvent
 from sentry.types.activity import ActivityType
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
 from sentry.workflow_engine.models import (
     Action,
-    DataConditionGroup,
-    DataConditionGroupAction,
     Detector,
     DetectorWorkflow,
     Workflow,
-    WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
@@ -66,7 +59,7 @@ ACTIVITY_TRIGGERS = {
 }
 
 
-class IssueEventSettings(BaseModel):
+class TriggerSettings(BaseModel):
     triggers: list[IssueTrigger]
 
     class Config:
@@ -89,7 +82,7 @@ class ActivitySource(BaseModel):
     activity_id: int
 
 
-class IssueEventInputs(BaseModel):
+class IssueTriggerInputs(BaseModel):
     trigger: IssueTrigger
     source: Annotated[EventSource | ActivitySource, Field(discriminator="type")]
     group_id: int
@@ -118,7 +111,7 @@ def fired_trigger(
     return None
 
 
-def trigger_key_for(inputs: IssueEventInputs) -> str:
+def trigger_key_for(inputs: IssueTriggerInputs) -> str:
     key = f"{inputs.trigger}:{inputs.group_id}"
     # An issue is created once, but anything else can happen to it again.
     if inputs.trigger == IssueTrigger.ISSUE_CREATED:
@@ -140,12 +133,12 @@ def prompt_for_issue(prompt: str, trigger: IssueTrigger, group: Group) -> str:
     )
 
 
-class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
+class TriggeredDefinition(AutomationDefinition[IssueTriggerInputs]):
     """Runs the config's prompt when one of its triggers happens to an issue in its projects."""
 
-    strategy = SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION
-    inputs_type = IssueEventInputs
-    settings_type = IssueEventSettings
+    strategy = SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
+    inputs_type = IssueTriggerInputs
+    settings_type = TriggerSettings
     takes_action_settings = True
     scoped_by: Literal["projects", "monitors"] = "projects"
 
@@ -153,12 +146,7 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
         return self.selected_projects(config)
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
-        action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
-        action_group = DataConditionGroup.objects.create(
-            organization_id=update.config.organization_id, logic_type=DataConditionGroup.Type.ALL
-        )
-        WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=action_group)
-        DataConditionGroupAction.objects.create(condition_group=action_group, action=action)
+        self.add_investigation_action(workflow)
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         if isinstance(selection, SelectedMonitors):
@@ -167,12 +155,12 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
         if isinstance(selection, AllProjects) and not in_rollout_group(
             ALL_PROJECTS_DETECTOR_ROLLOUT, update.config.organization_id
         ):
-            raise WorkflowUpdateError("Issue event automations must select their projects.")
+            raise WorkflowUpdateError("Triggered automations must select their projects.")
         self.set_project_scope(update, selection)
 
     def triggers(self, config: SeerWorkflowConfig) -> list[IssueTrigger]:
         extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
-        return IssueEventSettings.parse_obj(extras.trigger_settings or {}).triggers
+        return TriggerSettings.parse_obj(extras.trigger_settings or {}).triggers
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         workflow = config.backing_workflow
@@ -201,14 +189,13 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
 
     def admit_action(self, invocation: ActionInvocation, *, config_id: int) -> ActionAdmission:
         group = invocation.event_data.require_group()
-        organization = group.organization
-        if not features.has("organizations:seer-automations", organization):
+        if not features.has("organizations:seer-automations", group.organization):
             return IgnoredRun("feature_disabled")
         fired = fired_trigger(invocation.event_data)
         if fired is None:
             return IgnoredRun("unsupported_trigger")
         trigger, source = fired
-        inputs = IssueEventInputs(
+        inputs = IssueTriggerInputs(
             trigger=trigger,
             source=source,
             group_id=group.id,
@@ -217,32 +204,17 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
             workflow_id=invocation.workflow_id,
             action_id=invocation.action.id,
         )
-        try:
-            with lock_config(organization.id, config_id) as config:
-                if not self.is_enabled(config):
-                    return IgnoredRun("config_disabled")
-                # A trigger condition can also pass for an event that is another trigger.
-                if trigger not in self.triggers(config):
-                    return IgnoredRun("unsupported_trigger")
-                if not self.covers(config, group.project_id, None):
-                    return IgnoredRun("out_of_scope")
-
-                run = self.admit_run(
-                    config,
-                    trigger_key=trigger_key_for(inputs),
-                    source=SeerWorkflowRunSource.EVENT,
-                    inputs=inputs,
-                )
-                if run.rejection is not None:
-                    return RejectedRun(
-                        run=run.lifecycle.get_run(), reason=run.rejection, created=run.created
-                    )
-                if run.created:
-                    run.lifecycle.start()
-                    self.dispatch(config, run.lifecycle, trigger, group)
-                return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
-        except SeerWorkflowConfig.DoesNotExist:
-            return IgnoredRun("configuration_unavailable")
+        return self.admit_issue_run(
+            group.organization.id,
+            config_id,
+            project_id=group.project_id,
+            environment=None,
+            trigger_key=trigger_key_for(inputs),
+            inputs=inputs,
+            dispatch=lambda config, run: self.dispatch(config, run, trigger, group),
+            # A trigger condition can also pass for an event that is another trigger.
+            accepts=lambda config: trigger in self.triggers(config),
+        )
 
     def dispatch(
         self,
@@ -259,30 +231,24 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
         execution = run.start_execution(execution.id)
         prompt = (settings or {}).get("prompt")
         if not prompt:
-            error = WorkflowRunError(
-                code="dispatch_failed", message="The automation has no prompt."
-            )
-        elif config.service_account_id is None:
-            error = WorkflowRunError(
-                code="service_account_unavailable",
-                message="The automation has no service account.",
-            )
-        else:
-            name = config.backing_workflow.name if config.backing_workflow else "Seer automation"
-            transaction.on_commit(
-                partial(
-                    start_automation_prompt.delay,
-                    organization_id=run.organization_id,
-                    run_id=run.run_id,
-                    execution_id=execution.id,
-                    automation_id=config.id,
-                    service_account_id=config.service_account_id,
-                    request_id=str(uuid4()),
-                    title=f"{name}: {group.qualified_short_id}",
-                    prompt=prompt_for_issue(prompt, trigger, group),
-                    project_ids=[group.project_id],
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="dispatch_failed", message="The automation has no prompt."
                 ),
-                using=router.db_for_write(SeerWorkflowRunExecution),
             )
             return
-        run.complete_execution(execution.id, error=error)
+        name = config.backing_workflow.name if config.backing_workflow else "Seer automation"
+        transaction.on_commit(
+            partial(
+                start_prompt_workflow,
+                config,
+                run,
+                execution,
+                uuid4(),
+                prompt_for_issue(prompt, trigger, group),
+                title=f"{name}: {group.qualified_short_id}",
+                project_ids=[group.project_id],
+            ),
+            using=router.db_for_write(SeerWorkflowRunExecution),
+        )
