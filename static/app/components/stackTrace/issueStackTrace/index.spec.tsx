@@ -14,8 +14,10 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
+import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {StacktraceType} from 'sentry/types/stacktrace';
+import {StacktraceOrder} from 'sentry/types/user';
 
 type StacktraceWithFrames = StacktraceType & {
   frames: NonNullable<StacktraceType['frames']>;
@@ -66,6 +68,8 @@ function makeCopyTestData() {
 }
 
 describe('IssueStackTrace', () => {
+  const user = ConfigStore.get('user');
+
   beforeEach(() => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/sentry-app-components/',
@@ -87,6 +91,10 @@ describe('IssueStackTrace', () => {
     Object.assign(navigator, {
       clipboard: {writeText: jest.fn().mockResolvedValue(undefined)},
     });
+  });
+
+  afterEach(() => {
+    ConfigStore.set('user', user);
   });
 
   it('loads the Apple crash report for a native exception without threads', async () => {
@@ -485,6 +493,27 @@ describe('IssueStackTrace', () => {
     expect(reorderedHeadings[0]).toHaveTextContent('RootError');
     expect(reorderedHeadings[1]).toHaveTextContent('MiddleError');
     expect(reorderedHeadings[2]).toHaveTextContent('LeafError');
+  });
+
+  it('renders chained exceptions oldest first when the user prefers it', () => {
+    ConfigStore.set('user', {
+      ...user,
+      options: {...user.options, stacktraceOrder: StacktraceOrder.MOST_RECENT_LAST},
+    });
+    const {event, stacktrace} = makeStackTraceData();
+    render(
+      <IssueStackTrace
+        event={event}
+        values={[
+          ExceptionValueFixture({type: 'RootError', stacktrace}),
+          ExceptionValueFixture({type: 'LeafError', stacktrace}),
+        ]}
+      />
+    );
+
+    const headings = screen.getAllByRole('heading', {level: 5});
+    expect(headings[0]).toHaveTextContent('RootError');
+    expect(headings[1]).toHaveTextContent('LeafError');
   });
 
   it('renders annotated text when exception value has PII scrubbing metadata', async () => {

@@ -3,7 +3,10 @@ import {useMemo} from 'react';
 import {Stack} from '@sentry/scraps/layout';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {getStacktracePlatform} from 'sentry/components/events/interfaces/utils';
+import {
+  getStacktracePlatform,
+  isStacktraceNewestFirst,
+} from 'sentry/components/events/interfaces/utils';
 import {SuspectCommits} from 'sentry/components/events/suspectCommits';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
 import {supportsAppleCrashReport} from 'sentry/components/stackTrace/native/appleCrashReport';
@@ -109,6 +112,7 @@ export function IssueStackTrace(props: IssueStackTraceProps) {
       key={event.id}
       platform={platform}
       storageKey={storageKey}
+      defaultIsNewestFirst={isStacktraceNewestFirst()}
       hasMinifiedStacktrace={hasMinifiedStacktrace}
       // Traces without both app and system frames only have the full view.
       forceFullView={isNative && !values.some(value => value.stacktrace?.hasSystemFrames)}
