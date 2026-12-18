@@ -21,6 +21,7 @@ export type IntegrationView = {
     | 'project_creation'
     | 'developer_settings'
     | 'new_integration_modal'
+    | 'post_payment_setup'
     | 'seer_explorer_connect_scm'
     | 'seer_explorer_connect_scm_link'
     | 'seer_onboarding_github'
