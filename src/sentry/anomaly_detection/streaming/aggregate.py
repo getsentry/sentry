@@ -46,6 +46,7 @@ from sentry.anomaly_detection.streaming.observation import (
     Progress,
     Source,
 )
+from sentry.anomaly_detection.streaming.watermark import Sources
 
 MINUTE_MS = 60_000
 # Observations this far ahead of their message's Kafka timestamp are dropped. A skewed
@@ -184,14 +185,10 @@ class PartitionState(BaseModel):
     """One input partition's aggregation."""
 
     width_ms: int = MINUTE_MS
-    # Extraction's input topics. Every partition of each has to report progress.
-    source_topics: list[str] = Field(default_factory=list)
+    # Extraction's input partitions, whose progress is what closes buckets.
+    sources: Sources
     # The next input offset to apply. Anything below it has been applied already.
     next_offset: int = 0
-    # How far each source has been consumed, in epoch ms, by `topic/partition`.
-    through_ms: dict[str, int] = Field(default_factory=dict)
-    # Partition count of each source topic, from its progress messages.
-    source_partitions: dict[str, int] = Field(default_factory=dict)
     # Every bucket before this has been emitted. None until something is applied.
     closed_before: datetime | None = None
     # A list, because JSON can't key by a datetime; `_by_start` indexes it.
@@ -239,11 +236,7 @@ class PartitionState(BaseModel):
         """Apply one input message. Returns False if it was already applied."""
         if not self._take(offset):
             return False
-        topic = progress.source.topic
-        key = f"{topic}/{progress.source.partition}"
-        # A restarted extractor can report less than it did before, so never move back.
-        self.through_ms[key] = max(self.through_ms.get(key, 0), progress.through_ms)
-        self.source_partitions[topic] = progress.source_partitions
+        self.sources.apply(progress)
         return True
 
     def _take(self, offset: int) -> bool:
@@ -251,17 +244,6 @@ class PartitionState(BaseModel):
             return False
         self.next_offset = offset + 1
         return True
-
-    def watermark_ms(self) -> int | None:
-        """The slowest source's progress; None until every source has reported."""
-        through: list[int] = []
-        for topic in self.source_topics:
-            for partition in range(self.source_partitions.get(topic, 1)):
-                source_ms = self.through_ms.get(f"{topic}/{partition}")
-                if source_ms is None:
-                    return None
-                through.append(source_ms)
-        return min(through, default=None)
 
     def _open_bucket(self, start: datetime, offset: int) -> OpenBucket:
         bucket = self._by_start.get(start)
@@ -272,7 +254,7 @@ class PartitionState(BaseModel):
 
     def close(self, lateness: timedelta) -> list[SeriesRow[datetime]]:
         """Emit and drop every open bucket that ended `lateness` before the watermark."""
-        watermark_ms = self.watermark_ms()
+        watermark_ms = self.sources.watermark_ms()
         if watermark_ms is None:
             return []
         lateness_ms = int(lateness.total_seconds() * 1000)
@@ -303,7 +285,7 @@ class AggregatorState(BaseModel):
     """
 
     width_ms: int = MINUTE_MS
-    source_topics: list[str] = Field(default_factory=list)
+    source_topics: list[str]
     partitions: dict[int, PartitionState] = Field(default_factory=dict)
 
     @root_validator(skip_on_failure=True, allow_reuse=True)
@@ -312,7 +294,10 @@ class AggregatorState(BaseModel):
         if width_ms < 1 or MINUTE_MS % width_ms:
             raise ValueError(f"{width_ms}ms isn't a whole fraction of a minute")
         for index, partition in values["partitions"].items():
-            if partition.width_ms != width_ms or partition.source_topics != values["source_topics"]:
+            if (partition.width_ms, partition.sources.topics) != (
+                width_ms,
+                values["source_topics"],
+            ):
                 raise ValueError(f"Partition {index} was aggregated under another config")
         return values
 
@@ -321,7 +306,9 @@ class AggregatorState(BaseModel):
         self.partitions = {
             index: self.partitions.get(index)
             or PartitionState(
-                width_ms=self.width_ms, source_topics=self.source_topics, next_offset=offset
+                width_ms=self.width_ms,
+                sources=Sources(topics=self.source_topics),
+                next_offset=offset,
             )
             for index, offset in sorted(starting_offsets.items())
         }

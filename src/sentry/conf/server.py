@@ -4144,6 +4144,18 @@ if IS_DEV:
                 "topic": "ad2-series-buckets",
                 "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogSeriesBucketsStrategyFactory",
             },
+            "ad2-series-history": {
+                "topic": "ad2-series-buckets",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.SeriesHistoryStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--window-minutes", "window_minutes"],
+                        default=60,
+                        type=int,
+                        help="How much of each series to keep.",
+                    ),
+                ],
+            },
         }
     )
 

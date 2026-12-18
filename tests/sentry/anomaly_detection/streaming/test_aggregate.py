@@ -15,6 +15,7 @@ from sentry.anomaly_detection.streaming.aggregate import (
     closed_progress,
 )
 from sentry.anomaly_detection.streaming.observation import Kind, Observation, Progress, Source
+from sentry.anomaly_detection.streaming.watermark import Sources
 
 START = utc_minute(2024, 1, 8, 12)
 START_MS = int(START.timestamp()) * 1000
@@ -62,7 +63,7 @@ def _progress(
 
 
 def _state(**fields: Any) -> PartitionState:
-    return PartitionState(source_topics=["events"], **fields)
+    return PartitionState(sources=Sources(topics=["events"]), **fields)
 
 
 def _row(
@@ -246,22 +247,6 @@ def test_restoring_partitions_from_another_config_fails() -> None:
     for changed in ({"width_ms": 15_000}, {"source_topics": ["events", "snuba-items"]}):
         with pytest.raises(ValidationError):
             AggregatorState.parse_obj({**state.dict(), **changed})
-
-
-def test_watermark_is_the_slowest_source_once_all_have_reported() -> None:
-    state = PartitionState(source_topics=["events", "snuba-items"])
-    state.apply_progress(0, _progress(100))
-    assert state.watermark_ms() is None
-
-    state.apply_progress(1, _progress(90, topic="snuba-items", partition=1, partitions=2))
-    assert state.watermark_ms() is None
-
-    state.apply_progress(2, _progress(80, topic="snuba-items", partition=0, partitions=2))
-    assert state.watermark_ms() == _at(80)
-
-    # A restarted extractor can report less than before.
-    state.apply_progress(3, _progress(70, topic="snuba-items", partition=0, partitions=2))
-    assert state.watermark_ms() == _at(80)
 
 
 def test_closing_advances_without_any_data() -> None:

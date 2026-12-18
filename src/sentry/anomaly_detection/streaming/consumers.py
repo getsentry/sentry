@@ -6,7 +6,8 @@ translate what AD2 measures into observations and produce them to
 ID. `ad2-log-observations` reads that topic and logs each observation, and
 `ad2-aggregate-observations` aggregates it into series values per time bucket (1/N of
 a minute) and produces each closed bucket to `ad2-series-buckets`, one message per
-project and bucket. `ad2-log-series-buckets` logs those values.
+project and bucket. `ad2-log-series-buckets` logs those values, and
+`ad2-series-history` keeps the last hour of each series from them.
 
 Each stage also sends `Progress` for its input partitions to every partition of its
 output topic. The aggregator closes buckets against the slowest extraction source, and
@@ -35,6 +36,7 @@ from confluent_kafka import TopicPartition
 from confluent_kafka.admin import AdminClient
 
 from sentry.anomaly_detection.streaming.aggregate import (
+    MINUTE_MS,
     SERIES_BUCKETS_TOPIC,
     AggregatorState,
     SeriesMessage,
@@ -43,6 +45,7 @@ from sentry.anomaly_detection.streaming.aggregate import (
     closed_progress,
 )
 from sentry.anomaly_detection.streaming.extract import extract_error, extract_span, is_span
+from sentry.anomaly_detection.streaming.history import HistoryState, SeriesWindow
 from sentry.anomaly_detection.streaming.observation import (
     OBSERVATIONS_TOPIC,
     Observation,
@@ -476,3 +479,93 @@ class LogSeriesBucketsStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
         self, commit: Commit, partitions: Mapping[Partition, int]
     ) -> ProcessingStrategy[KafkaPayload]:
         return RunTask(function=_log_series_message, next_step=CommitOffsets(commit))
+
+
+# How many of a window's latest values to log.
+_LOGGED_VALUES = 10
+
+
+def _log_window(window: SeriesWindow) -> None:
+    logger.info(
+        "ad2.series_window",
+        extra={
+            "series": str(window.key),
+            "start": window.start.isoformat(),
+            "width_ms": window.width_ms,
+            "buckets": len(window.values),
+            "known": sum(value is not None for value in window.values),
+            "total": sum(value or 0 for value in window.values),
+            "latest": window.values[-_LOGGED_VALUES:],
+        },
+    )
+
+
+class BuildHistory(ProcessingStrategy[KafkaPayload]):
+    """Apply closed buckets to `state`, and hand on every window each time they move."""
+
+    def __init__(
+        self,
+        state: HistoryState,
+        commit: Commit,
+        input_topic: ArroyoTopic,
+        on_window: Callable[[SeriesWindow], None] = _log_window,
+    ) -> None:
+        self.state = state
+        self.commit = commit
+        self.input_topic = input_topic
+        self.on_window = on_window
+
+    def submit(self, message: Message[KafkaPayload]) -> None:
+        value = message.value
+        assert isinstance(value, BrokerValue)
+        history = self.state.partitions[value.partition.index]
+        try:
+            decoded = SeriesMessage.parse_raw(message.payload.value)
+        except Exception:
+            logger.exception("ad2.history.decode_failed")
+            return
+        if decoded.bucket is not None:
+            history.apply_bucket(value.offset, decoded.bucket)
+        elif decoded.progress is not None and history.apply_progress(
+            value.offset, decoded.progress
+        ):
+            # Here rather than in `poll`, so that catching up still visits every bucket.
+            if history.complete():
+                for window in history.windows():
+                    self.on_window(window)
+
+    def poll(self) -> None:
+        self._commit(force=False)
+
+    def _commit(self, force: bool) -> None:
+        offsets = {
+            Partition(self.input_topic, index): history.low_water()
+            for index, history in self.state.partitions.items()
+        }
+        if offsets:
+            self.commit(offsets, force=force)
+
+    def join(self, timeout: float | None = None) -> None:
+        self._commit(force=True)
+
+    def close(self) -> None:
+        pass
+
+    def terminate(self) -> None:
+        pass
+
+
+class SeriesHistoryStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
+    def __init__(self, window_minutes: int) -> None:
+        self.input_topic = ArroyoTopic(_ensure_topic(SERIES_BUCKETS_TOPIC))
+        # Outlives the strategy, which arroyo recreates on every assignment change.
+        self.state = HistoryState(
+            window_ms=window_minutes * MINUTE_MS,
+            source_topics=[get_topic_definition(OBSERVATIONS_TOPIC)["real_topic_name"]],
+        )
+
+    def create_with_partitions(
+        self, commit: Commit, partitions: Mapping[Partition, int]
+    ) -> ProcessingStrategy[KafkaPayload]:
+        self.state.assign({partition.index: offset for partition, offset in partitions.items()})
+        return BuildHistory(self.state, commit, self.input_topic)
