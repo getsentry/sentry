@@ -32,7 +32,7 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {SourceMapWizardBlueThunderAnalyticsParams} from 'sentry/utils/analytics/stackTraceAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
-import {getSourceMapsWizardSnippet} from 'sentry/utils/getSourceMapsWizardSnippet';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
@@ -310,7 +310,7 @@ function SentryWizardCallout({
           );
         }}
       >
-        {getSourceMapsWizardSnippet({organization, project})}
+        {getWizardSnippet('sourcemaps', {organization, project})}
       </InstructionCodeSnippet>
     </Fragment>
   );

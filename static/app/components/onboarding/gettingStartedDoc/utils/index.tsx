@@ -17,7 +17,7 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getSourceMapsWizardSnippet} from 'sentry/utils/getSourceMapsWizardSnippet';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 
 export function getUploadSourceMapsStep({
@@ -64,7 +64,7 @@ export function getUploadSourceMapsStep({
               )
             }
           >
-            {getSourceMapsWizardSnippet({organization, project})}
+            {getWizardSnippet('sourcemaps', {organization, project})}
           </OnboardingCodeSnippet>
         ),
       },
