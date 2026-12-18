@@ -127,12 +127,12 @@ export type HeatmapWidgetQueryParams = Pick<
   | 'samplingMode'
 > & {yBuckets?: number};
 
+/**
+ * Every widget card loads every dataset config, so a config may only import what's
+ * needed to query and render a widget. Search bars live in
+ * `widgetBuilder/buildSteps/filterResultsStep`; see `DatasetSearchBar`.
+ */
 export interface DatasetConfig<SeriesResponse, TableResponse> {
-  /**
-   * Dataset specific search bar for the 'Filter' step in the
-   * widget builder.
-   */
-  SearchBar: (props: WidgetBuilderSearchBarProps) => React.JSX.Element;
   /**
    * Default field to add to the widget query when adding a new field.
    */
@@ -310,12 +310,6 @@ export interface DatasetConfig<SeriesResponse, TableResponse> {
    * `supportedDisplayTypes` need to implement this.
    */
   useHeatmapQuery?: (params: HeatmapWidgetQueryParams) => HookWidgetQueryResult;
-  /**
-   * Data provider hook that provides methods
-   * to retrieve tags and values for the search bar.
-   */
-  useSearchBarDataProvider?: (props: SearchBarDataProviderProps) => SearchBarData;
-
   /**
    * Hook-based approach for fetching series data.
    * Returns transformed data, raw responses for callbacks, and refetch function.

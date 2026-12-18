@@ -2,7 +2,6 @@ import {Link} from '@sentry/scraps/link';
 
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
-import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {emptyStringValue} from 'sentry/utils/discover/emptyFieldValues';
@@ -25,8 +24,6 @@ import {
 } from 'sentry/utils/fields';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/constants';
 import {
   DisplayType,
   type DashboardFilters,
@@ -35,15 +32,12 @@ import {
   type WidgetQuery,
 } from 'sentry/views/dashboards/types';
 import {getWidgetTableRowExploreUrlFunction} from 'sentry/views/dashboards/utils/getWidgetExploreUrl';
-import {SpansSearchBar} from 'sentry/views/dashboards/widgetBuilder/buildSteps/filterResultsStep/spansSearchBar';
 import {
   useSpansSeriesQuery,
   useSpansTableQuery,
 } from 'sentry/views/dashboards/widgetCard/hooks/useSpansWidgetQuery';
 import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import {useTraceItemSearchQueryBuilderProps} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
-import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {
   hasConditionalAggregateFilter,
   withBaseConditionalAggregateField,
@@ -55,11 +49,7 @@ import {transactionSummaryRouteWithQuery} from 'sentry/views/performance/transac
 import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
 import {handleOrderByReset} from './utils/handleOrderByReset';
 import {spansResponseTransforms} from './utils/spansResponseTransforms';
-import {
-  type DatasetConfig,
-  type SearchBarData,
-  type SearchBarDataProviderProps,
-} from './base';
+import type {DatasetConfig} from './base';
 import {
   getTableSortOptions,
   getTimeseriesSortOptions,
@@ -138,55 +128,6 @@ const EAP_AGGREGATIONS = ALLOWED_EXPLORE_VISUALIZE_AGGREGATES.reduce(
 const INTERNAL_ERROR_COUNT_FIELD =
   'count_if(`span.status:internal_error`) + count_if(`span.status:error`)';
 
-function useSpansSearchBarDataProvider(props: SearchBarDataProviderProps): SearchBarData {
-  const {filterKeySearch, pageFilters, widgetQuery} = props;
-  const organization = useOrganization();
-  const attributeOptions = {
-    enabled: organization.features.includes('visibility-explore-view'),
-    search: filterKeySearch,
-    staleTime: WIDGET_BUILDER_ATTRIBUTE_STALE_TIME,
-  };
-
-  const {
-    attributes: stringAttributes,
-    isLoading: stringAttributesLoading,
-    secondaryAliases: stringSecondaryAliases,
-  } = useSpanItemAttributes(attributeOptions, 'string');
-  const {
-    attributes: numberAttributes,
-    isLoading: numberAttributesLoading,
-    secondaryAliases: numberSecondaryAliases,
-  } = useSpanItemAttributes(attributeOptions, 'number');
-  const {
-    attributes: booleanAttributes,
-    isLoading: booleanAttributesLoading,
-    secondaryAliases: booleanSecondaryAliases,
-  } = useSpanItemAttributes(attributeOptions, 'boolean');
-  const isFetchingFilterKeys =
-    stringAttributesLoading || numberAttributesLoading || booleanAttributesLoading;
-
-  const {filterKeys, filterKeySections, getTagValues} =
-    useTraceItemSearchQueryBuilderProps({
-      itemType: TraceItemDataset.SPANS,
-      booleanAttributes,
-      numberAttributes,
-      stringAttributes,
-      booleanSecondaryAliases,
-      numberSecondaryAliases,
-      stringSecondaryAliases,
-      searchSource: 'dashboards',
-      initialQuery: widgetQuery?.conditions ?? '',
-      projects: pageFilters.projects,
-      supportedAggregates: ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
-    });
-  return {
-    getFilterKeys: () => filterKeys,
-    getFilterKeySections: () => filterKeySections,
-    getTagValues,
-    isFetchingFilterKeys,
-  };
-}
-
 export const SpansConfig: DatasetConfig<
   EventsTimeSeriesResponse,
   TableData | EventsTableData
@@ -195,8 +136,6 @@ export const SpansConfig: DatasetConfig<
   defaultField: DEFAULT_FIELD,
   defaultWidgetQuery: DEFAULT_WIDGET_QUERY,
   enableEquations: true,
-  SearchBar: SpansSearchBar,
-  useSearchBarDataProvider: useSpansSearchBarDataProvider,
   filterYAxisAggregateParams: () => filterAggregateParams,
   filterYAxisOptions,
   filterSeriesSortOptions,

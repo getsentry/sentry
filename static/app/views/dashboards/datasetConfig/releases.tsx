@@ -11,10 +11,6 @@ import type {
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import {
-  ReleaseSearchBar,
-  useReleasesSearchBarDataProvider,
-} from 'sentry/views/dashboards/widgetBuilder/buildSteps/filterResultsStep/releaseSearchBar';
-import {
   DISABLED_SORT,
   generateReleaseWidgetFieldOptions,
   SESSIONS_FIELDS,
@@ -70,8 +66,6 @@ export const ReleasesConfig: DatasetConfig<SessionApiResponse, SessionApiRespons
   filterYAxisOptions,
   getCustomFieldRenderer: (field, meta, widget, _organization, dashboardFilters) =>
     getFieldRenderer(field, meta, false, widget, dashboardFilters),
-  SearchBar: ReleaseSearchBar,
-  useSearchBarDataProvider: useReleasesSearchBarDataProvider,
   getTableFieldOptions: getReleasesTableFieldOptions,
   getGroupByFieldOptions: (_organization: Organization) =>
     generateReleaseWidgetFieldOptions([], SESSIONS_TAGS),

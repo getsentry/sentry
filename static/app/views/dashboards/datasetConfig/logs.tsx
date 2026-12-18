@@ -1,7 +1,5 @@
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
-import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
@@ -12,8 +10,6 @@ import {
   NO_ARGUMENT_LOG_AGGREGATES,
 } from 'sentry/utils/fields';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/constants';
 import {DisplayType, type WidgetQuery} from 'sentry/views/dashboards/types';
 import {
   useLogsSeriesQuery,
@@ -22,22 +18,11 @@ import {
 import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {generateFieldOptions} from 'sentry/views/discover/utils';
-import {
-  TraceItemSearchQueryBuilder,
-  useTraceItemSearchQueryBuilderProps,
-} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
-import {useLogItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
-import {LOG_AGGREGATES} from 'sentry/views/explore/logs/logsToolbar';
+import {LOG_AGGREGATES} from 'sentry/views/explore/logs/constants';
 
 import {eventsResponseTransforms} from './utils/eventsResponseTransforms';
 import {handleOrderByReset} from './utils/handleOrderByReset';
-import {
-  type DatasetConfig,
-  type SearchBarData,
-  type SearchBarDataProviderProps,
-  type WidgetBuilderSearchBarProps,
-} from './base';
+import type {DatasetConfig} from './base';
 import {getTableSortOptions, getTimeseriesSortOptions} from './events';
 
 const DEFAULT_WIDGET_QUERY: WidgetQuery = {
@@ -106,117 +91,6 @@ const EAP_AGGREGATIONS = LOG_AGGREGATES.map(
   {} as Record<AggregationKey, Aggregation>
 );
 
-function LogsSearchBar({
-  widgetQuery,
-  onSearch,
-  portalTarget,
-  onClose,
-}: Pick<
-  WidgetBuilderSearchBarProps,
-  'widgetQuery' | 'onSearch' | 'portalTarget' | 'onClose'
->) {
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
-  const {
-    selection: {projects},
-  } = usePageFilters();
-  const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
-    useLogItemAttributes({enabled: isLogsEnabled(organization)}, 'string');
-  const {attributes: numberAttributes, secondaryAliases: numberSecondaryAliases} =
-    useLogItemAttributes({enabled: isLogsEnabled(organization)}, 'number');
-  const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
-    useLogItemAttributes({enabled: isLogsEnabled(organization)}, 'boolean');
-  const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
-    useLogItemAttributes(
-      {enabled: isLogsEnabled(organization) && supportsArrays},
-      'array'
-    );
-  return (
-    <TraceItemSearchQueryBuilder
-      initialQuery={widgetQuery.conditions}
-      onSearch={onSearch}
-      itemType={TraceItemDataset.LOGS}
-      arrayAttributes={supportsArrays ? arrayAttributes : {}}
-      booleanAttributes={booleanAttributes}
-      numberAttributes={numberAttributes}
-      stringAttributes={stringAttributes}
-      arraySecondaryAliases={supportsArrays ? arraySecondaryAliases : {}}
-      booleanSecondaryAliases={booleanSecondaryAliases}
-      numberSecondaryAliases={numberSecondaryAliases}
-      stringSecondaryAliases={stringSecondaryAliases}
-      searchSource="dashboards"
-      projects={projects}
-      portalTarget={portalTarget}
-      onChange={(query, state) => {
-        onClose?.(query, {validSearch: state.queryIsValid});
-      }}
-    />
-  );
-}
-
-function useLogsSearchBarDataProvider(props: SearchBarDataProviderProps): SearchBarData {
-  const {filterKeySearch, pageFilters, widgetQuery} = props;
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
-  const logsEnabled = isLogsEnabled(organization);
-  const attributeOptions = {
-    enabled: logsEnabled,
-    search: filterKeySearch,
-    staleTime: WIDGET_BUILDER_ATTRIBUTE_STALE_TIME,
-  };
-
-  const {
-    attributes: stringAttributes,
-    isLoading: stringAttributesLoading,
-    secondaryAliases: stringSecondaryAliases,
-  } = useLogItemAttributes(attributeOptions, 'string');
-  const {
-    attributes: numberAttributes,
-    isLoading: numberAttributesLoading,
-    secondaryAliases: numberSecondaryAliases,
-  } = useLogItemAttributes(attributeOptions, 'number');
-  const {
-    attributes: booleanAttributes,
-    isLoading: booleanAttributesLoading,
-    secondaryAliases: booleanSecondaryAliases,
-  } = useLogItemAttributes(attributeOptions, 'boolean');
-  const {
-    attributes: arrayAttributes,
-    isLoading: arrayAttributesLoading,
-    secondaryAliases: arraySecondaryAliases,
-  } = useLogItemAttributes(
-    {...attributeOptions, enabled: logsEnabled && supportsArrays},
-    'array'
-  );
-  const isFetchingFilterKeys =
-    stringAttributesLoading ||
-    numberAttributesLoading ||
-    booleanAttributesLoading ||
-    arrayAttributesLoading;
-
-  const {filterKeys, filterKeySections, getTagValues} =
-    useTraceItemSearchQueryBuilderProps({
-      itemType: TraceItemDataset.LOGS,
-      arrayAttributes: supportsArrays ? arrayAttributes : {},
-      booleanAttributes,
-      numberAttributes,
-      stringAttributes,
-      arraySecondaryAliases: supportsArrays ? arraySecondaryAliases : {},
-      booleanSecondaryAliases,
-      numberSecondaryAliases,
-      stringSecondaryAliases,
-      searchSource: 'dashboards',
-      initialQuery: widgetQuery?.conditions ?? '',
-      projects: pageFilters.projects,
-    });
-  return {
-    getFilterKeySections: () => filterKeySections,
-    getFilterKeys: () => filterKeys,
-    getTagValues,
-    isFetchingFilterKeys,
-  };
-}
-
 export const LogsConfig: DatasetConfig<
   EventsTimeSeriesResponse,
   TableData | EventsTableData
@@ -225,8 +99,6 @@ export const LogsConfig: DatasetConfig<
   defaultField: DEFAULT_FIELD,
   defaultWidgetQuery: DEFAULT_WIDGET_QUERY,
   enableEquations: false,
-  SearchBar: LogsSearchBar,
-  useSearchBarDataProvider: useLogsSearchBarDataProvider,
   filterYAxisAggregateParams: () => filterAggregateParams,
   filterYAxisOptions,
   filterSeriesSortOptions,
