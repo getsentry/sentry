@@ -53,7 +53,7 @@ def test_stage_definitions_are_ordered_and_complete() -> None:
 
 def test_extra_stage_definition_preserves_its_type() -> None:
     assert_type(
-        get_stage_definition(Stage.CONNECT_MCP),
+        get_stage_definition(Stage.CONNECT_AGENT),
         StageDefinition[ConnectExtra],
     )
     assert_type(
@@ -170,6 +170,23 @@ def test_from_dict_ignores_removed_persisted_stages() -> None:
     assert restored == run
 
 
+def test_from_dict_reads_legacy_connect_mcp_stage() -> None:
+    now = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    run = apply_update(
+        make_run(now),
+        ProgressUpdate(
+            stage=Stage.CONNECT_AGENT,
+            status=StageStatus.COMPLETED,
+            extra=ConnectExtra(method="mcp"),
+        ),
+        now,
+    )
+    persisted = run.to_dict()
+    persisted["stages"][0]["stage"] = "connect_mcp"
+
+    assert OnboardingRun.from_dict(persisted) == run
+
+
 def test_from_dict_wraps_invalid_persisted_stage_status() -> None:
     persisted = make_run(datetime(2020, 1, 1, tzinfo=timezone.utc)).to_dict()
     persisted["stages"][0]["status"] = "unknown_status"
@@ -192,8 +209,8 @@ def test_from_dict_wraps_invalid_persisted_run_status() -> None:
         (Stage.CREATE_PROJECT, {"project_slugs": ["project", 1]}),
         (Stage.CREATE_PROJECT, {"project_slugs": ["project"], "unknown": True}),
         (Stage.CREATE_PROJECT, {"issue_ids": ["123"]}),
-        (Stage.CONNECT_MCP, {"project_slugs": ["project"]}),
-        (Stage.CONNECT_MCP, {"method": "browser"}),
+        (Stage.CONNECT_AGENT, {"project_slugs": ["project"]}),
+        (Stage.CONNECT_AGENT, {"method": "browser"}),
     ],
 )
 def test_from_dict_rejects_invalid_stage_extra(stage: Stage, extra: dict[str, object]) -> None:
@@ -224,7 +241,7 @@ def test_connect_extra_keeps_first_method() -> None:
     run = apply_update(
         make_run(now),
         ProgressUpdate(
-            stage=Stage.CONNECT_MCP,
+            stage=Stage.CONNECT_AGENT,
             status=StageStatus.COMPLETED,
             extra=ConnectExtra(method="cli"),
         ),
@@ -233,15 +250,15 @@ def test_connect_extra_keeps_first_method() -> None:
     run = apply_update(
         run,
         ProgressUpdate(
-            stage=Stage.CONNECT_MCP,
+            stage=Stage.CONNECT_AGENT,
             status=StageStatus.COMPLETED,
             extra=ConnectExtra(method="mcp"),
         ),
         now,
     )
 
-    extra = get_stage_definition(Stage.CONNECT_MCP).extra_from(
-        run.stages[STAGE_INDEX[Stage.CONNECT_MCP]]
+    extra = get_stage_definition(Stage.CONNECT_AGENT).extra_from(
+        run.stages[STAGE_INDEX[Stage.CONNECT_AGENT]]
     )
     assert extra == ConnectExtra(method="cli")
 
@@ -418,7 +435,7 @@ def test_expired_run_rejects_updates() -> None:
     with pytest.raises(OnboardingRunExpired, match="expired"):
         apply_update(
             run,
-            ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+            ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
             now,
         )
 
@@ -611,7 +628,7 @@ def test_expired_run_rejects_update() -> None:
     with pytest.raises(ValueError, match="expired"):
         apply_update(
             run,
-            ProgressUpdate(stage=Stage.CONNECT_MCP, status=StageStatus.COMPLETED),
+            ProgressUpdate(stage=Stage.CONNECT_AGENT, status=StageStatus.COMPLETED),
             now,
         )
 
