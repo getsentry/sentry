@@ -298,6 +298,26 @@ describe('InvestigationEntityHeader', () => {
       expect(screen.getByText('Ivy Sanders Schneider')).toBeInTheDocument();
     });
 
+    it("shows a manual investigation's prompt in a tooltip beside who started it", async () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            source: {
+              type: 'manual',
+              ref: {},
+              revision: null,
+              prompt: 'Why is checkout slow?',
+            },
+            trigger: {type: 'user', user: UserFixture({name: 'Ivy Sanders Schneider'})},
+          })}
+        />
+      );
+      expect(screen.getByText('Ivy Sanders Schneider')).toBeInTheDocument();
+      await userEvent.hover(screen.getByText('Manual investigation'));
+      expect(await screen.findByText('Why is checkout slow?')).toBeInTheDocument();
+    });
+
     it('falls back to the source type for a trigger type it does not know', () => {
       render(
         <InvestigationEntityHeader
