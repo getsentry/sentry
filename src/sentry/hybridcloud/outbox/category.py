@@ -371,7 +371,6 @@ class OutboxScope(IntEnum):
             OutboxCategory.API_APPLICATION_UPDATE,
             OutboxCategory.SENTRY_APP_INSTALLATION_UPDATE,
             OutboxCategory.SENTRY_APP_UPDATE,
-            OutboxCategory.SERVICE_HOOK_UPDATE,
             OutboxCategory.SENTRY_APP_DELETE,
             OutboxCategory.SENTRY_APP_INSTALLATION_DELETE,
         },
@@ -399,7 +398,7 @@ class OutboxScope(IntEnum):
             OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED,
         },
     )
-    SENTRY_APP_INSTALLATION_SCOPE = scope_categories(16, set())
+    SENTRY_APP_INSTALLATION_SCOPE = scope_categories(16, {OutboxCategory.SERVICE_HOOK_UPDATE})
 
     def __str__(self) -> str:
         return self.name

@@ -245,8 +245,8 @@ class SentryAppUpdater:
                     )
 
                     ControlOutbox(
-                        shard_scope=OutboxScope.APP_SCOPE,
-                        shard_identifier=self.sentry_app.id,
+                        shard_scope=OutboxScope.SENTRY_APP_INSTALLATION_SCOPE,
+                        shard_identifier=installation.id,
                         object_identifier=installation.id,
                         category=OutboxCategory.SERVICE_HOOK_UPDATE,
                         cell_name=installation_org_id_to_cell_name[installation.organization_id],
