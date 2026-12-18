@@ -6,6 +6,7 @@ minutes, so this is where narrower buckets are added up into them.
 
 from __future__ import annotations
 
+import zlib
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 
@@ -30,6 +31,16 @@ from sentry.anomaly_detection.streaming.history import (
 
 # The counts that error and failed-request rates are derived from.
 _RATE_INPUTS = frozenset({Signal.REQUESTS, Signal.ERRORS, Signal.FAILED_REQUESTS})
+
+
+# Made up, and unrelated to any real organization.
+_FAKE_ORGANIZATION_IDS = (90210417, 90233861, 90275092, 90318654, 90346170, 90389523, 90402738)
+
+
+def fake_organization_id(project_id: int) -> int:
+    """Stand in for looking up a project's organization: always the same one per project."""
+    digest = zlib.crc32(str(project_id).encode("ascii"))
+    return _FAKE_ORGANIZATION_IDS[digest % len(_FAKE_ORGANIZATION_IDS)]
 
 
 def rate_shift_window_minutes(config: RateShiftTrackerConfig) -> int:
@@ -109,7 +120,9 @@ class RateShifts(BaseModel):
             state={series.key: series.to_state() for series in self.active},
         )
         events = [
-            EpisodeEvent.from_action(action, minute, episode)
+            EpisodeEvent.from_action(
+                fake_organization_id(episode.series_key.project_id), action, minute, episode
+            )
             for action, episode in tracker.step(minute)
         ]
         self.active = [

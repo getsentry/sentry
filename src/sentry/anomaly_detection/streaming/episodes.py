@@ -15,7 +15,7 @@ from sentry.anomaly_detection.contracts import (
 )
 from sentry.anomaly_detection.streaming.observation import Progress
 
-# Dev-only topic, keyed by project ID. It isn't registered in sentry-kafka-schemas.
+# Dev-only topic, keyed by organization ID, since episodes are grouped across its projects. It isn't registered in sentry-kafka-schemas.
 EPISODES_TOPIC = "ad2-episodes"
 
 
@@ -48,6 +48,7 @@ class EpisodeEvent(BaseModel):
     start, minute, action) once.
     """
 
+    organization_id: int
     action: EpisodeActionKind
     # The minute that decided it, which can be well after the episode's start.
     minute: datetime
@@ -55,9 +56,14 @@ class EpisodeEvent(BaseModel):
 
     @classmethod
     def from_action(
-        cls, action: EpisodeActionKind, minute: Minute, episode: Episode
+        cls, organization_id: int, action: EpisodeActionKind, minute: Minute, episode: Episode
     ) -> EpisodeEvent:
-        return cls(action=action, minute=minute, episode=EpisodeValues.from_episode(episode))
+        return cls(
+            organization_id=organization_id,
+            action=action,
+            minute=minute,
+            episode=EpisodeValues.from_episode(episode),
+        )
 
 
 class EpisodeMessage(BaseModel):

@@ -25,6 +25,7 @@ from sentry.anomaly_detection.streaming.aggregate import ProjectBucket, SeriesMe
 from sentry.anomaly_detection.streaming.consumers import DetectEpisodes
 from sentry.anomaly_detection.streaming.detect import (
     DetectorState,
+    fake_organization_id,
     minute_rows,
     rate_shift_window_minutes,
 )
@@ -124,7 +125,7 @@ def test_matches_one_tracker_over_the_whole_series() -> None:
     for index in range(END):
         minute = START + index * MINUTE
         expected.extend(
-            EpisodeEvent.from_action(action, minute, episode)
+            EpisodeEvent.from_action(fake_organization_id(1), action, minute, episode)
             for action, episode in tracker.step(minute)
         )
 
@@ -164,6 +165,13 @@ def test_restoring_a_dump_and_replaying_matches_an_uninterrupted_run(
     assert restored == uninterrupted
 
 
+def test_fake_organizations_are_stable_and_shared_between_projects() -> None:
+    organization_ids = [fake_organization_id(project_id) for project_id in range(1, 101)]
+
+    assert organization_ids == [fake_organization_id(project_id) for project_id in range(1, 101)]
+    assert len(set(organization_ids)) == 7
+
+
 def test_a_minute_with_an_unknown_bucket_is_unknown() -> None:
     window = SeriesWindow(REQUESTS, START, 30_000, [None, 1.0, 2.0, 3.0])
 
@@ -189,7 +197,11 @@ def test_strategy_produces_episodes_then_progress_and_commits_low_water() -> Non
         produced.append(stored.payload)
     decoded = [EpisodeMessage.parse_raw(payload.value) for payload in produced]
     events = [(p.key, m.event) for p, m in zip(produced, decoded) if m.event is not None]
-    assert [(key, event.action) for key, event in events] == [(b"1", "open"), (b"1", "close")]
+    org_id = fake_organization_id(1)
+    assert [(key, event.organization_id, event.action) for key, event in events] == [
+        (str(org_id).encode(), org_id, "open"),
+        (str(org_id).encode(), org_id, "close"),
+    ]
 
     # Progress for a minute follows the episodes it decided.
     opened = next(index for index, message in enumerate(decoded) if message.event is not None)

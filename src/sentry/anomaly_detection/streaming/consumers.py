@@ -10,7 +10,8 @@ project and bucket. `ad2-log-series-buckets` logs those values.
 
 `ad2-detect-episodes` keeps the last few hours of each series from them, checks each
 minute for rate shifts as it completes, and produces changes to episodes to
-`ad2-episodes`. `ad2-log-episodes` logs those.
+`ad2-episodes`, keyed by organization ID (a fake one for now). `ad2-log-episodes` logs
+those.
 
 Each stage also sends `Progress` for its input partitions to every partition of its
 output topic. The aggregator closes buckets against the slowest extraction source,
@@ -554,7 +555,7 @@ class DetectEpisodes(ProcessingStrategy[KafkaPayload]):
     def _advance(self, index: int) -> None:
         checked_through_ms = self.state.checked_through_ms(index)
         for event in self.state.advance(index, self.config):
-            key = str(event.episode.series_key.project_id).encode("ascii")
+            key = str(event.organization_id).encode("ascii")
             payload = self._payload(key, EpisodeMessage(event=event))
             self.futures.append(self.producer.produce(self.output_topic, payload))
         through_ms = self.state.checked_through_ms(index)
@@ -645,6 +646,7 @@ def _log_episode_message(message: Message[KafkaPayload]) -> None:
     logger.info(
         "ad2.episode",
         extra={
+            "organization_id": event.organization_id,
             "action": event.action,
             "minute": event.minute.isoformat(),
             "series": str(episode.series_key),
