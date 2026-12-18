@@ -4,7 +4,6 @@ import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 import {Badge} from '@sentry/scraps/badge';
 import {DrawerBody, DrawerHeader} from '@sentry/scraps/drawer';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
@@ -27,7 +26,7 @@ import {
 import {
   unexpectedDroppedShare,
   type AskSeerHandler,
-  type DroppedDataScope,
+  type DroppedOutcomeFilter,
 } from 'sentry/components/droppedData/outcomeSections';
 import {
   useDroppedData,
@@ -77,7 +76,7 @@ export function ChartContextDrawer({
   showDroppedDataTab = true,
 }: ChartContextDrawerProps) {
   const organization = useOrganization();
-  const [scope, setScope] = useState<DroppedDataScope>('unexpected');
+  const [outcomeFilter, setOutcomeFilter] = useState<DroppedOutcomeFilter>('unexpected');
   const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
   const hasDroppedDataTab =
     showDroppedDataTab &&
@@ -106,36 +105,15 @@ export function ChartContextDrawer({
     };
   }, [stats, annotationKinds]);
 
-  const scopeControl =
-    tab === 'dropped-data' ? (
-      <SegmentedControl
-        aria-label={t('Filter dropped events')}
-        size="xs"
-        value={scope}
-        onChange={nextScope => {
-          setScope(nextScope);
-          trackAnalytics('explore.dropped_data.scope_toggled', {
-            organization,
-            dataset,
-            source,
-            scope: nextScope,
-          });
-        }}
-      >
-        <SegmentedControl.Item key="unexpected">{t('Unexpected')}</SegmentedControl.Item>
-        <SegmentedControl.Item key="all">{t('All')}</SegmentedControl.Item>
-      </SegmentedControl>
-    ) : null;
-
   const droppedDataPanel = (
     <DroppedDataPanel
       dataset={dataset}
       interval={interval}
       projects={projects}
-      scope={scope}
+      outcomeFilter={outcomeFilter}
       source={source}
       onAskSeer={onAskSeer}
-      onScopeChange={setScope}
+      onOutcomeFilterChange={setOutcomeFilter}
     />
   );
 
@@ -209,7 +187,6 @@ export function ChartContextDrawer({
                   ))}
                 </TabList>
               }
-              actions={scopeControl}
             >
               {tabs.find(({key}) => key === tab)?.panel}
             </ChartContextDrawerLayout>
@@ -218,7 +195,6 @@ export function ChartContextDrawer({
       ) : (
         <ChartContextDrawerLayout
           title={<Text size="md">{droppedAndFilteredLabel(dataset)}</Text>}
-          actions={scopeControl}
         >
           {droppedDataPanel}
         </ChartContextDrawerLayout>
@@ -235,25 +211,17 @@ interface ChartContextTabItem {
 }
 
 interface ChartContextDrawerLayoutProps {
-  actions: ReactNode;
   children: ReactNode;
   title: ReactNode;
 }
 
-function ChartContextDrawerLayout({
-  title,
-  actions,
-  children,
-}: ChartContextDrawerLayoutProps) {
+function ChartContextDrawerLayout({title, children}: ChartContextDrawerLayoutProps) {
   return (
     <Fragment>
       <DrawerHeader>
-        <Flex flex="1" align="center" justify="between" gap="md" paddingRight="lg">
-          <Container flex="1" minWidth="0">
-            {title}
-          </Container>
-          {actions}
-        </Flex>
+        <Container flex="1" minWidth="0" paddingRight="lg">
+          {title}
+        </Container>
       </DrawerHeader>
       <Stack flex="1" padding="0">
         {props => <DrawerBody {...props}>{children}</DrawerBody>}
