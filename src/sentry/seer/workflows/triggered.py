@@ -158,6 +158,8 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             case _:
                 assert_never(selection)
 
+        if config.backing_workflow_id is None:
+            raise WorkflowUpdateError("The automation's workflow was deleted.")
         if self.connect_monitors(config.backing_workflow_id, wanted) != wanted:
             update.mark_related_changed()
 
