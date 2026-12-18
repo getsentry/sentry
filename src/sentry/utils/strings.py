@@ -118,12 +118,15 @@ valid_dot_atom_characters = frozenset(string.ascii_letters + string.digits + ".!
 
 def is_valid_dot_atom(value: str) -> bool:
     """Validate an input string as an RFC 2822 dot-atom-text value."""
-    return (
-        isinstance(value, str)  # must be a string type
-        and not value[0] == "."
-        and not value[-1] == "."  # cannot start or end with a dot
-        and set(value).issubset(valid_dot_atom_characters)
-    )  # can only contain valid characters
+    if not isinstance(value, str) or not value:
+        return False
+    # RFC 2822 dot-atom-text is 1*atext *("." 1*atext): every
+    # dot-separated segment must be non-empty, which also rejects
+    # leading, trailing, and consecutive dots.
+    return all(
+        segment and set(segment).issubset(valid_dot_atom_characters)
+        for segment in value.split(".")
+    )
 
 
 def count_sprintf_parameters(string: str) -> int:
