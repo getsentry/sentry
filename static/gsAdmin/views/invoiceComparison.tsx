@@ -1,7 +1,7 @@
 import {Fragment, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query';
-import {parseAsString, useQueryState} from 'nuqs';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag, type TagProps} from '@sentry/scraps/badge';
@@ -20,8 +20,6 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getCells} from 'sentry/utils/cells';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 type RowStatus =
   | 'match'
@@ -200,8 +198,7 @@ function utcDay(ms: number): string {
 }
 
 // The URL carries days only. Anything else is ignored.
-function parseDayParam(value: unknown): string | undefined {
-  const day = firstQueryValue(value);
+function parseDayParam(day: string | null): string | undefined {
   return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && utcDay(Date.parse(day)) === day
     ? day
     : undefined;
@@ -210,20 +207,13 @@ function parseDayParam(value: unknown): string | undefined {
 const PAGE_SIZE_OPTIONS: readonly number[] = [25, 50, 100, 250];
 const DEFAULT_PAGE_SIZE = 50;
 
-function firstQueryValue(value: unknown): string | undefined {
-  if (Array.isArray(value)) {
-    return value[0];
-  }
-  return typeof value === 'string' ? value : undefined;
-}
-
-function parsePageParam(value: unknown): number {
-  const n = Number(firstQueryValue(value));
+function parsePageParam(value: string | null): number {
+  const n = Number(value);
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
 }
 
-function parsePageSizeParam(value: unknown): number {
-  const n = Number(firstQueryValue(value));
+function parsePageSizeParam(value: string | null): number {
+  const n = Number(value);
   return PAGE_SIZE_OPTIONS.includes(n) ? n : DEFAULT_PAGE_SIZE;
 }
 
@@ -231,8 +221,8 @@ const DEFAULT_MIN_MISMATCH_DOLLARS = 1;
 
 // A non-negative dollar amount, or undefined. `Number('')` is 0, so an
 // empty field would otherwise silently mean "show every mismatch".
-function parseDollars(value: unknown): number | undefined {
-  const raw = firstQueryValue(value)?.trim();
+function parseDollars(value: string | null): number | undefined {
+  const raw = value?.trim();
   if (!raw) {
     return undefined;
   }
@@ -242,21 +232,25 @@ function parseDollars(value: unknown): number | undefined {
 
 export function InvoiceComparison() {
   const cells = getCells();
-  const location = useLocation();
-  const navigate = useNavigate();
 
   // URL is the source of truth for everything that affects the query and
   // the displayed paginator state, so refresh / share-link reproduces the
   // exact view. Local state only tracks what the user is typing in the
   // date inputs before they click Run.
-  const [queryRegion, setQueryRegion] = useQueryState('region', parseAsString);
-  const cell = cells.find(c => c.name === queryRegion) ?? cells[0] ?? null;
-  const queryStart = parseDayParam(location.query.start);
-  const queryEnd = parseDayParam(location.query.end);
-  const rowsPage = parsePageParam(location.query.rows_page);
-  const pageSize = parsePageSizeParam(location.query.page_size);
-  const minMismatch =
-    parseDollars(location.query.min_mismatch) ?? DEFAULT_MIN_MISMATCH_DOLLARS;
+  const [query, setQuery] = useQueryStates({
+    region: parseAsString,
+    start: parseAsString,
+    end: parseAsString,
+    rows_page: parseAsString,
+    page_size: parseAsString,
+    min_mismatch: parseAsString,
+  });
+  const cell = cells.find(c => c.name === query.region) ?? cells[0] ?? null;
+  const queryStart = parseDayParam(query.start);
+  const queryEnd = parseDayParam(query.end);
+  const rowsPage = parsePageParam(query.rows_page);
+  const pageSize = parsePageSizeParam(query.page_size);
+  const minMismatch = parseDollars(query.min_mismatch) ?? DEFAULT_MIN_MISMATCH_DOLLARS;
 
   // Without a window in the URL (first visit, or a link that only carries
   // pagination params) query yesterday, the last complete UTC day, so the
@@ -329,18 +323,11 @@ export function InvoiceComparison() {
   // API and UI actually use — and refresh / share-links reproduce the
   // intended view. Done eagerly (not gated on `data`) since the validity
   // check is purely client-side.
-  const rawPageSize = firstQueryValue(location.query.page_size);
   useEffect(() => {
-    if (rawPageSize !== undefined && rawPageSize !== String(pageSize)) {
-      navigate(
-        {
-          pathname: location.pathname,
-          query: {...location.query, ...pinnedWindow, page_size: String(pageSize)},
-        },
-        {replace: true}
-      );
+    if (query.page_size !== null && query.page_size !== String(pageSize)) {
+      setQuery({...pinnedWindow, page_size: String(pageSize)});
     }
-  }, [rawPageSize, pageSize, navigate, location.pathname, location.query, pinnedWindow]);
+  }, [query.page_size, pageSize, setQuery, pinnedWindow]);
 
   // If the backend clamped our requested page (e.g. user landed on
   // ?rows_page=99 against a 2-page result), rewrite the URL to the
@@ -354,28 +341,10 @@ export function InvoiceComparison() {
     if (!data || isPlaceholderData) {
       return;
     }
-    const fixes: Record<string, string> = {};
     if (data.summary.rows_page !== rowsPage) {
-      fixes.rows_page = String(data.summary.rows_page);
+      setQuery({...pinnedWindow, rows_page: String(data.summary.rows_page)});
     }
-    if (Object.keys(fixes).length > 0) {
-      navigate(
-        {
-          pathname: location.pathname,
-          query: {...location.query, ...pinnedWindow, ...fixes},
-        },
-        {replace: true}
-      );
-    }
-  }, [
-    data,
-    isPlaceholderData,
-    rowsPage,
-    navigate,
-    location.pathname,
-    location.query,
-    pinnedWindow,
-  ]);
+  }, [data, isPlaceholderData, rowsPage, setQuery, pinnedWindow]);
 
   // The endpoint returns rows pre-sorted (mismatches first, then |delta_pct|
   // desc); this component does not re-sort. See AdminInvoiceComparisonEndpoint
@@ -383,25 +352,17 @@ export function InvoiceComparison() {
   const rows = data?.rows ?? [];
 
   const setRowsPage = (page: number) => {
-    navigate({
-      pathname: location.pathname,
-      query: {...location.query, ...pinnedWindow, rows_page: String(page)},
-    });
+    setQuery({...pinnedWindow, rows_page: String(page)}, {history: 'push'});
   };
 
   const setPageSize = (size: number) => {
     // Changing page size with a non-1 page is almost never what the user
     // wants — the offset they were viewing maps to a different position in
     // the resized list. Reset the paginator.
-    navigate({
-      pathname: location.pathname,
-      query: {
-        ...location.query,
-        ...pinnedWindow,
-        page_size: String(size),
-        rows_page: '1',
-      },
-    });
+    setQuery(
+      {...pinnedWindow, page_size: String(size), rows_page: '1'},
+      {history: 'push'}
+    );
   };
 
   const onSubmit = () => {
@@ -411,17 +372,16 @@ export function InvoiceComparison() {
     // Re-running the comparison persists the chosen window to the URL and
     // resets the paginator — the new window's result set is unrelated to
     // the previous one's page number.
-    navigate({
-      pathname: location.pathname,
-      query: {
-        ...location.query,
+    setQuery(
+      {
         start: startInput,
         end: endInput,
         rows_page: '1',
         page_size: String(pageSize),
         min_mismatch: String(minMismatchInputValue),
       },
-    });
+      {history: 'push'}
+    );
   };
 
   return (
@@ -454,7 +414,7 @@ export function InvoiceComparison() {
                 )}
                 value={cell?.name ?? ''}
                 options={cells.map(c => ({label: c.name, value: c.name}))}
-                onChange={opt => setQueryRegion(opt.value)}
+                onChange={opt => setQuery({region: opt.value})}
               />
             </Stack>
             <Stack gap="xs">
@@ -732,7 +692,7 @@ const Table = styled('table')`
   }
   th {
     font-weight: 600;
-    background: ${p => p.theme.tokens.background.secondary};
+    background: ${p => p.theme.tokens.background.primary};
   }
 `;
 

@@ -4,11 +4,11 @@ import styled from '@emotion/styled';
 import {Grid} from '@sentry/scraps/layout';
 
 import {Placeholder} from 'sentry/components/placeholder';
+import {NoRowRenderer} from 'sentry/components/replays/layout/noRowRenderer';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {t} from 'sentry/locale';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCurrentHoverTime';
-import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
 
 import {MemoryChart} from './memoryChart';
 

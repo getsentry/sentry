@@ -10,11 +10,15 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {trackAnalytics} from 'sentry/utils/analytics';
 
 import {OrganizationDropdown} from './organizationDropdown';
+
+jest.mock('sentry/utils/analytics');
 
 describe('OrganizationDropdown', () => {
   const organization = OrganizationFixture({
@@ -37,6 +41,9 @@ describe('OrganizationDropdown', () => {
     expect(screen.getAllByText('Organization Name')).toHaveLength(1);
     expect(screen.getByText('0 Projects')).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', {name: 'Settings'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitemradio', {name: 'Subscription'})
+    ).not.toBeInTheDocument();
   });
 
   it('does not link to project creation when creation is disabled', async () => {
@@ -187,6 +194,9 @@ describe('OrganizationDropdown', () => {
         .map(item => item.textContent)
     ).toEqual(['project-a', 'project-b']);
 
+    // The bookmark button has keyboard focus, so its tooltip takes the first Escape
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     await userEvent.keyboard('{Escape}');
     await userEvent.click(toggle);
 
@@ -234,6 +244,9 @@ describe('OrganizationDropdown', () => {
 
     expect(getSubmenuOrder()).toEqual(['project-a', 'project-b']);
 
+    // The bookmark button has keyboard focus, so its tooltip takes the first Escape
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     await userEvent.keyboard('{Escape}');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(toggle);
@@ -449,5 +462,63 @@ describe('OrganizationDropdown', () => {
     expect(inactiveGroup).not.toContainElement(
       screen.getByRole('menuitemradio', {name: /Org 1/})
     );
+  });
+
+  describe('Subscription', () => {
+    beforeEach(() => {
+      registerOverride('react-hook:use-billing-navigation-config', () => ({
+        id: 'settings-usage-billing',
+        name: 'Usage & Billing',
+        items: [
+          {
+            path: '/settings/:orgId/billing/',
+            title: 'Subscription',
+            id: 'subscription',
+            show: ({access}) => !!access?.has('org:billing'),
+          },
+        ],
+      }));
+    });
+
+    afterEach(() => {
+      registerOverride('react-hook:use-billing-navigation-config', () => null);
+    });
+
+    it('links to the subscription page when the settings nav shows it', async () => {
+      render(<OrganizationDropdown />, {
+        organization: OrganizationFixture({
+          ...organization,
+          access: [...organization.access, 'org:billing'],
+        }),
+      });
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Toggle organization menu'})
+      );
+      const subscription = screen.getByRole('menuitemradio', {name: 'Subscription'});
+      expect(subscription).toHaveAttribute(
+        'href',
+        `/settings/${organization.slug}/billing/`
+      );
+
+      await userEvent.click(subscription);
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'settings.entry_point_clicked',
+        expect.objectContaining({entry_point: 'org_menu_subscription'})
+      );
+    });
+
+    it('hides Subscription when the settings nav hides it', async () => {
+      render(<OrganizationDropdown />, {organization});
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Toggle organization menu'})
+      );
+
+      expect(screen.getByRole('menuitemradio', {name: 'Settings'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Subscription'})
+      ).not.toBeInTheDocument();
+    });
   });
 });

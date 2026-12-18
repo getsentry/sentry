@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import NotRequired
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.db import IntegrityError, router, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
@@ -671,7 +671,7 @@ E.g. `['release', 'environment']`""",
 
 class RelaxedProjectPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "project_meta:read"],
         "POST": ["project:write", "project:admin"],
         # PUT checks for permissions based on fields
         "PUT": ["project:read", "project:write", "project:admin"],

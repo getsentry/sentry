@@ -7,6 +7,11 @@ import {Redirect} from 'sentry/components/redirect';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+  makeAutomationEditPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
@@ -16,15 +21,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
-  makeAutomationBasePathname,
-  makeAutomationDetailsPathname,
-  makeAutomationEditPathname,
-} from 'sentry/views/automations/pathnames';
-import {
   makeMonitorBasePathname,
   makeMonitorCreatePathname,
   makeMonitorDetailsPathname,
   makeMonitorEditPathname,
+  makeMonitorTypePathname,
 } from 'sentry/views/detectors/pathnames';
 import {getMetricMonitorUrl} from 'sentry/views/insights/common/utils/getMetricMonitorUrl';
 
@@ -56,6 +57,12 @@ interface AlertRuleDetector {
   alertRuleId: string | null;
   detectorId: string;
   ruleId: string | null;
+}
+
+interface MonitorDetector {
+  detectorId: string;
+  monitorSlug: string;
+  projectSlug: string;
 }
 
 interface IncidentGroupOpenPeriod {
@@ -286,6 +293,57 @@ export function DetectorEditRedirect({children}: RedirectProps) {
   }
 
   return children;
+}
+
+function CronMonitorRedirect({
+  makeRedirectPath,
+}: {
+  makeRedirectPath: (orgSlug: string, detectorId: string) => string;
+}) {
+  const organization = useOrganization();
+  const {projectId, monitorSlug} = useParams<{monitorSlug: string; projectId: string}>();
+  const redirectsDisabled = organization.features.includes(
+    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
+  );
+
+  const {data: monitorDetector, isPending} = useQuery({
+    ...apiOptions.as<MonitorDetector>()(
+      '/organizations/$organizationIdOrSlug/monitor-detector/',
+      {
+        path: redirectsDisabled ? skipToken : {organizationIdOrSlug: organization.slug},
+        query: {project: projectId, monitor_slug: monitorSlug},
+        staleTime: 0,
+      }
+    ),
+    retry: false,
+  });
+
+  const cronMonitorsListPath = makeMonitorTypePathname(
+    organization.slug,
+    'monitor_check_in_failure'
+  );
+
+  if (redirectsDisabled) {
+    return <Redirect to={cronMonitorsListPath} />;
+  }
+  if (isPending) {
+    return <LoadingIndicator />;
+  }
+  if (monitorDetector) {
+    return (
+      <Redirect to={makeRedirectPath(organization.slug, monitorDetector.detectorId)} />
+    );
+  }
+
+  return <Redirect to={cronMonitorsListPath} />;
+}
+
+export function CronMonitorDetailsRedirect() {
+  return <CronMonitorRedirect makeRedirectPath={makeMonitorDetailsPathname} />;
+}
+
+export function CronMonitorEditRedirect() {
+  return <CronMonitorRedirect makeRedirectPath={makeMonitorEditPathname} />;
 }
 
 const getDetectionType = (type: string | undefined): string | undefined => {

@@ -1,4 +1,4 @@
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
+import type {ReplayRecord} from 'sentry/types/replay';
 
 import type {BreadcrumbFrame} from './types';
 

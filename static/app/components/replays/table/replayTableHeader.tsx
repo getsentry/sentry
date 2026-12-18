@@ -6,10 +6,10 @@ import {Flex} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {t, tct, tn} from 'sentry/locale';
+import type {ReplayListRecord} from 'sentry/types/replay';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {ListItemSelectedState} from 'sentry/utils/list/listItemSelectedState';
 import {useListItemCheckboxContext} from 'sentry/utils/list/useListItemCheckboxState';
-import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
 
 import {DeleteReplays} from './deleteReplays';
 import {ReplayBulkViewedActions} from './replayBulkViewedActions';

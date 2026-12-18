@@ -3,10 +3,11 @@ import {useCallback, useMemo} from 'react';
 import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import {decodeList, decodeScalar} from 'sentry/utils/queryString';
+import {filterItems} from 'sentry/utils/replays/filterItems';
 import {useFiltersInLocationQuery} from 'sentry/utils/replays/hooks/useFiltersInLocationQuery';
 import {getFrameMethod, getFrameStatus} from 'sentry/utils/replays/resourceFrame';
 import type {SpanFrame} from 'sentry/utils/replays/types';
-import {filterItems, operationName} from 'sentry/views/explore/replays/detail/utils';
+import {operationName} from 'sentry/views/explore/replays/detail/utils';
 
 export interface NetworkSelectOption extends SelectOption<string> {
   qs: 'f_n_method' | 'f_n_status' | 'f_n_type';

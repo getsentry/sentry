@@ -27,6 +27,7 @@ export function UnixTimestamp({
   return (
     <Tooltip
       maxWidth={RELATIVE_TIME_MAX_WIDTH}
+      aria-label={t('Timestamp')}
       title={<RelativeTime date={seconds * 1000} label={label} showSeconds />}
     >
       <span>{children ?? String(value)}</span>

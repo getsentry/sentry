@@ -12,7 +12,7 @@ from functools import partial
 from multiprocessing.sharedctypes import Synchronized
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies.abstract import MessageRejected, ProcessingStrategy

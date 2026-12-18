@@ -30,6 +30,7 @@ from statistics import median
 from typing import TYPE_CHECKING, NamedTuple
 
 import msgspec
+from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
 from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
@@ -198,6 +199,7 @@ def _key(organization_id: int, day: datetime) -> str:
     return org_key(organization_id, "shape", "v1", day.date().isoformat())
 
 
+@traces.trace
 def store(organization_id: int, shapes: DailyShapes) -> None:
     before = shapes.users.get(shapes.day - DAY, {})
     current = shapes.users.get(shapes.day, {})
@@ -212,10 +214,11 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
         )
     )
     blob = zlib.compress(payload)
-    metrics.distribution("anomaly_detection.shapes.bytes", len(blob))
+    metrics.distribution("anomaly_detection.shapes.bytes", len(blob), sample_rate=1.0)
     client().set(_key(organization_id, shapes.day), blob, ex=SHAPE_TTL)
 
 
+@traces.trace
 def load(organization_id: int, day: datetime) -> DailyShapes | None:
     """The organization's shapes for `day`, or None if they weren't built or are unreadable."""
     day = day_of(day)
@@ -225,7 +228,7 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     try:
         stored = _decoder.decode(zlib.decompress(blob))
     except (zlib.error, msgspec.DecodeError):
-        metrics.incr("anomaly_detection.shapes.unreadable")
+        metrics.incr("anomaly_detection.shapes.unreadable", sample_rate=1.0)
         return None
     first_hour = as_hour(day - DAY)
     users: dict[datetime, dict[Service, float]] = {first_hour: {}, day: {}}
@@ -241,13 +244,10 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     )
 
 
-def build_shapes(
+def collect_shapes(
     organization: Organization, projects: Sequence[Project], day: datetime
-) -> DailyShapes | None:
-    """Collect the hourly history behind `day` and store the organization's shapes.
-
-    One build of an organization's day runs at a time: this returns None while another
-    holds it, and the stored shapes when they already cover `projects`.
+) -> DailyShapes:
+    """Collect the hourly history behind `day` and shape it, storing nothing.
 
     Every series and service belongs to one project, so projects are shaped one at a time
     and merged: the result is the same, but a build holds one project's history at once.
@@ -255,6 +255,23 @@ def build_shapes(
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
+    for project in by_id.values():
+        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        shapes.series.update(part.series)
+        for covered, medians in part.users.items():
+            shapes.users[covered].update(medians)
+    return shapes
+
+
+def build_shapes(
+    organization: Organization, projects: Sequence[Project], day: datetime
+) -> DailyShapes | None:
+    """Collect the hourly history behind `day` and store the organization's shapes.
+
+    One build of an organization's day runs at a time: this returns None while another
+    holds it, and the stored shapes when they already cover `projects`.
+    """
+    by_id = project_map(organization, projects)
     # The lock is released when the build ends, failed or not; its duration only bounds
     # a worker that dies mid-build, and outlasts the build task's deadline.
     lock = locks.get(
@@ -265,18 +282,12 @@ def build_shapes(
     try:
         acquired = lock.acquire()
     except UnableToAcquireLock:
-        metrics.incr("anomaly_detection.shapes.build_running")
+        metrics.incr("anomaly_detection.shapes.build_running", sample_rate=1.0)
         return None
     with acquired:
         stored = load(organization.id, day)
-        if stored is not None and stored.projects >= shapes.projects:
+        if stored is not None and by_id.keys() <= stored.projects:
             return stored
-        for project in by_id.values():
-            part = compute(
-                build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ()
-            )
-            shapes.series.update(part.series)
-            for covered, medians in part.users.items():
-                shapes.users[covered].update(medians)
+        shapes = collect_shapes(organization, projects, day)
         store(organization.id, shapes)
     return shapes

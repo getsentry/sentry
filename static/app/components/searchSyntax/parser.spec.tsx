@@ -8,6 +8,7 @@ import {
   parseSearch,
   TermOperator,
   Token,
+  WildcardOperators,
 } from './parser';
 import {getKeyLabel, getKeyName, stringifyToken} from './utils';
 
@@ -601,15 +602,28 @@ describe('searchSyntax/parser', () => {
     });
   });
 
+  const parseFilter = (query: string, config: Partial<SearchConfig>) => {
+    const filter = parseSearch(query, config)?.find(token => token.type === Token.FILTER);
+    if (filter?.type !== Token.FILTER) {
+      throw new Error('Expected a filter token');
+    }
+    return filter;
+  };
+
   describe('regex filters', () => {
-    const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) => {
-      const filter = parseSearch(query, {allowRegex: true, ...config})?.find(
-        token => token.type === Token.FILTER
-      );
-      if (filter?.type !== Token.FILTER) {
-        throw new Error('Expected a filter token');
-      }
-      return filter;
+    const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) =>
+      parseFilter(query, {allowRegex: true, ...config});
+
+    const parseRegexFiltersInParens = (
+      count: number,
+      config: Partial<SearchConfig> = {}
+    ) => {
+      const filters = Array.from({length: count}, (_, i) => `message://a${i}//`);
+      return parseSearch(`(${filters.join(' ')})`, {
+        allowRegex: true,
+        flattenParenGroups: true,
+        ...config,
+      })?.filter(token => token.type === Token.FILTER);
     };
 
     it('parses a pattern with spaces and parens as a regex filter when allowRegex is set', () => {
@@ -731,7 +745,7 @@ describe('searchSyntax/parser', () => {
 
     it('does not run validateRegexPattern on a pattern that is too long', () => {
       const validateRegexPattern = jest.fn(() => 'missing closing )');
-      const filter = parseRegexFilter(`message://${'a'.repeat(65)}//`, {
+      const filter = parseRegexFilter(`message://${'a'.repeat(257)}//`, {
         validateRegexPattern,
       });
 
@@ -739,6 +753,109 @@ describe('searchSyntax/parser', () => {
         expect.objectContaining({type: InvalidReason.REGEX_PATTERN_TOO_LONG})
       );
       expect(validateRegexPattern).not.toHaveBeenCalled();
+    });
+
+    it('runs validateRegexPattern once per regex filter inside parens', () => {
+      const validateRegexPattern = jest.fn(() => null);
+
+      const filters = parseRegexFiltersInParens(9, {validateRegexPattern});
+
+      expect(filters?.map(filter => filter.invalid)).toEqual(
+        Array.from({length: 9}, () => null)
+      );
+      expect(validateRegexPattern).toHaveBeenCalledTimes(9);
+    });
+
+    it('flags a regex filter after the 16th with the filter limit', () => {
+      const filters = parseRegexFiltersInParens(17);
+
+      expect(filters?.map(filter => filter.invalid)).toEqual([
+        ...Array.from({length: 16}, () => null),
+        {
+          type: InvalidReason.TOO_MANY_REGEX_FILTERS,
+          reason: 'Queries are limited to 16 regex filters.',
+        },
+      ]);
+    });
+  });
+
+  it('validates keys when only aliases are configured', () => {
+    const config = {
+      validateKeys: true,
+      supportedTagAliases: {alias: {key: 'original', name: 'original'}},
+    };
+
+    expect(parseFilter('alias:foo', config).invalid).toBeNull();
+    expect(parseFilter('unknown:foo', config).invalid?.type).toBe(
+      InvalidReason.INVALID_KEY
+    );
+  });
+
+  describe('cross-attribute filters', () => {
+    const parseCrossAttributeFilter = (
+      query: string,
+      config: Partial<SearchConfig> = {}
+    ) => parseFilter(query, {allowCrossAttribute: true, ...config});
+
+    it('parses * filters inside parens and next to boolean operators', () => {
+      const result = parseSearch('(*:foo OR level:error) AND bar', {
+        allowCrossAttribute: true,
+      });
+
+      expect(result?.map(token => token.type)).toEqual([
+        Token.SPACES,
+        Token.LOGIC_GROUP,
+        Token.SPACES,
+        Token.LOGIC_BOOLEAN,
+        Token.SPACES,
+        Token.FREE_TEXT,
+        Token.SPACES,
+      ]);
+      expect(result?.[1]).toEqual(
+        expect.objectContaining({
+          inner: [
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({
+              type: Token.FILTER,
+              key: expect.objectContaining({value: '*'}),
+              value: expect.objectContaining({value: 'foo'}),
+            }),
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({type: Token.LOGIC_BOOLEAN, value: 'OR'}),
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({
+              type: Token.FILTER,
+              key: expect.objectContaining({value: 'level'}),
+            }),
+            expect.objectContaining({type: Token.SPACES}),
+          ],
+        })
+      );
+    });
+
+    it('does not flag the * key when validateKeys is set and supportedTags omits it', () => {
+      const filter = parseCrossAttributeFilter('*:foo', {
+        validateKeys: true,
+        supportedTags: {level: {key: 'level', name: 'level'}},
+      });
+
+      expect(filter.invalid).toBeNull();
+    });
+
+    it.each([
+      '*:foo',
+      '!*:foo',
+      '*:!=foo',
+      '*:>5',
+      '!*:>5',
+      `*:${WildcardOperators.CONTAINS}foo`,
+      `*:${WildcardOperators.CONTAINS}>5`,
+      '!*:[foo,*bar*]',
+      '*://^foo$//',
+    ])('stringifies %s back to its query', query => {
+      const filter = parseCrossAttributeFilter(query, {allowRegex: true});
+
+      expect(stringifyToken(filter)).toBe(query);
     });
   });
 });

@@ -200,6 +200,32 @@ class BaseDetectorTypeValidator(CamelSnakeSerializer[Any]):
             )
         return attrs
 
+    def run_validation(self, data: Any = serializers.empty) -> Any:
+        """
+        Run the usual validation, then check the config against the detector type's schema.
+        """
+        # Inside this `run_validation` call is a call to `validate`, which detector-type-specific
+        # validator classes override. Having schema validation run here, after that `validate` call
+        # (rather than inside it) ensures that any normalization `validate` does happens before the
+        # schema check is hit. At the same time, this entire method runs before those classes'
+        # `create` and `update` methods do, ensuring that any side effects of those methods only
+        # occur once we know we've got valid data.
+        attrs = super().run_validation(data)
+
+        if "config" in attrs:
+            if "type" in attrs:
+                detector_type = attrs["type"]
+            else:
+                # `type` is required on create, so only an update can leave it out
+                assert self.instance is not None
+                detector_type = self.instance.type
+            try:
+                Detector(type=detector_type, config=attrs["config"]).enforce_config_schema()
+            except JSONSchemaValidationError as error:
+                raise serializers.ValidationError({"config": [str(error)]})
+
+        return attrs
+
     def get_quota(self) -> DetectorQuota:
         return DetectorQuota(has_exceeded=False, limit=-1, count=-1)
 

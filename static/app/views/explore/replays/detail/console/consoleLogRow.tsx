@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
 import {IconInfo} from '@sentry/icons/info';
 import {IconWarning} from '@sentry/icons/warning';
-import classNames from 'classnames';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -58,12 +57,13 @@ export function ConsoleLogRow({
     <ConsoleLog
       ref={ref}
       data-index={dataIndex}
-      className={classNames({
-        beforeCurrentTime: hasOccurred,
-        afterCurrentTime: !hasOccurred,
-        beforeHoverTime: currentHoverTime !== undefined && isBeforeHover,
-        afterHoverTime: currentHoverTime !== undefined && !isBeforeHover,
-      })}
+      className={[
+        hasOccurred ? 'beforeCurrentTime' : 'afterCurrentTime',
+        currentHoverTime !== undefined &&
+          (isBeforeHover ? 'beforeHoverTime' : 'afterHoverTime'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
       hasOccurred={hasOccurred}
       level={(frame as ConsoleFrame).level}
       onMouseEnter={() => onMouseEnter(frame)}

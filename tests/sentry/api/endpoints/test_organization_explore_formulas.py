@@ -168,7 +168,7 @@ class TestFormulaDetails(BaseFormulaTest):
             key="service-account-secret",
         )
         self.formula_object["name"] = "formula.by_service_account"
-        with self.feature({**self.feature_flags, "organizations:service-accounts": True}):
+        with self.feature(self.feature_flags):
             response = self.client.put(
                 reverse("sentry-api-0-explore-formulas-detail", args=[self.org.slug, formula.id]),
                 data=self.formula_object,
@@ -324,7 +324,7 @@ class TestFormulas(BaseFormulaTest):
             key="service-account-secret",
         )
         self.formula_object["name"] = "formula.by_service_account"
-        with self.feature({**self.feature_flags, "organizations:service-accounts": True}):
+        with self.feature(self.feature_flags):
             response = self.client.post(
                 self.url,
                 data=self.formula_object,

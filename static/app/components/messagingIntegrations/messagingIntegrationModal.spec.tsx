@@ -3,12 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {MessagingIntegrationModal} from './messagingIntegrationModal';
 import {MessagingIntegrationAnalyticsView} from './setupMessagingIntegrationButton';
@@ -30,7 +25,6 @@ describe('MessagingIntegrationModal', () => {
       headerContent="Connect with a messaging tool"
       bodyContent="Receive alerts and digests right where you work."
       providers={providers}
-      CloseButton={makeCloseButton(() => {})}
       Footer={ModalFooter}
       analyticsView={MessagingIntegrationAnalyticsView.PROJECT_CREATION}
       {...props}

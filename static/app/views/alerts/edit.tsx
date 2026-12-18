@@ -13,12 +13,11 @@ import {UptimeRulesEdit} from 'sentry/views/detectors/components/uptime/edit';
 
 import {BuilderBreadCrumbs} from './builder/builderBreadCrumbs';
 import {useAlertBuilderOutlet} from './builder/projectProvider';
-import {CronRulesEdit} from './rules/crons/edit';
 import {CombinedAlertType} from './types';
 
 type RouteParams = {projectId: string; ruleId: string};
 
-export default function ProjectAlertsEditor() {
+export function ProjectAlertsEditor() {
   const organization = useOrganization();
   const location = useLocation();
   const params = useParams<RouteParams>();
@@ -28,7 +27,6 @@ export default function ProjectAlertsEditor() {
 
   const alertTypeUrls = [
     {url: '/alerts/uptime-rules/', type: CombinedAlertType.UPTIME},
-    {url: '/alerts/crons-rules/', type: CombinedAlertType.CRONS},
   ] as const;
 
   const alertType = alertTypeUrls.find(({url}) => location.pathname.includes(url))?.type;
@@ -49,13 +47,6 @@ export default function ProjectAlertsEditor() {
           <UptimeRulesEdit
             params={params}
             organization={organization}
-            onChangeTitle={setTitle}
-          />
-        )}
-        {alertType === CombinedAlertType.CRONS && (
-          <CronRulesEdit
-            organization={organization}
-            project={project}
             onChangeTitle={setTitle}
           />
         )}

@@ -17,12 +17,12 @@ import {ToolOutput} from 'sentry/components/ai/toolDetails/toolOutput';
 import {parseToolOutput} from 'sentry/components/ai/toolDetails/toolOutputData';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tn} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {capitalize} from 'sentry/utils/string/capitalize';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useTraceItemDetails} from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getNodeTimeBounds} from 'sentry/views/insights/pages/agents/components/aiSpanList';
 import {AiSpanStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
 import {EvaluationResultSummary} from 'sentry/views/insights/pages/agents/components/evaluationContent';
@@ -581,10 +581,14 @@ function OutputTab({
   attributes: SpanAttributes;
   node: AITraceSpanNode;
 }) {
-  const {reasoningText, responseText, responseObject, toolCalls} = getAIOutputData(
-    node,
-    attributes
-  );
+  const {
+    otherParts,
+    reasoningText,
+    responseText,
+    responseObject,
+    toolCalls,
+    toolResults,
+  } = getAIOutputData(node, attributes);
   const markedToolOutput = getAIToolOutput(node, attributes);
   const hasToolOutput = markedToolOutput !== undefined;
   // Parsed here, like `ToolOutput` does, so the meta matches the parsed output.
@@ -596,7 +600,12 @@ function OutputTab({
   // Reasoning is supplementary to the actual output, so clip it when there is
   // other content; when it is the only output, show it in full.
   const clipReasoning = Boolean(
-    responseText || responseObject || toolCalls || hasToolOutput
+    responseText ||
+    responseObject ||
+    toolCalls ||
+    toolResults ||
+    otherParts ||
+    hasToolOutput
   );
 
   if (
@@ -604,6 +613,8 @@ function OutputTab({
     !responseText &&
     !responseObject &&
     !toolCalls &&
+    !toolResults &&
+    !otherParts &&
     !hasToolOutput
   ) {
     return <EmptySpanTab message={t('No output for this span')} />;
@@ -661,6 +672,30 @@ function OutputTab({
           <SpanTabJson
             key={`${node.id}:tool-calls`}
             value={toolCalls}
+            maxDefaultDepth={AI_SPAN_OUTPUT_JSON_MAX_DEFAULT_DEPTH}
+          />
+        </Fragment>
+      ) : null}
+      {toolResults ? (
+        <Fragment>
+          <TraceDrawerComponents.MultilineTextLabel>
+            {t('Tool Results')}
+          </TraceDrawerComponents.MultilineTextLabel>
+          <SpanTabJson
+            key={`${node.id}:tool-results`}
+            value={toolResults}
+            maxDefaultDepth={AI_SPAN_OUTPUT_JSON_MAX_DEFAULT_DEPTH}
+          />
+        </Fragment>
+      ) : null}
+      {otherParts ? (
+        <Fragment>
+          <TraceDrawerComponents.MultilineTextLabel>
+            {t('Other Parts')}
+          </TraceDrawerComponents.MultilineTextLabel>
+          <SpanTabJson
+            key={`${node.id}:other-parts`}
+            value={otherParts}
             maxDefaultDepth={AI_SPAN_OUTPUT_JSON_MAX_DEFAULT_DEPTH}
           />
         </Fragment>

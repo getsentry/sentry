@@ -5,7 +5,7 @@ from io import BytesIO
 from typing import Any, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 import pydantic
 import zstandard
 from django.db import IntegrityError, router, transaction
@@ -20,10 +20,10 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import (
+    OrganizationArtifactPermission,
     OrganizationEndpoint,
-    OrganizationReleasePermission,
 )
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.endpoints.chunk import ChunkTooLarge, _read_bounded
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.examples.preprod_examples import PreprodExamples
@@ -314,7 +314,7 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
         "DELETE": ApiPublishStatus.PUBLIC,
     }
     idempotent_methods = frozenset()
-    permission_classes = (OrganizationReleasePermission,)
+    permission_classes = (OrganizationArtifactPermission,)
 
     @extend_schema(
         operation_id="deleteOrganizationPreprodArtifactSnapshot",
@@ -821,7 +821,7 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
         "POST": ApiPublishStatus.PUBLIC,
     }
     idempotent_methods = frozenset()
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     rate_limits = RateLimitConfig(
         limit_overrides={

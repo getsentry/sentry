@@ -1,6 +1,2 @@
-import type {ComponentProps} from 'react';
-
-import {InlineCode} from '@sentry/scraps/code/inlineCode';
-
-export {InlineCode};
-export type InlineCodeProps = ComponentProps<typeof InlineCode>;
+// An inline code fragment.
+export {InlineCode, type InlineCodeProps} from '@sentry/scraps/code/inlineCode';

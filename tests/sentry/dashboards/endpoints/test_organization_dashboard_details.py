@@ -136,6 +136,36 @@ class OrganizationDashboardDetailsGetTest(OrganizationDashboardDetailsTestCase):
         assert len(widgets[1]["queries"]) == 1
         self.assert_serialized_widget_query(widgets[1]["queries"][0], self.widget_2_data_1)
 
+    def test_get_preserves_legacy_on_demand_state(self) -> None:
+        states = DashboardWidgetQueryOnDemand.OnDemandExtractionState
+        DashboardWidgetQueryOnDemand.objects.bulk_create(
+            [
+                DashboardWidgetQueryOnDemand(
+                    dashboard_widget_query=self.widget_1_data_1,
+                    spec_version=1,
+                    extraction_state=states.ENABLED_ENROLLED,
+                ),
+                DashboardWidgetQueryOnDemand(
+                    dashboard_widget_query=self.widget_1_data_1,
+                    spec_version=2,
+                    extraction_state=states.DISABLED_MANUAL,
+                ),
+            ]
+        )
+
+        response = self.do_request("get", self.url(self.dashboard.id))
+
+        assert response.status_code == 200, response.content
+        queries = response.data["widgets"][0]["queries"]
+        assert queries[0]["onDemand"] == [
+            {
+                "enabled": True,
+                "extractionState": "enabled:enrolled",
+                "dashboardWidgetQueryId": self.widget_1_data_1.id,
+            }
+        ]
+        assert queries[1]["onDemand"] == []
+
     def test_get_created_by_is_none_when_creator_deleted(self) -> None:
         # Simulate a dashboard whose creator has been deleted: user_service returns
         # an empty list for that user ID, which should yield createdBy=None instead
@@ -1689,6 +1719,57 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert response.status_code == 400, response.data
         assert b"Ensure this value is greater than or equal to 1" in response.content
 
+    def grouped_query(self, aggregates: list[str]) -> dict[str, Any]:
+        return {
+            "name": "",
+            "fields": ["transaction", *aggregates],
+            "columns": ["transaction"],
+            "aggregates": aggregates,
+            "conditions": "",
+            "orderby": "",
+        }
+
+    def test_add_grouped_widget_without_limit_gets_default_limit(self) -> None:
+        widgets: list[dict[str, Any]] = [{"id": widget_id} for widget_id in self.widget_ids] + [
+            {
+                "title": "Grouped chart",
+                "displayType": "line",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(["count()"])],
+            },
+            {
+                "title": "Grouped table",
+                "displayType": "table",
+                "widgetType": "error-events",
+                "queries": [self.grouped_query(["count()"])],
+            },
+        ]
+
+        response = self.do_request("put", self.url(self.dashboard.id), data={"widgets": widgets})
+
+        assert response.status_code == 200, response.data
+        limits = {widget["title"]: widget["limit"] for widget in response.data["widgets"]}
+        assert limits["Grouped chart"] == 5
+        assert limits["Grouped table"] is None
+
+    def test_update_grouped_widget_query_keeps_saved_limit(self) -> None:
+        self.widget_1.limit = 3
+        self.widget_1.save()
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "widgets": [
+                    {"id": self.widget_1.id, "queries": [self.grouped_query(["count()"])]},
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.data
+        self.widget_1.refresh_from_db()
+        assert self.widget_1.limit == 3
+
     def test_add_widget_display_type(self) -> None:
         data = {
             "title": "First dashboard",
@@ -2466,6 +2547,22 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         assert str(response.data["widgets"][0]["layout"]["h"]) == (
             "Height must be at least 2 for line widgets."
         )
+
+    def test_update_layout_of_widget_with_removed_display_type(self) -> None:
+        # 5 was the world_map display type, which saved widgets can still have.
+        DashboardWidget.objects.filter(id=self.widget_1.id).update(
+            display_type=5, detail={"layout": {"x": 0, "y": 0, "w": 2, "h": 2, "minH": 2}}
+        )
+        layout = {"x": 0, "y": 0, "w": 2, "h": 3, "minH": 2}
+
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"widgets": [{"id": self.widget_1.id, "layout": layout}]},
+        )
+
+        assert response.status_code == 200, response.data
+        assert response.data["widgets"][0]["layout"] == layout
 
     def test_update_widget_display_type_rejects_new_invalid_height(self) -> None:
         self.widget_1.display_type = DashboardWidgetDisplayTypes.BIG_NUMBER
@@ -4394,6 +4491,65 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         revision = DashboardRevision.objects.get(dashboard=self.dashboard)
         assert revision.source == "edit-with-agent"
 
+    def test_put_revision_source_edit_with_mcp(self) -> None:
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_USER_AGENT="sentry-mcp/1.0.0 (https://mcp.sentry.dev)",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-mcp"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_ignores_client_mcp_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-mcp"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
+
+    def test_put_revision_source_edit_with_api(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-api"
+        assert revision.created_by_id == self.user.id
+
+    def test_put_revision_source_seer_is_not_api(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
+        self.client.put(
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-agent"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+            HTTP_X_SEER_REFERRER="seer.explorer",
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit-with-agent"
+
+    def test_put_revision_source_ignores_client_api_value(self) -> None:
+        self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={"title": "Updated", "revisionSource": "edit-with-api"},
+        )
+
+        revision = DashboardRevision.objects.get(dashboard=self.dashboard)
+        assert revision.source == "edit"
+
     def test_put_revision_source_ignores_unknown_values(self) -> None:
         self.do_request(
             "put",
@@ -4422,6 +4578,8 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
                     "aggregates": ["count()"],
                     "columns": ["project"],
                     "conditions": "event.type:transaction",
+                    "onDemandExtraction": {"enabled": True},
+                    "onDemandExtractionDisabled": False,
                 }
             ],
         }
@@ -4531,7 +4689,6 @@ class OrganizationDashboardVisitTest(OrganizationDashboardDetailsTestCase):
         ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_visit_dashboard_as_service_account(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["dashboard:read"]
