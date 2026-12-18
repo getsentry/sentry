@@ -296,7 +296,8 @@ def _apply_full_sync(
     name="sentry.tasks.scim.privilege_sync.full_sync_scim_team_privileges",
     namespace=auth_tasks,
     silo_mode=SiloMode.CELL,
-    processing_deadline_duration=600,  # 10 minutes
+    # Covers up to 10 minutes waiting for the lock plus the sync itself.
+    processing_deadline_duration=20 * 60,
 )
 def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = None) -> None:
     """
@@ -306,7 +307,7 @@ def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = 
     if settings.SENTRY_MODE != SentryMode.SAAS or organization_id != settings.SUPERUSER_ORG_ID:
         return
 
-    with _privilege_lock(organization_id).blocking_acquire(initial_delay=0.1, timeout=300):
+    with _privilege_lock(organization_id).blocking_acquire(initial_delay=0.1, timeout=600):
         synced_slugs = _existing_privileged_slugs(organization_id)
         if not synced_slugs:
             logger.warning(
