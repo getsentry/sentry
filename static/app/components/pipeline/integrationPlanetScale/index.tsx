@@ -5,7 +5,7 @@ export const planetScaleIntegrationPipeline = createOAuthIntegrationPipeline({
   provider: 'planetscale',
   serviceName: 'PlanetScale',
   description: t(
-    'Connect your PlanetScale organization so Seer can read query insights, branch metrics and schemas for its databases. Sentry requests read-only access. Select one organization when PlanetScale asks. The connection uses your PlanetScale access and stops working if you lose it. It is shared with your Sentry organization.'
+    'Connect your PlanetScale organization so Seer can read query insights, branch metrics and schemas for its databases. Sentry requests read-only access. When PlanetScale asks, select the organizations Seer should read. The connection uses your PlanetScale access and stops working if you lose it. It is shared with your Sentry organization.'
   ),
   canceledMessage: t(
     'PlanetScale authorization was canceled. Authorize your organization to try again.'
