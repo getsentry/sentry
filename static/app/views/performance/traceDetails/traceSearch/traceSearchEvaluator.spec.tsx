@@ -15,6 +15,10 @@ const organization = OrganizationFixture();
 
 describe('TraceSearchEvaluator', () => {
   describe('eap span', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
     it('text filter', async () => {
       const tree = TraceTree.FromTrace(
         [makeEAPSpan({op: 'db'}), makeEAPSpan({op: 'http'})],
@@ -193,6 +197,56 @@ describe('TraceSearchEvaluator', () => {
         {index: 1, value: tree.list[1]},
         {index: 3, value: tree.list[3]},
       ]);
+    });
+
+    it('AND query on collapsed spans', async () => {
+      const tree = TraceTree.FromTrace(
+        [
+          makeEAPSpan({
+            is_transaction: true,
+            op: 'http.server',
+            children: [
+              makeEAPSpan({op: 'db', name: 'insert'}),
+              makeEAPSpan({op: 'db', name: 'query'}),
+            ],
+          }),
+        ],
+        {replay: null, organization}
+      );
+
+      tree.build();
+      const cb = jest.fn();
+      search('op:db AND name:query', tree, cb);
+      await waitFor(() => expect(cb).toHaveBeenCalled());
+
+      expect(tree.list).toHaveLength(4);
+      expect(cb.mock.calls[0][0][0]).toEqual([{index: 3, value: tree.list[3]}]);
+    });
+
+    it('AND query when revealing matches takes longer than a frame', async () => {
+      let now = 0;
+      jest.spyOn(performance, 'now').mockImplementation(() => now);
+      const enforceVisibility = TraceTree.EnforceVisibility;
+      jest.spyOn(TraceTree, 'EnforceVisibility').mockImplementation((tree, node) => {
+        now += 20;
+        return enforceVisibility(tree, node);
+      });
+
+      const tree = TraceTree.FromTrace(
+        [
+          makeEAPSpan({op: 'db', name: 'query'}),
+          makeEAPSpan({op: 'db', name: 'insert'}),
+          makeEAPSpan({op: 'http', name: 'query'}),
+        ],
+        {replay: null, organization}
+      );
+
+      tree.build();
+      const cb = jest.fn();
+      search('op:db AND name:query', tree, cb);
+      await waitFor(() => expect(cb).toHaveBeenCalled());
+
+      expect(cb.mock.calls[0][0][0]).toEqual([{index: 1, value: tree.list[1]}]);
     });
 
     it.each(['', 'invalid_query:', 'OR', 'op:db AND'])(
