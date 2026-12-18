@@ -4409,6 +4409,24 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Hands the tokens GitHub's secret scanning reports to the shared revocation
+# pipeline.
+register(
+    "secret-scanning.github.pipeline-enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, GitHub findings are recorded but no token is revoked, and the
+# endpoint keeps emailing the owners itself. Once off, the pipeline revokes and
+# notifies instead, including for findings recorded during the dry run.
+register(
+    "secret-scanning.github.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Rate limiting for the occurrence consumer
 register(
     "issues.occurrence-consumer.rate-limit.quota",
