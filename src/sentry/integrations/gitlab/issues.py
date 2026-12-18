@@ -200,7 +200,7 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
     def get_issue_link_data(self, url: str) -> dict[str, str]:
         path = get_issue_url_path(url, self.model.metadata["base_url"])
         match = re.fullmatch(r"/(.+?)(?:/-)?/issues/(\d+)", path)
-        group = self.model.metadata["domain_name"].partition("/")[2]
+        group = self.model.get_provider().get_account_path(self.model)
         if not match or (group and not match[1].startswith(f"{group}/")):
             raise IntegrationFormError(
                 {"externalIssue": "Issue URL does not belong to this installation"}
