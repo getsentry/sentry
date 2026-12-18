@@ -5,7 +5,7 @@ from django.db.models import Q
 from rest_framework import serializers
 
 from sentry.models.group import Group
-from sentry.models.groupassignee import GroupAssignee
+from sentry.models.groupassignee import GROUP_ASSIGNEES_CACHE_KEY, GroupAssignee
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.team import Team
@@ -120,7 +120,7 @@ class AssignedToConditionHandler(ActionFilterDataConditionHandler[WorkflowEventD
 
     @staticmethod
     def get_assignees(group: Group) -> Sequence[GroupAssignee]:
-        cache_key = f"group:{group.id}:assignees"
+        cache_key = GROUP_ASSIGNEES_CACHE_KEY(group.id)
         assignee_list: Sequence[GroupAssignee] | None = cache.get(cache_key)
         if assignee_list is None:
             assignee_list = list(group.assignee_set.all())
