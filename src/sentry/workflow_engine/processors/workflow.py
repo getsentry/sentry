@@ -589,12 +589,8 @@ def process_workflows(
         associated_detector = event_detectors.preferred_detector
         log_context.add_extras(detector_id=associated_detector.id)
         linked_detectors = event_detectors.detectors
-        # The all-projects detector alone cannot run project-scoped alert actions.
-        if (
-            isinstance(event_data.event, Activity)
-            and detector is None
-            and associated_detector.project_id is None
-        ):
+        # Alert actions require a project-scoped detector at dispatch.
+        if isinstance(event_data.event, Activity) and associated_detector.project_id is None:
             linked_detectors = set()
     elif (
         isinstance(event_data.event, Activity)

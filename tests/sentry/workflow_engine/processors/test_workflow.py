@@ -877,8 +877,11 @@ class TestActivityWorkflowSelection(BaseWorkflowTest):
         )
         event_data = WorkflowEventData(event=activity, group=self.group)
         with self.feature("organizations:workflow-engine-activity-workflows"):
-            result = process_workflows(DelayedWorkflowClient(), event_data, FROZEN_TIME)
-        assert result.evaluated_workflow_ids() == {self.inbox.id}
+            for supplied_detector in (None, detector):
+                result = process_workflows(
+                    DelayedWorkflowClient(), event_data, FROZEN_TIME, detector=supplied_detector
+                )
+                assert result.evaluated_workflow_ids() == {self.inbox.id}
 
     @override_options(
         {"workflow_engine.group.type_id.disable_issue_stream_detector": [ErrorGroupType.type_id]}
