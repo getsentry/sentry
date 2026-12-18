@@ -12,7 +12,12 @@ from django.utils import timezone
 from sentry.backup.dependencies import NormalizedModelName, get_model_name
 from sentry.backup.sanitize import SanitizableField, Sanitizer
 from sentry.backup.scopes import RelocationScope
-from sentry.db.models import FlexibleForeignKey, Model, control_silo_model
+from sentry.db.models import (
+    BoundedBigIntegerField,
+    FlexibleForeignKey,
+    Model,
+    control_silo_model,
+)
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 if TYPE_CHECKING:
@@ -118,6 +123,11 @@ class ApiDeviceCode(Model):
         null=True,
         on_delete="CASCADE",
     )
+
+    # Set when the approver chose to authorize a service account instead of themselves.
+    # Not a foreign key: service_accounts already references sentry models, so one back would
+    # make the apps depend on each other. Issuing the token checks the account is still active.
+    service_account_id = BoundedBigIntegerField(db_index=True, null=True)
 
     # Email of the account the client expects to approve the request. When set,
     # only the user with this primary email may approve it.

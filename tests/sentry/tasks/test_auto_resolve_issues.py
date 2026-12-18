@@ -237,6 +237,17 @@ class ScheduleAutoResolutionTest(TestCase):
 
 
 class AutoResolutionBatchTest(TestCase):
+    def test_reuses_project_across_resolutions(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        for _ in range(2):
+            self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with patch("sentry.tasks.auto_resolve_issues.issue_resolved") as signal:
+            auto_resolve_project_issues(self.project.id)
+
+        first, second = signal.send_robust.call_args_list
+        assert first.kwargs["group"].project is second.kwargs["group"].project
+
     @freeze_time("2026-12-15T12:00:00Z")
     def test_deadline_continues_a_short_page_with_the_original_cutoff(self) -> None:
         self.project.update_option("sentry:resolve_age", 1)
@@ -264,6 +275,27 @@ class AutoResolutionBatchTest(TestCase):
         recent.refresh_from_db()
         assert recent.status == GroupStatus.UNRESOLVED
 
+    @freeze_time("2026-12-15T12:00:00.500000Z")
+    def test_continuation_preserves_fractional_cutoff(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        cutoff = timezone.now() - timedelta(hours=1)
+        self.create_group(last_seen=cutoff - timedelta(minutes=1))
+        boundary = self.create_group(last_seen=cutoff)
+
+        with self.tasks():
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+
+        boundary.refresh_from_db()
+        assert boundary.status == GroupStatus.RESOLVED
+
+    def test_exact_page_does_not_schedule_empty_task(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with patch.object(auto_resolve_project_issues, "apply_async") as enqueue:
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+        enqueue.assert_not_called()
+
     def test_no_progress_waits_for_periodic_sweep(self) -> None:
         self.project.update_option("sentry:resolve_age", 1)
         group = self.create_group(last_seen=timezone.now() - timedelta(days=1))
@@ -276,6 +308,56 @@ class AutoResolutionBatchTest(TestCase):
         enqueue.assert_not_called()
         group.refresh_from_db()
         assert group.status == GroupStatus.UNRESOLVED
+
+    def test_disabling_auto_resolution_stops_continuation(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        last_seen = timezone.now() - timedelta(hours=3)
+        self.create_group(last_seen=last_seen)
+        second = self.create_group(last_seen=last_seen)
+
+        with patch.object(auto_resolve_project_issues, "apply_async") as enqueue:
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+            enqueue.assert_called_once()
+            child = enqueue.call_args.kwargs
+            self.project.update_option("sentry:resolve_age", 0)
+            auto_resolve_project_issues(*child["args"], **child["kwargs"])
+
+        second.refresh_from_db()
+        assert second.status == GroupStatus.UNRESOLVED
+
+    def test_continuation_resolves_oldest_first_with_original_cutoff(self) -> None:
+        self.project.update_option("sentry:resolve_age", 2)
+        now = timezone.now()
+        cutoff = int((now - timedelta(hours=1)).timestamp())
+        newer = self.create_group(last_seen=now - timedelta(minutes=75))
+        older = self.create_group(last_seen=now - timedelta(minutes=90))
+
+        with patch.object(auto_resolve_project_issues, "apply_async") as enqueue:
+            auto_resolve_project_issues(self.project.id, cutoff=cutoff, chunk_size=1)
+
+        enqueue.assert_called_once()
+        assert enqueue.call_args.kwargs["kwargs"] == {"cutoff": cutoff, "chunk_size": 1}
+        older.refresh_from_db()
+        newer.refresh_from_db()
+        assert older.status == GroupStatus.RESOLVED
+        assert newer.status == GroupStatus.UNRESOLVED
+
+    def test_redelivery_does_not_fork_the_chain(self) -> None:
+        self.project.update_option("sentry:resolve_age", 1)
+        for _ in range(3):
+            self.create_group(last_seen=timezone.now() - timedelta(days=1))
+
+        with (
+            patch("sentry.tasks.auto_resolve_issues.current_task") as task,
+            patch.object(auto_resolve_project_issues, "apply_async") as enqueue,
+        ):
+            task.return_value.id = "auto-resolve-redelivery"
+            auto_resolve_project_issues(self.project.id, chunk_size=1)
+            with self.assertNumQueries(0):
+                auto_resolve_project_issues(self.project.id, chunk_size=1)
+
+        enqueue.assert_called_once()
+        assert Group.objects.filter(project=self.project, status=GroupStatus.RESOLVED).count() == 1
 
 
 class AutoResolutionTransactionTest(TestCase):

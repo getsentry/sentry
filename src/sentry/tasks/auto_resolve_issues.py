@@ -9,6 +9,7 @@ from typing import Any
 from django.db import router, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone as django_timezone
+from taskbroker_client.state import current_task
 
 from sentry import analytics
 from sentry.analytics.events.issue_auto_resolved import IssueAutoResolvedEvent
@@ -27,11 +28,14 @@ from sentry.signals import issue_resolved, post_update
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_tasks
+from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.types.activity import ActivityType
+from sentry.utils import metrics
 
 TEN_MINUTES = 10 * 60
 # Leave time to finish the current issue and queue the next batch before the 90s deadline.
 WORK_BUDGET_SECONDS = 60
+_TASK_KEY = "auto_resolve_project_issues"
 
 
 @instrumented_task(
@@ -75,11 +79,15 @@ def schedule_auto_resolution() -> None:
 )
 def auto_resolve_project_issues(
     project_id: int,
-    cutoff: int | None = None,
+    cutoff: float | None = None,
     chunk_size: int = 1000,
     **kwargs: Any,
 ) -> None:
     deadline = monotonic() + WORK_BUDGET_SECONDS
+    task = current_task()
+    if task and already_spawned(_TASK_KEY, task.id):
+        return
+
     try:
         project = Project.objects.get_from_cache(id=project_id)
     except Project.DoesNotExist:
@@ -99,46 +107,48 @@ def auto_resolve_project_issues(
     else:
         cutoff_dt = django_timezone.now() - timedelta(hours=int(age))
 
-    filter_conditions: dict[str, Any] = {
-        "project": project,
-        "last_seen__lte": cutoff_dt,
-        "status": GroupStatus.UNRESOLVED,
-    }
-
     enabled_auto_resolve_types = [
         group_type.type_id
         for group_type in grouptype.registry.all()
         if group_type.enable_auto_resolve
     ]
-    filter_conditions["type__in"] = enabled_auto_resolve_types
-
     recently_reopened = Exists(
         Activity.objects.get_recent_unresolved_activities(project.id, cutoff_dt).filter(
             group_id=OuterRef("id")
         )
     )
-    eligible = Group.objects.filter(**filter_conditions).exclude(recently_reopened)
-    queryset = list(eligible[:chunk_size])
+    eligible = project.group_set.filter(
+        last_seen__lte=cutoff_dt,
+        status=GroupStatus.UNRESOLVED,
+        type__in=enabled_auto_resolve_types,
+    ).exclude(recently_reopened)
+    candidates = list(eligible.order_by("last_seen", "id")[: chunk_size + 1])
+    if not candidates:
+        return
 
-    might_have_more = len(queryset) == chunk_size
-    made_progress = False
-
-    for group in queryset:
+    resolved = 0
+    reason = "limit" if len(candidates) > chunk_size else "complete"
+    for group in candidates[:chunk_size]:
         if monotonic() >= deadline:
-            might_have_more = True
+            reason = "time"
             break
-
         if _resolve_group(group, eligible, age):
-            made_progress = True
+            resolved += 1
 
-    # If setup used the entire budget, let the scheduler retry instead of chaining the same page.
-    if made_progress and might_have_more:
+    metrics.distribution(
+        "issues.auto_resolve.resolved", resolved, tags={"reason": reason}, sample_rate=1.0
+    )
+    # Successful updates remove rows from the next page. If we made no
+    # progress, let the scheduler retry instead of chaining the same page.
+    if resolved and reason != "complete":
         auto_resolve_project_issues.apply_async(
             args=[project_id],
-            kwargs={"cutoff": int(cutoff_dt.strftime("%s")), "chunk_size": chunk_size},
+            kwargs={"cutoff": cutoff_dt.timestamp(), "chunk_size": chunk_size},
             expires=TEN_MINUTES,
             headers={"sentry-propagate-traces": False},
         )
+        if task:
+            mark_spawned(_TASK_KEY, task.id)
 
 
 def _resolve_group(group: Group, eligible: BaseQuerySet[Group], age: int) -> bool:

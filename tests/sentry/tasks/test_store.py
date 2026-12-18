@@ -139,7 +139,7 @@ def test_move_to_process_event_inline_save_event_still_submits_process_event(
         "extra": {"foo": "bar"},
     }
 
-    preprocess_event(data=data, event_id=EVENT_ID, inline_save_event=True)
+    preprocess_event(data=data, inline_save_event=True)
 
     assert mock_symbolicate_event.delay.call_count == 0
     mock_process_event.delay.assert_called_once_with(
@@ -192,7 +192,7 @@ def test_move_to_save_event_inline(
         "extra": {"foo": "bar"},
     }
 
-    preprocess_event(data=data, event_id=EVENT_ID, inline_save_event=True)
+    preprocess_event(data=data, inline_save_event=True)
 
     assert mock_symbolicate_event.delay.call_count == 0
     assert mock_process_event.delay.call_count == 0
@@ -883,7 +883,7 @@ def test_task_without_payload_is_dropped(
 
 
 @django_db_all
-def test_store_consumer_type(
+def test_process_event_and_save_event_transaction(
     default_project: Project,
     mock_save_event: MagicMock,
 ) -> None:

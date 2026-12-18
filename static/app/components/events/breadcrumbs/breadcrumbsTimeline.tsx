@@ -119,6 +119,7 @@ export function BreadcrumbsTimeline({
     const timestampComponent = isValidDate(timestamp) ? (
       <Timestamp>
         <Tooltip
+          aria-label={t('Breadcrumb timestamp')}
           title={<BreadcrumbTimestampTooltipBody timestamp={timestamp} />}
           maxWidth={400}
         >

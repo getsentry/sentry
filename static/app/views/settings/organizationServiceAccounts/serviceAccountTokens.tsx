@@ -93,14 +93,14 @@ function TokenScopes({
 
   if (removedScopes.length > 0) {
     return (
-      <InfoText title={scopeList} variant="warning">
+      <InfoText aria-label={t('Token permissions')} title={scopeList} variant="warning">
         {t('%s of %s scopes', activeScopes.length, token.scopes.length)}
       </InfoText>
     );
   }
   const hasAccountScopes = accountScopes.length === token.scopes.length;
   return (
-    <InfoText title={scopeList}>
+    <InfoText aria-label={t('Token permissions')} title={scopeList}>
       {hasAccountScopes
         ? t('Same as account')
         : tn('%s scope', '%s scopes', token.scopes.length)}
