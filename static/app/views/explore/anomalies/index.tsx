@@ -211,6 +211,11 @@ function Trend({
         <BarChart
           stacked
           height={160}
+          colors={theme => [
+            theme.tokens.graphics.warning.vibrant,
+            theme.tokens.graphics.success.vibrant,
+            theme.tokens.graphics.neutral.moderate,
+          ]}
           grid={{left: 8, right: 8, top: 24, bottom: 8}}
           legend={{show: true, top: 0}}
           xAxis={{type: 'category'}}
