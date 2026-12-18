@@ -126,7 +126,7 @@ describe('getLinkedDashboardUrl', () => {
       field: 'browser.name',
       value: 'Chrome',
       locationQuery: {
-        project: '1',
+        project: ['1', '2'],
         environment: 'production',
         statsPeriod: '7d',
         release: '1.0.0',
@@ -142,7 +142,7 @@ describe('getLinkedDashboardUrl', () => {
     };
 
     expect(result).toBe(
-      `/organizations/test-org/dashboard/123/?environment=production&${DashboardFilterKeys.GLOBAL_FILTER}=${encodeURIComponent(JSON.stringify(expectedFilter))}&project=1&release=1.0.0&statsPeriod=7d`
+      `/organizations/test-org/dashboard/123/?environment=production&${DashboardFilterKeys.GLOBAL_FILTER}=${encodeURIComponent(JSON.stringify(expectedFilter))}&project=1&project=2&release=1.0.0&statsPeriod=7d`
     );
   });
 
@@ -165,6 +165,22 @@ describe('getLinkedDashboardUrl', () => {
 
     expect(result).toBe(
       `/organizations/test-org/dashboard/123/?${DashboardFilterKeys.GLOBAL_FILTER}=${encodeURIComponent(JSON.stringify(expectedFilter))}&project=999`
+    );
+  });
+
+  it('scopes a linked project by page filter instead of a global filter', () => {
+    const result = getLinkedDashboardUrl({
+      linkedDashboard: {dashboardId: '123', field: 'project'},
+      organizationSlug,
+      field: 'project',
+      value: 'backend',
+      widgetType: WidgetType.ERRORS,
+      locationQuery: {project: '-1', statsPeriod: '7d'},
+      projectIdOverride: '42',
+    });
+
+    expect(result).toBe(
+      '/organizations/test-org/dashboard/123/?project=42&statsPeriod=7d'
     );
   });
 

@@ -220,6 +220,7 @@ def result_transformer(
 # implementations are meant to agree belong here; a fixture naming anything else has to
 # either be given a mapping or be listed in `shared_tests_skipped`.
 SHARED_CONFIG_OPTIONS = {
+    "allowCrossAttribute": "allow_cross_attribute",
     "allowRegex": "allow_regex",
 }
 
@@ -944,6 +945,28 @@ class ParseSearchQueryBackendTest(SimpleTestCase):
             SearchFilter(key=SearchKey(name="message"), operator="=", value=SearchValue("text")),
         ]
 
+    def test_allowed_keys_apply_to_array_includes_keys(self) -> None:
+        config = SearchConfig(allowed_keys={"good_key"})
+
+        assert parse_search_query("good_key[*]:123", config=config) == [
+            SearchFilter(key=SearchKey(name="good_key"), operator="=", value=SearchValue("123")),
+        ]
+
+        for query in ("bad_key[*]:123", '"bad_key"[*]:123', "bad_key[*]:12*"):
+            with pytest.raises(InvalidSearchQuery, match="Invalid key for this search: bad_key"):
+                parse_search_query(query, config=config)
+
+    def test_blocked_keys_apply_to_array_includes_keys(self) -> None:
+        config = SearchConfig(blocked_keys={"bad_key"})
+
+        assert parse_search_query("some_key[*]:123", config=config) == [
+            SearchFilter(key=SearchKey(name="some_key"), operator="=", value=SearchValue("123")),
+        ]
+
+        for query in ("bad_key[*]:123", '"bad_key"[*]:123', "!bad_key[*]:123"):
+            with pytest.raises(InvalidSearchQuery, match="Invalid key for this search: bad_key"):
+                parse_search_query(query, config=config)
+
     def test_blocked_keys(self) -> None:
         config = SearchConfig(blocked_keys={"bad_key"})
 
@@ -1644,6 +1667,14 @@ def test_rejects_an_invalid_regex_pattern(query: str, expected_message: str) -> 
         pytest.param(r"\p{L}{100}", id="repeated unicode class"),
         pytest.param(
             r"(?s)(?:\p{L}|\p{N}|\p{P}){350}Z", id="repeated alternation of unicode classes"
+        ),
+        pytest.param(
+            "(?:[ᏺ-\U0001041b][ᏺ-\U0001041b][ȧ-Կ][ȧ-Կ][ȧ-Կ][ȧ-Կ][ȧ-Կ][ȧ-Կ][\x80-Կ]){1000}",
+            id="case folding grows the program",
+        ),
+        pytest.param(
+            "[" + "".join(chr(c) for c in range(0x100, 0x170, 2)) + "]{1000}",
+            id="case folding shrinks the program",
         ),
     ],
 )

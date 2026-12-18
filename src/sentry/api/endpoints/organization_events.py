@@ -15,6 +15,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_BROWNOUT_KEY,
     LEGACY_DATASETS_DEPRECATION_DATE,
@@ -172,6 +173,7 @@ class EventsApiResponse(TypedDict):
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
@@ -192,7 +194,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         feature_names = [
             "organizations:profiling",
             "organizations:dynamic-sampling",
-            "organizations:events-endpoint-transactions-discover-blocked",
             "organizations:measured-ingestion-delay-metadata",
         ]
         batch_features = features.batch_has(
@@ -231,6 +232,9 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
             VisibilityParams.FIELD,
             VisibilityParams.PER_PAGE,
             VisibilityParams.EXPLORE_QUERY,
+            VisibilityParams.SPAN_QUERY,
+            VisibilityParams.LOG_QUERY,
+            VisibilityParams.METRIC_QUERY,
             VisibilityParams.SORT,
             VisibilityParams.DATASET,
             VisibilityParams.ALLOW_AGGREGATE_CONDITIONS,
@@ -314,22 +318,16 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         sentry_sdk.set_tag("query.referrer", referrer)
         sentry_sdk.set_attribute("query.referrer", referrer)
 
-        # We are going to start ratcheting usage of this endpoint for legacy
-        # datasets. For now, log all external usage but still permit the
-        # request. Logging allowlisted (unblocked) orgs too lets us see who
-        # still relies on these datasets before shrinking the allowlist.
+        # Log external callers unaffected by the brownout (orgs without the
+        # organizations:legacy-datasets-api-brownout flag).
         is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
         is_legacy_dataset = dataset in {transactions, discover}
-        is_blocked = batch_features.get(
-            "organizations:events-endpoint-transactions-discover-blocked", False
-        )
         if is_external_api_request and is_legacy_dataset:
             sdk_logger.warning(
                 "events endpoint called with legacy dataset",
                 attributes={
                     "org_id": organization.id,
                     "org_slug": organization.slug,
-                    "is_blocked": is_blocked,
                     "effective_dataset": DATASET_LABELS.get(dataset, ""),
                     "requested_dataset": requested_dataset,
                     "endpoint_name": "organization-events",
@@ -678,6 +676,11 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         extrapolation_mode=extrapolation_mode,
                         disable_array_attributes=disable_array_attributes,
                         saved_formulas=saved_formulas,
+                        otlp_histograms=features.has(
+                            "organizations:tracemetrics-otlp-histograms",
+                            organization,
+                            actor=request.user,
+                        ),
                     )
                 elif scoped_dataset == ProfileFunctions:
                     # profile_functions uses aggregate conditions

@@ -1,9 +1,9 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import type {Location} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import * as Sentry from '@sentry/react';
 import {loadStripe} from '@stripe/stripe-js';
-import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment from 'moment-timezone';
 import {parseAsString, useQueryState} from 'nuqs';
@@ -25,7 +25,6 @@ import type {Organization} from 'sentry/types/organization';
 import {showIntercom} from 'sentry/utils/intercom';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
@@ -71,7 +70,7 @@ import {
 
 type Props = {
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: string) => void;
   subscription: Subscription;
 };
 
@@ -596,12 +595,18 @@ function AMCheckoutContent(props: Props) {
       : getPlan(formData.plan);
 
     return (
-      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="primary">
+      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="secondary">
         <SentryDocumentTitle
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex width="100%" justify="center" borderBottomColor="primary">
+        <Flex
+          as="header"
+          width="100%"
+          justify="center"
+          background="primary"
+          borderBottomColor="primary"
+        >
           <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
             <LogoSentry />
           </Flex>
@@ -655,7 +660,6 @@ function AMCheckoutContent(props: Props) {
         top={{zero: 'auto', '2xl': '6.25rem'}}
         borderTopColor={{zero: 'primary', '2xl': 'none'}}
         padding={{zero: '0 2xl', '2xl': '0 2xl 3xl 3xl'}}
-        background={{zero: 'secondary', '2xl': 'primary'}}
       >
         <Stack gap="xl" padding={{zero: '2xl 0', '2xl': '0'}}>
           <Cart
@@ -730,7 +734,7 @@ function AMCheckoutContent(props: Props) {
   );
 
   return (
-    <Stack width="100%" background="primary" justify="center" align="center">
+    <Stack width="100%" background="secondary" justify="center" align="center">
       <SentryDocumentTitle title={t('Change Subscription')} orgSlug={organization.slug} />
       {isOnSponsoredPartnerPlan && (
         <Alert.Container>

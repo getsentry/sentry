@@ -50,10 +50,11 @@ class OrganizationSeerChatModelsTest(APITestCase):
                     "label": "Opus 6",
                     "efforts": ["medium", "high"],
                     "default_effort": "high",
+                    "replaces": ["opus-5.5"],
                 },
                 {"alias": "bad-1", "label": "Bad", "efforts": ["turbo"], "default_effort": "turbo"},
             ],
-            "seer.chat.default-selection": {"model": "opus-6", "reasoning_effort": "max"},
+            "seer.chat.default-selection": {"model": "opus-5.5", "reasoning_effort": "max"},
         }
     )
     def test_returns_only_valid_models(self) -> None:

@@ -18,6 +18,7 @@ from sentry.notebooks.models import (
     NotebookBlockExecutionStatus,
     NotebookProject,
     NotebookStatus,
+    NotebookWorkflowRun,
 )
 from sentry.notebooks.services.producer_writes import MAX_REVISION_STEP
 from sentry.notebooks.services.workflow import link_writer_run
@@ -198,9 +199,7 @@ class NotebookBlockIndexEndpointTest(APITestCase):
 
 
 @override_settings(SEER_API_SHARED_SECRET=SECRET)
-@with_feature(
-    {FEATURE: True, "organizations:service-accounts": True, agent_token.FEATURE_FLAG: True}
-)
+@with_feature({FEATURE: True, agent_token.FEATURE_FLAG: True})
 class NotebookProducerBlockTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -513,6 +512,61 @@ class NotebookProducerBlockTest(APITestCase):
         posted = self.write(**{**author, "writerRunId": 92}, key="new")
         assert posted.status_code == 201
         assert self.notebook.blocks.get(pk=posted.data["id"]).producing_seer_run_id == 92
+
+    def test_harness_writer_mutates_by_conversation_id(self) -> None:
+        run_id = uuid4()
+        url = self.bind_workflow(run_id)
+        link_writer_run(self.organization, run_id, None, None, conversation_id="conv-1", attempt=1)
+        author = {"workflowRunId": str(run_id), "writerConversationId": "conv-1"}
+        assert self.write(**author, writerRunId=91).status_code == 400
+        assert self.write(workflowRunId=str(run_id), writerRunId=91).status_code == 409
+        saved = self.client.post(
+            self.url,
+            {
+                **author,
+                "key": "evidence",
+                "kind": "embed",
+                "revision": 1,
+                "embed": {"name": "issue", "body": {"id": "123", "shortId": "TEST-123"}},
+                "embedSource": "TEST-123",
+            },
+        )
+        assert saved.status_code == 201, saved.data
+        assert self.notebook.blocks.get(pk=saved.data["id"]).producing_seer_run_id is None
+        summary = {"blockId": saved.data["id"], "version": 1, "finding": "It recurred."}
+        caption = self.client.patch(url, {**summary, "writerConversationId": "conv-1"})
+        assert caption.status_code == 200, caption.data
+        link_writer_run(self.organization, run_id, None, None, conversation_id="conv-2", attempt=2)
+        assert self.write(**author, key="late").status_code == 409
+        retry = {**author, "writerConversationId": "conv-2"}
+        assert self.write(**retry, key="next").status_code == 201
+        assert (
+            self.client.put(
+                url,
+                {
+                    "section": "nextSteps",
+                    "revision": self.client.get(url).data["revision"],
+                    "writerConversationId": "conv-2",
+                    "result": {"suggestions": []},
+                },
+                format="json",
+            ).status_code
+            == 204
+        )
+        self.notebook.refresh_from_db()
+        detail = reverse(
+            "sentry-api-0-organization-notebook-block-details",
+            args=[self.organization.slug, self.notebook.id, saved.data["id"]],
+        )
+        removal = {"version": 2, "notebookVersion": self.notebook.version}
+        assert self.client.delete(detail, {**author, **removal}, format="json").status_code == 409
+        assert self.client.delete(detail, {**retry, **removal}, format="json").status_code == 204
+        link_writer_run(self.organization, run_id, 93, None)
+        NotebookWorkflowRun.objects.filter(run_id=run_id).update(writer_conversation_id="conv-2")
+        assert self.write(**retry, key="stale").status_code == 409
+        assert (
+            self.write(workflowRunId=str(run_id), writerRunId=93, key="old-pod").status_code == 201
+        )
 
     def test_workflow_finalizers_share_a_revision_and_save_once(self) -> None:
         run_id = uuid4()

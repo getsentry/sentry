@@ -1,7 +1,7 @@
 import logging
 from typing import TypedDict
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.db import router, transaction
 from drf_spectacular.utils import extend_schema

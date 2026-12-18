@@ -13,7 +13,7 @@ import {
 } from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -91,9 +91,12 @@ export function CreateTokenModal({
     onCreated(token);
   });
   // The API rejects scopes the caller doesn't hold, even when the account has them.
-  const grantableScopes = useMemo(() => {
+  const {grantableScopes, ungrantableScopes} = useMemo(() => {
     const callerScopes = new Set<string>(organization.access);
-    return account.scopes.filter(scope => callerScopes.has(scope));
+    return {
+      grantableScopes: account.scopes.filter(scope => callerScopes.has(scope)),
+      ungrantableScopes: account.scopes.filter(scope => !callerScopes.has(scope)),
+    };
   }, [account.scopes, organization.access]);
 
   const defaultValues = useMemo<FormValues>(
@@ -135,9 +138,7 @@ export function CreateTokenModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Create Token for %s', account.name)}</Heading>
-      </Header>
+      <Header title={t('Create Token for %s', account.name)} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="name">
@@ -170,6 +171,15 @@ export function CreateTokenModal({
                       <Item value="all">
                         {t('All available scopes (%s)', grantableScopes.length)}
                       </Item>
+                      {values.scopeMode === 'all' && grantableScopes.length > 0 && (
+                        <Flex wrap="wrap" gap="xs md" paddingLeft="xl">
+                          {grantableScopes.map(scope => (
+                            <Text key={scope} size="sm" monospace variant="muted">
+                              {scope}
+                            </Text>
+                          ))}
+                        </Flex>
+                      )}
                       <Item value="choose">{t('Choose scopes')}</Item>
                     </Stack>
                   </field.Layout.Stack>
@@ -199,6 +209,17 @@ export function CreateTokenModal({
                 </field.CheckboxGroup>
               )}
             </form.AppField>
+          )}
+
+          {ungrantableScopes.length > 0 && (
+            <Alert.Container>
+              <Alert variant="info">
+                {tct(
+                  'This account also has [scopes], but your role doesn’t, so you can’t add them to a token.',
+                  {scopes: <Text monospace>{ungrantableScopes.join(', ')}</Text>}
+                )}
+              </Alert>
+            </Alert.Container>
           )}
 
           <form.AppField name="expiration">
@@ -234,17 +255,15 @@ export function CreateTokenModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton
-            disabled={noScopesPicked}
-            tooltipProps={
-              noScopesPicked ? {title: t('Pick at least one scope.')} : undefined
-            }
-          >
-            {t('Create Token')}
-          </form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton
+          disabled={noScopesPicked}
+          tooltipProps={
+            noScopesPicked ? {title: t('Pick at least one scope.')} : undefined
+          }
+        >
+          {t('Create Token')}
+        </form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -6,7 +6,6 @@ import {IconCursorArrow} from '@sentry/icons/cursorArrow';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPlay} from '@sentry/icons/play';
 import type {LocationDescriptor} from 'history';
-import invariant from 'invariant';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -25,6 +24,7 @@ import {ReplayPlatformIcon} from 'sentry/components/replays/replayPlatformIcon';
 import {ReplayPlayPauseButton} from 'sentry/components/replays/replayPlayPauseButton';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
 import {t, tct} from 'sentry/locale';
+import type {ReplayListRecord, ReplayRecordNestedFieldName} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {spanOperationRelativeBreakdownRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
@@ -35,10 +35,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import type {
-  ReplayListRecord,
-  ReplayRecordNestedFieldName,
-} from 'sentry/views/explore/replays/types';
 import type {ReplayListRecordWithTx} from 'sentry/views/performance/transactionSummary/transactionReplays/useReplaysWithTxData';
 
 import {NumericDropdownFilter} from './filters/numericDropdownFilter';
@@ -147,6 +143,7 @@ export const ReplayCountDeadClicksColumn: ReplayTableColumn = {
   Header: () => (
     <InfoText
       variant="inherit"
+      aria-label={t('Dead clicks')}
       title={tct(
         'A dead click is a user click that does not result in any page activity after 7 seconds. Requires SDK version >= [minSDK]. [link:Learn more.]',
         {
@@ -191,6 +188,7 @@ export const ReplayCountErrorsColumn: ReplayTableColumn = {
   Header: () => (
     <InfoText
       variant="inherit"
+      aria-label={t('Replay errors')}
       title={tct(
         'The error count only reflects errors generated within the Replay SDK. [inboundFilters:Inbound Filters] may have prevented those errors from being saved. [perfIssue:Performance] and other [replayIssue:error] types may have been added afterwards.',
         {
@@ -233,6 +231,7 @@ export const ReplayCountRageClicksColumn: ReplayTableColumn = {
   Header: () => (
     <InfoText
       variant="inherit"
+      aria-label={t('Rage clicks')}
       title={tct(
         'A rage click is 5 or more clicks on a dead element, which exhibits no page activity after 7 seconds. Requires SDK version >= [minSDK]. [link:Learn more.]',
         {
@@ -296,10 +295,11 @@ export const ReplayDurationColumn: ReplayTableColumn = {
     if (replay.is_archived) {
       return null;
     }
-    invariant(
-      replay.duration,
-      'For TypeScript: replay.duration is implied because replay.is_archived is false'
-    );
+    if (!replay.duration) {
+      throw new Error(
+        'For TypeScript: replay.duration is implied because replay.is_archived is false'
+      );
+    }
     return (
       <DropdownContainer key="duration">
         <Duration duration={[replay.duration.asMilliseconds(), 'ms']} precision="sec" />
@@ -452,10 +452,11 @@ export const ReplaySessionColumn: ReplayTableColumn = {
       return <ReplayBadge replay={replay} />;
     }
 
-    invariant(
-      replay.started_at,
-      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-    );
+    if (!replay.started_at) {
+      throw new Error(
+        'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+      );
+    }
 
     const trackNavigationEvent = () =>
       trackAnalytics('replay.list-navigate-to-details', {

@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import isEqual from 'lodash/isEqual';
 import type {ObservableMap} from 'mobx';
 import {action, computed, makeObservable, observable} from 'mobx';
@@ -10,6 +11,7 @@ import type {Choice} from 'sentry/types/core';
 import type {RequestMethod} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
+import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 
 import {addUndoableFormChangeMessage} from './formIndicators';
 import {FormState} from './state';
@@ -672,8 +674,7 @@ export class FormModel {
           this.setError(id, defaultErrorMsg);
         }
 
-        // eslint-disable-next-line no-console
-        console.error('Error saving form field', resp?.responseJSON);
+        Sentry.logger.error('Error saving form field', getErrorLogAttributes(resp));
       });
 
     return request;

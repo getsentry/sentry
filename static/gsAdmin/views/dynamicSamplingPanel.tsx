@@ -49,10 +49,8 @@ enum RuleType {
   BOOST_ENVIRONMENTS = 'Boost Environments',
   BOOST_LATEST_RELEASES = 'Boost Latest Release',
   IGNORE_HEALTH_CHECKS = 'Ignore Health Checks',
-  BOOST_KEY_TRANSACTIONS = 'Boost Key Transactions',
   REBALANCE_TRANSACTIONS = 'Rebalance Transactions', // Boost Low Volume Transactions
   BOOST_REPLAY_ID = 'Boost Replay ID',
-  INVESTIGATION_RULE = 'Investigation Rule',
   MINIMUM_SAMPLE_RATE_TARGET = 'Minimum Sample Rate',
 }
 
@@ -68,7 +66,6 @@ const getRuleType = ({id}: RuleV2): RuleType | undefined => {
     1000: RuleType.BOOST_LOW_VOLUME_PROJECTS,
     1001: RuleType.BOOST_ENVIRONMENTS,
     1002: RuleType.IGNORE_HEALTH_CHECKS,
-    1003: RuleType.BOOST_KEY_TRANSACTIONS,
     1004: RuleType.RECALIBRATION_RULE,
     1005: RuleType.BOOST_REPLAY_ID,
     1006: RuleType.MINIMUM_SAMPLE_RATE_TARGET,
@@ -82,9 +79,6 @@ const getRuleType = ({id}: RuleV2): RuleType | undefined => {
   }
   if (id >= 1500 && id < 1600) {
     return RuleType.BOOST_LATEST_RELEASES;
-  }
-  if (id >= 3000 && id < 5000) {
-    return RuleType.INVESTIGATION_RULE;
   }
 
   return undefined;

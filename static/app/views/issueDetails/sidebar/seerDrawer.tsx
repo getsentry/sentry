@@ -1,18 +1,17 @@
 import {useCallback} from 'react';
-import {useNavigate} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
-import {SeerDrawer} from 'sentry/components/events/autofix/v3/drawer';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
+import {SeerDrawer} from 'sentry/views/seer/autofix/drawer';
 
 export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Project}) => {
   const {openDrawer} = useDrawer();
@@ -22,7 +21,7 @@ export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Proj
   );
   const organization = useOrganization();
   const navigate = useNavigate();
-  const location = useLocation();
+  const {search} = useLocation();
 
   const openSeerDrawer = useCallback(() => {
     if (!areAiFeaturesAllowed(organization)) {
@@ -33,9 +32,7 @@ export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Proj
     // to open the drawer navigates there instead. Legacy `?seerDrawer=true` URLs
     // are redirected by the issue details page and never reach here.
     if (hasAutofixPage(organization)) {
-      navigate(
-        makeSeerLocation({organization, groupId: group.id, query: location.query})
-      );
+      navigate(makeSeerLocation({organization, groupId: group.id, search}));
       return;
     }
 
@@ -74,7 +71,7 @@ export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Proj
     setDrawerQuery,
     organization,
     navigate,
-    location.query,
+    search,
   ]);
 
   return {openSeerDrawer};

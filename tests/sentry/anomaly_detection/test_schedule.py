@@ -25,6 +25,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     EvaluatorState,
 )
 from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.inputs import runs
 from sentry.anomaly_detection.inputs import shapes as daily_shapes
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute, day_of
 from sentry.anomaly_detection.inputs.shapes import store as store_shapes
@@ -138,11 +139,14 @@ class TestAnomalySchedule(TestCase):
         with (
             self.options(SCHEDULING),
             patch.object(features, "has", side_effect=allowed),
-            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(schedule.run_anomaly_detection, "apply_async") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
 
-        enqueue.assert_called_once_with(self.organization.id, END.isoformat())
+        enqueue.assert_called_once_with(
+            args=(self.organization.id, END.isoformat()),
+            headers={"sentry-propagate-traces": False},
+        )
 
     @freeze_time(NOW)
     def test_fanout_rotates_when_capped(self) -> None:
@@ -153,13 +157,15 @@ class TestAnomalySchedule(TestCase):
         with (
             self.feature(FEATURES),
             self.options({**SCHEDULING, "anomaly_detection.max_organizations_per_tick": 2}),
-            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(schedule.run_anomaly_detection, "apply_async") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
-            assert [entry.args[0] for entry in enqueue.call_args_list] == ids[:2]
+            assert [entry.kwargs["args"][0] for entry in enqueue.call_args_list] == ids[:2]
             enqueue.reset_mock()
             schedule.schedule_anomaly_detectors()
-            assert [entry.args[0] for entry in enqueue.call_args_list] == ids[2:] + ids[:1]
+            assert [entry.kwargs["args"][0] for entry in enqueue.call_args_list] == (
+                ids[2:] + ids[:1]
+            )
 
     @freeze_time(NOW)
     def test_scheduler_and_cleanup_skip_their_scans_until_enabled(self) -> None:
@@ -168,7 +174,7 @@ class TestAnomalySchedule(TestCase):
             self.feature(FEATURES),
             patch.object(schedule, "_enabled_detectors") as detectors,
             patch.object(schedule, "_bulk_delete") as delete,
-            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(schedule.run_anomaly_detection, "apply_async") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
             schedule.cleanup_anomaly_detection_state()
@@ -225,9 +231,9 @@ class TestAnomalySchedule(TestCase):
 
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]) as collect,
+            patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]) as collect_issues,
+            patch.object(runs, "collect_new_failure_modes", return_value=[]) as collect_issues,
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
         ):
             assert not schedule._run_organization(self.organization.id, END)
@@ -267,9 +273,9 @@ class TestAnomalySchedule(TestCase):
                     "anomaly_detection.shared_dependencies.enabled": True,
                 }
             ),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
         ):
             schedule._run_organization(self.organization.id, END)
@@ -298,9 +304,9 @@ class TestAnomalySchedule(TestCase):
 
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", side_effect=evaluate_under_lease) as advance,
             patch.object(
                 schedule.run_anomaly_detection, "delay", side_effect=enqueue_after_release
@@ -333,7 +339,7 @@ class TestAnomalySchedule(TestCase):
 
         run.assert_not_called()
         enqueue.assert_not_called()
-        incr.assert_any_call("anomaly_detection.worker_already_running")
+        incr.assert_any_call("anomaly_detection.worker_already_running", sample_rate=1.0)
 
     @freeze_time(NOW)
     def test_lock_backend_failure_on_a_free_lease_propagates(self) -> None:
@@ -357,9 +363,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(start)
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", side_effect=RuntimeError("evaluation failed")),
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             pytest.raises(RuntimeError, match="evaluation failed"),
@@ -392,9 +398,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(END - timedelta(minutes=61))
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]) as collect,
+            patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             patch.object(metrics, "incr") as incr,
@@ -407,7 +413,7 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == START
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
         enqueue.assert_not_called()
         state = self.stored_state()
         assert state.next_minute == END
@@ -421,9 +427,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(END - timedelta(minutes=61))
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             patch.object(metrics, "incr") as incr,
@@ -433,7 +439,7 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == delayed - timedelta(minutes=1)
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
         enqueue.assert_not_called()
         assert self.stored_state().next_minute == delayed
 
@@ -443,9 +449,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(END - timedelta(hours=3))
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]) as collect,
+            patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             patch.object(metrics, "incr") as incr,
@@ -461,8 +467,8 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == START
-        incr.assert_any_call("anomaly_detection.stale_target_advanced")
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        incr.assert_any_call("anomaly_detection.stale_target_advanced", sample_rate=1.0)
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
         enqueue.assert_not_called()
         assert self.stored_state().next_minute == END
 
@@ -481,9 +487,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(END - timedelta(minutes=61))
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)),
             patch.object(metrics, "incr") as incr,
             outcome() as handle,
@@ -500,8 +506,10 @@ class TestAnomalySchedule(TestCase):
         assert isinstance(opened, DetectorInvestigation)
         state = DetectorState.objects.get(detector=detector, detector_group_key="group")
         assert not state.is_triggered
-        incr.assert_any_call("anomaly_detection.checkpoint_expired")
-        incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
+        incr.assert_any_call("anomaly_detection.checkpoint_expired", sample_rate=1.0)
+        incr.assert_any_call(
+            "anomaly_detection.stranded_groups_resolved", amount=1, sample_rate=1.0
+        )
 
     @freeze_time(NOW)
     def test_cold_start_keeps_groups_it_still_tracks_open(self) -> None:
@@ -511,9 +519,9 @@ class TestAnomalySchedule(TestCase):
         restated = decision(self.project.id)
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(
                 schedule, "advance_org", return_value=([restated], checkpoint_holding(restated))
             ),
@@ -538,9 +546,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(END - timedelta(minutes=3))
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], checkpoint_holding(held))),
             outcome() as handle,
         ):
@@ -558,7 +566,7 @@ class TestAnomalySchedule(TestCase):
     def test_unreadable_checkpoint_at_target_waits_for_an_unprocessed_minute(self) -> None:
         self.make_detector(self.project)
         self.save_state(END, b"not a checkpoint")
-        with self.feature(FEATURES), patch.object(schedule, "collect") as collect:
+        with self.feature(FEATURES), patch.object(runs, "collect") as collect:
             assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_not_called()
@@ -587,8 +595,8 @@ class TestAnomalySchedule(TestCase):
         store_shapes(self.organization.id, compute(build(hourly), day_of(END), [self.project.id]))
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=minute_rows),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect", return_value=minute_rows),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(TraceLookup, "footprint", return_value=None),
             outcome() as handle,
         ):
@@ -611,9 +619,9 @@ class TestAnomalySchedule(TestCase):
         self.make_detector(self.project)
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]),
+            patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(
                 schedule, "advance_org", return_value=([decision(self.project.id)], CHECKPOINT)
             ) as advance,
@@ -645,9 +653,9 @@ class TestAnomalySchedule(TestCase):
         self.save_state(END - timedelta(minutes=10), stale)
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect", return_value=[]) as collect,
+            patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(metrics, "incr") as incr,
         ):
@@ -659,7 +667,7 @@ class TestAnomalySchedule(TestCase):
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
         assert advance.call_args.kwargs["start"] == START
-        incr.assert_any_call("anomaly_detection.checkpoint_discarded")
+        incr.assert_any_call("anomaly_detection.checkpoint_discarded", sample_rate=1.0)
         state = self.stored_state()
         assert state.next_minute == END
         assert state.checkpoint == BLOB
@@ -671,19 +679,19 @@ class TestAnomalySchedule(TestCase):
         with (
             self.feature(FEATURES),
             self.options({"anomaly_detection.max_projects_per_organization": 1}),
-            patch.object(schedule, "collect") as collect,
+            patch.object(runs, "collect") as collect,
             patch.object(metrics, "incr") as incr,
         ):
             assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_not_called()
-        incr.assert_any_call("anomaly_detection.project_limit_exceeded")
+        incr.assert_any_call("anomaly_detection.project_limit_exceeded", sample_rate=1.0)
         assert get_state(self.organization.id) is None
 
     def test_no_enabled_detectors_deletes_checkpoint(self) -> None:
         self.make_detector(self.project, enabled=False)
         self.save_state(END)
-        with self.feature(FEATURES), patch.object(schedule, "collect") as collect:
+        with self.feature(FEATURES), patch.object(runs, "collect") as collect:
             assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_not_called()
@@ -693,7 +701,7 @@ class TestAnomalySchedule(TestCase):
         self.make_detector(self.project)
         with (
             self.feature({**FEATURES, schedule.FEATURE: False}),
-            patch.object(schedule, "collect") as collect,
+            patch.object(runs, "collect") as collect,
         ):
             assert not schedule._run_organization(self.organization.id, END)
 
@@ -703,7 +711,7 @@ class TestAnomalySchedule(TestCase):
     def test_worker_rechecks_scope_after_last_project_becomes_ineligible(self) -> None:
         self.make_detector(self.project)
         self.project.update(status=ObjectStatus.PENDING_DELETION)
-        with self.feature(FEATURES), patch.object(schedule, "collect") as collect:
+        with self.feature(FEATURES), patch.object(runs, "collect") as collect:
             assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_not_called()
@@ -713,7 +721,7 @@ class TestAnomalySchedule(TestCase):
         self.make_detector(self.project)
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect") as collect,
+            patch.object(runs, "collect") as collect,
             patch.object(schedule.build_anomaly_detection_shapes, "delay") as build,
             patch.object(metrics, "incr") as incr,
         ):
@@ -721,7 +729,9 @@ class TestAnomalySchedule(TestCase):
 
         collect.assert_not_called()
         build.assert_called_once_with(self.organization.id, day_of(END).isoformat())
-        incr.assert_any_call("anomaly_detection.shapes_unavailable", tags={"reason": "missing"})
+        incr.assert_any_call(
+            "anomaly_detection.shapes_unavailable", tags={"reason": "missing"}, sample_rate=1.0
+        )
         assert get_state(self.organization.id) is None
 
     def test_shapes_without_a_newly_enabled_project_request_a_rebuild(self) -> None:
@@ -733,7 +743,7 @@ class TestAnomalySchedule(TestCase):
         self.make_detector(self.create_project())
         with (
             self.feature(FEATURES),
-            patch.object(schedule, "collect") as collect,
+            patch.object(runs, "collect") as collect,
             patch.object(schedule.build_anomaly_detection_shapes, "delay") as build,
             patch.object(metrics, "incr") as incr,
         ):
@@ -741,7 +751,9 @@ class TestAnomalySchedule(TestCase):
 
         collect.assert_not_called()
         build.assert_called_once_with(self.organization.id, day_of(END).isoformat())
-        incr.assert_any_call("anomaly_detection.shapes_unavailable", tags={"reason": "scope"})
+        incr.assert_any_call(
+            "anomaly_detection.shapes_unavailable", tags={"reason": "scope"}, sample_rate=1.0
+        )
 
     def test_build_task_stores_the_days_shapes_for_scoped_projects(self) -> None:
         self.make_detector(self.project)

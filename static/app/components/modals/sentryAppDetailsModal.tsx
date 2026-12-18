@@ -17,12 +17,10 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import type {IntegrationFeature, SentryApp} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getSpecialPermissions, toPermissions} from 'sentry/utils/consolidatedScopes';
-import {
-  getIntegrationFeatureGate,
-  trackIntegrationAnalytics,
-} from 'sentry/utils/integrationUtil';
+import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
 
 type Props = {
   closeModal: () => void;
@@ -39,7 +37,7 @@ export function SentryAppDetailsModal(props: Props) {
 
   useEffect(() => {
     // if the user changes org, count this as a fresh event to track
-    trackIntegrationAnalytics(
+    trackAnalytics(
       'integrations.install_modal_opened',
       {
         integration_type: 'sentry_app',

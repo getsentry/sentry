@@ -214,11 +214,11 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
             },
             "runStatus": _nullable(
                 {"type": "string"},
-                "Current run status, such as pending, processing, or completed. Null without a run.",
+                "Deprecated. Always null",
             ),
             "runPhase": _nullable(
                 {"type": "string"},
-                "Current run phase, such as planning or investigating. Null without a run.",
+                "Deprecated. Always null",
             ),
             "summary": _nullable({"type": "string"}, "The investigation's one-line conclusion"),
             "summaryDescription": _nullable(
@@ -484,3 +484,13 @@ def group_activity_schema() -> dict[str, Any]:
             }
         )
     return {"anyOf": branches}
+
+
+def group_note_schema() -> dict[str, Any]:
+    """One comment as the notes endpoints return it: the `note` item of the activity feed."""
+    (note,) = (
+        branch
+        for branch in group_activity_schema()["anyOf"]
+        if branch["properties"]["type"]["enum"] == [ActivityType.NOTE.name.lower()]
+    )
+    return {**note, "description": "A comment on the issue"}

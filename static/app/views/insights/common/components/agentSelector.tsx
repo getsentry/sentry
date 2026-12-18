@@ -1,6 +1,5 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {isAppleDevice} from '@react-aria/utils';
-import sortBy from 'lodash/sortBy';
 import {parseAsArrayOf, parseAsString, useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
@@ -12,7 +11,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
@@ -93,7 +92,15 @@ export function AgentSelector({referrer}: AgentSelectorProps) {
     // Show the agents that were selected when the menu opened at the top of the
     // list, then sort each group alphabetically.
     const anchor = new Set(orderAnchor);
-    return sortBy([...names], [name => !anchor.has(name), name => name.toLowerCase()]);
+    return [...names].toSorted((a, b) => {
+      const anchorDiff = Number(anchor.has(b)) - Number(anchor.has(a));
+      if (anchorDiff !== 0) {
+        return anchorDiff;
+      }
+      const aLower = a.toLowerCase();
+      const bLower = b.toLowerCase();
+      return aLower < bLower ? -1 : aLower > bLower ? 1 : 0;
+    });
   }, [agentData, selectedAgents, orderAnchor]);
 
   const options = useMemo<Array<SelectOption<string>>>(() => {
@@ -196,8 +203,8 @@ export function AgentSelector({referrer}: AgentSelectorProps) {
           <Text>{t('Agent')}</Text>
           <InfoTip
             size="xs"
-            title={tct(
-              '[rangeModifier] + click to select a range of agents or [multiModifier] + click to select multiple agents at once.',
+            title={t(
+              '%(rangeModifier)s + click to select a range of agents or %(multiModifier)s + click to select multiple agents at once.',
               {
                 rangeModifier: t('Shift'),
                 multiModifier: isAppleDevice() ? t('Cmd') : t('Ctrl'),

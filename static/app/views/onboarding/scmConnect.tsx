@@ -1,7 +1,7 @@
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClose} from '@sentry/icons/close';
 import {IconLock} from '@sentry/icons/lock';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';

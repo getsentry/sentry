@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.test.client import RequestFactory
 from django.urls import reverse
 from openapi_core.contrib.django import DjangoOpenAPIRequest

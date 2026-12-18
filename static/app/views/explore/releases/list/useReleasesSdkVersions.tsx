@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import {useInfiniteQuery, type InfiniteData} from '@tanstack/react-query';
-import uniq from 'lodash/uniq';
 
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import type {PageFilters} from 'sentry/types/core';
@@ -48,7 +47,7 @@ export function useReleasesSdkVersions({
       statsPeriod: `${MAX_PICKABLE_DAYS}d`,
     },
     referrer: 'api.releases.releases-list-sdk-versions',
-    versions: uniq(releases.map(release => release.version)),
+    versions: [...new Set(releases.map(release => release.version))],
   });
 
   const result = useInfiniteQuery({

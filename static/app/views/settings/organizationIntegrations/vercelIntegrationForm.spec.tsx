@@ -74,6 +74,69 @@ async function pickProjectsInModal() {
 }
 
 describe('VercelIntegrationForm', () => {
+  it('rotates only after confirmation and identifies failed projects across accounts', async () => {
+    const integration = makeIntegration([[101, 'proj-1']]);
+    const rotate = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/integrations/${integration.id}/vercel/rotate-token/`,
+      method: 'POST',
+      body: {projectsUpdated: 1, failedProjectIds: ['proj-1', 'other-team-project']},
+    });
+    render(
+      <VercelIntegrationForm
+        integration={integration}
+        mutationOptions={mutationOptions}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['integrations-vercel-token-rotation'],
+        }),
+      }
+    );
+    renderGlobalModal();
+    await userEvent.click(screen.getByRole('button', {name: 'Rotate auth token'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/expire immediately/)).toBeInTheDocument();
+    expect(rotate).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Rotate token'}));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('my-vercel-project');
+    expect(alert).toHaveTextContent('other-team-project');
+    expect(rotate).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows rotation with no linked projects', async () => {
+    const success = jest.spyOn(toast, 'success');
+    const integration = makeIntegration([]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/integrations/${integration.id}/vercel/rotate-token/`,
+      method: 'POST',
+      body: {projectsUpdated: 0, failedProjectIds: []},
+    });
+    render(
+      <VercelIntegrationForm
+        integration={integration}
+        mutationOptions={mutationOptions}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['integrations-vercel-token-rotation'],
+        }),
+      }
+    );
+    renderGlobalModal();
+    await userEvent.click(screen.getByRole('button', {name: 'Rotate auth token'}));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Rotate token',
+      })
+    );
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        'Rotated the auth token. No projects were linked.'
+      )
+    );
+  });
+
   it('shows an empty state', () => {
     renderForm([]);
 
