@@ -5,10 +5,7 @@ import {ChecklistDocs} from './checklistDocs';
 
 export function VerifyStep() {
   return (
-    <ChecklistStep
-      title={t('Send your first event')}
-      description={t('Send a test error to see Sentry working.')}
-    >
+    <ChecklistStep title={t('Send your first event')}>
       <ChecklistDocs part="verify" />
     </ChecklistStep>
   );
