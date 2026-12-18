@@ -184,6 +184,19 @@ def test_project_setup_claim_hides_github_install_without_scope(
 
 
 @pytest.mark.parametrize("flow", [HandoffFlow.CREATE_PROJECT, HandoffFlow.ONBOARDING])
+def test_project_setup_claim_hides_github_install_for_unexpected_slug(flow: HandoffFlow) -> None:
+    organization = RpcOrganization(id=ORGANIZATION.id, slug="my-org`; rm -rf ~")
+    organization_context = RpcUserOrganizationContext(
+        user_id=USER.id,
+        organization=organization,
+        member=MEMBER_CONTEXT.member,
+    )
+    with with_feature("organizations:github-headless-install"):
+        guide = render_project_setup(flow, organization_context)
+    assert "GitHub" not in guide
+
+
+@pytest.mark.parametrize("flow", [HandoffFlow.CREATE_PROJECT, HandoffFlow.ONBOARDING])
 def test_project_setup_claim_checks_flag_for_user(flow: HandoffFlow) -> None:
     with patch("sentry.agent_handoff.flows.common.features.has", return_value=True) as has:
         render_project_setup(flow)
