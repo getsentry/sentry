@@ -369,4 +369,28 @@ describe('AgenticProgressList', () => {
     expect(screen.getByText('Setup complete')).toBeInTheDocument();
     expect(screen.queryByText('Check out your first issue')).not.toBeInTheDocument();
   });
+
+  it('shows the step left for the user when the run completed with one', () => {
+    render(
+      <AgenticProgress
+        run={AgenticProgressRunFixture({
+          runStatus: 'completed',
+          stages: [
+            {
+              stage: 'check_stack_trace_quality',
+              status: 'waiting',
+              eventNote: 'Add SENTRY_AUTH_TOKEN to your CI secrets.',
+              extra: null,
+            },
+          ],
+        })}
+      />
+    );
+
+    expect(screen.getByText('One step left')).toBeInTheDocument();
+    expect(
+      screen.getByText('Add SENTRY_AUTH_TOKEN to your CI secrets.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Setup complete')).not.toBeInTheDocument();
+  });
 });
