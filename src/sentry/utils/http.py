@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Generator, Iterator
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, overload
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, unquote_plus, urljoin, urlparse
 
 from django.conf import settings
 from django.http import HttpRequest
@@ -67,6 +67,43 @@ def query_string(request: HttpRequest) -> str:
     if qs:
         qs = f"?{qs}"
     return qs
+
+
+# Query parameters whose values are left out of request URLs written to logs.
+LOG_FILTERED_QUERY_PARAMS = frozenset(
+    {
+        "code",
+        "state",
+        "access_token",
+        "refresh_token",
+        "id_token",
+        "client_secret",
+        "oauth_token",
+        "oauth_verifier",
+    }
+)
+
+
+def absolute_uri_for_logging(request: HttpRequest | Request) -> str:
+    """Return the request's absolute URL for logs.
+
+    Values of LOG_FILTERED_QUERY_PARAMS are replaced; the rest of the query string is kept
+    exactly as it was sent.
+    """
+    url = request.build_absolute_uri()
+    base, _, query = url.partition("?")
+    if not query:
+        return url
+    pieces = query.split("&")
+    filtered = False
+    for i, piece in enumerate(pieces):
+        key = piece.partition("=")[0]
+        if unquote_plus(key).lower() in LOG_FILTERED_QUERY_PARAMS:
+            pieces[i] = f"{key}=[Filtered]"
+            filtered = True
+    if not filtered:
+        return url
+    return f"{base}?{'&'.join(pieces)}"
 
 
 def create_redirect_url(request: HttpRequest, redirect_url: str) -> str:

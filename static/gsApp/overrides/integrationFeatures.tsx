@@ -51,7 +51,6 @@ const INTEGRATION_FEATURE_PLAN_TYPE: Record<string, PlanType> = {
   'integrations-enterprise-alert-rule': 'business',
   'integrations-enterprise-incident-management': 'business',
   'integrations-event-hooks': 'business',
-  'integrations-scm-multi-org': 'business',
   'integrations-ticket-rules': 'business',
 };
 

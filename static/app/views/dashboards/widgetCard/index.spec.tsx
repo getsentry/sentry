@@ -1087,7 +1087,7 @@ describe('Dashboards > WidgetCard', () => {
         ['data-browsing-time-series-confidence']
       );
 
-      expect(await screen.findByText('Low confidence data')).toBeInTheDocument();
+      expect(await screen.findByText('Data is of low confidence.')).toBeInTheDocument();
     });
   });
 

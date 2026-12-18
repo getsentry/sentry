@@ -335,6 +335,7 @@ function ResponsivePanel({
         <Panel
           {...props}
           {...containerProps}
+          // oxlint-disable-next-line react/todo
           css={css`
             opacity: ${reloading ? 0.5 : 1};
             pointer-events: ${reloading ? 'none' : 'auto'};

@@ -1,11 +1,37 @@
+from collections.abc import Callable
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
+
+import pytest
+from django.test import override_settings
 
 from sentry import options
 from sentry.options import UnknownOption, default_manager, default_store
-from sentry.tasks.options import sync_options
+from sentry.silo.base import SiloMode
+from sentry.tasks.options import sync_options, sync_options_control
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import all_silo_test
+
+
+@pytest.mark.parametrize(
+    ("silo", "sync"),
+    [(SiloMode.CELL, sync_options), (SiloMode.CONTROL, sync_options_control)],
+    ids=["cell", "control"],
+)
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_option_cache_repair_skips_store(silo: SiloMode, sync: Callable[[], None]) -> None:
+    with (
+        override_settings(SILO_MODE=silo.value),
+        patch.object(
+            type(default_store),
+            "model",
+            new_callable=PropertyMock,
+            side_effect=AssertionError("SaaS cache repair accessed the legacy options model"),
+        ) as model,
+    ):
+        sync()
+
+    model.assert_not_called()
 
 
 @all_silo_test

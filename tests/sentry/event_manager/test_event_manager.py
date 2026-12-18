@@ -2036,6 +2036,36 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
         }
         assert group.title == "Blocked 'script' from 'example.com'"
 
+    def test_csp_event_without_blocked_uri(self) -> None:
+        manager = EventManager(
+            make_event(
+                **{
+                    "csp": {
+                        "effective_directive": "script-src",
+                        "violated_directive": "script-src 'unsafe-inline'",
+                    },
+                    # this normally is normalized in relay as part of ingest
+                    "logentry": {"message": "Blocked unsafe inline 'script'"},
+                }
+            )
+        )
+        manager.normalize()
+        data = manager.get_data()
+        assert data["type"] == "csp"
+        assert "blocked_uri" not in data["csp"]
+
+        event = manager.save(self.project.id)
+
+        group = event.group
+        assert group is not None
+        assert group.data.get("type") == "csp"
+        assert group.data.get("metadata") == {
+            "directive": "script-src",
+            "initial_priority": PriorityLevel.HIGH,
+            "uri": "'self'",
+            "message": "Blocked unsafe inline 'script'",
+        }
+
     def test_transaction_event_type(self) -> None:
         manager = EventManager(
             make_event(
