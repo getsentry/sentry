@@ -324,6 +324,15 @@ class OrganizationProjectsCreateTest(APITestCase):
         )
 
     @with_feature(["organizations:team-roles"])
+    def test_admin_creates_project_when_member_project_creation_disabled(self) -> None:
+        # Admins lack org:write, but keep project:create while member creation is disabled.
+        test_org = self.create_organization(flags=256)
+        test_admin = self.create_user(is_superuser=False)
+        self.create_member(user=test_admin, organization=test_org, role="admin", teams=[])
+        self.login_as(user=test_admin)
+        self.get_success_response(test_org.slug, name="foo", status_code=201)
+
+    @with_feature(["organizations:team-roles"])
     @patch(
         "sentry.core.endpoints.organization_projects.OrganizationProjectsEndpoint.create_audit_entry"
     )
