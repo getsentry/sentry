@@ -979,7 +979,7 @@ def _next_agent_reply(
             f"<@{cache_payload['slack_user_id']}> I can't access "
             f"{f'`{repo_name}`' if repo_name else 'your repositories'}. "
             f"[Connect source control]({url}) and I'll continue once I can, "
-            "or reply here to carry on."
+            "or mention me here to carry on without it."
         )
         repo_pr_states = []
     elif state.failure_reason == OUT_OF_CREDITS:

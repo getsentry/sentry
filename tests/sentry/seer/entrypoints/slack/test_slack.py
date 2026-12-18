@@ -1904,7 +1904,7 @@ class SlackAgentEntrypointTest(TestCase):
         assert mock_send.call_args.kwargs["data"].summary == (
             f"<@{self.slack_user_id}> I can't access `a/b`. "
             f"[Connect source control]({url}) and I'll continue once I can, "
-            "or reply here to carry on."
+            "or mention me here to carry on without it."
         )
         [chat] = SlackScmWaitingChats.get(self.organization.id)
         assert json.loads(chat) == {
