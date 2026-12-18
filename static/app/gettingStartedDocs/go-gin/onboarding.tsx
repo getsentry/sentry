@@ -2,7 +2,6 @@ import {ExternalLink} from '@sentry/scraps/link';
 
 import type {
   DocsParams,
-  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -183,24 +182,15 @@ export const onboarding: OnboardingConfig = {
       ],
     },
   ],
-  verify: (params: DocsParams) =>
-    params.isMetricsSelected
-      ? [{type: StepType.VERIFY, content: [metricsVerify(params)]}]
-      : [],
-  nextSteps: (params: DocsParams) => {
-    const steps: NextStep[] = [];
-
-    if (params.isLogsSelected) {
-      steps.push({
-        id: 'logs',
-        name: t('Logging Integrations'),
-        description: t(
-          'Add logging integrations to automatically capture logs from your application.'
-        ),
-        link: 'https://docs.sentry.io/platforms/go/logs/#integrations',
-      });
-    }
-
-    return steps;
-  },
+  verify: () => [{type: StepType.VERIFY, content: metricsVerify}],
+  nextSteps: () => [
+    {
+      id: 'logs',
+      name: t('Logging Integrations'),
+      description: t(
+        'Add logging integrations to automatically capture logs from your application.'
+      ),
+      link: 'https://docs.sentry.io/platforms/go/logs/#integrations',
+    },
+  ],
 };
