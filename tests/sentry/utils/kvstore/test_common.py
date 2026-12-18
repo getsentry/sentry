@@ -22,7 +22,9 @@ class Properties(Generic[K, V]):
         return zip(self.keys, self.values)
 
 
-@pytest.fixture(params=["bigtable", "cache/default", "memory", "memory+cachewrapper", "redis"])
+@pytest.fixture(
+    params=["bigtable", "cache/default", "django", "memory", "memory+cachewrapper", "redis"]
+)
 def properties(request: pytest.FixtureRequest) -> Properties[Any, Any]:
     if request.param == "bigtable":
         from tests.sentry.utils.kvstore.test_bigtable import create_store
@@ -48,6 +50,15 @@ def properties(request: pytest.FixtureRequest) -> Properties[Any, Any]:
             CacheKVStorage(cache),
             keys=(f"kvstore/{i}" for i in itertools.count()),
             values=itertools.count(),
+        )
+    elif request.param == "django":
+        from sentry.utils.kvstore.django import DjangoKVStorage
+
+        request.getfixturevalue("db")
+        return Properties(
+            DjangoKVStorage("test"),
+            keys=(f"{i}" for i in itertools.count()),
+            values=(f"{i}".encode() for i in itertools.count()),
         )
     elif request.param == "memory":
         from sentry.utils.kvstore.memory import MemoryKVStorage

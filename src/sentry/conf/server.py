@@ -461,6 +461,7 @@ INSTALLED_APPS: tuple[str, ...] = (
     "sentry.discover",
     "sentry.analytics.events",
     "sentry.services.nodestore",
+    "sentry.utils.kvstore",
     "sentry.users",
     "sentry.sentry_apps",
     "sentry.integrations",
