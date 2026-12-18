@@ -38,11 +38,6 @@ export interface RawSearchFilterIsValueItem extends SelectOptionWithKey<string> 
   value: string;
 }
 
-interface RecentFilterItem extends SelectOptionWithKey<string> {
-  type: 'recent-filter';
-  value: string;
-}
-
 export interface RecentQueryItem extends SelectOptionWithKey<string> {
   hideCheck: boolean;
   type: 'recent-query';
@@ -74,7 +69,6 @@ export type SearchKeyItem =
 
 export type FilterKeyItem =
   | KeyItem
-  | RecentFilterItem
   | KeySectionItem
   | RecentQueryItem
   | ConvertHumanizedItem
