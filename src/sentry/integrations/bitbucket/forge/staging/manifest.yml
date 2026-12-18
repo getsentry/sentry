@@ -56,13 +56,11 @@ modules:
       auth:
         appUserToken:
           enabled: true
+    # No app token: pushes are handled with the token stored from the installation calls.
     - key: push-endpoint
       remote: sentry
       route:
         path: /extensions/bitbucket/forge/push/
-      auth:
-        appSystemToken:
-          enabled: true
 resources:
   - key: settings-page
     path: src/frontend/settings.jsx
