@@ -1,4 +1,4 @@
-import {useLocation, useNavigate} from 'react-router';
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
@@ -14,6 +14,7 @@ import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {IdBadge} from 'sentry/components/idBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {Panel} from 'sentry/components/panels/panel';
 import {t, tct} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
@@ -75,7 +76,7 @@ function UsageTableRow({
   showStoredOutcome?: boolean;
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const {
     project,
     projectLink,
@@ -152,7 +153,7 @@ function UsageTableRow({
             data-test-id={project.slug}
             size="xs"
             onClick={() => {
-              updateProjects([parseInt(project.id, 10)], location, navigate, {
+              updateProjects([parseInt(project.id, 10)], getLocation, navigate, {
                 save: true,
                 environments: [], // Clear environments when switching projects
               });

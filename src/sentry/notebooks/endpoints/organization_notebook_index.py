@@ -48,7 +48,7 @@ from sentry.notebooks.models import (
     NotebookWorkflowRun,
     WorkflowEvidenceScope,
 )
-from sentry.notebooks.services.producer import filter_by_run_status, known_run_statuses
+from sentry.notebooks.services.producer import known_run_statuses
 from sentry.notebooks.services.producer_sources import ProducerSource
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.seer.models.workflow import SeerWorkflowStrategy
@@ -195,8 +195,6 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
         if query:
             notebooks = notebooks.filter(title__icontains=query)
         notebooks = filter_by_trigger(notebooks, organization, trigger, strategy, viewer_id)
-        # Keep workflow progress independent of legacy orchestration: the latter
-        # also tells clients whether the legacy commands endpoint exists.
         can_read_workflow = (
             not isinstance(request.access, ServiceAccountAccess) or request.access.has_all_projects
         )
@@ -212,17 +210,13 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
                 .values(latest_status=Subquery(status_for_binding))[:1]
             )
             notebooks = notebooks.annotate(workflow_run_status=Subquery(latest))
-        if run_statuses:
-            legacy_matches = filter_by_run_status(notebooks, run_statuses)
-            if can_read_workflow:
+            if run_statuses:
                 workflow_names = {"processing": "running", "completed": "succeeded"}
-                notebooks = legacy_matches.filter(
-                    Q(workflow_run_status__isnull=True)
-                ) | notebooks.filter(
+                notebooks = notebooks.filter(
                     Q(workflow_run_status__in=[workflow_names.get(s, s) for s in run_statuses])
                 )
-            else:
-                notebooks = legacy_matches
+        elif run_statuses:
+            notebooks = notebooks.none()
         return self.paginate(
             request=request,
             queryset=notebooks,
@@ -271,9 +265,9 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
     ):
         """
         Create a blank notebook, or a notebook for a producer's source. Returns 201 with
-        notebook details, blocks, parameters, and orchestration summary, or 200 when an active
-        notebook for the same source already exists. Requires a user or service account.
-        Requires the organizations:investigations feature and open organization membership.
+        notebook details, blocks, and parameters, or 200 when an active notebook for the same
+        source already exists. Requires a user or service account. Requires the
+        organizations:investigations feature and open organization membership.
         """
         require_notebook_writer(request)
         validator = NotebookCreateValidator(

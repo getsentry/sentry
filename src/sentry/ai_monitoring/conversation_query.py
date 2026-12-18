@@ -191,28 +191,35 @@ def _compile_classifier_filter(condition: str, resolver: SearchResolver) -> str:
     return " OR ".join(filters)
 
 
+def _is_classifier_inside_or(group: Node) -> bool:
+    """`classifier OR a` is inside an OR, `(a OR b) AND classifier` isn't."""
+    if RESULT_ATTRIBUTE_PREFIX not in group.text:
+        return False
+    for child in group.children:
+        for node in _nodes(child, {"or_operator", "paren_group"}):
+            if node.expr_name == "or_operator" or _is_classifier_inside_or(node):
+                return True
+    return False
+
+
 def split_classifier_filters(query: str, resolver: SearchResolver) -> tuple[str, list[str]]:
     """Move classifier filters out of a query, to run them as cross-trace filters."""
     try:
-        # Classifier filters are always combined with the rest of the query using AND. We look
-        # for OR so we can return an error, because it would silently behave like AND.
-        nodes = list(_nodes(event_search_grammar.parse(query), {"filter", "or_operator"}))
+        parsed_query = event_search_grammar.parse(query)
+        nodes = list(_nodes(parsed_query, {"filter"}))
     except (ParseError, RecursionError):
         return query, []  # compile_conversation_query reports malformed queries.
 
     filters = []
-    can_combine = True
     for node in reversed(nodes):
         keys = list(_nodes(node, {"aggregate_key", "search_key", "text_key"}))
         if any(key.text.startswith(RESULT_ATTRIBUTE_PREFIX) for key in keys):
             filters.append(_compile_classifier_filter(node.text, resolver))
             # Always true, so the operators around the filter stay valid.
             query = f"{query[: node.start]}count():>0{query[node.end :]}"
-        elif not keys or keys[0].expr_name == "aggregate_key" or _is_aggregate_alias(keys[0].text):
-            can_combine = False
-    if filters and not can_combine:
-        # Cross-trace filters drop the other traces before OR and totals are evaluated.
-        raise InvalidSearchQuery("Classifier filters can't be combined with OR or totals.")
+    if filters and _is_classifier_inside_or(parsed_query):
+        # Cross-trace filters always have to match, so this OR would silently behave like AND.
+        raise InvalidSearchQuery("Classifier filters can't be part of an OR.")
     return query, filters
 
 

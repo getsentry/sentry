@@ -40,7 +40,11 @@ import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
-import type {AnnotationCount, AnnotationItem} from './annotations/types';
+import type {
+  AnnotationClickHandler,
+  AnnotationCount,
+  AnnotationItem,
+} from './annotations/types';
 import {barsPerBucketForCount} from './bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
 import {useBandTooltips} from './bands/bandTooltip';
@@ -100,7 +104,7 @@ type ChartProps = {
   isAnnotationsLoading?: boolean;
   legendOptions?: LegendComponentOption;
   minutesThresholdToDisplaySeconds?: number;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   pinnedAnnotations?: AnnotationItem[];
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;

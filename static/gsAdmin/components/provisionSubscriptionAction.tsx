@@ -8,7 +8,6 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading} from '@sentry/scraps/text';
 
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {DataCategory} from 'sentry/types/core';
@@ -206,7 +205,7 @@ const SoftCapTypeField = memo(function SoftCapTypeField({
         options={SOFT_CAP_TYPE_OPTIONS}
         disabled={disabled}
         value={value ?? null}
-        onChange={(option: any) => onChange(capitalizedApiName, option?.value)}
+        onChange={option => onChange(capitalizedApiName, option?.value)}
       />
     </SelectFieldWrapper>
   );
@@ -623,9 +622,7 @@ function ProvisionSubscriptionModal({
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4">Provision Subscription Changes</Heading>
-      </Header>
+      <Header title="Provision Subscription Changes" />
       <Body>
         <form
           onSubmit={e => {
@@ -650,8 +647,7 @@ function ProvisionSubscriptionModal({
                       value: id,
                       label: `${plan.name} (${plan.id})`,
                     }))}
-                  onChange={(option: any) => {
-                    const v = option?.value;
+                  onChange={({value: plan}) => {
                     // Reset reserved CPEs when changing plans
                     const nextReservedCpes = Object.keys(state.data)
                       .filter(key => key.startsWith('reservedCpe'))
@@ -660,7 +656,7 @@ function ProvisionSubscriptionModal({
                       }, {});
                     setState(prev => ({
                       ...prev,
-                      data: {...prev.data, plan: v, ...nextReservedCpes},
+                      data: {...prev.data, plan, ...nextReservedCpes},
                     }));
                   }}
                   value={state.data.plan}
@@ -735,12 +731,8 @@ function ProvisionSubscriptionModal({
                   ]}
                   disabled={!state.data.plan}
                   value={state.data.billingInterval}
-                  onChange={(option: any) => {
-                    const v = option?.value;
-                    setState(prev => ({
-                      ...prev,
-                      data: {...state.data, billingInterval: v},
-                    }));
+                  onChange={({value: billingInterval}) => {
+                    setState(prev => ({...prev, data: {...prev.data, billingInterval}}));
                   }}
                 />
               </SelectFieldWrapper>
@@ -771,15 +763,14 @@ function ProvisionSubscriptionModal({
                     {value: 'invoiced', label: 'Invoiced'},
                     {value: 'credit_card', label: 'Credit Card'},
                   ]}
-                  onChange={(option: any) => {
-                    const v = option?.value;
-                    if (v === 'credit_card') {
+                  onChange={({value: type}) => {
+                    if (type === 'credit_card') {
                       setState(prev => ({
                         ...prev,
                         data: {...prev.data, onDemandInvoicedManual: ''},
                       }));
                     }
-                    setState(prev => ({...prev, data: {...prev.data, type: v}}));
+                    setState(prev => ({...prev, data: {...prev.data, type}}));
                   }}
                   value={state.data.type}
                 />
@@ -811,11 +802,11 @@ function ProvisionSubscriptionModal({
                     clearable
                     disabled={state.data.type === 'credit_card' || isEnablingSoftCap()}
                     value={state.data.onDemandInvoicedManual}
-                    onChange={(option: any) => {
-                      const v = option?.value;
+                    onChange={option => {
+                      const value = option?.value;
                       setState(prev => ({
                         ...prev,
-                        data: {...prev.data, onDemandInvoicedManual: v ? v : null},
+                        data: {...prev.data, onDemandInvoicedManual: value || null},
                       }));
                     }}
                   />

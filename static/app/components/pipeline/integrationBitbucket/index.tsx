@@ -4,13 +4,14 @@ import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {ConfirmInstallStep} from 'sentry/components/pipeline/shared/confirmInstallStep';
 import {useRedirectPopupStep} from 'sentry/components/pipeline/shared/useRedirectPopupStep';
 import type {
   PipelineDefinition,
   PipelineStepProps,
 } from 'sentry/components/pipeline/types';
 import {pipelineComplete} from 'sentry/components/pipeline/types';
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
 
 interface AuthorizeStepData {
@@ -80,6 +81,42 @@ function BitbucketAuthorizeStep({
   );
 }
 
+interface ForgeConfirmStepData {
+  organization: string;
+  state: string;
+  workspace: string;
+}
+
+function BitbucketForgeConfirmInstallStep({
+  stepData,
+  advance,
+  isAdvancing,
+}: PipelineStepProps<ForgeConfirmStepData, {state: string}>) {
+  // Forge installs start from the Sentry page in the workspace's Bitbucket
+  // settings, which links here with the workspace already bound to the pipeline.
+  return (
+    <ConfirmInstallStep
+      heading={t('Connect Bitbucket to Sentry')}
+      description={tct(
+        "You are about to connect a Bitbucket workspace to the [organization] Sentry organization. Anyone in the organization will be able to add the workspace's repositories to Sentry.",
+        {
+          organization: (
+            <Text as="span" bold>
+              {stepData?.organization}
+            </Text>
+          ),
+        }
+      )}
+      workspaceLabel={t('Bitbucket workspace:')}
+      workspace={stepData?.workspace}
+      buttonLabel={t('Install Bitbucket integration')}
+      state={stepData?.state}
+      advance={advance}
+      isAdvancing={isAdvancing}
+    />
+  );
+}
+
 export const bitbucketIntegrationPipeline = {
   type: 'integration',
   provider: 'bitbucket',
@@ -91,6 +128,12 @@ export const bitbucketIntegrationPipeline = {
       stepId: 'authorize',
       shortDescription: t('Authorizing Bitbucket'),
       component: BitbucketAuthorizeStep,
+    },
+    {
+      // Reached from the Forge app's settings page link instead of authorize.
+      stepId: 'bitbucket_forge_confirm_install',
+      shortDescription: t('Confirming installation'),
+      component: BitbucketForgeConfirmInstallStep,
     },
   ],
 } as const satisfies PipelineDefinition;

@@ -1,5 +1,4 @@
 import {useCallback} from 'react';
-import {useQueryClient} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
 import {toast} from '@sentry/scraps/toast';
@@ -14,10 +13,7 @@ import type {Project} from 'sentry/types/project';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {
-  getInvestigationDetailQueryOptions,
-  useStartManualInvestigationMutation,
-} from 'sentry/views/investigations/api';
+import {useStartManualInvestigationMutation} from 'sentry/views/investigations/api';
 import {
   getInvestigationPath,
   useInvestigationsEnabled,
@@ -83,15 +79,12 @@ export function useStartInvestigation():
   const {selection} = usePageFilters();
   const {projects} = useProjects();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const {mutateAsync, isPending} = useStartManualInvestigationMutation(organizationSlug, {
     onSuccess: investigation => {
       toast.dismiss();
-      queryClient.setQueryData(
-        getInvestigationDetailQueryOptions(organizationSlug, investigation.id).queryKey,
-        {json: investigation, headers: {}}
-      );
+      // Let the notebook fetch the workflow report it needs to start polling.
+      // The start response doesn't include it.
       navigate(getInvestigationPath(organizationSlug, investigation.id));
     },
     onError: () => toast.error(t('Unable to start investigation.')),

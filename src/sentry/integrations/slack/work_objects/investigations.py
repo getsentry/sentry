@@ -3,17 +3,19 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TypedDict
 from urllib.parse import urlencode
 
 from django.core.cache import cache
 from slack_sdk.models.metadata import (
+    EntityCustomField,
     EntityMetadata,
     EntityStringField,
     EntityTimestampField,
     IncidentEntityFields,
 )
 
+from sentry import features
 from sentry.api.helpers.error_upsampling import (
     are_any_projects_error_upsampled,
     transform_query_columns_for_error_upsampling,
@@ -63,6 +65,7 @@ from sentry.snuba.spans_rpc import Spans
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import json
 from sentry.utils.dates import outside_retention_with_modified_start, validate_interval
+from sentry.utils.safe import get_path
 from sentry.workflow_engine.models import Detector
 
 logger = logging.getLogger(__name__)
@@ -82,6 +85,9 @@ OPEN_CHART_TTL = 60 * 5
 CLOSED_CHART_TTL = 60 * 60 * 24
 # The flexpane has room for the size other Slack unfurls render their charts at.
 DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
+# Higher resolution charts have one size, the one metric alerts use, on the card and in the
+# flexpane. They are drawn at twice the pixel density, so the image is 1200 by 400.
+HIGHER_RESOLUTION_CHART_SIZE: ChartSize = {"width": 600, "height": 200}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
@@ -171,7 +177,29 @@ def get_trigger_name(notebook: Notebook) -> str | None:
     return (notebook.source.get("highlightQuery") or {}).get("title") or monitor.get("name")
 
 
-def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str | None:
+def get_anomaly_chart_style_and_size(
+    organization: Organization, size: ChartSize
+) -> tuple[ChartType, ChartSize]:
+    if features.has("organizations:higher-resolution-discover-charts", organization):
+        return ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD, HIGHER_RESOLUTION_CHART_SIZE
+    return ChartType.SLACK_DISCOVER_TOTAL_PERIOD, size
+
+
+class AnomalyPeriod(TypedDict):
+    start: int
+    end: int
+
+
+def get_anomaly_period(incident_start: str, end: datetime) -> AnomalyPeriod:
+    return {
+        "start": int(datetime.fromisoformat(incident_start).timestamp()),
+        "end": int(end.timestamp()),
+    }
+
+
+def _anomaly_chart(
+    notebook: Notebook, highlight: dict[str, Any], style: ChartType, size: ChartSize
+) -> str | None:
     organization = notebook.organization
     project = Project.objects.get_or_none(
         id=highlight["projectId"],
@@ -234,11 +262,12 @@ def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSiz
     if not any(row.get(column) is not None for row in result.data["data"]):
         return None
     stats = SnubaTSResultSerializer(organization, None, None).serialize(result, column)
-    return charts.generate_chart(
-        ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
-        {"seriesName": highlight["title"], "stats": stats},
-        size=size,
-    )
+    chart_data: dict[str, Any] = {"seriesName": highlight["title"], "stats": stats}
+    incident_start = highlight.get("incidentStart")
+    # Sent with the higher resolution style only, so the standard chart stays as it is.
+    if incident_start and style == ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD:
+        chart_data["anomalyPeriod"] = get_anomaly_period(incident_start, end)
+    return charts.generate_chart(style, chart_data, size=size)
 
 
 def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:
@@ -247,9 +276,10 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
     try:
         if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
             if highlight := notebook.source.get("highlightQuery"):
+                style, size = get_anomaly_chart_style_and_size(notebook.organization, size)
                 chart_url = cache.get_or_set(
                     f"slack-work-object:anomaly-chart:{notebook.id}:{size['width']}x{size['height']}",
-                    lambda: _anomaly_chart(notebook, highlight, size),
+                    lambda: _anomaly_chart(notebook, highlight, style, size),
                     OPEN_CHART_TTL,
                 )
                 logger.info(
@@ -268,6 +298,9 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
         )
         if open_period is None:
             return None
+        # build_metric_alert_chart draws the higher resolution chart behind the same flag.
+        if features.has("organizations:higher-resolution-metric-monitor-chart", organization):
+            size = HIGHER_RESOLUTION_CHART_SIZE
         # Renders run inside Slack's webhook timeout, so repeat shares and retries reuse the chart.
         # A closed period's chart won't change; an open one's is refreshed after a short TTL.
         ended = open_period.date_ended.timestamp() if open_period.date_ended else "open"
@@ -422,6 +455,39 @@ def get_investigation_query(notebook: Notebook) -> str | None:
     return f"{line} ([View in Sentry]({url}))" if url else line
 
 
+def get_investigation_query_summary(notebook: Notebook) -> str | None:
+    summary = get_path(notebook.source, "highlightQuery", "summary")
+    # Seer writes the summary, so escape it to keep it from mentioning anyone.
+    return (escape_slack_text(summary) or None) if isinstance(summary, str) else None
+
+
+def get_investigation_trigger(notebook: Notebook) -> str | None:
+    return (
+        "\n\n".join(
+            value
+            for value in (
+                get_investigation_query_summary(notebook),
+                get_investigation_query(notebook),
+            )
+            if value
+        )
+        or None
+    )
+
+
+def get_trigger_fields(notebook: Notebook, chart_url: str | None) -> list[EntityCustomField | None]:
+    return [
+        markdown_field(key="trigger", label="Trigger", value=get_investigation_trigger(notebook)),
+        # Unlabeled so the chart looks like part of the trigger field above it.
+        image_field(
+            key="trigger_chart",
+            label="",
+            image_url=chart_url,
+            alt_text=get_trigger_name(notebook),
+        ),
+    ]
+
+
 def get_monitor_link(notebook: Notebook) -> str | None:
     """The breached monitor, linked to its page, as markdown."""
     if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
@@ -566,17 +632,7 @@ def build_investigation_details(
                 value=next_step.rationale if next_step else None,
             ),
             *hypothesis_fields,
-            markdown_field(
-                key="metric_query",
-                label="Query",
-                value=get_investigation_query(notebook) if chart_url else None,
-            ),
-            image_field(
-                key="chart",
-                label="Chart",
-                image_url=chart_url,
-                alt_text=get_trigger_name(notebook),
-            ),
+            *get_trigger_fields(notebook, chart_url),
             markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             text_field(
                 key="source",
@@ -602,8 +658,8 @@ def build_investigation_details(
             "next_step",
             "next_step_rationale",
             *(field.key for field in hypothesis_fields if field is not None),
-            "metric_query",
-            "chart",
+            "trigger",
+            "trigger_chart",
             "monitor",
             "source",
             "date_created",
@@ -639,17 +695,7 @@ def build_alert_details(
                 label="Next steps",
                 value="\n".join(f"• {step.title}" for step in next_steps) or None,
             ),
-            markdown_field(
-                key="metric_query",
-                label="Query",
-                value=get_investigation_query(notebook) if chart_url else None,
-            ),
-            image_field(
-                key="chart",
-                label="Chart",
-                image_url=chart_url,
-                alt_text=get_trigger_name(notebook),
-            ),
+            *get_trigger_fields(notebook, chart_url),
             markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             users_field(
                 key="participants",
@@ -665,8 +711,8 @@ def build_alert_details(
         display_order=[
             "summary",
             "next_steps",
-            "metric_query",
-            "chart",
+            "trigger",
+            "trigger_chart",
             "monitor",
             "participants",
         ],

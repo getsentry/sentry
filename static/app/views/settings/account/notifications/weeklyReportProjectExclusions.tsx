@@ -240,7 +240,7 @@ export function WeeklyReportProjectExclusions({
                 {value: 'always', label: t('On')},
                 {value: 'never', label: t('Off')},
               ]}
-              onChange={({value}: {value: string}) => {
+              onChange={({value}) => {
                 if ((value === 'always') === reportEnabled) {
                   return;
                 }

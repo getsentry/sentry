@@ -11,19 +11,18 @@ from django.urls import reverse
 from django.utils import timezone
 
 from sentry.api.serializers import serialize
-from sentry.investigations.models import (
-    InvestigationOrchestrationCommand,
-    WorkflowRun,
-)
+from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.action_kinds.connect_telemetry import telemetry_available
 from sentry.notebooks.contracts import ActionRequestItem
 from sentry.notebooks.endpoints.serializers.notebook import NotebookDetailsSerializer
 from sentry.notebooks.models import (
+    Notebook,
     NotebookActionRequest,
     NotebookActionRequestState,
     NotebookStatus,
+    NotebookWorkflowRun,
 )
-from sentry.notebooks.services.action_requests import upsert_action_request
+from sentry.notebooks.services.action_requests import sync_snapshot_action_requests
 from sentry.notebooks.services.workflow import content_revision, deliver_finalizer, link_writer_run
 from sentry.signals import integration_added
 from sentry.tasks.seer.investigation import (
@@ -40,6 +39,11 @@ CONNECT = {"kind": "connect_telemetry", "provider": "datadog"}
 
 
 class TelemetryFixtures(TestCase):
+    def bind_workflow_run(self, notebook: Notebook) -> tuple[WorkflowRun, NotebookWorkflowRun]:
+        run = self.create_workflow_run(notebook.organization, self.user, status="succeeded")
+        self.create_workflow_node_run(run, "notebook/write", {})
+        return run, self.create_notebook_workflow_run(notebook, run)
+
     def create_datadog(self, **metadata: Any) -> None:
         self.create_integration(
             organization=self.organization,
@@ -166,20 +170,14 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
         self.investigation = self.create_notebook(
             organization=self.organization, created_by=self.user
         )
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation,
-            workflow_version=4,
-            phase="completed",
-            status="completed",
-            projection={"workflowVersion": 4, "report": {"revision": 1, "status": "completed"}},
-        )
+        self.workflow_run, self.binding = self.bind_workflow_run(self.investigation)
 
     def suggest(self) -> None:
         # Suggest after connecting, so the install hook has nothing to apply.
         self.action_request = self.create_notebook_action_request(
             notebook=self.investigation,
             key="connect-telemetry-datadog-r1",
-            producer_revision=1,
+            workflow_run=self.binding,
             action_kind="connect_telemetry",
             action_payload=CONNECT,
         )
@@ -223,10 +221,16 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
         assert action_request.state == NotebookActionRequestState.APPLIED
         assert action_request.applied_by_id == self.user.id
         assert action_request.applied_details == {"provider": "datadog"}
-        assert action_request.followup_request_id is None
-        assert not InvestigationOrchestrationCommand.objects.exists()
+        self.workflow_run.refresh_from_db()
+        [(key, follow_up)] = self.workflow_run.checkpoint["followups"].items()
+        assert key == str(action_request.followup_request_id)
+        assert follow_up["command"] == {
+            "type": "rerun_after_connection",
+            "payload": {"provider": "datadog"},
+        }
+        assert follow_up["actor"] == self.user.id
 
-    def test_an_applied_request_has_no_follow_up_to_retry(self) -> None:
+    def test_a_follow_up_that_has_not_failed_cannot_be_retried(self) -> None:
         self.create_datadog()
         self.suggest()
         assert self.apply().status_code == 200
@@ -290,47 +294,38 @@ class ConnectionHookTest(TelemetryFixtures):
         self.investigation = self.create_notebook(
             organization=self.organization, created_by=self.user
         )
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation,
-            workflow_version=4,
-            phase="completed",
-            status="completed",
-            projection={"workflowVersion": 4, "report": {"revision": 1, "status": "completed"}},
-        )
+        self.workflow_run, self.binding = self.bind_workflow_run(self.investigation)
 
     def connect_request(self, **values: Any) -> NotebookActionRequest:
         values.setdefault("key", "connect-telemetry-datadog-r1")
         values.setdefault("action_payload", CONNECT)
+        values.setdefault("workflow_run", self.binding)
         return self.create_notebook_action_request(
             notebook=values.pop("investigation", self.investigation),
-            producer_revision=1,
             action_kind="connect_telemetry",
             **values,
         )
 
-    def commands(self) -> list[InvestigationOrchestrationCommand]:
-        return list(
-            InvestigationOrchestrationCommand.objects.filter(
-                orchestration_run=self.orchestration_run
-            ).order_by("id")
-        )
+    def follow_ups(self) -> dict[str, dict[str, Any]]:
+        self.workflow_run.refresh_from_db()
+        return self.workflow_run.checkpoint.get("followups", {})
 
     def connected(self, user_id: int | None) -> None:
         mark_investigation_telemetry_connected(self.organization.id, "datadog", user_id)
 
-    def test_a_connection_closes_old_engine_requests_without_a_follow_up(self) -> None:
+    def test_a_connection_applies_every_request_with_one_follow_up(self) -> None:
         first = self.connect_request()
         second = self.connect_request(key="connect-telemetry-datadog-r2")
 
         self.connected(self.user.id)
 
+        [key] = self.follow_ups()
         for request in (first, second):
             request.refresh_from_db()
             assert request.state == NotebookActionRequestState.APPLIED
             assert request.applied_by_id == self.user.id
             assert request.applied_details == {"provider": "datadog"}
-            assert request.followup_request_id is None
-        assert self.commands() == []
+            assert str(request.followup_request_id) == key
 
     @mock.patch("sentry.notebooks.telemetry.metrics.incr")
     def test_a_connection_counts_the_applied_request(self, incr: mock.MagicMock) -> None:
@@ -374,8 +369,8 @@ class ConnectionHookTest(TelemetryFixtures):
         other_org = self.create_notebook(
             organization=self.create_organization(), created_by=self.user
         )
-        self.create_investigation_orchestration_run(investigation=other_org)
-        foreign = self.connect_request(investigation=other_org)
+        _, other_binding = self.bind_workflow_run(other_org)
+        foreign = self.connect_request(investigation=other_org, workflow_run=other_binding)
 
         self.connected(self.user.id)
 
@@ -383,7 +378,7 @@ class ConnectionHookTest(TelemetryFixtures):
             state = row.state
             row.refresh_from_db()
             assert row.state == state
-        assert self.commands() == []
+        assert self.follow_ups() == {}
 
     def test_an_automatic_apply_has_no_applier(self) -> None:
         request = self.connect_request()
@@ -435,9 +430,7 @@ class WorkflowTelemetrySuggestionTest(TelemetryFixtures):
         self.create_notebook_block(self.notebook, content="Missing proxy timing.")
 
     def publish_suggestions(self, writer_id: int) -> WorkflowRun:
-        run = self.create_workflow_run(self.organization, self.user, status="succeeded")
-        self.create_workflow_node_run(run, "notebook/write", {})
-        binding = self.create_notebook_workflow_run(self.notebook, run)
+        run, binding = self.bind_workflow_run(self.notebook)
         link_writer_run(self.organization, run.uuid, writer_id, self.user.id)
         suggestions = [
             {
@@ -512,13 +505,11 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
         self.investigation = self.create_notebook(
             organization=self.organization, created_by=self.user
         )
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation,
-            projection={"workflowVersion": 1, "report": {"revision": 0, "status": "completed"}},
-        )
+        _, self.binding = self.bind_workflow_run(self.investigation)
         self.create_notebook_action_request(
             notebook=self.investigation,
             key="connect-telemetry-datadog-r0",
+            workflow_run=self.binding,
             action_kind="connect_telemetry",
             action_payload=CONNECT,
         )
@@ -604,19 +595,23 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
     @mock.patch("sentry.tasks.seer.investigation.mark_investigation_telemetry_connected.delay")
     def test_a_new_connect_request_schedules_one_check(self, delay: mock.MagicMock) -> None:
         with self.capture_on_commit_callbacks(execute=True):
-            row = upsert_action_request(
+            sync_snapshot_action_requests(
                 self.investigation,
-                {
-                    "key": "connect-telemetry-gcp-r0",
-                    "reportRevision": 0,
-                    "title": "Connect Google Cloud",
-                    "rationale": "Logs live there.",
-                    "impact": None,
-                    "primary": False,
-                    "anchor": None,
-                    "action": {"kind": "connect_telemetry", "provider": "gcp"},
-                },
+                [
+                    {
+                        "key": "connect-telemetry-gcp-r0",
+                        "reportRevision": 0,
+                        "title": "Connect Google Cloud",
+                        "rationale": "Logs live there.",
+                        "impact": None,
+                        "primary": False,
+                        "anchor": None,
+                        "action": {"kind": "connect_telemetry", "provider": "gcp"},
+                    }
+                ],
+                workflow_run=self.binding,
             )
+        row = NotebookActionRequest.objects.get(key="connect-telemetry-gcp-r0")
 
         delay.assert_called_once_with(
             organization_id=self.organization.id,
@@ -641,9 +636,9 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             "action": {"kind": "connect_telemetry", "provider": "gcp"},
         }
 
-        upsert_action_request(self.orchestration_run.investigation, item)
-        upsert_action_request(
-            self.orchestration_run.investigation, {**item, "title": "Connect GCP"}
+        sync_snapshot_action_requests(self.investigation, [item], workflow_run=self.binding)
+        sync_snapshot_action_requests(
+            self.investigation, [{**item, "title": "Connect GCP"}], workflow_run=self.binding
         )
 
         suggested = [
