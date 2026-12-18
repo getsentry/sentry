@@ -15,9 +15,9 @@ import {t} from 'sentry/locale';
 import type {IssueOwnership} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
 type Props = {
@@ -77,7 +77,7 @@ export function OwnerInput({
         setHasChanges(false);
         setText(text);
         onSave?.(ownership);
-        trackIntegrationAnalytics('project_ownership.saved', {
+        trackAnalytics('project_ownership.saved', {
           page,
           organization,
           net_change:

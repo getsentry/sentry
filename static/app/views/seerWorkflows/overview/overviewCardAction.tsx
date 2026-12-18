@@ -14,12 +14,12 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {useAutofixCreatePrGate} from 'sentry/components/events/autofix/useAutofixCreatePrGate';
-import {useCodingAgents} from 'sentry/components/events/autofix/v3/useCodingAgents';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useCodingAgents} from 'sentry/views/seer/autofix/useCodingAgents';
 
 import {useOpenSeerLink} from './openSeerButton';
 import {
@@ -69,10 +69,11 @@ export function OverviewCardAction({
   });
 
   const isDraftPr = sectionKey === 'code_changes_ready';
-  const {permissionsTarget, isPending: isCreatePrGatePending} = useAutofixCreatePrGate({
-    group: {id: run.groupId},
-    enabled: isDraftPr,
-  });
+  const {
+    permissionsTarget,
+    readOnlyReason,
+    isPending: isCreatePrGatePending,
+  } = useAutofixCreatePrGate({group: {id: run.groupId}, enabled: isDraftPr});
 
   const menuItems = useMemo<MenuItemProps[]>(() => {
     if (isLoadingOptions) {
@@ -178,17 +179,16 @@ export function OverviewCardAction({
             {t('Open Autofix')}
           </LinkButton>
         ) : (
-          <Tooltip title={config.description} skipWrapper>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<config.Icon />}
-              onClick={trigger}
-              disabled={isCreatePrGatePending}
-            >
-              {config.label}
-            </Button>
-          </Tooltip>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<config.Icon />}
+            onClick={trigger}
+            disabled={isCreatePrGatePending || defined(readOnlyReason)}
+            tooltipProps={{title: readOnlyReason ?? config.description}}
+          >
+            {config.label}
+          </Button>
         ))}
       <DropdownMenu
         items={menuItems}

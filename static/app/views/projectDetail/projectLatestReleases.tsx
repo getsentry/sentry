@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
-import pick from 'lodash/pick';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
@@ -21,6 +20,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {Release} from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {pick} from 'sentry/utils/object/pick';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {MissingReleasesButtons} from './missingFeatureButtons/missingReleasesButtons';

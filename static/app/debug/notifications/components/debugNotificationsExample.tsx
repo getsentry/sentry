@@ -9,6 +9,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {NotificationTemplateRegistration} from 'sentry/debug/notifications/types';
+import {t} from 'sentry/locale';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 
 const enum ExampleDataFormat {
@@ -96,6 +97,7 @@ export function DebugNotificationsExample({
             </Text>
             {displayFormat === ExampleDataFormat.FORMATTED ? (
               <Tooltip
+                aria-label={t('Notification details')}
                 title={
                   <Grid columns="1fr auto" gap="sm" align="start" justify="start">
                     <Text bold>src</Text>

@@ -3,7 +3,6 @@ import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconDownload} from '@sentry/icons/download';
 import type {Location} from 'history';
-import partial from 'lodash/partial';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -37,7 +36,6 @@ import {toArray} from 'sentry/utils/array/toArray';
 import {defined} from 'sentry/utils/defined';
 import {getShortEventId} from 'sentry/utils/events';
 import {formatRate} from 'sentry/utils/formatters';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {formatApdex} from 'sentry/utils/number/formatApdex';
 import {formatNumber} from 'sentry/utils/number/formatNumber';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -48,7 +46,7 @@ import {decodeScalar} from 'sentry/utils/queryString';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {type DashboardFilters, type Widget} from 'sentry/views/dashboards/types';
 import {
   findLinkedDashboardForField,
@@ -114,7 +112,7 @@ import {ViewReplayLink} from './viewReplayLink';
  */
 export type RenderFunctionBaggage = {
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: {pathname: string; search: string}) => void;
   organization: Organization;
   theme: Theme;
   /**
@@ -211,24 +209,19 @@ export const FIELD_FORMATTERS: FieldFormatters = {
   date: {
     renderFunc: (field, data, baggage) => (
       <Container>
-        {data[field]
-          ? getDynamicText({
-              value: (
-                <FieldDateTime
-                  date={data[field]}
-                  year="always"
-                  precision="second"
-                  showTimezone
-                  timezone={
-                    decodeScalar(baggage?.location?.query?.utc) === 'true'
-                      ? 'UTC'
-                      : undefined
-                  }
-                />
-              ),
-              fixed: 'timestamp',
-            })
-          : emptyValue}
+        {data[field] ? (
+          <FieldDateTime
+            date={data[field]}
+            year="always"
+            precision="second"
+            showTimezone
+            timezone={
+              decodeScalar(baggage?.location?.query?.utc) === 'true' ? 'UTC' : undefined
+            }
+          />
+        ) : (
+          emptyValue
+        )}
       </Container>
     ),
   },
@@ -784,7 +777,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => {
       const label = ADOPTION_STAGE_LABELS[data.adoption_stage];
       return data.adoption_stage && label ? (
-        <Tooltip title={label.tooltipTitle}>
+        <Tooltip aria-label={t('Release adoption')} title={label.tooltipTitle}>
           <Tag variant={label.variant}>{label.name}</Tag>
         </Tooltip>
       ) : (
@@ -871,30 +864,20 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
   'timestamp.to_hour': {
     renderFunc: data => (
       <Container>
-        {getDynamicText({
-          value: (
-            <FieldDateTime date={data['timestamp.to_hour']} year="always" showTimezone />
-          ),
-          fixed: 'timestamp.to_hour',
-        })}
+        <FieldDateTime date={data['timestamp.to_hour']} year="always" showTimezone />
       </Container>
     ),
   },
   'timestamp.to_day': {
     renderFunc: data => (
       <Container>
-        {getDynamicText({
-          value: (
-            <FieldDateTime
-              date={data['timestamp.to_day']}
-              showTimezone={false}
-              year="always"
-              mode="date"
-              timezone="UTC"
-            />
-          ),
-          fixed: 'timestamp.to_day',
-        })}
+        <FieldDateTime
+          date={data['timestamp.to_day']}
+          showTimezone={false}
+          year="always"
+          mode="date"
+          timezone="UTC"
+        />
       </Container>
     ),
   },
@@ -1086,7 +1069,7 @@ const SPECIAL_FUNCTIONS: SpecialFunctions = {
 
       if (!(userMiseryField in data)) {
         return (
-          <Tooltip title={missingUserMisery} showUnderline>
+          <Tooltip aria-label={t('User Misery')} title={missingUserMisery} showUnderline>
             <NumberContainer>{emptyValue}</NumberContainer>
           </Tooltip>
         );
@@ -1095,7 +1078,7 @@ const SPECIAL_FUNCTIONS: SpecialFunctions = {
       const userMisery = data[userMiseryField];
       if (userMisery === null || isNaN(userMisery)) {
         return (
-          <Tooltip title={missingUserMisery} showUnderline>
+          <Tooltip aria-label={t('User Misery')} title={missingUserMisery} showUnderline>
             <NumberContainer>{emptyValue}</NumberContainer>
           </Tooltip>
         );
@@ -1219,6 +1202,7 @@ export const spanOperationRelativeBreakdownRenderer = (
         return (
           <div key={operationName} style={{width: toPercent(widthPercentage || 0)}}>
             <Tooltip
+              aria-label={t('Operation duration')}
               title={
                 <div>
                   <div>{operationName}</div>
@@ -1253,7 +1237,10 @@ export const spanOperationRelativeBreakdownRenderer = (
                   });
                   navigate({
                     pathname: location.pathname,
-                    query: {...location.query, ...filterToLocationQuery(filter)},
+                    search: qs.stringifySearch({
+                      ...location.query,
+                      ...filterToLocationQuery(filter),
+                    }),
                   });
                 }}
               />
@@ -1262,7 +1249,7 @@ export const spanOperationRelativeBreakdownRenderer = (
         );
       })}
       <div key="other" style={{width: toPercent(otherPercentage || 0)}}>
-        <Tooltip title={<div>{t('Other')}</div>} containerDisplayMode="block">
+        <Tooltip title={t('Other')} containerDisplayMode="block">
           <OtherRelativeOpsBreakdown />
         </Tooltip>
       </div>
@@ -1364,9 +1351,10 @@ function getFieldRendererBase(
   }
 
   if (isFieldFormatterType(fieldType)) {
-    return partial(FIELD_FORMATTERS[fieldType].renderFunc, fieldName);
+    return (data, baggage) =>
+      FIELD_FORMATTERS[fieldType].renderFunc(fieldName, data, baggage);
   }
-  return partial(FIELD_FORMATTERS.string.renderFunc, fieldName);
+  return (data, baggage) => FIELD_FORMATTERS.string.renderFunc(fieldName, data, baggage);
 }
 
 // TODO: Need to handle cases where a field already has a link in it's renderer

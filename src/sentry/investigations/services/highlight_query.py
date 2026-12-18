@@ -68,6 +68,8 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
             "snubaQuery": query,
             "title": title,
         }
+        if incident_start := window["incident"].get("start"):
+            highlight["incidentStart"] = incident_start
         if per := series.get("per"):
             denominator = _snuba_query(per, source["environment"])
             if series["dataset"] == "errors" and per["dataset"] == "spans":

@@ -1,10 +1,8 @@
-import clamp from 'lodash/clamp';
-
 import {getDuration} from '@sentry/scraps/duration';
 import {InfoText} from '@sentry/scraps/info';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {NumberContainer} from 'sentry/utils/discover/styles';
 import {formatSpanOperation} from 'sentry/utils/formatters';
@@ -23,13 +21,15 @@ export function TimeSpentCell({percentage, total, op}: Props) {
 
   return (
     <NumberContainer>
-      <InfoText title={tooltip}>{defined(total) ? formattedTotal : '--'}</InfoText>
+      <InfoText aria-label={t('Time spent')} title={tooltip}>
+        {defined(total) ? formattedTotal : '--'}
+      </InfoText>
     </NumberContainer>
   );
 }
 
 function getTimeSpentExplanation(percentage: number, op?: string) {
-  const formattedPercentage = formatPercentage(clamp(percentage ?? 0, 0, 1));
+  const formattedPercentage = formatPercentage(Math.max(Math.min(percentage ?? 0, 1), 0));
 
   return tct(
     'The application spent [percentage] of its total time on this [span]. Read more about Time Spent in our [documentation:documentation].',

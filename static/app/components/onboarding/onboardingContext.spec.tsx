@@ -4,7 +4,6 @@ import {RepositoryFixture} from 'sentry-fixture/repository';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {ProductSolution} from './gettingStartedDoc/types';
-import type {ScmMessagingSetup} from './scm/scmMessagingSetup';
 import {OnboardingContextProvider, useOnboardingContext} from './onboardingContext';
 
 const platform = {
@@ -16,18 +15,9 @@ const platform = {
   category: 'browser' as const,
 };
 
-const selectedMessagingSetup = {
-  mode: 'selected',
-  providerKey: 'slack',
-  integrationId: '15',
-  channelId: 'C123',
-  channelName: '#alerts',
-} as const satisfies ScmMessagingSetup;
-
 function StateConsumer() {
   const {
     createdProject,
-    messagingSetup,
     selectedRepository,
     selectedPlatform,
     selectedFeatures,
@@ -42,7 +32,6 @@ function StateConsumer() {
         {selectedFeatures ? `features:${selectedFeatures.length}` : 'no-features'}
       </div>
       <div>{createdProject ? `project:${createdProject.slug}` : 'no-project'}</div>
-      <div>{`messaging:${messagingSetup.mode}`}</div>
       <button onClick={() => setSelectedPlatform(undefined)}>Clear platform</button>
       <button onClick={() => resetOnboarding()}>Reset onboarding</button>
     </div>
@@ -106,7 +95,6 @@ describe('OnboardingContextProvider', () => {
     expect(await screen.findByText('no-repo')).toBeInTheDocument();
     expect(screen.getByText('no-platform')).toBeInTheDocument();
     expect(screen.getByText('no-features')).toBeInTheDocument();
-    expect(screen.getByText('messaging:unconfigured')).toBeInTheDocument();
   });
 
   it('keeps a resolved repository and its derived state on load', () => {
@@ -116,7 +104,6 @@ describe('OnboardingContextProvider', () => {
           selectedRepository: RepositoryFixture({id: '42'}),
           selectedPlatform: platform,
           selectedFeatures: [ProductSolution.ERROR_MONITORING],
-          messagingSetup: selectedMessagingSetup,
         }}
       >
         <StateConsumer />
@@ -126,13 +113,11 @@ describe('OnboardingContextProvider', () => {
     expect(screen.getByText('repo:42')).toBeInTheDocument();
     expect(screen.getByText('platform:javascript-nextjs')).toBeInTheDocument();
     expect(screen.getByText('features:1')).toBeInTheDocument();
-    expect(screen.getByText('messaging:selected')).toBeInTheDocument();
   });
 
   it('lifts a legacy createdProjectSlug into createdProject on load', async () => {
     // Sessions written before createdProject existed hold only the slug. The
-    // destination is unknown for them, so it lifts as undefined, and the legacy
-    // key is dropped so the lift runs once.
+    // legacy key is dropped so the lift runs once.
     sessionStorage.setItem(
       'onboarding',
       JSON.stringify({
@@ -180,35 +165,40 @@ describe('OnboardingContextProvider', () => {
     );
   });
 
-  it('restores messaging setup from session storage after a remount', () => {
+  it('loads a session written by the retired messaging step', () => {
+    // Sessions from the messaging experiment can still hold its keys.
     sessionStorage.setItem(
       'onboarding',
       JSON.stringify({
+        selectedRepository: RepositoryFixture({id: '42'}),
+        selectedPlatform: platform,
+        createdProject: {
+          slug: 'javascript-nextjs',
+          messagingSelection: {
+            provider: 'slack',
+            integrationId: '15',
+            channel: '#alerts',
+          },
+        },
         messagingSetup: {
           mode: 'selected',
-          providerKey: 'discord',
-          integrationId: '20',
-          channelId: '123456789',
-          channelName: '#dev-alerts',
+          providerKey: 'slack',
+          integrationId: '15',
+          channelId: 'C123',
+          channelName: '#alerts',
         },
       })
     );
 
-    const firstRender = render(
-      <OnboardingContextProvider>
-        <StateConsumer />
-      </OnboardingContextProvider>
-    );
-    expect(screen.getByText('messaging:selected')).toBeInTheDocument();
-
-    firstRender.unmount();
     render(
       <OnboardingContextProvider>
         <StateConsumer />
       </OnboardingContextProvider>
     );
 
-    expect(screen.getByText('messaging:selected')).toBeInTheDocument();
+    expect(screen.getByText('repo:42')).toBeInTheDocument();
+    expect(screen.getByText('platform:javascript-nextjs')).toBeInTheDocument();
+    expect(screen.getByText('project:javascript-nextjs')).toBeInTheDocument();
   });
 });
 
@@ -223,7 +213,6 @@ describe('OnboardingContextProvider session semantics', () => {
         initialValue={{
           selectedRepository: RepositoryFixture({id: '42'}),
           selectedPlatform: platform,
-          messagingSetup: selectedMessagingSetup,
         }}
       >
         <StateConsumer />
@@ -234,14 +223,11 @@ describe('OnboardingContextProvider session semantics', () => {
 
     // Clearing one field must stay local to that field. This previously routed
     // through removeOnboarding and wiped the whole session, taking the connected
-    // repository with it. Messaging destinations are organization-scoped, so they
-    // must survive a platform change too.
+    // repository with it.
     expect(screen.getByText('no-platform')).toBeInTheDocument();
     expect(screen.getByText('repo:42')).toBeInTheDocument();
-    expect(screen.getByText('messaging:selected')).toBeInTheDocument();
     expect(JSON.parse(sessionStorage.getItem('onboarding') ?? '{}')).toMatchObject({
       selectedRepository: {id: '42'},
-      messagingSetup: selectedMessagingSetup,
     });
   });
 
@@ -278,9 +264,8 @@ describe('OnboardingContextProvider session semantics', () => {
     // for this: useSessionStorage's removeItem performs the storage removal
     // inside a setState updater, and React drops the update — and the removal
     // with it — when the owning subtree unmounts before the queue is processed.
-    // Verified in a browser: skipping from scm-platform-features and
-    // scm-messaging left the session behind, so the next /onboarding visit
-    // silently resumed from it.
+    // Verified in a browser: skipping from scm-platform-features left the
+    // session behind, so the next /onboarding visit silently resumed from it.
     sessionStorage.setItem(
       'onboarding',
       JSON.stringify({

@@ -7,6 +7,8 @@ from datetime import timedelta
 from typing import Any, TypedDict
 from urllib.parse import ParseResult, parse_qs, urlparse
 
+from sentry_conventions.attributes import ATTRIBUTE
+
 from sentry.utils import metrics
 from sentry.utils.http import is_valid_ip
 from sentry.utils.safe import get_path
@@ -119,6 +121,22 @@ VERSION_NUMBER_REGEX = re.compile(r"v[0-9]+(?:\.[0-9]+)*")
 # Looks for anything hex hash-like, but with a larger min size than the
 # above to limit false positives.
 ASSET_HASH_REGEX = re.compile(r"[a-f0-9]{16,64}", re.I)
+
+RESPONSE_SIZE_KEYS = [
+    ATTRIBUTE.HTTP_RESPONSE_SIZE,
+    ATTRIBUTE.HTTP_RESPONSE_TRANSFER_SIZE,
+    "Transfer Size",
+]
+RESPONSE_BODY_SIZE_KEYS = [
+    ATTRIBUTE.HTTP_RESPONSE_BODY_SIZE,
+    ATTRIBUTE.HTTP_RESPONSE_CONTENT_LENGTH,
+    "Encoded Body Size",
+]
+RESPONSE_BODY_DECODED_SIZE_KEYS = [
+    ATTRIBUTE.HTTP_RESPONSE_BODY_DECODED_SIZE,
+    ATTRIBUTE.HTTP_DECODED_RESPONSE_CONTENT_LENGTH,
+    "Decoded Body Size",
+]
 
 
 def get_total_span_duration(spans: list[Span]) -> float:
@@ -375,9 +393,10 @@ def get_url_from_span(span: Span) -> str:
 
     data = span.get("data") or {}
 
-    # The most modern version is to provide URL information in the span
-    # data
-    url_data = data.get("url")
+    # Prefer the older "url" to "url.full" because if both are present, "url" is the one sent by the
+    # SDK, whereas "url.full" is reconstructed by Relay. Newer SDKs send "url.full" directly and
+    # "url" is left unset.
+    url_data = data.get(ATTRIBUTE.URL) or data.get(ATTRIBUTE.URL_FULL)
 
     if type(url_data) is dict:
         # Some transactions mysteriously provide the URL as a dict that looks
@@ -392,7 +411,7 @@ def get_url_from_span(span: Span) -> str:
         # format going forward. Otherwise, if `http.query` is absent, `url`
         # contains the query.
         url = url_data
-        query_data = data.get("http.query")
+        query_data = data.get(ATTRIBUTE.URL_QUERY) or data.get(ATTRIBUTE.HTTP_QUERY)
         if type(query_data) is str and len(query_data) > 0:
             # Only append the query string if the URL doesn't already contain one
             if "?" not in url:

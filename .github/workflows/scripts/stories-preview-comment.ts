@@ -317,8 +317,8 @@ async function findAssociatedStories(
 // directory boundary, so a sibling like `embeds-foo/` won't match `embeds/`.
 const STORY_DEPENDENCIES: ReadonlyArray<{prefix: string; story: string}> = [
   {
-    prefix: 'static/app/components/seer/markdown/embeds/',
-    story: 'static/app/components/seer/markdown/seerMarkdown.mdx',
+    prefix: 'static/app/views/seer/markdown/embeds/',
+    story: 'static/app/views/seer/markdown/seerMarkdown.mdx',
   },
   // Badge's docs stay in the app beside the app-only badges they also cover,
   // so they are not colocated with the Scraps badge components.

@@ -1,9 +1,7 @@
-import {Fragment, memo} from 'react';
-import {Link} from 'react-router';
+import {Fragment, memo, useMemo} from 'react';
+import {Link, useLocation} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
-import trimStart from 'lodash/trimStart';
 
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
@@ -12,10 +10,10 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {
+  AnnotationClickHandler,
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
@@ -33,9 +31,10 @@ import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import {isAggregateField} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 import {useWidgetErrorCallback} from 'sentry/views/dashboards/contexts/widgetErrorContext';
@@ -69,7 +68,7 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -98,11 +97,12 @@ interface VisualizationWidgetProps {
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
+  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: {
     breakdownTotal?: number | null;
@@ -135,6 +135,7 @@ function VisualizationWidgetComponent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
+  isAnnotationsLoading,
   isDroppedDataLoading,
   annotationCounts,
   pinnedAnnotations,
@@ -215,6 +216,7 @@ function VisualizationWidgetComponent({
             isFullScreen={isFullScreen}
             droppedData={droppedData}
             droppedDataFilterNote={droppedDataFilterNote}
+            isAnnotationsLoading={isAnnotationsLoading}
             isDroppedDataLoading={isDroppedDataLoading}
             annotationCounts={annotationCounts}
             pinnedAnnotations={pinnedAnnotations}
@@ -260,12 +262,13 @@ interface VisualizationWidgetContentProps {
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
   errorMessage?: string;
   ingestion?: IngestionMeta;
+  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   isSampled?: boolean | null;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
+  onAnnotationClick?: AnnotationClickHandler;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
   pinnedAnnotations?: AnnotationItem[];
@@ -298,6 +301,7 @@ function VisualizationWidgetContent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
+  isAnnotationsLoading,
   isDroppedDataLoading,
   annotationCounts,
   pinnedAnnotations,
@@ -308,7 +312,8 @@ function VisualizationWidgetContent({
   const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
-  const location = useLocation();
+  const {search} = useLocation();
+  const locationQuery = useMemo(() => qs.parse(search), [search]);
   const {selection} = usePageFilters();
 
   const timeSeriesWithPlottable = timeseriesResults
@@ -435,17 +440,17 @@ function VisualizationWidgetContent({
           widget.widgetType &&
           typeof firstColumnGroupByValue === 'string'
         ) {
-          const linkedDashbordUrl = getLinkedDashboardUrl({
+          const linkedDashboardUrl = getLinkedDashboardUrl({
             linkedDashboard,
             organizationSlug: organization.slug,
             field: firstColumn,
             value: firstColumnGroupByValue,
             widgetType: widget.widgetType,
             dashboardFilters,
-            locationQuery: location.query,
+            locationQuery,
           });
-          if (linkedDashbordUrl) {
-            labelContent = <Link to={linkedDashbordUrl}>{labelDisplay}</Link>;
+          if (linkedDashboardUrl) {
+            labelContent = <Link to={linkedDashboardUrl}>{labelDisplay}</Link>;
           }
         }
 
@@ -515,7 +520,7 @@ function VisualizationWidgetContent({
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
     confidenceFooter =
-      loading || !hasLowConfidencePlottables(plottables) ? null : (
+      loading || !shouldShowExtrapolationConfidenceFooter(plottables) ? null : (
         <ExtrapolationConfidenceFooter plottables={plottables} />
       );
   } else if (showConfidenceWarning) {
@@ -566,6 +571,7 @@ function VisualizationWidgetContent({
             droppedData={droppedData}
             annotationCounts={annotationCounts}
             pinnedAnnotations={pinnedAnnotations}
+            isAnnotationsLoading={isAnnotationsLoading}
             onAnnotationClick={onAnnotationClick}
             showConfidence={showConfidence}
             legendActions={legendActions}
@@ -618,6 +624,7 @@ function VisualizationWidgetContent({
           droppedData={droppedData}
           annotationCounts={annotationCounts}
           pinnedAnnotations={pinnedAnnotations}
+          isAnnotationsLoading={isAnnotationsLoading}
           onAnnotationClick={onAnnotationClick}
           showConfidence={showConfidence}
           legendActions={legendActions}
@@ -641,7 +648,7 @@ function getBreakdownSort(widget: TWidget): {field: string; kind: 'asc' | 'desc'
     return null;
   }
 
-  const field = trimStart(query.orderby, '-');
+  const field = query.orderby.replace(/^-+/, '');
   // A sort on the only plotted aggregate needs no explanation.
   if (
     !isAggregateField(field) ||

@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 import {css, keyframes} from '@emotion/react';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 import {baseTheme} from '@sentry/scraps/theme';
 
@@ -251,8 +251,7 @@ function prepareTextNode(
   const spans: HTMLSpanElement[] = [];
   const active: boolean[] = [];
 
-  for (let idx = 0; idx < graphemes.length; idx++) {
-    const grapheme = graphemes[idx];
+  for (const [idx, grapheme] of graphemes.entries()) {
     if (!grapheme) {
       continue;
     }

@@ -150,7 +150,6 @@ class LinkInvestigationIssuesTest(TestCase):
 
         assert self.entries() == []
 
-    @with_feature("organizations:service-accounts")
     def test_a_service_account_links_only_while_it_can_access_the_projects(self) -> None:
         with outbox_runner():
             account = self.create_service_account(

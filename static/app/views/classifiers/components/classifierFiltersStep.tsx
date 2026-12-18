@@ -1,5 +1,3 @@
-import {IconPlay} from '@sentry/icons/play';
-
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
@@ -18,24 +16,18 @@ import {WizardBody, WizardFooter, WizardStep} from './wizardLayout';
 export interface ClassifierFiltersStepProps {
   dataset: ClassifierDataset;
   filters: React.ReactNode;
-  isPreviewing: boolean;
   onNext: () => void;
-  onPreview: () => void;
   onSelectPrebuilt: (prebuilt: PrebuiltClassifier) => void;
   prebuilt: PrebuiltClassifier | null;
-  preview: React.ReactNode;
   resetParamsOnProjectChange?: string[];
 }
 
 export function ClassifierFiltersStep({
   dataset,
   filters,
-  isPreviewing,
   onNext,
-  onPreview,
   onSelectPrebuilt,
   prebuilt,
-  preview,
   resetParamsOnProjectChange,
 }: ClassifierFiltersStepProps) {
   const organization = useOrganization();
@@ -67,14 +59,8 @@ export function ClassifierFiltersStep({
                 onSelect={onSelectPrebuilt}
               />
             </Stack>
-            <Flex justify="end">
-              <Button icon={<IconPlay />} disabled={!hasProject} onClick={onPreview}>
-                {isPreviewing ? t('Re-run preview') : t('Preview')}
-              </Button>
-            </Flex>
           </Stack>
         </Container>
-        {isPreviewing && preview}
       </WizardBody>
       <WizardFooter step={1}>
         <LinkButton to={getClassifiersPath(organization.slug)}>{t('Back')}</LinkButton>

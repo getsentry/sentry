@@ -9,7 +9,6 @@ from sentry.models.transaction_threshold import (
 )
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.skips import requires_snuba
 from sentry.utils.samples import load_data
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
@@ -103,7 +102,6 @@ class ProjectTransactionThresholdOverrideTest(APITestCase):
         ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_creates_override_without_editor(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, scope_list=["project:write"], project_ids=[self.project.id]

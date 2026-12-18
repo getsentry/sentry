@@ -1,4 +1,4 @@
-import {Fragment, useId, useState, type ReactNode} from 'react';
+import {Fragment, useId, useState} from 'react';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
 
@@ -8,14 +8,16 @@ import {Checkbox} from '@sentry/scraps/checkbox';
 import {setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
-import type {SignupCaptcha, SignupResult} from 'sentry/types/auth';
+import type {
+  SignupAttribution,
+  SignupResult,
+  SignupSecondaryAction,
+} from 'sentry/types/auth';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {getSignupLocalities} from 'sentry/utils/cells';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -23,20 +25,29 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 
 import {RecaptchaField} from './recaptcha/recaptchaField';
 import {getCaptchaChallengeError} from './recaptcha/recaptchaProof';
+import {DataResidencyField} from './dataResidencyField';
 import {
   signupDataSchema,
   signupFormOptions,
   type SignupValues,
 } from './signupFormOptions';
 
+export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
+
 type Props = {
   onComplete: (result: SignupResult) => void;
   signupCaptcha: SignupCaptcha;
+  attribution?: SignupAttribution;
   initialCaptchaChallenge?: boolean;
-  secondaryAction?: ReactNode;
+  returnTo?: string;
+  secondaryAction?: SignupSecondaryAction;
 };
 
-async function submitSignup(value: SignupValues) {
+async function submitSignup(
+  value: SignupValues,
+  returnTo?: string,
+  attribution: SignupAttribution = {referrer: 'in-app-signup'}
+) {
   const {captchaProof} = value;
   if (!captchaProof?.token) {
     return;
@@ -51,22 +62,24 @@ async function submitSignup(value: SignupValues) {
   return fetchMutation<SignupResult>({
     method: 'POST',
     url: getApiUrl('/signup/'),
+    options: returnTo ? {query: {next: returnTo}} : undefined,
     data: {
       ...signupData,
       ...captchaData,
-      referrer: 'in-app-signup',
+      ...attribution,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
   });
 }
 
 export function SignupForm({
+  attribution,
   onComplete,
+  returnTo,
   signupCaptcha,
   initialCaptchaChallenge,
   secondaryAction,
 }: Props) {
-  const residencyOptions = getSignupLocalities();
   const [isPasswordVisible, setPasswordVisible] = useState(false);
   const [showPromoCode, setShowPromoCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,9 +100,17 @@ export function SignupForm({
     onSubmit: async ({value, formApi}) => {
       setErrorMessage(null);
       try {
-        const result = await submitSignup(value);
+        const result = await submitSignup(value, returnTo, attribution);
 
         if (result) {
+          // The server consumed the v2 answer, so signing up with a different email needs a new challenge.
+          if (value.captchaProof?.version === 'v2') {
+            formApi.setFieldValue(
+              'captchaProof',
+              {version: 'v2', token: null, attempt: value.captchaProof.attempt + 1},
+              {dontValidate: true}
+            );
+          }
           onComplete(result);
         }
       } catch (error) {
@@ -203,49 +224,7 @@ export function SignupForm({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <form.AppField name="dataStorageLocation">
-            {field => (
-              <Stack gap="xs">
-                <Flex align="center" justify="between" gap="md">
-                  <field.Meta.Label required>{t('Data Residency')}</field.Meta.Label>
-                  <Stack minWidth="0">
-                    <field.CompactSelect
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      options={residencyOptions}
-                      trigger={triggerProps => {
-                        const icon = residencyOptions.find(
-                          option => option.value === field.state.value
-                        )?.leadingItems;
-                        return (
-                          <OverlayTrigger.Button
-                            {...triggerProps}
-                            icon={typeof icon === 'function' ? undefined : icon}
-                            size="xs"
-                            variant="transparent"
-                          >
-                            {field.state.value === null
-                              ? t('Select a location')
-                              : triggerProps.children}
-                          </OverlayTrigger.Button>
-                        );
-                      }}
-                    />
-                  </Stack>
-                </Flex>
-                <field.Meta.HintText>
-                  {tct(
-                    'Choose where to store your organization’s data. Your selection is permanent once the organization is created. [learnMore:Learn more]',
-                    {
-                      learnMore: (
-                        <ExternalLink href="https://docs.sentry.io/organization/data-storage-location/" />
-                      ),
-                    }
-                  )}
-                </field.Meta.HintText>
-              </Stack>
-            )}
-          </form.AppField>
+          <DataResidencyField form={form} name="dataStorageLocation" />
           <Stack gap="md" padding="md 0">
             <form.AppField name="iAgree">
               {field => (
@@ -305,8 +284,9 @@ export function SignupForm({
           </Stack>
           <Text as="p" size="xs" variant="muted">
             {tct(
-              "This form is protected by reCAPTCHA. [privacy:Google's Privacy Policy] and [terms:Google's Terms of Service] apply.",
+              "This form is protected by reCAPTCHA.[break][privacy:Google's Privacy Policy] and [terms:Google's Terms of Service] apply.",
               {
+                break: <br />,
                 privacy: <ExternalLink href="https://policies.google.com/privacy" />,
                 terms: <ExternalLink href="https://policies.google.com/terms" />,
               }
@@ -316,22 +296,24 @@ export function SignupForm({
         </Stack>
       </form.AppForm>
       <Flex align="center" justify={secondaryAction ? 'between' : 'end'} gap="md">
-        {secondaryAction}
         <form.Subscribe
           selector={state =>
             [state.isSubmitting, state.fieldMeta.captchaProof?.isValid === false] as const
           }
         >
           {([isSubmitting, isCaptchaInvalid]) => (
-            <Button
-              variant="primary"
-              type="submit"
-              form={form.formId}
-              busy={isSubmitting}
-              disabled={isSubmitting || isCaptchaInvalid}
-            >
-              {t('Create account')}
-            </Button>
+            <Fragment>
+              {secondaryAction?.({isSubmitting})}
+              <Button
+                variant="primary"
+                type="submit"
+                form={form.formId}
+                busy={isSubmitting}
+                disabled={isSubmitting || isCaptchaInvalid}
+              >
+                {t('Create account')}
+              </Button>
+            </Fragment>
           )}
         </form.Subscribe>
       </Flex>

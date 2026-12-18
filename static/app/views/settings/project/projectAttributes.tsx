@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {IconSentry} from '@sentry/icons/sentry';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
@@ -24,7 +25,6 @@ import {MarkedText} from 'sentry/utils/marked/markedText';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {encodeSort} from 'sentry/utils/queryString';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -236,12 +236,11 @@ function SortableHeaderCell({
     <Table.HeaderCell
       sort={sort.field === field ? sort.kind : undefined}
       to={{
-        pathname: location.pathname,
+        ...location,
         search: serializeAttributesQuery(location.search, {
           cursor: null,
           sort: getNextSort(field, sort, 'asc'),
         }),
-        hash: location.hash,
       }}
     >
       {children}
@@ -271,8 +270,8 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
             </Text>
           </Link>
           {attribute.attributeSource.source_type === 'sentry' && (
-            <Tooltip title={t('Added by Sentry')} skipWrapper>
-              <IconSentry size="xs" aria-label={t('Added by Sentry')} />
+            <Tooltip title={t('Sentry Attribute')} skipWrapper>
+              <IconSentry size="xs" aria-label={t('Sentry Attribute')} />
             </Tooltip>
           )}
           {attribute.context?.isDeprecated && (

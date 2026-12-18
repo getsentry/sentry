@@ -89,13 +89,7 @@ from sentry.integrations.models.repository_project_path_config import Repository
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import ExternalProviders
 from sentry.integrations.utils.hostname import instance_hostname
-from sentry.investigations.models import (
-    InvestigationOrchestrationCommand,
-    InvestigationOrchestrationEvent,
-    InvestigationOrchestrationRun,
-    WorkflowNodeRun,
-    WorkflowRun,
-)
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.issue_detection.performance_problem import PerformanceProblem
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.grouptype import get_group_type_by_type_id
@@ -561,13 +555,6 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
-    def create_investigation_orchestration_run(
-        investigation: Notebook, **kwargs: Any
-    ) -> InvestigationOrchestrationRun:
-        return InvestigationOrchestrationRun.objects.create(investigation=investigation, **kwargs)
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
     def create_workflow_run(
         organization: Organization, user: User, status: str = "running", **kwargs: Any
     ) -> WorkflowRun:
@@ -622,24 +609,6 @@ class Factories:
     def create_notebook_workflow_run(notebook: Notebook, run: WorkflowRun) -> NotebookWorkflowRun:
         return NotebookWorkflowRun.objects.create(
             organization_id=notebook.organization_id, run_id=run.uuid, notebook=notebook
-        )
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
-    def create_investigation_orchestration_event(
-        orchestration_run: InvestigationOrchestrationRun, **kwargs: Any
-    ) -> InvestigationOrchestrationEvent:
-        return InvestigationOrchestrationEvent.objects.create(
-            orchestration_run=orchestration_run, **kwargs
-        )
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
-    def create_investigation_orchestration_command(
-        orchestration_run: InvestigationOrchestrationRun, **kwargs: Any
-    ) -> InvestigationOrchestrationCommand:
-        return InvestigationOrchestrationCommand.objects.create(
-            orchestration_run=orchestration_run, **kwargs
         )
 
     @staticmethod
@@ -2549,6 +2518,10 @@ class Factories:
                 scope_list=list(scope_list),
                 **kwargs,
             )
+            # Tests tell an account's id from its public user id, so keep the two apart.
+            if service_account.public_user_id == service_account.id:
+                service_account.public_user_id = None
+                service_account.save(update_fields=["public_user_id"])
             ServiceAccountProject.objects.bulk_create(
                 ServiceAccountProject(service_account=service_account, project_id=project_id)
                 for project_id in project_ids

@@ -2,7 +2,9 @@ import type {useSpanSearchQueryBuilderProps} from 'sentry/components/performance
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind, type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
+import {getResultAttributeKey} from 'sentry/views/classifiers/utils';
 import {CONVERSATION_FIELDS} from 'sentry/views/explore/conversations/hooks/useConversations';
 
 type SpanSearchProviderProps = ReturnType<
@@ -44,7 +46,10 @@ export const CONVERSATION_SEARCH_QUERY_BUILDER_PROPS = {
   ],
 };
 
-export function withConversationFields(providerProps: SpanSearchProviderProps) {
+export function withConversationFields(
+  providerProps: SpanSearchProviderProps,
+  classifiers: TelemetryClassifier[] = []
+) {
   // Value counts are span-level and can imply conversation results that the
   // list will not return. Strip them for conversation autocomplete.
   const getTagValuesWithoutCounts: GetTagValues = async params => {
@@ -54,21 +59,51 @@ export function withConversationFields(providerProps: SpanSearchProviderProps) {
     );
   };
 
+  const classifierFilterKeys: TagCollection = {};
+  const fieldDefinitions = {...CONVERSATION_FIELD_DEFINITIONS};
+  for (const {name, outputType, resultAttribute} of classifiers) {
+    // The API can only filter by true/false results so far.
+    if (outputType !== 'binary') {
+      continue;
+    }
+    const key = getResultAttributeKey(resultAttribute);
+    classifierFilterKeys[key] = {
+      key,
+      name: key,
+      kind: FieldKind.FIELD,
+      // The search bar suggests "True" and "False" by default, but the API only accepts lowercase.
+      values: ['true', 'false'],
+    };
+    fieldDefinitions[key] = {
+      kind: FieldKind.FIELD,
+      valueType: FieldValueType.BOOLEAN,
+      desc: t('Whether the conversation matches the "%s" classifier.', name),
+    };
+  }
+  const classifierKeys = Object.keys(classifierFilterKeys);
+
   const {fieldDefinitionGetter} = providerProps;
   return {
     ...providerProps,
-    filterKeys: {...providerProps.filterKeys, ...CONVERSATION_FILTER_KEYS},
+    filterKeys: {
+      ...providerProps.filterKeys,
+      ...CONVERSATION_FILTER_KEYS,
+      ...classifierFilterKeys,
+    },
     filterKeySections: [
       {
         value: 'conversation',
         label: t('Conversation'),
         children: CONVERSATION_PRIORITIZED_FILTER_KEYS,
       },
+      ...(classifierKeys.length
+        ? [{value: 'classifiers', label: t('Classifiers'), children: classifierKeys}]
+        : []),
       ...providerProps.filterKeySections,
     ],
-    prioritizedFilterKeys: CONVERSATION_PRIORITIZED_FILTER_KEYS,
+    prioritizedFilterKeys: [...CONVERSATION_PRIORITIZED_FILTER_KEYS, ...classifierKeys],
     fieldDefinitionGetter: (key: string, options?: {kind?: FieldKind}) =>
-      CONVERSATION_FIELD_DEFINITIONS[key] ?? fieldDefinitionGetter(key, options),
+      fieldDefinitions[key] ?? fieldDefinitionGetter(key, options),
     getTagValues: getTagValuesWithoutCounts,
   };
 }

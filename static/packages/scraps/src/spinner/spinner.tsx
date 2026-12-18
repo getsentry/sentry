@@ -1,7 +1,6 @@
 import type * as React from 'react';
 import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
-import classNames from 'classnames';
 
 export interface SpinnerProps {
   children?: NonNullable<React.ReactNode>;
@@ -19,16 +18,19 @@ export interface SpinnerProps {
 export function Spinner(props: SpinnerProps) {
   return (
     <Container
-      className={classNames('scraps-spinner', props.className, {
-        'scraps-spinner-mini': props.mini,
-      })}
+      className={['scraps-spinner', props.className, props.mini && 'scraps-spinner-mini']
+        .filter(Boolean)
+        .join(' ')}
       style={props.style}
       data-test-id={props['data-test-id'] ?? 'loading-indicator'}
     >
       <div
-        className={classNames('scraps-spinner-container', {
-          'scraps-spinner-relative': props.relative,
-        })}
+        className={[
+          'scraps-spinner-container',
+          props.relative && 'scraps-spinner-relative',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         style={{width: props.size, height: props.size}}
       >
         <div
