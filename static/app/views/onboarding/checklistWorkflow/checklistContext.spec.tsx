@@ -25,6 +25,31 @@ const completed = run([
 ]);
 
 describe('checklistReducer', () => {
+  it('saves features without leaving the step, and moves on when they are submitted', () => {
+    const onFeatures = run([
+      {type: 'select-repo', repo: web},
+      {type: 'select-platform', platform: 'javascript-react'},
+    ]);
+    const changed = run(
+      [
+        {
+          type: 'set-products',
+          products: [ProductSolution.ERROR_MONITORING],
+          dataCollection: {userInfo: false},
+        },
+      ],
+      onFeatures
+    );
+    expect(changed).toEqual({
+      step: 'products',
+      selections: {
+        ...onFeatures.selections,
+        products: [ProductSolution.ERROR_MONITORING],
+        dataCollection: {userInfo: false},
+      },
+    });
+  });
+
   it('moves to the next step on each pick', () => {
     expect(completed).toEqual({
       step: 'install',

@@ -44,10 +44,13 @@ interface ChecklistDataCollection {
 
 interface ChecklistSelections {
   /**
-   * Null until the features are submitted, and for SDKs without the option.
+   * Null until a feature is changed, and for SDKs without the option.
    */
   dataCollection: ChecklistDataCollection | null;
   platform: PlatformKey | null;
+  /**
+   * Null until a feature is changed: every available feature is on until then.
+   */
   products: ChecklistProduct[] | null;
   repo: RepoSelection | null;
 }
@@ -60,6 +63,11 @@ export interface ChecklistState {
 export type ChecklistAction =
   | {repo: RepoSelection | null; type: 'select-repo'}
   | {platform: PlatformKey; type: 'select-platform'}
+  | {
+      dataCollection: ChecklistDataCollection | null;
+      products: ChecklistProduct[];
+      type: 'set-products';
+    }
   | {
       dataCollection: ChecklistDataCollection | null;
       products: ChecklistProduct[];
@@ -120,6 +128,16 @@ export function checklistReducer(
                 dataCollection: null,
               },
       };
+    case 'set-products':
+      // Each switch saves as it flips, without leaving the step.
+      return {
+        ...state,
+        selections: {
+          ...selections,
+          products: action.products,
+          dataCollection: action.dataCollection,
+        },
+      };
     case 'submit-products':
       return {
         step: 'install',
@@ -154,6 +172,10 @@ interface ChecklistSelectionsContextValue {
   selectPlatform: (platform: PlatformKey) => void;
   selectRepo: (repo: RepoSelection | null) => void;
   selections: ChecklistSelections;
+  setProducts: (
+    products: ChecklistProduct[],
+    dataCollection: ChecklistDataCollection | null
+  ) => void;
   submitProducts: (
     products: ChecklistProduct[],
     dataCollection: ChecklistDataCollection | null
@@ -193,6 +215,8 @@ export function ChecklistProvider({
     selections: state.selections,
     selectRepo: repo => dispatch({type: 'select-repo', repo}),
     selectPlatform: platform => dispatch({type: 'select-platform', platform}),
+    setProducts: (products, dataCollection) =>
+      dispatch({type: 'set-products', products, dataCollection}),
     submitProducts: (products, dataCollection) =>
       dispatch({type: 'submit-products', products, dataCollection}),
     finishInstall: () => dispatch({type: 'finish-install'}),
