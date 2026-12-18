@@ -246,6 +246,19 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         # A trigger condition can also pass for an event that is another trigger.
         return inputs.trigger in self.triggers(config)
 
+    def prompt_with_trigger(self, prompt: str, trigger: IssueTrigger, group: Group) -> str:
+        """The user's prompt, followed by which trigger fired and the issue it fired for."""
+        return (
+            f"{prompt}\n\n"
+            "<trigger>\n"
+            f"type: {trigger.value}\n"
+            f"issue: {group.qualified_short_id} (id {group.id})\n"
+            f"title: {group.title}\n"
+            f"project: {group.project.slug}\n"
+            f"url: {group.get_absolute_url()}\n"
+            "</trigger>"
+        )
+
     def dispatch(
         self, config: SeerWorkflowConfig, run: SeerWorkflowRunLifecycle, inputs: IssueTriggerInputs
     ) -> None:
@@ -273,16 +286,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 run,
                 execution,
                 uuid4(),
-                (
-                    f"{prompt}\n\n"
-                    "<trigger>\n"
-                    f"type: {inputs.trigger.value}\n"
-                    f"issue: {group.qualified_short_id} (id {group.id})\n"
-                    f"title: {group.title}\n"
-                    f"project: {group.project.slug}\n"
-                    f"url: {group.get_absolute_url()}\n"
-                    "</trigger>"
-                ),
+                self.prompt_with_trigger(prompt, inputs.trigger, group),
                 title=f"{name}: {group.qualified_short_id}",
                 project_ids=[group.project_id],
             ),
