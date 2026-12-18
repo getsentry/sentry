@@ -192,6 +192,7 @@ function AssigneeAvatar({
   return (
     <Tooltip
       skipWrapper
+      aria-label={t('Issue assignment')}
       title={
         <Stack gap="xs" align="start">
           <Text as="div" align="left">
@@ -574,7 +575,11 @@ export function AssigneeSelectorDropdown({
           tooltipProps={
             showLabel
               ? undefined
-              : {maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH, title: tooltipTitle}
+              : {
+                  maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH,
+                  'aria-label': t('Issue assignment'),
+                  title: tooltipTitle,
+                }
           }
         />
       );
@@ -584,7 +589,12 @@ export function AssigneeSelectorDropdown({
       }
 
       return (
-        <Tooltip maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH} skipWrapper title={tooltipTitle}>
+        <Tooltip
+          maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH}
+          skipWrapper
+          aria-label={t('Issue assignment')}
+          title={tooltipTitle}
+        >
           <Flex as="label" align="center" gap="sm" htmlFor={props.id}>
             {avatarButton}
             <AssigneeLabel ellipsis>{triggerLabel}</AssigneeLabel>

@@ -115,12 +115,7 @@ if TYPE_CHECKING:
     from sentry.integrations.models.repository_project_path_config import (
         RepositoryProjectPathConfig,
     )
-    from sentry.investigations.models import (
-        InvestigationOrchestrationCommand,
-        InvestigationOrchestrationRun,
-        WorkflowNodeRun,
-        WorkflowRun,
-    )
+    from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
     from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
     from sentry.models.apidevicecode import ApiDeviceCode
@@ -348,11 +343,6 @@ class Fixtures:
     ) -> NotebookBlockExecutionProject:
         return Factories.create_notebook_block_execution_project(*args, **kwargs)
 
-    def create_investigation_orchestration_run(
-        self, *args: Any, **kwargs: Any
-    ) -> InvestigationOrchestrationRun:
-        return Factories.create_investigation_orchestration_run(*args, **kwargs)
-
     def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
         return Factories.create_workflow_run(*args, **kwargs)
 
@@ -361,11 +351,6 @@ class Fixtures:
 
     def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
         return Factories.create_notebook_workflow_run(*args, **kwargs)
-
-    def create_investigation_orchestration_command(
-        self, *args: Any, **kwargs: Any
-    ) -> InvestigationOrchestrationCommand:
-        return Factories.create_investigation_orchestration_command(*args, **kwargs)
 
     def create_member(self, *args: Any, **kwargs: Any) -> OrganizationMember:
         return Factories.create_member(*args, **kwargs)

@@ -2049,7 +2049,6 @@ tests/sentry/processing/backpressure/__init__.py
 tests/sentry/processing/backpressure/test_checking.py
 tests/sentry/processing/backpressure/test_monitoring.py
 tests/sentry/processing/backpressure/test_redis.py
-tests/sentry/processing/eventstore/test_processing.py
 tests/sentry/projectoptions/__init__.py
 tests/sentry/projectoptions/test_basic.py
 tests/sentry/projects/project_rules/test_creator.py
@@ -2125,7 +2124,6 @@ tests/sentry/snuba/metrics/fields/__init__.py
 tests/sentry/snuba/metrics/fields/test_base.py
 tests/sentry/snuba/metrics/fields/test_histogram.py
 tests/sentry/snuba/metrics/test_datasource.py
-tests/sentry/snuba/metrics/test_extraction.py
 tests/sentry/snuba/metrics/test_metrics_layer/__init__.py
 tests/sentry/snuba/metrics/test_metrics_layer/test_metrics_enhanced_performance.py
 tests/sentry/snuba/metrics/test_metrics_layer/test_release_health.py

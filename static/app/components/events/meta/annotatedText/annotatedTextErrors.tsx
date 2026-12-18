@@ -6,6 +6,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
+import {t} from 'sentry/locale';
 import type {MetaError} from 'sentry/types/group';
 import {capitalize} from 'sentry/utils/string/capitalize';
 
@@ -41,6 +42,7 @@ export function AnnotatedTextErrors({errors = []}: {errors: MetaError[] | undefi
 
   return (
     <StyledTooltip
+      aria-label={t('Processing errors')}
       title={
         errors.length === 1 ? (
           <ErrorMessage error={errors[0]} />

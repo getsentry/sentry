@@ -579,11 +579,13 @@ describe('ConversationDetailPage summary stats', () => {
 
     const llmCalls = within(await findStat('LLM Calls')).getByText('0');
     await userEvent.hover(llmCalls);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Model metrics'})).not.toBeInTheDocument();
     await userEvent.unhover(llmCalls);
 
     await userEvent.hover(within(await findStat('Tokens')).getByText('0'));
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', {name: 'Token breakdown'})
+    ).not.toBeInTheDocument();
   });
 
   it('orders the stats', async () => {

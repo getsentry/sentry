@@ -61,6 +61,7 @@ from sentry.seer.workflows.base import (
     REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
+    IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
     SelectedProjects,
@@ -74,6 +75,7 @@ from sentry.seer.workflows.breached_metrics import (
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
+from sentry.seer.workflows.triggered import TriggeredDefinition, TriggerSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import (
@@ -137,6 +139,7 @@ class SeerWorkflowConfigResponse(TypedDict):
     actionSettings: SeerInvestigationActionData
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
+    triggers: list[str] | None
     # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
     nextFireAt: datetime | None
     dateAdded: datetime
@@ -349,6 +352,11 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     actionSettings = ActionSettingsSerializer(required=False)
     # Required for scheduled investigations, and rejected for other strategies.
     cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
+    triggers = serializers.ListField(
+        child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
+        required=False,
+        allow_empty=False,
+    )
     # Metric automations only; their projects come from the connected monitors.
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -394,6 +402,25 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
             )
         if is_scheduled(data["strategy"]) and "cronSchedules" not in data:
             raise serializers.ValidationError({"cronSchedules": "This field is required."})
+        if data["strategy"] == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
+            if "triggers" not in data:
+                raise serializers.ValidationError({"triggers": "This field is required."})
+            if "prompt" not in data.get("actionSettings", {}):
+                raise serializers.ValidationError(
+                    {"actionSettings": "Triggered automations run a prompt."}
+                )
+            if "cronSchedules" in data:
+                raise serializers.ValidationError(
+                    {"cronSchedules": "Triggered automations do not run on a schedule."}
+                )
+            if data["environments"]:
+                raise serializers.ValidationError(
+                    {"environments": "Triggered automations cover all environments."}
+                )
+        elif "triggers" in data:
+            raise serializers.ValidationError(
+                {"triggers": "This automation type does not start on a trigger."}
+            )
         return data
 
 
@@ -413,6 +440,11 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
         child=serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID),
         required=False,
         allow_empty=True,
+    )
+    triggers = serializers.ListField(
+        child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
+        required=False,
+        allow_empty=False,
     )
 
     monitorIds = serializers.ListField(
@@ -583,8 +615,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
         ``nextFireAt`` is when the automation next starts a run on its schedule, or null
-        if it isn't scheduled to run. Runs are spread out, so it is up to an hour after
-        the time the cron schedule reads.
+        if it isn't scheduled to run.
         ``dateLastRun`` is the latest visible run's creation time and ``lastRunStatus``
         is its status (null for older runs that predate status tracking). Both are
         omitted if no runs are visible under the runs endpoint's project-scope rules.
@@ -653,6 +684,10 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``crontab`` and the IANA ``timezone`` it is evaluated in, which defaults to UTC.
         Only the first schedule runs for now.
 
+        Triggered automations (``triggered_investigation``) run a ``prompt`` from
+        ``actionSettings`` when one of their ``triggers`` (such as ``issue.created`` or
+        ``issue.resolved``) happens to an issue in ``projectIds``.
+
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is
         rejected, such as reaching the cap, returns a 400 with a generic detail. Returns
@@ -718,6 +753,25 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                         trigger_settings=ScheduleSettings(
                             cron_schedules=data["cronSchedules"]
                         ).dict(),
+                    ),
+                    action_settings=data.get("actionSettings"),
+                    service_account_grant=grant,
+                )
+            elif strategy is SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
+                workflow = SeerWorkflow.create(
+                    organization_id=organization.id,
+                    strategy=strategy,
+                    enabled=data["enabled"],
+                    scope=(
+                        AllProjects()
+                        if set(project_ids) == ALL_ACCESS_PROJECTS
+                        else SelectedProjects(tuple(project_ids))
+                    ),
+                    name=data.get("name"),
+                    created_by_id=acting_user_id(request.user),
+                    extras=SeerWorkflowConfigExtras(
+                        slack_destination=slack_destination,
+                        trigger_settings=TriggerSettings(triggers=data["triggers"]).dict(),
                     ),
                     action_settings=data.get("actionSettings"),
                     service_account_grant=grant,
@@ -827,6 +881,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           access.
         - ``monitorIds`` replaces the monitors of a metric automation and is rejected
           for other strategies.
+        - ``triggers`` replaces the triggers that start a triggered automation and
+          is rejected for other strategies.
         - Enabling or pausing requires access to every project the config covers.
         - ``environments`` replaces the environments the automation covers; ``[]``
           selects all environments. Like enabling, changing them requires access to
@@ -879,6 +935,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         action_settings: dict[str, Any] | None = serializer.validated_data.get("actionSettings")
         # None means not sent.
         cron_schedules: list[dict[str, str]] | None = serializer.validated_data.get("cronSchedules")
+        triggers: list[str] | None = serializer.validated_data.get("triggers")
 
         # Checks that depend only on the request run before taking the lock.
         if monitor_ids is not None and get_definition(config.strategy).scoped_by != "monitors":
@@ -888,6 +945,18 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         if cron_schedules is not None and not is_scheduled(config.strategy):
             return Response(
                 {"detail": "This automation type does not run on a schedule."}, status=400
+            )
+
+        if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
+            if environments:
+                return Response(
+                    {"detail": "Triggered automations cover all environments."}, status=400
+                )
+            if action_settings is not None and "prompt" not in action_settings:
+                return Response({"detail": "Triggered automations run a prompt."}, status=400)
+        elif triggers is not None:
+            return Response(
+                {"detail": "This automation type does not start on a trigger."}, status=400
             )
 
         if project_ids or monitor_ids:
@@ -924,13 +993,13 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 environments_changed = (
                     environments is not None and environments != config_filters.environments
                 )
-                # Nor is resending the stored cron schedules.
-                trigger_settings = (
-                    ScheduleSettings(cron_schedules=cron_schedules).dict()
-                    if cron_schedules is not None
-                    else None
-                )
-                cron_schedules_changed = (
+                # Nor is resending the stored cron schedules or triggers.
+                trigger_settings: dict[str, Any] | None = None
+                if cron_schedules is not None:
+                    trigger_settings = ScheduleSettings(cron_schedules=cron_schedules).dict()
+                elif triggers is not None:
+                    trigger_settings = TriggerSettings(triggers=triggers).dict()
+                trigger_settings_changed = (
                     trigger_settings is not None
                     and trigger_settings
                     != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
@@ -944,7 +1013,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     enabled is not None
                     or environments_changed
                     or action_settings_changed
-                    or cron_schedules_changed
+                    or trigger_settings_changed
                     or edit_destination
                 ):
                     denied = _check_project_access(
@@ -1032,7 +1101,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if action_settings is not None:
                     update.set_action_settings(action_settings)
 
-                if trigger_settings is not None and cron_schedules_changed:
+                if trigger_settings is not None and trigger_settings_changed:
                     update.set_trigger_settings(trigger_settings)
 
                 if edit_destination:
@@ -1267,6 +1336,11 @@ def get_selected_project_ids(
     ).order_by("project_id")
     for config_id, project_id in links.values_list("config_id", "project_id"):
         selected_projects[config_id].append(project_id)
+    # Triggered automations keep their projects as monitor connections.
+    for config_id, project_id in TriggeredDefinition().connected_project_ids(
+        configs, accessible_project_ids
+    ):
+        selected_projects[config_id].append(project_id)
     return selected_projects
 
 
@@ -1329,6 +1403,7 @@ def serialize_workflow_config(
     filters = SeerWorkflowFilters.parse_obj(config.filters)
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
+    triggers = (extras.trigger_settings or {}).get("triggers")
     if not is_scheduled(config.strategy):
         trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors]
@@ -1377,6 +1452,7 @@ def serialize_workflow_config(
                 for schedule in cron_schedules
             ]
         ),
+        "triggers": triggers,
         "nextFireAt": trigger.next_fire_at if trigger else None,
         "dateAdded": config.date_added,
         "dateUpdated": config.date_updated,

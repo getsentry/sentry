@@ -14,6 +14,7 @@ import {useStore} from 'zustand';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -444,6 +445,7 @@ export function Trace({
                       }
                     >
                       <Tooltip
+                        aria-label={t('Web vitals')}
                         title={
                           <div>
                             {VITAL_DETAILS[`measurements.${vital}`]?.name}

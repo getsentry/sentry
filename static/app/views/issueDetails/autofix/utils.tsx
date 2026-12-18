@@ -44,8 +44,8 @@ interface SeerLocationOptions {
   organization: Organization;
   /** Autofix action to run on arrival, e.g. 'retry_code_changes'. */
   action?: string;
-  /** Extra query params to carry over, e.g. the current page filters. */
-  query?: Record<string, unknown>;
+  /** URL search string with parameters to carry over, such as page filters. */
+  search?: string;
 }
 
 /**
@@ -57,14 +57,14 @@ export function makeSeerLocation({
   organization,
   groupId,
   action,
-  query,
+  search = '',
 }: SeerLocationOptions): Pick<Path, 'pathname' | 'search'> {
-  const search = qs.stringify({
-    ...omit(query, SEER_QUERY_PARAMS),
+  const params = qs.stringify({
+    ...omit(qs.parse(search), SEER_QUERY_PARAMS),
     ...makeSeerQuery(organization, action),
   });
   return {
     pathname: makeSeerPathname(organization, groupId),
-    search: search ? `?${search}` : '',
+    search: params ? `?${params}` : '',
   };
 }

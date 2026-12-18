@@ -50,7 +50,7 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
 
     @extend_schema(
         operation_id="getOrganizationNotebook",
-        summary="Retrieve a Notebook",
+        summary="Retrieve an Investigation",
         tags=["Notebooks"],
         parameters=[GlobalParams.ORG_ID_OR_SLUG, NotebookParams.NOTEBOOK_ID],
         request=None,
@@ -69,10 +69,12 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
         self, request: Request, organization: Organization, notebook: Notebook
     ) -> Response[NotebookDetailsSerializerResponse]:
         """
-        Return notebook metadata, source context, filters, project IDs, parameter definitions
-        and saved values, and ordered active blocks. Poll this endpoint for notebook and block
-        output updates. Requires the organizations:investigations feature and open organization
-        membership.
+        Read an investigation's full contents by its ID, the number in its
+        `/seer/investigations/<id>/` URL: metadata, source context, filters, project IDs,
+        parameter definitions and saved values, the ordered active blocks with their content and
+        output, and the workflow report when it has one. Block IDs for block and execution
+        endpoints come from here. Poll this endpoint for investigation and block output updates.
+        Requires the organizations:investigations feature and open organization membership.
         """
         body: NotebookDetailsSerializerResponse = serialize(
             notebook,

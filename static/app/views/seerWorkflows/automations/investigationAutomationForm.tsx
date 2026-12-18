@@ -1,4 +1,5 @@
 import {useEffect, useImperativeHandle} from 'react';
+import {useNavigate} from 'react-router';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -21,7 +22,6 @@ import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
