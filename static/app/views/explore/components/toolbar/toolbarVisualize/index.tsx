@@ -24,11 +24,8 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
 import {t} from 'sentry/locale';
 import type {ParsedFunction} from 'sentry/utils/discover/fields';
-import {
-  FieldKind,
-  getFieldDefinition,
-  type GetFieldDefinitionType,
-} from 'sentry/utils/fields';
+import {getFieldDefinition, type GetFieldDefinitionType} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {
   ToolbarFooterButton,
   ToolbarHeader,

@@ -1,14 +1,8 @@
 import {loadFixtures} from 'sentry-test/loadFixtures';
 
 import type {ParseResult, SearchConfig, TokenResult} from './parser';
-import {
-  BooleanOperator,
-  FilterType,
-  InvalidReason,
-  parseSearch,
-  TermOperator,
-  Token,
-} from './parser';
+import {InvalidReason, parseSearch} from './parser';
+import {BooleanOperator, FilterType, TermOperator, Token} from './tokens';
 import {getKeyLabel, getKeyName, stringifyToken} from './utils';
 import {WildcardOperators} from './wildcardOperators';
 

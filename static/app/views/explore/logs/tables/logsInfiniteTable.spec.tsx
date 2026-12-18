@@ -20,7 +20,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import * as analytics from 'sentry/utils/analytics';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import * as qs from 'sentry/utils/url/qs';
 import {LogsPageDataProvider} from 'sentry/views/explore/contexts/logs/logsPageData';

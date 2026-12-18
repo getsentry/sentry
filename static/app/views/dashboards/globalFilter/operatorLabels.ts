@@ -1,5 +1,5 @@
 import {OP_LABELS as NATIVE_OP_LABELS} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
-import {TermOperator} from 'sentry/components/searchSyntax/parser';
+import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 
 export enum CustomOperator {

@@ -6,12 +6,12 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {t} from 'sentry/locale';
 import {
   DEFAULT_TAG_DESCRIPTION,
-  FieldValueType,
   getFieldDefinition,
   type GetFieldDefinitionType,
   isTypedTagKey,
 } from 'sentry/utils/fields';
 import {getAttributeVisibility} from 'sentry/utils/fields/getAttributeVisibility';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {useUser} from 'sentry/utils/useUser';
 
 import {AttributeDetails} from './attributeDetails';

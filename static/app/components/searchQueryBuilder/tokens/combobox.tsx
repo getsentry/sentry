@@ -40,7 +40,8 @@ import {
   useSearchQueryBuilderLayout,
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
-import {Token, type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 import {
   isQueryBuilderPanelChrome,
   withPanelOverlayProps,

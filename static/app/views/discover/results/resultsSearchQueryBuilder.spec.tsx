@@ -10,7 +10,7 @@ import {
 
 import {SavedSearchType} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {ResultsSearchQueryBuilder} from './resultsSearchQueryBuilder';
 

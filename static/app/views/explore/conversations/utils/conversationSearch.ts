@@ -2,7 +2,8 @@ import type {useSpanSearchQueryBuilderProps} from 'sentry/components/performance
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import {type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
 import {getResultAttributeKey} from 'sentry/views/classifiers/utils';
 import {CONVERSATION_FIELDS} from 'sentry/views/explore/conversations/hooks/useConversations';

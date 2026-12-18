@@ -17,10 +17,10 @@ import {parseFunction} from 'sentry/utils/discover/fields';
 import {
   AggregationKey,
   ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
-  FieldValueType,
   getFieldDefinition,
   prettifyTagKey,
 } from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTags} from 'sentry/utils/useTags';

@@ -24,13 +24,15 @@ import {
   SearchQueryBuilder,
   type SearchQueryBuilderProps,
 } from 'sentry/components/searchQueryBuilder';
-import {InvalidReason, TermOperator} from 'sentry/components/searchSyntax/parser';
+import {InvalidReason} from 'sentry/components/searchSyntax/parser';
+import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {FieldKind, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
 import {AskSeerComboBox} from './askSeerCombobox/askSeerComboBox';

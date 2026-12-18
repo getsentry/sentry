@@ -8,7 +8,8 @@ import type {
   SelectSectionWithKey,
 } from '@sentry/scraps/compactSelect';
 
-import {TermOperator, type ParseResultToken} from 'sentry/components/searchSyntax/parser';
+import {type ParseResultToken} from 'sentry/components/searchSyntax/parser';
+import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {
   addArrayMembershipOperator,
   quoteFilterKey,
@@ -16,12 +17,8 @@ import {
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
-import {
-  FieldKind,
-  FieldValueType,
-  prettifyTagKey,
-  type FieldDefinition,
-} from 'sentry/utils/fields';
+import {prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {areWildcardOperatorsAllowed} from './filter/utils';
 

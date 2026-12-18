@@ -11,7 +11,8 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/context';
 import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder/tokens/combobox';
 import {itemIsSection} from 'sentry/components/searchQueryBuilder/tokens/utils';
-import {type Token, type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {type Token} from 'sentry/components/searchSyntax/tokens';
 import {isRegexOperator, isWildcardOperator} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 

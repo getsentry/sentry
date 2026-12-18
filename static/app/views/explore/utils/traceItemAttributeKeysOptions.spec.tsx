@@ -4,7 +4,7 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 
 import {TraceItemDataset} from 'sentry/types/traceItem';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {
   getTraceItemTagCollection,

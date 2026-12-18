@@ -36,7 +36,7 @@ import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {Sort} from 'sentry/utils/discover/fields';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';

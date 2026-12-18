@@ -15,11 +15,8 @@ import {
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
 import {useQueryBuilderGridItem} from 'sentry/components/searchQueryBuilder/hooks/useQueryBuilderGridItem';
-import type {
-  ParseResultToken,
-  Token,
-  TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import type {ParseResultToken, TokenResult} from 'sentry/components/searchSyntax/parser';
+import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 

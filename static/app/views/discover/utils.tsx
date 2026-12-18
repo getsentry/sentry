@@ -31,7 +31,8 @@ import {
 import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 import {DisplayModes, TOP_N} from 'sentry/utils/discover/types';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
-import {DISCOVER_FIELDS, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import {DISCOVER_FIELDS, getFieldDefinition} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {unparseCsv} from 'sentry/utils/unparseCsv';

@@ -5,14 +5,13 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {OP_LABELS} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
+import {parseSearch, type WildcardOperator} from 'sentry/components/searchSyntax/parser';
 import {
   BooleanOperator,
-  parseSearch,
   TermOperator,
   Token,
-  type WildcardOperator,
   wildcardOperators,
-} from 'sentry/components/searchSyntax/parser';
+} from 'sentry/components/searchSyntax/tokens';
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';

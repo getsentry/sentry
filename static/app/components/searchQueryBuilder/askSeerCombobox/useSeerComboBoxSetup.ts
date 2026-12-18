@@ -7,7 +7,7 @@ import {
   useSearchQueryBuilderLayout,
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
-import {Token} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 import {stringifyToken} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import type {DateString, PageFilterDatetime} from 'sentry/types/core';

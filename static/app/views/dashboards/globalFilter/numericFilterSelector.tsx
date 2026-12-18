@@ -14,11 +14,8 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {getOperatorInfo} from 'sentry/components/searchQueryBuilder/tokens/filter/getOperatorInfo';
-import {
-  TermOperator,
-  Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';
 

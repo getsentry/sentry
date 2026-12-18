@@ -22,7 +22,7 @@ import {
 } from '@sentry/scraps/theme';
 
 import {printConsoleBanner} from 'sentry/bootstrap/printConsoleBanner';
-import {NODE_ENV} from 'sentry/constants';
+import {NODE_ENV} from 'sentry/constants/env';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {GlobalStyles} from 'sentry/styles/global';

@@ -10,7 +10,8 @@ import {Table} from '@sentry/scraps/table';
 
 import {bulkDelete, mergeGroups} from 'sentry/actionCreators/group';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
-import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
+import {parseSearch} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 import {
   STREAM_GROUP_HEADER_LABELS,
   StreamGroupHeaderCell,

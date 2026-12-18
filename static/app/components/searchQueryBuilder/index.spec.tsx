@@ -28,7 +28,8 @@ import {
   type SearchQueryBuilderProps,
 } from 'sentry/components/searchQueryBuilder';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
-import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {SearchQueryBuilderProvider} from './context';
 import {

@@ -19,7 +19,6 @@ import {
 import type {Organization} from 'sentry/types/organization';
 import {SEMVER_TAGS} from 'sentry/utils/discover/fields';
 import {
-  FieldKind,
   getIsFieldDescriptionFromValue,
   IsFieldValues,
   ISSUE_EVENT_PROPERTY_FIELDS,
@@ -27,6 +26,7 @@ import {
   ISSUE_PROPERTY_FIELDS,
 } from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {useAssignedSearchValues} from 'sentry/utils/membersAndTeams/useAssignedSearchValues';
 import {useMemberUsernames} from 'sentry/utils/membersAndTeams/useMemberUsernames';
 import {escapeIssueTagKey} from 'sentry/utils/queryString';

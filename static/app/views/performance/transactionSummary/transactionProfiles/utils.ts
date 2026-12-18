@@ -2,7 +2,7 @@ import type {Query} from 'history';
 
 import type {Organization} from 'sentry/types/organization';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
-import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/utils';
+import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 
 export function profilesRouteWithQuery({
   organization,

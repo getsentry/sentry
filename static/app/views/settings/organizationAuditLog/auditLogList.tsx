@@ -31,8 +31,8 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
-import {retentionPrioritiesLabels} from 'sentry/views/settings/projectPerformance';
 import {projectDetectorSettingsId} from 'sentry/views/settings/projectPerformance/detectors/detectorFieldGroups';
+import {retentionPrioritiesLabels} from 'sentry/views/settings/projectPerformance/samplingPriorities/retentionPrioritySettings';
 
 const avatarStyle = {width: 36, height: 36, marginRight: 8};
 

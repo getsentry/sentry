@@ -15,11 +15,10 @@ import {
 } from 'sentry/components/searchQueryBuilder/context';
 import {recentSearchTypeToLabel} from 'sentry/components/searchQueryBuilder/utils';
 import {
-  FilterType,
   type ParseResultToken,
-  type Token,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {FilterType, type Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';

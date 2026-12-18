@@ -1,6 +1,7 @@
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as constants from 'sentry/constants';
+import * as constantsEnv from 'sentry/constants/env';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {FrontendVersionProvider, useFrontendVersion} from './frontendVersionContext';
@@ -8,8 +9,9 @@ import {FrontendVersionProvider, useFrontendVersion} from './frontendVersionCont
 jest.mock('sentry/constants', () => ({
   __esModule: true,
   DEPLOY_PREVIEW_CONFIG: undefined,
-  NODE_ENV: 'production',
 }));
+
+jest.mock('sentry/constants/env', () => ({__esModule: true, NODE_ENV: 'production'}));
 
 function TestComponent() {
   const {state, deployedVersion, runningVersion} = useFrontendVersion();
@@ -132,7 +134,7 @@ describe('FrontendVersionProvider', () => {
   });
 
   it('provides state="disabled" when NODE_ENV is not production', async () => {
-    jest.mocked(constants).NODE_ENV = 'development';
+    jest.mocked(constantsEnv).NODE_ENV = 'development';
 
     MockApiClient.addMockResponse({
       url: '/internal/frontend-version/',

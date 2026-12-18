@@ -1,4 +1,4 @@
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 
 import {BrowserType} from './queryParameterDecoders/browserType';

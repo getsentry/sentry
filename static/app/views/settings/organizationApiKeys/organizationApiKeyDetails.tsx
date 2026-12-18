@@ -10,7 +10,7 @@ import {toast} from '@sentry/scraps/toast';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {API_ACCESS_SCOPES} from 'sentry/constants';
+import {API_ACCESS_SCOPES} from 'sentry/constants/scopes';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';

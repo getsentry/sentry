@@ -3,10 +3,9 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
-import {
-  useWidgetBuilderContext,
-  WidgetBuilderProvider,
-} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
+import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
+import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
+import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {serializeFields} from 'sentry/views/dashboards/widgetBuilder/utils/serialization.ts';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
@@ -20,7 +19,6 @@ import {
   type EquationModeSnapshot,
   useTraceMetricsVisualizeModeState,
 } from './useTraceMetricsVisualizeModeState';
-import {BuilderStateAction} from './useWidgetBuilderState';
 
 const EQUATION_FEATURES = ['tracemetrics-enabled'];
 

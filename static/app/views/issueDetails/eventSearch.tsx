@@ -8,7 +8,8 @@ import {
 import type {FilterKeySection} from 'sentry/components/searchQueryBuilder/types';
 import {t} from 'sentry/locale';
 import type {Group, Tag, TagCollection} from 'sentry/types/group';
-import {FieldKind, ISSUE_EVENT_PROPERTY_FIELDS} from 'sentry/utils/fields';
+import {ISSUE_EVENT_PROPERTY_FIELDS} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {compareTagsByKey, compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeGetIssueTagValues} from 'sentry/views/issueList/utils/getIssueTagValues';

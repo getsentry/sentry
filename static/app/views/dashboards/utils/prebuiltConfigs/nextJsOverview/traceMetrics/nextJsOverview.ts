@@ -1,4 +1,4 @@
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import type {

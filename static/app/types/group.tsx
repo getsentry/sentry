@@ -2,7 +2,7 @@ import type {LocationDescriptor} from 'history';
 
 import type {SearchGroup} from 'sentry/components/searchBar/types';
 import {t} from 'sentry/locale';
-import type {FieldKind} from 'sentry/utils/fields';
+import type {FieldKind} from 'sentry/utils/fields/types';
 
 import type {Actor, TimeseriesValue} from './core';
 import type {Event, EventMetadata, EventOrGroupType, Level} from './event';

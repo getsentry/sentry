@@ -16,7 +16,7 @@ import {QueryBuilderPanel} from 'sentry/components/tokenizedInput/token/queryBui
 import {t} from 'sentry/locale';
 import type {SavedSearchType, Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
-import type {FieldKind} from 'sentry/utils/fields';
+import type {FieldKind} from 'sentry/utils/fields/types';
 
 import {useOnChange} from './hooks/useOnChange';
 import {

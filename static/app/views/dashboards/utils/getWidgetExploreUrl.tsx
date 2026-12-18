@@ -11,7 +11,8 @@ import {
   isEquationAlias,
   parseFunction,
 } from 'sentry/utils/discover/fields';
-import {AggregationKey, FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {AggregationKey, getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {decodeBoolean, decodeScalar, decodeSorts} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import type {

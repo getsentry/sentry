@@ -1,8 +1,8 @@
 import {omit} from 'sentry/utils/object/omit';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {parseAsTransformations} from 'sentry/views/dashboards/utils/transformations';
+import {WIDGET_BUILDER_SESSION_STORAGE_KEY_MAP} from 'sentry/views/dashboards/widgetBuilder/constants';
 import {
-  WIDGET_BUILDER_SESSION_STORAGE_KEY_MAP,
   type WidgetBuilderState,
   type WidgetBuilderStateQueryParams,
 } from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState';

@@ -18,8 +18,6 @@ import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl
 
 import {getTransactionSummaryBaseUrl} from './pathnames';
 
-export {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
-
 export enum DisplayModes {
   DURATION = 'duration',
   TREND = 'trend',

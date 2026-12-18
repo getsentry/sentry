@@ -39,21 +39,22 @@ import {
   isNumericFilterToken,
   recentSearchTypeToLabel,
 } from 'sentry/components/searchQueryBuilder/utils';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
 import {
+  CROSS_ATTRIBUTE_KEY,
   FilterType,
   TermOperator,
   Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
-import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
+} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {uniq} from 'sentry/utils/array/uniq';
-import {FieldValueType, prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {fzf} from 'sentry/utils/search/fzf';

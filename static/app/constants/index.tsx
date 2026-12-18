@@ -8,8 +8,6 @@ import type {OrgRole} from 'sentry/types/roles';
 
 import type {Scope} from './scopes';
 
-export {API_ACCESS_SCOPES, ALLOWED_SCOPES} from 'sentry/constants/scopes';
-
 /**
  * Common constants here
  */
@@ -747,5 +745,4 @@ export const DISCOVER2_DOCS_URL = 'https://docs.sentry.io/product/discover-queri
 export const SPAN_PROPS_DOCS_URL =
   'https://docs.sentry.io/concepts/search/searchable-properties/spans/';
 
-export {IS_ACCEPTANCE_TEST, NODE_ENV} from './env';
 export const USE_TANSTACK_DEVTOOL = process.env.USE_TANSTACK_DEVTOOL;

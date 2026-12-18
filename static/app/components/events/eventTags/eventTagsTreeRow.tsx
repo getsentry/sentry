@@ -35,7 +35,7 @@ import {
   getSearchInExploreTarget,
   TraceDrawerActionKind,
 } from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
-import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/utils';
+import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 import {getSizeBuildPath} from 'sentry/views/preprod/utils/buildLinkUtils';
 
 import type {TagTreeContent} from './eventTagsTree';

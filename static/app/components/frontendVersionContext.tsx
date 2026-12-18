@@ -2,7 +2,8 @@ import {createContext, useContext, useEffect, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {useStore} from 'zustand';
 
-import {DEPLOY_PREVIEW_CONFIG, NODE_ENV} from 'sentry/constants';
+import {DEPLOY_PREVIEW_CONFIG} from 'sentry/constants';
+import {NODE_ENV} from 'sentry/constants/env';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 

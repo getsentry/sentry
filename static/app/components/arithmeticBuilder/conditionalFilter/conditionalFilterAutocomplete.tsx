@@ -7,7 +7,7 @@ import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
 import type {FunctionArgument} from 'sentry/components/arithmeticBuilder/types';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {
   formatConditionalFilterClause,

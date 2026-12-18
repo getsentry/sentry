@@ -5,13 +5,12 @@ import {type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 
 import {isDateToken} from 'sentry/components/searchQueryBuilder/utils';
+import {negationOperators, type TokenResult} from 'sentry/components/searchSyntax/parser';
 import {
   FilterType,
-  negationOperators,
   TermOperator,
   type Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+} from 'sentry/components/searchSyntax/tokens';
 import {isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {type FieldDefinition} from 'sentry/utils/fields';
 

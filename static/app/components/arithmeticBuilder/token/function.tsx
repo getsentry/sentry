@@ -29,7 +29,8 @@ import {ComboBox} from 'sentry/components/tokenizedInput/token/comboBox';
 import {InputBox} from 'sentry/components/tokenizedInput/token/inputBox';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
-import {FieldKind, FieldValueType, prettifyTagKey} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {DeleteButton} from './deleteButton';
 import {

@@ -11,12 +11,10 @@ import {METRICS_ARTIFACT_TYPES} from 'sentry/views/settings/project/preprod/metr
 
 import {applyAttributeSearchFieldOverrides} from './applyAttributeSearchFieldOverrides';
 import {FieldKey} from './fieldKey';
-export {ATTRIBUTE_SEARCH_SECONDARY_ALIASES} from './getAttributeSearchSecondaryAliases';
 import {ATTRIBUTE_SEARCH_FIELD_DEFINITIONS} from './getFieldDefinitionFromAttributeSearchMetadata';
 import {mergeAttributeSearchMetadata} from './mergeAttributeSearchMetadata';
 import {pickAttributeSearchFieldDefinitions} from './pickAttributeSearchFieldDefinitions';
 import {FieldKind, FieldValueType, type FieldDefinition} from './types';
-export {FieldKind, FieldValueType} from './types';
 export type {AggregateParameter, FieldDefinition} from './types';
 
 type SharedFieldKey =
