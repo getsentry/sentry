@@ -6,7 +6,7 @@ from typing import IO
 
 import pytest
 
-from sentry.anomaly_detection.evals.bucket import PREFIX, downloaded_cases
+from sentry.anomaly_detection.integration_tests.bucket import PREFIX, downloaded_cases
 
 
 @dataclass

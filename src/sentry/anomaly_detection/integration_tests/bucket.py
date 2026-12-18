@@ -18,7 +18,7 @@ from google.cloud import storage
 BUCKET = "sentry-anomaly-detection-evals-us"
 PREFIX = "anomaly-detection/"
 # Reading the bucket needs Google credentials, so tests only read it when asked to.
-OPT_IN = "SENTRY_ANOMALY_DETECTION_EVALS"
+OPT_IN = "SENTRY_ANOMALY_DETECTION_INTEGRATION_TESTS"
 
 
 class CaseBlob(Protocol):

@@ -1,4 +1,4 @@
-"""Checks on the real cases. They run only when SENTRY_ANOMALY_DETECTION_EVALS is set; see bucket.py."""
+"""Checks on the real cases. They run only when SENTRY_ANOMALY_DETECTION_INTEGRATION_TESTS is set; see bucket.py."""
 
 from __future__ import annotations
 

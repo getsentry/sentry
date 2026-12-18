@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from sentry.anomaly_detection.evals.bucket import OPT_IN, downloaded_cases, list_case_blobs
+from sentry.anomaly_detection.integration_tests.bucket import (
+    OPT_IN,
+    downloaded_cases,
+    list_case_blobs,
+)
 
 
 @pytest.fixture(scope="session")
