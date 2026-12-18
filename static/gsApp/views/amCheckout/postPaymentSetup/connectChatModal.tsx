@@ -20,6 +20,8 @@ import type {Integration} from 'sentry/types/integrations';
 import {addInstalledIntegration} from 'sentry/utils/integrations/addInstalledIntegration';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {chatProviderButtonAnalytics} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
+
 const INSTALL_ANALYTICS = {view: 'post_payment_setup', already_installed: false} as const;
 
 export function openConnectChatModal() {
@@ -75,6 +77,9 @@ function ConnectChatModal(modalProps: ModalRenderProps) {
                 key={resolvedProvider.providerKey}
                 resolvedProvider={resolvedProvider}
                 analyticsParams={INSTALL_ANALYTICS}
+                connectButtonAnalytics={chatProviderButtonAnalytics(
+                  resolvedProvider.providerKey
+                )}
                 openPipeline={openPipeline}
                 openMsTeamsConnection={setMsTeamsConnection}
                 onInstall={handleInstall}
