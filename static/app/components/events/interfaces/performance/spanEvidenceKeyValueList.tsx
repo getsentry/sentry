@@ -14,7 +14,6 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ClippedBox} from 'sentry/components/clippedBox';
-import {getKeyValueListData as getRegressionIssueKeyValueList} from 'sentry/components/events/eventStatisticalDetector/eventRegressionSummary';
 import type {
   ProcessedSpanType,
   RawSpanType,
@@ -39,6 +38,7 @@ import {
 import type {Organization} from 'sentry/types/organization';
 import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
 import {toRoundedPercent} from 'sentry/utils/number/toRoundedPercent';
+import {getRegressionKeyValueListData} from 'sentry/utils/profiling/regression';
 import {SQLishFormatter} from 'sentry/utils/sqlish';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -313,7 +313,7 @@ function MainThreadFunctionEvidence({
 
 function RegressionEvidence({event, issueType}: SpanEvidenceKeyValueListProps) {
   const data = useMemo(
-    () => (issueType ? getRegressionIssueKeyValueList(issueType, event) : null),
+    () => (issueType ? getRegressionKeyValueListData(issueType, event) : null),
     [event, issueType]
   );
   return data ? <PresortedKeyValueList data={data} /> : null;

@@ -1,58 +1,15 @@
-import {useMemo} from 'react';
-
 import {formatDateTime} from '@sentry/scraps/dateTime';
 import {getDuration} from '@sentry/scraps/duration';
 
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
-import type {Group, KeyValueListData} from 'sentry/types/group';
-import {IssueType} from 'sentry/types/group';
+import {IssueType, type KeyValueListData} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
-interface EventRegressionSummaryProps {
-  event: Event;
-  group: Group;
-}
+export const RELATIVE_DAYS_WINDOW = 14;
 
-export function EventRegressionSummary({event, group}: EventRegressionSummaryProps) {
-  const data = useMemo(
-    () => getKeyValueListData(group.issueType, event),
-    [event, group.issueType]
-  );
-
-  if (!defined(data)) {
-    return null;
-  }
-
-  return (
-    <FoldSection
-      sectionKey={SectionKey.REGRESSION_SUMMARY}
-      title={t('Regression Summary')}
-    >
-      <KeyValueTableCard contentItems={data.map(item => ({item}))} variant="label" />
-    </FoldSection>
-  );
-}
-
-export function keyValueListDataToMarkdownLines(data: KeyValueListData): string[] {
-  return data
-    .map(item => {
-      const raw = item.value;
-      const value =
-        typeof raw === 'string' ? raw : typeof raw === 'number' ? String(raw) : '';
-      if (!item.subject || value === '') {
-        return null;
-      }
-      return `**${item.subject}:** ${value}`;
-    })
-    .filter((line): line is string => line !== null);
-}
-
-export function getKeyValueListData(
+export function getRegressionKeyValueListData(
   issueType: IssueType,
   event: Event
 ): KeyValueListData | null {

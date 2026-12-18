@@ -253,15 +253,6 @@
     "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/eventStatisticalDetector/breakpointChartOptions.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 5}
-  },
-  "components/events/eventStatisticalDetector/eventDifferentialFlamegraph.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-legacy-colors": {"count": 1},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 7}
-  },
   "components/events/eventTagsAndScreenshot/screenshot/modal.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -2705,6 +2696,12 @@
   "views/issueDetails/groupEventDetails/ourlogs/ourlogsSection.tsx": {
     "@sentry/scraps/no-manual-table": {"count": 1}
   },
+  "views/issueDetails/groupEventDetails/regression/eventDifferentialFlamegraph.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 2},
+    "@sentry/scraps/no-legacy-colors": {"count": 1},
+    "@sentry/scraps/no-raw-values": {"count": 1},
+    "@sentry/scraps/prefer-primitives": {"count": 7}
+  },
   "views/issueDetails/groupMerged/mergedItem.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
@@ -3093,6 +3090,9 @@
   },
   "views/performance/transactionSummary/utils.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "views/performance/trends/charts/breakpointChartOptions.tsx": {
+    "@sentry/scraps/no-legacy-colors": {"count": 5}
   },
   "views/performance/utils/getIntervalLine.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 6}

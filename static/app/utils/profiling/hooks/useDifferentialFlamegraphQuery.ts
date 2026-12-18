@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 
-import {RELATIVE_DAYS_WINDOW} from 'sentry/components/events/eventStatisticalDetector/consts';
+import {RELATIVE_DAYS_WINDOW} from 'sentry/utils/profiling/regression';
 
 import type {AggregateFlamegraphQueryParameters} from './useAggregateFlamegraphQuery';
 import {useAggregateFlamegraphQuery} from './useAggregateFlamegraphQuery';

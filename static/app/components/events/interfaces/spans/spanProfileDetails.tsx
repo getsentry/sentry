@@ -27,6 +27,7 @@ import {defined} from 'sentry/utils/defined';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {CallTreeNode} from 'sentry/utils/profiling/callTreeNode';
 import {Frame as ProfilingFrame} from 'sentry/utils/profiling/frame';
+import type {ProfileGroup} from 'sentry/utils/profiling/profile/importProfile';
 import type {Profile} from 'sentry/utils/profiling/profile/profile';
 import {
   generateContinuousProfileFlamechartRouteWithQuery,
@@ -35,7 +36,6 @@ import {
 } from 'sentry/utils/profiling/routes';
 import {formatTo} from 'sentry/utils/profiling/units/units';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useProfileGroup} from 'sentry/views/explore/profiling/profileGroupProvider';
 
 const MAX_STACK_DEPTH = 8;
 const MAX_TOP_NODES = 5;
@@ -66,6 +66,7 @@ export interface SpanProfileDetailsMetadata {
 
 export interface SpanProfileDetailsProps {
   metadata: SpanProfileDetailsMetadata;
+  profileGroup: ProfileGroup;
   span: Readonly<{
     end_timestamp: number;
     span_id: string;
@@ -76,11 +77,8 @@ export interface SpanProfileDetailsProps {
 
 export function useSpanProfileDetails(
   organization: Organization,
-  metadata: SpanProfileDetailsMetadata,
-  span: SpanProfileDetailsProps['span']
+  {metadata, profileGroup, span}: SpanProfileDetailsProps
 ) {
-  const profileGroup = useProfileGroup();
-
   const profileEvent = useMemo<Event>(() => {
     const entries: Event['entries'] = profileGroup.images
       ? [{data: {images: profileGroup.images}, type: EntryType.DEBUGMETA}]
@@ -248,7 +246,6 @@ export function useSpanProfileDetails(
 
   return {
     profileEvent,
-    profileGroup,
     profileTarget,
     profile,
     nodes,
@@ -262,7 +259,7 @@ export function useSpanProfileDetails(
   };
 }
 
-export function SpanProfileDetails({metadata, span}: SpanProfileDetailsProps) {
+export function SpanProfileDetails(props: SpanProfileDetailsProps) {
   const organization = useOrganization();
   const {
     profileEvent,
@@ -275,7 +272,7 @@ export function SpanProfileDetails({metadata, span}: SpanProfileDetailsProps) {
     hasPrevious,
     totalWeight,
     frames,
-  } = useSpanProfileDetails(organization, metadata, span);
+  } = useSpanProfileDetails(organization, props);
 
   if (!defined(profileTarget)) {
     return null;
@@ -348,7 +345,7 @@ export function SpanProfileDetails({metadata, span}: SpanProfileDetailsProps) {
           </LinkButton>
         </SpanDetailsItem>
       </SpanDetails>
-      <StackTraceViewStateProvider platform={metadata.platform || 'other'}>
+      <StackTraceViewStateProvider platform={props.metadata.platform || 'other'}>
         <StackTraceProvider
           event={profileEvent}
           stacktrace={{

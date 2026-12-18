@@ -5,7 +5,6 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {EntryErrorBoundary} from 'sentry/components/events/entryErrorBoundary';
 import {EventAttachments} from 'sentry/components/events/eventAttachments';
 import {EventStackTrace} from 'sentry/components/events/eventStackTrace';
-import {EventRegressionSummary} from 'sentry/components/events/eventStatisticalDetector/eventRegressionSummary';
 import {EventViewHierarchy} from 'sentry/components/events/eventViewHierarchy';
 import {EventFeatureFlagSection} from 'sentry/components/events/featureFlags/eventFeatureFlagSection';
 import {HighlightsIconSummary} from 'sentry/components/events/highlights/highlightsIconSummary';
@@ -47,6 +46,7 @@ import {EventGroupingInfoSection} from './groupingInfo/groupingInfoSection';
 import {HighlightsDataSection} from './highlights/highlightsDataSection';
 import {MetricsSection} from './metrics/metricsSection';
 import {OurlogsSection} from './ourlogs/ourlogsSection';
+import {EventRegressionSummary} from './regression/eventRegressionSummary';
 import {ScreenshotDataSection} from './screenshot/screenshotDataSection';
 import {AnrRootCause} from './anrRootCause';
 import {EventContexts} from './contexts';
@@ -98,15 +98,15 @@ const LazyMetricDetectorTriggeredSection = lazy(() =>
 );
 
 const LazyEventFunctionBreakpointChart = lazy(() =>
-  import('sentry/components/events/eventStatisticalDetector/functionBreakpointChart').then(
-    module => ({default: module.EventFunctionBreakpointChart})
-  )
+  import('./regression/functionBreakpointChart').then(module => ({
+    default: module.EventFunctionBreakpointChart,
+  }))
 );
 
 const LazyEventDifferentialFlamegraph = lazy(() =>
-  import('sentry/components/events/eventStatisticalDetector/eventDifferentialFlamegraph').then(
-    module => ({default: module.EventDifferentialFlamegraph})
-  )
+  import('./regression/eventDifferentialFlamegraph').then(module => ({
+    default: module.EventDifferentialFlamegraph,
+  }))
 );
 
 const LazySizeAnalysisTriggeredSection = lazy(() =>
