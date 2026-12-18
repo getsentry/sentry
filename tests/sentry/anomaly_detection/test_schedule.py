@@ -281,7 +281,11 @@ class TestAnomalySchedule(TestCase):
             schedule._run_organization(self.organization.id, END)
 
         config = advance.call_args.kwargs["config"]
-        assert (config.rate_shifts, config.novelty_admission, config.shared_dependencies) == (
+        assert (
+            config.rate_shifts_enabled,
+            config.novelty_admission_enabled,
+            config.shared_dependencies_enabled,
+        ) == (
             True,
             False,
             True,

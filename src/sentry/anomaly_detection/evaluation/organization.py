@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from math import isfinite
 from typing import NotRequired, TypedDict
 
+from sentry.anomaly_detection.config import AnomalyDetectionConfig
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     ChangeType,
@@ -94,15 +95,6 @@ class AnomalyDecision:
     title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
-
-
-@dataclass(frozen=True)
-class EvaluatorConfig:
-    """Optional evaluation stages."""
-
-    rate_shifts: bool = True
-    novelty_admission: bool = True
-    shared_dependencies: bool = True
 
 
 @dataclass
@@ -380,27 +372,33 @@ class OrgEvaluator:
         footprints: FootprintSource,
         *,
         projects: Iterable[int],
-        config: EvaluatorConfig | None = None,
+        config: AnomalyDetectionConfig | None = None,
         checkpoint: Checkpoint | None = None,
     ) -> None:
         # Project IDs with an enabled detector, in a deterministic processing order.
         self.projects: tuple[int, ...] = tuple(sorted(set(projects)))
-        self.config = config or EvaluatorConfig()
+        self.config = config = config or AnomalyDetectionConfig()
         checkpoint = checkpoint or Checkpoint({}, {}, EvaluatorState())
         # Every component reads these same measurement mappings.
         self.series = checkpoint.series
         self.shapes = checkpoint.shapes
         self.state = state = checkpoint.state
-        self.baseline = Baseline(self.shapes)
-        self.deviations = DeviationTracker(self.series, self.baseline, state=state.deviations)
-        self.rate_shifts = RateShiftTracker(self.series, self.baseline, state=state.rate_shifts)
-        self.correlator = Correlator(footprints, series=self.series, state=state.correlation)
-        self.novelty = Novelty(state=state.novelty)
+        self.baseline = Baseline(self.shapes, config.baseline)
+        self.deviations = DeviationTracker(
+            self.series, self.baseline, config.deviations, state=state.deviations
+        )
+        self.rate_shifts = RateShiftTracker(
+            self.series, self.baseline, config.rate_shifts, state=state.rate_shifts
+        )
+        self.correlator = Correlator(
+            footprints, config.correlation, series=self.series, state=state.correlation
+        )
+        self.novelty = Novelty(config.novelty, state=state.novelty)
         self.admission = Admission(
             self.novelty,
             self.deviations,
             state.admission,
-            enabled=self.config.novelty_admission,
+            enabled=config.novelty_admission_enabled,
         )
         self.decision_log = DecisionLog(state.published)
 
@@ -558,12 +556,13 @@ class OrgEvaluator:
         if minute.minute == 0:
             self._prune_context(minute)
             if minute.hour == 0:
-                if self.config.shared_dependencies:
+                if self.config.shared_dependencies_enabled:
                     self.correlator.shared = learn_shared_dependencies(
                         state.novelty.history,
                         minute,
                         coverage=state.novelty.coverage,
                         complete_since=state.novelty.complete_since,
+                        config=self.config.shared_dependencies,
                     )
                 else:
                     self.correlator.shared = SharedDependencies()
@@ -623,7 +622,7 @@ class OrgEvaluator:
         for project_id in self.projects:
             if project_id in discovered:
                 deviations.refresh(project_id=project_id)
-                if self.config.rate_shifts:
+                if self.config.rate_shifts_enabled:
                     rate_shifts.refresh(project_id=project_id)
             if minute.minute == 0:
                 deviations.update_quality_exclusions(minute, project_id=project_id)
@@ -634,7 +633,7 @@ class OrgEvaluator:
                 self.novelty.observe(key, minute)
 
         actions = deviations.step(minute)
-        if not self.config.rate_shifts:
+        if not self.config.rate_shifts_enabled:
             return actions + self._expire_rate_shifts(minute)
         for key in rate_shifts.state:
             if (series_state := deviations.state.series_states.get(key)) and (

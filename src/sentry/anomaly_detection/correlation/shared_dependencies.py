@@ -44,7 +44,7 @@ class DependencySlice(NamedTuple):
     dim_value: str  # The database or domain name.
 
 
-@dataclass
+@dataclass(frozen=True)
 class SharedDependencyConfig:
     """Settings for deciding which same-named dependency slices are one dependency."""
 

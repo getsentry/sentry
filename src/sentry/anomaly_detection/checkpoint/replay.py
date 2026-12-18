@@ -9,13 +9,13 @@ from sentry.anomaly_detection.checkpoint.retention import (
     evict_stale_series,
     history_floor,
 )
+from sentry.anomaly_detection.config import AnomalyDetectionConfig
 from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, SeriesRow
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,
-    EvaluatorConfig,
     OrgEvaluator,
 )
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
@@ -31,7 +31,7 @@ def advance_org(
     projects: Collection[int],
     new_issues: Sequence[Episode] = (),
     checkpoint: Checkpoint | None = None,
-    config: EvaluatorConfig | None = None,
+    config: AnomalyDetectionConfig | None = None,
 ) -> tuple[Sequence[AnomalyDecision], Checkpoint]:
     """Advance one organization; pass the day's shapes (see inputs.shapes) each time.
 

@@ -12,12 +12,12 @@ from taskbroker_client.retry import Retry
 from sentry import features, options
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.checkpoint.replay import advance_org
+from sentry.anomaly_detection.config import AnomalyDetectionConfig
 from sentry.anomaly_detection.contracts import AnomalyKey, Minute, as_minute
 from sentry.anomaly_detection.detector import MinuteDecisions
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,
-    EvaluatorConfig,
 )
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
@@ -136,11 +136,11 @@ def _bulk_delete(model: type[Model], **filters: Any) -> None:
     )
 
 
-def _evaluator_config() -> EvaluatorConfig:
-    return EvaluatorConfig(
-        rate_shifts=options.get("anomaly_detection.rate_shifts.enabled"),
-        novelty_admission=options.get("anomaly_detection.novelty_admission.enabled"),
-        shared_dependencies=options.get("anomaly_detection.shared_dependencies.enabled"),
+def _evaluator_config() -> AnomalyDetectionConfig:
+    return AnomalyDetectionConfig(
+        rate_shifts_enabled=options.get("anomaly_detection.rate_shifts.enabled"),
+        novelty_admission_enabled=options.get("anomaly_detection.novelty_admission.enabled"),
+        shared_dependencies_enabled=options.get("anomaly_detection.shared_dependencies.enabled"),
     )
 
 

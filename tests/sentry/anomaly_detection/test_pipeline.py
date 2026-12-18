@@ -8,6 +8,7 @@ import pytest
 
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.checkpoint.replay import advance_org, snapshot
+from sentry.anomaly_detection.config import AnomalyDetectionConfig
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     ChangeType,
@@ -21,14 +22,20 @@ from sentry.anomaly_detection.contracts import (
     hour_of,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction
-from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline, SeriesState
-from sentry.anomaly_detection.evaluation.novelty import Novelty, Verdict
+from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction, CorrelatorConfig
+from sentry.anomaly_detection.correlation.shared_dependencies import SharedDependencyConfig
+from sentry.anomaly_detection.evaluation.baseline import BaselineConfig
+from sentry.anomaly_detection.evaluation.deviations import (
+    DeviationTrackerConfig,
+    FrozenBaseline,
+    SeriesState,
+)
+from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyConfig, Verdict
 from sentry.anomaly_detection.evaluation.organization import (
-    EvaluatorConfig,
     OrgEvaluator,
     evaluate_org,
 )
+from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTrackerConfig
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
@@ -252,8 +259,8 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     peer_key = SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "peer")
     peer_p95s = [450.0 if i in (536, 538, 540) else 30.0 for i in range(541)]
     rows = _routine_slowdown_rows(episode_minutes=3) + _key_latency_rows(peer_key, peer_p95s, 500.0)
-    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    evaluator.deviations.config = replace(evaluator.deviations.config, recovery_minutes_to_close=1)
+    config = AnomalyDetectionConfig(deviations=DeviationTrackerConfig(recovery_minutes_to_close=1))
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,), config=config)
     assert not evaluator.advance(rows=rows, shapes={}, start=start, end=duration_look)
     (routine,) = evaluator.state.admission.routine.values()
     # Only the peer's four backdated minutes qualify; the past episodes lasted three.
@@ -523,19 +530,38 @@ def _error_step_rows() -> list[SeriesRow[Minute]]:
     return rows
 
 
+def test_evaluator_passes_each_component_its_config() -> None:
+    config = AnomalyDetectionConfig(
+        baseline=BaselineConfig(k=5.0),
+        deviations=DeviationTrackerConfig(min_change_ratio=2.0),
+        rate_shifts=RateShiftTrackerConfig(persist=2),
+        novelty=NoveltyConfig(comparable=2.0),
+        correlation=CorrelatorConfig(min_trace_share=0.5),
+    )
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,), config=config)
+
+    assert evaluator.baseline.cfg is config.baseline
+    assert evaluator.deviations.config is config.deviations
+    assert evaluator.rate_shifts.cfg is config.rate_shifts
+    assert evaluator.novelty.cfg is config.novelty
+    assert evaluator.correlator.cfg is config.correlation
+
+
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
         pytest.param(
-            EvaluatorConfig(),
+            AnomalyDetectionConfig(),
             [(False, ChangeType.CHANGE_POINT), (True, ChangeType.CHANGE_POINT)],
             id="default",
         ),
-        pytest.param(EvaluatorConfig(rate_shifts=False), [], id="rate-shifts-disabled"),
+        pytest.param(
+            AnomalyDetectionConfig(rate_shifts_enabled=False), [], id="rate-shifts-disabled"
+        ),
     ],
 )
 def test_rate_shift_config_gates_change_points(
-    config: EvaluatorConfig, expected: list[tuple[bool, ChangeType]]
+    config: AnomalyDetectionConfig, expected: list[tuple[bool, ChangeType]]
 ) -> None:
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,), config=config)
     decisions = evaluator.advance(
@@ -550,12 +576,16 @@ def test_rate_shift_config_gates_change_points(
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
-        pytest.param(EvaluatorConfig(), [], id="default"),
-        pytest.param(EvaluatorConfig(novelty_admission=False), [False], id="admission-disabled"),
+        pytest.param(AnomalyDetectionConfig(), [], id="default"),
+        pytest.param(
+            AnomalyDetectionConfig(novelty_admission_enabled=False),
+            [False],
+            id="admission-disabled",
+        ),
     ],
 )
 def test_novelty_admission_config_gates_routine_episodes(
-    config: EvaluatorConfig, expected: list[bool]
+    config: AnomalyDetectionConfig, expected: list[bool]
 ) -> None:
     start = T0 + 480 * MINUTE
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,), config=config)
@@ -569,12 +599,21 @@ def test_novelty_admission_config_gates_routine_episodes(
 @pytest.mark.parametrize(
     ("config", "learned"),
     [
-        pytest.param(EvaluatorConfig(), True, id="default"),
-        pytest.param(EvaluatorConfig(shared_dependencies=False), False, id="sharing-disabled"),
+        pytest.param(AnomalyDetectionConfig(), True, id="default"),
+        pytest.param(
+            AnomalyDetectionConfig(shared_dependencies_enabled=False), False, id="sharing-disabled"
+        ),
+        pytest.param(
+            AnomalyDetectionConfig(
+                shared_dependencies=SharedDependencyConfig(min_coinciding_onsets=4)
+            ),
+            False,
+            id="too-few-onsets",
+        ),
     ],
 )
 def test_shared_dependency_config_gates_midnight_learning(
-    config: EvaluatorConfig, learned: bool
+    config: AnomalyDetectionConfig, learned: bool
 ) -> None:
     midnight = utc_minute(2020, 11, 5)
     primary = SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "orders")
