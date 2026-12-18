@@ -17,6 +17,7 @@ from sentry_sdk.traces import StreamedSpan
 
 from sentry import features, projectoptions, quotas, release_health, roles
 from sentry.api.serializers import Serializer, register, serialize
+from sentry.api.serializers.models.organization import SlackDefaultChannelResponse
 from sentry.api.serializers.models.team import get_org_roles
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import NumericId, Slug, numeric_id, slug
@@ -1341,6 +1342,14 @@ class DetailedProjectResponse(ProjectWithTeamResponseDict):
             ),
         ]
     ]
+    defaultSlackChannel: NotRequired[
+        Annotated[
+            SlackDefaultChannelResponse | None,
+            ApiDescription(
+                "The project's own default Slack channel, or null when it uses the organization's. Only included with first-class Slack"
+            ),
+        ]
+    ]
     impactAssessmentProjectContext: NotRequired[
         Annotated[
             str | None,
@@ -1519,6 +1528,18 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
         if has_tempest_access(obj.organization):
             data["tempestFetchScreenshots"] = attrs["options"].get(
                 "sentry:tempest_fetch_screenshots", False
+            )
+
+        # Importing the Slack package at module load is circular.
+        from sentry.integrations.slack.default_channel import (
+            SLACK_DEFAULT_CHANNEL_FEATURE,
+            SLACK_DEFAULT_CHANNEL_OPTION,
+            serialize_default_channel,
+        )
+
+        if features.has(SLACK_DEFAULT_CHANNEL_FEATURE, obj.organization):
+            data["defaultSlackChannel"] = serialize_default_channel(
+                attrs["options"].get(SLACK_DEFAULT_CHANNEL_OPTION)
             )
 
         if features.has("organizations:seer-impact-assessment", obj.organization):

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import meteorjson as orjson
 import pytest
 from django.core import mail
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import EmailMessage
 from django.db import router
 from django.test import override_settings
@@ -1624,6 +1625,98 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         )
 
         assert response.data["seerInvestigationSlackChannelId"] is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    @patch(
+        "sentry.integrations.slack.default_channel.get_slack_entity_info",
+        return_value={"channel": {"name": "alerts"}},
+    )
+    def test_default_slack_channel_can_be_set_and_cleared(self, mock_info: MagicMock) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TSLACK"
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            defaultSlackChannel={"integrationId": integration.id, "channelId": "C123"},
+        )
+
+        channel = {
+            "integrationId": str(integration.id),
+            "channelId": "C123",
+            "channelName": "alerts",
+        }
+        assert response.data["defaultSlackChannel"] == channel
+        assert self.organization.get_option("sentry:default_channel:slack") == {
+            "integration_id": integration.id,
+            "channel_id": "C123",
+            "channel_name": "alerts",
+        }
+        mock_info.assert_called_once_with(integration_id=integration.id, input_id="C123")
+
+        response = self.get_success_response(self.organization.slug, defaultSlackChannel=None)
+
+        assert response.data["defaultSlackChannel"] is None
+        assert self.organization.get_option("sentry:default_channel:slack") is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    @patch("sentry.integrations.slack.default_channel.get_slack_entity_info")
+    def test_default_slack_channel_must_be_a_channel_of_a_slack_install(
+        self, mock_info: MagicMock
+    ) -> None:
+        slack = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TSLACK"
+        )
+        github = self.create_integration(
+            organization=self.organization, provider="github", external_id="github"
+        )
+        other_org_slack = self.create_integration(
+            organization=self.create_organization(), provider="slack", external_id="TOTHER"
+        )
+
+        for integration_id in (github.id, other_org_slack.id, 0):
+            response = self.get_error_response(
+                self.organization.slug,
+                status_code=400,
+                defaultSlackChannel={"integrationId": integration_id, "channelId": "C123"},
+            )
+            assert response.data["defaultSlackChannel"]["integrationId"] == (
+                "Slack integration not found."
+            )
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSlackChannel={"integrationId": slack.id, "channelId": "U123"},
+        )
+        assert response.data["defaultSlackChannel"]["channelId"] == "Choose a channel, not a user."
+        self.get_error_response(
+            self.organization.slug, status_code=400, defaultSlackChannel={"channelId": "C123"}
+        )
+        mock_info.assert_not_called()
+
+        mock_info.side_effect = DjangoValidationError("Channel not found. Invalid ID provided.")
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSlackChannel={"integrationId": slack.id, "channelId": "C404"},
+        )
+        assert response.data["defaultSlackChannel"]["channelId"] == (
+            "Channel not found. Invalid ID provided."
+        )
+        assert self.organization.get_option("sentry:default_channel:slack") is None
+
+    def test_default_slack_channel_needs_the_feature(self) -> None:
+        channel = {"integration_id": 1, "channel_id": "C123", "channel_name": "alerts"}
+        self.organization.update_option("sentry:default_channel:slack", channel)
+
+        for value in ({"integrationId": 1, "channelId": "C456"}, None):
+            self.get_error_response(
+                self.organization.slug, status_code=400, defaultSlackChannel=value
+            )
+        response = self.get_success_response(self.organization.slug, name="New name")
+
+        assert "defaultSlackChannel" not in response.data
+        assert self.organization.get_option("sentry:default_channel:slack") == channel
 
     def test_granular_replay_permissions_flag_set(self) -> None:
         with assume_test_silo_mode_of(AuditLogEntry):
