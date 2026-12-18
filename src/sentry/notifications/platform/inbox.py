@@ -26,6 +26,7 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import notifications_tasks
 from sentry.types.activity import ActivityType
 from sentry.types.actor import ActorType
+from sentry.utils.safe import safe_execute
 
 _INBOX_NOTIFIED_ACTIVITY_TYPES = frozenset(
     {
@@ -68,9 +69,11 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
     )
     if events and features.has("organizations:universal-inbox-notifications", organization):
         # Building a notification can look things up slowly, such as rendering a chart, so it
-        # runs in a task rather than in the request or task that recorded the events.
+        # runs in a task rather than in the request or task that recorded the events. Failing to
+        # queue it must not fail the recording, which callers such as the Inbox action retry.
         transaction.on_commit(
             partial(
+                safe_execute,
                 send_inbox_notifications.delay,
                 organization_id=organization.id,
                 event_type=event_type.event_type,

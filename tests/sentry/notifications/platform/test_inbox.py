@@ -336,6 +336,22 @@ class InboxNotificationsTest(TestCase):
         assert _sent(notify_async) == []
 
     @with_feature(INBOX_FEATURES)
+    def test_failing_to_queue_notifications_does_not_fail_recording(
+        self, notify_async: MagicMock
+    ) -> None:
+        def fail_to_queue(**kwargs: Any) -> None:
+            raise RuntimeError("broker unavailable")
+
+        with patch(
+            "sentry.notifications.platform.inbox.send_inbox_notifications.delay",
+            new=fail_to_queue,
+        ):
+            self._mention()
+
+        assert InboxItemEvent.objects.filter(inbox_item__user_id=self.recipient.id).exists()
+        assert _sent(notify_async) == []
+
+    @with_feature(INBOX_FEATURES)
     def test_events_about_a_deleted_subject_notify_no_one(self, notify_async: MagicMock) -> None:
         with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
             self._mention()
