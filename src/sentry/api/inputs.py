@@ -20,9 +20,9 @@ class InputValidationError(Exception):
         self.errors = errors
 
 
-def parse_input(data: object, schema: type[T]) -> T:
+def parse_input(data: object, schema: type[T], *, strict: bool = True) -> T:
     try:
-        return msgspec.convert(data, schema)
+        return msgspec.convert(data, schema, strict=strict)
     except msgspec.ValidationError as error:
         raise InputValidationError(_validation_errors(str(error), schema)) from None
 
@@ -67,7 +67,11 @@ def _unwrap_type(annotation: Any) -> Any:
     if origin is Annotated:
         return _unwrap_type(get_args(annotation)[0])
     if origin in (Union, types.UnionType):
-        args = [arg for arg in get_args(annotation) if arg is not type(None)]
+        args = [
+            arg
+            for arg in get_args(annotation)
+            if arg is not type(None) and arg is not msgspec.UnsetType
+        ]
         return _unwrap_type(args[0]) if len(args) == 1 else annotation
     if origin in (list, tuple, set, frozenset):
         raw_args = get_args(annotation)
