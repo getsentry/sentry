@@ -54,13 +54,14 @@ from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 ALL_PROJECTS_DETECTOR_ROLLOUT = "workflow_engine.all_projects_detectors.rollout-rate"
 
-
-ACTIVITY_TRIGGERS = {
-    ActivityType.SET_RESOLVED.value: IssueTrigger.ISSUE_RESOLVED,
-    ActivityType.SET_RESOLVED_IN_RELEASE.value: IssueTrigger.ISSUE_RESOLVED,
-    ActivityType.SET_RESOLVED_BY_AGE.value: IssueTrigger.ISSUE_RESOLVED,
-    ActivityType.SET_RESOLVED_IN_COMMIT.value: IssueTrigger.ISSUE_RESOLVED,
-}
+RESOLVED_ACTIVITIES = frozenset(
+    {
+        ActivityType.SET_RESOLVED.value,
+        ActivityType.SET_RESOLVED_IN_RELEASE.value,
+        ActivityType.SET_RESOLVED_BY_AGE.value,
+        ActivityType.SET_RESOLVED_IN_COMMIT.value,
+    }
+)
 
 
 class TriggerSettings(BaseModel):
@@ -209,8 +210,9 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
     ) -> tuple[IssueTrigger, EventSource | ActivitySource] | None:
         event = event_data.event
         if isinstance(event, Activity):
-            trigger = ACTIVITY_TRIGGERS.get(event.type)
-            return (trigger, ActivitySource(activity_id=event.id)) if trigger else None
+            if event.type not in RESOLVED_ACTIVITIES:
+                return None
+            return IssueTrigger.ISSUE_RESOLVED, ActivitySource(activity_id=event.id)
         if not isinstance(event, GroupEvent):
             return None
         source = EventSource(event_id=event.event_id)
