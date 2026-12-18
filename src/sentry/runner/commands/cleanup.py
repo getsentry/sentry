@@ -449,6 +449,7 @@ def _cleanup(
                 span.set_attribute("organization_id", organization_id)
             if project_id is not None:
                 span.set_attribute("project_id", project_id)
+                expiry_deletes = remove_cross_project_expiry_models(expiry_deletes)
 
             run_bulk_query_deletes(
                 bulk_query_deletes,
@@ -806,6 +807,7 @@ def models_which_use_deletions_code_path() -> list[tuple[type[BaseModel], str, s
 
 
 def models_which_use_expiry_deletions() -> list[tuple[type[BaseModel], str, str]]:
+    from sentry.integrations.models.integration_health import IntegrationHealth
     from sentry.models.eventattachment import EventAttachment, PendingEventAttachment
     from sentry.models.profilechunkattachment import ProfileChunkAttachment
 
@@ -816,6 +818,18 @@ def models_which_use_expiry_deletions() -> list[tuple[type[BaseModel], str, str]
         (EventAttachment, "date_expires", "date_expires"),
         (PendingEventAttachment, "date_expires", "date_expires"),
         (ProfileChunkAttachment, "date_expires", "date_expires"),
+        (IntegrationHealth, "date_expires", "date_expires"),
+    ]
+
+
+def remove_cross_project_expiry_models(
+    expiry_deletes: list[tuple[type[BaseModel], str, str]],
+) -> list[tuple[type[BaseModel], str, str]]:
+    """Drop expiry-based models that have no project, since a project-scoped delete filters on it."""
+    return [
+        entry
+        for entry in expiry_deletes
+        if any(field.attname == "project_id" for field in entry[0]._meta.concrete_fields)
     ]
 
 
