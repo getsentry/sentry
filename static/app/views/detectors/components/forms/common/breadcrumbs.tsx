@@ -13,22 +13,32 @@ import {
 import {getDetectorTypeLabel} from 'sentry/views/detectors/utils/detectorTypeConfig';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-export const DetectorFormBreadcrumbs = observer(function DetectorFormBreadcrumbs() {
+/**
+ * Breadcrumbs with the monitor's editable name, shared by both form systems.
+ */
+function DetectorNameBreadcrumbs({
+  value,
+  error,
+  onChange,
+}: {
+  onChange: (name: string) => void;
+  value: string;
+  error?: string;
+}) {
   const organization = useOrganization();
-  const {form} = useContext(FormContext);
-  const value = useFormField<string>('name');
   const {detectorType, setHasSetDetectorName} = useDetectorFormContext();
+
   return (
     <TopBar.Slot
       name="breadcrumbs"
       title={{
         type: 'editable-title',
         allowEmpty: true,
-        error: form?.getError('name'),
-        value: value || '',
+        error,
+        value,
         onChange: newValue => {
           setHasSetDetectorName(true);
-          form?.setValue('name', newValue);
+          onChange(newValue);
         },
         placeholder: t('New Monitor'),
         'aria-label': t('Monitor Name'),
@@ -45,6 +55,21 @@ export const DetectorFormBreadcrumbs = observer(function DetectorFormBreadcrumbs
           to: makeMonitorTypePathname(organization.slug, detectorType),
         },
       ]}
+    />
+  );
+}
+
+/**
+ * Remove once all detector forms have migrated to the new form system.
+ */
+export const DetectorFormBreadcrumbs = observer(function DetectorFormBreadcrumbs() {
+  const {form} = useContext(FormContext);
+  const value = useFormField<string>('name');
+  return (
+    <DetectorNameBreadcrumbs
+      value={value || ''}
+      error={form?.getError('name')}
+      onChange={newValue => form?.setValue('name', newValue)}
     />
   );
 });
