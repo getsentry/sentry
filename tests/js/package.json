@@ -145,6 +145,7 @@
     "./snapshots/mocks/compactSelect": "./sentry-test/snapshots/mocks/compactSelect.tsx",
     "./snapshots/mocks/tooltip": "./sentry-test/snapshots/mocks/tooltip.tsx",
     "./snapshots/snapshot-image-metadata": "./sentry-test/snapshots/snapshot-image-metadata.ts",
+    "./snapshots/stacking": "./sentry-test/snapshots/stacking.ts",
     "./sourceMapArchive": "./fixtures/sourceMapArchive.ts",
     "./sourceMapArtifact": "./fixtures/sourceMapArtifact.ts",
     "./sourceMapDebug": "./fixtures/sourceMapDebug.ts",
