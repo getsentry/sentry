@@ -12,13 +12,13 @@ import {InvalidReason} from 'sentry/components/searchSyntax/parser';
 import * as Storybook from 'sentry/stories';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {
-  FieldKey,
   FieldKind,
   FieldValueType,
   getFieldDefinition,
   MobileVital,
   WebVital,
 } from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 
 import {SearchQueryBuilderProvider, useSearchQueryBuilderState} from './context';
 import {ProvidedFormattedQuery} from './formattedQuery';

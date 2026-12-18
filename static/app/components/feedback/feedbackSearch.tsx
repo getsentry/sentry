@@ -15,11 +15,11 @@ import {isAggregateField} from 'sentry/utils/discover/fields';
 import {
   FEEDBACK_FIELDS,
   FeedbackFieldKey,
-  FieldKey,
   FieldKind,
   getFieldDefinition,
   IsFieldValues,
 } from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {useAssignedSearchValues} from 'sentry/utils/membersAndTeams/useAssignedSearchValues';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';

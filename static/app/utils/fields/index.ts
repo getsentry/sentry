@@ -11,7 +11,6 @@ import {METRICS_ARTIFACT_TYPES} from 'sentry/views/settings/project/preprod/metr
 
 import {applyAttributeSearchFieldOverrides} from './applyAttributeSearchFieldOverrides';
 import {FieldKey} from './fieldKey';
-export {FieldKey} from './fieldKey';
 export {ATTRIBUTE_SEARCH_SECONDARY_ALIASES} from './getAttributeSearchSecondaryAliases';
 import {ATTRIBUTE_SEARCH_FIELD_DEFINITIONS} from './getFieldDefinitionFromAttributeSearchMetadata';
 import {mergeAttributeSearchMetadata} from './mergeAttributeSearchMetadata';

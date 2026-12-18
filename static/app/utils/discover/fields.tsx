@@ -12,7 +12,6 @@ import {
   AGGREGATION_FIELDS,
   AggregationKey,
   DISCOVER_FIELDS,
-  FieldKey,
   FieldValueType,
   getFieldDefinition,
   MEASUREMENT_FIELDS,
@@ -21,6 +20,7 @@ import {
   SpanOpBreakdown,
   WebVital,
 } from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {
   SESSIONS_FIELDS,
   SESSIONS_OPERATIONS,

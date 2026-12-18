@@ -10,7 +10,8 @@ import {screen} from 'sentry-test/reactTestingLibrary';
 
 import type {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKey, FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {getHasTag} from 'sentry/utils/tag';
 
 import type {FilterKeySection} from './types';

@@ -1,6 +1,7 @@
 import type {Tag, TagCollection} from 'sentry/types/group';
 
-import {FieldKey, FieldKind} from './fields';
+import {FieldKey} from './fields/fieldKey';
+import {FieldKind} from './fields';
 
 export function compareTagsByKey(a: Tag, b: Tag) {
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
