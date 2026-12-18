@@ -307,12 +307,9 @@ def _set_monitor_selection(
     workflow = config.backing_workflow
     if workflow is None or workflow.status != ObjectStatus.ACTIVE:
         raise WorkflowUpdateError("The automation's alert workflow was deleted.")
-    existing = set(
-        DetectorWorkflow.objects.filter(workflow=workflow).values_list("detector_id", flat=True)
-    )
+    existing = MetricAlertDefinition.connect_monitors(workflow.id, selected)
     if existing == selected:
         return None
-    _replace_monitor_connections(workflow, existing, selected)
     return MonitorSelectionChange(
         workflow_id=workflow.id,
         monitor_count=len(selected),
@@ -335,15 +332,3 @@ def _validate_monitors(organization_id: int, monitor_ids: set[int]) -> None:
         raise WorkflowUpdateError(
             "Selected monitors must be active metric monitors in this organization."
         )
-
-
-def _replace_monitor_connections(
-    workflow: Workflow, existing: set[int], selected: set[int]
-) -> None:
-    DetectorWorkflow.objects.filter(workflow=workflow).exclude(detector_id__in=selected).delete()
-    DetectorWorkflow.objects.bulk_create(
-        [
-            DetectorWorkflow(workflow=workflow, detector_id=monitor_id)
-            for monitor_id in sorted(selected - existing)
-        ]
-    )

@@ -43,6 +43,7 @@ from sentry.workflow_engine.models import (
     DataCondition,
     DataConditionGroup,
     DataConditionGroupAction,
+    DetectorWorkflow,
     Workflow,
     WorkflowDataConditionGroup,
 )
@@ -414,6 +415,20 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
                 for condition, comparison in sorted(wanted.items())
             ]
         )
+
+    @staticmethod
+    def connect_monitors(workflow_id: int | None, monitor_ids: set[int]) -> set[int]:
+        """Replace the monitors the backing workflow listens to, returning the ones it had."""
+        connections = DetectorWorkflow.objects.filter(workflow_id=workflow_id)
+        existing = set(connections.values_list("detector_id", flat=True))
+        connections.exclude(detector_id__in=monitor_ids).delete()
+        DetectorWorkflow.objects.bulk_create(
+            [
+                DetectorWorkflow(workflow_id=workflow_id, detector_id=monitor_id)
+                for monitor_id in sorted(monitor_ids - existing)
+            ]
+        )
+        return existing
 
     def accepts(self, config: SeerWorkflowConfig, inputs: Inputs) -> bool:
         return True
