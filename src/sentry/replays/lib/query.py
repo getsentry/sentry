@@ -1,7 +1,5 @@
 """Dynamic query parsing library."""
 
-import uuid
-
 from snuba_sdk import Column, Condition, Function, Identifier, Lambda
 from snuba_sdk.conditions import And, Or
 from snuba_sdk.expressions import Expression
@@ -56,24 +54,3 @@ def _bitmask_on_tag_key(key: str, tag_key_column: Column) -> Function:
             tag_key_column,
         ],
     )
-
-
-def _wildcard_search_function(value: str, identifier: Expression) -> Function:
-    # XXX: We don't want the '^$' values at the beginning and end of
-    # the regex since we want to find the pattern anywhere in the
-    # message. Strip off here
-    wildcard_value = value[1:-1]
-    return Function(
-        "match",
-        parameters=[
-            identifier,
-            f"(?i){wildcard_value}",
-        ],
-    )
-
-
-def _transform_uuids(values: list[str]) -> list[str] | None:
-    try:
-        return [str(uuid.UUID(value)) for value in values]
-    except ValueError:
-        return None
