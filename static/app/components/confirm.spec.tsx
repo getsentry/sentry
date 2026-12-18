@@ -89,32 +89,6 @@ describe('Confirm', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('names the dialog with its header', async () => {
-    render(
-      <Confirm header="Delete project" message="Are you sure?" onConfirm={jest.fn()}>
-        <button>Confirm?</button>
-      </Confirm>
-    );
-    renderGlobalModal();
-
-    await userEvent.click(screen.getByRole('button'));
-
-    expect(screen.getByRole('dialog', {name: 'Delete project'})).toBeInTheDocument();
-  });
-
-  it('names the dialog "Confirm" when it has no header', async () => {
-    render(
-      <Confirm message="Are you sure?" onConfirm={jest.fn()}>
-        <button>Confirm?</button>
-      </Confirm>
-    );
-    renderGlobalModal();
-
-    await userEvent.click(screen.getByRole('button'));
-
-    expect(screen.getByRole('dialog', {name: 'Confirm'})).toBeInTheDocument();
-  });
-
   it('clicks Confirm in modal and calls `onConfirm` callback', async () => {
     const mock = jest.fn();
     render(
@@ -129,7 +103,7 @@ describe('Confirm', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Confirm?'}));
 
     // Click "Confirm" button, should be last button
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByText('Confirm'));
     await waitForModalToHide();
 
     expect(mock).toHaveBeenCalled();

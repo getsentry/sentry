@@ -206,7 +206,7 @@ describe('Adds, deletes, and updates notification actions', () => {
 
     await userEvent.click(screen.getByTestId('edit-dropdown'));
     await userEvent.click(screen.getByText('Delete'));
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByText('Confirm'));
 
     expect(mockDELETE).toHaveBeenCalled();
     expect(screen.queryByTestId('sentry_notification-action')).not.toBeInTheDocument();
@@ -278,7 +278,7 @@ describe('Adds, deletes, and updates notification actions', () => {
 
     await userEvent.click(screen.getByTestId('edit-dropdown'));
     await userEvent.click(screen.getByText('Delete'));
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByText('Confirm'));
 
     expect(mockDELETE).toHaveBeenCalled();
     expect(screen.queryByTestId('slack-action')).not.toBeInTheDocument();

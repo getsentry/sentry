@@ -238,20 +238,6 @@ it('keeps focus on a field that focuses itself', () => {
   expect(screen.getByRole('textbox', {name: 'Name'})).toHaveFocus();
 });
 
-it('does not warn about a missing title when the modal has one', () => {
-  const originalNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'development';
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    render(<GlobalModal />, {wrapper});
-    act(() => openModal(({Header}) => <Header title="Titled" />));
-    expect(warn).not.toHaveBeenCalled();
-  } finally {
-    process.env.NODE_ENV = originalNodeEnv;
-    warn.mockRestore();
-  }
-});
-
 it('leaves the dialog unnamed when it has no header', () => {
   render(<GlobalModal />, {wrapper});
   act(() => openModal(({Body}) => <Body>No title</Body>));
@@ -519,13 +505,17 @@ it("ignores backdrop click and escape key when with closeEvents: 'none'", async 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
-it("draws no header close button with closeEvents: 'none'", () => {
+it("closes from the header close button even with closeEvents: 'none'", async () => {
   render(<GlobalModal />, {wrapper});
+  const onClose = jest.fn();
 
-  act(() => openModal(({Header}) => <Header title="Required" />, {closeEvents: 'none'}));
+  act(() =>
+    openModal(({Header}) => <Header title="Required" />, {closeEvents: 'none', onClose})
+  );
 
-  expect(screen.getByRole('dialog', {name: 'Required'})).toBeInTheDocument();
-  expect(screen.queryByRole('button', {name: 'Close Modal'})).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', {name: 'Close Modal'}));
+  expect(onClose).toHaveBeenCalledWith('close-button');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
 it('restores focus to the button that opened the modal', async () => {

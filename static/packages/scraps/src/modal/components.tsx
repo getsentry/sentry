@@ -81,7 +81,7 @@ type ModalHeaderProps = Omit<
   );
 
 export const makeClosableHeader = (
-  closeModal: (() => void) | undefined,
+  closeModal: () => void,
   titleId?: string,
   descriptionId?: string
 ) => {
@@ -148,7 +148,7 @@ export const makeClosableHeader = (
           </Heading>
         )}
         {children}
-        {closeModal && <CloseButton onClick={closeModal} />}
+        <CloseButton onClick={closeModal} />
       </Flex>
     );
   }

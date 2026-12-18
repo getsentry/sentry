@@ -137,14 +137,8 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   const titleId = useId();
   const descriptionId = useId();
   const Header = useMemo(
-    () =>
-      makeClosableHeader(
-        // A modal that can't be dismissed closes only through its own actions.
-        closeEvents === 'none' ? undefined : onCloseButtonClick,
-        titleId,
-        descriptionId
-      ),
-    [closeEvents, onCloseButtonClick, titleId, descriptionId]
+    () => makeClosableHeader(onCloseButtonClick, titleId, descriptionId),
+    [onCloseButtonClick, titleId, descriptionId]
   );
 
   const renderProps: ModalRenderProps = {
@@ -254,25 +248,26 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 }
 
 function ModalDialog({
-  'aria-labelledby': ariaLabelledBy,
   ref,
   ...props
 }: Omit<ComponentProps<typeof MotionContainer>, 'ref'> & {
   ref: React.RefObject<HTMLDivElement | null>;
 }) {
   // Focuses the dialog itself on open, unless something inside already has
-  // focus, so screen readers announce its title first.
-  const {dialogProps} = useDialog({'aria-labelledby': ariaLabelledBy}, ref);
+  // focus, so screen readers announce its title first. In Safari it also
+  // refocuses the dialog after a short delay so VoiceOver announces it.
+  const {dialogProps} = useDialog({'aria-labelledby': props['aria-labelledby']}, ref);
 
+  // `dialogProps` can't be spread: its DOM event handler types clash with
+  // motion's, such as `onAnimationStart`.
   return (
     <MotionContainer
       {...props}
       ref={ref}
       role={dialogProps.role}
       tabIndex={dialogProps.tabIndex}
-      aria-labelledby={dialogProps['aria-labelledby']}
-      aria-modal
       onBlur={dialogProps.onBlur}
+      aria-modal
     />
   );
 }

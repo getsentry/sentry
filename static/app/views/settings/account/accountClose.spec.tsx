@@ -61,7 +61,7 @@ describe('AccountClose', () => {
         'WARNING! This is permanent and cannot be undone, are you really sure you want to do this?'
       )
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByText('Confirm'));
 
     await screen.findByText(
       'Your account has been deactivated and scheduled for removal.'

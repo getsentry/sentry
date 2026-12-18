@@ -78,8 +78,8 @@ export type OpenConfirmOptions = {
   /** Returns the element to focus after closing the confirmation dialog. */
   getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
-   * Header of the modal. Renders as the modal title, which names the dialog
-   * for screen readers. Without it, the dialog is named "Confirm".
+   * Header of the modal. Renders as the modal `Title`, which names the dialog
+   * for screen readers.
    */
   header?: string;
   /**
@@ -312,7 +312,7 @@ function ConfirmModal({
 
   return (
     <Fragment>
-      {header ? <Header title={header} /> : <Header aria-label={t('Confirm')} />}
+      {header && <Header title={header} />}
       <Body>
         {isError && (
           <Alert.Container>
