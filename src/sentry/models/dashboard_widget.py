@@ -331,11 +331,7 @@ class DashboardFieldLink(DefaultFieldsModel):
 
 @cell_silo_model
 class DashboardWidgetQueryOnDemand(Model):
-    """
-    Tracks on_demand state and values for dashboard widget queries.
-    Only a subset of dashboard widget queries have conditions or columns that would
-    require on-demand extraction, and others are simply not applicable (eg. different dataset).
-    """
+    """Historical on-demand extraction state returned by the dashboard API."""
 
     __relocation_scope__ = RelocationScope.Organization
 
@@ -369,26 +365,8 @@ class DashboardWidgetQueryOnDemand(Model):
     date_modified = models.DateTimeField(default=timezone.now)
     date_added = models.DateTimeField(default=timezone.now, db_default=Now())
 
-    def can_extraction_be_auto_overridden(self) -> bool:
-        """Determines whether tasks can override extraction state"""
-        if self.extraction_state == self.OnDemandExtractionState.DISABLED_MANUAL:
-            # Manually disabling a widget will cause it to stay off until manually re-enabled.
-            return False
-
-        if self.extraction_state == self.OnDemandExtractionState.DISABLED_HIGH_CARDINALITY:
-            # High cardinality should remain off until manually re-enabled.
-            return False
-
-        if self.extraction_state == self.OnDemandExtractionState.DISABLED_SPEC_LIMIT:
-            # Spec limits also can only be re-enabled manually.
-            return False
-
-        return True
-
     def extraction_enabled(self) -> bool:
-        """Whether on-demand is enabled or disabled for this widget.
-        If this is enabled, Relay should be extracting metrics from events matching the associated widget_query upon ingest.
-        """
+        """Whether extraction was enabled for this widget query."""
         return self.extraction_state.startswith(ON_DEMAND_ENABLED_KEY)
 
     class Meta:

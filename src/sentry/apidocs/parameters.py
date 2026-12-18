@@ -1872,10 +1872,11 @@ class NotebookParams:
         name="trigger",
         location="query",
         type=str,
-        enum=["me", "user", "automation"],
+        enum=["me", "user", "automation", "detector"],
         description=(
             "Return investigations started this way: me (created by the requesting user), "
-            "user (created by any user), or automation (started by a Seer automation run)."
+            "user (created by any user), automation (started by a Seer automation run), or "
+            "detector (started by a detector's trigger, such as an anomaly)."
         ),
     )
     STRATEGY = OpenApiParameter(
@@ -1884,7 +1885,7 @@ class NotebookParams:
         type=str,
         description=(
             "Return investigations started by an automation with this strategy, for example "
-            "breached_metric_investigation. Can't be combined with trigger=me or trigger=user."
+            "breached_metric_investigation. Can only be combined with trigger=automation."
         ),
     )
     RUN_STATUS = OpenApiParameter(

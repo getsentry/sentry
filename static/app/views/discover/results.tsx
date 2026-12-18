@@ -782,7 +782,7 @@ class ResultsContent extends Component<Props, State> {
             ) : null}
             <Confirm
               priority="primary"
-              header={<strong>{t('May lead to thumb twiddling')}</strong>}
+              header={t('May lead to thumb twiddling')}
               confirmText={t('Do it')}
               cancelText={t('Nevermind')}
               onConfirm={this.handleConfirmed}

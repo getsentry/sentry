@@ -1,4 +1,5 @@
-import {type ComponentProps, Fragment, useMemo, useRef, useState} from 'react';
+import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -32,7 +33,6 @@ import type {
 import {defined} from 'sentry/utils/defined';
 import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {calculateStartOfInterval} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {getConditionDescription} from 'sentry/views/detectors/components/details/metric/detect';
@@ -50,21 +50,11 @@ import {
   investigationCandidatesQueryOptions,
   getInvestigationDetailQueryOptions,
   workflowPollInterval,
-  investigationOrchestrationQueryOptions,
   useLaunchInvestigationMutation,
 } from 'sentry/views/investigations/api';
-import {shouldPollInvestigationBlocks} from 'sentry/views/investigations/detail/block';
-import {shouldPollInvestigationRun} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
-import {
-  getSeerStatusBlock,
-  getWorkflowStatusBlock,
-} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import {SeerStatusBlock} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
-import type {
-  InvestigationDetail,
-  InvestigationOrchestration,
-  MetricOpenPeriodInvestigationSource,
-} from 'sentry/views/investigations/types';
+import type {MetricOpenPeriodInvestigationSource} from 'sentry/views/investigations/types';
 import {
   getInvestigationPath,
   useInvestigationsEnabled,
@@ -73,9 +63,6 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {AttributeComparisonSection} from './attributeComparisonSection';
 import {OpenPeriodTimelineSection} from './openPeriodTimelineSection';
-
-const INVESTIGATION_POLL_INTERVAL = 2000;
-const INVESTIGATION_METADATA_GRACE_PERIOD = 10_000;
 
 interface MetricDetectorEvidenceData {
   /**
@@ -459,7 +446,6 @@ function SeerInvestigationSection({
   const organization = useOrganization();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const metadataIdleSince = useRef<{id: string; timestamp: number} | null>(null);
   const eventOpenPeriodQuery = useEventOpenPeriod({groupId, eventId});
   const shouldLoadLatest =
     eventOpenPeriodQuery.isSuccess && eventOpenPeriodQuery.data === null;
@@ -486,84 +472,6 @@ function SeerInvestigationSection({
     enabled: source !== null,
     select: response => response.json.items[0],
   });
-  const existingInvestigationId =
-    candidate?.status === 'view' ? candidate.investigationId : null;
-  const {data: existingInvestigation, isPending: isExistingInvestigationPending} =
-    useQuery({
-      ...getInvestigationDetailQueryOptions(
-        organization.slug,
-        existingInvestigationId ?? 'disabled'
-      ),
-      enabled: existingInvestigationId !== null,
-      select: response => response.json,
-      refetchInterval: query => {
-        const investigation = query.state.data?.json;
-        if (
-          !investigation ||
-          (investigation.summary && investigation.summaryDescription)
-        ) {
-          return false;
-        }
-        const blocks = investigation.blocks ?? [];
-        // Matches the investigation page: an agentic run keeps the detail polling
-        // until it settles, so the summary lands without a refresh.
-        const orchestrationActive =
-          investigation.orchestration &&
-          shouldPollInvestigationRun(investigation.orchestration.status);
-        if (orchestrationActive || shouldPollInvestigationBlocks(blocks)) {
-          metadataIdleSince.current = null;
-          return INVESTIGATION_POLL_INTERVAL;
-        }
-        if (
-          blocks.some(
-            block =>
-              block.config.autoRun === true &&
-              (block.currentExecution?.status === 'failed' ||
-                block.currentExecution?.status === 'cancelled')
-          )
-        ) {
-          return false;
-        }
-        const idleSince =
-          metadataIdleSince.current?.id === investigation.id
-            ? metadataIdleSince.current.timestamp
-            : Date.now();
-        metadataIdleSince.current = {id: investigation.id, timestamp: idleSince};
-        return Date.now() - idleSince < INVESTIGATION_METADATA_GRACE_PERIOD
-          ? INVESTIGATION_POLL_INTERVAL
-          : false;
-      },
-    });
-  const hasSummary = Boolean(
-    existingInvestigation?.summary && existingInvestigation.summaryDescription
-  );
-  const {data: orchestration, dataUpdatedAt: orchestrationReceivedAt} = useQuery({
-    ...investigationOrchestrationQueryOptions(
-      organization.slug,
-      existingInvestigationId ?? 'disabled'
-    ),
-    // Only agentic runs have a projection to read, and once the summary is in
-    // there is nothing left for the status line to say.
-    enabled:
-      existingInvestigationId !== null &&
-      Boolean(existingInvestigation?.orchestration) &&
-      !hasSummary,
-    // Polls like the investigation page's hypotheses, and stops once the run
-    // reaches a terminal state, unless its summary is still being written.
-    refetchInterval: query => {
-      const run = query.state.data?.json;
-      return (run?.runId !== null && shouldPollInvestigationRun(run?.status)) ||
-        (run?.status === 'completed' && run.report.metadata.status === 'generating')
-        ? INVESTIGATION_POLL_INTERVAL
-        : false;
-    },
-  });
-  const statusBlock = getInvestigationStatusBlock(
-    existingInvestigation,
-    orchestration,
-    orchestrationReceivedAt
-  );
-
   const workflowNotebookId = candidate?.workflowInvestigationId;
   const workflow = useQuery({
     ...getInvestigationDetailQueryOptions(
@@ -588,10 +496,6 @@ function SeerInvestigationSection({
     2
   );
 
-  const investigationPath = existingInvestigation
-    ? getInvestigationPath(organization.slug, existingInvestigation.id)
-    : null;
-
   if (
     source === null ||
     !candidate ||
@@ -604,7 +508,6 @@ function SeerInvestigationSection({
 
   const workflowButton = workflowNotebookId ? (
     <LinkButton
-      size={statusBlock ? 'sm' : 'md'}
       variant="primary"
       to={getInvestigationPath(organization.slug, workflowNotebookId)}
     >
@@ -612,7 +515,6 @@ function SeerInvestigationSection({
     </LinkButton>
   ) : (
     <Button
-      size={statusBlock ? 'sm' : 'md'}
       variant="primary"
       busy={launchMutation.isPending}
       onClick={() => launchMutation.mutate(source)}
@@ -637,82 +539,17 @@ function SeerInvestigationSection({
           <SeerStatusBlock
             {...getWorkflowStatusBlock(workflow.data, workflow.dataUpdatedAt)}
           />
-        ) : existingInvestigationId && isExistingInvestigationPending ? (
-          <Placeholder height="40px" width="160px" />
-        ) : statusBlock ? (
-          <SeerStatusBlock {...statusBlock} />
-        ) : !investigationPath && !workflowNotebookId ? (
+        ) : workflowNotebookId ? null : (
           <Text size="md" variant="muted">
             {t(
               'Launch a Seer investigation to understand what happened, identify what drove the breach, and get evidence-backed next steps.'
             )}
           </Text>
-        ) : null}
-        <Flex gap="sm" wrap="wrap">
-          {workflowButton}
-          {investigationPath && (
-            <LinkButton size={statusBlock ? 'sm' : 'md'} to={investigationPath}>
-              {t('View previous investigation')}
-            </LinkButton>
-          )}
-        </Flex>
+        )}
+        <Flex>{workflowButton}</Flex>
       </Stack>
     </FoldSection>
   );
-}
-
-/**
- * What the section says about an existing investigation: its summary once
- * there is one, otherwise where the run has got to.
- */
-function getInvestigationStatusBlock(
-  investigation: InvestigationDetail | undefined,
-  orchestration: InvestigationOrchestration | undefined,
-  orchestrationReceivedAt: number
-): ComponentProps<typeof SeerStatusBlock> | null {
-  // The run's projection carries the summary too, so it shows even when the
-  // detail query stopped polling before the summary was written.
-  const metadata =
-    orchestration?.status === 'completed' ? orchestration.report.metadata : undefined;
-  const summary = investigation?.summary ?? metadata?.summary;
-  const summaryDescription =
-    investigation?.summaryDescription ?? metadata?.summaryDescription;
-  if (summary && summaryDescription) {
-    return {
-      variant: 'complete',
-      title: t('Seer investigation completed'),
-      children: (
-        <Stack gap="xs">
-          <Text size="sm" bold>
-            {summary}
-          </Text>
-          <Text size="sm" density="comfortable">
-            {summaryDescription}
-          </Text>
-        </Stack>
-      ),
-    };
-  }
-  const runStatus = orchestration
-    ? getSeerStatusBlock(orchestration, orchestrationReceivedAt)
-    : null;
-  if (!runStatus) {
-    return null;
-  }
-  return {
-    variant: runStatus.variant,
-    title:
-      runStatus.variant === 'complete'
-        ? t('Seer investigation completed')
-        : runStatus.title,
-    meta: runStatus.meta,
-    // The running copy is written for the investigation page itself ("will open
-    // automatically"), so only the stopped states, whose descriptions explain
-    // what happened, carry it here.
-    description: runStatus.variant === 'running' ? undefined : runStatus.description,
-    toolActivity: runStatus.toolActivity,
-    startTime: runStatus.startTime,
-  };
 }
 
 export function MetricIssueSeerInvestigationSection({

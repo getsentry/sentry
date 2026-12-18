@@ -5,11 +5,15 @@ import styled from '@emotion/styled';
 import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconFix} from '@sentry/icons/fix';
+import {IconTag} from '@sentry/icons/tag';
 import {IconUser} from '@sentry/icons/user';
 
 import {Tag} from '@sentry/scraps/badge';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
-import type {EntityHeaderStatProps} from '@sentry/scraps/entityHeader';
+import type {
+  EntityHeaderMetadataItemProps,
+  EntityHeaderStatProps,
+} from '@sentry/scraps/entityHeader';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
@@ -31,6 +35,10 @@ import type {
   ConversationModelUsage,
   ConversationStats,
 } from 'sentry/views/explore/conversations/hooks/useConversation';
+import {
+  getMatchedClassifiers,
+  type ConversationClassifier,
+} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {
   getConversationTraceUrl,
   type ConversationTrace,
@@ -75,6 +83,7 @@ interface ConversationSummaryProps {
   conversationId: string;
   nodes: AITraceSpanNode[];
   stats: ConversationStats | null;
+  classifiers?: ConversationClassifier[];
   hasMoreSpans?: boolean;
   isLoading?: boolean;
   nodeTraceMap?: Map<string, string>;
@@ -88,6 +97,7 @@ interface ConversationSummaryProps {
 const VISIBLE_TOOL_COUNT = 4;
 
 export function ConversationSummary({
+  classifiers,
   nodes,
   stats,
   conversationId,
@@ -157,6 +167,25 @@ export function ConversationSummary({
       trackAnalytics('conversations.detail.click-trace-link', {organization}),
   });
 
+  const matchedClassifiers = getMatchedClassifiers(classifiers);
+  // An empty array, because the header shows a loading placeholder for a null item.
+  const classifierItems: EntityHeaderMetadataItemProps[] =
+    matchedClassifiers.length > 0
+      ? [
+          {
+            type: 'list',
+            label: t('Classifiers'),
+            mode: 'full',
+            leadingGraphic: <IconTag size="md" variant="muted" />,
+            items: matchedClassifiers.map(({classifierId, name}) => ({
+              type: 'text',
+              key: classifierId,
+              value: name,
+            })),
+          },
+        ]
+      : [];
+
   return (
     <EntityHeader
       isLoading={isLoading}
@@ -188,6 +217,7 @@ export function ConversationSummary({
                 leadingGraphic: <IconUser size="md" variant="muted" />,
               }
             : null,
+          ...classifierItems,
           toolNames.length > 0
             ? {
                 type: 'list',
@@ -622,6 +652,7 @@ export function ConversationAggregatesBar({
                 size="sm"
                 variant="muted"
                 wrap="nowrap"
+                aria-label={t('Tools used')}
                 title={
                   <Flex wrap="wrap" gap="xs" paddingTop="xs" paddingBottom="xs">
                     {aggregates.toolNames
@@ -699,6 +730,7 @@ function ModelMetricBreakdown({
 
   return (
     <Tooltip
+      aria-label={t('Model metrics')}
       title={<ModelMetricBreakdownTooltip breakdowns={breakdowns} metric={metric} />}
     >
       <BreakdownValue>{formatModelMetric(metric, total)}</BreakdownValue>
@@ -719,7 +751,10 @@ function TokenCount({
   }
 
   return (
-    <Tooltip title={<TokenBreakdownTooltip breakdowns={breakdowns} />}>
+    <Tooltip
+      aria-label={t('Token breakdown')}
+      title={<TokenBreakdownTooltip breakdowns={breakdowns} />}
+    >
       <BreakdownValue>{value}</BreakdownValue>
     </Tooltip>
   );

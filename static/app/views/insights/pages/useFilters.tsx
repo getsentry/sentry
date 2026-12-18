@@ -1,4 +1,4 @@
-import {useLocation} from 'sentry/utils/useLocation';
+import {useLocation} from 'react-router';
 
 import {AGENTS_LANDING_SUB_PATH} from './agents/settings';
 import {BACKEND_LANDING_SUB_PATH} from './backend/settings';

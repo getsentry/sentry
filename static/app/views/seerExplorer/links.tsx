@@ -4,6 +4,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {isAggregateField, type Sort} from 'sentry/utils/discover/fields';
 import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {isRecord} from 'sentry/utils/object/isRecord';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {
   makeAutomationBasePathname,
@@ -40,6 +41,7 @@ import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {callRecordLabel} from './callRecords';
+import {getStringArray, getText, type ToolParams} from './toolParams';
 import type {CallRecord, ToolCall, ToolLink, ToolResult} from './types';
 
 /**
@@ -98,7 +100,7 @@ export type LinkSubject = {
    */
   kind: 'api' | 'lib' | 'link';
   /** Path params for an api call, or the params attached to a seer-emitted link. */
-  params: Record<string, any>;
+  params: ToolParams;
   method?: string;
   /** A lib method name, or the kind of a seer-emitted link. Matched against a rule's `id`. */
   name?: string;
@@ -228,7 +230,7 @@ export const LINK_RULES: LinkRule[] = [
     id: 'get_trace_waterfall',
     prefix: /\/trace(?:-meta)?\/\{trace_id\}/,
     resolve: ({params, title}) => {
-      const {span_id, timestamp} = params;
+      const timestamp = getText(params.timestamp);
       const traceId = asUrlSegment(params.trace_id);
       if (!traceId) {
         return null;
@@ -236,12 +238,12 @@ export const LINK_RULES: LinkRule[] = [
 
       const query: Record<string, string> = {};
       // A concrete span deep-links into the waterfall rather than opening a separate page.
-      const spanId = asUrlSegment(span_id);
+      const spanId = asUrlSegment(params.span_id);
       if (spanId) {
         query.node = `span-${spanId}`;
       }
       if (timestamp) {
-        query.timestamp = String(timestamp);
+        query.timestamp = timestamp;
       }
 
       return {
@@ -318,6 +320,7 @@ export const LINK_RULES: LinkRule[] = [
     prefix: /\/profiles\/\{profile_id\}/,
     resolve: ({params, title}, {projects}) => {
       const {is_continuous, start_ts, end_ts, thread_id} = params;
+      const threadId = getText(thread_id);
       const profileId = asUrlSegment(params.profile_id);
       if (!profileId) {
         return null;
@@ -333,19 +336,16 @@ export const LINK_RULES: LinkRule[] = [
 
       if (is_continuous) {
         // A continuous profile is a window rather than an object, so it needs its bounds.
-        if (!start_ts || !end_ts) {
+        const start = profileTimestamp(start_ts);
+        const end = profileTimestamp(end_ts);
+        if (!start || !end) {
           return null;
         }
         return {
           label,
           url: {
             pathname: `/explore/profiles/profile/${project.slug}/flamegraph/`,
-            query: {
-              start: new Date(start_ts * 1000).toISOString(),
-              end: new Date(end_ts * 1000).toISOString(),
-              profilerId: profileId,
-              ...(thread_id && {tid: thread_id}),
-            },
+            query: {start, end, profilerId: profileId, ...(threadId && {tid: threadId})},
           },
         };
       }
@@ -354,7 +354,7 @@ export const LINK_RULES: LinkRule[] = [
         label,
         url: {
           pathname: `/explore/profiles/profile/${project.slug}/${profileId}/flamegraph/`,
-          ...(thread_id && {query: {tid: thread_id}}),
+          ...(threadId && {query: {tid: threadId}}),
         },
       };
     },
@@ -910,6 +910,14 @@ function resolveProject(
   return known ?? {id: '', slug: segment};
 }
 
+function profileTimestamp(value: unknown): string | undefined {
+  if (value === 0 || !getText(value).trim()) {
+    return undefined;
+  }
+  const date = new Date(Number(value) * 1000);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 /** Validate an ISO string and return it with the 'Z' suffix stripped, or undefined if invalid. */
 function validateIso(val: unknown): string | undefined {
   if (!val || typeof val !== 'string') {
@@ -917,13 +925,6 @@ function validateIso(val: unknown): string | undefined {
   }
   const d = new Date(val);
   return isNaN(d.getTime()) ? undefined : d.toISOString().replace(/Z$/, '');
-}
-
-function getStringArray(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.filter((item): item is string => typeof item === 'string');
-  }
-  return typeof value === 'string' ? [value] : [];
 }
 
 /** Dataset noun for residual telemetry links, or undefined when unknown. */
@@ -955,7 +956,7 @@ function getApiScalar(value: qs.ParsedQuery[string] | undefined): string | undef
 function searchParamsFromApiCall(
   subject: LinkSubject,
   projects: LinkContext['projects']
-): Record<string, unknown> | null {
+): ToolParams | null {
   const {query = {}, path} = subject;
   const projectIds = projectIdsFromApiCall(subject, projects);
   if (projectIds === null) {
@@ -1034,38 +1035,47 @@ function projectIdsFromApiCall(
  * filters are built once and the dataset branch translates from there.
  */
 function searchUrl(
-  params: Record<string, any>,
+  params: ToolParams,
   projects?: Array<{id: string; slug: string}>
 ): LocationDescriptor | null {
-  const {dataset, project_slugs, project_ids, query, sort, stats_period, start, end} =
-    params;
+  const {dataset, query, sort, stats_period} = params;
 
-  const queryParams: Record<string, any> = {query: query || '', project: null};
-  if (stats_period) {
+  const queryParams: qs.ParsedQuery = {
+    query: typeof query === 'string' ? query : '',
+    project: null,
+  };
+  if (typeof stats_period === 'string' && stats_period) {
     queryParams.statsPeriod = stats_period;
   }
-  if (sort) {
+  if (typeof sort === 'string' && sort) {
     queryParams.sort = sort;
+  } else if (Array.isArray(sort)) {
+    queryParams.sort = getStringArray(sort);
   }
   if (params.environment !== undefined) {
     queryParams.environment = getStringArray(params.environment);
   }
   // The page filter expects no timezone (treated as UTC) or a +HH:MM offset.
+  const start = getText(params.start);
+  const end = getText(params.end);
   if (start) {
-    queryParams.start = String(start).replace(/Z$/, '');
+    queryParams.start = start.replace(/Z$/, '');
   }
   if (end) {
-    queryParams.end = String(end).replace(/Z$/, '');
+    queryParams.end = end.replace(/Z$/, '');
   }
-  if (project_slugs?.length && projects) {
-    const projectIds = getStringArray(project_slugs)
-      .map((slug: string) => projects.find(p => p.slug === slug)?.id)
-      .filter((id: string | undefined) => id !== undefined);
-    if (projectIds.length > 0) {
-      queryParams.project = projectIds;
+
+  const projectSlugs = getStringArray(params.project_slugs).filter(Boolean);
+  const projectIds = getStringArray(params.project_ids).filter(Boolean);
+  if (projectSlugs.length && projects) {
+    const ids = projectSlugs
+      .map(slug => projects.find(p => p.slug === slug)?.id)
+      .filter(id => id !== undefined);
+    if (ids.length > 0) {
+      queryParams.project = ids;
     }
-  } else if (project_ids?.length) {
-    queryParams.project = getStringArray(project_ids);
+  } else if (projectIds.length) {
+    queryParams.project = projectIds;
   }
 
   if (dataset === 'issues') {
@@ -1093,19 +1103,16 @@ function searchUrl(
   return null;
 }
 
-function errorsQuery(
-  queryParams: Record<string, any>,
-  params: Record<string, any>
-): Record<string, any> {
+function errorsQuery(queryParams: qs.ParsedQuery, params: ToolParams): qs.ParsedQuery {
   const {y_axes, group_by} = params;
-  const next: Record<string, any> = {
+  const next: qs.ParsedQuery = {
     ...queryParams,
     dataset: 'errors',
     queryDataset: 'error-events',
   };
 
   if (y_axes) {
-    next.yAxis = y_axes;
+    next.yAxis = typeof y_axes === 'string' ? y_axes : getStringArray(y_axes);
   }
 
   // In Discover, group_by / y_axes become selected columns (`field`). Prefer explicit `fields` from
@@ -1125,20 +1132,17 @@ function errorsQuery(
   // Discover sort strips parentheses from aggregates: -count() -> -count
   if (next.sort) {
     next.sort = Array.isArray(next.sort)
-      ? getStringArray(next.sort).map(sort => sort.replace(/\(\)/g, ''))
+      ? next.sort.map(sort => sort.replace(/\(\)/g, ''))
       : next.sort.replace(/\(\)/g, '');
   }
 
   return next;
 }
 
-function logsQuery(
-  queryParams: Record<string, any>,
-  params: Record<string, any>
-): Record<string, any> {
+function logsQuery(queryParams: qs.ParsedQuery, params: ToolParams): qs.ParsedQuery {
   const {y_axes, group_by, mode} = params;
   const {query, sort, ...rest} = queryParams;
-  const next: Record<string, any> = {...rest, [LOGS_QUERY_KEY]: query || ''};
+  const next: qs.ParsedQuery = {...rest, [LOGS_QUERY_KEY]: query || ''};
 
   if (sort) {
     next[mode === 'aggregates' ? LOGS_AGGREGATE_SORT_BYS_KEY : LOGS_SORT_BYS_KEY] = sort;
@@ -1164,13 +1168,10 @@ function logsQuery(
   return next;
 }
 
-function spansQuery(
-  queryParams: Record<string, any>,
-  params: Record<string, any>
-): Record<string, any> {
+function spansQuery(queryParams: qs.ParsedQuery, params: ToolParams): qs.ParsedQuery {
   const {y_axes, group_by, mode} = params;
   const {sort, ...rest} = queryParams;
-  const next: Record<string, any> = {...rest};
+  const next: qs.ParsedQuery = {...rest};
   const aggregateFields: string[] = [];
 
   // Aggregate mode orders the aggregate table from its own key; `sort` only orders the samples
@@ -1211,11 +1212,10 @@ function spansQuery(
   return next;
 }
 
-function getTraceMetricFromParams(params: Record<string, any>): TraceMetric | null {
+function getTraceMetricFromParams(params: ToolParams): TraceMetric | null {
   const rawTraceMetric = params.trace_metric;
   if (
-    !rawTraceMetric ||
-    typeof rawTraceMetric !== 'object' ||
+    !isRecord(rawTraceMetric) ||
     typeof rawTraceMetric.name !== 'string' ||
     typeof rawTraceMetric.type !== 'string'
   ) {
@@ -1257,7 +1257,7 @@ function parseMetricsSort(
   return {field: sortField, kind};
 }
 
-function buildMetricsQueryParam(params: Record<string, any>): string[] | undefined {
+function buildMetricsQueryParam(params: ToolParams): string[] | undefined {
   const traceMetric = getTraceMetricFromParams(params);
   if (!traceMetric) {
     return undefined;
@@ -1270,14 +1270,12 @@ function buildMetricsQueryParam(params: Record<string, any>): string[] | undefin
   // aggregates like "avg(metrics.foo.duration)".
   const yAxes = getStringArray(params.y_axes);
   const resolvedYAxes = yAxes.length ? yAxes : [getDefaultMetricYAxis(traceMetric)];
-  const normalizedYAxesByOriginal = resolvedYAxes.reduce((map, yAxis) => {
-    map.set(yAxis, getMetricYAxis(yAxis, traceMetric));
-    return map;
-  }, new Map<string, string>());
-  // VisualizeFunction instances that the Explore page uses to render charts.
-  const visualizes = resolvedYAxes.map(
-    yAxis => new VisualizeFunction(normalizedYAxesByOriginal.get(yAxis)!)
-  );
+  const normalizedYAxesByOriginal = new Map<string, string>();
+  const visualizes = resolvedYAxes.map(yAxis => {
+    const normalized = getMetricYAxis(yAxis, traceMetric);
+    normalizedYAxesByOriginal.set(yAxis, normalized);
+    return new VisualizeFunction(normalized);
+  });
 
   const aggregateFields: AggregateField[] = [
     ...getStringArray(params.group_by).map(groupBy => ({groupBy})),

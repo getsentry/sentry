@@ -59,7 +59,7 @@ describe('SearchQueryBuilder', () => {
             'The properties of an issue (i.e. Resolved, unresolved)'
           )
         ).toBeInTheDocument();
-        expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+        expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
       });
 
       it('can modify the value by clicking into it', async () => {
@@ -131,7 +131,7 @@ describe('SearchQueryBuilder', () => {
         expect(
           await screen.findByText('Determines if a tag or field exists in an event')
         ).toBeInTheDocument();
-        expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+        expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
       });
 
       it('display has and does not have as options', async () => {
@@ -3828,6 +3828,23 @@ describe('SearchQueryBuilder', () => {
       expect(
         screen.getByText('fire.*fox', {selector: '[aria-hidden="true"] *'})
       ).toBeInTheDocument();
+    });
+
+    it('renders the regex value list outside the scrolling value row', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowRegexOperators
+          initialQuery="browser.name:////"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+      );
+      const listbox = await screen.findByRole('listbox');
+
+      expect(screen.getByTestId('filter-value-editing')).not.toContainElement(listbox);
     });
   });
 

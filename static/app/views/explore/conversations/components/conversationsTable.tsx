@@ -1,4 +1,5 @@
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconUser} from '@sentry/icons/user';
 import {parseAsString, useQueryState} from 'nuqs';
@@ -34,7 +35,6 @@ import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
@@ -44,6 +44,7 @@ import type {TableColumn} from 'sentry/views/discover/table/types';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/explore/components/cellActions';
 import {
   CONVERSATION_FIELDS,
+  getMatchedClassifiers,
   type Conversation,
   type ConversationSortField,
   type ConversationUser,
@@ -430,7 +431,11 @@ function BodyCell({
     case 'conversation':
       return <ConversationCell conversation={conversation} />;
     case 'classifiers':
-      return <TagsCell names={getMatchedClassifierNames(conversation)} />;
+      return (
+        <TagsCell
+          names={getMatchedClassifiers(conversation.classifiers).map(({name}) => name)}
+        />
+      );
     case 'timeSpan':
       return (
         <FilterCellAction
@@ -623,7 +628,11 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
   }
 
   return (
-    <Tooltip title={<UserNotInstrumentedTooltip />} skipWrapper>
+    <Tooltip
+      aria-label={t('User instrumentation')}
+      title={<UserNotInstrumentedTooltip />}
+      skipWrapper
+    >
       <Flex align="center" gap="xs">
         <UserIcon size="xs" />
         <Text size="sm" variant="muted">
@@ -632,12 +641,6 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
       </Flex>
     </Tooltip>
   );
-}
-
-function getMatchedClassifierNames({classifiers = []}: Conversation): string[] {
-  return classifiers
-    .filter(({outputType, label}) => outputType === 'binary' && label === 'true')
-    .map(({name}) => name);
 }
 
 /**

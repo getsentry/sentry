@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Callable, TypedDict
 
 import sentry_sdk
 from django.conf import settings
+from django.db import router
 from django.db.models.signals import post_save
 from django.utils import timezone
 from google.api_core.exceptions import ServiceUnavailable
@@ -549,7 +550,6 @@ def post_process_group(
     is_new: bool,
     is_regression: bool | None,
     is_new_group_environment: bool,
-    cache_key: str | None = None,
     group_id: int | None = None,
     occurrence_id: str | None = None,
     *,
@@ -650,10 +650,33 @@ def post_process_group(
             except Project.DoesNotExist:
                 # project probably got deleted while this task was sitting in the queue
                 return
-            event.project.set_cached_field_value(
-                "organization",
-                Organization.objects.get_from_cache(id=event.project.organization_id),
-            )
+            organization_id = event.project.organization_id
+            try:
+                organization = Organization.objects.get_from_cache(id=organization_id)
+            except Organization.DoesNotExist:
+                # Retry in case the replica hasn't caught up yet.
+                try:
+                    organization = Organization.objects.get_from_cache(
+                        id=organization_id, use_replica=False
+                    )
+                except Organization.DoesNotExist:
+                    metrics.incr(
+                        "post_process.organization_lookup_miss", tags={"outcome": "missing"}
+                    )
+                    logger.warning(
+                        "post_process.organization_missing",
+                        extra={
+                            "project_id": event.project_id,
+                            "organization_id": organization_id,
+                        },
+                    )
+                    # The project cache can outlive the row. Only skip a confirmed deletion.
+                    projects = Project.objects.using(router.db_for_write(Project))
+                    if projects.filter(id=event.project_id).exists():
+                        raise
+                    return
+                metrics.incr("post_process.organization_lookup_miss", tags={"outcome": "recovered"})
+            event.project.set_cached_field_value("organization", organization)
 
         with viewer_context_scope(
             ViewerContext(

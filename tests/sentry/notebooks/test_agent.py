@@ -280,6 +280,16 @@ class NotebookAgentTest(TestCase):
         assert "artifact_key" not in options
         assert "artifact_schema" not in options
 
+    def test_text_block_runs_with_read_only_code_mode(self) -> None:
+        self.block.update(kind="text")
+        client = MagicMock()
+
+        start_execution_run(self.execution, self.organization, client)
+
+        assert client.enable_code_mode_tools == "only"
+        assert client.code_mode_read_only is True
+        assert client.enable_embeds is False
+
     def test_start_run_includes_resolved_source_context(self) -> None:
         self.execution.input_snapshot.update(
             {
@@ -846,12 +856,12 @@ class NotebookAgentTest(TestCase):
                     timestamp="2026-08-03T00:00:00Z",
                     message=Message(
                         role="tool_use",
-                        tool_calls=[ToolCall(id="call", function="search_issues", args="{}")],
+                        tool_calls=[ToolCall(id="call", function="sentry_api_search", args="{}")],
                     ),
                     tool_results=[
                         ToolResult(
                             tool_call_id="call",
-                            tool_call_function="search_issues",
+                            tool_call_function="sentry_api_search",
                             content="private issue data",
                         )
                     ],

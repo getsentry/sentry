@@ -294,6 +294,24 @@ class SecretScanningGitHubServiceAccountTokenTest(TestCase):
         self.token.refresh_from_db()
         assert self.token.date_deactivated is None
 
+    def test_true_positive_oauth_refresh_token(self) -> None:
+        refresh_token = generate_service_account_token(
+            self.organization.slug, "https://test-region.sentry.io"
+        )
+        self.token.update(
+            application=self.create_api_application(),
+            refresh_token_hashed=hash_token(refresh_token),
+        )
+
+        assert self.post_alert(refresh_token) == [
+            {
+                "token_hash": hash_token(refresh_token),
+                "token_type": "sentry_service_account_token",
+                "label": "true_positive",
+            }
+        ]
+        assert len(mail.outbox) == 1
+
     def test_false_positive_revoked_token(self) -> None:
         self.token.update(date_deactivated=timezone.now())
 

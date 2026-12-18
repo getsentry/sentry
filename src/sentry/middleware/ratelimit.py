@@ -23,6 +23,7 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.ratelimits.utils import EndpointFunction
 from sentry.types.ratelimit import RateLimit, RateLimitCategory, RateLimitMeta, RateLimitType
 from sentry.utils import metrics
+from sentry.utils.http import absolute_uri_for_logging
 
 DEFAULT_ERROR_MESSAGE = (
     "You are attempting to use this endpoint too frequently. Limit is "
@@ -181,7 +182,7 @@ class RatelimitMiddleware:
                         "sentry.api.rate-limit.exceeded",
                         extra={
                             "key": rate_limit_key,
-                            "url": request.build_absolute_uri(),
+                            "url": absolute_uri_for_logging(request),
                             "limit": rate_limit_metadata.limit,
                             "window": rate_limit_metadata.window,
                         },

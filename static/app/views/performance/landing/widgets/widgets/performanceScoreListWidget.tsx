@@ -108,6 +108,7 @@ export function PerformanceScoreListWidget(props: PerformanceWidgetProps) {
           <StyledRightAlignedCell>
             {listItem.totalScore !== null && (
               <Tooltip
+                aria-label={t('Performance rating')}
                 title={
                   <span>
                     {t('The overall performance rating of this page.')}
@@ -125,6 +126,7 @@ export function PerformanceScoreListWidget(props: PerformanceWidgetProps) {
               <StyledLoadingIndicator size={20} />
             ) : (
               <Tooltip
+                aria-label={t('Performance impact')}
                 title={
                   <span>
                     {t(

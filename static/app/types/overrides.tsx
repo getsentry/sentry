@@ -6,7 +6,6 @@ import type {ChildrenRenderFn} from 'sentry/components/acl/feature';
 import type {Guide} from 'sentry/components/assistant/types';
 import type {ProductSelectionProps} from 'sentry/components/onboarding/productSelection';
 import type {UseScmFeatureMetaResult} from 'sentry/components/onboarding/scm/useScmFeatureMeta';
-import type {InstallationInfo} from 'sentry/components/pipeline/integrationGitHub';
 import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import type {DateRange} from 'sentry/components/timeRangeSelector/dateRange';
 import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorItems';
@@ -124,15 +123,6 @@ type FirstPartyIntegrationAlertProps = {
   wrapWithContainer?: boolean;
 };
 
-export type ScmGithubMultiOrgInstallProps = {
-  installations: InstallationInfo[];
-  onNewInstall: () => void;
-  onSelectInstallation: (installationId: string) => void;
-  isDisabled?: boolean;
-  newInstallDisabled?: boolean;
-  popupBlockedNotice?: React.ReactNode;
-};
-
 type FirstPartyIntegrationAdditionalCTAProps = {integrations: Integration[]};
 
 type AttemptCloseAttemptProps = {
@@ -213,7 +203,6 @@ type ComponentOverrides = {
   'component:replay-init': React.ComponentType;
   'component:replay-list-page-header': () => React.ComponentType<ReplayListPageHeaderProps> | null;
   'component:replay-settings-alert': () => React.ComponentType | null;
-  'component:scm-github-multi-org-install': () => React.ComponentType<ScmGithubMultiOrgInstallProps>;
   'component:seer-out-of-credits-cta': () => React.ComponentType<SeerOutOfCreditsCtaProps>;
   'component:seer-trial-cta': () => React.ComponentType | null;
   'component:signup-form': () => React.ComponentType<SignupFormProps>;
@@ -510,7 +499,7 @@ type IntegrationFeaturesProps = FeatureGateSharedProps & {
     /**
      * The translated reason that the integration is disabled.
      */
-    disabledReason: React.ReactNode;
+    disabledReason: string | null;
     /**
      * Features grouped based on specific gating criteria (for example, in
      * sentry.io this is features grouped by plans).
