@@ -1,5 +1,6 @@
-from drf_spectacular.utils import extend_schema, inline_serializer
-from rest_framework import serializers, status
+import msgspec
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -7,15 +8,17 @@ from sentry import audit_log, features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project_key import ProjectKeyEndpoint
+from sentry.api.inputs import InputValidationError
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.project_key import (
     ProjectKeySerializer,
     ProjectKeySerializerResponse,
 )
-from sentry.api.serializers.rest_framework import ProjectKeyPutSerializer
-from sentry.api.serializers.rest_framework.project_key import (
-    DynamicSdkLoaderOptionSerializer,
-    RateLimitSerializer,
+from sentry.api.serializers.project_key_inputs import (
+    DynamicSdkLoaderOptionsInput,
+    ProjectKeyUpdateInput,
+    RateLimitInput,
+    parse_project_key_update_input,
 )
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -25,7 +28,7 @@ from sentry.apidocs.constants import (
 )
 from sentry.apidocs.examples.project_examples import ProjectExamples
 from sentry.apidocs.parameters import GlobalParams, ProjectParams
-from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
+from sentry.apidocs.response_types import ValidationErrorResponse
 from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey, ProjectKeyStatus
 
@@ -73,31 +76,7 @@ class ProjectKeyDetailsEndpoint(ProjectKeyEndpoint):
             GlobalParams.PROJECT_ID_OR_SLUG,
             ProjectParams.key_id("The ID of the key to update."),
         ],
-        request=inline_serializer(
-            name="UpdateClientKey",
-            fields={
-                "name": serializers.CharField(
-                    help_text="The name for the client key", required=False
-                ),
-                "isActive": serializers.BooleanField(
-                    help_text="Activate or deactivate the client key.", required=False
-                ),
-                "rateLimit": RateLimitSerializer(
-                    required=False,
-                ),
-                "browserSdkVersion": serializers.ChoiceField(
-                    help_text="The Sentry Javascript SDK version to use. The currently supported options are:",
-                    # Ideally we would call get_browser_sdk_version_choices() here but that requires
-                    # passing in project to this decorator
-                    # todo: v8 add version
-                    choices=[("latest", "Most recent version"), ("7.x", "Version 7 releases")],
-                    required=False,
-                ),
-                "dynamicSdkLoaderOptions": DynamicSdkLoaderOptionSerializer(
-                    required=False, partial=True
-                ),
-            },
-        ),
+        request=ProjectKeyUpdateInput,
         responses={
             200: ProjectKeySerializer,
             400: RESPONSE_BAD_REQUEST,
@@ -112,46 +91,50 @@ class ProjectKeyDetailsEndpoint(ProjectKeyEndpoint):
         """
         Update various settings for a client key.
         """
-        serializer = ProjectKeyPutSerializer(data=request.data, partial=True)
+        try:
+            payload = parse_project_key_update_input(request.data)
+        except InputValidationError as error:
+            return Response(error.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        if not serializer.is_valid():
-            return Response(as_validation_errors(serializer), status=status.HTTP_400_BAD_REQUEST)
-        result = serializer.validated_data
-
-        if result.get("name"):
-            project_key.label = result["name"]
+        if payload.name:
+            project_key.label = payload.name
         if not project_key.data:
             project_key.data = {}
-        if result.get("browserSdkVersion"):
-            project_key.data["browserSdkVersion"] = result["browserSdkVersion"]
+        if not isinstance(payload.browser_sdk_version, msgspec.UnsetType):
+            project_key.data["browserSdkVersion"] = payload.browser_sdk_version
 
-        result_dynamic_sdk_options = result.get("dynamicSdkLoaderOptions")
-        if result_dynamic_sdk_options:
+        options = (
+            payload.dynamic_sdk_loader_options.to_options()
+            if isinstance(payload.dynamic_sdk_loader_options, DynamicSdkLoaderOptionsInput)
+            else {}
+        )
+        if options:
             if project_key.data.get("dynamicSdkLoaderOptions"):
-                project_key.data["dynamicSdkLoaderOptions"].update(result_dynamic_sdk_options)
+                project_key.data["dynamicSdkLoaderOptions"].update(options)
             else:
-                project_key.data["dynamicSdkLoaderOptions"] = result_dynamic_sdk_options
+                project_key.data["dynamicSdkLoaderOptions"] = options
 
-        if result.get("isActive") is True:
+        if payload.is_active is True:
             project_key.status = ProjectKeyStatus.ACTIVE
-        elif result.get("isActive") is False:
+        elif payload.is_active is False:
             project_key.status = ProjectKeyStatus.INACTIVE
 
         if features.has("projects:rate-limits", project):
-            ratelimit = result.get("rateLimit", -1)
             prev_rate_limit_count = project_key.rate_limit_count
             prev_rate_limit_window = project_key.rate_limit_window
-            if (
-                ratelimit is None
-                or ratelimit != -1
-                and ratelimit
-                and (ratelimit["count"] is None or ratelimit["window"] is None)
-            ):
+            if payload.rate_limit is None:
                 project_key.rate_limit_count = None
                 project_key.rate_limit_window = None
-            elif result.get("rateLimit"):
-                project_key.rate_limit_count = result["rateLimit"]["count"]
-                project_key.rate_limit_window = result["rateLimit"]["window"]
+            elif isinstance(payload.rate_limit, RateLimitInput):
+                normalized = payload.rate_limit.normalized()
+                if normalized is not None:
+                    count, window = normalized
+                    if count is None or window is None:
+                        project_key.rate_limit_count = None
+                        project_key.rate_limit_window = None
+                    else:
+                        project_key.rate_limit_count = count
+                        project_key.rate_limit_window = window
 
         project_key.save()
 
