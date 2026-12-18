@@ -1,3 +1,9 @@
+## 4.4.0
+
+### New Features ✨
+
+- (workflow_engine) Provision organization activity detectors by @shashjar in [#132443](https://github.com/getsentry/sentry/pull/132443)
+
 ## 4.3.1
 
 ### New Features ✨
