@@ -299,7 +299,10 @@ def is_credentialed_origin(origin: str | None) -> bool:
     if origin in settings.ALLOWED_CREDENTIAL_ORIGINS:
         return True
 
-    parsed = urlparse(origin)
+    try:
+        parsed = urlparse(origin)
+    except ValueError:
+        return False
     if parsed.scheme not in ("http", "https"):
         return False
     if parsed.scheme == "http" and urlparse(options.get("system.url-prefix")).scheme == "https":

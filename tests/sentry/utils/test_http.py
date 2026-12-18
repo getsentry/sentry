@@ -337,6 +337,7 @@ class IsCredentialedOriginTestCase(TestCase):
             "https://evil.com",
             "https://evilsentry.io",
             "https://foo.bar.sentry.io",
+            "https://[x.sentry.io",
             "https://status.sentry.io",
             "http://acme.sentry.io",
             "https://acme.sentry.io, https://sentry.io",
