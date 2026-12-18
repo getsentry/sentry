@@ -74,7 +74,6 @@ from sentry.seer.workflows.breached_metrics import (
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.issue_events import (
-    ISSUE_EVENT_FEATURE,
     IssueEventSettings,
     IssueTrigger,
 )
@@ -705,10 +704,6 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
             return Response(serializer.errors, status=400)
         data = serializer.validated_data
         strategy = SeerWorkflowStrategy(data["strategy"])
-        if strategy is SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION and not features.has(
-            ISSUE_EVENT_FEATURE, organization, actor=request.user
-        ):
-            raise NotFound
 
         project_ids: list[int] = data.get("projectIds") or []
         monitor_ids: list[int] = data.get("monitorIds") or []

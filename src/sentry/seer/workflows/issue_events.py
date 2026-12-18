@@ -47,9 +47,6 @@ from sentry.services.eventstore.models import GroupEvent
 from sentry.types.activity import ActivityType
 from sentry.utils import json
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
-from sentry.workflow_engine.handlers.condition.seer_activity_trigger_handler import (
-    SeerActivityTriggerStage,
-)
 from sentry.workflow_engine.models import (
     Action,
     DataCondition,
@@ -64,7 +61,6 @@ from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
-ISSUE_EVENT_FEATURE = "organizations:seer-issue-event-automations"
 ALL_PROJECTS_DETECTOR_ROLLOUT = "workflow_engine.all_projects_detectors.rollout-rate"
 
 
@@ -74,28 +70,13 @@ class IssueTrigger(StrEnum):
     ISSUE_CREATED = "issue.created"
     ISSUE_RESOLVED = "issue.resolved"
     ISSUE_UNRESOLVED = "issue.unresolved"
-    SEER_ROOT_CAUSE_COMPLETED = "seer.root_cause_completed"
-    SEER_SOLUTION_COMPLETED = "seer.solution_completed"
-    SEER_CODING_COMPLETED = "seer.coding_completed"
-    SEER_PR_READY_FOR_REVIEW = "seer.pr_ready_for_review"
 
-
-SEER_STAGES = {
-    IssueTrigger.SEER_ROOT_CAUSE_COMPLETED: SeerActivityTriggerStage.RCA_COMPLETED,
-    IssueTrigger.SEER_SOLUTION_COMPLETED: SeerActivityTriggerStage.SOLUTION_COMPLETED,
-    IssueTrigger.SEER_CODING_COMPLETED: SeerActivityTriggerStage.CODING_COMPLETED,
-    IssueTrigger.SEER_PR_READY_FOR_REVIEW: SeerActivityTriggerStage.PR_READY_FOR_REVIEW,
-}
 
 ACTIVITY_TRIGGERS = {
     ActivityType.SET_RESOLVED.value: IssueTrigger.ISSUE_RESOLVED,
     ActivityType.SET_RESOLVED_IN_RELEASE.value: IssueTrigger.ISSUE_RESOLVED,
     ActivityType.SET_RESOLVED_BY_AGE.value: IssueTrigger.ISSUE_RESOLVED,
     ActivityType.SET_RESOLVED_IN_COMMIT.value: IssueTrigger.ISSUE_RESOLVED,
-    ActivityType.SEER_RCA_COMPLETED.value: IssueTrigger.SEER_ROOT_CAUSE_COMPLETED,
-    ActivityType.SEER_SOLUTION_COMPLETED.value: IssueTrigger.SEER_SOLUTION_COMPLETED,
-    ActivityType.SEER_CODING_COMPLETED.value: IssueTrigger.SEER_CODING_COMPLETED,
-    ActivityType.SEER_PR_READY_FOR_REVIEW.value: IssueTrigger.SEER_PR_READY_FOR_REVIEW,
 }
 
 
@@ -108,9 +89,6 @@ def trigger_conditions(triggers: Collection[IssueTrigger]) -> list[tuple[Conditi
     if IssueTrigger.ISSUE_UNRESOLVED in triggers:
         conditions.append((Condition.REGRESSION_EVENT, True))
         conditions.append((Condition.REAPPEARED_EVENT, True))
-    stages = sorted(stage.value for trigger, stage in SEER_STAGES.items() if trigger in triggers)
-    if stages:
-        conditions.append((Condition.SEER_ACTIVITY_TRIGGER, stages))
     return conditions
 
 
@@ -276,9 +254,7 @@ class IssueEventDefinition(AutomationDefinition[IssueEventInputs]):
     def admit_action(self, invocation: ActionInvocation, *, config_id: int) -> ActionAdmission:
         group = invocation.event_data.require_group()
         organization = group.organization
-        if not features.has("organizations:seer-automations", organization) or not features.has(
-            ISSUE_EVENT_FEATURE, organization
-        ):
+        if not features.has("organizations:seer-automations", organization):
             return IgnoredRun("feature_disabled")
         fired = fired_trigger(invocation.event_data)
         if fired is None:

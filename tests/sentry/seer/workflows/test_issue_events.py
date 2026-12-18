@@ -23,7 +23,7 @@ from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 PROMPT = "Triage this issue."
 
 
-@with_feature(["organizations:seer-automations", "organizations:seer-issue-event-automations"])
+@with_feature("organizations:seer-automations")
 class IssueEventAutomationTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
