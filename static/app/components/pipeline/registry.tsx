@@ -6,6 +6,7 @@ import {bitbucketServerIntegrationPipeline} from './integrationBitbucketServer';
 import {claudeCodeIntegrationPipeline} from './integrationClaudeCode';
 import {cursorIntegrationPipeline} from './integrationCursor';
 import {cursorOriginIntegrationPipeline} from './integrationCursorOrigin';
+import {customMcpIntegrationPipeline} from './integrationCustomMcp';
 import {datadogIntegrationPipeline} from './integrationDatadog';
 import {discordIntegrationPipeline} from './integrationDiscord';
 import {gcpIntegrationPipeline} from './integrationGcp';
@@ -40,6 +41,7 @@ export const PIPELINE_REGISTRY = [
   claudeCodeIntegrationPipeline,
   cursorIntegrationPipeline,
   cursorOriginIntegrationPipeline,
+  customMcpIntegrationPipeline,
   datadogIntegrationPipeline,
   discordIntegrationPipeline,
   dummyIntegrationPipeline,
