@@ -243,9 +243,22 @@ class CreatePreprodSnapshotPrCommentTaskTest(SnapshotPrCommentTaskTestBase):
 
     @patch("sentry.preprod.vcs.pr_comments.snapshot_tasks.get_commit_context_client")
     def test_skips_nonexistent_artifact(self, mock_get_client: Mock) -> None:
-        create_preprod_snapshot_pr_comment_task(99999)
+        with patch("sentry.preprod.vcs.pr_comments.tasks.logger") as mock_logger:
+            create_preprod_snapshot_pr_comment_task(99999)
 
         mock_get_client.assert_not_called()
+        mock_logger.exception.assert_called_once()
+
+    @patch("sentry.preprod.vcs.pr_comments.snapshot_tasks.get_commit_context_client")
+    def test_timeout_check_artifact_deleted_logs_warning(self, mock_get_client: Mock) -> None:
+        with patch("sentry.preprod.vcs.pr_comments.tasks.logger") as mock_logger:
+            create_preprod_snapshot_pr_comment_task(
+                99999, caller="missing_base_timeout", is_timeout_check=True
+            )
+
+        mock_get_client.assert_not_called()
+        mock_logger.exception.assert_not_called()
+        mock_logger.warning.assert_called_once()
 
     def test_snapshot_pr_comment_reporting_criteria_uses_options(self) -> None:
         self.project.update_option("sentry:preprod_snapshot_pr_comments_post_on_added", True)
