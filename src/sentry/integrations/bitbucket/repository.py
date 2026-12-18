@@ -219,17 +219,22 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
 
 
 def bitbucket_scm(
-    repo: Repository | RpcRepository, integration_id: int, referrer: Referrer
+    repo: Repository | RpcRepository,
+    integration_id: int,
+    referrer: Referrer,
+    name: str | None = None,
 ) -> SourceCodeManager:
     """Return an scm client for a repository through the given integration, without reading its row.
 
     scm refuses a row that isn't active, and migrate_repo runs in control, where rows can't be read.
+    `name` is the `workspace/repo` to address the repository by, if not its stored name. Either
+    part can be a braced UUID.
     """
     repository: ScmRepository = {
         "id": repo.id,
         "organization_id": repo.organization_id,
         "integration_id": integration_id,
-        "name": repo.config["name"],
+        "name": name or repo.config["name"],
         "external_id": repo.external_id,
         "is_active": True,
         "provider_name": "bitbucket",
