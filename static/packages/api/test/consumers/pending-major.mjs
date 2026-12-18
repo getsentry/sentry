@@ -1,7 +1,7 @@
 /**
  * Prints the commits after the release tag that make @sentry/api's next
  * release a major, one `<sha> <subject>` per line, or nothing when there are
- * none. api-package-release-preflight.sh reads it.
+ * none. api-package-release-preflight.py reads it.
  *
  *   GH_TOKEN=... node test/consumers/pending-major.mjs api@3.38.0 <head sha>
  */
