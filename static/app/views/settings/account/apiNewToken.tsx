@@ -18,7 +18,6 @@ import {
   ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
   SAVED_QUERY_SENTRY_APP_PERMISSION,
-  GranularPermissionLevel,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
@@ -42,11 +41,6 @@ import {
 
 import {apiTokensOptions} from './apiTokensOptions';
 import {
-  GranularPermissionSelection,
-  granularPermissionsToScopes,
-  type GranularPermissions,
-} from './granularPermissionSelection';
-import {
   CUSTOM_PERMISSIONS,
   PermissionBundleIntro,
   PermissionBundleOptions,
@@ -59,7 +53,6 @@ const schema = z.object({
   // A bundle scope, CUSTOM_PERMISSIONS, or empty until the user picks one.
   permissionSelection: z.string(),
   permissions: z.custom<Permissions>(),
-  granularPermissions: z.record(z.string(), z.enum(GranularPermissionLevel).optional()),
 });
 
 const INITIAL_PERMISSIONS: Permissions = {
@@ -105,7 +98,7 @@ function getPermissionsPreview(scopes: string[]): string {
 
 type FormValues = z.infer<typeof schema>;
 
-type Features = {hasGranularPermissions: boolean; hasPermissionBundles: boolean};
+type Features = {hasPermissionBundles: boolean};
 
 function usesCustomPermissions(
   permissionSelection: string,
@@ -120,9 +113,7 @@ function getScopes(values: FormValues, features: Features): string[] {
   }
   return Array.from(
     new Set<string>(
-      features.hasGranularPermissions
-        ? granularPermissionsToScopes(values.granularPermissions)
-        : permissionStateToList(values.permissions, false, DISPLAYED_PERMISSIONS)
+      permissionStateToList(values.permissions, false, DISPLAYED_PERMISSIONS)
     )
   ).sort();
 }
@@ -132,11 +123,9 @@ export default function ApiNewToken() {
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
 
-  // Personal tokens aren't tied to an organization, so the flags are read from
+  // Personal tokens aren't tied to an organization, so the flag is read from
   // the organization currently in context.
   const features: Features = {
-    hasGranularPermissions:
-      organization?.features.includes('granular-permission-scopes-ui') ?? false,
     hasPermissionBundles: organization?.features.includes('permission-bundles') ?? false,
   };
 
@@ -170,7 +159,6 @@ export default function ApiNewToken() {
       name: '',
       permissionSelection: '',
       permissions: {...INITIAL_PERMISSIONS},
-      granularPermissions: {} as GranularPermissions,
     },
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
@@ -245,21 +233,7 @@ export default function ApiNewToken() {
                 }
               >
                 {showCustomPermissions =>
-                  showCustomPermissions &&
-                  (features.hasGranularPermissions ? (
-                    <form.AppField name="granularPermissions">
-                      {field => (
-                        <field.Base>
-                          {() => (
-                            <GranularPermissionSelection
-                              permissions={field.state.value}
-                              onChange={field.handleChange}
-                            />
-                          )}
-                        </field.Base>
-                      )}
-                    </form.AppField>
-                  ) : (
+                  showCustomPermissions && (
                     <form.AppField name="permissions">
                       {field => (
                         <field.Base>
@@ -277,7 +251,7 @@ export default function ApiNewToken() {
                         </field.Base>
                       )}
                     </form.AppField>
-                  ))
+                  )
                 }
               </form.Subscribe>
               <DisplayField.Row

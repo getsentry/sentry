@@ -83,6 +83,7 @@ export function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsPro
   return incidentsInWindow.map(inc => {
     const {start, end} = getIncidentTimes({inc, clamp: true});
 
+    // oxlint-disable-next-line react/todo
     const position = css`
       --incidentOverlayStart: ${getPositionFromTime(start)}px;
       --incidentOverlayEnd: ${getPositionFromTime(end)}px;

@@ -9,15 +9,15 @@ interface MetricCardAction {
   ariaLabel: string;
   icon: ReactNode;
   onClick: () => void;
-  tooltip: ReactNode;
+  tooltip: string;
 }
 
 interface MetricCardProps {
   children: ReactNode;
   icon: ReactNode;
   label: string;
-  labelTooltip: ReactNode;
   action?: MetricCardAction;
+  labelTooltip?: string;
   style?: CSSProperties;
 }
 

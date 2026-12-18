@@ -113,6 +113,8 @@ interface ChatWindowProps {
    */
   hasEnoughCredits?: boolean;
   initialQuery?: string;
+  /** Text a link filled in the composer of a new chat. */
+  linkPrompt?: string;
   /** Viewed by a billing member of an organization with these credits. */
   wallet?: Wallet;
 }
@@ -121,7 +123,13 @@ interface ChatWindowProps {
  * The whole Explorer chat window — header, transcript, pending-input blocks, and composer — as
  * the sidebar renders it, for a fixed run.
  */
-function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindowProps) {
+function ChatWindow({
+  session,
+  hasEnoughCredits,
+  initialQuery,
+  linkPrompt,
+  wallet,
+}: ChatWindowProps) {
   const organization = useOrganization();
   const [queryClient] = useState(
     () => new FixtureQueryClient(session, hasEnoughCredits ?? true, wallet)
@@ -157,6 +165,8 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
               newChatId: 'story-chat',
               chatPrompt: null,
               chatStates: {},
+              draftQuery: linkPrompt ?? null,
+              linkPromptChatId: linkPrompt ? 'story-chat' : null,
               pendingRestart: null,
             }}
           >
@@ -534,6 +544,21 @@ export default Storybook.story('ChatWindow', story => {
         stories below: the suggested questions show and the composer sends.
       </p>
       <ChatWindow session={null} hasEnoughCredits />
+    </Fragment>
+  ));
+
+  story('Prompt from a link', () => (
+    <Fragment>
+      <p>
+        A link with <code>?explorerPrompt=</code> opened a new chat with its prompt in the
+        composer. Nothing is sent until the user sends it, and a warning stays up until
+        then: Seer runs the prompt with the user's access, so they need to read it first.
+      </p>
+      <ChatWindow
+        session={null}
+        hasEnoughCredits
+        linkPrompt="Which endpoints got slower this week, and what changed around the time they did?"
+      />
     </Fragment>
   ));
 
