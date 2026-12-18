@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 import {IconBroadcast} from '@sentry/icons/broadcast';
 import {IconBug} from '@sentry/icons/bug';
 import {IconLab} from '@sentry/icons/lab';
-import type {DistributedOmit} from 'type-fest';
 
 import type {TagVariant} from '@sentry/scraps/theme';
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
@@ -48,9 +47,9 @@ const iconMap: Record<FeatureBadgeProps['type'], React.ReactNode> = {
 
 export interface FeatureBadgeProps {
   type: 'alpha' | 'beta' | 'new' | 'experimental' | 'debug';
-  tooltipProps?:
-    | DistributedOmit<TooltipProps, 'skipWrapper'>
-    | (Omit<TooltipProps, 'skipWrapper' | 'title'> & {title?: undefined});
+  tooltipProps?: Omit<TooltipProps, 'skipWrapper' | 'title' | 'aria-label'> & {
+    title?: string;
+  };
 }
 
 export function FeatureBadge({type, tooltipProps}: FeatureBadgeProps) {
