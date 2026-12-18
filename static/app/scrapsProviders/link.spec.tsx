@@ -15,7 +15,7 @@ import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import * as qs from 'sentry/utils/url/qs';
 
-describe('SentryLinkBehaviorProvider', () => {
+describe('useSentryLinkBehavior', () => {
   it('exposes the shared query helpers through the context', () => {
     const {result} = renderHookWithProviders(() => useLinkQueryString());
     expect(result.current.parse).toBe(qs.parse);
