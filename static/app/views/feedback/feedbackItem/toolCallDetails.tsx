@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useLocation} from 'react-router';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {
   SEARCH_GEN_AI__TOOL__CALL__ARGUMENTS,
@@ -24,7 +25,6 @@ import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   traceItemDetailsApiOptions,

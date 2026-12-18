@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {useLocation} from 'react-router';
 import {IconChevron} from '@sentry/icons/chevron';
 import {createLoader, parseAsBoolean, useQueryState} from 'nuqs';
 
@@ -11,7 +12,6 @@ import {LazyRender} from 'sentry/components/lazyRender';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {METRICS_DRAWER_QUERY_PARAM} from 'sentry/views/explore/metrics/constants';
 import {MetricsSamplesTable} from 'sentry/views/explore/metrics/metricInfoTabs/metricsSamplesTable';
