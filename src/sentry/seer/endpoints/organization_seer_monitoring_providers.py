@@ -105,26 +105,26 @@ class OrganizationSeerMonitoringIntegrationTokenEndpoint(SeerMonitoringProviderE
         if not features.has("organizations:seer-infra-telemetry", organization):
             raise ResourceDoesNotExist
         if "revision" in request.data:
-            from sentry.integrations.custom_mcp.client import FLAG, encrypted_headers, installations
-            from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+            from sentry.integrations.custom_mcp.client import FLAG
+            from sentry.integrations.services.integration import integration_service
 
-            if not features.has(FLAG, organization):
-                raise ResourceDoesNotExist
-            active = installations(organization.id, int(integration_id))
+            revision = request.data["revision"]
+            url = request.data.get("url")
             if (
-                not active
-                or not (config := active[0].metadata)
-                or not (
-                    config.get("revision")
-                    and config["revision"] == request.data["revision"]
-                    and config["url"] == request.data.get("url")
-                )
+                not features.has(FLAG, organization)
+                or not isinstance(revision, str)
+                or not isinstance(url, str)
             ):
                 raise ResourceDoesNotExist
-            try:
-                headers = encrypted_headers(config)
-            except IntegrationConfigurationError:
-                return Response({"detail": "Reconnect this MCP server."}, status=502)
+            headers = integration_service.get_custom_mcp_headers(
+                organization_id=organization.id,
+                integration_id=int(integration_id),
+                revision=revision,
+                url=url,
+                force_refresh=request.data.get("forceRefresh") is True,
+            )
+            if headers is None:
+                raise ResourceDoesNotExist
             return Response({"encrypted_auth_headers": headers})
         return _refresh_response(
             refresh_monitoring_provider_integration_token(

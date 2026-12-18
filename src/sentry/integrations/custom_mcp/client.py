@@ -87,3 +87,50 @@ def verify(config: dict[str, Any]) -> dict[str, Any]:
     except (HTTPError, ValueError):
         pass
     raise IntegrationConfigurationError("Seer could not test this connection. Try again.")
+
+
+def current_headers(
+    org_id: int, ident: int, revision: str, url: str, force: bool
+) -> dict[str, str] | None:
+    """Serialize use of rotating grants. Never resurrect a removed or edited installation."""
+    import time
+
+    from django.utils import timezone
+
+    from sentry.integrations.custom_mcp.oauth import exchange
+    from sentry.integrations.models.integration import Integration
+    from sentry.locks import locks
+
+    active = Integration.objects.filter(
+        id=ident,
+        provider="custom-mcp",
+        status=ObjectStatus.ACTIVE,
+        organizationintegration__organization_id=org_id,
+        organizationintegration__status=ObjectStatus.ACTIVE,
+    )
+    lock = locks.get(
+        f"custom-mcp:access-token:{ident}", duration=30, name="custom_mcp_access_token"
+    )
+    with lock.blocking_acquire(initial_delay=0.1, timeout=5):
+        integration = active.first()  # noqa: S035
+        if not integration or not revision:
+            return None
+        config = integration.metadata
+        if config.get("revision") != revision or config.get("url") != url:
+            return None
+        expired = config.get("expires") and config["expires"] <= time.time() + 30
+        if config["auth"] in ("oauth", "client_credentials") and (
+            expired or (force and time.time() - config.get("refreshed", 0) > 30)
+        ):
+            if config["auth"] == "oauth" and not config.get("refresh_token"):
+                return None
+            exchange(
+                config,
+                "client_credentials" if config["auth"] == "client_credentials" else "refresh_token",
+            )
+            config["refreshed"] = time.time()
+            if not active.filter(date_updated=integration.date_updated).update(
+                metadata=config, date_updated=timezone.now()
+            ):
+                return None
+        return encrypted_headers(config)
