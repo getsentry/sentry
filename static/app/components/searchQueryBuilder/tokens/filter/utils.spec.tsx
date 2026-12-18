@@ -7,8 +7,10 @@ import {
   escapeTagValueForSearch,
   formatFilterValue,
   getValidOpsForFilter,
+  splitAggregateParameters,
   unescapeAsteriskSearchValue,
   unescapeTagValue,
+  wrapSearchFilterArgument,
 } from './utils';
 
 function parseFilterToken(query: string): TokenResult<Token.FILTER> {
@@ -354,5 +356,39 @@ describe('formatFilterValue', () => {
         } as any,
       })
     ).toBe('foo\\\\*bar');
+  });
+});
+
+describe('splitAggregateParameters', () => {
+  it.each([
+    ['', ['']],
+    ['span.duration,greater,300', ['span.duration', 'greater', '300']],
+    ['tags[foo,number],bar', ['tags[foo,number]', 'bar']],
+    ['"a, b",c', ['"a, b"', 'c']],
+    ['"say \\"a, b\\"",c', ['"say \\"a, b\\""', 'c']],
+    [
+      '`span.op:[db,http] span.description:"a, b"`,span.duration',
+      ['`span.op:[db,http] span.description:"a, b"`', 'span.duration'],
+    ],
+    ['`span.op:db', ['`span.op:db']],
+    [
+      '`span.description:"a `b`, c"`,span.duration',
+      ['`span.description:"a `b`, c"`', 'span.duration'],
+    ],
+  ])('splits %s', (text, expected) => {
+    expect(splitAggregateParameters(text)).toEqual(expected);
+  });
+});
+
+describe('wrapSearchFilterArgument', () => {
+  it.each([
+    ['', '``'],
+    [' span.op:db ', '`span.op:db`'],
+    ['span.op:`db`', '`span.op:db`'],
+    ['span.description:"a `b` c"', '`span.description:"a `b` c"`'],
+    ['span.description:"say \\"`b`\\""', '`span.description:"say \\"`b`\\""`'],
+    ['span.description:"a `b', '`span.description:"a b`'],
+  ])('wraps %s', (filter, expected) => {
+    expect(wrapSearchFilterArgument(filter)).toBe(expected);
   });
 });
