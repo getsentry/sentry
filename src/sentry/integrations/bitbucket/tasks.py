@@ -147,6 +147,8 @@ def move_connect_link_to_forge(org_integration_id: int, forge_integration_id: in
     # The cell or Bitbucket may be briefly unreachable. Anything left is retried by the
     # hourly sync.
     retry=Retry(times=5, delay=60, on=(Exception,)),
+    # Deleting the Connect webhooks makes one Bitbucket call per repository.
+    processing_deadline_duration=15 * 60,
     silo_mode=SiloMode.CONTROL,
 )
 def finish_move_to_forge_task(org_integration_id: int) -> None:
