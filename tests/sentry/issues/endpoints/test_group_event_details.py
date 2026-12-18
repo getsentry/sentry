@@ -9,6 +9,7 @@ from sentry.models.release import Release
 from sentry.search.events.constants import SEMVER_ALIAS
 from sentry.services import eventstore
 from sentry.services.eventstore.snuba.backend import SnubaEventStorage
+from sentry.snuba.dataset import Dataset
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.utils.snuba import QueryOutsideRetentionError
@@ -779,5 +780,32 @@ class GroupEventDetailsHelpfulEndpointTest(
         group, events = self._store_platform_tag_collision_events()
         url = f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/events/recommended/"
         response = self.client.get(url, {"query": "tags[platform]:SJ1"}, format="json")
+        assert response.status_code == 200, response.content
+        assert response.data["id"] == events[-1].event_id
+
+    def test_trace_query_adjacent_events_with_mismatched_event_dataset(self) -> None:
+        trace_id = "a" * 32
+        events = []
+        for i, ts in enumerate([before_now(seconds=10), before_now(seconds=6)]):
+            event = self.store_event(
+                data={
+                    "event_id": f"{i + 1}" * 32,
+                    "timestamp": ts.isoformat(),
+                    "fingerprint": ["trace-query-group"],
+                    "contexts": {"trace": {"trace_id": trace_id, "span_id": "b" * 16}},
+                },
+                project_id=self.project_1.id,
+            )
+            events.append(event)
+        group = events[-1].group
+        assert group is not None
+        url = f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/events/{events[-1].event_id}/"
+        with mock.patch.object(
+            SnubaEventStorage,
+            "_get_dataset_for_event",
+            return_value=Dataset.IssuePlatform,
+        ):
+            response = self.client.get(url, {"query": f"trace:{trace_id}"}, format="json")
+
         assert response.status_code == 200, response.content
         assert response.data["id"] == events[-1].event_id
