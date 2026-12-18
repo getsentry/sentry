@@ -1705,7 +1705,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('Error message or transaction name')
       ).toBeInTheDocument();
-      expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+      expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
     });
 
     it('shows attribute details when hovering over a filter key for a tag', async () => {
@@ -1720,7 +1720,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('shows the tag details when hovering over an explicit tag key that shares a field name', async () => {
@@ -1742,7 +1742,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('can remove a token by clicking the delete button', async () => {
