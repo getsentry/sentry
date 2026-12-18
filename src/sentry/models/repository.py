@@ -224,8 +224,14 @@ class Repository(Model):
         provider_cls = bindings.get("integration-repository.provider").get(provider)
         return provider_cls(provider)
 
+    def _get_registered_provider(self) -> IntegrationRepositoryProvider | None:
+        try:
+            return self.get_provider()
+        except KeyError:
+            return None
+
     def url_path(self) -> str | None:
-        provider = self.get_provider()
+        provider = self._get_registered_provider()
         return provider.repository_url_path(self) if provider else self.name
 
     def is_named(self, name: str) -> bool:
@@ -233,7 +239,7 @@ class Repository(Model):
         return name.casefold() in [known.casefold() for known in names if known]
 
     def contains_url(self, url: str) -> bool:
-        provider = self.get_provider()
+        provider = self._get_registered_provider()
         web_url = provider.repository_web_url(self) if provider else self.url
         if not web_url:
             return False

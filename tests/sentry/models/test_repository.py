@@ -591,6 +591,15 @@ class RepositoryManagerResolveActiveForPullRequestTest(TestCase):
             "ambiguous",
         )
 
+    def test_repo_of_an_unregistered_provider_goes_by_name_and_url(self) -> None:
+        repo = self._create("unregistered", "acme/app", "https://scm.example.com/acme/app")
+
+        assert self._resolve("acme/app") == (repo, "resolved")
+        assert self._resolve("acme/app", "https://scm.example.com/acme/app/pull/1") == (
+            repo,
+            "resolved",
+        )
+
     def test_gitlab_repo_without_a_path_is_found_by_display_name(self) -> None:
         repo = self._create("gitlab", "Acme / App", "https://gitlab.com/acme/app")
 
