@@ -616,7 +616,10 @@ def devserver(
                 apigw_env = merged_env.copy()
                 apigw_env["APIGW_ENDPOINT_CONTROL"] = f"http://127.0.0.1:{control_port}"
                 name, cmd = _get_apigw_daemon(int(server_port), reload)
-                manager.add_process(name, list2cmdline(cmd), cwd=cwd, env=apigw_env)
+                # Run from src/ to avoid reloader triggering on irrelevant logs.
+                manager.add_process(
+                    name, list2cmdline(cmd), cwd=os.path.join(cwd, "src"), env=apigw_env
+                )
 
             control_services = ["server"]
             if workers:
