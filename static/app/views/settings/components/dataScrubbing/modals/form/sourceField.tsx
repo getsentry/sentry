@@ -474,7 +474,7 @@ const SuggestionDescription = styled('div')`
   display: flex;
   overflow: hidden;
   color: ${p => p.theme.tokens.content.secondary};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const SuggestionsOverlay = styled('div')`

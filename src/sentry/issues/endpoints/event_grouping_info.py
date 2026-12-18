@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http import HttpResponse
 from rest_framework.request import Request

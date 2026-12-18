@@ -75,7 +75,7 @@ class MockedBigtableKVStorage(BigtableKVStorage):
 
         def mutate_rows(
             self, rows: Iterable[Any], retry: Any = None, timeout: float | None = None
-        ) -> list[Status]:
+        ) -> list[Status | None]:
             # commits not implemented, changes are applied immediately
             return [Status(code=0) for row in rows]
 

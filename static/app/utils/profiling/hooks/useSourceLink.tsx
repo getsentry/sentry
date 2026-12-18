@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import type {UseQueryResult} from '@tanstack/react-query';
 
-import {isUnlinkableFilename} from 'sentry/components/events/interfaces/frame/utils';
+import {isUnlinkableFilename} from 'sentry/components/stackTrace/frame/utils';
 import type {StacktraceLinkResult} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';

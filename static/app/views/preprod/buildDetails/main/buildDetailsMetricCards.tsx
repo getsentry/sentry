@@ -216,6 +216,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
               <Heading as="h3">
                 {card.componentBreakdown ? (
                   <Tooltip
+                    aria-label={t('App size breakdown')}
                     title={
                       <ComponentBreakdownTooltip
                         appValue={card.componentBreakdown.appValue}
@@ -263,7 +264,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
                             alignItems: 'center',
                             flexWrap: 'wrap',
                             gap: '0.25em',
-                            fontWeight: 'normal',
+                            fontWeight: theme.font.weight.sans.regular,
                           }}
                         >
                           {formattedSizeDiff(card.delta.diff)}

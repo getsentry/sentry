@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, NotRequired, TypedDict, TypeGuard, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, router
 from django.db.models import Case, Exists, F, IntegerField, Q, QuerySet, TextField, Value, When
@@ -32,7 +32,7 @@ from sentry import ratelimits
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
@@ -148,7 +148,7 @@ class ProguardArtifactReleasesEndpoint(ProjectEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
         "POST": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def post(self, request: Request, project: Project) -> Response:
         release_name = request.data.get("release_name")
@@ -328,7 +328,7 @@ class DebugFilesEndpoint(ProjectEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def download(
         self, debug_file_id: int, project: Project
@@ -625,7 +625,7 @@ class UnknownDebugFilesEndpoint(ProjectEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def get(self, request: Request, project: Project) -> Response:
         checksums = request.GET.getlist("checksums")
@@ -639,7 +639,7 @@ class AssociateDSymFilesEndpoint(ProjectEndpoint):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     # Legacy endpoint, kept for backwards compatibility
     def post(self, request: Request, project: Project) -> Response:
@@ -1147,7 +1147,7 @@ class DifAssembleEndpoint(ProjectEndpoint):
     # Assemble state is cached per checksum, so a resend reports it instead of
     # starting a second job.
     idempotent_methods = frozenset({"POST"})
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     @extend_schema(
         operation_id="assembleProjectDebugFiles",
@@ -1194,7 +1194,7 @@ class SourceMapsEndpoint(ProjectEndpoint):
         "DELETE": ApiPublishStatus.PRIVATE,
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def get(self, request: Request, project: Project) -> Response:
         """

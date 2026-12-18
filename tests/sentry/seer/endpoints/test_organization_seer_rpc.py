@@ -645,7 +645,6 @@ class TestOrganizationSeerRpcGetEventDetailsWire(APITestCase, SnubaTestCase):
         )
 
     @with_feature("organizations:seer-public-rpc")
-    @with_feature("organizations:issue-standardized-markdown-for-llm")
     def test_formatted_survives_the_wire(self) -> None:
         data = load_data("python", timestamp=before_now(minutes=5))
         data["exception"] = {"values": [{"type": "Exception", "value": "boom"}]}

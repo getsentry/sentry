@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 
@@ -6,8 +7,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   type DashboardDetails,
@@ -183,7 +182,6 @@ export function AgentsCharts() {
                 <WidgetCard
                   disableFullscreen
                   disableTableActions
-                  disableZoom
                   dashboardFilters={dashboard.filters}
                   selection={selection}
                   showContextMenu

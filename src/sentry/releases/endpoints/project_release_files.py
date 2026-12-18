@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping
 from typing import Any, cast
 
+from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, router
 from django.db.models import Q
 from django.db.models.query import QuerySet
@@ -18,7 +19,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import BaseEndpointMixin, cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.releases import ensure_access_to_release_projects
 from sentry.api.paginator import ChainPaginator
@@ -164,6 +165,9 @@ class ReleaseFilesMixin(BaseEndpointMixin):
 
         fileobj = request.data["file"]
 
+        if not isinstance(fileobj, UploadedFile):
+            return Response({"detail": "Missing uploaded file"}, status=400)
+
         full_name = request.data.get("name", fileobj.name)
         if not full_name or full_name == "file":
             return Response({"detail": "File name must be specified"}, status=400)
@@ -289,7 +293,7 @@ class ProjectReleaseFilesEndpoint(ProjectEndpoint, ReleaseFilesMixin):
         "POST": ApiPublishStatus.PUBLIC,
     }
     idempotent_methods = frozenset()
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
     rate_limits = RateLimitConfig(
         group="CLI", limit_overrides={"GET": SENTRY_RATELIMITER_GROUP_DEFAULTS["default"]}
     )

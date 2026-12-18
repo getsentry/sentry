@@ -5,6 +5,8 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
+import {NoRowRenderer} from 'sentry/components/replays/layout/noRowRenderer';
+import {TabItemContainer} from 'sentry/components/replays/layout/tabItemContainer';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {
   useJumpButtons,
@@ -16,8 +18,6 @@ import {useCrumbHandlers} from 'sentry/utils/replays/hooks/useCrumbHandlers';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCurrentHoverTime';
 import type {BreadcrumbFrame} from 'sentry/utils/replays/types';
-import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
-import {TabItemContainer} from 'sentry/views/explore/replays/detail/tabItemContainer';
 import {useVirtualizedInspector} from 'sentry/views/explore/replays/detail/useVirtualizedInspector';
 
 import {Filters as ConsoleFilters} from './consoleFilters';

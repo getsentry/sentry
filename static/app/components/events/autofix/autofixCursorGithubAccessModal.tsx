@@ -1,10 +1,9 @@
 import {Fragment} from 'react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -18,9 +17,7 @@ export function AutofixCursorGithubAccessModal({
 }: ModalRenderProps) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3">{t('Grant Cursor GitHub Access')}</Heading>
-      </Header>
+      <Header title={t('Grant Cursor GitHub Access')} />
       <Body>
         <Text as="p">
           {tct(
@@ -30,12 +27,10 @@ export function AutofixCursorGithubAccessModal({
         </Text>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Remind me later')}</Button>
-          <LinkButton href={CURSOR_GITHUB_APP_URL} external variant="primary">
-            {t('Install Cursor GitHub App')}
-          </LinkButton>
-        </Grid>
+        <Button onClick={closeModal}>{t('Remind me later')}</Button>
+        <LinkButton href={CURSOR_GITHUB_APP_URL} external variant="primary">
+          {t('Install Cursor GitHub App')}
+        </LinkButton>
       </Footer>
     </Fragment>
   );

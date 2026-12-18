@@ -1,6 +1,6 @@
 import {Fragment, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
-import noop from 'lodash/noop';
 
 import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
@@ -19,7 +19,6 @@ import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -122,7 +121,11 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
                   )}
                 />
               )}
-              <Tabs onChange={noop} value={dataForwarder.provider}>
+              <Tabs
+                aria-label={t('Data forwarding provider')}
+                onChange={() => {}}
+                value={dataForwarder.provider}
+              >
                 {({TabList}) => (
                   <TabList variant="floating">
                     {PROVIDER_TAB_ORDER.map(key => (

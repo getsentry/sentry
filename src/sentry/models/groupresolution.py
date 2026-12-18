@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import cast
 
-import orjson
+import meteorjson as orjson
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _

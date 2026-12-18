@@ -223,46 +223,6 @@ def _get_channel_info(
     return results
 
 
-def resolve_slack_channel_destination(
-    *, integration: RpcIntegration, channel_id: str | None, channel_name: str | None
-) -> tuple[str, str]:
-    if channel_name is not None and not strip_channel_name(channel_name):
-        raise ValidationError("Provide a Slack channel or user name.")
-
-    name_to_verify = channel_name if channel_id is not None else None
-    if channel_id is None:
-        if channel_name is None:
-            raise ValidationError("Provide a Slack channel or user ID or name.")
-        try:
-            result = get_channel_id(integration, channel_name)
-        except DuplicateDisplayNameError as exc:
-            raise ValidationError(
-                "Multiple Slack users match that name. Provide the user ID."
-            ) from exc
-        except ApiRateLimitedError as exc:
-            raise ValidationError(
-                "Slack rate limited the lookup. Try again or provide the ID."
-            ) from exc
-        if result.timed_out:
-            raise ValidationError("Slack lookup timed out. Provide the channel or user ID.")
-        channel_id = result.channel_id
-        if channel_id is None:
-            raise ValidationError("Slack channel or user not found.")
-
-    info = get_slack_entity_info(integration_id=integration.id, input_id=channel_id)
-    if is_input_a_user_id(channel_id):
-        if info.get("user", {}).get("deleted"):
-            raise ValidationError("Choose an active Slack user.")
-        return channel_id, get_slack_entity_name(info, input_name=name_to_verify)
-
-    channel = info.get("channel", {})
-    if not (channel.get("is_channel") or channel.get("is_group")) or channel.get("is_mpim"):
-        raise ValidationError("Choose a Slack channel.")
-    if channel.get("is_archived"):
-        raise ValidationError("Choose an active Slack channel.")
-    return channel_id, get_slack_entity_name(info, input_name=name_to_verify)
-
-
 def validate_channel_id(name: str, integration_id: int, input_channel_id: str) -> None:
     """
     In the case that the user is creating an alert via the API and providing the channel ID and name

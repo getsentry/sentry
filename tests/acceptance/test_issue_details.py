@@ -97,7 +97,7 @@ class IssueDetailsTest(AcceptanceTestCase, SnubaTestCase):
         assert event.group is not None
         self.page.visit_issue(self.org.slug, event.group.id)
         self.browser.wait_until_not(".loading")
-        self.browser.move_to(".traceback li:nth-child(2)")
+        self.browser.move_to('[data-test-id="native-stack-trace-frame-title"]')
 
     def test_unity_event(self) -> None:
         event = self.create_sample_event(default="unity", platform="csharp")

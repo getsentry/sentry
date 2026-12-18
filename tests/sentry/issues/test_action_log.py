@@ -142,6 +142,14 @@ class TestResolveActionSource(TestCase):
         request = _make_request(successful_authenticator=authenticator)
         assert resolve_action_source(request) == "seer:explorer"
 
+    def test_seer_agent_token(self) -> None:
+        request = _make_request(auth=AuthenticatedToken(kind="agent_token", user_id=1))
+        assert resolve_action_source(request) == "seer:explorer"
+
+    def test_seer_viewer_context(self) -> None:
+        request = _make_request(meta={"HTTP_X_VIEWER_CONTEXT": "header.payload.signature"})
+        assert resolve_action_source(request) == "seer:explorer"
+
     def test_seer_referrer_takes_priority_over_rpc_auth(self) -> None:
         authenticator = MagicMock(spec=SeerRpcSignatureAuthentication)
         request = _make_request(
@@ -844,6 +852,23 @@ class TestPublishActionWrite(TestCase):
         entries = list(GroupActionLogEntry.objects.filter(group_id=self.group.id))
         assert len(entries) == 1
         assert entries[0].type == GroupActionType.VIEW
+
+    def test_does_not_check_callers_deferred_constraints(self) -> None:
+        group = self.create_group(project=self.project)
+        with self.feature("projects:issue-action-log-write-to-db"):
+            with pytest.raises(IntentionalRollback):
+                with transaction.atomic(using=router.db_for_write(Group)):
+                    # Deferred FK violation left pending by the caller.
+                    Group.objects.filter(id=group.id).update(project_id=self.project.id + 10_000)
+                    publish_action(
+                        ViewAction(),
+                        source=ActionSource.API,
+                        group_id=group.id,
+                        project=self.project,
+                        actor=GroupActionActor.user(self.user.id),
+                    )
+                    assert GroupActionLogOutbox.objects.filter(shard_identifier=group.id).exists()
+                    raise IntentionalRollback()
 
     def test_flush_false_defers_drain(self) -> None:
         with self.feature("projects:issue-action-log-write-to-db"):

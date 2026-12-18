@@ -1,23 +1,27 @@
-import {useCallback, useMemo, useState} from 'react';
+import {useState} from 'react';
 
 import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
-import type {AnnotationItem, AnnotationKind} from './annotations/types';
-import {useAnnotationItems} from './annotations/useAnnotationItems';
-import type {AnnotationBucket} from './bands/bucketAnnotations';
+import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
+const ANOMALIES_LAYER = 'anomalies';
 const CONFIDENCE_LAYER = 'confidence';
 
-// Logs and Metrics charts don't show annotations yet.
-const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.ERRORS,
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
 
 // Only sampled, extrapolated datasets have low-confidence data points.
 const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
@@ -34,6 +38,7 @@ interface UseChartLayersParams {
    */
   plottables: Plottable[];
   source: DroppedDataAnalyticsSource;
+  anomalies?: {disabledReason?: string};
   enabled?: boolean;
   hidden?: boolean;
 }
@@ -44,6 +49,7 @@ interface UseChartLayersParams {
  * flags decide which layers the chart offers.
  */
 export function useChartLayers({
+  anomalies,
   dataset,
   interval,
   plottables,
@@ -52,28 +58,12 @@ export function useChartLayers({
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const areAnnotationsEnabled =
-    enabled &&
-    ANNOTATION_DATASETS.has(dataset) &&
-    organization.features.includes('timeseries-annotations');
-  const {
-    release: releaseItems,
-    flag: flagItems,
-    timeseriesAnnotation: changeItems,
-  } = useAnnotationItems({dataset, interval, enabled: areAnnotationsEnabled});
-
-  const hasReleases = (releaseItems?.length ?? 0) > 0;
-  const hasFlags = (flagItems?.length ?? 0) > 0;
-  const hasChanges = (changeItems?.length ?? 0) > 0;
-
-  const annotationKinds = useMemo(
-    (): AnnotationKind[] => [
-      ...(hasReleases ? ['release' as const] : []),
-      ...(hasFlags ? ['flag' as const] : []),
-      ...(hasChanges ? ['timeseriesAnnotation' as const] : []),
-    ],
-    [hasReleases, hasFlags, hasChanges]
-  );
+  const annotations = useAnnotationLayer({
+    dataset,
+    interval,
+    enabled: enabled && ANNOTATION_DATASETS.has(dataset),
+    hidden,
+  });
 
   const isConfidenceEnabled =
     enabled &&
@@ -83,17 +73,21 @@ export function useChartLayers({
   const hasLowConfidence = hasLowConfidencePlottables(plottables);
   const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 
+  const isAnomaliesEnabled = enabled && defined(anomalies);
+  // Off by default, since every chart that shows it makes a detection request
+  const [isAnomaliesLayerOn, setIsAnomaliesLayerOn] = useState(false);
+  const canShowAnomalies = isAnomaliesEnabled && !defined(anomalies.disabledReason);
+
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
-    {source, annotationKinds, enabled, hidden, showAnnotationTabs: areAnnotationsEnabled}
+    {
+      source,
+      annotationKinds: annotations.annotationKinds,
+      enabled,
+      hidden,
+      showAnnotationTabs: annotations.isEnabled,
+    }
   );
-
-  const annotations = useMemo(() => {
-    const items: AnnotationItem[] = hidden
-      ? []
-      : [...(releaseItems ?? []), ...(flagItems ?? []), ...(changeItems ?? [])];
-    return items.length > 0 ? items : undefined;
-  }, [hidden, releaseItems, flagItems, changeItems]);
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
     ? {
@@ -105,7 +99,20 @@ export function useChartLayers({
       }
     : undefined;
 
+  const anomaliesLayer: ChartLayer | undefined = isAnomaliesEnabled
+    ? {
+        value: ANOMALIES_LAYER,
+        label: t('Anomalies'),
+        selected: canShowAnomalies && isAnomaliesLayerOn,
+        disabled: !canShowAnomalies,
+        tooltip: anomalies.disabledReason,
+      }
+    : undefined;
+
   function onLayerChange(value: string, selected: boolean) {
+    if (value === ANOMALIES_LAYER) {
+      setIsAnomaliesLayerOn(selected);
+    }
     if (value === CONFIDENCE_LAYER) {
       setIsConfidenceLayerOn(selected);
       trackAnalytics('explore.confidence.layer_toggled', {
@@ -117,22 +124,20 @@ export function useChartLayers({
     }
   }
 
-  const layerControl: ChartLayersControlProps | undefined = confidenceLayer
-    ? {layers: [confidenceLayer], onChange: onLayerChange}
-    : undefined;
+  const layers = [anomaliesLayer, confidenceLayer].filter(defined);
+  const layerControl: ChartLayersControlProps | undefined =
+    layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
 
-  const {openContextDrawer} = droppedData;
-  const onAnnotationClick = useCallback(
-    ({start, end}: AnnotationBucket) =>
-      openContextDrawer({tab: 'annotations', focus: {start, end}}),
-    [openContextDrawer]
-  );
+  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
 
   return {
     droppedData,
-    annotations,
+    annotationCounts: annotations.annotationCounts,
+    isAnnotationsLoading: annotations.isLoading,
+    pinnedAnnotations: annotations.pinnedAnnotations,
     layerControl,
     onAnnotationClick,
+    showAnomalies: canShowAnomalies && isAnomaliesLayerOn,
     showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
   };
 }

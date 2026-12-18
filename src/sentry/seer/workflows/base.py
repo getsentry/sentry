@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
 
 from django.db import router, transaction
@@ -36,7 +37,8 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
-from sentry.workflow_engine.models import Action, Workflow
+from sentry.workflow_engine.models import Action, DataCondition, DataConditionGroup, Workflow
+from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowType
 
 logger = logging.getLogger(__name__)
@@ -78,6 +80,10 @@ def validate_project_ids(organization_id: int, project_ids: set[int]) -> None:
     )
     if project_ids != valid_project_ids:
         raise WorkflowUpdateError("Selected projects must exist in the workflow's organization")
+
+
+# Every investigation an automation starts creates a notebook, which needs seer:write.
+REQUIRED_SERVICE_ACCOUNT_SCOPES = frozenset({"seer:write"})
 
 
 @dataclass(frozen=True)
@@ -188,6 +194,19 @@ class IgnoredRun:
 type ActionAdmission = AcceptedRun | RejectedRun | IgnoredRun
 
 
+class IssueTrigger(StrEnum):
+    ISSUE_CREATED = "issue.created"
+    ISSUE_RESOLVED = "issue.resolved"
+    ISSUE_UNRESOLVED = "issue.unresolved"
+
+
+TRIGGER_CONDITIONS = {
+    IssueTrigger.ISSUE_CREATED: [Condition.FIRST_SEEN_EVENT],
+    IssueTrigger.ISSUE_RESOLVED: [Condition.ISSUE_RESOLVED_TRIGGER],
+    IssueTrigger.ISSUE_UNRESOLVED: [Condition.REGRESSION_EVENT, Condition.REAPPEARED_EVENT],
+}
+
+
 class AutomationDefinition[Inputs: BaseModel](Protocol):
     """An automation: how its runs start, and which projects those runs cover."""
 
@@ -224,6 +243,31 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
     def teardown(self, config: SeerWorkflowConfig) -> None:
         """Remove anything the trigger keeps outside the config, before it is deleted."""
         return None
+
+    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
+        """Make the backing workflow fire when any of ``triggers`` happens to an issue."""
+        group = workflow.when_condition_group
+        if group is None:
+            group = DataConditionGroup.objects.create(
+                organization_id=workflow.organization_id,
+                logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
+            )
+            workflow.when_condition_group = group
+            workflow.save(update_fields=["when_condition_group", "date_updated"])
+
+        wanted = {condition for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]}
+        existing = DataCondition.objects.filter(condition_group=group)
+        if set(existing.values_list("type", flat=True)) == wanted:
+            return
+        existing.delete()
+        DataCondition.objects.bulk_create(
+            [
+                DataCondition(
+                    condition_group=group, type=condition, comparison=True, condition_result=True
+                )
+                for condition in sorted(wanted)
+            ]
+        )
 
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))
@@ -404,7 +448,7 @@ class ConfigUpdate:
         if not self.definition.takes_action_settings:
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no settings")
         if not action_settings:
-            raise WorkflowUpdateError("Set a prompt or a skill")
+            return
         action = self._investigation_action()
         data = dict(action_settings)
         if action.data != data:

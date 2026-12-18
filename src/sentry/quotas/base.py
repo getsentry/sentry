@@ -739,20 +739,6 @@ class Quota(Service):
         """
         return
 
-    def has_profile_duration_quota(self, org_id: int, data_category: DataCategory) -> bool:
-        """
-        Determines if the organization has quota available for the given data category.
-
-        Args:
-            org_id: The ID of the organization to check
-            data_category: The data category to check quota for.
-
-        Returns:
-            bool: True if the organization has quota available, False otherwise.
-                  Always False if data category is not a profile duration category.
-        """
-        return True
-
     def get_dashboard_limit(self, org_id: int) -> int:
         """
         Returns the maximum number of dashboards allowed for the organization's plan type.
@@ -772,3 +758,10 @@ class Quota(Service):
         Checks if the organization has access to Seer for the given data category and seat object.
         """
         return True
+
+    def get_replay_sample_rate_defaults(self, org_id: int) -> tuple[float, float]:
+        """
+        Returns the Session Replay sample rates that new SDK setups of the organization should
+        start with, as ``(session sample rate, on-error sample rate)``.
+        """
+        return (0.1, 1.0)

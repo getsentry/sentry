@@ -4,7 +4,7 @@ import styled from '@emotion/styled';
 import {inlineCodeStyles} from '@sentry/scraps/code/inlineCode';
 import {kbdStyles} from '@sentry/scraps/hotkey/kbd';
 
-type ProsePropsWithChildren<T extends keyof HTMLElementTagNameMap = 'div'> = {
+export type ProseProps<T extends keyof HTMLElementTagNameMap = 'div'> = {
   as?: T;
   children?: React.ReactNode;
   ref?: React.Ref<HTMLElementTagNameMap[T] | null>;
@@ -15,7 +15,7 @@ export const Prose = styled(
     children,
     as = 'article' as T,
     ...rest
-  }: ProsePropsWithChildren<T>) => {
+  }: ProseProps<T>) => {
     const Component = as as React.ElementType;
     return <Component {...(rest as any)}>{children}</Component>;
   }

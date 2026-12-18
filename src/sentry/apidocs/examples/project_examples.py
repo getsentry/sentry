@@ -107,6 +107,7 @@ BASE_PROJECT = {
     "hasInsightsMCP": False,
     "hasLogs": False,
     "hasTraceMetrics": False,
+    "hasAiConversations": False,
     "isInternal": False,
     "isPublic": False,
     "avatar": {"avatarType": "letter_avatar", "avatarUuid": None},
@@ -301,6 +302,7 @@ PROJECT_SUMMARY = {
     "hasInsightsMCP": False,
     "hasLogs": False,
     "hasTraceMetrics": False,
+    "hasAiConversations": False,
     "platform": "node-express",
     "platforms": [],
     "latestRelease": None,
@@ -378,6 +380,13 @@ ERROR_RELEASE_CUSTOM_INBOUND_FILTER = {
     "dateCreated": "2024-07-23T17:52:53.981206Z",
     "dateUpdated": "2024-07-23T17:52:53.981206Z",
     "legacyFilter": None,
+    "notes": "Known noise from the legacy 1.x clients, tracked in INC-123.",
+    "updatedBy": {
+        "type": "user",
+        "id": "1",
+        "name": "Admin",
+        "email": "admin@example.com",
+    },
 }
 
 

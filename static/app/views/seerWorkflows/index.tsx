@@ -1,4 +1,4 @@
-import {Outlet} from 'react-router';
+import {Outlet, useLocation} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
@@ -10,7 +10,6 @@ import {Text} from '@sentry/scraps/text';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -49,7 +48,7 @@ export default function AutomationsLayout() {
         <Flex justify="between" align="end" gap="lg" borderBottomColor="primary">
           {/* Tabs stretch to the row height, so size this wrapper to the tab list to keep the active underline on the divider. */}
           <Flex flex="1" minWidth="0">
-            <LinkTabs value={activeTab} size="sm">
+            <LinkTabs aria-label={t('Seer workflows')} value={activeTab} size="sm">
               {({TabList}) => (
                 <TabList>
                   <TabList.Item

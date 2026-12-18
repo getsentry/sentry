@@ -6,6 +6,7 @@ import {
 } from 'sentry-fixture/automations';
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 
@@ -27,10 +28,18 @@ import NewAutomationPage from './new';
 
 describe('MetricAutomationForm', () => {
   const organization = OrganizationFixture({
-    features: ['seer-automations', 'service-accounts'],
-    access: [...OrganizationFixture().access, 'event:read', 'event:write', 'member:read'],
+    features: ['seer-automations'],
+    access: [
+      ...OrganizationFixture().access,
+      'event:read',
+      'event:write',
+      'member:read',
+      'seer:read',
+      'seer:write',
+    ],
   });
   const configsUrl = `/organizations/${organization.slug}/seer/workflows/configs/`;
+  const integrationsUrl = `/organizations/${organization.slug}/integrations/`;
   const serviceAccount = {
     scopes: ['event:read', 'member:read', 'org:read', 'project:read', 'team:read'],
     projectIds: [1, 2],
@@ -89,6 +98,7 @@ describe('MetricAutomationForm', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({url: integrationsUrl, body: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/members/`,
       body: [],
@@ -134,7 +144,11 @@ describe('MetricAutomationForm', () => {
     requestSpy.mockRestore();
   });
 
-  it('creates an automation with its service account settings', async () => {
+  it('creates an automation with its service account and Slack destination', async () => {
+    MockApiClient.addMockResponse({
+      url: integrationsUrl,
+      body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
+    });
     const create = MockApiClient.addMockResponse({
       url: configsUrl,
       method: 'POST',
@@ -143,7 +157,10 @@ describe('MetricAutomationForm', () => {
     const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: '/organizations/org-slug/seer/automations/new/'},
+        location: {
+          pathname: '/organizations/org-slug/seer/automations/new/',
+          query: {start: 'breached_metrics'},
+        },
       },
     });
 
@@ -157,7 +174,7 @@ describe('MetricAutomationForm', () => {
     expect(await screen.findAllByText('#checkout-alerts')).not.toHaveLength(0);
     await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
     await userEvent.click(
-      screen.getByRole('button', {name: /1 project · 5 permissions/})
+      screen.getByRole('button', {name: /1 project · 6 permissions/})
     );
     expect(screen.getByText('Connected Monitors')).toBeInTheDocument();
     expect(
@@ -173,6 +190,11 @@ describe('MetricAutomationForm', () => {
       'true'
     );
     await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+    expect(
+      await screen.findByRole('combobox', {name: 'Slack workspace'})
+    ).toHaveAccessibleDescription('Selected: Engineering');
+    const destination = await screen.findByLabelText('Slack channel or user name');
+    await userEvent.type(destination, '#deploys');
     await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
     await waitFor(() =>
@@ -188,8 +210,14 @@ describe('MetricAutomationForm', () => {
           name: 'Checkout errors',
           enabled: false,
           monitorIds: [1],
+          slackChannel: {integrationId: '15', channelName: '#deploys'},
           serviceAccount: {
-            scopes: [...serviceAccount.scopes, 'event:write'].sort(),
+            scopes: [
+              ...serviceAccount.scopes,
+              'event:write',
+              'seer:read',
+              'seer:write',
+            ].sort(),
             projectIds: [1, 2],
             allProjects: false,
           },
@@ -233,7 +261,7 @@ describe('MetricAutomationForm', () => {
     );
   });
 
-  it('defaults service account access to the monitor projects when there is no service account', async () => {
+  it('defaults service account access to the monitor projects and Seer when there is no service account', async () => {
     const update = MockApiClient.addMockResponse({
       url: `${configsUrl}42/`,
       method: 'PUT',
@@ -252,7 +280,15 @@ describe('MetricAutomationForm', () => {
             monitorIds: [1],
             name: 'Checkout errors',
             serviceAccount: {
-              scopes: serviceAccount.scopes,
+              scopes: [
+                'event:read',
+                'member:read',
+                'org:read',
+                'project:read',
+                'seer:read',
+                'seer:write',
+                'team:read',
+              ],
               projectIds: [1],
               allProjects: false,
             },
@@ -303,6 +339,62 @@ describe('MetricAutomationForm', () => {
     expectNoServiceAccountRequests();
   });
 
+  it('groups connected monitors by project and collapses a project', async () => {
+    render(
+      <MetricAutomationForm
+        mode="edit"
+        config={{...config, monitorIds: [1, 2]}}
+        formId="automation-form"
+        formRef={{current: null}}
+        onSaved={jest.fn()}
+        readOnly
+        name="Checkout errors"
+        setFormHasChanges={jest.fn()}
+        setMonitorsPending={jest.fn()}
+      />,
+      {organization}
+    );
+
+    const paymentsToggle = await screen.findByRole('button', {
+      name: 'payments-worker',
+      expanded: true,
+    });
+    expect(screen.getByRole('button', {name: 'checkout-api'})).toBeInTheDocument();
+    expect(await screen.findByText('Payment failures')).toBeInTheDocument();
+
+    await userEvent.click(paymentsToggle);
+
+    expect(paymentsToggle).toHaveAccessibleName('payments-worker 1 monitor');
+    expect(paymentsToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Payment failures')).not.toBeInTheDocument();
+    expect(screen.getByText('Checkout error rate')).toBeInTheDocument();
+
+    await userEvent.click(paymentsToggle);
+
+    expect(paymentsToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Payment failures')).toBeInTheDocument();
+  });
+
+  it('lists monitors without project headers when they share one project', async () => {
+    render(
+      <MetricAutomationForm
+        mode="edit"
+        config={config}
+        formId="automation-form"
+        formRef={{current: null}}
+        onSaved={jest.fn()}
+        readOnly
+        name="Checkout errors"
+        setFormHasChanges={jest.fn()}
+        setMonitorsPending={jest.fn()}
+      />,
+      {organization}
+    );
+
+    expect(await screen.findByText('Checkout error rate')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {expanded: true})).not.toBeInTheDocument();
+  });
+
   it('shows the API error when saving fails', async () => {
     MockApiClient.addMockResponse({
       url: `${configsUrl}42/`,
@@ -320,20 +412,73 @@ describe('MetricAutomationForm', () => {
   });
 
   describe('configure mode', () => {
+    const detailRouterConfig = {
+      location: {pathname: '/organizations/org-slug/seer/automations/42/'},
+      route: '/organizations/:orgId/seer/automations/:automationId/',
+      children: [
+        {index: true, element: <AutomationConfiguration />},
+        // Only the navigation matters here, so the runs tab is a stand-in
+        {path: 'runs/', element: <div>Runs tab</div>},
+      ],
+    };
+
     function renderDetailPage() {
       render(<AutomationDetail />, {
         organization,
-        initialRouterConfig: {
-          location: {pathname: '/organizations/org-slug/seer/automations/42/'},
-          route: '/organizations/:orgId/seer/automations/:automationId/',
-          children: [
-            {index: true, element: <AutomationConfiguration />},
-            // Only the navigation matters here, so the runs tab is a stand-in
-            {path: 'runs/', element: <div>Runs tab</div>},
-          ],
-        },
+        initialRouterConfig: detailRouterConfig,
       });
     }
+
+    it('keeps a disconnected destination on unrelated saves and clears it only on removal', async () => {
+      const saved = {
+        ...config,
+        slackChannel: {integrationId: '15', channelId: 'C123', channelName: 'deploys'},
+      };
+      const cleared = {...saved, slackChannel: null};
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [saved]}});
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: saved,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      expect(await screen.findByText('Workspace unavailable')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(screen.getByText('deploys')).toBeInTheDocument();
+      expect(update).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Disconnect Checkout error rate'})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      await screen.findByRole('button', {name: 'Edit'});
+      expect(update).toHaveBeenCalledTimes(1);
+      const updateBody = JSON.stringify(update.mock.calls[0]?.[1]?.data);
+      expect(JSON.parse(updateBody)).not.toHaveProperty('slackChannel');
+      expect(screen.getByText('deploys')).toBeInTheDocument();
+
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [cleared]}});
+      const clear = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: cleared,
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      expect(await screen.findByText('Off')).toBeInTheDocument();
+      expect(clear).toHaveBeenCalledWith(
+        `${configsUrl}42/`,
+        expect.objectContaining({data: expect.objectContaining({slackChannel: null})})
+      );
+    });
 
     it('locks the form until configuring and returns to the default actions after saving', async () => {
       const update = MockApiClient.addMockResponse({

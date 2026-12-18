@@ -20,10 +20,13 @@ import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPa
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {valueIsEqual} from 'sentry/utils/object/valueIsEqual';
 import {encodeSort} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
@@ -32,11 +35,6 @@ import {WidgetSyncContextProvider} from 'sentry/views/dashboards/contexts/widget
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useSaveMultiQuery} from 'sentry/views/explore/hooks/useSaveMultiQuery';
 import {useVisitQuery} from 'sentry/views/explore/hooks/useVisitQuery';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {MAX_QUERIES_ALLOWED} from './constants';
 import {useAddQuery, useReadQueriesFromLocation} from './locationUtils';
@@ -56,8 +54,7 @@ function Content({datePageFilterProps}: ContentProps) {
   const queries = useReadQueriesFromLocation().slice(0, MAX_QUERIES_ALLOWED);
   const addQuery = useAddQuery();
   const totalQueryRows = queries.length;
-  const id =
-    loadQueryParamsFromLocation(SAVED_QUERY_ID_PARSERS, location).id ?? undefined;
+  const id = loadQueryParams(SAVED_QUERY_ID_PARSERS, location.query).id ?? undefined;
 
   useVisitQuery(id);
 
@@ -110,7 +107,13 @@ function Content({datePageFilterProps}: ContentProps) {
   return (
     <Layout.Body>
       <Layout.Main width="full">
-        <Flex justify="between" align="center">
+        <Flex
+          justify="between"
+          align="center"
+          background="primary"
+          padding="md"
+          radius="md"
+        >
           <StyledPageFilterBar condensed>
             <ProjectPageFilter />
             <EnvironmentPageFilter />
