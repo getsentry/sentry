@@ -170,6 +170,16 @@ describe('InvestigationAutomationForm', () => {
         method: 'POST',
         body: config,
       });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/data-conditions/`,
+        body: [
+          {
+            type: 'issue_priority_greater_or_equal',
+            handlerGroup: 'action_filter',
+            handlerSubgroup: 'issue_attributes',
+          },
+        ],
+      });
       render(<InvestigationAutomationForm mode="create" kind="custom" />, {organization});
 
       const chooseStart = async (name: string) => {
@@ -180,6 +190,10 @@ describe('InvestigationAutomationForm', () => {
       await chooseStart('On a schedule');
       expect(screen.getByRole('combobox', {name: 'Environments'})).toBeInTheDocument();
       await chooseStart('On a trigger');
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Add filter'}),
+        'Issue priority'
+      );
 
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await addProject('checkout-api');
@@ -193,6 +207,7 @@ describe('InvestigationAutomationForm', () => {
             data: expect.objectContaining({
               strategy: 'triggered_investigation',
               triggers: ['issue.created'],
+              issueFilters: [{type: 'issue_priority_greater_or_equal', comparison: 75}],
               projectIds: [1],
               actionSettings: {prompt: 'Triage it'},
             }),

@@ -1,4 +1,4 @@
-import {useEffect, useImperativeHandle} from 'react';
+import {Fragment, useEffect, useImperativeHandle} from 'react';
 import {useNavigate} from 'react-router';
 import {z} from 'zod';
 
@@ -54,6 +54,7 @@ import {
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
+import {IssueFilters} from './issueFilters';
 import {ISSUE_TRIGGER_LABELS, ISSUE_TRIGGERS} from './issueTriggers';
 import {ScheduleField, ScheduleSummary} from './scheduleField';
 import {
@@ -368,26 +369,45 @@ export function InvestigationAutomationForm(
         );
       case 'trigger':
         return (
-          <form.AppField name="starts.triggers">
-            {field => (
-              <field.Layout.Row
-                label={t('Triggers')}
-                hintText={t('Seer runs once for each issue a trigger happens to.')}
-                required
-              >
-                <field.Select
-                  multiple
-                  value={starts.triggers}
-                  onChange={field.handleChange}
-                  disabled={readOnly}
-                  options={ISSUE_TRIGGERS.map(trigger => ({
-                    value: trigger,
-                    label: ISSUE_TRIGGER_LABELS[trigger],
-                  }))}
-                />
-              </field.Layout.Row>
-            )}
-          </form.AppField>
+          <Fragment>
+            <form.AppField name="starts.triggers">
+              {field => (
+                <field.Layout.Row
+                  label={t('Triggers')}
+                  hintText={t('Seer runs once for each issue a trigger happens to.')}
+                  required
+                >
+                  <field.Select
+                    multiple
+                    value={starts.triggers}
+                    onChange={field.handleChange}
+                    disabled={readOnly}
+                    options={ISSUE_TRIGGERS.map(trigger => ({
+                      value: trigger,
+                      label: ISSUE_TRIGGER_LABELS[trigger],
+                    }))}
+                  />
+                </field.Layout.Row>
+              )}
+            </form.AppField>
+            <form.AppField name="starts.filters">
+              {field => (
+                <field.Layout.Stack
+                  label={t('Filters')}
+                  hintText={t('Seer only runs for issues that match every filter.')}
+                >
+                  <field.Base>
+                    {() => (
+                      <IssueFilters
+                        filters={starts.filters}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Base>
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Fragment>
         );
       default:
         return unreachable(starts);

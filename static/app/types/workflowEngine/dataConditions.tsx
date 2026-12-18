@@ -38,6 +38,7 @@ export enum DataConditionType {
   ISSUE_PRIORITY_EQUALS = 'issue_priority_equals',
   ISSUE_PRIORITY_GREATER_OR_EQUAL = 'issue_priority_greater_or_equal',
   ISSUE_PRIORITY_DEESCALATING = 'issue_priority_deescalating',
+  SEER_ACTIONABILITY_GREATER_OR_EQUAL = 'seer_actionability_greater_or_equal',
 
   // frequency
   EVENT_FREQUENCY_COUNT = 'event_frequency_count',

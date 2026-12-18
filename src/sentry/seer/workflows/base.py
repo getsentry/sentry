@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol, TypedDict
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -15,7 +15,6 @@ from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
 
 from sentry.constants import ObjectStatus
-from sentry.issues.grouptype import GroupType
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -38,6 +37,9 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
+from sentry.workflow_engine.endpoints.validators.base.data_condition_group import (
+    BaseDataConditionGroupValidator,
+)
 from sentry.workflow_engine.models import (
     Action,
     DataCondition,
@@ -48,7 +50,7 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition
-from sentry.workflow_engine.types import ActionInvocation, WorkflowType
+from sentry.workflow_engine.types import ActionInvocation, DataConditionHandler, WorkflowType
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +209,13 @@ class IssueTrigger(StrEnum):
     ISSUE_CREATED = "issue.created"
     ISSUE_RESOLVED = "issue.resolved"
     ISSUE_UNRESOLVED = "issue.unresolved"
+
+
+class IssueFilter(TypedDict):
+    """A workflow engine action filter condition, in the shape its API takes."""
+
+    type: str
+    comparison: Any
 
 
 TRIGGER_CONDITIONS = {
@@ -371,14 +380,8 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
 class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
-    def set_triggers(
-        self,
-        workflow: Workflow,
-        triggers: Collection[IssueTrigger],
-        *,
-        issue_type: type[GroupType] | None = None,
-    ) -> None:
-        """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given."""
+    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
+        """Fire the backing workflow when one of ``triggers`` happens to an issue."""
         group = workflow.when_condition_group
         if group is None:
             group = DataConditionGroup.objects.create(
@@ -389,20 +392,53 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             workflow.save(update_fields=["when_condition_group", "date_updated"])
         self._set_conditions(
             group,
-            {condition: True for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]},
+            sorted(
+                (condition, True)
+                for trigger in triggers
+                for condition in TRIGGER_CONDITIONS[trigger]
+            ),
         )
-        # Workflow engine keeps what an issue must match on the action, apart from what happened.
-        for filters in DataConditionGroup.objects.filter(
-            workflowdataconditiongroup__workflow=workflow
-        ):
-            self._set_conditions(
-                filters, {Condition.ISSUE_TYPE: {"value": issue_type.slug}} if issue_type else {}
-            )
 
-    def _set_conditions(self, group: DataConditionGroup, wanted: Mapping[Condition, Any]) -> None:
-        existing = DataCondition.objects.filter(condition_group=group)
-        if dict(existing.values_list("type", "comparison")) == wanted:
-            return
+    def filters(self, workflow: Workflow) -> list[IssueFilter]:
+        """The workflow engine filters an issue must match for the automation to run."""
+        return [
+            IssueFilter(type=type, comparison=comparison)
+            for type, comparison in DataCondition.objects.filter(
+                condition_group__workflowdataconditiongroup__workflow=workflow
+            )
+            .order_by("id")
+            .values_list("type", "comparison")
+        ]
+
+    def set_filters(self, workflow: Workflow, filters: Sequence[IssueFilter]) -> bool:
+        """Replace the workflow's filters, validated by workflow engine. Returns whether they changed."""
+        validator = BaseDataConditionGroupValidator(
+            data={"logicType": DataConditionGroup.Type.ALL, "conditions": list(filters)},
+            handler_group=DataConditionHandler.Group.ACTION_FILTER,
+        )
+        if not validator.is_valid():
+            raise WorkflowUpdateError(f"Invalid filters: {validator.errors}")
+        wanted = [
+            (Condition(condition["type"]), condition["comparison"])
+            for condition in validator.validated_data["conditions"]
+        ]
+        return any(
+            [
+                self._set_conditions(group, wanted)
+                for group in DataConditionGroup.objects.filter(
+                    workflowdataconditiongroup__workflow=workflow
+                )
+            ]
+        )
+
+    def _set_conditions(
+        self, group: DataConditionGroup, wanted: Sequence[tuple[Condition, Any]]
+    ) -> bool:
+        existing = DataCondition.objects.filter(condition_group=group).order_by("id")
+        if list(existing.values_list("type", "comparison")) == [
+            (condition.value, comparison) for condition, comparison in wanted
+        ]:
+            return False
         existing.delete()
         DataCondition.objects.bulk_create(
             [
@@ -412,9 +448,10 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
                     comparison=comparison,
                     condition_result=True,
                 )
-                for condition, comparison in sorted(wanted.items())
+                for condition, comparison in wanted
             ]
         )
+        return True
 
     @staticmethod
     def connect_monitors(workflow_id: int, monitor_ids: set[int]) -> set[int]:
@@ -557,6 +594,13 @@ class ConfigUpdate:
                 action.save(update_fields=["data", "date_updated"])
             except JSONSchemaValidationError as e:
                 raise WorkflowUpdateError(e.message) from e
+            self.mark_related_changed()
+
+    def set_filters(self, filters: Sequence[IssueFilter]) -> None:
+        """Replace the workflow engine filters an issue must match."""
+        if not isinstance(self.definition, IssueTriggeredDefinition):
+            raise WorkflowUpdateError(f"{self.definition.strategy} automations take no filters")
+        if self.definition.set_filters(self._backing_workflow(), filters):
             self.mark_related_changed()
 
     def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:

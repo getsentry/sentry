@@ -79,6 +79,10 @@ import {
   validatePercentSessionsCondition,
 } from './actionFilters/percentSessions';
 import {
+  SeerActionabilityDetails,
+  SeerActionabilityNode,
+} from './actionFilters/seerActionability';
+import {
   SeerActivityTriggerDetails,
   SeerActivityTriggerNode,
   validateSeerActivityTriggerCondition,
@@ -199,6 +203,16 @@ export const dataConditionNodesMap = new Map<DataConditionType, DataConditionNod
       details: IssuePriorityDetails,
       defaultComparison: Priority.HIGH,
       validate: validateIssuePriorityCondition,
+    },
+  ],
+  [
+    DataConditionType.SEER_ACTIONABILITY_GREATER_OR_EQUAL,
+    {
+      label: t('Seer actionability'),
+      dataCondition: SeerActionabilityNode,
+      details: SeerActionabilityDetails,
+      defaultComparison: 'medium',
+      validate: undefined,
     },
   ],
   [

@@ -61,6 +61,7 @@ from sentry.seer.workflows.base import (
     REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
+    IssueFilter,
     IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
@@ -140,6 +141,7 @@ class SeerWorkflowConfigResponse(TypedDict):
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
     triggers: list[str] | None
+    issueFilters: list[IssueFilter]
     # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
     nextFireAt: datetime | None
     dateAdded: datetime
@@ -357,6 +359,8 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
         required=False,
         allow_empty=False,
     )
+    # Workflow engine action filter conditions; it validates them.
+    issueFilters = serializers.ListField(child=serializers.DictField(), required=False)
     # Metric automations only; their projects come from the connected monitors.
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -446,6 +450,7 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
         required=False,
         allow_empty=False,
     )
+    issueFilters = serializers.ListField(child=serializers.DictField(), required=False)
 
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -778,6 +783,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                 )
             else:
                 raise WorkflowUpdateError(f"{strategy} automations cannot be configured")
+            if data.get("issueFilters"):
+                with workflow.update_config() as update:
+                    update.set_filters(data["issueFilters"])
         except (WorkflowUpdateError, PydanticValidationError) as e:
             logger.info(
                 "seer.workflow_config.create_rejected",
@@ -936,6 +944,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         # None means not sent.
         cron_schedules: list[dict[str, str]] | None = serializer.validated_data.get("cronSchedules")
         triggers: list[str] | None = serializer.validated_data.get("triggers")
+        issue_filters: list[IssueFilter] | None = serializer.validated_data.get("issueFilters")
 
         # Checks that depend only on the request run before taking the lock.
         if monitor_ids is not None and get_definition(config.strategy).scoped_by != "monitors":
@@ -1103,6 +1112,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
 
                 if trigger_settings is not None and trigger_settings_changed:
                     update.set_trigger_settings(trigger_settings)
+
+                if issue_filters is not None:
+                    update.set_filters(issue_filters)
 
                 if edit_destination:
                     extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
@@ -1402,6 +1414,7 @@ def serialize_workflow_config(
 ) -> SeerWorkflowConfigResponse:
     filters = SeerWorkflowFilters.parse_obj(config.filters)
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
+    definition = get_definition(config.strategy)
     cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
     triggers = (extras.trigger_settings or {}).get("triggers")
     if not is_scheduled(config.strategy):
@@ -1453,6 +1466,11 @@ def serialize_workflow_config(
             ]
         ),
         "triggers": triggers,
+        "issueFilters": (
+            definition.filters(config.backing_workflow)
+            if isinstance(definition, TriggeredDefinition) and config.backing_workflow
+            else []
+        ),
         "nextFireAt": trigger.next_fire_at if trigger else None,
         "dateAdded": config.date_added,
         "dateUpdated": config.date_updated,

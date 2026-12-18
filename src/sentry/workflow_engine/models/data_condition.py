@@ -61,6 +61,7 @@ class Condition(StrEnum):
     NEW_HIGH_PRIORITY_ISSUE = "new_high_priority_issue"
     REAPPEARED_EVENT = "reappeared_event"
     REGRESSION_EVENT = "regression_event"
+    SEER_ACTIONABILITY_GREATER_OR_EQUAL = "seer_actionability_greater_or_equal"
     TAGGED_EVENT = "tagged_event"
 
     # Event frequency conditions

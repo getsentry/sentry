@@ -1,4 +1,8 @@
+import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
+
 import type {IssueTrigger} from './automations/issueTriggers';
+
+type IssueFilter = Pick<DataCondition, 'type' | 'comparison'>;
 
 export type WorkflowStrategy =
   | 'agentic_triage'
@@ -185,6 +189,10 @@ export type SeerWorkflowConfigResponse = {
   serviceAccount: SeerServiceAccountResponse | null;
   slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
+  /**
+   * Workflow engine filter conditions an issue must match
+   */
+  issueFilters: IssueFilter[];
   triggers: IssueTrigger[] | null;
   version: number;
   /**
@@ -258,6 +266,7 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
         actionSettings: {prompt: string};
         strategy: 'triggered_investigation';
         triggers: IssueTrigger[];
+        issueFilters?: IssueFilter[];
         projectIds?: number[];
       }
     | {
@@ -290,6 +299,7 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
         /**
          * [-1] for all projects, otherwise selected project IDs
          */
+        issueFilters?: IssueFilter[];
         projectIds?: number[];
         triggers?: IssueTrigger[];
       }
@@ -297,6 +307,7 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
         actionSettings?: never;
         cronSchedules?: never;
         monitorIds?: number[];
+        issueFilters?: never;
         projectIds?: never;
         triggers?: never;
       }
