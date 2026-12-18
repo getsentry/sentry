@@ -289,7 +289,7 @@ export function AnnotationsChart({
           <Flex height="100%" align="center">
             <EmptyState
               title={t('No annotation types selected.')}
-              description={t('Select a type in the menu below to see its annotations.')}
+              description={t('Select a type in the legend to see its annotations.')}
             />
           </Flex>
         )}
