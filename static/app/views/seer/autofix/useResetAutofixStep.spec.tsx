@@ -45,6 +45,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -65,6 +66,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -84,6 +86,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'processing',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -101,6 +104,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -132,6 +136,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -163,6 +168,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -203,6 +209,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -230,6 +237,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 1,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -257,6 +265,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 42,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -281,6 +290,7 @@ describe('useResetAutofixStep', () => {
       const autofix = makeAutofix({
         runState: {
           run_id: 7,
+          billing_feature: 1,
           status: 'completed',
           blocks: [],
           updated_at: '2024-01-01T00:00:00Z',
@@ -308,6 +318,7 @@ describe('useResetAutofixStep', () => {
   describe('handleReset failures', () => {
     const runState = {
       run_id: 1,
+      billing_feature: 1,
       status: 'completed' as const,
       blocks: [],
       updated_at: '2024-01-01T00:00:00Z',

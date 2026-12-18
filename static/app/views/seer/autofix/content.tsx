@@ -20,11 +20,13 @@ import {
   isCodeChangesSection,
   isCodingAgentsSection,
   isLastStepPrIteration,
+  isLegacyAutofixRun,
   isPullRequestsSection,
   isRootCauseSection,
   isSingleRunAutofix,
   isSolutionSection,
   useExplorerAutofix,
+  type AutofixExplorerStep,
   type AutofixSection,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -66,6 +68,7 @@ export function SeerDrawerContent({
     () => getOrderedAutofixSections(autofix.runState),
     [autofix.runState]
   );
+  const isReadOnly = isLegacyAutofixRun(autofix.runState);
   const singleRun = isSingleRunAutofix(autofix.runState) ? autofix.runState : null;
   const singleRunId = getAutofixRunId(singleRun);
   const openSingleRunChat = useOpenSingleRunChat();
@@ -74,7 +77,17 @@ export function SeerDrawerContent({
   const singleRunHasRootCause =
     defined(singleRunRootCause) &&
     defined(getAutofixArtifactFromSection(singleRunRootCause));
-  const handoffRunId = singleRunHasRootCause ? singleRunId : undefined;
+  const handoffRunId = singleRunHasRootCause && !isReadOnly ? singleRunId : undefined;
+  const restartStep = isSingleRunAutofix(autofix.runState)
+    ? 'root_cause'
+    : getLegacyRestartStep(sections);
+
+  const handleRestartLegacyRun = async () => {
+    const run = await autofix.startStep(restartStep).catch(() => null);
+    if (run?.isSingleRun) {
+      openSingleRunChat(run.runId);
+    }
+  };
 
   const isLoadingRun =
     autofix.isLoading || (autofix.isPolling && !autofix.runState?.blocks?.length);
@@ -106,19 +119,39 @@ export function SeerDrawerContent({
 
   return (
     <Stack gap="lg">
-      <AutofixOutOfCreditsAlert
-        action={continueAction}
-        // A single run is retried with a new run, which is priced as one. Its
-        // PR feedback is billed to the run, like a multi-step run's.
-        billingFeature={
-          singleRun && continueAction === 'root_cause'
-            ? undefined
-            : autofix.runState?.billing_feature
-        }
-        reason="autofix-continue"
-      />
+      {isReadOnly ? (
+        <Alert
+          variant="warning"
+          trailingItems={
+            <Button
+              variant="primary"
+              busy={autofix.isWaitingForRun}
+              onClick={handleRestartLegacyRun}
+            >
+              {t('Restart this step')}
+            </Button>
+          }
+        >
+          {t(
+            'This Autofix run can no longer be continued. Restart this step in a new run to keep working with Seer.'
+          )}
+        </Alert>
+      ) : (
+        <AutofixOutOfCreditsAlert
+          action={continueAction}
+          // A single run is retried with a new run, which is priced as one. Its
+          // PR feedback is billed to the run, like a multi-step run's.
+          billingFeature={
+            singleRun && continueAction === 'root_cause'
+              ? undefined
+              : autofix.runState?.billing_feature
+          }
+          reason="autofix-continue"
+        />
+      )}
       <SeerDrawerArtifacts autofix={autofix} sections={sections} groupId={group.id} />
-      {!isSingleRunAutofix(autofix.runState) &&
+      {!isReadOnly &&
+        !isSingleRunAutofix(autofix.runState) &&
         (autofix.runState?.status === 'completed' ||
           isLastStepPrIteration(autofix.runState)) && (
           <NextStepWrap isSticky={stickyNextStep}>
@@ -185,6 +218,23 @@ export function SeerDrawerContent({
       <SeerEnableNotifications status={autofix.runState?.status} />
     </Stack>
   );
+}
+
+function getLegacyRestartStep(sections: AutofixSection[]): AutofixExplorerStep {
+  const section = sections.findLast(
+    candidate =>
+      isRootCauseSection(candidate) ||
+      isSolutionSection(candidate) ||
+      isCodeChangesSection(candidate)
+  );
+
+  if (section && isSolutionSection(section)) {
+    return 'solution';
+  }
+  if (section && isCodeChangesSection(section)) {
+    return 'code_changes';
+  }
+  return 'root_cause';
 }
 
 interface SeerDrawerArtifactsProps {
