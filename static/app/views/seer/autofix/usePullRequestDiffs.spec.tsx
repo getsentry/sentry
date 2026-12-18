@@ -57,6 +57,27 @@ describe('usePullRequestDiffs', () => {
     }
   });
 
+  it("asks for each pull request's files by its URL", async () => {
+    const request = mockHeadSha('head');
+    renderHookWithProviders(
+      (runState: ExplorerAutofixState) => usePullRequestDiffs(runState, true),
+      {initialProps: makeRunState('head', LOADED_AT)}
+    );
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/organizations/org-slug/repos/pull-request-files/',
+        expect.objectContaining({
+          query: {
+            repo: 'org/repo',
+            number: 42,
+            url: 'https://github.com/org/repo/pull/42',
+          },
+        })
+      )
+    );
+  });
+
   it('loads the new diff when the push was seen long after it happened', async () => {
     mockHeadSha('old');
     const {result, rerender} = renderHookWithProviders(

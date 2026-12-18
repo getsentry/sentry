@@ -57,10 +57,15 @@ export function getPullRequestFilesBaseUrl(
 export function pullRequestFilesApiOptions(
   orgSlug: string,
   repo: string,
-  number: string | number | null
+  number: string | number | null,
+  url: string | null | undefined
 ) {
   return apiOptions.as<RepositoryPullRequestFilesResponse>()(
     '/organizations/$organizationIdOrSlug/repos/pull-request-files/',
-    {path: {organizationIdOrSlug: orgSlug}, query: {repo, number}, staleTime: 60_000}
+    {
+      path: {organizationIdOrSlug: orgSlug},
+      query: {repo, number, url: url ?? undefined},
+      staleTime: 60_000,
+    }
   );
 }

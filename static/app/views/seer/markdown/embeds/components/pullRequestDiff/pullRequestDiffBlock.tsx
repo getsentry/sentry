@@ -90,7 +90,7 @@ export function PullRequestDiffBlock({
 }: EmbedOutput<'pullRequestDiff'>) {
   const organization = useOrganization();
   const {data, error, isPending} = useQuery(
-    pullRequestFilesApiOptions(organization.slug, repo, number)
+    pullRequestFilesApiOptions(organization.slug, repo, number, url)
   );
   const files = useMemo(() => toPullRequestFiles(data?.files ?? []), [data]);
   const link = url

@@ -20,8 +20,8 @@ export function usePullRequestDiffs(
 
   return useQueries({
     queries: pullRequests.map(
-      ({repo_name, pr_number, commit_sha, pr_creation_status}) => ({
-        ...pullRequestFilesApiOptions(slug, repo_name, pr_number),
+      ({repo_name, pr_number, pr_url, commit_sha, pr_creation_status}) => ({
+        ...pullRequestFilesApiOptions(slug, repo_name, pr_number, pr_url),
         refetchInterval: (query: {
           state: {
             dataUpdatedAt: number;

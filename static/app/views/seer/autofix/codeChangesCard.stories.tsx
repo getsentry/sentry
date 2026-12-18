@@ -164,7 +164,12 @@ const PULL_REQUEST_FILE = {
 };
 
 function useStubbedPullRequestFiles() {
-  const {queryKey} = pullRequestFilesApiOptions(useOrganization().slug, 'org/repo', 42);
+  const {queryKey} = pullRequestFilesApiOptions(
+    useOrganization().slug,
+    'org/repo',
+    42,
+    PULL_REQUEST.pr_url
+  );
   const queryClient = useQueryClient();
   useState(() =>
     queryClient.setQueryData(queryKey, {
