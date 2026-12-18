@@ -295,16 +295,18 @@ class GetCrashFreeBreakdownTestCase(TestCase, ReleaseHealthBaseTestCase):
         self.bulk_store_sessions(self.create_sessions__v2_crashed())
 
         for environments in [None, ["prod"]]:
+            before = timezone.now()
             data = self.backend.get_crash_free_breakdown(
                 project_id=self.project.id,
                 release=release_v1_0_0,
                 start=self.four_days_ago,
                 environments=environments,
             )
+            after = timezone.now()
 
-            # Last returned date is generated within function, should be close to now:
-            last_date = data[-1]["date"]
-            assert timezone.now() - last_date < timedelta(seconds=1)
+            # The last date is the "now" captured inside the call, so it must fall within the
+            # call. Comparing against the clock after the call breaks when Snuba is slow.
+            assert before <= data[-1]["date"] <= after
 
             assert data == [
                 {
@@ -333,16 +335,18 @@ class GetCrashFreeBreakdownTestCase(TestCase, ReleaseHealthBaseTestCase):
     def test_all_sessions_crashed(self) -> None:
         self.bulk_store_sessions(self.create_sessions__v2_crashed())
 
+        before = timezone.now()
         data = self.backend.get_crash_free_breakdown(
             project_id=self.project.id,
             release=release_v2_0_0,
             start=self.four_days_ago,
             environments=["prod"],
         )
+        after = timezone.now()
 
-        # Last returned date is generated within function, should be close to now:
-        last_date = data[-1]["date"]
-        assert timezone.now() - last_date < timedelta(seconds=1)
+        # The last date is the "now" captured inside the call, so it must fall within the
+        # call. Comparing against the clock after the call breaks when Snuba is slow.
+        assert before <= data[-1]["date"] <= after
 
         assert data == [
             {
@@ -371,16 +375,18 @@ class GetCrashFreeBreakdownTestCase(TestCase, ReleaseHealthBaseTestCase):
     def test_with_non_existing_release(self) -> None:
         self.bulk_store_sessions(self.create_sessions__v2_crashed())
 
+        before = timezone.now()
         data = self.backend.get_crash_free_breakdown(
             project_id=self.project.id,
             release="non-existing",
             start=self.four_days_ago,
             environments=["prod"],
         )
+        after = timezone.now()
 
-        # Last returned date is generated within function, should be close to now:
-        last_date = data[-1]["date"]
-        assert timezone.now() - last_date < timedelta(seconds=1)
+        # The last date is the "now" captured inside the call, so it must fall within the
+        # call. Comparing against the clock after the call breaks when Snuba is slow.
+        assert before <= data[-1]["date"] <= after
 
         assert data == [
             {
@@ -1636,17 +1642,18 @@ class InitWithoutUserTestCase(TestCase, ReleaseHealthBaseTestCase):
         self.bulk_store_sessions(self.create_sessions__v1())
 
         start = timezone.now() - timedelta(days=4)
+        before = timezone.now()
         data = self.backend.get_crash_free_breakdown(
             project_id=self.project.id,
             release=release_v1_0_0,
             start=start,
             environments=["prod"],
         )
+        after = timezone.now()
 
-        # Last returned date is generated within function, should be close to now:
-        last_date = data[-1]["date"]
-
-        assert timezone.now() - last_date < timedelta(seconds=1)
+        # The last date is the "now" captured inside the call, so it must fall within the
+        # call. Comparing against the clock after the call breaks when Snuba is slow.
+        assert before <= data[-1]["date"] <= after
 
         assert data == [
             {
