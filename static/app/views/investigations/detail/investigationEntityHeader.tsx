@@ -14,6 +14,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
@@ -87,6 +88,24 @@ function useTriggerMetadata(
   }
 }
 
+// A prompt can be pages long, and a tooltip can't scroll.
+const MAX_PROMPT_LENGTH = 500;
+
+function PromptTooltip({prompt}: {prompt: string}) {
+  return (
+    <Fragment>
+      <Tooltip.Header>{t('Original prompt')}</Tooltip.Header>
+      <Tooltip.Grid>
+        <Tooltip.Row>
+          <Text size="sm" wrap="pre-wrap">
+            {ellipsize(prompt, MAX_PROMPT_LENGTH)}
+          </Text>
+        </Tooltip.Row>
+      </Tooltip.Grid>
+    </Fragment>
+  );
+}
+
 interface InvestigationEntityHeaderProps {
   /** `count` is `null` when the comments couldn't be loaded. */
   comments: {
@@ -111,6 +130,7 @@ export function InvestigationEntityHeader({
   const runSeconds = useRunSeconds(workflow && getWorkflowTiming(workflow));
   const viewers = useInvestigationViewers(investigation.id);
   const source = getInvestigationSource(investigation);
+  const prompt = investigation.source?.prompt;
   const triggerMetadata = useTriggerMetadata(investigation.trigger);
   const participants = workflow?.participants ?? [];
 
@@ -195,12 +215,13 @@ export function InvestigationEntityHeader({
                 ),
                 leadingGraphic: <IconIssues size="md" variant="muted" />,
               }
-            : triggerMetadata
+            : triggerMetadata && !prompt
               ? null
               : {
                   type: 'text',
                   label: t('Source'),
                   value: formatSourceType(investigation.sourceType),
+                  tooltip: prompt ? <PromptTooltip prompt={prompt} /> : undefined,
                 },
           {
             type: 'date',
