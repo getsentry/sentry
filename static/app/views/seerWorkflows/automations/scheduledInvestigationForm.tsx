@@ -416,18 +416,22 @@ export function ScheduledInvestigationForm(
                 <form.AppField name="startsOn">
                   {field => (
                     <field.Layout.Row label={t('Starts')}>
-                      <field.Select
-                        value={field.state.value}
-                        onChange={value => {
-                          // A hidden invalid schedule would block submitting
-                          form.resetField('crontabs');
-                          field.handleChange(value);
-                        }}
-                        options={[
-                          {value: 'schedule' as const, label: t('On a schedule')},
-                          {value: 'issue_event' as const, label: t('On a trigger')},
-                        ]}
-                      />
+                      <Flex justify="end">
+                        <Container>
+                          <field.CompactSelect
+                            value={field.state.value}
+                            onChange={value => {
+                              // A hidden invalid schedule would block submitting
+                              form.resetField('crontabs');
+                              field.handleChange(value);
+                            }}
+                            options={[
+                              {value: 'schedule' as const, label: t('On a schedule')},
+                              {value: 'issue_event' as const, label: t('On a trigger')},
+                            ]}
+                          />
+                        </Container>
+                      </Flex>
                     </field.Layout.Row>
                   )}
                 </form.AppField>
