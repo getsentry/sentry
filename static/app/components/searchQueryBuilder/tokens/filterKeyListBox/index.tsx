@@ -7,6 +7,7 @@ import type {ComboBoxState} from '@react-stately/combobox';
 import type {Key} from '@react-types/shared';
 
 import {Button} from '@sentry/scraps/button';
+import {Chip} from '@sentry/scraps/chip';
 import {ListBox} from '@sentry/scraps/compactSelect';
 import type {SelectKey, SelectOptionOrSectionWithKey} from '@sentry/scraps/compactSelect';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -139,17 +140,25 @@ function RecentSearchFilterOption<T>({
   );
 
   return (
-    <RecentFilterPill
+    <Container
+      as="li"
       key={key}
       ref={ref}
+      position="relative"
+      display="flex"
+      maxWidth="200px"
+      radius="2xs"
+      cursor="pointer"
       data-test-id="recent-filter-key"
       {...optionProps}
     >
+      <Chip.Root readonly size="xs">
+        <Chip.Property ellipsis>
+          <span {...labelProps}>{getKeyLabel(filter.key)}</span>
+        </Chip.Property>
+      </Chip.Root>
       <InteractionStateLayer isHovered={isFocused} isPressed={isPressed} />
-      <RecentFilterPillLabel {...labelProps}>
-        {getKeyLabel(filter.key)}
-      </RecentFilterPillLabel>
-    </RecentFilterPill>
+    </Container>
   );
 }
 
@@ -549,45 +558,6 @@ const SectionedListBoxTabPane = styled('div')`
   flex-wrap: wrap;
   gap: ${p => p.theme.space['2xs']};
   border-bottom: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const RecentFilterPill = styled('li')`
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 22px;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.md};
-  padding: 0 ${p => p.theme.space.lg} 0 ${p => p.theme.space.sm};
-  background-color: ${p => p.theme.tokens.background.primary};
-  /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
-  box-shadow: inset 0 0 0 1px ${p => p.theme.tokens.border.secondary};
-  border-radius: ${p => p.theme.radius.md} 0 0 ${p => p.theme.radius.md};
-  cursor: pointer;
-
-  /* Fade out on right side to represent that this is a filter key only */
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-      to left,
-      ${p => p.theme.tokens.background.secondary} 0 2px,
-      transparent ${p => p.theme.space.xl} 100%
-    );
-  }
-`;
-
-const RecentFilterPillLabel = styled('div')`
-  display: block;
-  width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 200px;
 `;
 
 const SectionButton = styled(Button)`
