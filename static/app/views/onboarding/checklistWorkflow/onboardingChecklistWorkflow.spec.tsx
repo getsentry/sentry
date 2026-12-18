@@ -68,6 +68,14 @@ describe('OnboardingChecklistWorkflow', () => {
             priority: 1,
             bytes: 100,
           },
+          // Ranked second by the API although its priority is higher.
+          {
+            platform: 'node',
+            language: 'JavaScript',
+            confidence: 'high',
+            priority: 2,
+            bytes: 10,
+          },
         ],
       },
     });
@@ -124,7 +132,7 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(within(scm).getByRole('button', {name: 'Pick a repo (2)'}));
     await userEvent.click(screen.getByRole('option', {name: 'web'}));
 
-    expect(await within(scan).findByText('web: 1 detected')).toBeInTheDocument();
+    expect(await within(scan).findByText('web: 2 detected')).toBeInTheDocument();
     expect(within(scan).getByText(/"platform": "javascript-react"/)).toBeInTheDocument();
     expect(scanRequest).toHaveBeenCalledTimes(1);
 

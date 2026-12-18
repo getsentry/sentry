@@ -87,8 +87,9 @@ function topDetectedPlatform(scan: SelectedRepoScan): PlatformKey | null {
   if (scan.status !== 'scanned') {
     return null;
   }
-  const [best] = scan.detectedPlatforms.toSorted((a, b) => b.priority - a.priority);
-  return best?.platform ?? null;
+  // The scan returns the platforms ranked, the same order the SCM onboarding
+  // picks its default from.
+  return scan.detectedPlatforms[0]?.platform ?? null;
 }
 
 /**
