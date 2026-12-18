@@ -156,6 +156,14 @@ function transformSessionCountData(
       ),
     },
     {
+      ...sessionsChart[SessionStatus.UNHANDLED],
+      data: getCountSeries(
+        SessionFieldWithOperation.SESSIONS,
+        groups.find(g => g.by['session.status'] === SessionStatus.UNHANDLED),
+        intervals
+      ),
+    },
+    {
       ...sessionsChart[SessionStatus.ABNORMAL],
       data: getCountSeries(
         SessionFieldWithOperation.SESSIONS,

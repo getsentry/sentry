@@ -59,6 +59,7 @@ describe('ProjectSessionsChartRequest', () => {
         timeseriesData: [
           expect.objectContaining({seriesName: 'Healthy'}),
           expect.objectContaining({seriesName: 'Errored'}),
+          expect.objectContaining({seriesName: 'Unhandled'}),
           expect.objectContaining({seriesName: 'Abnormal'}),
           expect.objectContaining({seriesName: 'Crashed'}),
         ],
