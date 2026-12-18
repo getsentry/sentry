@@ -358,11 +358,8 @@ class AuthIdentityHandler:
 
     def _can_claim_invite(self, user: User, invite_helper: ApiInviteHelper) -> bool:
         """
-        Decide whether the invite found for this SSO join may be bound to ``user``.
-
-        Without an invite token in the session, the invite was located by matching
-        ``user.email``, which on its own does not prove the user owns that address.
-        Require one of:
+        Decide whether the pending invite found for this SSO join can be linked to
+        ``user``. Requires one of:
         - a valid invite token in the session (the user followed the emailed link),
         - the identity provider asserted the invited address, or
         - the invited address is a verified email on the user's account.
