@@ -1,0 +1,24 @@
+{"group":"existing Seer fixtures","total":43,"matched":42,"semanticMatches":43,"diffs":[{"source":"1. Configure:\n\n   {% issue %}{\"id\":\"PROJ-123\"}{% /issue %}\n\n2. Deploy\n","expected":[{"raw":"{% issue %}{\"id\":\"PROJ-123\"}{% /issue %}\n","level":"block","name":"issue","attrs":{},"data":{"id":"PROJ-123"}}],"actual":[{"raw":"{% issue %}{\"id\":\"PROJ-123\"}{% /issue %}","level":"block","name":"issue","attrs":{},"data":{"id":"PROJ-123"}}]}]}
+{"group":"generated embed catalog","total":84,"matched":84,"semanticMatches":84,"diffs":[]}
+{"group":"additional probes","total":12,"matched":10,"semanticMatches":11,"diffs":[{"label":"paragraph then tag without blank line","source":"Before\n{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}\nAfter","expected":[{"raw":"{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}\n","level":"block","name":"issue","attrs":{},"data":{"id":"EXAMPLE-1"}}],"actual":[{"raw":"{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}","level":"block","name":"issue","attrs":{},"data":{"id":"EXAMPLE-1"}}]},{"label":"escape","source":"\\{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}","expected":[{"raw":"{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}","level":"block","name":"issue","attrs":{},"data":{"id":"EXAMPLE-1"}}],"actual":[]}]}
+{"group":"stream prefixes","total":244,"matched":241,"semanticMatches":244,"diffs":[{"label":"paired prefix 42","source":"{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %} ","expected":[{"raw":"{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}\n","level":"block","name":"issue","attrs":{},"data":{"id":"EXAMPLE-1"}}],"actual":[{"raw":"{% issue %}{\"id\":\"EXAMPLE-1\"}{% /issue %}","level":"block","name":"issue","attrs":{},"data":{"id":"EXAMPLE-1"}}]},{"label":"self-closing prefix 13","source":"{% issue /%} ","expected":[{"raw":"{% issue /%}\n","level":"block","name":"issue","attrs":{}}],"actual":[{"raw":"{% issue /%}","level":"block","name":"issue","attrs":{}}]},{"label":"multiline JSON prefix 46","source":"{% chart %}{\n  \"series\": [1, 2]\n}{% /chart %} ","expected":[{"raw":"{% chart %}{\n  \"series\": [1, 2]\n}{% /chart %}\n","level":"block","name":"chart","attrs":{},"data":{"series":[1,2]}}],"actual":[{"raw":"{% chart %}{\n  \"series\": [1, 2]\n}{% /chart %}","level":"block","name":"chart","attrs":{},"data":{"series":[1,2]}}]}]}
+{"markdoc":"standalone paired","nodes":[{"tag":"issue","inline":true,"attrs":{},"children":["text"],"errors":[]}]}
+{"markdoc":"tag followed by prose","nodes":[{"tag":"issue","inline":true,"attrs":{},"children":["text"],"errors":[]}]}
+{"markdoc":"fenced code","nodes":[{"tag":"issue","inline":false,"attrs":{},"children":["text"],"errors":[]}]}
+{"markdoc":"indented code","nodes":[{"tag":"issue","inline":true,"attrs":{},"children":["text"],"errors":[]}]}
+{"markdoc":"nested tags","nodes":[{"tag":"outer","inline":false,"attrs":{},"children":["tag"],"errors":[]},{"tag":"inner","inline":false,"attrs":{},"children":[],"errors":[]}]}
+{"markdoc":"typed attribute","nodes":[{"tag":"issue","inline":false,"attrs":{"count":3},"children":[],"errors":[]}]}
+{"markdoc":"escaped quote","nodes":[{"tag":"issue","inline":false,"attrs":{"label":"a\"b"},"children":[],"errors":[]}]}
+{"transition":"paired prefix 0","detectedTags":"none"}
+{"transition":"paired prefix 41","detectedTags":"block"}
+{"transition":"paired prefix 43","detectedTags":"inline"}
+{"transition":"self-closing prefix 0","detectedTags":"none"}
+{"transition":"self-closing prefix 12","detectedTags":"block"}
+{"transition":"self-closing prefix 14","detectedTags":"inline"}
+{"transition":"multiline JSON prefix 0","detectedTags":"none"}
+{"transition":"multiline JSON prefix 45","detectedTags":"block"}
+{"transition":"multiline JSON prefix 47","detectedTags":"inline"}
+{"transition":"inline code prefix 0","detectedTags":"none"}
+{"transition":"inline code prefix 47","detectedTags":"inline"}
+{"transition":"inline code prefix 48","detectedTags":"none"}
+{"transition":"fenced code prefix 0","detectedTags":"none"}
