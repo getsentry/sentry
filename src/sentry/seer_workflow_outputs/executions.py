@@ -3,7 +3,8 @@ from __future__ import annotations
 from django.db.models import OuterRef, Subquery
 from django.db.models.functions import Coalesce
 
-from sentry.investigations.models import InvestigationOrchestrationStatus, WorkflowRun
+from sentry.investigations.models import WorkflowRun
+from sentry.investigations.statuses import InvestigationOrchestrationStatus
 from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.seer.models.workflow import SeerWorkflowRunExecution, WorkflowRunError
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
@@ -47,9 +48,8 @@ def finish_execution_if_outputs_done(
         )
     )
     statuses = set()
-    for workflow, legacy, key, archived, launch in links.values_list(
+    for workflow, key, archived, launch in links.values_list(
         "workflow",
-        "notebook__orchestration_run__status",
         "notebook__source_key",
         "notebook__status",
         "notebook__workflow_launch__status",
@@ -58,8 +58,6 @@ def finish_execution_if_outputs_done(
             statuses.add("completed" if workflow == "succeeded" else workflow)
         elif (key or "").startswith("v2:metric_open_period:"):
             statuses.add("cancelled" if archived == "archived" else launch or "pending")
-        elif legacy:
-            statuses.add(legacy)
     if not statuses <= TERMINAL_INVESTIGATION_STATUSES:
         return
     error = None

@@ -17,7 +17,6 @@ from sentry.integrations.slack.webhooks.actions.investigation import (
     MissingInvestigationAction,
     _get_investigation_source,
 )
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
 from sentry.issues.action_log.types import (
     ActionSource,
@@ -342,7 +341,6 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         (notebook,) = self.investigations()
         assert notebook.workflow_launch is not None
         enqueue.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
-        assert not InvestigationOrchestrationRun.objects.filter(investigation=notebook).exists()
 
         def reject(*args: Any, **kwargs: Any) -> Response:
             viewer = get_viewer_context()

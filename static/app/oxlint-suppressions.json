@@ -1887,9 +1887,6 @@
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/detectors/detectorNewSettings.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 1}
-  },
   "views/detectors/hooks/useDetectorStatsPeriods.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 5}
   },
@@ -2780,9 +2777,6 @@
   "views/issueList/issueViews/createIssueViewModal.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/issueList/issueViews/issueViewSaveButton.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
-  },
   "views/issueList/issueViews/issueViewsList/issueViewsList.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -2944,8 +2938,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 5}
   },
   "views/performance/traceDetails/traceDrawer/details/durationComparison.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1},
-    "@sentry/scraps/no-legacy-colors": {"count": 4}
+    "@sentry/scraps/no-direct-tooltip": {"count": 1}
   },
   "views/performance/traceDetails/traceDrawer/details/highlightedAttributes.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},

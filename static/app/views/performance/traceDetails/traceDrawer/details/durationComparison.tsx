@@ -1,5 +1,3 @@
-import type {Theme} from '@emotion/react';
-
 import {getDuration} from '@sentry/scraps/duration';
 import type {TagVariant} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -15,21 +13,6 @@ export type DurationComparison = {
   status: 'faster' | 'slower' | 'equal';
   variant: TagVariant;
 } | null;
-
-export function makeDurationComparisonStatusColors(theme: Theme): {
-  equal: {light: string; normal: string};
-  faster: {light: string; normal: string};
-  slower: {light: string; normal: string};
-} {
-  return {
-    faster: {light: theme.colors.green100, normal: theme.colors.green600},
-    slower: {light: theme.colors.red100, normal: theme.colors.red600},
-    equal: {
-      light: theme.tokens.background.transparent.neutral.muted,
-      normal: theme.tokens.content.secondary,
-    },
-  };
-}
 
 export const getDurationComparison = (
   baseline: number | undefined,

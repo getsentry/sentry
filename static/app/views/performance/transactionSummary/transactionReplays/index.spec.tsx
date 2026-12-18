@@ -10,10 +10,7 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Scope} from 'sentry/types/core';
-import {
-  SPAN_OP_BREAKDOWN_FIELDS,
-  SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
-} from 'sentry/utils/discover/fields';
+import {SPAN_OP_BREAKDOWN_FIELDS} from 'sentry/utils/discover/fields';
 import TransactionSummaryLayout from 'sentry/views/performance/transactionSummary/layout';
 import {Tab as TransactionSummaryTab} from 'sentry/views/performance/transactionSummary/tabs';
 import TransactionReplays from 'sentry/views/performance/transactionSummary/transactionReplays';
@@ -112,14 +109,14 @@ describe('TransactionReplays', () => {
             field: expect.arrayContaining([
               'replayId',
               'count()',
-              'transaction.duration',
+              'span.duration',
               'trace',
               'timestamp',
               ...SPAN_OP_BREAKDOWN_FIELDS,
-              SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
             ]),
             per_page: 50,
-            query: 'event.type:transaction transaction:"Settings Page" !replayId:""',
+            dataset: 'spans',
+            query: 'is_transaction:true transaction:"Settings Page" !replayId:""',
           }),
         })
       );
@@ -147,7 +144,7 @@ describe('TransactionReplays', () => {
         mockEventsUrl,
         expect.objectContaining({
           query: expect.objectContaining({
-            query: 'event.type:transaction transaction:"Settings Page" !replayId:""',
+            query: 'is_transaction:true transaction:"Settings Page" !replayId:""',
           }),
         })
       );
