@@ -27,6 +27,13 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.oauth_service_account import (
+    InvalidServiceAccountSelection,
+    ServiceAccountSelection,
+    audit_service_account_authorization,
+    get_service_account_organizations,
+    resolve_service_account_selection,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
@@ -60,12 +67,15 @@ class OAuthDeviceConsentResponse(TypedDict):
     stage: Literal["consent"]
     userCode: str
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Organizations for the service account option, for any application. Empty hides it.
+    serviceAccountOrganizationOptions: list[ControlSiloOrganizationSerializerResponse]
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthDeviceConsent:
     user_code: str
     organizations: Sequence[RpcOrganizationMapping]
+    service_account_organizations: Sequence[RpcOrganizationMapping]
 
 
 class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
@@ -81,6 +91,9 @@ class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
             "userCode": obj.user_code,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
+            ),
+            "serviceAccountOrganizationOptions": serialize(
+                obj.service_account_organizations, serializer=ControlSiloOrganizationSerializer()
             ),
         }
 
@@ -169,6 +182,9 @@ class OAuthDeviceEndpoint(Endpoint):
                 }
             )
 
+        service_account_organizations = get_service_account_organizations(
+            user.id, device.get_scopes()
+        )
         prepare_device_consent(request.session, device, user.id)
         analytics.record(
             OAuthConsentEvent(
@@ -180,7 +196,7 @@ class OAuthDeviceEndpoint(Endpoint):
         )
         return Response(
             serialize(
-                OAuthDeviceConsent(device.user_code, organizations),
+                OAuthDeviceConsent(device.user_code, organizations, service_account_organizations),
                 serializer=OAuthDeviceConsentSerializer(),
             )
         )
@@ -198,12 +214,31 @@ class OAuthDeviceEndpoint(Endpoint):
         decision = serializer.validated_data
         device = get_prepared_device_request(request.session, decision["user_code"], user.id)
         ensure_expected_account(device, user)
+        service_account: ServiceAccountSelection | None = None
         try:
+            if decision["op"] == "approve":
+                service_account = resolve_service_account_selection(
+                    request,
+                    decision["selected_organization_id"],
+                    decision["selected_service_account_id"],
+                    device.get_scopes(),
+                )
             status = complete_device_request(
-                device.id, user.id, decision["op"], decision["selected_organization_id"]
+                device.id,
+                user.id,
+                decision["op"],
+                decision["selected_organization_id"],
+                service_account,
             )
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
+        except InvalidServiceAccountSelection as exc:
+            raise ValidationError({"selectedServiceAccountId": exc.public_message}) from exc
+
+        if status == "approved":
+            audit_service_account_authorization(
+                request, device.application, service_account, device.get_scopes()
+            )
 
         analytics.record(
             OAuthConsentEvent(

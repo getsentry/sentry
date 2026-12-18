@@ -103,6 +103,43 @@ class ApiAuthorizationsDeleteTest(ApiAuthorizationsTest):
         assert ApiAuthorization.objects.filter(id=org2_auth.id).exists()
         assert ApiToken.objects.filter(id=org2_token.id).exists()
 
+    def test_keeps_access_granted_to_service_account(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(organization=organization)
+        application = ApiApplication.objects.create(
+            name="test-app", owner=self.user, requires_org_level_access=True
+        )
+        authorization = ApiAuthorization.objects.create(
+            application=application, user=self.user, organization_id=organization.id
+        )
+        own_token = ApiToken.objects.create(
+            application=application, user=self.user, scoping_organization_id=organization.id
+        )
+        account_token = self.create_service_account_token(
+            service_account=service_account,
+            organization_id=organization.id,
+            name="test-app",
+            token_hashed="a" * 64,
+            token_last_characters="aaaa",
+            application=application,
+        )
+        account_grant = ApiGrant.objects.create(
+            user=self.user,
+            application=application,
+            redirect_uri="https://example.com",
+            organization_id=organization.id,
+            service_account_id=service_account.id,
+        )
+
+        self.get_success_response(authorization=authorization.id, status_code=204)
+
+        # The approver's own authorization doesn't cover the account's, which is revoked
+        # from the account.
+        assert not ApiToken.objects.filter(id=own_token.id).exists()
+        account_token.refresh_from_db()
+        assert account_token.date_deactivated is None
+        assert ApiGrant.objects.filter(id=account_grant.id).exists()
+
     def test_delete_authorization_cleans_up_grants(self) -> None:
         # Create API grants associated with this authorization
         grant_1 = ApiGrant.objects.create(
