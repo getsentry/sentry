@@ -6,12 +6,16 @@ translate what AD2 measures into observations and produce them to
 ID. `ad2-log-observations` reads that topic and logs each observation, and
 `ad2-aggregate-observations` aggregates it into series values per time bucket (1/N of
 a minute) and produces each closed bucket to `ad2-series-buckets`, one message per
-project and bucket. `ad2-log-series-buckets` logs those values, and
-`ad2-series-history` keeps the last hour of each series from them.
+project and bucket. `ad2-log-series-buckets` logs those values.
+
+`ad2-detect-episodes` keeps the last few hours of each series from them, checks each
+minute for rate shifts as it completes, and produces changes to episodes to
+`ad2-episodes`. `ad2-log-episodes` logs those.
 
 Each stage also sends `Progress` for its input partitions to every partition of its
-output topic. The aggregator closes buckets against the slowest extraction source, and
-the next stage can do the same with the aggregator's.
+output topic. The aggregator closes buckets against the slowest extraction source,
+detection completes minutes against the slowest aggregator partition, and a stage that
+reads episodes can do the same with detection's.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from confluent_kafka import Consumer as ConfluentConsumer
 from confluent_kafka import TopicPartition
 from confluent_kafka.admin import AdminClient
 
+from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTrackerConfig
 from sentry.anomaly_detection.streaming.aggregate import (
     MINUTE_MS,
     SERIES_BUCKETS_TOPIC,
@@ -44,8 +49,10 @@ from sentry.anomaly_detection.streaming.aggregate import (
     by_project_bucket,
     closed_progress,
 )
+from sentry.anomaly_detection.streaming.detect import DetectorState, rate_shift_window_minutes
+from sentry.anomaly_detection.streaming.episodes import EPISODES_TOPIC, EpisodeMessage
 from sentry.anomaly_detection.streaming.extract import extract_error, extract_span, is_span
-from sentry.anomaly_detection.streaming.history import HistoryState, SeriesWindow
+from sentry.anomaly_detection.streaming.history import HistoryState
 from sentry.anomaly_detection.streaming.observation import (
     OBSERVATIONS_TOPIC,
     Observation,
@@ -296,6 +303,47 @@ class LogObservationsStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
         return RunTask(function=_log_observations, next_step=CommitOffsets(commit))
 
 
+class _DeliveryCommitter:
+    """Commit offsets only once everything produced before them is acknowledged."""
+
+    def __init__(self, commit: Commit) -> None:
+        self.commit = commit
+        self.pending: deque[
+            tuple[list[ProducerFuture[BrokerValue[KafkaPayload]]], dict[Partition, int]]
+        ] = deque()
+
+    def add(
+        self,
+        futures: list[ProducerFuture[BrokerValue[KafkaPayload]]],
+        offsets: dict[Partition, int],
+    ) -> None:
+        if not offsets:
+            return
+        if not futures and self.pending:
+            # Nothing new was produced, so these offsets wait on the same deliveries as the last.
+            self.pending[-1] = (self.pending[-1][0], offsets)
+        else:
+            self.pending.append((futures, offsets))
+
+    def commit_delivered(self, force: bool = False) -> None:
+        delivered: dict[Partition, int] | None = None
+        while self.pending and all(future.done() for future in self.pending[0][0]):
+            futures, offsets = self.pending.popleft()
+            for future in futures:
+                future.result()  # Raise if a delivery failed, rather than commit past it.
+            delivered = offsets
+        if delivered is not None:
+            self.commit(delivered, force=force)
+
+    def join(self, timeout: float | None) -> None:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while any(not f.done() for futures, _ in self.pending for f in futures):
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            time.sleep(0.01)
+        self.commit_delivered(force=True)
+
+
 class AggregateObservations(ProcessingStrategy[KafkaPayload]):
     """Apply observations to `state` and produce each bucket as it closes.
 
@@ -317,15 +365,12 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
     ) -> None:
         self.state = state
         self.lateness = lateness
-        self.commit = commit
+        self.committer = _DeliveryCommitter(commit)
         self.input_topic = input_topic
         self.input_partitions = input_partitions
         self.producer = producer
         self.output_topic = output_topic
         self.output_partitions = output_partitions
-        self.pending: deque[
-            tuple[list[ProducerFuture[BrokerValue[KafkaPayload]]], dict[Partition, int]]
-        ] = deque()
 
     def submit(self, message: Message[KafkaPayload | FilteredPayload]) -> None:
         value = message.value
@@ -355,7 +400,7 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
 
     def poll(self) -> None:
         self._close()
-        self._commit_delivered(force=False)
+        self.committer.commit_delivered()
 
     def _close(self) -> None:
         futures: list[ProducerFuture[BrokerValue[KafkaPayload]]] = []
@@ -375,36 +420,15 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
                     output = Partition(self.output_topic, output_index)
                     futures.append(self.producer.produce(output, payload))
             offsets[Partition(self.input_topic, index)] = partition_state.low_water()
-        if not offsets:
-            return
-        if not futures and self.pending:
-            # Nothing new closed, so these offsets wait on the same deliveries as the last.
-            self.pending[-1] = (self.pending[-1][0], offsets)
-        else:
-            self.pending.append((futures, offsets))
+        self.committer.add(futures, offsets)
 
     @staticmethod
     def _payload(key: bytes | None, message: SeriesMessage) -> KafkaPayload:
         return KafkaPayload(key, message.json(exclude_none=True).encode(), [])
 
-    def _commit_delivered(self, force: bool) -> None:
-        delivered: dict[Partition, int] | None = None
-        while self.pending and all(future.done() for future in self.pending[0][0]):
-            futures, offsets = self.pending.popleft()
-            for future in futures:
-                future.result()  # Raise if a delivery failed, rather than commit past it.
-            delivered = offsets
-        if delivered is not None:
-            self.commit(delivered, force=force)
-
     def join(self, timeout: float | None = None) -> None:
         self._close()
-        deadline = None if timeout is None else time.monotonic() + timeout
-        while any(not f.done() for futures, _ in self.pending for f in futures):
-            if deadline is not None and time.monotonic() >= deadline:
-                break
-            time.sleep(0.01)
-        self._commit_delivered(force=True)
+        self.committer.join(timeout)
 
     def close(self) -> None:
         pass
@@ -481,72 +505,90 @@ class LogSeriesBucketsStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
         return RunTask(function=_log_series_message, next_step=CommitOffsets(commit))
 
 
-# How many of a window's latest values to log.
-_LOGGED_VALUES = 10
+class DetectEpisodes(ProcessingStrategy[KafkaPayload]):
+    """Apply closed buckets to `state`, and produce what its detectors find as minutes complete.
 
-
-def _log_window(window: SeriesWindow) -> None:
-    logger.info(
-        "ad2.series_window",
-        extra={
-            "series": str(window.key),
-            "start": window.start.isoformat(),
-            "width_ms": window.width_ms,
-            "buckets": len(window.values),
-            "known": sum(value is not None for value in window.values),
-            "total": sum(value or 0 for value in window.values),
-            "latest": window.values[-_LOGGED_VALUES:],
-        },
-    )
-
-
-class BuildHistory(ProcessingStrategy[KafkaPayload]):
-    """Apply closed buckets to `state`, and hand on every window each time they move."""
+    Offsets are the low-water ones that rebuild the history, and like the aggregator's are
+    committed only once everything produced before them is acknowledged.
+    """
 
     def __init__(
         self,
-        state: HistoryState,
+        state: DetectorState,
+        config: RateShiftTrackerConfig,
         commit: Commit,
         input_topic: ArroyoTopic,
-        on_window: Callable[[SeriesWindow], None] = _log_window,
+        input_partitions: int,
+        producer: Producer[KafkaPayload],
+        output_topic: ArroyoTopic,
+        output_partitions: int,
     ) -> None:
         self.state = state
-        self.commit = commit
+        self.config = config
+        self.committer = _DeliveryCommitter(commit)
         self.input_topic = input_topic
-        self.on_window = on_window
+        self.input_partitions = input_partitions
+        self.producer = producer
+        self.output_topic = output_topic
+        self.output_partitions = output_partitions
+        # Produced since offsets were last queued.
+        self.futures: list[ProducerFuture[BrokerValue[KafkaPayload]]] = []
 
     def submit(self, message: Message[KafkaPayload]) -> None:
         value = message.value
         assert isinstance(value, BrokerValue)
-        history = self.state.partitions[value.partition.index]
+        index = value.partition.index
+        history = self.state.history.partitions[index]
         try:
             decoded = SeriesMessage.parse_raw(message.payload.value)
         except Exception:
-            logger.exception("ad2.history.decode_failed")
+            logger.exception("ad2.detect.decode_failed")
             return
         if decoded.bucket is not None:
             history.apply_bucket(value.offset, decoded.bucket)
         elif decoded.progress is not None and history.apply_progress(
             value.offset, decoded.progress
         ):
-            # Here rather than in `poll`, so that catching up still visits every bucket.
-            if history.complete():
-                for window in history.windows():
-                    self.on_window(window)
+            self._advance(index)
+
+    def _advance(self, index: int) -> None:
+        checked_through_ms = self.state.checked_through_ms(index)
+        for event in self.state.advance(index, self.config):
+            key = str(event.episode.series_key.project_id).encode("ascii")
+            payload = self._payload(key, EpisodeMessage(event=event))
+            self.futures.append(self.producer.produce(self.output_topic, payload))
+        through_ms = self.state.checked_through_ms(index)
+        if through_ms is None or through_ms == checked_through_ms:
+            return
+        progress = Progress(
+            source=Source(topic=self.input_topic.name, partition=index),
+            through_ms=through_ms,
+            source_partitions=self.input_partitions,
+        )
+        payload = self._payload(None, EpisodeMessage(progress=progress))
+        for output_index in range(self.output_partitions):
+            output = Partition(self.output_topic, output_index)
+            self.futures.append(self.producer.produce(output, payload))
+
+    @staticmethod
+    def _payload(key: bytes | None, message: EpisodeMessage) -> KafkaPayload:
+        return KafkaPayload(key, message.json(exclude_none=True).encode(), [])
 
     def poll(self) -> None:
-        self._commit(force=False)
+        self._queue_offsets()
+        self.committer.commit_delivered()
 
-    def _commit(self, force: bool) -> None:
+    def _queue_offsets(self) -> None:
         offsets = {
             Partition(self.input_topic, index): history.low_water()
-            for index, history in self.state.partitions.items()
+            for index, history in self.state.history.partitions.items()
         }
-        if offsets:
-            self.commit(offsets, force=force)
+        self.committer.add(self.futures, offsets)
+        self.futures = []
 
     def join(self, timeout: float | None = None) -> None:
-        self._commit(force=True)
+        self._queue_offsets()
+        self.committer.join(timeout)
 
     def close(self) -> None:
         pass
@@ -555,17 +597,73 @@ class BuildHistory(ProcessingStrategy[KafkaPayload]):
         pass
 
 
-class SeriesHistoryStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
-    def __init__(self, window_minutes: int) -> None:
+class DetectEpisodesStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
+    def __init__(self, min_requests: float) -> None:
+        self.config = RateShiftTrackerConfig(min_requests=min_requests)
         self.input_topic = ArroyoTopic(_ensure_topic(SERIES_BUCKETS_TOPIC))
+        self.input_partitions = _partition_count(SERIES_BUCKETS_TOPIC)
+        self.output_topic = ArroyoTopic(_ensure_topic(EPISODES_TOPIC))
+        self.output_partitions = _partition_count(EPISODES_TOPIC)
+        self.producer: KafkaProducer = get_arroyo_producer(
+            "sentry.anomaly_detection.streaming.detect", EPISODES_TOPIC
+        )
         # Outlives the strategy, which arroyo recreates on every assignment change.
-        self.state = HistoryState(
-            window_ms=window_minutes * MINUTE_MS,
-            source_topics=[get_topic_definition(OBSERVATIONS_TOPIC)["real_topic_name"]],
+        self.state = DetectorState(
+            history=HistoryState(
+                window_ms=rate_shift_window_minutes(self.config) * MINUTE_MS,
+                source_topics=[get_topic_definition(OBSERVATIONS_TOPIC)["real_topic_name"]],
+            )
         )
 
     def create_with_partitions(
         self, commit: Commit, partitions: Mapping[Partition, int]
     ) -> ProcessingStrategy[KafkaPayload]:
         self.state.assign({partition.index: offset for partition, offset in partitions.items()})
-        return BuildHistory(self.state, commit, self.input_topic)
+        return DetectEpisodes(
+            self.state,
+            self.config,
+            commit,
+            self.input_topic,
+            self.input_partitions,
+            self.producer,
+            self.output_topic,
+            self.output_partitions,
+        )
+
+    def shutdown(self) -> None:
+        self.producer.close()
+
+
+def _log_episode_message(message: Message[KafkaPayload]) -> None:
+    decoded = EpisodeMessage.parse_raw(message.payload.value)
+    if decoded.progress is not None:
+        logger.info("ad2.episode_progress", extra=decoded.progress.dict())
+    event = decoded.event
+    if event is None:
+        return
+    episode = event.episode
+    logger.info(
+        "ad2.episode",
+        extra={
+            "action": event.action,
+            "minute": event.minute.isoformat(),
+            "series": str(episode.series_key),
+            "change_type": episode.change_type.value,
+            "start": episode.start.isoformat(),
+            "ended_at": episode.ended_at.isoformat() if episode.ended_at else None,
+            "expected": episode.expected,
+            "actual": episode.actual,
+            "peak_ratio": episode.peak_ratio,
+            "confidence": episode.confidence,
+        },
+    )
+
+
+class LogEpisodesStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
+    def __init__(self) -> None:
+        _ensure_topic(EPISODES_TOPIC)
+
+    def create_with_partitions(
+        self, commit: Commit, partitions: Mapping[Partition, int]
+    ) -> ProcessingStrategy[KafkaPayload]:
+        return RunTask(function=_log_episode_message, next_step=CommitOffsets(commit))

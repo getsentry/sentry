@@ -1,8 +1,8 @@
 """Keep each series' recent values, built from the aggregator's closed buckets.
 
-This is the stage series analysis will run in. It holds a trailing window of every
-series at whatever bucket width the aggregator sends, and a bucket joins the window
-once the watermark says every source is past it.
+Series analysis runs on these (see `detect`). The history is a trailing
+window of every series at whatever bucket width the aggregator sends, and a bucket joins
+the window once the watermark says every source is past it.
 
 Only values that arrived are stored. The aggregator sends every slice that had data, so
 within the time this stage has been watching, a complete bucket with no value had no
@@ -18,7 +18,7 @@ progress it replays come back as None.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -118,7 +118,12 @@ class PartitionHistory(BaseModel):
         self.known_from_ms = known_from_ms
 
     def complete(self) -> bool:
-        """Move the windows up to the watermark. Returns whether they moved."""
+        """Move the windows up one bucket towards the watermark. Returns whether they moved.
+
+        One progress message can complete many buckets, so call this until it returns
+        False to see the windows at each of them. The first move goes straight to the
+        watermark, since nothing before it is known to be complete.
+        """
         watermark_ms = self.sources.watermark_ms()
         if watermark_ms is None:
             return False
@@ -126,8 +131,12 @@ class PartitionHistory(BaseModel):
             self.known_from_ms = self.sources.furthest_ms()
         if self.complete_before_ms is not None and watermark_ms <= self.complete_before_ms:
             return False
-        self.complete_before_ms = watermark_ms
-        self._trim(watermark_ms - self.window_ms)
+        if self.complete_before_ms is None or self.width_ms is None:
+            self.complete_before_ms = watermark_ms
+        else:
+            next_ms = (self.complete_before_ms // self.width_ms + 1) * self.width_ms
+            self.complete_before_ms = min(next_ms, watermark_ms)
+        self._trim(self.complete_before_ms - self.window_ms)
         return True
 
     def _trim(self, oldest_ms: int) -> None:
@@ -140,8 +149,8 @@ class PartitionHistory(BaseModel):
         self.series = [series for series in self.series if series.points]
         self._by_key = {series.key: series for series in self.series}
 
-    def windows(self) -> list[SeriesWindow]:
-        """Every series' window, ending at the last complete bucket."""
+    def windows(self, wanted: Callable[[SeriesKey], bool] | None = None) -> list[SeriesWindow]:
+        """Each series' window, ending at the last complete bucket."""
         if self.width_ms is None or self.complete_before_ms is None:
             return []
         starts = range(
@@ -153,6 +162,7 @@ class PartitionHistory(BaseModel):
                 series.key, first, self.width_ms, [self._value(series, start) for start in starts]
             )
             for series in sorted(self.series, key=lambda s: s.key)
+            if wanted is None or wanted(series.key)
         ]
 
     def _value(self, series: SeriesPoints, start_ms: int) -> float | None:

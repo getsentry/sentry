@@ -1,15 +1,11 @@
 from datetime import timedelta
-from unittest import mock
 
 import pytest
-from arroyo.backends.kafka import KafkaPayload
-from arroyo.types import BrokerValue, Message, Partition, Topic
 from pydantic import ValidationError
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal, utc_minute
 from sentry.anomaly_detection.streaming.aggregate import ProjectBucket, SeriesMessage
-from sentry.anomaly_detection.streaming.consumers import BuildHistory
-from sentry.anomaly_detection.streaming.history import HistoryState, PartitionHistory, SeriesWindow
+from sentry.anomaly_detection.streaming.history import HistoryState, PartitionHistory
 from sentry.anomaly_detection.streaming.observation import Progress, Source
 
 START = utc_minute(2024, 1, 8, 12)
@@ -52,7 +48,8 @@ def _apply(history: PartitionHistory, offset: int, message: SeriesMessage) -> No
         history.apply_bucket(offset, message.bucket)
     elif message.progress is not None:
         history.apply_progress(offset, message.progress)
-        history.complete()
+        while history.complete():
+            pass
 
 
 def _feed(
@@ -183,20 +180,16 @@ def test_restoring_partitions_from_another_config_fails() -> None:
         HistoryState.parse_obj({**_state().dict(), "window_ms": MINUTE_MS})
 
 
-def test_strategy_hands_on_every_window_while_catching_up_and_commits_low_water() -> None:
-    topic = Topic("ad2-series-buckets")
-    commit = mock.Mock()
-    on_window = mock.Mock()
-    strategy = BuildHistory(_state(window_minutes=1), commit, topic, on_window)
-    messages = [_progress(0), _bucket(0, 1.0), _progress(1), _bucket(1, 2.0), _progress(2)]
+def test_one_progress_message_completes_one_bucket_at_a_time() -> None:
+    history = _state(window_minutes=2).partitions[0]
+    for offset, message in enumerate([_progress(0), _bucket(0, 1.0), _bucket(2, 3.0)]):
+        _apply(history, offset, message)
+    progress = _progress(3).progress
+    assert progress is not None
+    history.apply_progress(3, progress)
 
-    for offset, message in enumerate(messages):
-        payload = KafkaPayload(None, message.json(exclude_none=True).encode(), [])
-        strategy.submit(Message(BrokerValue(payload, Partition(topic, 0), offset, START)))
-    strategy.poll()
+    seen = []
+    while history.complete():
+        seen.append([window.values for window in history.windows()])
 
-    assert [call.args[0] for call in on_window.call_args_list] == [
-        SeriesWindow(COUNT, START, MINUTE_MS, [1.0]),
-        SeriesWindow(COUNT, START + timedelta(minutes=1), MINUTE_MS, [2.0]),
-    ]
-    commit.assert_called_once_with({Partition(topic, 0): 3}, force=False)
+    assert seen == [[[None, 1.0]], [[1.0, 0.0]], [[0.0, 3.0]]]

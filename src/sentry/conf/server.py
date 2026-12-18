@@ -4083,8 +4083,9 @@ DEVSERVER_START_KAFKA_CONSUMERS: MutableSequence[str] = []
 
 if IS_DEV:
     # Streaming AD2 extraction, dev only. Run with `sentry run consumer <name>
-    # --consumer-group=<group>`. The extractors produce to ad2-observations and the
-    # aggregator to ad2-series-buckets; neither is registered in sentry-kafka-schemas.
+    # --consumer-group=<group>`. The extractors produce to ad2-observations, the
+    # aggregator to ad2-series-buckets and detection to ad2-episodes; none of these is
+    # registered in sentry-kafka-schemas.
     SENTRY_KAFKA_CONSUMERS.update(
         {
             "ad2-extract-errors": {
@@ -4144,17 +4145,21 @@ if IS_DEV:
                 "topic": "ad2-series-buckets",
                 "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogSeriesBucketsStrategyFactory",
             },
-            "ad2-series-history": {
+            "ad2-detect-episodes": {
                 "topic": "ad2-series-buckets",
-                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.SeriesHistoryStrategyFactory",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.DetectEpisodesStrategyFactory",
                 "click_options": [
                     click.Option(
-                        ["--window-minutes", "window_minutes"],
-                        default=60,
-                        type=int,
-                        help="How much of each series to keep.",
+                        ["--min-requests", "min_requests"],
+                        default=200.0,
+                        type=float,
+                        help="Median requests per minute a service needs to be checked for rate shifts.",
                     ),
                 ],
+            },
+            "ad2-log-episodes": {
+                "topic": "ad2-episodes",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogEpisodesStrategyFactory",
             },
         }
     )
