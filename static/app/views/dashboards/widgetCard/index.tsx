@@ -570,11 +570,7 @@ type TextFilterToken = {
   key: {text: string};
   negated: boolean;
   operator: TermOperator;
-  value: {
-    type: Token;
-    items?: Array<{value: {value: string} | null}>;
-    value?: string;
-  };
+  value: {type: Token; items?: Array<{value: {value: string} | null}>; value?: string};
 };
 
 /** Whether `candidate` matches a search value pattern, where `*` is a wildcard. */
@@ -687,9 +683,7 @@ function filtersConflict(a: TextFilterToken, b: TextFilterToken): boolean {
 }
 
 function parseTextFilters(conditions: string): TextFilterToken[] {
-  const parseResult = parseQueryBuilderValue(conditions, key =>
-    getFieldDefinition(key)
-  );
+  const parseResult = parseQueryBuilderValue(conditions, key => getFieldDefinition(key));
   if (!parseResult) {
     return [];
   }
@@ -726,9 +720,7 @@ function useConflictingFilterWarning({
     const widgetFilters = widget.queries.flatMap(query =>
       parseTextFilters(query.conditions)
     );
-    const globalFilters = (
-      dashboardFilters[DashboardFilterKeys.GLOBAL_FILTER] ?? []
-    )
+    const globalFilters = (dashboardFilters[DashboardFilterKeys.GLOBAL_FILTER] ?? [])
       .filter(filter => filter.dataset === widget.widgetType && filter.value !== '')
       .flatMap(filter => parseTextFilters(filter.value));
 

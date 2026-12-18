@@ -1045,10 +1045,7 @@ describe('Dashboards > WidgetCard', () => {
       const domainWidget: Widget = {
         ...spanWidget,
         queries: [
-          {
-            ...spanWidget.queries[0]!,
-            conditions: `app_domain:${endsWith}example.nl`,
-          },
+          {...spanWidget.queries[0]!, conditions: `app_domain:${endsWith}example.nl`},
         ],
       };
       renderWithDashboardFilters(
@@ -1072,12 +1069,7 @@ describe('Dashboards > WidgetCard', () => {
       const endsWith = '\uF00DEndsWith\uF00D';
       const domainWidget: Widget = {
         ...spanWidget,
-        queries: [
-          {
-            ...spanWidget.queries[0]!,
-            conditions: 'app_domain:example.com',
-          },
-        ],
+        queries: [{...spanWidget.queries[0]!, conditions: 'app_domain:example.com'}],
       };
       renderWithDashboardFilters(
         {
