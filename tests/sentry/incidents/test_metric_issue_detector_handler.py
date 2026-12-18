@@ -3,6 +3,7 @@ from datetime import timedelta
 from operator import itemgetter
 from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints, is_typeddict
+from unittest import mock
 from uuid import UUID
 
 from sentry.api.serializers import serialize
@@ -13,6 +14,7 @@ from sentry.incidents.utils.types import (
     ProcessedSubscriptionUpdate,
 )
 from sentry.issues.issue_occurrence import IssueOccurrence
+from sentry.models.organizationmember import OrganizationMember
 from sentry.services.eventstore.models import Event
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQueryEventType
@@ -164,6 +166,32 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
         assert isinstance(occurrence, IssueOccurrence)
 
         self.verify_issue_occurrence(occurrence, evidence_data, self.warning_detector_trigger)
+
+    @mock.patch("sentry.incidents.grouptype.logger")
+    def test_owner_no_longer_member_is_not_assigned(self, mock_logger: mock.MagicMock) -> None:
+        OrganizationMember.objects.get(
+            organization_id=self.organization.id, user_id=self.user.id
+        ).delete()
+        data_packet = self.create_subscription_packet(self.critical_detector_trigger.comparison + 1)
+
+        occurrence = self.process_packet_and_return_result(data_packet)
+
+        assert isinstance(occurrence, IssueOccurrence)
+        assert occurrence.assignee is None
+        mock_logger.exception.assert_not_called()
+
+    @mock.patch("sentry.incidents.grouptype.logger")
+    def test_deactivated_owner_is_not_assigned(self, mock_logger: mock.MagicMock) -> None:
+        OrganizationMember.objects.get(
+            organization_id=self.organization.id, user_id=self.user.id
+        ).update(user_is_active=False)
+        data_packet = self.create_subscription_packet(self.critical_detector_trigger.comparison + 1)
+
+        occurrence = self.process_packet_and_return_result(data_packet)
+
+        assert isinstance(occurrence, IssueOccurrence)
+        assert occurrence.assignee is None
+        mock_logger.exception.assert_not_called()
 
     def test_does_not_trigger(self) -> None:
         value = self.warning_detector_trigger.comparison - 1
