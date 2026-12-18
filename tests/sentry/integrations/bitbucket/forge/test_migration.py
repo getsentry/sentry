@@ -15,6 +15,7 @@ from sentry.integrations.bitbucket.forge.migration import (
     finish_move_to_forge,
     move_org_integration_to_forge,
 )
+from sentry.integrations.bitbucket.forge.pipeline import FORGE_LINK_ORGANIZATION_STATE_KEY
 from sentry.integrations.bitbucket.integration import BitbucketIntegrationProvider
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -308,7 +309,12 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
 class LinkFromForgeAppTest(ForgeMigrationTestCase):
     def build(self) -> None:
         provider = BitbucketIntegrationProvider()
-        provider.set_pipeline(MagicMock(organization=self.organization))
+        # A link the workspace admin made for this organization.
+        pipeline = MagicMock(organization=self.organization)
+        pipeline.fetch_state.side_effect = lambda key: (
+            self.organization.id if key == FORGE_LINK_ORGANIZATION_STATE_KEY else None
+        )
+        provider.set_pipeline(pipeline)
         data = provider.build_integration({"external_id": WORKSPACE_UUID, "forge_link": True})
         assert data["external_id"] == WORKSPACE_UUID
 
