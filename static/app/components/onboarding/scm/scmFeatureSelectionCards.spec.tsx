@@ -27,6 +27,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -50,6 +51,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -67,6 +69,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={onToggleFeature}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -97,6 +100,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={onToggleFeature}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -116,6 +120,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -141,6 +146,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -157,6 +163,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -174,6 +181,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
       />
     );
 
@@ -197,6 +205,7 @@ describe('ScmFeatureSelectionCards', () => {
         onToggleFeature={jest.fn()}
         featureMeta={FALLBACK_FEATURE_META}
         isOnboarding
+        volumeLabel="After 14 days"
         isVolumeLoading
       />
     );
