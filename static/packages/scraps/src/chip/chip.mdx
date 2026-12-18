@@ -8,7 +8,7 @@ resources:
 ---
 
 import {Chip} from '@sentry/scraps/chip';
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 
 import * as Storybook from 'sentry/stories';
 
@@ -48,9 +48,11 @@ Compose the primitives when individual sections need to be interactive
 `onClick`, at which point it becomes a focusable button. `Chip.Dismiss` is always
 a button and stops its click from bubbling to the chip.
 
-`Chip.Root` manages a roving tabindex: a single tab stop enters the chip and
-
-<kbd>←</kbd>/<kbd>→</kbd>/<kbd>Home</kbd>/<kbd>End</kbd> move between sections.
+By default (`focus="auto"`) `Chip.Root` manages a roving tabindex: a single tab
+stop enters the chip and <kbd>←</kbd>/<kbd>→</kbd>/<kbd>Home</kbd>/<kbd>End</kbd>
+move between sections. Pass `focus="manual"` when an outer system (e.g. the
+search query builder) already owns focus. Sections then keep their native tab
+order and defer entirely to the props you spread onto them.
 
 <Storybook.Demo>
   <Flex gap="md" align="center" wrap="wrap">
@@ -70,6 +72,34 @@ a button and stops its click from bubbling to the chip.
   <Chip.Value onClick={editValue}>Chrome</Chip.Value>
   <Chip.Dismiss onClick={remove} />
 </Chip.Root>
+```
+
+## Truncation
+
+Pass `ellipsis` to a section to truncate it when the chip is narrower than its
+content. The chip never grows past its parent, so constrain it with a layout
+primitive such as `Container`.
+
+<Storybook.Demo>
+  <Container maxWidth="160px">
+    <Chip.Root size="sm">
+      <Chip.Value ellipsis onClick={() => {}}>
+        a-very-long-filter-value-that-truncates
+      </Chip.Value>
+      <Chip.Dismiss onClick={() => {}} />
+    </Chip.Root>
+  </Container>
+</Storybook.Demo>
+
+```jsx
+<Container maxWidth="160px">
+  <Chip.Root size="sm">
+    <Chip.Value ellipsis onClick={editValue}>
+      {value}
+    </Chip.Value>
+    <Chip.Dismiss onClick={remove} />
+  </Chip.Root>
+</Container>
 ```
 
 ## Sizes

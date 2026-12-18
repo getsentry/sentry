@@ -1,16 +1,15 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {isMac} from '@react-aria/utils';
 import {Item, Section} from '@react-stately/collections';
 import type {KeyboardEvent} from '@react-types/shared';
-import {IconClose} from '@sentry/icons/close';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 
 import {Checkbox} from '@sentry/scraps/checkbox';
+import {Chip} from '@sentry/scraps/chip';
 import {HighlightText, type SelectOptionWithKey} from '@sentry/scraps/compactSelect';
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DeviceName} from 'sentry/components/deviceName';
@@ -1396,25 +1395,28 @@ export function SearchQueryBuilderValueCombobox({
           : formatFilterValue({token: token.value, valueType});
 
   const chips = committedValues.map(({value, index}) => (
-    <ValueChip key={`${index}-${value}`}>
-      <Tooltip title={value} showOnlyOnOverflow skipWrapper>
-        <ValueChipLabel
-          type="button"
-          aria-label={t('Edit value: %s', value)}
-          onClick={() => editValue(index)}
-          wrapValues={showAllFilterValues}
-        >
-          {value}
-        </ValueChipLabel>
-      </Tooltip>
-      <ValueChipRemove
-        type="button"
-        aria-label={t('Remove value: %s', value)}
-        onClick={() => removeValue(index)}
-      >
-        <IconClose legacySize="8px" />
-      </ValueChipRemove>
-    </ValueChip>
+    <Container
+      key={`${index}-${value}`}
+      display="flex"
+      flexShrink={0}
+      maxWidth={showAllFilterValues ? '100%' : '200px'}
+    >
+      <Chip.Root size="xs" focus="manual">
+        <Tooltip title={value} showOnlyOnOverflow skipWrapper>
+          <Chip.Value
+            ellipsis
+            aria-label={t('Edit value: %s', value)}
+            onClick={() => editValue(index)}
+          >
+            {value}
+          </Chip.Value>
+        </Tooltip>
+        <Chip.Dismiss
+          aria-label={t('Remove value: %s', value)}
+          onClick={() => removeValue(index)}
+        />
+      </Chip.Root>
+    </Container>
   ));
 
   const valueInput = (
@@ -1535,51 +1537,6 @@ const ValueInputContainer = styled('div')<{wrapValues: boolean}>`
   &:last-child {
     flex: 1 1 ${p => (p.wrapValues ? 'auto' : '0%')};
   }
-`;
-
-const ValueChip = styled('span')`
-  display: inline-flex;
-  align-items: center;
-  gap: ${p => p.theme.space['2xs']};
-  border-radius: ${p => p.theme.radius['2xs']};
-  background-color: ${p => p.theme.tokens.background.transparent.accent.muted};
-  color: ${p => p.theme.tokens.content.accent};
-  padding: 0 ${p => p.theme.space['2xs']};
-  max-width: 100%;
-  white-space: nowrap;
-`;
-
-const chipButton = (p: {theme: Theme}) => css`
-  border: none;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
-  outline: none;
-
-  &:focus-visible {
-    border-radius: ${p.theme.radius['2xs']};
-    box-shadow: 0 0 0 1px ${p.theme.tokens.focus.default};
-  }
-`;
-
-const ValueChipLabel = styled('button')<{wrapValues: boolean}>`
-  display: block;
-  min-width: 0;
-  max-width: ${p => (p.wrapValues ? 'none' : '200px')};
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: inherit;
-  font: inherit;
-  ${chipButton}
-`;
-
-const ValueChipRemove = styled('button')`
-  display: flex;
-  align-items: center;
-  color: ${p => p.theme.tokens.content.secondary};
-  ${chipButton}
 `;
 
 const ValueCount = styled('span')`
