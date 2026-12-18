@@ -895,21 +895,6 @@ def _check_can_link(
             "Try again in a few minutes."
         )
 
-    is_used_elsewhere = (
-        OrganizationIntegration.objects.filter(
-            integration__provider=GitHubIntegrationProvider.key,
-            integration__external_id=str(data["external_id"]),
-        )
-        .exclude(organization_id=organization.id)
-        .exists()
-    )
-    if is_used_elsewhere and not features.has(
-        "organizations:integrations-scm-multi-org", organization=organization
-    ):
-        raise LinkRefused(
-            "This GitHub installation is already in use and can't be connected again."
-        )
-
     if session.expires_at <= timezone.now():
         raise LinkRefused("The request expired.")
     return organization

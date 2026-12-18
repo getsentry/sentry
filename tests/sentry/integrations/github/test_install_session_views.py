@@ -58,7 +58,6 @@ from sentry.utils.sdk import _get_sdk_options
 
 GITHUB_API = "https://api.github.com"
 INSTALLATION_ID = "123456"
-MULTI_ORG_FLAG = "organizations:integrations-scm-multi-org"
 VIEWS = "sentry.integrations.github.install_session_views"
 
 
@@ -865,24 +864,17 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
         self.install(state)
         self.assert_refused()
 
-    def test_already_used_by_another_organization(self) -> None:
+    def test_links_installation_used_by_another_organization(self) -> None:
         integration = self.create_provider_integration(
             provider="github", external_id=INSTALLATION_ID, name="acme-gh"
         )
         integration.add_organization(self.create_organization(name="Rival Inc", slug="rival"))
         state = self.reach_install()
         self.stub_installation()
+        self.install(state)
 
-        with self.feature({MULTI_ORG_FLAG: False}):
-            self.install(state)
-
-        self.assert_refused()
-        assert "rival" not in (self.reload().detail or "").lower()
-
-        self.install_session = self.start()
-        with self.feature(MULTI_ORG_FLAG):
-            self.install(self.reach_install())
-        self.assert_ended(InstallSessionStatus.COMPLETED)
+        session = self.assert_ended(InstallSessionStatus.COMPLETED)
+        assert session.integration_id == integration.id
 
     def test_pending_deletion(self) -> None:
         self.create_organization_integration(
@@ -1123,19 +1115,19 @@ class ExistingInstallationTest(InstallSessionBrowserTestCase):
         assert "different GitHub account" in (session.detail or "")
         self.assert_nothing_linked()
 
-    def test_used_by_another_organization(self) -> None:
+    def test_links_existing_installation_used_by_another_organization(self) -> None:
         integration = self.create_provider_integration(
             provider="github", external_id=INSTALLATION_ID, name="acme-gh"
         )
         integration.add_organization(self.create_organization(name="Rival Inc", slug="rival"))
         self.stub_existing()
+        self.sign_in()
 
-        with self.feature({MULTI_ORG_FLAG: False}):
-            self.sign_in()
-        session = self.assert_ended(InstallSessionStatus.FAILED)
-        assert "already in use" in (session.detail or "")
-        assert b"rival" not in self.page().content.lower()
-        self.assert_nothing_linked()
+        session = self.assert_ended(InstallSessionStatus.COMPLETED)
+        assert session.integration_id == integration.id
+        assert OrganizationIntegration.objects.filter(
+            organization_id=self.org.id, integration=integration
+        ).exists()
 
     def test_already_connected(self) -> None:
         integration = self.create_provider_integration(
@@ -1146,8 +1138,7 @@ class ExistingInstallationTest(InstallSessionBrowserTestCase):
         org_integration.update(config={"kept": True})
         self.stub_existing()
 
-        with self.feature({MULTI_ORG_FLAG: False}):
-            self.sign_in()
+        self.sign_in()
 
         session = self.assert_ended(InstallSessionStatus.COMPLETED)
         assert session.integration_id == integration.id
