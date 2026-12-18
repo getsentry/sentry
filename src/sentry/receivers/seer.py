@@ -13,9 +13,12 @@ from sentry.models.project import Project
 from sentry.seer.autofix.constants import SeerAutomationSource
 from sentry.seer.autofix.trigger import is_issue_eligible_for_seer_automation
 from sentry.seer.autofix.utils import is_seer_seat_or_token_billed_enabled
-from sentry.signals import integration_added, issue_assigned
+from sentry.seer.entrypoints.slack.cache import SlackScmWaitingChats
+from sentry.seer.entrypoints.slack.tasks import resume_after_scm_connect
+from sentry.signals import integration_added, issue_assigned, repos_changed
 from sentry.tasks.seer.autofix import summarize_issue
 from sentry.tasks.seer.investigation import mark_investigation_telemetry_connected
+from sentry.utils.cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -82,3 +85,11 @@ def apply_investigation_connect_requests(
     mark_investigation_telemetry_connected.delay(
         organization_id=organization_id, provider=provider, user_id=user_id
     )
+
+
+@receiver([repos_changed, integration_added], weak=False, dispatch_uid="seer.resume_scm_chats")
+def resume_chats_waiting_for_scm(organization_id: int, **kwargs: Any) -> None:
+    chats = SlackScmWaitingChats.get(organization_id)
+    if chats and cache.add(f"seer:resume_scm_chats:{organization_id}", True, timeout=2):
+        for chat in chats:
+            resume_after_scm_connect.apply_async(args=[organization_id, chat], countdown=2)

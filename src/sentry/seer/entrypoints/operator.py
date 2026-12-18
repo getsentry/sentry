@@ -680,6 +680,10 @@ class SeerAgentOperator[CachePayloadT]:
                     enable_code_mode_tools=enable_code_mode_tools,
                     enable_investigation_tools=enable_investigation_tools,
                     enable_automation_tools=enable_automation_tools,
+                    enable_scm_connect_prompt=not enable_turn_queue
+                    and features.has(
+                        "organizations:ask-seer-scm-connect-prompt", organization, actor=user
+                    ),
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.

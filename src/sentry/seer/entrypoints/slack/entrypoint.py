@@ -4,6 +4,7 @@ import hashlib
 import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
+from urllib.parse import urlencode
 
 import meteorjson as orjson
 
@@ -41,7 +42,11 @@ from sentry.seer.entrypoints.registry import (
     autofix_entrypoint_registry,
     investigation_entrypoint_registry,
 )
-from sentry.seer.entrypoints.slack.cache import SlackSeerAgentReply, SlackSeerAgentReplyCache
+from sentry.seer.entrypoints.slack.cache import (
+    SlackScmWaitingChats,
+    SlackSeerAgentReply,
+    SlackSeerAgentReplyCache,
+)
 from sentry.seer.entrypoints.slack.investigation import SlackInvestigationEntrypoint
 from sentry.seer.entrypoints.slack.messaging import (
     edit_thread_message,
@@ -56,9 +61,10 @@ from sentry.seer.entrypoints.types import (
     SeerAutofixEntrypoint,
     SeerEntrypointKey,
 )
+from sentry.seer.scm_connect import CONNECT_SCM_REPO_PARAM
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import IntegrationError
-from sentry.utils import metrics
+from sentry.utils import json, metrics
 from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
 
@@ -947,6 +953,35 @@ def _next_agent_reply(
             "I sent you a message."
         )
         repo_pr_states: list[RepoPRState] = []
+    elif pending_user_input and pending_user_input.input_type == "connect_scm":
+        from sentry.seer.entrypoints.slack.tasks import resume_after_scm_connect
+
+        key = f"connect_scm:{pending_user_input.id}"
+        if key in replies:
+            return None
+        repo_name = pending_user_input.data.get("repo_name")
+        chat = json.dumps(
+            {
+                "payload": cache_payload,
+                "run_id": state.run_id,
+                "input_id": pending_user_input.id,
+                "repo_name": repo_name,
+            }
+        )
+        SlackScmWaitingChats.add(organization_id, chat)
+        resume_after_scm_connect.apply_async(args=[organization_id, chat], countdown=2)
+        organization = Organization.objects.get_from_cache(id=organization_id)
+        url = organization.absolute_url(
+            f"/settings/{organization.slug}/repos/",
+            query=urlencode({CONNECT_SCM_REPO_PARAM: repo_name or ""}),
+        )
+        summary = (
+            f"<@{cache_payload['slack_user_id']}> I can't access "
+            f"{f'`{repo_name}`' if repo_name else 'your repositories'}. "
+            f"[Connect source control]({url}) and I'll continue once I can, "
+            "or mention me here to carry on without it."
+        )
+        repo_pr_states = []
     elif state.failure_reason == OUT_OF_CREDITS:
         # Replace Seer's plain-text notice with the out-of-credits notification.
         key = _out_of_credits_key(state)
