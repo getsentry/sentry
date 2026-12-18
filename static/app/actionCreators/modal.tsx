@@ -27,6 +27,7 @@ import type {IssueOwnership} from 'sentry/types/group';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
 import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';
 import {widgetViewerModalCss} from 'sentry/views/dashboards/modals/widgetViewerModal/styles';
@@ -40,7 +41,7 @@ type EmailVerificationModalOptions = {actionMessage?: string; onClose?: () => vo
 type InviteMembersModalOptions = {
   initialData?: Array<Partial<InviteRow>>;
   onClose?: () => void;
-  source?: string;
+  source?: InviteModalSource;
 };
 
 export async function openEmailVerification({

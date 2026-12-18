@@ -10,6 +10,7 @@ import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomi
 import {ORG_ROLES} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -22,7 +23,7 @@ import {useInviteModal} from './useInviteModal';
 
 interface InviteMembersModalProps extends ModalRenderProps {
   initialData?: Array<Partial<InviteRow>>;
-  source?: string;
+  source?: InviteModalSource;
 }
 
 export function InviteMembersModal({
