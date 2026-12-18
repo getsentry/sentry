@@ -61,6 +61,7 @@ from sentry.seer.workflows.base import (
     REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
+    IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
     SelectedProjects,
@@ -73,7 +74,7 @@ from sentry.seer.workflows.breached_metrics import (
     get_monitor_project_ids,
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
-from sentry.seer.workflows.issue_events import IssueEventSettings, IssueTrigger
+from sentry.seer.workflows.issue_events import IssueEventSettings
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
