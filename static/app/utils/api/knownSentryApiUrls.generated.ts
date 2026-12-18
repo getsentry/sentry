@@ -96,6 +96,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/alert-rule-workflow/'
   | '/organizations/$organizationIdOrSlug/anomaly-detection/anomaly/'
   | '/organizations/$organizationIdOrSlug/anomaly-detection/anomaly/current/'
+  | '/organizations/$organizationIdOrSlug/anomaly-detection/events/'
   | '/organizations/$organizationIdOrSlug/anomaly-detection/series/current/'
   | '/organizations/$organizationIdOrSlug/anomaly-detection/series/evaluate/'
   | '/organizations/$organizationIdOrSlug/api-keys/'

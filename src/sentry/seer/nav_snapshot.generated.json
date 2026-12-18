@@ -63,6 +63,10 @@
       "path": "/explore/agents/"
     },
     {
+      "crumbs": "Explore → Anomalies",
+      "path": "/explore/anomalies/"
+    },
+    {
       "crumbs": "Explore → Saved Queries",
       "path": "/explore/saved-queries/",
       "when": {
@@ -801,6 +805,7 @@
         "Agents",
         "Automations",
         "Investigations",
+        "Anomalies",
         "Saved Queries",
         "Saved Formulas",
         "Starred Queries"

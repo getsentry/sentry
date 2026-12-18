@@ -2583,6 +2583,7 @@ export function buildRoutes(): RouteObject[] {
       component: make(() => import('sentry/views/explore/errors')),
       children: errorsChildren,
     },
+    {path: 'anomalies/', component: make(() => import('sentry/views/explore/anomalies'))},
     {
       path: 'saved-queries/',
       component: make(() => import('sentry/views/explore/savedQueries')),

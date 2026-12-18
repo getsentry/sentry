@@ -79,6 +79,7 @@ function ExploreSecondaryNavigationImpl() {
   if (investigationsEnabled) {
     navItems.push({label: 'Investigations', badge: 'alpha', to: investigationsPath});
   }
+  navItems.push({label: 'Anomalies', badge: 'alpha', to: `${baseUrl}/anomalies/`});
   if (organization.features.includes('explore-saved-formulas')) {
     navItems.push({
       label: 'Saved Formulas',
@@ -244,6 +245,15 @@ function ExploreSecondaryNavigationImpl() {
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
             )}
+            <SecondaryNavigation.ListItem>
+              <SecondaryNavigation.Link
+                to={`${baseUrl}/anomalies/`}
+                analyticsItemName="explore_anomalies"
+                leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
+              >
+                {t('Anomalies')}
+              </SecondaryNavigation.Link>
+            </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
       ),
