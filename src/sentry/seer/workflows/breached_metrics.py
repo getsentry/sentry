@@ -36,6 +36,7 @@ from sentry.seer.workflows.base import (
     AutomationDefinition,
     ConfigUpdate,
     IgnoredRun,
+    IssueTrigger,
     NoSettings,
     RejectedRun,
     ScopeSelection,
@@ -106,18 +107,7 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
         organization_id = update.config.organization_id
-        triggers = DataConditionGroup.objects.create(
-            organization_id=organization_id,
-            logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
-        )
-        DataCondition.objects.create(
-            condition_group=triggers,
-            type=Condition.FIRST_SEEN_EVENT,
-            comparison=True,
-            condition_result=True,
-        )
-        workflow.when_condition_group = triggers
-        workflow.save(update_fields=["when_condition_group", "date_updated"])
+        self.set_triggers(workflow, [IssueTrigger.ISSUE_CREATED])
         action = Action.objects.create(type=Action.Type.SEER_INVESTIGATION, config={}, data={})
         action_group = DataConditionGroup.objects.create(
             organization_id=organization_id, logic_type=DataConditionGroup.Type.ALL
