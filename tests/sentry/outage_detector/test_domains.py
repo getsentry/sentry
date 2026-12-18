@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import override_settings
 
