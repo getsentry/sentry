@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.replays.lib.cache import AutoCache, BoundedFifoCache, BoundedLRUCache, TimeLimitedCache
+from sentry.replays.lib.cache import AutoCache, BoundedFifoCache, TimeLimitedCache
 
 
 def test_bounded_fifo_cache() -> None:
@@ -27,33 +27,6 @@ def test_bounded_fifo_cache() -> None:
     cache[1] = 1
     assert 1 in cache
     assert 2 not in cache
-    assert 3 in cache
-
-
-def test_bounded_lru_cache() -> None:
-    cache: BoundedLRUCache[int, int] = BoundedLRUCache(maxlen=2)
-
-    with pytest.raises(KeyError):
-        cache[0]
-
-    cache[0] = 0
-    assert cache[0] == 0
-
-    cache[1] = 1
-    cache[2] = 2
-    assert 0 not in cache
-    assert 1 in cache
-    assert 2 in cache
-
-    cache[1]  # Reading keys affects order.
-    cache[3] = 3
-    assert 1 in cache
-    assert 2 not in cache
-    assert 3 in cache
-
-    cache[2] = 2
-    assert 1 not in cache
-    assert 2 in cache
     assert 3 in cache
 
 

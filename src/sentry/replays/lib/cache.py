@@ -53,17 +53,6 @@ class BoundedFifoCache(CacheProtocol[T, U]):
                 self.cache.popitem(last=False)
 
 
-class BoundedLRUCache(BoundedFifoCache[T, U]):
-    """
-    Thread-safe bounded least-recently-used cache implementation.
-    """
-
-    def __getitem__(self, key: T) -> U:
-        with self.lock:
-            self.cache.move_to_end(key)
-            return self.cache[key]
-
-
 class TimeLimitedCache(CacheProtocol[T, U]):
     """
     Time limited cache implementation. Not thread-safe.
