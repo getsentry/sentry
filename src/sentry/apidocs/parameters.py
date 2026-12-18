@@ -853,6 +853,19 @@ Prefix with `-` to sort in descending order.
         many=True,
     )
 
+    PROJECT = OpenApiParameter(
+        name="project",
+        location="query",
+        required=False,
+        type={"type": "array", "items": PROJECT_ID_OR_SLUG_SCHEMA},
+        description="""The IDs or slugs of projects to filter by. Project slugs are unique within each organization. Pass `-1` to include all projects you have access to, plus alerts that aren't connected to any monitor. If you omit this parameter, only alerts on projects owned by teams you're a member of are included, unless the request also filters by `id` or `detector`.
+For example, the following are valid parameters:
+- `/?project=1234&project=56789`
+- `/?project=android&project=javascript-react`
+- `/?project=-1`
+""",
+    )
+
 
 class DetectorWorkflowParams:
     DETECTOR_WORKFLOW_ID = OpenApiParameter(

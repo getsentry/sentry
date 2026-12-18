@@ -47,7 +47,6 @@ from sentry.apidocs.examples.workflow_engine_examples import WorkflowEngineExamp
 from sentry.apidocs.parameters import (
     CursorQueryParam,
     GlobalParams,
-    OrganizationParams,
     VisibilityParams,
     WorkflowParams,
 )
@@ -335,7 +334,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             WorkflowParams.ID,
             WorkflowParams.DETECTOR,
             WorkflowParams.TYPE,
-            OrganizationParams.PROJECT,
+            WorkflowParams.PROJECT,
             VisibilityParams.PER_PAGE,
             CursorQueryParam,
         ],
@@ -464,7 +463,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             WorkflowParams.QUERY,
             WorkflowParams.ID,
-            OrganizationParams.PROJECT,
+            WorkflowParams.PROJECT,
         ],
         responses={
             200: inline_sentry_response_serializer(
@@ -532,7 +531,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             WorkflowParams.QUERY,
             WorkflowParams.ID,
-            OrganizationParams.PROJECT,
+            WorkflowParams.PROJECT,
         ],
         responses={
             200: RESPONSE_SUCCESS,
