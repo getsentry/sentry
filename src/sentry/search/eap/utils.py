@@ -410,6 +410,11 @@ ATTRIBUTE_NAME_LIMIT = 10_000
 MAX_ATTRIBUTE_NAME_PAGES = 3
 
 
+def escape_like(value: str) -> str:
+    """Escape LIKE wildcards so Snuba's `value_substring_match` matches `value` literally."""
+    return re.sub(r"([\\%_])", r"\\\1", value)
+
+
 def _attribute_names_request(
     meta: RequestMeta,
     attr_type: AttributeKey.Type.ValueType,
@@ -454,7 +459,7 @@ def attribute_name_exists(
                 meta,
                 attr_type,
                 [name],
-                value_substring_match=name,
+                value_substring_match=escape_like(name),
                 offset=page * ATTRIBUTE_NAME_LIMIT,
             )
         )

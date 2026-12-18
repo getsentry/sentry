@@ -100,6 +100,7 @@ from sentry.search.eap.utils import (
     can_expose_attribute,
     can_expose_attribute_to_api,
     check_attribute_names_exist,
+    escape_like,
     get_deprecated_source_internal_names,
     get_secondary_aliases,
     is_internal_sentry_convention_attribute,
@@ -1048,7 +1049,7 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
                     limit=limit,
                     page_token=PageToken(offset=offset),
                     type=attr_type,
-                    value_substring_match=value_substring_match,
+                    value_substring_match=escape_like(value_substring_match),
                     intersecting_attributes_filter=query_filter,
                 )
 
@@ -1566,7 +1567,7 @@ class TraceItemAttributeValuesAutocompletionExecutor:
         rpc_request = TraceItemAttributeValuesRequest(
             meta=meta,
             key=key if key is not None else self.attribute_key,
-            value_substring_match=query,
+            value_substring_match=escape_like(query),
             limit=self.limit,
             page_token=PageToken(offset=self.offset),
         )
