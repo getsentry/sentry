@@ -176,18 +176,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             case _:
                 assert_never(selection)
 
-        connections = DetectorWorkflow.objects.filter(workflow_id=config.backing_workflow_id)
-        existing = set(connections.values_list("detector_id", flat=True))
-        if existing != wanted:
-            connections.exclude(detector_id__in=wanted).delete()
-            DetectorWorkflow.objects.bulk_create(
-                [
-                    DetectorWorkflow(
-                        workflow_id=config.backing_workflow_id, detector_id=detector_id
-                    )
-                    for detector_id in sorted(wanted - existing)
-                ]
-            )
+        if self.connect_monitors(config.backing_workflow_id, wanted) != wanted:
             update.mark_related_changed()
 
         filters = SeerWorkflowFilters.parse_obj(config.filters)
