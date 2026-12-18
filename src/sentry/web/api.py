@@ -183,6 +183,16 @@ def oauth_authorization_server(request: HttpRequest) -> HttpResponse:
 
 
 @control_silo_view
+def seer_mcp_client(request: HttpRequest) -> HttpResponse:
+    from django.http import JsonResponse
+
+    from sentry.integrations.custom_mcp.oauth import CLIENT_PATH, client_metadata
+    from sentry.utils.http import absolute_uri
+
+    return JsonResponse({"client_id": absolute_uri(CLIENT_PATH), **client_metadata()})
+
+
+@control_silo_view
 @ai_machine_readable
 def oauth_protected_resource(request: HttpRequest) -> HttpResponse:
     payload = {

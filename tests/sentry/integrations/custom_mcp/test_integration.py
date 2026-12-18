@@ -1,5 +1,7 @@
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
+import responses
 from django.urls import reverse
 from urllib3.response import HTTPResponse
 
@@ -84,3 +86,72 @@ class CustomMcpTest(APITestCase):
         assert len(servers) == 2
         assert servers[integration_id]["name"] == "Handbook"
         assert servers[integration_id]["initial_name"] == "Docs"
+
+    @responses.activate
+    def test_automatic_authorization_and_retry(self) -> None:
+        self.start()
+        resource = self.data["url"]
+        issuer = "https://login.example.com"
+        responses.get(
+            "https://docs.example.com/.well-known/oauth-protected-resource/mcp",
+            json={"resource": resource, "authorization_servers": [issuer]},
+        )
+        responses.get(
+            issuer + "/.well-known/oauth-authorization-server",
+            json={
+                "issuer": issuer,
+                "authorization_endpoint": issuer + "/start",
+                "registration_endpoint": issuer + "/new",
+                "token_endpoint": issuer + "/token",
+                "code_challenge_methods_supported": ["S256"],
+            },
+        )
+        responses.post(issuer + "/new", json={"client_id": "registered"})
+        responses.post(
+            issuer + "/token",
+            json={"access_token": "never-public", "refresh_token": "rotate", "expires_in": 300},
+        )
+        self.verify.return_value = HTTPResponse(body=b'{"error":"auth"}', status=200)
+        for attempt in range(2):
+            redirect = self.client.post(self.url, {"name": "Docs", "url": resource}, format="json")
+            assert redirect.data["status"] == "stay", redirect.data
+            query = parse_qs(urlsplit(redirect.data["data"]["oauthUrl"]).query)
+            assert query["client_id"] == ["registered"]
+            assert query["resource"] == [resource]
+            assert query["code_challenge_method"] == ["S256"]
+            if not attempt:
+                bad = self.client.post(
+                    self.url, {"code": "unused", "state": "forged"}, format="json"
+                )
+                assert bad.status_code == 400
+                assert not Integration.objects.filter(provider="custom-mcp").exists()
+        self.verify.return_value = HTTPResponse(body=b'{"tool_count":7}', status=200)
+        saved = self.client.post(
+            self.url, {"code": "ok", "state": query["state"][0]}, format="json"
+        )
+        assert saved.status_code == 200, saved.data
+        assert "never-public" not in str(saved.data)
+        assert "rotate" not in str(saved.data)
+        installation = Integration.objects.get(provider="custom-mcp")
+        assert installation.metadata["refresh_token"] == "rotate"
+
+        self.start()
+        redirect = self.client.post(
+            self.url,
+            {
+                "integrationId": installation.id,
+                "name": "Docs",
+                "url": resource,
+                "auth": "oauth",
+                "clientId": "registered",
+                "issuer": issuer,
+                "reconnect": True,
+            },
+            format="json",
+        )
+        state = parse_qs(urlsplit(redirect.data["data"]["oauthUrl"]).query)["state"][0]
+        installation.update(metadata={**installation.metadata, "revision": "edited"})
+        stale = self.client.post(self.url, {"code": "new", "state": state}, format="json")
+        assert stale.status_code == 400
+        installation.refresh_from_db()
+        assert installation.metadata["revision"] == "edited"

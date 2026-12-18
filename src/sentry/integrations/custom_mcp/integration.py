@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import secrets
+import time
 import uuid
 from collections.abc import Mapping, MutableMapping
 from typing import Any
@@ -18,6 +20,7 @@ from sentry.integrations.base import (
     IntegrationMetadata,
     IntegrationProvider,
 )
+from sentry.integrations.custom_mcp import oauth
 from sentry.integrations.custom_mcp.client import FLAG, installations, require_https, verify
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
@@ -43,13 +46,20 @@ class Credentials(serializers.Serializer):
     name = serializers.CharField(max_length=100)
     description = serializers.CharField(max_length=500, allow_blank=True, default="")
     url = serializers.CharField(max_length=2048)
-    auth = serializers.ChoiceField(choices=["auto", "none", "bearer", "basic"], default="auto")
+    auth = serializers.ChoiceField(
+        choices=["auto", "none", "bearer", "basic", "oauth", "client_credentials"], default="auto"
+    )
     integrationId = serializers.IntegerField(min_value=1, required=False)
     token = serializers.CharField(max_length=16384, allow_blank=True, default="")
     username = serializers.CharField(max_length=256, allow_blank=True, default="")
     password = serializers.CharField(
         max_length=4096, allow_blank=True, default="", trim_whitespace=False
     )
+    clientId = serializers.CharField(max_length=2048, allow_blank=True, default="")
+    clientSecret = serializers.CharField(max_length=4096, allow_blank=True, default="")
+    issuer = serializers.CharField(max_length=2048, allow_blank=True, default="")
+    scope = serializers.CharField(max_length=2048, allow_blank=True, default="")
+    reconnect = serializers.BooleanField(default=False)
     headers = serializers.ListField(child=Header(), max_length=32, default=list)
 
 
@@ -59,12 +69,14 @@ def prepare(data: dict[str, Any], org_id: int) -> dict[str, Any]:
         raise IntegrationConfigurationError("Use headers for credentials and remove the URL query.")
     old = {}
     external_id = uuid.uuid4().hex
+    previous_revision = None
     if ident := data.pop("integrationId", None):
         installed = installations(org_id, ident)
         if not installed:
             raise IntegrationConfigurationError("This installation no longer exists.")
         external_id = installed[0].external_id
         config = installed[0].metadata
+        previous_revision = config["revision"]
         if config.get("url") == data["url"]:
             old = config
         # Keep the Code Mode namespace stable even if the display name changes.
@@ -91,7 +103,33 @@ def prepare(data: dict[str, Any], org_id: int) -> dict[str, Any]:
         data.pop("token")
     elif not data["token"]:
         raise IntegrationConfigurationError("Enter a bearer token for this server.")
-    return {**data, "external_id": external_id, "headers": headers, "revision": uuid.uuid4().hex}
+    reconnect = data.pop("reconnect")
+    if data["auth"] in ("oauth", "client_credentials", "auto"):
+        if (
+            old.get("auth") == data["auth"]
+            and old.get("issuer") == data["issuer"]
+            and old.get("clientId") == data["clientId"]
+            and not data["clientSecret"]
+        ):
+            data["clientSecret"] = old.get("clientSecret", "")
+            if not reconnect and old.get("scope") == data["scope"] and old.get("token"):
+                data = {**old, **data}
+    else:
+        for field in ("clientId", "clientSecret", "scope", "issuer"):
+            data.pop(field)
+    return {
+        **data,
+        "external_id": external_id,
+        "headers": headers,
+        "previous_revision": previous_revision,
+        "revision": uuid.uuid4().hex,
+    }
+
+
+class Callback(serializers.Serializer):
+    code = serializers.CharField(max_length=8192)
+    state = serializers.CharField(max_length=128)
+    iss = serializers.CharField(required=False, max_length=2048)
 
 
 class InitialData(serializers.Serializer):
@@ -111,8 +149,8 @@ class CredentialsStep:
                 return {"initial": {**installation.get_config_data(), "integrationId": str(ident)}}
         return {}
 
-    def get_serializer_cls(self) -> type:
-        return Credentials
+    def get_serializer_cls(self) -> None:
+        return None
 
     def handle_post(
         self, validated_data: Any, pipeline: IntegrationPipeline, request: HttpRequest
@@ -128,12 +166,63 @@ class CredentialsStep:
                 and not superuser_has_permission(request, ["org:integrations"])
             ):
                 return PipelineStepResult.error("You need permission to manage integrations.")
-            config = prepare(validated_data, pipeline.organization.id)
-            result = verify(config)
+            if not isinstance(validated_data, dict):
+                return PipelineStepResult.error("Expected server settings.")
+            pending = pipeline.fetch_state("oauth")
+            pipeline.bind_state("oauth", None)
+            if "code" in validated_data:
+                callback = Callback(data=validated_data)
+                callback.is_valid(raise_exception=True)
+                answer = callback.validated_data
+                if (
+                    not pending
+                    or time.time() - pending.pop("started") > 600
+                    or not secrets.compare_digest(
+                        pending.pop("state").encode(), answer["state"].encode()
+                    )
+                    or answer.get("iss", pending["issuer"]) != pending["issuer"]
+                ):
+                    raise IntegrationConfigurationError(
+                        "Authorization expired or invalid. Start again."
+                    )
+                config = pending
+                oauth.exchange(config, "authorization_code", answer["code"])
+                result = verify(config)
+            else:
+                form = Credentials(data=validated_data)
+                form.is_valid(raise_exception=True)
+                config = prepare(form.validated_data, pipeline.organization.id)
+                result = (
+                    verify(config)
+                    if config["auth"] not in ("oauth", "client_credentials") or config.get("token")
+                    else {"error": "auth"}
+                )
+                if result.get("error") == "auth" and config["auth"] in (
+                    "auto",
+                    "oauth",
+                    "client_credentials",
+                ):
+                    for field in ("token", "refresh_token", "expires"):
+                        config.pop(field, None)
+                    redirect = oauth.begin(config, result.get("resource_metadata"))
+                    if redirect:
+                        pipeline.bind_state("oauth", config)
+                        return PipelineStepResult.stay({"oauthUrl": redirect})
+                    result = verify(config)
             if result.get("error") == "auth":
                 raise IntegrationConfigurationError(
                     "Authentication failed. Check your credentials and try again."
                 )
+            # An OAuth popup may stay open while another admin edits or removes the server.
+            if previous := config.pop("previous_revision"):
+                if not any(
+                    item.external_id == config["external_id"]
+                    and item.metadata.get("revision") == previous
+                    for item in installations(pipeline.organization.id)
+                ):
+                    raise IntegrationConfigurationError(
+                        "This installation has changed. Reopen the settings and try again."
+                    )
         except IntegrationConfigurationError as exc:
             return PipelineStepResult.error(str(exc))
         pipeline.bind_state("config", {**config, "toolCount": result["tool_count"]})
@@ -152,7 +241,17 @@ class CustomMcpIntegration(IntegrationInstallation):
         return {
             **{
                 k: config[k]
-                for k in ("name", "url", "description", "auth", "toolCount", "username")
+                for k in (
+                    "name",
+                    "url",
+                    "description",
+                    "auth",
+                    "toolCount",
+                    "username",
+                    "clientId",
+                    "issuer",
+                    "scope",
+                )
                 if k in config
             },
             "headerKeys": list(config.get("headers", {})),
@@ -215,7 +314,7 @@ class CustomMcpOrgMonitoringProvider(OrgMonitoringProvider):
                 integration_id=integration.id,
                 url=config["url"],
                 auth_method=config["auth"],
-                refreshable=False,
+                refreshable=config["auth"] in ("oauth", "client_credentials"),
                 custom_mcp={
                     "organization_id": organization.id,
                     "name": integration.name,
