@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
+import sentry_sdk
+from sentry_sdk import traces
+from sentry_sdk.scope import Scope
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
@@ -837,16 +840,8 @@ def build_investigation_thread_context(
     *, organization_id: int, integration_id: int, channel_id: str, thread_ts: str
 ) -> str | None:
     """Describes the investigation a Slack thread belongs to, for the Seer Agent, or None if it has none."""
-    thread = (
-        NotificationThread.objects.filter(
-            key_type=NotificationSource.SEER_INVESTIGATION_CONCLUSION,
-            object_type=NotificationThreadObjectType.INVESTIGATION,
-            integration_id=integration_id,
-            target_id=channel_id,
-            thread_identifier=thread_ts,
-        )
-        .order_by("-date_added")
-        .first()
+    thread = _find_investigation_thread(
+        integration_id=integration_id, channel_id=channel_id, thread_ts=thread_ts
     )
     if thread is None:
         return None
@@ -862,6 +857,67 @@ def build_investigation_thread_context(
     if investigation.summary:
         lines.append(f"Summary: {investigation.summary}")
     return "\n".join(lines)
+
+
+def record_investigation_reaction(
+    *,
+    organization_id: int,
+    integration_id: int,
+    channel_id: str,
+    message_ts: str,
+    feedback_type: str,
+) -> bool:
+    """
+    Records a :+1: or :-1: on an investigation's Slack alert, or returns False if the message
+    isn't one.
+
+    The span joins the Sentry conversation of the workflow run the alert announced: Seer uses the
+    run's ID as its conversation ID, and its online evals read a run's feedback from there.
+    """
+    thread = _find_investigation_thread(
+        integration_id=integration_id, channel_id=channel_id, thread_ts=message_ts
+    )
+    run_id = (thread.provider_data or {}).get("announced_run_id") if thread else None
+    if (
+        thread is None
+        or not run_id
+        or not Notebook.objects.filter(
+            id=thread.object_id, organization_id=organization_id
+        ).exists()
+    ):
+        return False
+    with sentry_sdk.isolation_scope():
+        # Its own trace, always sampled: backend tasks are sampled too rarely to keep feedback.
+        traces.new_trace()
+        Scope.set_custom_sampling_context({"sample_rate": 1.0})
+        traces.start_span(
+            name=f"slack_reaction {feedback_type}",
+            attributes={
+                "sentry.op": "gen_ai.feedback",
+                "gen_ai.conversation.id": run_id,
+                "workflow.run_id": run_id,
+                "seer.feedback.source": "slack_reaction",
+                "seer.feedback.value": feedback_type,
+            },
+            parent_span=None,
+        ).end()
+    return True
+
+
+def _find_investigation_thread(
+    *, integration_id: int, channel_id: str, thread_ts: str
+) -> NotificationThread | None:
+    return (
+        NotificationThread.objects.filter(
+            key_type=NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+            object_type=NotificationThreadObjectType.INVESTIGATION,
+            integration_id=integration_id,
+            target_id=channel_id,
+            thread_identifier=thread_ts,
+        )
+        .order_by("-date_added")
+        .first()
+    )
 
 
 def _get_install(*, integration_id: int, organization_id: int) -> SlackIntegration | None:
