@@ -125,6 +125,22 @@ export function entranceAnimation(entrance: ArtworkEntrance, toLength: ToLength)
   `;
 }
 
+/**
+ * Keeps a layer hidden until `frame`, then turns it on at once, the way the
+ * composition pops its effects on once everything has landed.
+ */
+export function appearAnimation(frame: number) {
+  const hidden = keyframes`
+    from, to {
+      opacity: 0;
+    }
+  `;
+
+  return css`
+    animation: ${hidden} ${framesToSeconds(frame)} linear 1;
+  `;
+}
+
 interface ArtworkEntranceState {
   /** The entrance is running, rather than holding its first frame. */
   isPlaying: boolean;

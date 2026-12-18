@@ -251,6 +251,25 @@ describe('AnimatedIllustration', () => {
     expect(wizard).toHaveStyle({animationPlayState: 'running'});
   });
 
+  it('plays a hidden effect in step with its character, then lets it take hover', async () => {
+    render(<AnimatedIllustration />);
+    setInView(true);
+    endAnimation(screen.getByTestId('artwork-island'));
+
+    const wizard = getCharacter('wizard');
+    const blast = getCharacter('wizard-blast');
+    expect(blast).not.toHaveAttribute('data-artwork-hit');
+
+    await userEvent.hover(wizard);
+    expect(wizard).toHaveStyle({animationPlayState: 'running'});
+    expect(blast).toHaveStyle({animationPlayState: 'running'});
+    await userEvent.unhover(wizard);
+    expect(blast).toHaveStyle({animationPlayState: 'paused'});
+
+    endAnimation(blast.closest('[data-artwork-layer]')!);
+    expect(blast).toHaveAttribute('data-artwork-hit', 'wizard');
+  });
+
   it('holds the island and background until every image loads, then starts both', async () => {
     jest.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
     render(

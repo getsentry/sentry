@@ -10,10 +10,14 @@ import platform02Image from 'sentry-images/brandPageLayout/animated/platform-02.
 import runningErrorImage from 'sentry-images/brandPageLayout/animated/running-error.avif';
 import seerImage from 'sentry-images/brandPageLayout/animated/seer.avif';
 import sentryImage from 'sentry-images/brandPageLayout/animated/sentry.avif';
+import spwdBackgroundImage from 'sentry-images/brandPageLayout/animated/spwd-background.avif';
+import spwdImage from 'sentry-images/brandPageLayout/animated/spwd.avif';
 import thumbsUpImage from 'sentry-images/brandPageLayout/animated/thumbs-up.avif';
 import trashFireImage from 'sentry-images/brandPageLayout/animated/trash-fire.avif';
 import ufoCrashImage from 'sentry-images/brandPageLayout/animated/ufo-crash.avif';
+import ufoBlastImage from 'sentry-images/brandPageLayout/animated/ufo-blast.avif';
 import ufoImage from 'sentry-images/brandPageLayout/animated/ufo.avif';
+import wizardBlastImage from 'sentry-images/brandPageLayout/animated/wizard-blast.avif';
 import wizardImage from 'sentry-images/brandPageLayout/animated/wizard.avif';
 
 import {EASY_EASE, type ArtworkEntrance} from './artworkEntrance';
@@ -35,10 +39,17 @@ interface ArtworkPlacement {
   width: number;
   x: number;
   y: number;
+  /** Frame when the layer turns on, after everything else has landed. */
+  appearFrame?: number;
   drift?: {x?: number; y?: number};
   /** A move of its own, after or on top of the island pan. */
   entrance?: ArtworkEntrance;
   fps?: number;
+  /**
+   * Another layer whose hover and playback this one shares, so the two halves
+   * of a split sprite swap frames together.
+   */
+  playsWith?: string;
 }
 
 type ArtworkLayer = ArtworkPlacement &
@@ -124,6 +135,36 @@ export const ARTWORK_LAYERS: readonly ArtworkLayer[] = [
     playback: 'static',
   },
   {
+    id: 'spwd-background',
+    plane: 'island',
+    src: spwdBackgroundImage,
+    x: 1180.39,
+    y: 51.83,
+    width: 125.03,
+    height: 142.02,
+    frames: 1,
+    playback: 'static',
+    entrance: {from: {y: -264.1}, startFrame: 25, landFrame: 30, landEase: EASY_EASE},
+  },
+  {
+    id: 'spwd',
+    plane: 'island',
+    src: spwdImage,
+    x: 1223.41,
+    y: 104.84,
+    width: 285.08,
+    height: 259.03,
+    frames: 1,
+    playback: 'static',
+    entrance: {
+      from: {y: -442.3},
+      startFrame: 18,
+      landFrame: 26,
+      landEase: EASY_EASE,
+      overshoot: {y: 30.23, settleFrame: 29, ease: EASY_EASE},
+    },
+  },
+  {
     id: 'error',
     plane: 'island',
     src: errorImage,
@@ -161,12 +202,25 @@ export const ARTWORK_LAYERS: readonly ArtworkLayer[] = [
     id: 'wizard',
     plane: 'island',
     src: wizardImage,
+    x: 1569.99,
+    y: 131.8,
+    width: 316.97,
+    height: 302.69,
+    frames: 2,
+    playback: 'hover',
+  },
+  {
+    id: 'wizard-blast',
+    plane: 'island',
+    src: wizardBlastImage,
     x: 1393,
     y: 104.83,
-    width: 493.96,
+    width: 320.97,
     height: 329.66,
     frames: 2,
     playback: 'hover',
+    playsWith: 'wizard',
+    appearFrame: 33,
   },
   {
     id: 'ufo',
@@ -175,17 +229,29 @@ export const ARTWORK_LAYERS: readonly ArtworkLayer[] = [
     x: 2361.31,
     y: 112.78,
     width: 231.08,
-    height: 371,
+    height: 171,
     frames: 2,
     playback: 'hover',
-    // Starts high enough to hide its tractor beam above the page.
     entrance: {
-      from: {y: -500},
+      from: {y: -332.52},
       startFrame: 20,
       landFrame: 26,
       landEase: [0.0791, 0, 0.2366, 1],
       overshoot: {y: 50.9, settleFrame: 31, ease: [0.611, 0, 0.8706, 1]},
     },
+  },
+  {
+    id: 'ufo-blast',
+    plane: 'island',
+    src: ufoBlastImage,
+    x: 2368.31,
+    y: 198.78,
+    width: 206.07,
+    height: 285,
+    frames: 2,
+    playback: 'hover',
+    playsWith: 'ufo',
+    appearFrame: 38,
   },
   {
     id: 'seer',
@@ -254,7 +320,8 @@ export const ARTWORK_LAYERS: readonly ArtworkLayer[] = [
     height: 347.68,
     frames: 2,
     playback: 'idle',
-    drift: {x: 37, y: -29},
+    // Bobs straight down first, so it never backs up along its flight path.
+    drift: {y: 24},
     entrance: {
       from: {x: 569.61, y: -432.78},
       startFrame: 17,

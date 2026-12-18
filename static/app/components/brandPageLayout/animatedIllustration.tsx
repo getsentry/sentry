@@ -6,6 +6,7 @@ import {Container} from '@sentry/scraps/layout';
 
 import {paperCutMask} from './art';
 import {
+  appearAnimation,
   entranceAnimation,
   framesToSeconds,
   ISLAND_PAN,
@@ -23,22 +24,25 @@ import {useArtworkActivity} from './useArtworkActivity';
 
 type Layer = (typeof ARTWORK_LAYERS)[number];
 
+function layerEntrance(layer: Layer) {
+  if (layer.entrance) {
+    return entranceAnimation(layer.entrance, (value, axis) =>
+      axis === 'x'
+        ? `${(value / layer.width) * 100}%`
+        : `${(value / layer.height) * 100}%`
+    );
+  }
+  return layer.appearFrame === undefined ? undefined : appearAnimation(layer.appearFrame);
+}
+
 const LAYER_ENTRANCES = new Map(
-  ARTWORK_LAYERS.flatMap(layer =>
-    layer.entrance
-      ? [
-          [
-            layer.id,
-            entranceAnimation(layer.entrance, (value, axis) =>
-              axis === 'x'
-                ? `${(value / layer.width) * 100}%`
-                : `${(value / layer.height) * 100}%`
-            ),
-          ] as const,
-        ]
-      : []
-  )
+  ARTWORK_LAYERS.flatMap(layer => {
+    const entrance = layerEntrance(layer);
+    return entrance ? [[layer.id, entrance] as const] : [];
+  })
 );
+
+const LAYERS_BY_ID = new Map(ARTWORK_LAYERS.map(layer => [layer.id, layer]));
 
 const ISLAND_ENTRANCE = entranceAnimation(ISLAND_PAN, (value, axis) =>
   axis === 'x'
@@ -56,6 +60,9 @@ export function AnimatedIllustration() {
   const {state: entrance, setState: setEntrance} = useArtworkEntrance();
   const [loadedAssets, setLoadedAssets] = useState<ReadonlySet<string>>(new Set());
   const [hoveredLayers, setHoveredLayers] = useState<ReadonlySet<string>>(new Set());
+  const [finishedEntrances, setFinishedEntrances] = useState<ReadonlySet<string>>(
+    new Set()
+  );
   const isReady = loadedAssets.size === ARTWORK_LAYERS.length;
   const shouldPlay = isReady && isActive;
   const isIslandEntering = !reducedMotion && !entrance.isSettled;
@@ -74,18 +81,40 @@ export function AnimatedIllustration() {
     );
   }, []);
 
-  const renderLayer = (layer: Layer) => (
-    <IllustrationLayer
-      key={layer.id}
-      layer={layer}
-      hasIslandLanded={entrance.isSettled}
-      isActive={isActive}
-      isHovered={hoveredLayers.has(layer.id)}
-      entrancePlayState={entrancePlayState}
-      reducedMotion={reducedMotion}
-      onAssetLoad={onAssetLoad}
-    />
-  );
+  const onEntranceEnd = useCallback((id: string) => {
+    setFinishedEntrances(previous =>
+      previous.has(id) ? previous : new Set(previous).add(id)
+    );
+  }, []);
+
+  const hasEntered = (layer: Layer) =>
+    LAYER_ENTRANCES.has(layer.id)
+      ? reducedMotion || finishedEntrances.has(layer.id)
+      : layer.plane !== 'island' || entrance.isSettled;
+
+  const renderLayer = (layer: Layer) => {
+    // Split sprites follow their leader, so both halves swap frames in step.
+    const leader = LAYERS_BY_ID.get(layer.playsWith ?? layer.id) ?? layer;
+    return (
+      <IllustrationLayer
+        key={layer.id}
+        layer={layer}
+        hasEntered={hasEntered(layer)}
+        isEntering={
+          LAYER_ENTRANCES.has(layer.id) &&
+          !reducedMotion &&
+          !finishedEntrances.has(layer.id)
+        }
+        isLeaderReady={hasEntered(leader)}
+        isActive={isActive}
+        isHovered={hoveredLayers.has(leader.id)}
+        entrancePlayState={entrancePlayState}
+        reducedMotion={reducedMotion}
+        onAssetLoad={onAssetLoad}
+        onEntranceEnd={onEntranceEnd}
+      />
+    );
+  };
 
   return (
     <Container
@@ -161,32 +190,33 @@ export function AnimatedIllustration() {
 
 interface IllustrationLayerProps {
   entrancePlayState: 'running' | 'paused';
-  hasIslandLanded: boolean;
+  hasEntered: boolean;
   isActive: boolean;
+  isEntering: boolean;
   isHovered: boolean;
+  /** The layer whose playback this one follows has entered. */
+  isLeaderReady: boolean;
   layer: Layer;
   onAssetLoad: (id: string) => void;
+  onEntranceEnd: (id: string) => void;
   reducedMotion: boolean;
 }
 
 function IllustrationLayer({
   entrancePlayState,
-  hasIslandLanded,
+  hasEntered,
   isActive,
+  isEntering,
   isHovered,
+  isLeaderReady,
   layer,
   onAssetLoad,
+  onEntranceEnd,
   reducedMotion,
 }: IllustrationLayerProps) {
-  const [hasFinishedEntrance, setHasFinishedEntrance] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
   const image = useRef<HTMLImageElement>(null);
-  const ownEntrance = LAYER_ENTRANCES.get(layer.id);
-  const isEntering = Boolean(ownEntrance) && !hasFinishedEntrance && !reducedMotion;
-  const hasEntered = ownEntrance
-    ? hasFinishedEntrance
-    : layer.plane !== 'island' || hasIslandLanded;
-  const canPlay = hasEntered && !hasFailed && isActive;
+  const canPlay = isLeaderReady && !hasFailed && isActive;
   const isPlaying = canPlay && (layer.playback === 'idle' || isHovered);
   const animationPlayState = isPlaying ? 'running' : 'paused';
 
@@ -205,10 +235,10 @@ function IllustrationLayer({
       top={`${(layer.y / ARTWORK_HEIGHT) * 100}%`}
       width={`${(layer.width / ARTWORK_WIDTH) * 100}%`}
       height={`${(layer.height / ARTWORK_HEIGHT) * 100}%`}
-      $entrance={isEntering ? ownEntrance : undefined}
+      $entrance={isEntering ? LAYER_ENTRANCES.get(layer.id) : undefined}
       onAnimationEnd={event => {
         if (event.target === event.currentTarget) {
-          setHasFinishedEntrance(true);
+          onEntranceEnd(layer.id);
         }
       }}
       style={{
@@ -230,7 +260,9 @@ function IllustrationLayer({
         <ArtworkSprite
           ref={image}
           src={layer.src}
-          data-artwork-hit={layer.frames > 1 ? layer.id : undefined}
+          data-artwork-hit={
+            layer.frames > 1 && hasEntered ? (layer.playsWith ?? layer.id) : undefined
+          }
           alt=""
           draggable={false}
           decoding="async"
