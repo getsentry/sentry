@@ -256,6 +256,13 @@ describe('TimeSeriesWidgetVisualization', () => {
       return series?.filter(item => item.type === 'line') as LineSeriesOption[];
     }
 
+    function lowConfidenceStretches() {
+      const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+      return series?.filter(
+        item => item.type === 'custom' && item.id !== LOW_CONFIDENCE_AREAS_NAME
+      );
+    }
+
     it('plots low-confidence buckets in the same series as the rest of the data', () => {
       render(
         <TimeSeriesWidgetVisualization
@@ -265,10 +272,19 @@ describe('TimeSeriesWidgetVisualization', () => {
       );
 
       expect(plottedLines()).toHaveLength(1);
-      expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
+      expect(plottedLines()[0]?.lineStyle).toBeUndefined();
+      expect(lowConfidenceStretches()?.map(item => item.data)).toEqual([
+        [[expect.any(Number), expect.any(Number)]],
+      ]);
     });
 
-    it('keeps several lines solid', () => {
+    it('does not mark low-confidence stretches by default', () => {
+      render(<TimeSeriesWidgetVisualization plottables={lowConfidencePlottables} />);
+
+      expect(lowConfidenceStretches()).toEqual([]);
+    });
+
+    it('marks the low confidence stretches of each line', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={[
@@ -288,7 +304,15 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      expect(plottedLines().map(item => item.lineStyle)).toEqual([undefined, undefined]);
+      expect(
+        lowConfidenceStretches()?.map(item => [
+          item.name,
+          (item.data as unknown[]).length,
+        ])
+      ).toEqual([
+        [lowConfidencePlottables[0]!.name, 1],
+        ['p50(span.duration)', 0],
+      ]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {
