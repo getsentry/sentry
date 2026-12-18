@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -15,6 +15,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
+import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
@@ -188,6 +189,8 @@ function Graph({
   });
   const [interval] = useChartInterval();
 
+  const [legendSelection, setLegendSelection] = useState<LegendSelection>({});
+
   const chartInfo = useMemo(() => {
     const isTopEvents = defined(topEventsLimit);
     const rawSeries = [
@@ -346,6 +349,8 @@ function Graph({
           ) : showChart ? (
             <ChartVisualization
               key={chartRemountKey}
+              legendSelection={legendSelection}
+              onLegendSelectionChange={setLegendSelection}
               chartInfo={chartInfo}
               droppedData={droppedData.band}
               plottables={plottables}

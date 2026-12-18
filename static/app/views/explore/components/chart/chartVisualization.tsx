@@ -18,6 +18,7 @@ import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {markDelayedData} from 'sentry/utils/timeSeries/markDelayedData';
 import {usePrevious} from 'sentry/utils/usePrevious';
+import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
 import type {Anomalies} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
@@ -44,7 +45,13 @@ interface ChartVisualizationProps {
   droppedData?: DroppedDataProps;
   isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
+  /**
+   * Which legend items are toggled on. Pass it with `onLegendSelectionChange`
+   * to keep the selection when the chart remounts, e.g. on a chart type change.
+   */
+  legendSelection?: LegendSelection;
   onAnnotationClick?: AnnotationClickHandler;
+  onLegendSelectionChange?: (selection: LegendSelection) => void;
   /**
    * Overrides the plottables derived from `chartInfo`, e.g. when several
    * aggregates are plotted on the same chart.
@@ -126,7 +133,9 @@ export function ChartVisualization({
   droppedData,
   isAnnotationsLoading,
   isDroppedDataLoading = false,
+  legendSelection,
   onAnnotationClick,
+  onLegendSelectionChange,
   pinnedAnnotations,
   plottables: plottablesOverride,
   showConfidence,
@@ -199,6 +208,8 @@ export function ChartVisualization({
         pinnedAnnotations={activeAnnotations.pinnedAnnotations}
         isAnnotationsLoading={activeAnnotations.isAnnotationsLoading}
         onAnnotationClick={onAnnotationClick}
+        legendSelection={legendSelection}
+        onLegendSelectionChange={onLegendSelectionChange}
         renderTooltipSeriesDetails={renderTooltipSeriesDetails}
         showConfidence={showConfidence}
         tooltipLimit={tooltipLimit}
