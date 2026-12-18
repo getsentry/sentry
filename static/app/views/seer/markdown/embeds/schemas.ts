@@ -1182,16 +1182,27 @@ export const SEER_EMBED_SCHEMAS = {
   },
 } as const satisfies Record<string, SeerEmbedSchema>;
 
+export const mcpWriteSchema = z.object({
+  server: z.string().min(1),
+  tool: z.string().min(1),
+  arguments: z.record(z.string(), z.unknown()),
+});
+
 export const STRUCTURED_SEER_EMBED_SCHEMAS = {
   agentWriteApproval: {
-    description: 'Request browser-session approval for Sentry API write scopes.',
+    description: 'Request approval for Sentry API write scopes or a single MCP call.',
     level: ['block'],
-    schema: z.object({
-      inputId: z.string().uuid(),
-      requiredScopes: z.array(z.enum(API_ACCESS_SCOPES)).min(1),
-      sessionId: z.string().min(1),
-      status: z.enum(['pending', 'approved', 'rejected']),
-    }),
+    schema: z
+      .object({
+        inputId: z.string().uuid(),
+        requiredScopes: z.array(z.enum(API_ACCESS_SCOPES)),
+        mcp: mcpWriteSchema.optional(),
+        sessionId: z.string().min(1),
+        status: z.enum(['pending', 'approved', 'rejected']),
+      })
+      .refine(data =>
+        data.mcp ? !data.requiredScopes.length : data.requiredScopes.length > 0
+      ),
   },
 } as const satisfies Record<string, SeerEmbedSchema>;
 
