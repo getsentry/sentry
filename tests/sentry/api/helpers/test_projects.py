@@ -1,7 +1,14 @@
 import pytest
 from rest_framework import serializers
 
-from sentry.api.helpers.projects import ProjectIdOrSlugField, parse_id_or_slug_params
+from sentry.api.helpers.projects import (
+    ProjectIdOrSlugField,
+    ProjectResolutionError,
+    parse_id_or_slug_params,
+    resolve_projects_by_identifiers,
+)
+from sentry.auth.access import NoAccess, SystemAccess
+from sentry.testutils.cases import TestCase
 
 
 class TestParseIdOrSlugParams:
@@ -75,3 +82,57 @@ class TestProjectIdOrSlugField:
             field.to_internal_value("foo bar")
 
         assert "Enter a valid slug" in str(error.value)
+
+
+class TestResolveProjectsByIdentifiers(TestCase):
+    def test_resolves_mixed_ids_and_slugs_in_input_order(self) -> None:
+        first = self.create_project(organization=self.organization, slug="alpha")
+        second = self.create_project(organization=self.organization, slug="beta")
+
+        resolved = resolve_projects_by_identifiers(
+            [first.id, "beta"],
+            self.organization,
+            SystemAccess(),
+            scopes=("project:read",),
+        )
+
+        assert [project.id for project in resolved] == [first.id, second.id]
+
+    def test_rejects_missing_or_invalid_identifiers(self) -> None:
+        with pytest.raises(ProjectResolutionError, match="Invalid project"):
+            resolve_projects_by_identifiers(
+                ["foo bar"],
+                self.organization,
+                SystemAccess(),
+                scopes=("project:read",),
+            )
+        with pytest.raises(ProjectResolutionError, match="Invalid project"):
+            resolve_projects_by_identifiers(
+                ["missing"],
+                self.organization,
+                SystemAccess(),
+                scopes=("project:read",),
+            )
+
+    def test_requires_project_scope(self) -> None:
+        project = self.create_project(organization=self.organization)
+
+        with pytest.raises(ProjectResolutionError, match="Insufficient access to project"):
+            resolve_projects_by_identifiers(
+                [project.slug],
+                self.organization,
+                NoAccess(),
+                scopes=("project:read",),
+            )
+
+    def test_slug_only_rejects_ids(self) -> None:
+        project = self.create_project(organization=self.organization)
+
+        with pytest.raises(ProjectResolutionError, match="Invalid project"):
+            resolve_projects_by_identifiers(
+                [project.id],
+                self.organization,
+                SystemAccess(),
+                scopes=("project:read",),
+                id_allowed=False,
+            )
