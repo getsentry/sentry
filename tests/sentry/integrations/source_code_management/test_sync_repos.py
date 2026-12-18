@@ -1,3 +1,6 @@
+import errno
+import socket
+import ssl
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -9,12 +12,15 @@ from taskbroker_client.retry import RetryTaskError
 from sentry import audit_log
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
+from sentry.exceptions import RestrictedIPAddress
 from sentry.integrations.github.integration import GitHubIntegrationProvider
 from sentry.integrations.github_enterprise.integration import GitHubEnterpriseIntegrationProvider
 from sentry.integrations.gitlab.integration import GitlabIntegration
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.perforce.client import PerforceConfigurationError
 from sentry.integrations.perforce.integration import PerforceIntegrationProvider
+from sentry.integrations.perforce.p4protocol.protocol import P4Exception
 from sentry.integrations.services.repository.impl import DatabaseBackedRepositoryService
 from sentry.integrations.source_code_management import sync_repos as sync_repos_module
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
@@ -26,6 +32,7 @@ from sentry.integrations.source_code_management.repo_sync_status import (
     get_status,
     record_sync_requested,
 )
+from sentry.integrations.source_code_management.repository import RepositoryIntegration
 from sentry.integrations.source_code_management.sync_repos import (
     create_repos_batch,
     sync_repos_for_org,
@@ -1988,12 +1995,13 @@ class GitHubIsBrokenIntegrationErrorTestCase(IntegrationTestCase):
         super().setUp()
         self.installation = self.integration.get_installation(organization_id=self.organization.id)
 
-    def test_forbidden_ip_allow_list_returns_unauthorized(self, _: MagicMock) -> None:
+    def test_forbidden_ip_allow_list_returns_ip_allow_list(self, _: MagicMock) -> None:
         exc = ApiForbiddenError(
-            '{"message":"the org has an IP allow list enabled, '
-            'and your IP address is not permitted"}'
+            '{"message":"Although you appear to have the correct authorization credentials, '
+            "the `acme` organization has an IP allow list enabled, and 192.0.2.1 is not "
+            'permitted to access this resource."}'
         )
-        assert self.installation.is_broken_integration_error(exc) == "unauthorized"
+        assert self.installation.is_broken_integration_error(exc) == "ip_allow_list"
 
     def test_forbidden_suspended_returns_installation_suspended(self, _: MagicMock) -> None:
         exc = ApiForbiddenError('{"message":"This installation has been suspended"}')
@@ -2065,8 +2073,14 @@ class GHEIsBrokenIntegrationErrorTestCase(TestCase):
         self.installation = self.integration.get_installation(organization_id=self.organization.id)
 
     def test_forbidden_returns_unauthorized(self) -> None:
-        exc = ApiForbiddenError("IP allow list")
+        exc = ApiForbiddenError("some other 403")
         assert self.installation.is_broken_integration_error(exc) == "unauthorized"
+
+    def test_forbidden_ip_allow_list_returns_ip_allow_list(self) -> None:
+        exc = ApiForbiddenError(
+            '{"message":"the `acme` organization has an IP allow list enabled"}'
+        )
+        assert self.installation.is_broken_integration_error(exc) == "ip_allow_list"
 
     def test_forbidden_suspended_returns_installation_suspended(self) -> None:
         exc = ApiForbiddenError('{"message":"This installation has been suspended"}')
@@ -2319,3 +2333,172 @@ class SyncReposForOrgPerforceTestCase(TestCase):
             assert Repository.objects.filter(
                 organization_id=self.organization.id, external_id="//depot"
             ).exists()
+
+    @patch("sentry.integrations.perforce.client.PerforceClient.get_depots")
+    def test_unreachable_server_halts_without_retry(self, mock_get_depots: MagicMock) -> None:
+        mock_get_depots.side_effect = _perforce_connect_error(TimeoutError("timed out"))
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Repository.objects.count() == 0
+
+
+def _perforce_connect_error(cause: Exception) -> ApiError:
+    """The ApiError the Perforce client raises when it can't open a connection, with its chain."""
+    try:
+        try:
+            raise cause
+        except Exception as e:
+            raise P4Exception(f"connect to server failed; check P4PORT. {e}")
+    except P4Exception as e:
+        try:
+            raise ApiError(f"Failed to connect to Perforce: {e}")
+        except ApiError as api_error:
+            return api_error
+
+
+def _perforce_command_error(message: str) -> IntegrationError:
+    """The IntegrationError Perforce's get_repositories raises when the server rejects a command."""
+    try:
+        try:
+            raise P4Exception(message)
+        except P4Exception as e:
+            raise IntegrationError(f"Failed to fetch repositories from Perforce: {e}")
+    except IntegrationError as integration_error:
+        return integration_error
+
+
+@control_silo_test
+class IsCustomerFixableTestCase(TestCase):
+    """Tests for RepositoryIntegration.is_customer_fixable and is_customer_hosted."""
+
+    def _installation(self, provider: str, **metadata: Any) -> RepositoryIntegration:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider=provider,
+            external_id=f"{provider}:1",
+            metadata=metadata,
+        )
+        installation = integration.get_installation(organization_id=self.organization.id)
+        assert isinstance(installation, RepositoryIntegration)
+        return installation
+
+    def test_unreachable_saas_host_is_not_customer_fixable(self) -> None:
+        github = self._installation("github")
+        gitlab_cloud = self._installation("gitlab", base_url="https://gitlab.com")
+
+        for installation in (github, gitlab_cloud):
+            assert not installation.is_customer_hosted()
+            assert not installation.is_customer_fixable("host_unreachable")
+            assert not installation.is_customer_fixable("host_timeout")
+            assert installation.is_customer_fixable("ip_allow_list")
+
+    def test_unreachable_customer_host_is_customer_fixable(self) -> None:
+        gitlab_self_managed = self._installation("gitlab", base_url="https://gitlab.example.com")
+        perforce = self._installation(
+            "perforce", p4port="ssl:perforce.example.com:1666", user="sentry-bot"
+        )
+
+        for installation in (gitlab_self_managed, perforce):
+            assert installation.is_customer_hosted()
+            assert installation.is_customer_fixable("host_unreachable")
+            assert installation.is_customer_fixable("host_timeout")
+
+    def test_transient_reasons_are_not_customer_fixable(self) -> None:
+        installation = self._installation("perforce", p4port="perforce.example.com:1666")
+
+        assert not installation.is_customer_fixable("rate_limited")
+        assert not installation.is_customer_fixable("connection_reset")
+
+
+@control_silo_test
+class PerforceIsBrokenIntegrationErrorTestCase(TestCase):
+    """Tests for the PerforceIntegration.is_broken_integration_error override."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration = self.create_integration(
+            organization=self.organization,
+            provider="perforce",
+            name="Perforce",
+            external_id="perforce-org-1-abcdef12",
+            metadata={"p4port": "ssl:perforce.example.com:1666", "user": "sentry-bot"},
+        )
+        self.installation = self.integration.get_installation(organization_id=self.organization.id)
+
+    def test_timeout_returns_host_timeout(self) -> None:
+        exc = _perforce_connect_error(TimeoutError("timed out"))
+        assert self.installation.is_broken_integration_error(exc) == "host_timeout"
+
+    def test_refused_connection_returns_host_unreachable(self) -> None:
+        exc = _perforce_connect_error(ConnectionRefusedError("refused"))
+        assert self.installation.is_broken_integration_error(exc) == "host_unreachable"
+
+    def test_unknown_host_returns_host_unreachable(self) -> None:
+        exc = _perforce_connect_error(socket.gaierror("Name or service not known"))
+        assert self.installation.is_broken_integration_error(exc) == "host_unreachable"
+
+    def test_disallowed_address_returns_configuration_error(self) -> None:
+        exc = _perforce_connect_error(RestrictedIPAddress("10.0.0.1 is not allowed"))
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_settings_mismatch_returns_configuration_error(self) -> None:
+        exc = PerforceConfigurationError(
+            "Failed to connect to Perforce (SSL issue): The fingerprint for the server does "
+            "not match the trusted fingerprint."
+        )
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_expired_session_returns_identity_not_valid(self) -> None:
+        exc = _perforce_command_error("Your session has expired, please login again.")
+        assert self.installation.is_broken_integration_error(exc) == "identity_not_valid"
+
+    def test_invalid_password_returns_identity_not_valid(self) -> None:
+        exc = _perforce_command_error("Perforce password (P4PASSWD) invalid or unset.")
+        assert self.installation.is_broken_integration_error(exc) == "identity_not_valid"
+
+    def test_failed_login_returns_unauthorized(self) -> None:
+        exc = ApiUnauthorized("Failed to authenticate with Perforce: bad password")
+        assert self.installation.is_broken_integration_error(exc) == "unauthorized"
+
+    def test_untrusted_certificate_returns_configuration_error(self) -> None:
+        exc = _perforce_connect_error(ssl.SSLCertVerificationError("certificate verify failed"))
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_dropped_ssl_connection_not_terminal(self) -> None:
+        exc = _perforce_connect_error(ssl.SSLEOFError("EOF occurred in violation of protocol"))
+        assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_reset_connection_returns_connection_reset(self) -> None:
+        exc = _perforce_connect_error(ConnectionResetError("reset by peer"))
+        assert self.installation.is_broken_integration_error(exc) == "connection_reset"
+
+    def test_local_os_error_not_terminal(self) -> None:
+        exc = _perforce_connect_error(OSError(errno.ENOSPC, "No space left on device"))
+        assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_unreachable_network_returns_host_unreachable(self) -> None:
+        exc = _perforce_connect_error(OSError(errno.ENETUNREACH, "Network is unreachable"))
+        assert self.installation.is_broken_integration_error(exc) == "host_unreachable"
+
+    def test_ssl_message_without_trust_mismatch_not_terminal(self) -> None:
+        client = self.installation.get_client()
+        with pytest.raises(ApiError) as exc_info:
+            client._raise_for_connection_error("SSL receive failed.")
+        assert not isinstance(exc_info.value, PerforceConfigurationError)
+
+    def test_fingerprint_mismatch_raises_configuration_error(self) -> None:
+        client = self.installation.get_client()
+        with pytest.raises(PerforceConfigurationError):
+            client._raise_for_connection_error(
+                "The fingerprint for the server does not match the trusted fingerprint."
+            )
+
+    def test_other_command_error_not_terminal(self) -> None:
+        exc = _perforce_command_error("Request too large (over 500000)")
+        assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_other_error_not_terminal(self) -> None:
+        assert self.installation.is_broken_integration_error(RuntimeError("boom")) is None

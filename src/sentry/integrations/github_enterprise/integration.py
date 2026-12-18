@@ -27,6 +27,7 @@ from sentry.integrations.github.constants import (
 from sentry.integrations.github.integration import (
     GitHubIntegrationProvider,
     build_repository_query,
+    is_ip_allow_list_error,
     token_mint_status,
 )
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
@@ -237,6 +238,9 @@ class GitHubEnterpriseIntegration(
             return True
         return False
 
+    def is_customer_hosted(self) -> bool:
+        return True
+
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         mint_status = token_mint_status(exc)
         # The app was uninstalled on GitHub's side, so the installation token
@@ -252,6 +256,8 @@ class GitHubEnterpriseIntegration(
                 return "rate_limited"
             if "suspended" in str(exc):
                 return "installation_suspended"
+            if is_ip_allow_list_error(exc):
+                return "ip_allow_list"
             return "unauthorized"
         return super().is_broken_integration_error(exc)
 
