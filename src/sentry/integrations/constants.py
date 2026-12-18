@@ -19,3 +19,5 @@ class SlackScope(StrEnum):
     """Allows the bot to read mentions in app messages."""
     ASSISTANT_WRITE = "assistant:write"
     """Allows the bot to act as a Slack Agent."""
+    CHANNELS_MANAGE = "channels:manage"
+    """Allows the bot to create public channels and invite people to them. Optional."""

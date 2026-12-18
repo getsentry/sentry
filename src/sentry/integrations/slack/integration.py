@@ -237,6 +237,20 @@ class SlackIntegration(
             )
         return has_scope
 
+    def create_channel(self, *, name: str) -> str | None:
+        """
+        Create a public channel and return its ID. Returns None when the installer declined the
+        optional channels:manage scope, so callers carry on without a channel.
+        """
+        if not self.has_scope(SlackScope.CHANNELS_MANAGE):
+            return None
+        try:
+            response = self.get_client().conversations_create(name=name)
+        except SlackApiError as e:
+            translate_slack_api_error(e)
+            return None
+        return response["channel"]["id"]
+
     def has_history_scope(self, channel_id: str) -> bool:
         return workspace.has_history_scope(
             integration_id=self.model.id,
