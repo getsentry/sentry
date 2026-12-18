@@ -134,6 +134,8 @@ class BitbucketForgeConfigureLinkEndpoint(ForgeRemoteEndpoint):
                 "link": build_forge_configure_link(
                     integration.external_id, organization.id, organization.slug
                 ),
-                "organization": {"slug": organization.slug, "name": organization.name},
+                # Only what the viewer typed: the workspace admin may not be a member
+                # of the organization.
+                "organization": {"slug": organization.slug},
             }
         )

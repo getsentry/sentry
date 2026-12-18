@@ -94,10 +94,7 @@ class BitbucketForgeConfigureLinkEndpointTest(APITestCase):
             "external_id": WORKSPACE_UUID,
             "organization_id": self.organization.id,
         }
-        assert response.data["organization"] == {
-            "slug": self.organization.slug,
-            "name": self.organization.name,
-        }
+        assert response.data["organization"] == {"slug": self.organization.slug}
 
     @responses.activate
     def test_requires_an_organization(self, mock_verify: MagicMock) -> None:
