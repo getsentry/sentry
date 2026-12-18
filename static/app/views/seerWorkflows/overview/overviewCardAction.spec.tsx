@@ -160,6 +160,37 @@ describe('OverviewCardAction', () => {
     expect(postRequest).not.toHaveBeenCalled();
   });
 
+  it('does not continue when the loaded run does not match the overview card', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 2,
+          sentry_run_id: 'run-2',
+          billing_feature: 1,
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="needs_investigation" />, {
+      organization,
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Plan'}));
+
+    expect(await screen.findByRole('button', {name: 'Create Plan'})).toBeEnabled();
+    expect(postRequest).not.toHaveBeenCalled();
+  });
+
   it('opens Seer instead of creating a plan for a single run', async () => {
     const postRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/',
@@ -306,6 +337,45 @@ describe('OverviewCardAction', () => {
     expect(trackAnalytics).toHaveBeenCalledWith(
       'coding_integration.send_to_agent_clicked',
       expect.objectContaining({provider: 'claude_code', source: 'overview'})
+    );
+  });
+
+  it('does not hand a legacy run off to a coding agent', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="needs_investigation" />, {
+      organization,
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'More Seer options'}));
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', {name: 'Send to Claude Agent'})
+    );
+
+    expect(
+      await screen.findByText('Start a new Autofix run to continue.')
+    ).toBeInTheDocument();
+    expect(postRequest).not.toHaveBeenCalled();
+    expect(trackAnalytics).not.toHaveBeenCalledWith(
+      'coding_integration.send_to_agent_clicked',
+      expect.anything()
     );
   });
 

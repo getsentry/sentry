@@ -118,6 +118,33 @@ export function useNextAction({
     }
   );
 
+  const verifyRunCanContinue = useCallback(async () => {
+    const autofixQuery = explorerAutofixApiOptions(organization.slug, run.groupId);
+    try {
+      const response = await queryClient.fetchQuery({...autofixQuery, staleTime: 0});
+      const runState = response.json.autofix;
+
+      if (!matchesAutofixRunId(runState, run.seerRunId)) {
+        toast.error(t('This Autofix run is no longer current. Refresh and try again.'));
+        return false;
+      }
+      if (isLegacyAutofixRun(runState)) {
+        toast.error(t('Start a new Autofix run to continue.'));
+        return false;
+      }
+      return true;
+    } catch (error) {
+      const detail = (error as RequestError)?.responseJSON?.detail;
+      toast.error(
+        typeof detail === 'string'
+          ? detail
+          : t('Seer could not verify this Autofix run. Refresh and try again.')
+      );
+      queryClient.removeQueries({queryKey: autofixQuery.queryKey, exact: true});
+      return false;
+    }
+  }, [organization.slug, queryClient, run.groupId, run.seerRunId]);
+
   const trigger = useCallback(async () => {
     setIsDispatched(true);
     trackAnalytics('autofix.overview.action_clicked', {
@@ -128,14 +155,7 @@ export function useNextAction({
       section: sectionKey,
     });
     try {
-      const autofixQuery = explorerAutofixApiOptions(organization.slug, run.groupId);
-      await queryClient.fetchQuery({...autofixQuery, staleTime: 0});
-      const runState = queryClient.getQueryData(autofixQuery.queryKey)?.json.autofix;
-      if (
-        matchesAutofixRunId(runState, run.seerRunId) &&
-        isLegacyAutofixRun(runState ?? null)
-      ) {
-        toast.error(t('Start a new Autofix run to continue.'));
+      if (!(await verifyRunCanContinue())) {
         setIsDispatched(false);
         return;
       }
@@ -168,7 +188,8 @@ export function useNextAction({
     run.groupId,
     run.seerRunId,
     sectionKey,
+    verifyRunCanContinue,
   ]);
 
-  return {autofix, config, isDispatched, trigger};
+  return {autofix, config, isDispatched, trigger, verifyRunCanContinue};
 }
