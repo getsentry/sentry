@@ -19,10 +19,13 @@ class IntegrationCellService(RpcService):
 
     @cell_rpc_method(resolve=ByOrganizationId(), return_none_if_mapping_not_found=True)
     @abstractmethod
-    def clear_integration_references(self, *, organization_id: int, integration_id: int) -> None:
+    def clear_integration_references(
+        self, *, organization_id: int, integration_id: int, organization_integration_id: int
+    ) -> None:
         """
-        Removes the cell's references to an integration after an organization has uninstalled.
-        Called for every delivery of the deletion outbox, so it must be idempotent.
+        Removes the cell's references to an integration after an organization has uninstalled:
+        repository links, code mappings and code owners, Seer settings, and default Slack
+        channels.
         """
 
 

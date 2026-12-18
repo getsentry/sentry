@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
+from django.db import router, transaction
+
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.options.project_option import ProjectOption
 
@@ -27,14 +29,16 @@ def get_default_channel(
 
 
 def clear_default_channels(*, organization_id: int, integration_id: int) -> None:
-    options: list[OrganizationOption | ProjectOption] = [
-        *OrganizationOption.objects.filter(
-            organization_id=organization_id, key=SLACK_DEFAULT_CHANNEL_OPTION
-        ),
-        *ProjectOption.objects.filter(
-            project__organization_id=organization_id, key=SLACK_DEFAULT_CHANNEL_OPTION
-        ),
-    ]
-    for option in options:
-        if (option.value or {}).get("integration_id") == integration_id:
-            option.delete()
+    # Lock the rows so a channel switched to another integration meanwhile isn't deleted.
+    with transaction.atomic(router.db_for_write(ProjectOption)):
+        options: list[OrganizationOption | ProjectOption] = [
+            *OrganizationOption.objects.select_for_update().filter(
+                organization_id=organization_id, key=SLACK_DEFAULT_CHANNEL_OPTION
+            ),
+            *ProjectOption.objects.select_for_update(of=("self",)).filter(
+                project__organization_id=organization_id, key=SLACK_DEFAULT_CHANNEL_OPTION
+            ),
+        ]
+        for option in options:
+            if (option.value or {}).get("integration_id") == integration_id:
+                option.delete()
