@@ -6,7 +6,8 @@ UUID in its metadata, which is how the two are matched.
 
 Each organization moves on its own. Its link to the Connect integration is pointed at
 the Forge integration in place, so it keeps its ID and config, then the organization's
-repositories, code mappings, external actors and external issues are moved in its cell.
+repositories, code mappings, external actors and external issues are moved in its cell,
+and the repository webhooks the Connect app created for it are deleted.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import logging
 from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
+from urllib.parse import quote
 
 from django.db import IntegrityError, router, transaction
 from django.utils import timezone
@@ -22,6 +24,7 @@ from django.utils import timezone
 from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.integrations.bitbucket.client import BitbucketApiClient, BitbucketConnectAuth
 from sentry.integrations.bitbucket.forge.invocation import braced_uuid
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -29,6 +32,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.repository import repository_service
 from sentry.integrations.services.repository.model import RepointIntegrationOp
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
@@ -41,6 +45,7 @@ LINKED_STATUSES = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
 # Set in a Forge integration's debug data once the moves of the organizations linked
 # through Connect are queued.
 CONNECT_MOVES_QUEUED_KEY = "connect_moves_queued"
+REPOSITORY_PROVIDER = f"integrations:{PROVIDER}"
 DELETING_STATUSES = (ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS)
 
 
@@ -258,7 +263,7 @@ def finish_move_to_forge(org_integration_id: int) -> bool:
 
     Returns whether there was a move to finish. Safe to run again: the cell update
     changes nothing the second time, and the link's marker is only cleared once it
-    has succeeded.
+    and the webhook deletion have succeeded. Raises ApiError when Bitbucket fails.
     """
     org_integration = OrganizationIntegration.objects.get_or_none(id=org_integration_id)
     if org_integration is None:
@@ -287,6 +292,10 @@ def finish_move_to_forge(org_integration_id: int) -> bool:
         )
         metrics.incr("bitbucket.forge.move.refused_by_cell")
         return False
+
+    delete_connect_repository_webhooks(
+        org_integration.organization_id, connect_integration_id, org_integration.integration_id
+    )
 
     config = {
         key: value
@@ -320,6 +329,56 @@ def finish_move_to_forge(org_integration_id: int) -> bool:
     )
     metrics.incr("bitbucket.forge.move.finished")
     return True
+
+
+def delete_connect_repository_webhooks(
+    organization_id: int, connect_integration_id: int, forge_integration_id: int
+) -> None:
+    """Deletes the webhooks the Connect app created on the organization's repositories,
+    which have moved to the Forge integration. Pushes reach the Forge app through its
+    own events.
+
+    Raises ApiError when Bitbucket fails, for the caller to retry. A webhook that is
+    already gone counts as deleted.
+    """
+    connect_integration = Integration.objects.get_or_none(id=connect_integration_id)
+    shared_secret = (
+        connect_integration.metadata.get("shared_secret") if connect_integration else None
+    )
+    # Once the Connect app is uninstalled, Bitbucket rejects its credentials and the
+    # webhooks can't be deleted.
+    client = (
+        BitbucketApiClient(BitbucketConnectAuth.for_integration(connect_integration))
+        if connect_integration is not None
+        and connect_integration.status == ObjectStatus.ACTIVE
+        and shared_secret
+        else None
+    )
+    repositories = repository_service.get_repositories(
+        organization_id=organization_id,
+        integration_id=forge_integration_id,
+        providers=[REPOSITORY_PROVIDER],
+    )
+    for repository in repositories:
+        webhook_id = repository.config.get("webhook_id")
+        name = repository.config.get("name")
+        if not webhook_id:
+            continue
+        if client is not None and name:
+            try:
+                client.delete(f"/2.0/repositories/{name}/hooks/{quote(webhook_id, safe='')}")
+            except ApiError as e:
+                # Already deleted.
+                if e.code != 404:
+                    raise
+        repository_service.update_repository_config(
+            organization_id=organization_id,
+            id=repository.id,
+            config_updates={},
+            config_deletions=["webhook_id"],
+            expected_config={"webhook_id": webhook_id},
+        )
+        metrics.incr("bitbucket.forge.move.webhook_deleted")
 
 
 def _record(outcome: MoveOutcome) -> MoveOutcome:

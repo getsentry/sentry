@@ -3,6 +3,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
+import responses
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.forge.migration import (
@@ -19,13 +20,18 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
 WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
+WEBHOOK_ID = "{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}"
+WEBHOOK_URL = (
+    "https://api.bitbucket.org/2.0/repositories/acme/repo/hooks/"
+    "%7Baaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee%7D"
+)
 OTHER_WORKSPACE_UUID = "{11111111-2222-3333-4444-555555555555}"
 
 
@@ -230,6 +236,72 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
         assert find_unfinished_moves(self.forge) == [self.org_integration.id]
         with assume_test_silo_mode(SiloMode.CELL):
             assert Repository.objects.get(id=self.repo.id).integration_id == self.connect.id
+
+
+@control_silo_test
+class ConnectCleanupTest(ForgeMigrationTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.repo = self.create_repo(
+                project=self.project,
+                provider="integrations:bitbucket",
+                integration_id=self.connect.id,
+            )
+            self.repo.update(config={"name": "acme/repo", "webhook_id": WEBHOOK_ID})
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+
+    def webhook_id(self) -> object:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return Repository.objects.get(id=self.repo.id).config.get("webhook_id")
+
+    @responses.activate
+    def test_deletes_the_connect_webhooks_with_the_connect_credentials(self) -> None:
+        responses.delete(WEBHOOK_URL, status=204)
+
+        assert finish_move_to_forge(self.org_integration.id)
+
+        assert self.webhook_id() is None
+        assert responses.calls[0].request.headers["Authorization"].startswith("JWT ")
+
+    @responses.activate
+    def test_a_webhook_already_gone_counts_as_deleted(self) -> None:
+        responses.delete(WEBHOOK_URL, status=404)
+
+        finish_move_to_forge(self.org_integration.id)
+
+        assert self.webhook_id() is None
+        assert find_unfinished_moves(self.forge) == []
+
+    @responses.activate
+    def test_keeps_the_move_unfinished_when_bitbucket_fails(self) -> None:
+        responses.delete(WEBHOOK_URL, status=503)
+
+        with pytest.raises(ApiError):
+            finish_move_to_forge(self.org_integration.id)
+
+        assert self.webhook_id() == WEBHOOK_ID
+        assert find_unfinished_moves(self.forge) == [self.org_integration.id]
+
+    @responses.activate
+    def test_finishes_without_bitbucket_once_connect_was_uninstalled(self) -> None:
+        # The uninstalled hook disables the integration and keeps its credentials.
+        self.connect.update(status=ObjectStatus.DISABLED)
+
+        assert finish_move_to_forge(self.org_integration.id)
+
+        assert not responses.calls
+        assert self.webhook_id() is None
+        assert find_unfinished_moves(self.forge) == []
+
+    @responses.activate
+    def test_an_auth_failure_keeps_the_webhook(self) -> None:
+        responses.delete(WEBHOOK_URL, status=401)
+
+        with pytest.raises(ApiError):
+            finish_move_to_forge(self.org_integration.id)
+
+        assert self.webhook_id() == WEBHOOK_ID
 
 
 @control_silo_test
