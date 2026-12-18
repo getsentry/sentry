@@ -58,10 +58,12 @@ export function ChecklistLayout({children}: {children: ReactNode}) {
 }
 
 /**
- * Whose setup this is: the Sentry mark, then the organization's name.
+ * Whose setup this is: the Sentry mark, then the organization's name. For
+ * members who can change the logo, all of it opens the logo modal.
  */
 function OrganizationMark() {
-  return (
+  const organization = useOrganization();
+  const mark = (
     <Flex align="center" gap="md" minWidth="0">
       <IconSentry size="lg" />
       <Flex align="center" gap="xs" minWidth="0">
@@ -69,27 +71,16 @@ function OrganizationMark() {
         <Text aria-hidden size="xl" variant="muted">
           /
         </Text>
-        <OrganizationName />
+        {/* Regular weight even inside the button, which would make it bold. */}
+        <Text size="xl" variant="muted" bold={false} ellipsis>
+          {organization.name}
+        </Text>
       </Flex>
     </Flex>
   );
-}
-
-/**
- * The organization's name, which opens the logo modal for members who can
- * change it.
- */
-function OrganizationName() {
-  const organization = useOrganization();
-  // Regular weight even inside the button, which would make it bold.
-  const name = (
-    <Text size="xl" variant="muted" bold={false} ellipsis>
-      {organization.name}
-    </Text>
-  );
 
   if (!organization.access.includes('org:write')) {
-    return name;
+    return mark;
   }
 
   // The hint is part of the button's name, so screen readers hear what the
@@ -99,7 +90,7 @@ function OrganizationName() {
     <RevealOnHover minWidth="0">
       <Button variant="transparent" size="zero" onClick={openOrganizationAvatarModal}>
         <Flex align="center" gap="md" minWidth="0">
-          {name}
+          {mark}
           <RevealOnHover.Action>
             <Flex align="center" gap="xs">
               <IconEdit aria-hidden size="xs" variant="muted" />
