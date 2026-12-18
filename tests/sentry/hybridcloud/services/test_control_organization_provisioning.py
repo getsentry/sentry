@@ -106,6 +106,13 @@ class TestControlOrganizationProvisioning(TestControlOrganizationProvisioningBas
             rpc_org_slug=rpc_org_slug, user_id=self.provision_user.id
         )
 
+    def test_organization_provisioning_with_async_default(self) -> None:
+        with self.options({"hybridcloud.outbox.async_flush_by_default.enabled": True}):
+            rpc_org_slug = self.provision_organization()
+        self.assert_slug_reservation_and_org_exist(
+            rpc_org_slug=rpc_org_slug, user_id=self.provision_user.id
+        )
+
     def test_organization_already_provisioned_for_different_user(self) -> None:
         user = self.create_user()
         conflicting_slug = self.provisioning_args.provision_options.slug
@@ -172,6 +179,23 @@ class TestControlOrganizationProvisioningSlugUpdates(TestControlOrganizationProv
                 cell_name=self.cell_name,
             )
         )
+
+        assert updated_org_slug_res.slug == "newsantry"
+        self.assert_slug_reservation_and_org_exist(
+            rpc_org_slug=updated_org_slug_res, user_id=self.provision_user.id
+        )
+
+    def test_updates_exact_slug_with_async_default(self) -> None:
+        org_slug_res = self.provision_organization()
+        with self.options({"hybridcloud.outbox.async_flush_by_default.enabled": True}):
+            updated_org_slug_res = (
+                control_organization_provisioning_rpc_service.update_organization_slug(
+                    organization_id=org_slug_res.organization_id,
+                    desired_slug="newsantry",
+                    require_exact=True,
+                    cell_name=self.cell_name,
+                )
+            )
 
         assert updated_org_slug_res.slug == "newsantry"
         self.assert_slug_reservation_and_org_exist(
