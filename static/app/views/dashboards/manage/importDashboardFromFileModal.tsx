@@ -1,5 +1,5 @@
 import {Fragment, useState} from 'react';
-import {useNavigate} from 'react-router';
+import {useNavigate, type Path} from 'react-router';
 import {css} from '@emotion/react';
 import {IconUpload} from '@sentry/icons/upload';
 
@@ -23,8 +23,8 @@ import {Wrapper} from 'sentry/views/discover/table/quickContext/styles';
 
 export interface ImportDashboardFromFileModalProps {
   api: Client;
+  location: Pick<Path, 'search'>;
   organization: Organization;
-  search: string;
 }
 
 // Internal feature - no specs written.
@@ -34,7 +34,7 @@ export function ImportDashboardFromFileModal({
   Footer,
   organization,
   api,
-  search,
+  location,
 }: ModalRenderProps & ImportDashboardFromFileModalProps) {
   const navigate = useNavigate();
   const [dashboardData, setDashboardData] = useState('');
@@ -94,7 +94,7 @@ export function ImportDashboardFromFileModal({
       pathname: normalizeUrl(
         `/organizations/${organization.slug}/dashboards/${dashboardId}/`
       ),
-      search,
+      search: location.search,
     });
   };
 

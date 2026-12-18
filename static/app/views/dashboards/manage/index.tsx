@@ -80,7 +80,7 @@ export default function ManageDashboards() {
   useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const {search} = useLocation();
+  const location = useLocation();
   const api = useApi();
   const hasPrebuiltDashboards = organization.features.includes(
     'dashboards-prebuilt-insights-dashboards'
@@ -303,6 +303,7 @@ export default function ManageDashboards() {
     <DashboardTable
       dashboards={dashboards}
       organization={organization}
+      location={location}
       onDashboardsChange={invalidateDashboards}
       isLoading={isLoading}
       isOnlyPrebuilt={isOnlyPrebuilt}
@@ -366,7 +367,7 @@ export default function ManageDashboards() {
                             {...props}
                             organization={organization}
                             api={api}
-                            search={search}
+                            location={location}
                           />
                         ),
                         {closeEvents: 'escape-key', modalCss}

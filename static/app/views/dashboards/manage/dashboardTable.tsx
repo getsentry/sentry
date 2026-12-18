@@ -1,4 +1,4 @@
-import {createPath, useLocation} from 'react-router';
+import {createPath, type Path} from 'react-router';
 import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
@@ -58,6 +58,7 @@ const serializeDashboardSort = createSerializer({sort: parseAsScalar});
 type Props = {
   dashboards: DashboardListItem[] | undefined;
   isOnlyPrebuilt: boolean;
+  location: Path;
   onDashboardsChange: () => void;
   organization: Organization;
   isLoading?: boolean;
@@ -215,12 +216,12 @@ function DashboardRowActions({
 
 export function DashboardTable({
   organization,
+  location,
   dashboards,
   onDashboardsChange,
   isLoading,
   isOnlyPrebuilt,
 }: Props) {
-  const location = useLocation();
   const [sort] = useQueryState('sort', parseAsScalar);
   const {mutate: updateEditAccess} = useMutation({
     mutationFn: (dashboard: DashboardListItem) =>
