@@ -381,6 +381,7 @@ describe('AnnotationsPanel', () => {
       />
     );
 
+    expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Toggle Release'}));
 
     expect(router.location.query.contextTypes).toBe('');
@@ -390,6 +391,10 @@ describe('AnnotationsPanel', () => {
     );
     // Once above the empty chart, once above the empty list
     expect(screen.getAllByText('No annotation types selected.')).toHaveLength(2);
+    expect(screen.getByRole('table', {name: 'Annotations'})).toHaveAttribute(
+      'aria-busy',
+      'false'
+    );
 
     await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
 
@@ -596,7 +601,7 @@ describe('AnnotationsPanel', () => {
     expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
   });
 
-  it('colors each type the same in the chart and the list, with a readable inbound filter icon', async () => {
+  it('colors each type the same in the chart and the list', async () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -617,9 +622,9 @@ describe('AnnotationsPanel', () => {
     expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
       color: colorBySeries['Feature flags'],
     });
-    expect(
-      within(table).getByRole('img', {name: 'Inbound filter change'})
-    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
+    expect(within(table).getByRole('img', {name: 'Inbound filter change'})).toHaveStyle({
+      color: colorBySeries['Inbound filter change'],
+    });
   });
 
   it('sorts annotations by kind and flips the direction', async () => {

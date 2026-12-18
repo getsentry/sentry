@@ -132,7 +132,7 @@ export function useAnnotationListRows({
     rows: rows.map(timeseriesAnnotationToItem),
     isLoading,
     isError,
-    isUpdating: isPlaceholderData,
+    isUpdating: isEnabled && isPlaceholderData,
     refetch,
     page: cursorStack.length + 1,
     hasPrevious: cursorStack.length > 0,

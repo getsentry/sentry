@@ -37,10 +37,7 @@ import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMillisecon
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {
-  getAnnotationCategoryColors,
-  getAnnotationIconColors,
-} from './annotationCategoryColors';
+import {getAnnotationCategoryColors} from './annotationCategoryColors';
 import {
   ANNOTATION_FOCUS_PARSERS,
   AnnotationsChart,
@@ -151,7 +148,6 @@ export function AnnotationsPanel({
   );
 
   const categoryColors = getAnnotationCategoryColors(theme);
-  const iconColors = getAnnotationIconColors(theme);
   const categories = categoryCounts.map(({category}) => category);
   const selectedCategories = selectedTypes
     ? categories.filter(category => selectedTypes.includes(category))
@@ -217,7 +213,7 @@ export function AnnotationsPanel({
               aria-label={t('Select %s', label)}
               tabIndex={-1}
             />
-            <CategoryIcon size="xs" style={{color: iconColors[category]}} />
+            <CategoryIcon size="xs" style={{color: categoryColors[category]}} />
           </Fragment>
         ),
         trailingItems: (
@@ -438,7 +434,7 @@ export function AnnotationsPanel({
         ) : (
           <AnnotationsList
             rows={rows}
-            colors={iconColors}
+            colors={categoryColors}
             empty={listEmptyState}
             isUpdating={isListUpdating}
             hasPrevious={hasPrevious}
