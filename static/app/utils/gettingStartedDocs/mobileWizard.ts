@@ -1,8 +1,6 @@
 import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {
-  getWizardArgs,
-  getWizardSnippet,
-} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
+
+import {getWizardArgs, getWizardSnippet} from './wizardSnippet';
 
 export function getWizardInstallSnippet({
   platform,
