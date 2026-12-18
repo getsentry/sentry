@@ -164,10 +164,7 @@ export function ScheduledInvestigationForm(
     props.mode === 'create'
       ? props.kind === 'custom'
       : 'prompt' in props.config.actionSettings;
-  const canStartOnIssueEvents =
-    props.mode === 'create' &&
-    isCustom &&
-    organization.features.includes('seer-issue-event-automations');
+  const canStartOnIssueEvents = props.mode === 'create' && isCustom;
   const hasAllProjectsAccess = useHasAllProjectsAccess();
   const {projects} = useProjects();
   const firstProject = projects

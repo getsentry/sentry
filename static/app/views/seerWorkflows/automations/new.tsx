@@ -64,13 +64,11 @@ export default function NewAutomationPage() {
               <TemplateCard
                 title={t('Custom automation')}
                 description={t(
-                  'Write a prompt for Seer to run against your projects on a schedule.'
+                  'Write a prompt for Seer to run against your projects on a schedule or a trigger.'
                 )}
                 trigger={
                   <Tag variant="muted" icon={<IconClock />}>
-                    {organization.features.includes('seer-issue-event-automations')
-                      ? t('Runs on a schedule or a trigger')
-                      : t('Runs on your schedule')}
+                    {t('Runs on a schedule or a trigger')}
                   </Tag>
                 }
                 onClick={() => setStart('custom')}
