@@ -65,7 +65,7 @@ function SentrySettings() {
       </Form>
       {state.status === 'ready' && (
         <Link href={state.link} openNewTab>
-          {`Link this workspace to ${state.organization?.name ?? 'Sentry'}`}
+          {`Link this workspace to ${state.organization?.slug ?? 'Sentry'}`}
         </Link>
       )}
       {state.status === 'error' && (
