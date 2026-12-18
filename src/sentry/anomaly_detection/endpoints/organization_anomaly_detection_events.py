@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any, TypedDict
+from uuid import UUID
 
 from django.db.models import Q
 from drf_spectacular.utils import extend_schema
@@ -10,6 +11,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry import features
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_anomaly import (
+    _anomaly_input,
+)
 from sentry.anomaly_detection.schedule import FEATURE
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -18,7 +22,9 @@ from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import DateTimePaginator
 from sentry.api.utils import get_date_range_from_stats_period
+from sentry.investigations.models import WorkflowRun
 from sentry.models.organization import Organization
+from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.workflow_engine.models.anomaly_detection_event import (
     AnomalyDetectionEvent,
     AnomalyEventStatus,
@@ -32,6 +38,7 @@ class EventsQuerySerializer(serializers.Serializer[dict[str, Any]]):
 class EventResponse(TypedDict):
     id: str
     groupKey: str
+    investigationId: str | None
     projectId: str
     environment: str
     status: str
@@ -87,16 +94,49 @@ class OrganizationAnomalyDetectionEventsEndpoint(OrganizationEndpoint):
             queryset=events,
             order_by="-started_at",
             paginator_cls=DateTimePaginator,
-            on_results=lambda results: [_serialize(event) for event in results],
+            on_results=lambda results: _serialize_all(organization, results),
             count_hits=True,
             default_per_page=50,
         )
 
 
-def _serialize(event: AnomalyDetectionEvent) -> EventResponse:
+def _investigation_ids(organization: Organization, group_keys: set[str]) -> dict[str, int]:
+    """The newest investigation started for each anomaly, by the group key Seer was given."""
+    notebooks: dict[UUID, Notebook] = {}
+    for notebook in Notebook.objects.filter(
+        organization=organization, source_type=NotebookSourceType.DETECTOR
+    ).order_by("-id")[:500]:
+        try:
+            notebooks[UUID(notebook.source_key or "")] = notebook
+        except ValueError:
+            continue
+    found: dict[str, int] = {}
+    runs = WorkflowRun.objects.filter(organization=organization, request_id__in=list(notebooks))
+    for run in runs:
+        notebook = notebooks.get(run.request_id)
+        if notebook is None:
+            continue
+        group_key = _anomaly_input(run, notebook).get("group_key")
+        if isinstance(group_key, str) and group_key in group_keys:
+            found[group_key] = max(found.get(group_key, 0), notebook.id)
+    return found
+
+
+def _serialize_all(
+    organization: Organization, events: list[AnomalyDetectionEvent]
+) -> list[EventResponse]:
+    investigations = _investigation_ids(
+        organization,
+        {e.group_key for e in events if e.status != AnomalyEventStatus.RULED_OUT},
+    )
+    return [_serialize(event, investigations.get(event.group_key)) for event in events]
+
+
+def _serialize(event: AnomalyDetectionEvent, investigation_id: int | None) -> EventResponse:
     return {
         "id": str(event.id),
         "groupKey": event.group_key,
+        "investigationId": str(investigation_id) if investigation_id else None,
         "projectId": str(event.project_id),
         "environment": event.environment,
         "status": event.status,

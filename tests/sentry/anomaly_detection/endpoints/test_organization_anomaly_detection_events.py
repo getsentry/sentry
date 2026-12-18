@@ -1,7 +1,9 @@
 from datetime import timedelta
+from uuid import uuid4
 
 from django.utils import timezone
 
+from sentry.notebooks.models import NotebookSourceType
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.workflow_engine.models import AnomalyDetectionEvent
@@ -93,3 +95,30 @@ class OrganizationAnomalyDetectionEventsTest(APITestCase):
     def test_requires_feature(self) -> None:
         with self.feature({"organizations:anomaly-detector": False}):
             self.get_error_response(self.organization.slug, status_code=404)
+
+    def test_links_reported_anomalies_to_their_investigation(self) -> None:
+        self._event("investigated", AnomalyEventStatus.OPEN, started_ago=timedelta(hours=1))
+        self._event(
+            "no-investigation", AnomalyEventStatus.RULED_OUT, started_ago=timedelta(hours=2)
+        )
+        occurrence_id = uuid4()
+        notebook = self.create_notebook(
+            organization=self.organization,
+            title="Investigating p95 slowdown",
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=occurrence_id.hex,
+            source_revision=1,
+            source={"type": NotebookSourceType.DETECTOR, "snapshot": {}},
+        )
+        run = self.create_workflow_run(organization=self.organization, user=self.user)
+        run.update(
+            request_id=occurrence_id,
+            checkpoint={
+                **run.checkpoint,
+                "input": {"type": "anomaly", "group_key": "investigated"},
+            },
+        )
+
+        response = self.get_success_response(self.organization.slug)
+        by_key = {row["groupKey"]: row["investigationId"] for row in response.data}
+        assert by_key == {"investigated": str(notebook.id), "no-investigation": None}

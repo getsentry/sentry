@@ -9,6 +9,7 @@ export type AnomalyEvent = {
   expected: number | null;
   groupKey: string;
   id: string;
+  investigationId: string | null;
   metric: string;
   projectId: string;
   reason: string | null;

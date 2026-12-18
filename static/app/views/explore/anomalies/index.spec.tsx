@@ -6,6 +6,7 @@ import AnomaliesPage from 'sentry/views/explore/anomalies';
 
 const event = {
   id: '1',
+  investigationId: '77',
   groupKey: 'g1',
   projectId: '1',
   environment: 'prod',
@@ -43,7 +44,16 @@ describe('Anomalies', () => {
     MockApiClient.addMockResponse({
       url,
       match: [MockApiClient.matchQuery({status: 'ruled_out'})],
-      body: [{...event, id: '2', status: 'ruled_out', reason: 'routine', urgency: null}],
+      body: [
+        {
+          ...event,
+          id: '2',
+          investigationId: null,
+          status: 'ruled_out',
+          reason: 'routine',
+          urgency: null,
+        },
+      ],
       headers: {'X-Hits': '1'},
     });
 
@@ -52,6 +62,12 @@ describe('Anomalies', () => {
     expect(
       await screen.findByText('Endpoint latency increased · /api/checkout')
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', {name: 'Endpoint latency increased · /api/checkout'})
+    ).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/seer/investigations/77/anomaly/`
+    );
     expect(screen.getByRole('tab', {name: /Ongoing 1/})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: /Ruled out 1/})).toBeInTheDocument();
   });

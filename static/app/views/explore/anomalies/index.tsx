@@ -4,6 +4,7 @@ import {useQuery} from '@tanstack/react-query';
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
@@ -15,6 +16,7 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import type {AnomalyEvent, AnomalyStatus} from './types';
@@ -285,6 +287,7 @@ const round = (n: number) =>
   Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 10) / 10;
 
 function EventCard({event}: {event: AnomalyEvent}) {
+  const {slug} = useOrganization();
   const ruledOut = event.status === 'ruled_out';
   const target = event.dimensionValue ? ` · ${event.dimensionValue}` : '';
   return (
@@ -312,11 +315,23 @@ function EventCard({event}: {event: AnomalyEvent}) {
             </Text>
           ) : null}
         </Flex>
-        <Text size="lg" bold>
-          {`${event.title}${target}`}
-        </Text>
+        {event.investigationId ? (
+          <Link to={`${getInvestigationPath(slug, event.investigationId)}anomaly/`}>
+            <Text size="lg" bold>
+              {`${event.title}${target}`}
+            </Text>
+          </Link>
+        ) : (
+          <Text size="lg" bold>
+            {`${event.title}${target}`}
+          </Text>
+        )}
         <Text size="sm" variant="muted">
-          {[describe(event), ruledOut && event.reason ? REASON_LABEL[event.reason] : '']
+          {[
+            describe(event),
+            ruledOut && event.reason ? REASON_LABEL[event.reason] : '',
+            event.investigationId ? '' : t('No investigation'),
+          ]
             .filter(Boolean)
             .join(' · ')}
         </Text>
