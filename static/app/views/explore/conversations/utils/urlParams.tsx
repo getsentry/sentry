@@ -79,6 +79,21 @@ export function getConversationDetailUrl(
 }
 
 /**
+ * Returns the in-app path to the conversations list, filtered by a search.
+ */
+export function getConversationsListUrl(
+  organizationSlug: string,
+  {query, ...params}: Omit<ConversationUrlParams, 'spanId'> & {query: string}
+): string {
+  const path = withQuery(
+    `/organizations/${organizationSlug}/explore/${EXPLORE_AGENTS_SUB_PATH}/`,
+    params
+  );
+  const search = new URLSearchParams({query, table: 'conversations'}).toString();
+  return normalizeUrl(`${path}${path.includes('?') ? '&' : '?'}${search}`);
+}
+
+/**
  * Returns a conversation URL for external use, e.g. telemetry tagging.
  * Uses an org redirect to the production sentry.io URL.
  * Do not use this for in-app navigation links.

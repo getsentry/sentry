@@ -13,9 +13,10 @@ interface TranscriptSpanRowProps {
   isSelected: boolean;
   /** Right-aligned metadata, e.g. a `TurnMeta`. */
   meta: ReactNode;
-  onSelect: () => void;
   tag: ReactNode;
   node?: AITraceSpanNode;
+  /** Omitted in a read-only transcript, where the row can't be selected. */
+  onSelect?: () => void;
   /** One-line summary after the tag, e.g. a tool call's arguments. */
   preview?: string | null;
 }
@@ -35,6 +36,10 @@ export function TranscriptSpanRow({
   preview,
 }: TranscriptSpanRowProps) {
   const theme = useTheme();
+  // A read-only row doesn't react to hover.
+  const hoverBackground = onSelect
+    ? theme.tokens.interactive.transparent.neutral.background.hover
+    : 'transparent';
 
   // Widen past the content so the outline clears the icon/duration, then pull
   // back with a negative margin to keep them message-aligned (no scraps prop
@@ -44,19 +49,36 @@ export function TranscriptSpanRow({
     width: calc(100% + ${theme.space.sm} * 2);
     margin: 0 -${theme.space.sm};
     &:hover {
-      background: ${theme.tokens.interactive.transparent.neutral.background.hover};
+      background: ${hoverBackground};
     }
   `;
 
+  const selectProps = onSelect
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-pressed': isSelected,
+        'aria-label': ariaLabel,
+        cursor: 'pointer' as const,
+        onClick: (e: React.MouseEvent) => {
+          e.stopPropagation();
+          onSelect();
+        },
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            onSelect();
+          }
+        },
+      }
+    : {};
+
   return (
     <Container
-      role="button"
-      tabIndex={0}
-      aria-pressed={isSelected}
-      aria-label={ariaLabel}
+      {...selectProps}
       radius="sm"
       padding="sm sm"
-      cursor="pointer"
       css={rowCss}
       data-selected={isSelected}
       data-node-id={node?.id}
@@ -65,17 +87,6 @@ export function TranscriptSpanRow({
           ? {outline: `2px solid ${theme.tokens.focus.default}`, outlineOffset: '-2px'}
           : undefined
       }
-      onClick={(e: React.MouseEvent) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-      onKeyDown={(e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          e.stopPropagation();
-          onSelect();
-        }
-      }}
     >
       <Flex align="center" justify="between" gap="md" width="100%">
         <Flex align="center" gap="sm" minWidth={0}>

@@ -1,6 +1,7 @@
 import {getDuration} from '@sentry/scraps/duration';
 import {stripAnnotations} from '@sentry/scraps/markdown/annotation';
 
+import type {Conversation} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {
   EMPTY_TEXT_CONTENT,
   extractAssistantOutput,
@@ -100,7 +101,24 @@ export interface SubAgentCall {
   viaNodeId?: string;
 }
 
-export type TurnCall = ToolCall | SubAgentCall;
+/**
+ * A sub-conversation: another conversation whose `gen_ai.conversation.tree` names
+ * this one as its parent. Its spans aren't part of this conversation, so it renders
+ * as a collapsed row that loads its own transcript when opened.
+ */
+export interface SubConversationCall {
+  conversation: Conversation;
+  hasError: boolean;
+  kind: 'subconversation';
+  name: string;
+  /** Identifies the row. Not a span of this conversation. */
+  nodeId: string;
+  /** When it started, in seconds, to compare with this conversation's spans. */
+  startTimestamp: number;
+  duration?: number;
+}
+
+export type TurnCall = ToolCall | SubAgentCall | SubConversationCall;
 
 export interface ConversationMessage {
   content: string;
@@ -113,7 +131,8 @@ export interface ConversationMessage {
     | 'evaluation'
     | 'extraction'
     | 'memory'
-    | 'subagent';
+    | 'subagent'
+    | 'subconversation';
   timestamp: number;
   agentName?: string;
   duration?: number;
@@ -127,6 +146,8 @@ export interface ConversationMessage {
   reasoning?: string;
   /** A sub-agent that wasn't called through one of the transcript's tool calls. */
   subAgent?: SubAgentCall;
+  /** A sub-conversation that started after the transcript's last turn. */
+  subConversation?: SubConversationCall;
   toolCalls?: TurnCall[];
   userEmail?: string;
 }
@@ -798,7 +819,7 @@ function buildAgentHierarchyMessages(nodes: AITraceSpanNode[]): ConversationMess
         buildScope(agent.id)
       )
     );
-    return attachSubAgentCalls(
+    return attachCalls(
       buildScopeMessages(nodesByScope.get(scopeId) ?? [], nodes),
       subAgentCalls,
       nodesById
@@ -865,34 +886,91 @@ function toSubAgentCall(
 }
 
 /**
- * Places sub-agents in a scope's messages. A sub-agent called through a tool
- * replaces that tool call in its turn. One without a tool call, or whose tool
- * call isn't in the transcript, joins the calls of the turn that follows it,
- * ordered by start time with the tool calls that ran around it. Only one that
- * no turn follows becomes a message of its own.
+ * Places the direct sub-conversations of a conversation in its transcript, by
+ * start time, the same way as sub-agents that no tool call started.
  */
-function attachSubAgentCalls(
+export function attachSubConversations(
   messages: ConversationMessage[],
-  calls: SubAgentCall[],
+  subConversations: Conversation[],
+  nodes: AITraceSpanNode[]
+): ConversationMessage[] {
+  if (subConversations.length === 0) {
+    return messages;
+  }
+  return attachCalls(
+    messages,
+    subConversations.map(toSubConversationCall),
+    new Map(nodes.map(node => [node.id, node]))
+  );
+}
+
+function toSubConversationCall(conversation: Conversation): SubConversationCall {
+  return {
+    kind: 'subconversation',
+    nodeId: `subconversation-${conversation.conversationId}`,
+    name: conversation.flow[0] || 'conversation',
+    conversation,
+    hasError: conversation.errors > 0,
+    duration: conversation.timeSpan > 0 ? conversation.timeSpan / 1000 : undefined,
+    // The list reports start times in whole seconds, rounded down. A child joins
+    // the first turn that ends after it starts, so the rounded time could put it in
+    // a turn that ended just before it. Its real start is within the next second,
+    // and the turn that started it ends after it returns, so use the end of that
+    // second instead.
+    startTimestamp: (conversation.startTimestamp + 999) / 1000,
+  };
+}
+
+type PlacedCall = SubAgentCall | SubConversationCall;
+
+function getCallStartTimestamp(
+  call: TurnCall,
+  nodesById: Map<string, AITraceSpanNode>
+): number {
+  if (isSubConversationCall(call)) {
+    return call.startTimestamp;
+  }
+  const node = nodesById.get(call.nodeId);
+  return node ? getNodeStartTimestamp(node) : 0;
+}
+
+function toStandaloneMessage(call: PlacedCall, timestamp: number): ConversationMessage {
+  const message = {content: '', nodeId: call.nodeId, timestamp, duration: call.duration};
+  return isSubConversationCall(call)
+    ? {...message, id: call.nodeId, role: 'subconversation', subConversation: call}
+    : {...message, id: `subagent-${call.nodeId}`, role: 'subagent', subAgent: call};
+}
+
+/**
+ * Places sub-agents and sub-conversations in a scope's messages. A sub-agent
+ * called through a tool replaces that tool call in its turn. Anything else joins
+ * the calls of the turn that follows it, ordered by start time with the tool
+ * calls that ran around it. Only one that no turn follows becomes a message of
+ * its own.
+ */
+function attachCalls(
+  messages: ConversationMessage[],
+  calls: PlacedCall[],
   nodesById: Map<string, AITraceSpanNode>
 ): ConversationMessage[] {
   if (calls.length === 0) {
     return messages;
   }
 
-  const startOf = (call: TurnCall) => {
-    const node = nodesById.get(call.nodeId);
-    return node ? getNodeStartTimestamp(node) : 0;
-  };
+  const startOf = (call: TurnCall) => getCallStartTimestamp(call, nodesById);
   const toolIdsInTranscript = new Set(
     messages.flatMap(message => message.toolCalls?.map(call => call.nodeId) ?? [])
   );
 
-  const callsByToolId = new Map<string, SubAgentCall[]>();
-  const callsByMessageId = new Map<string, SubAgentCall[]>();
-  const unplacedCalls: SubAgentCall[] = [];
+  const callsByToolId = new Map<string, PlacedCall[]>();
+  const callsByMessageId = new Map<string, PlacedCall[]>();
+  const unplacedCalls: PlacedCall[] = [];
   for (const call of calls) {
-    if (call.viaNodeId && toolIdsInTranscript.has(call.viaNodeId)) {
+    if (
+      isSubAgentCall(call) &&
+      call.viaNodeId &&
+      toolIdsInTranscript.has(call.viaNodeId)
+    ) {
       pushToMap(callsByToolId, call.viaNodeId, call);
       continue;
     }
@@ -924,15 +1002,7 @@ function attachSubAgentCalls(
   });
 
   for (const call of unplacedCalls) {
-    result.push({
-      id: `subagent-${call.nodeId}`,
-      role: 'subagent',
-      content: '',
-      nodeId: call.nodeId,
-      timestamp: startOf(call),
-      duration: call.duration,
-      subAgent: call,
-    });
+    result.push(toStandaloneMessage(call, startOf(call)));
   }
 
   result.sort((a, b) => a.timestamp - b.timestamp);
@@ -958,6 +1028,14 @@ export function callContainsNode(call: TurnCall, nodeId: string): boolean {
 
 export function isSubAgentCall(call: TurnCall): call is SubAgentCall {
   return call.kind === 'subagent';
+}
+
+export function isSubConversationCall(call: TurnCall): call is SubConversationCall {
+  return call.kind === 'subconversation';
+}
+
+function isToolCall(call: TurnCall): call is ToolCall {
+  return call.kind === undefined || call.kind === 'tool';
 }
 
 /** Whether `nodeId` is the message's span or one of its calls' spans. */
@@ -1336,6 +1414,10 @@ function subAgentToMarkdown(call: SubAgentCall): string {
   return lines.join('\n\n');
 }
 
+function subConversationToMarkdown(call: SubConversationCall): string {
+  return `### Sub-conversation: ${call.name} (${call.conversation.conversationId})${formatMarkdownDuration(call.duration)}`;
+}
+
 export function messagesToMarkdown(messages: ConversationMessage[]): string {
   const blocks: string[] = [];
 
@@ -1363,20 +1445,22 @@ export function messagesToMarkdown(messages: ConversationMessage[]): string {
       lines.push(toBlockquote(summary));
     } else if (message.subAgent) {
       lines.push(subAgentToMarkdown(message.subAgent));
+    } else if (message.subConversation) {
+      lines.push(subConversationToMarkdown(message.subConversation));
     } else {
       const sender = message.agentName || message.modelName || 'Assistant';
       lines.push(`### ${sender}${formatMarkdownDuration(message.duration)}`);
 
       const calls = message.toolCalls ?? [];
-      const toolNames = calls
-        .filter(call => !isSubAgentCall(call))
-        .map(call => `\`${call.name}\``);
+      const toolNames = calls.filter(isToolCall).map(call => `\`${call.name}\``);
       if (toolNames.length > 0) {
         lines.push(`> Called tools: ${toolNames.join(', ')}`);
       }
       for (const call of calls) {
         if (isSubAgentCall(call)) {
           lines.push(toBlockquote(subAgentToMarkdown(call)));
+        } else if (isSubConversationCall(call)) {
+          lines.push(toBlockquote(subConversationToMarkdown(call)));
         }
       }
 

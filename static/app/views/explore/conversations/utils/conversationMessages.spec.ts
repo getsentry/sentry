@@ -1,8 +1,11 @@
+import {ConversationFixture} from 'sentry-fixture/conversation';
+
 import {annotate} from '@sentry/scraps/markdown/annotation';
 
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {
+  attachSubConversations,
   buildConversationTurns,
   callContainsNode,
   embeddingSpansToMessages,
@@ -2731,5 +2734,96 @@ describe('hasCapturedMessageContent', () => {
       llmCall,
     ] as any);
     expect(hasCapturedMessageContent(messages)).toBe(true);
+  });
+});
+
+describe('attachSubConversations', () => {
+  function generation(id: string, start: number, end: number, output: string) {
+    return createSpan({
+      id,
+      opType: 'ai_client',
+      startTimestamp: start,
+      endTimestamp: end,
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'user', content: `Question for ${id}`},
+        ]),
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: output,
+      },
+    });
+  }
+
+  // A reply ends at 11.4s; the next turn's `task` tool starts the sub-conversation
+  // at 11.6s, which the list reports as 11s.
+  const nodes = [
+    generation('g1', 0, 11.4, 'Delegating'),
+    createSpan({
+      id: 't1',
+      opType: 'tool',
+      startTimestamp: 11.5,
+      endTimestamp: 40,
+      attributes: {[SpanFields.GEN_AI_TOOL_NAME]: 'task'},
+    }),
+    generation('g2', 41, 60, 'Done'),
+  ];
+
+  function subConversation(startTimestamp: number) {
+    return ConversationFixture({
+      conversationId: 'child',
+      flow: ['researcher'],
+      startTimestamp,
+      endTimestamp: startTimestamp + 2000,
+      timeSpan: 2000,
+      errors: 1,
+    });
+  }
+
+  it('joins the turn whose tool call started it, after that tool call', () => {
+    const messages = attachSubConversations(
+      extractMessagesFromNodes(nodes),
+      [subConversation(11_000)],
+      nodes
+    );
+
+    const turns = messages.filter(message => message.role === 'assistant');
+    expect(turns.map(turn => turn.toolCalls?.map(call => call.nodeId))).toEqual([
+      undefined,
+      ['t1', 'subconversation-child'],
+    ]);
+    expect(turns[1]?.toolCalls?.[1]).toMatchObject({
+      kind: 'subconversation',
+      name: 'researcher',
+      hasError: true,
+      duration: 2,
+      conversation: {conversationId: 'child'},
+    });
+  });
+
+  it('becomes its own message when no turn follows it', () => {
+    const messages = attachSubConversations(
+      extractMessagesFromNodes(nodes),
+      [subConversation(70_000)],
+      nodes
+    );
+
+    expect(messages.at(-1)).toMatchObject({
+      id: 'subconversation-child',
+      role: 'subconversation',
+      subConversation: {conversation: {conversationId: 'child'}},
+    });
+    expect(messagesToMarkdown(messages)).toContain(
+      '### Sub-conversation: researcher (child)'
+    );
+  });
+
+  it('leaves the transcript alone without sub-conversations', () => {
+    const messages = extractMessagesFromNodes(nodes);
+    expect(attachSubConversations(messages, [], nodes)).toBe(messages);
+  });
+
+  it('contains none of the conversation spans', () => {
+    const [message] = attachSubConversations([], [subConversation(0)], []);
+    expect(message?.subConversation).toBeDefined();
+    expect(callContainsNode(message!.subConversation!, 't1')).toBe(false);
   });
 });

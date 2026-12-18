@@ -22,10 +22,15 @@ import {ToolTag} from './toolTag';
  * Renders a nested transcript. Passed in by the panel, which owns the message
  * rendering, so a sub-agent row can show its transcript recursively. The caller
  * passes the selection scoped to it, keeping the renderer itself stable.
+ *
+ * A sub-conversation's transcript comes from another conversation, so its row
+ * passes that conversation's spans in `otherNodeMap`. It renders read-only: its
+ * spans can't be selected in this conversation.
  */
 export type RenderTranscriptMessages = (
   messages: ConversationMessage[],
-  selectedNodeId: string | null
+  selectedNodeId: string | null,
+  otherNodeMap?: Map<string, AITraceSpanNode>
 ) => ReactNode;
 
 interface SubAgentRowProps {
