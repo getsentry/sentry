@@ -188,8 +188,6 @@ function Graph({
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
 
-  // Held here, not in the chart, because the chart remounts when its key
-  // (chart type, date range, query, ...) changes and would lose the selection.
   const [legendSelection, setLegendSelection] = useState<LegendSelection>({});
 
   // Invalid `_if` filters skip the backend request; surface that as a chart error

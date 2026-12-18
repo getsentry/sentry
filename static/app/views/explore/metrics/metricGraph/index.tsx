@@ -189,8 +189,6 @@ function Graph({
   });
   const [interval] = useChartInterval();
 
-  // Held here, not in the chart, because the chart remounts when its key
-  // (chart type, date range, query, ...) changes and would lose the selection.
   const [legendSelection, setLegendSelection] = useState<LegendSelection>({});
 
   const chartInfo = useMemo(() => {
