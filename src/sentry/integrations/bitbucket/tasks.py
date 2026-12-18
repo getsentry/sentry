@@ -144,7 +144,8 @@ def move_connect_link_to_forge(org_integration_id: int, forge_integration_id: in
 @instrumented_task(
     name="sentry.integrations.bitbucket.tasks.finish_move_to_forge",
     namespace=integrations_control_tasks,
-    # The cell may be briefly unreachable. Anything left is retried by the hourly sync.
+    # The cell or Bitbucket may be briefly unreachable. Anything left is retried by the
+    # hourly sync.
     retry=Retry(times=5, delay=60, on=(Exception,)),
     silo_mode=SiloMode.CONTROL,
 )
