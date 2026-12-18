@@ -212,7 +212,7 @@
       "path": "/settings/account/emails/"
     },
     {
-      "crumbs": "Settings → Account → Subscriptions",
+      "crumbs": "Settings → Account → Marketing Emails",
       "path": "/settings/account/subscriptions/"
     },
     {
@@ -249,10 +249,7 @@
     },
     {
       "crumbs": "Settings → Organization → Service Accounts",
-      "path": "/settings/service-accounts/",
-      "when": {
-        "flag": "service-accounts"
-      }
+      "path": "/settings/service-accounts/"
     },
     {
       "crumbs": "Settings → Organization → Security & Privacy",

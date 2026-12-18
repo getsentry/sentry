@@ -12,7 +12,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {DataCategory} from 'sentry/types/core';
-import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -23,8 +22,6 @@ import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
@@ -50,10 +47,10 @@ import {CustomerPolicies} from 'admin/components/customers/customerPolicies';
 import {CustomerProjects} from 'admin/components/customers/customerProjects';
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
 import {OrganizationStatus} from 'admin/components/customers/organizationStatus';
 import {PendingChanges} from 'admin/components/customers/pendingChanges';
 import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updateRetentionSettingsModal';
-import {deleteBillingMetricHistory} from 'admin/components/deleteBillingMetricHistory';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
@@ -97,8 +94,7 @@ function organizationApiOptions(orgId: string) {
 
 export function CustomerDetails() {
   const {orgId} = useParams<{orgId: string}>();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [activeDataType, setActiveDataType] = useCustomerStatsDataType();
 
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -316,9 +312,6 @@ export function CustomerDetails() {
     return null;
   }
 
-  const activeDataType =
-    (location.query.dataType as DataCategoryExact) ?? DataCategoryExact.ERROR;
-
   const userPermissions = ConfigStore.get('user')?.permissions;
 
   const isBillingAdmin = !!userPermissions?.has?.('billing.admin');
@@ -377,19 +370,6 @@ export function CustomerDetails() {
           ];
         })
     );
-  };
-
-  const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({pathname: location.pathname, query: {...location.query, dataType}});
-  };
-
-  const onForkCustomer = (params: Record<string, any>) => {
-    if (params.error) {
-      const detail: unknown = params.error.responseJSON?.detail;
-      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
-    } else {
-      toast.success('The relocation job has started!');
-    }
   };
 
   const onChangeGoogleDomain = (params: Record<string, any>) => {
@@ -505,9 +485,6 @@ export function CustomerDetails() {
 
   const orgFeatures = organization?.features ?? [];
   const hasAdminTestFeatures = orgFeatures.includes('add-billing-metric-usage-admin');
-  const hasAdminDeleteBillingMetricHistory = orgFeatures.includes(
-    'delete-billing-metric-history-admin'
-  );
 
   // Billing platform trials run in whole UTC days: ending one early stops it at the next
   // 00:00 UTC, and no other subscription trial can start while it runs.
@@ -567,7 +544,7 @@ export function CustomerDetails() {
           },
           {
             key: 'endTrialEarly',
-            name: 'End Trial Early',
+            name: 'End Trial Tomorrow',
             help: subscription.hasMigratedToBillingPlatform
               ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
               : 'End the current trial immediately.',
@@ -585,12 +562,15 @@ export function CustomerDetails() {
               : 'Convert this account to a sponsored plan (e.g. education, open source).',
             disabled: subscription.isPartner,
             disabledReason: 'Partner accounts cannot be put on sponsored plans',
-            confirmModalOpts: {
-              renderModalSpecificContent: deps => (
-                <SponsorshipAction subscription={subscription} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <SponsorshipAction
+                  {...deps}
+                  subscription={subscription}
+                  onConfirm={params => onUpdateMutation.mutateAsync(params)}
+                />
+              )),
           },
           {
             key: 'clearPendingChanges',
@@ -674,7 +654,7 @@ export function CustomerDetails() {
             name: 'Recreate Billing Platform Models',
             help: 'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Recreate Billing Platform Models',
             },
             onAction: params =>
@@ -685,11 +665,14 @@ export function CustomerDetails() {
             name: 'Set Contract Package',
             help: 'Move the current billing platform contract to another package immediately.',
             visible: subscription.hasMigratedToBillingPlatform,
-            confirmModalOpts: {
-              showTicketURL: false,
-              renderModalSpecificContent: deps => <SetContractPackageAction {...deps} />,
-            },
-            onAction: params => onSetContractPackageMutation.mutate(params),
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <SetContractPackageAction
+                  {...deps}
+                  onConfirm={params => onSetContractPackageMutation.mutateAsync(params)}
+                />
+              )),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -697,13 +680,16 @@ export function CustomerDetails() {
             name: 'Set Billing Day',
             help: 'Move the current billing platform contract to a new billing day of month. The on-demand and billing periods end on the new day.',
             visible: subscription.hasMigratedToBillingPlatform,
-            confirmModalOpts: {
-              showTicketURL: false,
-              renderModalSpecificContent: deps => (
-                <SetContractBillingDayAction {...deps} />
-              ),
-            },
-            onAction: params => onSetContractBillingDayMutation.mutate(params),
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <SetContractBillingDayAction
+                  {...deps}
+                  onConfirm={params =>
+                    onSetContractBillingDayMutation.mutateAsync(params)
+                  }
+                />
+              )),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -781,27 +767,30 @@ export function CustomerDetails() {
             disabled:
               subscription.isPartner || subscription.isEnterpriseTrial || isPlatformTrial,
             disabledReason: startEnterpriseTrialDisabledReason,
-            confirmModalOpts: {
-              renderModalSpecificContent: deps => (
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
                 <TrialSubscriptionAction
+                  {...deps}
                   subscription={subscription}
                   startEnterpriseTrial
-                  {...deps}
+                  onConfirm={params => onUpdateMutation.mutateAsync(params)}
                 />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+              )),
           },
           {
             key: 'startTrial',
             name: isTrial(subscription) ? 'Extend Trial' : 'Start Trial',
             help: 'Start or extend a trial for this account. Starting a trial on a paid plan will not change quota limits and will only enable business features.',
-            confirmModalOpts: {
-              renderModalSpecificContent: deps => (
-                <TrialSubscriptionAction subscription={subscription} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <TrialSubscriptionAction
+                  {...deps}
+                  subscription={subscription}
+                  onConfirm={params => onUpdateMutation.mutateAsync(params)}
+                />
+              )),
           },
           {
             key: 'enableRestrictedMembers',
@@ -857,7 +846,7 @@ export function CustomerDetails() {
             name: 'Close Account',
             help: 'Close the account, and remove all data.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Close Account',
               modalSpecificContent: <CloseAccountInfo />,
             },
@@ -867,21 +856,19 @@ export function CustomerDetails() {
             key: 'forkCustomer',
             name: 'Fork Customer',
             help: "Duplicate of this customer's metadata in a different region.",
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Fork Customer into Another Region',
-              renderModalSpecificContent: deps => (
-                <ForkCustomerAction organization={organization} {...deps} />
-              ),
-            },
-            onAction: params => onForkCustomer({...params, cancel: true}),
+            // ForkCustomerAction provides its own confirmation dialog.
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <ForkCustomerAction {...deps} organization={organization} />
+              )),
           },
           {
             key: 'cancelSubscription',
             name: 'Cancel Subscription',
             help: 'Downgrade the subscription to free.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Cancel Subscription',
               renderModalSpecificContent: deps => (
                 <CancelSubscriptionAction subscription={subscription} {...deps} />
@@ -942,15 +929,9 @@ export function CustomerDetails() {
             key: 'sendWeeklyReport',
             name: 'Send Weekly Report',
             help: 'Send a weekly report to one or all members of this organization',
-            confirmModalOpts: {
-              showAuditFields: false,
-              priority: 'danger',
-              confirmText: 'Send',
-              renderModalSpecificContent: deps => (
-                <SendWeeklyEmailAction orgId={orgId} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => <SendWeeklyEmailAction {...deps} orgId={orgId} />),
           },
           {
             key: 'confirmMSAUpdatedForDataConsent',
@@ -977,17 +958,18 @@ export function CustomerDetails() {
                 : isReservedBudgetQuota
                   ? 'Gift to the reserved budget'
                   : `Plan does not support gifted ${displayName}.`,
-              confirmModalOpts: {
-                renderModalSpecificContent: deps => (
+              skipConfirmModal: true,
+              onAction: () =>
+                openModal(deps => (
                   <AddGiftEventsAction
+                    {...deps}
                     billedCategoryInfo={categoryInfo}
                     dataCategory={dataCategory as DataCategory}
+                    displayName={displayName}
                     subscription={subscription}
-                    {...deps}
+                    onConfirm={params => onUpdateMutation.mutateAsync(params)}
                   />
-                ),
-              },
-              onAction: params => onUpdateMutation.mutate({...params}),
+                )),
             })
           ),
           {
@@ -1008,15 +990,6 @@ export function CustomerDetails() {
             help: 'Record LLM usage without calling an LLM. test_paid usage is billed, so refund it afterwards.',
             skipConfirmModal: true,
             onAction: () => triggerSimulateLlmUsageModal({orgId, onSuccess: reloadData}),
-          },
-          {
-            key: 'deleteBillingMetricHistory',
-            name: 'Delete Billing Metric History',
-            help: 'Delete billing metric history for a specific data category.',
-            skipConfirmModal: true,
-            visible: hasAdminDeleteBillingMetricHistory,
-            onAction: () =>
-              deleteBillingMetricHistory({onSuccess: reloadData, organization}),
           },
           {
             key: 'refundVercel',
@@ -1086,7 +1059,7 @@ export function CustomerDetails() {
           {
             content: (
               <CustomerOverview
-                onAction={onUpdateMutation.mutateAsync}
+                updateMutation={onUpdateMutation}
                 customer={subscription}
                 organization={organization}
               />
@@ -1097,7 +1070,7 @@ export function CustomerDetails() {
             content: (
               <CustomerStatsFilters
                 dataType={activeDataType}
-                onChange={handleStatsTypeChange}
+                onChange={setActiveDataType}
                 onDemandPeriodStart={subscription.onDemandPeriodStart}
                 onDemandPeriodEnd={subscription.onDemandPeriodEnd}
                 organization={organization}

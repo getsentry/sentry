@@ -33,12 +33,14 @@ import {
 import type {ServiceAccount, ServiceAccountToken} from './types';
 import {useCannotManageReason} from './useServiceAccountAccess';
 
+// The other columns never shrink, so on narrower screens the name column needs a
+// floor and the least useful columns drop out to make room for it.
 const COLUMNS: TableColumnConfig[] = [
-  {key: 'name', width: 'minmax(0, 1fr)'},
+  {key: 'name', width: 'minmax(100px, 1fr)'},
   {key: 'token', width: 'max-content'},
   {key: 'scopes', width: 'max-content'},
-  {key: 'created', width: 'max-content'},
-  {key: 'lastUsed', width: 'max-content'},
+  {key: 'created', visible: {'3xl': true}, width: 'max-content'},
+  {key: 'lastUsed', visible: {'2xl': true}, width: 'max-content'},
   {key: 'expires', width: 'max-content'},
   {key: 'actions', width: 'max-content'},
 ];
@@ -91,14 +93,14 @@ function TokenScopes({
 
   if (removedScopes.length > 0) {
     return (
-      <InfoText title={scopeList} variant="warning">
+      <InfoText aria-label={t('Token permissions')} title={scopeList} variant="warning">
         {t('%s of %s scopes', activeScopes.length, token.scopes.length)}
       </InfoText>
     );
   }
   const hasAccountScopes = accountScopes.length === token.scopes.length;
   return (
-    <InfoText title={scopeList}>
+    <InfoText aria-label={t('Token permissions')} title={scopeList}>
       {hasAccountScopes
         ? t('Same as account')
         : tn('%s scope', '%s scopes', token.scopes.length)}

@@ -40,7 +40,7 @@ export function NumberDragInput({
   shiftKeyMultiplier = 10,
   ...props
 }: NumberDragInput) {
-  const {tct} = useTranslation();
+  const {t, tct} = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const onPointerMove = useCallback(
@@ -120,6 +120,7 @@ export function NumberDragInput({
       <InputGroup.Input ref={inputRef} type="text" {...props} onKeyDown={onKeyDown} />
       <InputGroup.TrailingItems>
         <Tooltip
+          aria-label={t('Adjust threshold')}
           title={tct('Drag to adjust threshold[break]You can hold shift to fine tune', {
             break: <br />,
           })}

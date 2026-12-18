@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 
 import {Select, type SelectValue} from '@sentry/scraps/select';
 
-import {FormField} from 'sentry/components/forms/formField';
+import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -166,7 +166,7 @@ export function ChannelSelect({
       placeholder={providerDetails[provider as keyof typeof providerDetails]?.placeholder}
       searchable
       options={optionsWithSelectedValue ?? []}
-      isLoading={isLoading}
+      loading={isLoading}
       disabled={disabled}
       value={value?.value ?? null}
       onChange={option =>
@@ -183,6 +183,6 @@ export function ChannelSelect({
 }
 
 /** @public Consumed by the SCM layout in a downstream PR. */
-export const ChannelField = styled(FormField)`
+export const ChannelField = styled(FieldGroup)`
   padding: 0;
 `;

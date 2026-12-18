@@ -442,6 +442,31 @@ describe('SpanEvidenceKeyValueList', () => {
         ).toBe('http://service.io/item?id=153');
       });
 
+      it('Falls back to `url.full` and `url.query` if `url` is missing', () => {
+        expect(
+          extractSpanURLString({
+            span_id: 'a',
+            description: 'GET http://dogs.com/dogs_are_great',
+            data: {
+              'url.full': 'http://dogs.com/dogs_are_great',
+              'url.query': 'trick=kangaroo',
+            },
+          })?.toString()
+        ).toBe('http://dogs.com/dogs_are_great?trick=kangaroo');
+      });
+
+      it('Prefers `url` over `url.full`', () => {
+        expect(
+          extractSpanURLString({
+            span_id: 'a',
+            data: {
+              url: 'http://dogs.com/dogs_are_great',
+              'url.full': 'http://dogs.com/adopt_dont_shop',
+            },
+          })?.toString()
+        ).toBe('http://dogs.com/dogs_are_great');
+      });
+
       it('Falls back to span description if URL is faulty', () => {
         expect(
           extractSpanURLString({
@@ -732,6 +757,40 @@ describe('SpanEvidenceKeyValueList', () => {
         expect(getValueCell('Asset Size')).toHaveTextContent('29.6 MiB (31041901 B)');
       });
     });
+
+    describe('With new attribute names', () => {
+      const newKeyBuilder = new TransactionEventBuilder(
+        'a1',
+        '/',
+        IssueType.PERFORMANCE_UNCOMPRESSED_ASSET,
+        {
+          duration: 0.931, // in seconds
+        }
+      );
+      newKeyBuilder.getEventFixture().projectID = '123';
+
+      const offenderSpanWithNewKey = new MockSpan({
+        startTimestamp: 0,
+        endTimestamp: 0.487, // in seconds
+        op: 'resource.script',
+        description: 'https://dogs.com/dogs_are_great.js',
+        problemSpan: ProblemSpan.OFFENDER,
+        data: {'http.response.body.size': 31041901},
+      });
+
+      newKeyBuilder.addSpan(offenderSpanWithNewKey);
+
+      it('Renders relevant fields', () => {
+        render(
+          <SpanEvidenceKeyValueList
+            event={newKeyBuilder.getEventFixture()}
+            projectSlug={projectSlug}
+          />
+        );
+
+        expect(getValueCell('Asset Size')).toHaveTextContent('29.6 MiB (31041901 B)');
+      });
+    });
   });
 
   describe('Large HTTP Payload', () => {
@@ -801,6 +860,37 @@ describe('SpanEvidenceKeyValueList', () => {
         render(
           <SpanEvidenceKeyValueList
             event={legacyKeyBuilder.getEventFixture()}
+            projectSlug={projectSlug}
+          />
+        );
+
+        expect(getValueCell('Payload Size')).toHaveTextContent('29.6 MiB (31041901 B)');
+      });
+    });
+
+    describe('With new attribute names', () => {
+      const newKeyBuilder = new TransactionEventBuilder(
+        'a1',
+        '/',
+        IssueType.PERFORMANCE_LARGE_HTTP_PAYLOAD
+      );
+      newKeyBuilder.getEventFixture().projectID = '123';
+
+      const offenderSpanWithNewKey = new MockSpan({
+        startTimestamp: 0,
+        endTimestamp: 0.487, // in seconds
+        op: 'http.client',
+        description: 'https://dogs.are.great/adopt/dont/shop',
+        problemSpan: ProblemSpan.OFFENDER,
+        data: {'http.response.body.size': 31041901},
+      });
+
+      newKeyBuilder.addSpan(offenderSpanWithNewKey);
+
+      it('Renders relevant fields', () => {
+        render(
+          <SpanEvidenceKeyValueList
+            event={newKeyBuilder.getEventFixture()}
             projectSlug={projectSlug}
           />
         );

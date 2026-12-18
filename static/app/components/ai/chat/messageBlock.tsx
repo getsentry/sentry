@@ -63,6 +63,7 @@ export function AssistantMessageBlock({
 }: AssistantMessageBlockProps) {
   const theme = useTheme();
 
+  // oxlint-disable-next-line react/todo
   const bubbleCss = css`
     overflow-wrap: anywhere;
     background: ${theme.tokens.background.transparent.accent.muted};
@@ -77,6 +78,7 @@ export function AssistantMessageBlock({
     }
     ${
       isSelected &&
+      // oxlint-disable-next-line react/todo
       css`
         outline: 2px solid ${theme.tokens.focus.default};
         outline-offset: -2px;

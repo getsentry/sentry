@@ -17,14 +17,19 @@ import type {PageFilters} from 'sentry/types/core';
 import {GroupStatus, GroupSubstatus, PriorityLevel} from 'sentry/types/group';
 import type {Member} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useTeams} from 'sentry/utils/useTeams';
 import {useUser} from 'sentry/utils/useUser';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 import {BULK_LIMIT, BULK_LIMIT_STR} from './actions/constants';
 import {
+  ConfirmAction,
+  getBulkSkipMessage,
   invalidateIssueQueries,
+  isResolveSupported,
+  isStatusLocked,
   performBulkUpdate as performSharedBulkUpdate,
 } from './actions/utils';
 import {
@@ -69,12 +74,18 @@ function AssignActionItems({
   onConfirmBulkUpdate?: (actionLabel: string, onConfirm: () => void) => void;
 }) {
   const user = useUser();
-  const {teams} = useTeams({provideUserTeams: true});
+  const {teams} = useUserTeams();
   const {data: members = []} = useOrgMembers();
+  const isSuperuser = isActiveSuperuser();
 
+  // `useUserTeams` returns every team to org admins; only list the teams the
+  // user belongs to, unless they are a superuser.
   const sortedTeams = useMemo(
-    () => teams.toSorted((a, b) => a.slug.localeCompare(b.slug)),
-    [teams]
+    () =>
+      (isSuperuser ? teams : teams.filter(team => team.isMember)).toSorted((a, b) =>
+        a.slug.localeCompare(b.slug)
+      ),
+    [teams, isSuperuser]
   );
 
   const assignableMembers = useMemo(
@@ -234,11 +245,13 @@ function useIssueListBulkCommandPaletteActions({
   );
 
   const canResolve =
-    allInQuerySelected ||
-    selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED);
+    isResolveSupported(selectedIssues, allInQuerySelected) &&
+    (allInQuerySelected ||
+      selectedIssues.some(issue => issue.status !== GroupStatus.RESOLVED));
   const canArchive =
-    allInQuerySelected ||
-    selectedIssues.some(issue => issue.status !== GroupStatus.IGNORED);
+    !isStatusLocked(selectedIssues, allInQuerySelected) &&
+    (allInQuerySelected ||
+      selectedIssues.some(issue => issue.status !== GroupStatus.IGNORED));
 
   function getSelectedIds(): string[] | undefined {
     return allInQuerySelected
@@ -307,7 +320,8 @@ function useIssueListBulkCommandPaletteActions({
   function confirmBulkAction(
     actionLabel: string,
     onConfirm: () => void,
-    scope: BulkActionConfirmScope = 'selection'
+    scope: BulkActionConfirmScope = 'selection',
+    allInQueryNote?: string
   ) {
     const isAllInQuery = scope === 'allInQuery' || allInQuerySelected;
     const message = isAllInQuery
@@ -329,7 +343,11 @@ function useIssueListBulkCommandPaletteActions({
           numIssues === 1 ? '' : 's'
         );
 
-    openConfirmModal({message, confirmText: t('Confirm'), onConfirm});
+    openConfirmModal({
+      message: isAllInQuery && allInQueryNote ? `${message} ${allInQueryNote}` : message,
+      confirmText: t('Confirm'),
+      onConfirm,
+    });
   }
 
   return {
@@ -353,6 +371,12 @@ export function IssueListMarkAllCommandPaletteAction(
     return null;
   }
 
+  const visibleIssues = props.groupIds
+    .map(id => GroupStore.get(id))
+    .filter(issue => issue !== undefined);
+  const canResolveAll = isResolveSupported(visibleIssues, true);
+  const canArchiveAll = !isStatusLocked(visibleIssues, true);
+
   const handleUpdateAll = (data: IssueUpdateData) => handleUpdate(data, true);
   const handleBulkUpdateAll = (data: Record<string, unknown>) =>
     handleBulkUpdate(data, true);
@@ -374,38 +398,44 @@ export function IssueListMarkAllCommandPaletteAction(
           }
         />
       </CMDKAction>
-      <CMDKAction
-        display={{label: t('Resolved'), icon: <IconCheckmark />}}
-        keywords={['resolve', 'fix', 'done', 'close']}
-        onAction={() =>
-          confirmBulkAction(
-            t('resolve'),
-            () =>
-              handleUpdateAll({
-                status: GroupStatus.RESOLVED,
-                statusDetails: {},
-                substatus: null,
-              }),
-            'allInQuery'
-          )
-        }
-      />
-      <CMDKAction
-        display={{label: t('Archived'), icon: <IconClock />}}
-        keywords={['archive', 'ignore', 'snooze', 'mute']}
-        onAction={() =>
-          confirmBulkAction(
-            t('archive'),
-            () =>
-              handleUpdateAll({
-                status: GroupStatus.IGNORED,
-                statusDetails: {},
-                substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
-              }),
-            'allInQuery'
-          )
-        }
-      />
+      {canResolveAll && (
+        <CMDKAction
+          display={{label: t('Resolved'), icon: <IconCheckmark />}}
+          keywords={['resolve', 'fix', 'done', 'close']}
+          onAction={() =>
+            confirmBulkAction(
+              t('resolve'),
+              () =>
+                handleUpdateAll({
+                  status: GroupStatus.RESOLVED,
+                  statusDetails: {},
+                  substatus: null,
+                }),
+              'allInQuery',
+              getBulkSkipMessage(ConfirmAction.RESOLVE)
+            )
+          }
+        />
+      )}
+      {canArchiveAll && (
+        <CMDKAction
+          display={{label: t('Archived'), icon: <IconClock />}}
+          keywords={['archive', 'ignore', 'snooze', 'mute']}
+          onAction={() =>
+            confirmBulkAction(
+              t('archive'),
+              () =>
+                handleUpdateAll({
+                  status: GroupStatus.IGNORED,
+                  statusDetails: {},
+                  substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
+                }),
+              'allInQuery',
+              getBulkSkipMessage(ConfirmAction.ARCHIVE)
+            )
+          }
+        />
+      )}
     </CMDKAction>
   );
 }
@@ -435,12 +465,16 @@ export function IssueListBulkCommandPaletteActions(
             display={{label: t('Resolve'), icon: <IconCheckmark />}}
             keywords={['resolve', 'fix', 'done', 'close']}
             onAction={() =>
-              confirmBulkAction(t('resolve'), () =>
-                handleUpdate({
-                  status: GroupStatus.RESOLVED,
-                  statusDetails: {},
-                  substatus: null,
-                })
+              confirmBulkAction(
+                t('resolve'),
+                () =>
+                  handleUpdate({
+                    status: GroupStatus.RESOLVED,
+                    statusDetails: {},
+                    substatus: null,
+                  }),
+                'selection',
+                getBulkSkipMessage(ConfirmAction.RESOLVE)
               )
             }
           />
@@ -450,19 +484,28 @@ export function IssueListBulkCommandPaletteActions(
             display={{label: t('Archive'), icon: <IconClock />}}
             keywords={['archive', 'ignore', 'snooze', 'mute']}
             onAction={() =>
-              confirmBulkAction(t('archive'), () =>
-                handleUpdate({
-                  status: GroupStatus.IGNORED,
-                  statusDetails: {},
-                  substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
-                })
+              confirmBulkAction(
+                t('archive'),
+                () =>
+                  handleUpdate({
+                    status: GroupStatus.IGNORED,
+                    statusDetails: {},
+                    substatus: GroupSubstatus.ARCHIVED_UNTIL_ESCALATING,
+                  }),
+                'selection',
+                getBulkSkipMessage(ConfirmAction.ARCHIVE)
               )
             }
           />
         )}
         <PriorityActions
           onConfirmUpdate={(actionLabel, data) =>
-            confirmBulkAction(actionLabel, () => handleUpdate(data))
+            confirmBulkAction(
+              actionLabel,
+              () => handleUpdate(data),
+              'selection',
+              getBulkSkipMessage(ConfirmAction.SET_PRIORITY)
+            )
           }
         />
         <AssignActions

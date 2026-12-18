@@ -19,7 +19,10 @@ interface Options {
   onSelect?: (startX: number, endX: number) => void;
 }
 
-function useTimelineZoom<E extends HTMLElement>({enabled = true, onSelect}: Options) {
+export function useTimelineZoom<E extends HTMLElement>({
+  enabled = true,
+  onSelect,
+}: Options) {
   const rafIdRef = useRef<number | null>(null);
 
   const containerRef = useRef<E>(null);
@@ -178,5 +181,3 @@ const Selection = styled(motion.div)`
   width: var(--selectionWidth);
   z-index: 2;
 `;
-
-export {useTimelineZoom};

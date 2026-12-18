@@ -6,7 +6,6 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import type {OAuthCallbackData} from 'sentry/components/pipeline/shared/oauthLoginStep';
 import {OAuthLoginStep} from 'sentry/components/pipeline/shared/oauthLoginStep';
 import {useRedirectPopupStep} from 'sentry/components/pipeline/shared/useRedirectPopupStep';
@@ -17,9 +16,8 @@ import type {
 import {pipelineComplete} from 'sentry/components/pipeline/types';
 import {t, tn} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
-import type {ScmGithubMultiOrgInstallProps} from 'sentry/types/overrides';
 
-export interface InstallationInfo {
+interface InstallationInfo {
   avatarUrl: string;
   githubAccount: string;
   installationId: string;
@@ -65,9 +63,9 @@ function GitHubOAuthLoginStep({
   );
 }
 
-export const NEW_INSTALL_KEY = '_new_install';
+const NEW_INSTALL_KEY = '_new_install';
 
-export function buildInstallationMenuItems(
+function buildInstallationMenuItems(
   installations: InstallationInfo[],
   options?: {newInstallDisabled?: boolean}
 ) {
@@ -100,14 +98,23 @@ export function buildInstallationMenuItems(
   ];
 }
 
-function DefaultGitHubMultiOrgInstall({
+interface GitHubMultiOrgInstallProps {
+  installations: InstallationInfo[];
+  onNewInstall: () => void;
+  onSelectInstallation: (installationId: string) => void;
+  isDisabled?: boolean;
+  newInstallDisabled?: boolean;
+  popupBlockedNotice?: React.ReactNode;
+}
+
+function GitHubMultiOrgInstall({
   installations,
   onSelectInstallation,
   onNewInstall,
   isDisabled,
   newInstallDisabled,
   popupBlockedNotice,
-}: ScmGithubMultiOrgInstallProps) {
+}: GitHubMultiOrgInstallProps) {
   const menuItems = buildInstallationMenuItems(installations, {newInstallDisabled});
 
   return (
@@ -116,7 +123,7 @@ function DefaultGitHubMultiOrgInstall({
       <DropdownMenu
         triggerLabel={t('Select GitHub organization')}
         items={menuItems}
-        isDisabled={isDisabled}
+        disabled={isDisabled}
         onAction={key => {
           if (key === NEW_INSTALL_KEY) {
             onNewInstall();
@@ -128,11 +135,6 @@ function DefaultGitHubMultiOrgInstall({
     </Stack>
   );
 }
-
-const GitHubMultiOrgInstall = OverrideOrDefault({
-  overrideName: 'component:scm-github-multi-org-install',
-  defaultComponent: DefaultGitHubMultiOrgInstall,
-});
 
 function OrgSelectionStep({
   stepData,

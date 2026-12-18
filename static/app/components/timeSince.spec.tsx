@@ -20,6 +20,20 @@ describe('TimeSince', () => {
     expect(screen.getByText('in 10 minutes')).toBeInTheDocument();
   });
 
+  it('keeps the time and its dialog separately named', async () => {
+    render(
+      <TimeSince
+        date={pastTenMin}
+        aria-label="First Seen"
+        tooltipPrefix="Event timestamp"
+      />
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('time', {name: 'First Seen'})).toHaveFocus();
+    expect(screen.getByRole('dialog', {name: 'Event timestamp'})).toBeInTheDocument();
+  });
+
   it('renders regular style', () => {
     render(<TimeSince date={pastFiveSec} unitStyle="long" />);
     expect(screen.getByText('5 seconds ago')).toBeInTheDocument();

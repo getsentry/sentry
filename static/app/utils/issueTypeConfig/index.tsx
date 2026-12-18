@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {IssueCategory, IssueType} from 'sentry/types/group';
+import {IssueCategory, IssueType, VALID_ISSUE_CATEGORIES} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {Tab} from 'sentry/views/issueDetails/types';
 
@@ -106,6 +106,16 @@ const issueTypeConfig: Config = {
   [IssueCategory.PREPROD]: preprodConfig,
   [IssueCategory.CONFIGURATION]: configurationIssuesConfig,
 };
+
+// A category filter must be safe for every issue type, including off-page results.
+export const BULK_DELETE_CATEGORIES = [
+  ...VALID_ISSUE_CATEGORIES,
+  IssueCategory.AI_DETECTED,
+].filter(category =>
+  Object.values(issueTypeConfig[category]).every(
+    config => config.actions?.delete.enabled ?? BASE_CONFIG.actions.delete.enabled
+  )
+);
 
 /**
  * For some errors, we've written custom resources to help users understand

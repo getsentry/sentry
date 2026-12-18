@@ -3,7 +3,6 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {t} from 'sentry/locale';
@@ -54,9 +53,7 @@ export function RenameIssueViewModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <h4>{t('Rename Issue View')}</h4>
-      </Header>
+      <Header title={t('Rename Issue View')} />
 
       <Body>
         {isError && (
@@ -81,10 +78,8 @@ export function RenameIssueViewModal({
       </Body>
 
       <Footer>
-        <Flex gap="sm" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );
