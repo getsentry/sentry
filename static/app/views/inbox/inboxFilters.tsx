@@ -49,7 +49,7 @@ interface InboxFilterControlProps {
   setFilters: SetInboxFilters;
 }
 
-export function getInboxFilterMenuItems({
+function getInboxFilterMenuItems({
   filters,
   setFilters,
 }: InboxFilterControlProps): MenuItemProps[] {
