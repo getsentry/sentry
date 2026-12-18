@@ -1594,31 +1594,47 @@ describe('desktop navigation', () => {
           ).toBe('true');
         });
 
-        it('does not update localStorage when peek is triggered by hover', async () => {
-          localStorage.setItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY, 'true');
-
-          render(
-            <PrimaryNavigationContextProvider>
-              <Navigation />
-            </PrimaryNavigationContextProvider>,
-            navigationContext()
-          );
-
-          await screen.findByTestId('collapsed-secondary-sidebar');
-
-          await userEvent.hover(
-            screen.getByRole('navigation', {name: 'Primary Navigation'})
-          );
-          await waitFor(() => {
-            expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
-              'data-visible',
-              'true'
-            );
+        describe('hover', () => {
+          beforeEach(() => {
+            jest.useFakeTimers();
           });
 
-          expect(
-            localStorage.getItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY)
-          ).toBe('true');
+          afterEach(() => {
+            try {
+              cleanup();
+              act(() => jest.runOnlyPendingTimers());
+            } finally {
+              jest.useRealTimers();
+            }
+          });
+
+          it('does not update localStorage when peek is triggered by hover', async () => {
+            localStorage.setItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY, 'true');
+
+            render(
+              <PrimaryNavigationContextProvider>
+                <Navigation />
+              </PrimaryNavigationContextProvider>,
+              navigationContext()
+            );
+
+            await screen.findByTestId('collapsed-secondary-sidebar');
+
+            await userEvent.hover(
+              screen.getByRole('navigation', {name: 'Primary Navigation'}),
+              {delay: null}
+            );
+            await waitFor(() => {
+              expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
+                'data-visible',
+                'true'
+              );
+            });
+
+            expect(
+              localStorage.getItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY)
+            ).toBe('true');
+          });
         });
 
         it('persists expanded state to localStorage when expanding', async () => {
@@ -1642,6 +1658,19 @@ describe('desktop navigation', () => {
       });
 
       describe('peek preview', () => {
+        beforeEach(() => {
+          jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+          try {
+            cleanup();
+            act(() => jest.runOnlyPendingTimers());
+          } finally {
+            jest.useRealTimers();
+          }
+        });
+
         it('shows the sidebar on hover when collapsed', async () => {
           localStorage.setItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY, 'true');
 
@@ -1659,7 +1688,8 @@ describe('desktop navigation', () => {
           );
 
           await userEvent.hover(
-            screen.getByRole('navigation', {name: 'Primary Navigation'})
+            screen.getByRole('navigation', {name: 'Primary Navigation'}),
+            {delay: null}
           );
 
           await waitFor(() => {
@@ -1683,7 +1713,8 @@ describe('desktop navigation', () => {
           await screen.findByTestId('collapsed-secondary-sidebar');
 
           await userEvent.hover(
-            screen.getByRole('navigation', {name: 'Primary Navigation'})
+            screen.getByRole('navigation', {name: 'Primary Navigation'}),
+            {delay: null}
           );
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
@@ -1693,7 +1724,8 @@ describe('desktop navigation', () => {
           });
 
           await userEvent.unhover(
-            screen.getByRole('navigation', {name: 'Primary Navigation'})
+            screen.getByRole('navigation', {name: 'Primary Navigation'}),
+            {delay: null}
           );
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
@@ -1716,7 +1748,7 @@ describe('desktop navigation', () => {
           await screen.findByTestId('collapsed-secondary-sidebar');
 
           const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
-          await userEvent.hover(primaryNav);
+          await userEvent.hover(primaryNav, {delay: null});
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
               'data-visible',
@@ -1728,7 +1760,7 @@ describe('desktop navigation', () => {
             'true'
           );
 
-          await userEvent.unhover(primaryNav);
+          await userEvent.unhover(primaryNav, {delay: null});
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
               'data-visible',
@@ -1750,7 +1782,7 @@ describe('desktop navigation', () => {
           await screen.findByTestId('collapsed-secondary-sidebar');
 
           const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
-          await userEvent.hover(primaryNav);
+          await userEvent.hover(primaryNav, {delay: null});
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
               'data-visible',
@@ -1759,14 +1791,12 @@ describe('desktop navigation', () => {
           });
 
           const whatsNewButton = screen.getByRole('button', {name: "What's New"});
-          await userEvent.click(whatsNewButton);
+          await userEvent.click(whatsNewButton, {delay: null});
           expect(whatsNewButton).toHaveAttribute('aria-expanded', 'true');
 
-          await userEvent.unhover(primaryNav);
+          await userEvent.unhover(primaryNav, {delay: null});
           // Wait past the collapse delay so a close would have happened.
-          await new Promise(resolve =>
-            setTimeout(resolve, NAVIGATION_SIDEBAR_COLLAPSE_DELAY_MS + 100)
-          );
+          act(() => jest.advanceTimersByTime(NAVIGATION_SIDEBAR_COLLAPSE_DELAY_MS + 100));
           expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
             'data-visible',
             'true'
@@ -1790,8 +1820,9 @@ describe('desktop navigation', () => {
           );
 
           // Tab once to focus the skip link, then again to reach a nav element
-          await userEvent.tab();
-          await userEvent.tab();
+          const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+          await user.tab();
+          await user.tab();
 
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
@@ -1820,7 +1851,9 @@ describe('desktop navigation', () => {
             within(secondaryNav).getByRole('link', {name: 'Feed'})
           ).toBeInTheDocument();
 
-          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}), {
+            delay: null,
+          });
 
           // Re-query secondary nav because AnimatePresence remounts it with a new key
           expect(await screen.findByRole('link', {name: 'Traces'})).toBeInTheDocument();
@@ -1842,7 +1875,9 @@ describe('desktop navigation', () => {
 
           await screen.findByTestId('collapsed-secondary-sidebar');
 
-          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}), {
+            delay: null,
+          });
 
           await waitFor(() => {
             expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
@@ -2074,113 +2109,125 @@ describe('desktop navigation', () => {
             within(secondaryNav).getByRole('link', {name: 'Feed'})
           ).toBeInTheDocument();
         });
-      });
 
-      it('previews hovered groups as an overlay right after opening the inbox', async () => {
-        const {router} = render(
-          <PrimaryNavigationContextProvider>
-            <Navigation />
-          </PrimaryNavigationContextProvider>,
-          navigationContext({organization: universalInbox})
-        );
-
-        // The pointer enters the nav while it is still expanded, opens the inbox
-        // from the rail, and moves on to another item without leaving the nav.
-        // fireEvent keeps the parent from receiving a second mouseenter, which
-        // is what happens in a browser.
-        const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
-        fireEvent.mouseEnter(primaryNav.parentElement!);
-        fireEvent.click(screen.getByRole('link', {name: 'Inbox'}));
-        expect(router.location.pathname).toBe('/organizations/org-slug/inbox/');
-        fireEvent.mouseOver(screen.getByRole('link', {name: 'Explore'}));
-
-        await waitFor(() => {
-          expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
-            'data-visible',
-            'true'
+        it('previews hovered groups as an overlay right after opening the inbox', async () => {
+          const {router} = render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: universalInbox})
           );
-        });
-        expect(await screen.findByRole('link', {name: 'Traces'})).toBeInTheDocument();
-      });
 
-      it('hides the inbox overlay when hovering an item without a secondary navigation', async () => {
-        render(
-          <PrimaryNavigationContextProvider>
-            <Navigation />
-          </PrimaryNavigationContextProvider>,
-          navigationContext({
-            organization: universalInbox,
-            initialRouterConfig: {location: {pathname: '/organizations/org-slug/inbox/'}},
-          })
-        );
+          // The pointer enters the nav while it is still expanded, opens the inbox
+          // from the rail, and moves on to another item without leaving the nav.
+          // fireEvent keeps the parent from receiving a second mouseenter, which
+          // is what happens in a browser.
+          const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
+          fireEvent.mouseEnter(primaryNav.parentElement!);
+          fireEvent.click(screen.getByRole('link', {name: 'Inbox'}));
+          expect(router.location.pathname).toBe('/organizations/org-slug/inbox/');
+          fireEvent.mouseOver(screen.getByRole('link', {name: 'Explore'}));
 
-        await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
-        await waitFor(() => {
-          expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
-            'data-visible',
-            'true'
-          );
+          await waitFor(() => {
+            expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
+              'data-visible',
+              'true'
+            );
+          });
+          expect(await screen.findByRole('link', {name: 'Traces'})).toBeInTheDocument();
         });
 
-        await userEvent.hover(screen.getByRole('link', {name: 'Inbox'}));
-        await waitFor(() => {
+        it('hides the inbox overlay when hovering an item without a secondary navigation', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({
+              organization: universalInbox,
+              initialRouterConfig: {
+                location: {pathname: '/organizations/org-slug/inbox/'},
+              },
+            })
+          );
+
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}), {
+            delay: null,
+          });
+          await waitFor(() => {
+            expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
+              'data-visible',
+              'true'
+            );
+          });
+
+          await userEvent.hover(screen.getByRole('link', {name: 'Inbox'}), {delay: null});
+          await waitFor(() => {
+            expect(
+              screen.queryByTestId('collapsed-secondary-sidebar')
+            ).not.toBeInTheDocument();
+          });
+
+          // Moving on to an item with a secondary navigation shows it again.
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}), {
+            delay: null,
+          });
+          await waitFor(() => {
+            expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
+              'data-visible',
+              'true'
+            );
+          });
+        });
+
+        it('previews hovered groups as an overlay on the inbox', async () => {
+          const {router} = render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({
+              organization: universalInbox,
+              initialRouterConfig: {
+                location: {pathname: '/organizations/org-slug/inbox/'},
+              },
+            })
+          );
+
+          const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}), {
+            delay: null,
+          });
+          await waitFor(() => {
+            expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
+              'data-visible',
+              'true'
+            );
+          });
+          expect(await screen.findByRole('link', {name: 'Traces'})).toBeInTheDocument();
+          // The inbox decides that the sidebar is collapsed, so it cannot be expanded.
+          expect(screen.queryByRole('button', {name: 'Expand'})).not.toBeInTheDocument();
+
+          await userEvent.unhover(primaryNav, {delay: null});
+          await waitFor(() => {
+            expect(
+              screen.queryByTestId('collapsed-secondary-sidebar')
+            ).not.toBeInTheDocument();
+          });
+
+          // The user's expanded preference is kept for the rest of the app.
+          await userEvent.click(screen.getByRole('link', {name: 'Issues'}), {
+            delay: null,
+          });
+          expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+          expect(
+            screen.getByRole('navigation', {name: 'Secondary Navigation'})
+          ).toBeInTheDocument();
           expect(
             screen.queryByTestId('collapsed-secondary-sidebar')
           ).not.toBeInTheDocument();
-        });
-
-        // Moving on to an item with a secondary navigation shows it again.
-        await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
-        await waitFor(() => {
-          expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
-            'data-visible',
-            'true'
-          );
-        });
-      });
-
-      it('previews hovered groups as an overlay on the inbox', async () => {
-        const {router} = render(
-          <PrimaryNavigationContextProvider>
-            <Navigation />
-          </PrimaryNavigationContextProvider>,
-          navigationContext({
-            organization: universalInbox,
-            initialRouterConfig: {location: {pathname: '/organizations/org-slug/inbox/'}},
-          })
-        );
-
-        const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
-        await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
-        await waitFor(() => {
-          expect(screen.getByTestId('collapsed-secondary-sidebar')).toHaveAttribute(
-            'data-visible',
-            'true'
-          );
-        });
-        expect(await screen.findByRole('link', {name: 'Traces'})).toBeInTheDocument();
-        // The inbox decides that the sidebar is collapsed, so it cannot be expanded.
-        expect(screen.queryByRole('button', {name: 'Expand'})).not.toBeInTheDocument();
-
-        await userEvent.unhover(primaryNav);
-        await waitFor(() => {
           expect(
-            screen.queryByTestId('collapsed-secondary-sidebar')
-          ).not.toBeInTheDocument();
+            localStorage.getItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY)
+          ).toBeNull();
         });
-
-        // The user's expanded preference is kept for the rest of the app.
-        await userEvent.click(screen.getByRole('link', {name: 'Issues'}));
-        expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
-        expect(
-          screen.getByRole('navigation', {name: 'Secondary Navigation'})
-        ).toBeInTheDocument();
-        expect(
-          screen.queryByTestId('collapsed-secondary-sidebar')
-        ).not.toBeInTheDocument();
-        expect(
-          localStorage.getItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY)
-        ).toBeNull();
       });
 
       it('shows the secondary navigation after navigating away from the inbox', async () => {
