@@ -262,7 +262,7 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('first page')).toBeInTheDocument();
   });
 
-  it('labels the type and sort controls', () => {
+  it('labels the type and sort direction controls', () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -275,7 +275,7 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
       'All'
     );
-    expect(screen.getByRole('button', {name: /^Sort By/})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Sort ascending'})).toBeInTheDocument();
   });
 
   it('selects only the clicked type', async () => {
@@ -547,11 +547,11 @@ describe('AnnotationsPanel', () => {
     ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
   });
 
-  it('sorts annotations by kind and flips the direction', async () => {
+  it('flips the time sort direction', async () => {
     const deploy = change('deploy', 2);
     const props = annotations([deploy, release]);
-    mockList([release, deploy], {sort: '-annotationType'});
-    mockList([deploy, release], {sort: 'annotationType'});
+    mockList([deploy, release], {sort: '-timestamp'});
+    mockList([release, deploy], {sort: 'timestamp'});
 
     const {router} = render(
       <AnnotationsPanel
@@ -562,24 +562,20 @@ describe('AnnotationsPanel', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: /Sort By/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Kind'}));
-
-    expect(router.location.query.contextSort).toBe('kind');
     const table = await screen.findByRole('table', {name: 'Annotations'});
     await waitFor(() =>
-      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('frontend@1.2.0')
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Sort ascending'}));
 
     expect(router.location.query.contextSortDir).toBe('asc');
     await waitFor(() =>
-      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('frontend@1.2.0')
     );
     expect(trackAnalytics).toHaveBeenLastCalledWith(
       'explore.chart_context.annotation_sort_changed',
-      expect.objectContaining({sort: 'kind', direction: 'asc'})
+      expect.objectContaining({direction: 'asc'})
     );
   });
 

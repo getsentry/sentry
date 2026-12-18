@@ -127,7 +127,6 @@ export function useChartContextDrawer(
               droppedData: null,
               contextTab: null,
               contextTypes: null,
-              contextSort: null,
               contextSortDir: null,
               contextStart: null,
               contextEnd: null,
