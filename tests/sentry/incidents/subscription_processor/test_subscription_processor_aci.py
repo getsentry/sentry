@@ -327,9 +327,7 @@ class ProcessUpdateComparisonAlertTest(ProcessUpdateBaseClass):
 
         self.send_update(self.critical_threshold + 1, timedelta(minutes=-10))
 
-        # An update without a hint sends an empty one, and Snuba picks the tier itself.
         assert [request.routing_hint for request in comparison_requests] == [""]
-        # Later updates carry a hint Snuba really issued, which it accepts back.
         routing_hint = comparison_responses[0].routing_hint
         assert routing_hint
 

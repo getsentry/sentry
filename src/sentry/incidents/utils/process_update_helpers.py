@@ -131,8 +131,6 @@ def get_eap_aggregation_value(
         )
 
         rpc_time_series_request = add_start_end_conditions(rpc_time_series_request, start, end)
-        # Read the comparison window from the same storage tier Snuba picked for the live query,
-        # so both sides of the percent change come from the same data.
         rpc_time_series_request.routing_hint = subscription_update["values"].get("routing_hint", "")
 
         rpc_response = snuba_rpc.timeseries_rpc([rpc_time_series_request])[0]
