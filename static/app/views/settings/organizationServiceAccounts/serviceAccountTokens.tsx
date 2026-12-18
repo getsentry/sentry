@@ -153,7 +153,7 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
 
   const confirmRevoke = (token: ServiceAccountToken) =>
     openConfirmModal({
-      header: t('Revoke %s?', token.name),
+      title: t('Revoke %s?', token.name),
       message: t(
         'Revoke %s? Revocation may take a short time to take effect. You can’t undo this.',
         tokenPreview(token.tokenLastCharacters, SERVICE_ACCOUNT_TOKEN_PREFIX)
