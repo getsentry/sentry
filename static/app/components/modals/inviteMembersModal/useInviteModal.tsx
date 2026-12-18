@@ -30,7 +30,7 @@ function defaultInvite(): InviteRow {
   return {emails: new Set<string>(), teams: new Set<string>(), role: 'member'};
 }
 
-function canInvite(organization: Organization) {
+export function canInvite(organization: Organization) {
   return (
     organization.access?.includes('member:write') ||
     (organization.allowMemberInvite && organization.access?.includes('member:invite'))
