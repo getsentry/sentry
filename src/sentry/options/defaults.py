@@ -3869,6 +3869,15 @@ register(
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# INGEST HEALTH
+# Count a sample of stored errors by the minute Relay received them.
+register(
+    "ingest_health.errors_stored.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # OUTAGE DETECTOR
 # Count outbound calls to third-party dependencies in process-spans and post_process.
 register(
