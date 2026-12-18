@@ -1,14 +1,20 @@
 from collections.abc import Mapping
 from typing import Any
 
+from sentry.inbox.notebook import NOTEBOOK
+from sentry.integrations.models.integration import Integration
 from sentry.notifications.models.notificationthread import NotificationThread
+from sentry.notifications.platform.threading import ThreadingService
+from sentry.notifications.platform.types import NotificationProviderKey
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
+    get_visible_announcement_url,
     update_investigation_work_object,
 )
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import assume_test_silo_mode_of
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -16,6 +22,13 @@ CHANNEL_ID = "CXXXXXXXXX3"
 WORKFLOW_RUN_ID = "11111111-1111-4111-8111-111111111111"
 LATER_TS = "1712345999.222222"
 LATER_WORKFLOW_RUN_ID = "22222222-2222-4222-8222-222222222222"
+DM_CHANNEL_ID = "DXXXXXXXXX1"
+DM_TS = "1712346000.333333"
+SLACK_USER_ID = "UXXXXXXXXX1"
+INBOX_URL = (
+    "http://testserver/organizations/baz/inbox/notebook/1/?referrer=notebook-mentioned-slack"
+)
+PERMALINK = "https://example.slack.com/archives/CXXXXXXXXX3/p1712345678111111"
 
 
 class AnnouncementTestBase(TestCase):
@@ -40,7 +53,10 @@ class AnnouncementTestBase(TestCase):
             organization=self.organization,
             external_id=f"TXXXXXXXXX-{provider}",
             provider=provider,
-            metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
+            metadata={
+                "access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx",
+                "scopes": ["im:history", "im:read"],
+            },
         )
 
     def announce(self, integration_id: int | None = None) -> None:
@@ -55,6 +71,28 @@ class AnnouncementTestBase(TestCase):
 
     def posts(self) -> list[Mapping[str, Any]]:
         return [call.kwargs for call in self.mock_post_message.call_args_list]
+
+    def create_direct_message_thread(self, *, has_work_object: bool = True) -> NotificationThread:
+        """The thread an inbox notification about the investigation started in a DM."""
+        thread_key = NOTEBOOK.get_thread_key(subject=self.investigation)
+        thread, _ = ThreadingService.store_new_thread(
+            threading_config={
+                "key_type": thread_key.key_type,
+                "key_data": thread_key.key_data,
+                "provider_key": NotificationProviderKey.SLACK_STAGING,
+                "target_id": SLACK_USER_ID,
+                "thread_identifier": DM_TS,
+                "provider_data": {
+                    "channel_id": DM_CHANNEL_ID,
+                    "work_object_url": INBOX_URL if has_work_object else None,
+                },
+                "object_type": thread_key.object_type,
+                "object_id": thread_key.object_id,
+                "integration_id": self.integration.id,
+            },
+            external_message_id=DM_TS,
+        )
+        return thread
 
 
 class AnnounceInvestigationTest(AnnouncementTestBase):
@@ -177,6 +215,66 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
         self.mock_update.assert_not_called()
 
+    def test_direct_message_card_is_edited_keeping_its_text(self) -> None:
+        self.organization.update_option("sentry:first_class_slack_seer_channel", None)
+        self.create_direct_message_thread()
+        blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "*You were added*"}}]
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_im": True}}
+            ),
+            mock_slack_response(
+                "conversations_replies",
+                body={
+                    "ok": True,
+                    "messages": [{"ts": DM_TS, "text": "fallback", "blocks": blocks}],
+                },
+            ),
+        ):
+            update_investigation_work_object(investigation=self.investigation)
+
+        update = self.mock_update.call_args.kwargs
+        assert update["channel"] == DM_CHANNEL_ID
+        assert update["ts"] == DM_TS
+        assert update["text"] == "fallback"
+        assert update["blocks"] == blocks
+        (entity,) = update["metadata"]["entities"]
+        assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
+        # The card keeps the tracked inbox link it was sent with.
+        assert entity["url"] == INBOX_URL
+
+    def test_direct_message_without_a_card_is_left_alone(self) -> None:
+        self.create_direct_message_thread(has_work_object=False)
+
+        update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
+
+    def test_direct_message_card_is_left_alone_without_history_scope(self) -> None:
+        with assume_test_silo_mode_of(Integration):
+            self.integration.update(metadata={**self.integration.metadata, "scopes": []})
+        self.create_direct_message_thread()
+
+        with mock_slack_response("conversations_replies", body={"ok": True}) as replies:
+            update_investigation_work_object(investigation=self.investigation)
+
+        replies.assert_not_called()
+        self.mock_update.assert_not_called()
+
+    def test_missing_direct_message_is_skipped(self) -> None:
+        self.create_direct_message_thread()
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_im": True}}
+            ),
+            mock_slack_response("conversations_replies", body={"ok": True, "messages": []}),
+        ):
+            update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
+
     def test_nothing_is_edited_without_the_feature(self) -> None:
         self.announce()
 
@@ -184,6 +282,59 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
             update_investigation_work_object(investigation=self.investigation)
 
         self.mock_update.assert_not_called()
+
+
+class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
+    def url(self) -> str | None:
+        return get_visible_announcement_url(
+            investigation=self.investigation,
+            integration_id=self.integration.id,
+            slack_user_id=SLACK_USER_ID,
+        )
+
+    def test_public_channel_announcement_is_linked(self) -> None:
+        self.announce()
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_private": False}}
+            ),
+            mock_slack_response("chat_getPermalink", body={"ok": True, "permalink": PERMALINK}),
+        ):
+            assert self.url() == PERMALINK
+
+    def test_private_channel_announcement_is_linked_for_members(self) -> None:
+        self.announce()
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_private": True}}
+            ),
+            mock_slack_response(
+                "conversations_members", body={"ok": True, "members": [SLACK_USER_ID]}
+            ),
+            mock_slack_response("chat_getPermalink", body={"ok": True, "permalink": PERMALINK}),
+        ):
+            assert self.url() == PERMALINK
+
+    def test_private_channel_announcement_is_not_linked_for_others(self) -> None:
+        self.announce()
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_private": True}}
+            ),
+            mock_slack_response("conversations_members", body={"ok": True, "members": ["UOTHER"]}),
+        ):
+            assert self.url() is None
+
+    def test_no_announcement_means_no_link(self) -> None:
+        assert self.url() is None
+
+    def test_direct_message_threads_are_not_announcements(self) -> None:
+        self.create_direct_message_thread()
+
+        assert self.url() is None
 
 
 class BuildInvestigationThreadContextTest(AnnouncementTestBase):

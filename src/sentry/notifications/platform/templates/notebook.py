@@ -44,6 +44,14 @@ class NotebookNotificationData(NotificationData):
     chart_url: str | None = None
     chart_alt_text: str | None = None
     """What the investigation's card shows, gathered when the notification is built."""
+    slack_in_thread: bool = False
+    slack_announcement_url: str | None = None
+    slack_work_object: dict[str, Any] | None = None
+    """
+    For a Slack direct message, how it shows the investigation, decided when it's built: not at
+    all in a DM thread whose first message already shows it, as a preview of the channel
+    announcement the recipient can see, or as the investigation's Work Object card.
+    """
 
 
 class NotebookMentioned(NotebookNotificationData):

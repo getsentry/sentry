@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from sentry.constants import ObjectStatus
 from sentry.inbox.event_data import (
     InboxEventData,
     NotebookCompletedDataResponse,
@@ -13,17 +14,23 @@ from sentry.inbox.event_data import (
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxNotebookSubjectResponse
 from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
+from sentry.integrations.services.integration.service import integration_service
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
 from sentry.notebooks.models import Notebook, NotebookComment
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
+from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.notebook import (
     NotebookMentioned,
     NotebookParticipantAdded,
 )
-from sentry.notifications.platform.threading import INBOX_NOTEBOOK_THREAD_KEY, ThreadKey
-from sentry.notifications.platform.types import NotificationSource
+from sentry.notifications.platform.threading import (
+    INBOX_NOTEBOOK_THREAD_KEY,
+    ThreadingService,
+    ThreadKey,
+)
+from sentry.notifications.platform.types import SLACK_PROVIDERS, NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 from sentry.users.services.user.service import user_service
 
@@ -164,7 +171,59 @@ def _get_common_fields(
         "chart_url": card.chart_url,
         "chart_alt_text": card.chart_alt_text,
     }
+    if isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS:
+        fields.update(_get_slack_fields(subject=subject, target=target, url=url))
     return fields
+
+
+def _get_slack_fields(
+    *, subject: Notebook, target: IntegrationNotificationTarget, url: str
+) -> dict[str, Any]:
+    """
+    How a Slack direct message shows the investigation, so the renderer looks nothing up. The
+    first of these that applies: nothing more in a DM thread whose first message already shows
+    it, a preview of its channel announcement if the recipient can see that channel, or its Work
+    Object card if the app can post one.
+    """
+    # Importing the Slack integration package at module level creates an import cycle.
+    from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
+    from sentry.seer.entrypoints.slack.investigation import (
+        can_post_work_object,
+        get_visible_announcement_url,
+    )
+
+    thread_key = NOTEBOOK.get_thread_key(subject=subject)
+    thread = ThreadingService.resolve(
+        threading_lookup={
+            "key_type": thread_key.key_type,
+            "key_data": thread_key.key_data,
+            "provider_key": target.provider_key,
+            "target_id": target.resource_id,
+        }
+    )
+    if thread is not None:
+        return {"slack_in_thread": True}
+
+    announcement_url = get_visible_announcement_url(
+        investigation=subject,
+        integration_id=target.integration_id,
+        slack_user_id=target.resource_id,
+    )
+    if announcement_url is not None:
+        return {"slack_announcement_url": announcement_url}
+
+    integration = integration_service.get_integration(
+        integration_id=target.integration_id,
+        organization_id=subject.organization_id,
+        status=ObjectStatus.ACTIVE,
+    )
+    organization = Organization.objects.get_from_cache(id=subject.organization_id)
+    if integration is not None and can_post_work_object(
+        organization=organization, integration=integration
+    ):
+        entity = build_investigation_entity(notebook=subject, integration=integration, url=url)
+        return {"slack_work_object": entity.to_dict()}
+    return {}
 
 
 @dataclass(frozen=True, kw_only=True)
