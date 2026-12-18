@@ -1934,7 +1934,6 @@
   "utils/issueTypeConfig/replayConfig.tsx": {"app-boundaries/no-views": {"count": 1}},
   "utils/issueTypeConfig/types.tsx": {"app-boundaries/no-views": {"count": 1}},
   "utils/issueTypeConfig/uptimeConfig.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "utils/marked/markedText.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/membersAndTeams/useAssignedSearchValues.tsx": {
     "app-boundaries/no-components": {"count": 2}
   },
