@@ -262,114 +262,6 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         DataConditionGroupAction.objects.create(condition_group=filters, action=action)
         return filters
 
-    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
-        """Make the backing workflow fire when any of ``triggers`` happens to an issue."""
-        group = workflow.when_condition_group
-        if group is None:
-            group = DataConditionGroup.objects.create(
-                organization_id=workflow.organization_id,
-                logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
-            )
-            workflow.when_condition_group = group
-            workflow.save(update_fields=["when_condition_group", "date_updated"])
-
-        wanted = {condition for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]}
-        existing = DataCondition.objects.filter(condition_group=group)
-        if set(existing.values_list("type", flat=True)) == wanted:
-            return
-        existing.delete()
-        DataCondition.objects.bulk_create(
-            [
-                DataCondition(
-                    condition_group=group, type=condition, comparison=True, condition_result=True
-                )
-                for condition in sorted(wanted)
-            ]
-        )
-
-    def selected_projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        projects = Project.objects.filter(
-            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
-        )
-        if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
-            projects = projects.filter(
-                id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
-            )
-        return projects
-
-    def set_project_scope(self, update: ConfigUpdate, selection: ProjectSelection) -> None:
-        match selection:
-            case AllProjects():
-                all_projects = True
-                project_ids: set[int] = set()
-            case SelectedProjects(project_ids=selected):
-                all_projects = False
-                project_ids = set(selected)
-            case _:
-                assert_never(selection)
-
-        config = update.config
-        validate_project_ids(config.organization_id, project_ids)
-
-        links = SeerWorkflowConfigProject.objects.filter(config=config)
-        existing = set(links.values_list("project_id", flat=True))
-        removed = existing - project_ids
-        added = project_ids - existing
-        if removed or added:
-            links.filter(project_id__in=removed).delete()
-            SeerWorkflowConfigProject.objects.bulk_create(
-                [
-                    SeerWorkflowConfigProject(config=config, project_id=project_id)
-                    for project_id in sorted(added)
-                ]
-            )
-            update.mark_related_changed()
-
-        filters = SeerWorkflowFilters.parse_obj(config.filters)
-        if filters.all_projects != all_projects:
-            filters.all_projects = all_projects
-            config.filters = config.filters | filters.dict()
-            update.mark("filters")
-
-    def admit_issue_run(
-        self,
-        organization_id: int,
-        config_id: int,
-        *,
-        project_id: int,
-        environment: str | None,
-        trigger_key: str,
-        inputs: Inputs,
-        dispatch: Callable[[SeerWorkflowConfig, SeerWorkflowRunLifecycle], None],
-        accepts: Callable[[SeerWorkflowConfig], bool] = lambda config: True,
-    ) -> ActionAdmission:
-        """Start at most one run per ``trigger_key`` if the config is enabled and covers the issue."""
-        try:
-            with lock_config(organization_id, config_id) as config:
-                if not self.is_enabled(config):
-                    return IgnoredRun("config_disabled")
-                if not accepts(config):
-                    return IgnoredRun("unsupported_trigger")
-                if not self.covers(config, project_id, environment):
-                    return IgnoredRun("out_of_scope")
-
-                run = self.admit_run(
-                    config,
-                    trigger_key=trigger_key,
-                    source=SeerWorkflowRunSource.EVENT,
-                    inputs=inputs,
-                )
-                if run.rejection is not None:
-                    return RejectedRun(
-                        run=run.lifecycle.get_run(), reason=run.rejection, created=run.created
-                    )
-                if run.created:
-                    run.lifecycle.start()
-                    dispatch(config, run.lifecycle)
-                return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
-        except SeerWorkflowConfig.DoesNotExist:
-            return IgnoredRun("configuration_unavailable")
-
     def project_ids(self, config: SeerWorkflowConfig) -> list[int]:
         return list(self.projects(config).order_by("id").values_list("id", flat=True))
 
@@ -475,6 +367,131 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             )
             return AdmittedRun(lifecycle=lifecycle, created=True, rejection=admission.reason)
         return AdmittedRun(lifecycle=lifecycle, created=True)
+
+
+class ProjectScopedDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
+    """An automation that covers the projects chosen on its config."""
+
+    scoped_by: Literal["projects", "monitors"] = "projects"
+
+    def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
+        self.add_investigation_action(workflow)
+
+    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
+        projects = Project.objects.filter(
+            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
+        )
+        if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
+            projects = projects.filter(
+                id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
+            )
+        return projects
+
+    def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
+        match selection:
+            case SelectedMonitors():
+                raise WorkflowUpdateError(
+                    "This automation type does not support monitor selection."
+                )
+            case AllProjects():
+                all_projects = True
+                project_ids: set[int] = set()
+            case SelectedProjects(project_ids=selected):
+                all_projects = False
+                project_ids = set(selected)
+            case _:
+                assert_never(selection)
+
+        config = update.config
+        validate_project_ids(config.organization_id, project_ids)
+
+        links = SeerWorkflowConfigProject.objects.filter(config=config)
+        existing = set(links.values_list("project_id", flat=True))
+        removed = existing - project_ids
+        added = project_ids - existing
+        if removed or added:
+            links.filter(project_id__in=removed).delete()
+            SeerWorkflowConfigProject.objects.bulk_create(
+                [
+                    SeerWorkflowConfigProject(config=config, project_id=project_id)
+                    for project_id in sorted(added)
+                ]
+            )
+            update.mark_related_changed()
+
+        filters = SeerWorkflowFilters.parse_obj(config.filters)
+        if filters.all_projects != all_projects:
+            filters.all_projects = all_projects
+            config.filters = config.filters | filters.dict()
+            update.mark("filters")
+
+
+class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
+    """An automation that starts when a trigger happens to an issue."""
+
+    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
+        """Make the backing workflow fire when any of ``triggers`` happens to an issue."""
+        group = workflow.when_condition_group
+        if group is None:
+            group = DataConditionGroup.objects.create(
+                organization_id=workflow.organization_id,
+                logic_type=DataConditionGroup.Type.ANY_SHORT_CIRCUIT,
+            )
+            workflow.when_condition_group = group
+            workflow.save(update_fields=["when_condition_group", "date_updated"])
+
+        wanted = {condition for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]}
+        existing = DataCondition.objects.filter(condition_group=group)
+        if set(existing.values_list("type", flat=True)) == wanted:
+            return
+        existing.delete()
+        DataCondition.objects.bulk_create(
+            [
+                DataCondition(
+                    condition_group=group, type=condition, comparison=True, condition_result=True
+                )
+                for condition in sorted(wanted)
+            ]
+        )
+
+    def admit_issue_run(
+        self,
+        organization_id: int,
+        config_id: int,
+        *,
+        project_id: int,
+        environment: str | None,
+        trigger_key: str,
+        inputs: Inputs,
+        dispatch: Callable[[SeerWorkflowConfig, SeerWorkflowRunLifecycle], None],
+        accepts: Callable[[SeerWorkflowConfig], bool] = lambda config: True,
+    ) -> ActionAdmission:
+        """Start at most one run per ``trigger_key`` if the config is enabled and covers the issue."""
+        try:
+            with lock_config(organization_id, config_id) as config:
+                if not self.is_enabled(config):
+                    return IgnoredRun("config_disabled")
+                if not accepts(config):
+                    return IgnoredRun("unsupported_trigger")
+                if not self.covers(config, project_id, environment):
+                    return IgnoredRun("out_of_scope")
+
+                run = self.admit_run(
+                    config,
+                    trigger_key=trigger_key,
+                    source=SeerWorkflowRunSource.EVENT,
+                    inputs=inputs,
+                )
+                if run.rejection is not None:
+                    return RejectedRun(
+                        run=run.lifecycle.get_run(), reason=run.rejection, created=run.created
+                    )
+                if run.created:
+                    run.lifecycle.start()
+                    dispatch(config, run.lifecycle)
+                return AcceptedRun(run=run.lifecycle.get_run(), created=run.created)
+        except SeerWorkflowConfig.DoesNotExist:
+            return IgnoredRun("configuration_unavailable")
 
 
 @dataclass

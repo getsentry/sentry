@@ -5,13 +5,11 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from django.db import router, transaction
-from django.db.models import QuerySet
 from pydantic import BaseModel, Field, validator
 
 from sentry import features
 from sentry.models.activity import Activity
 from sentry.models.group import Group
-from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -26,12 +24,12 @@ from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     ActionAdmission,
     AllProjects,
-    AutomationDefinition,
     ConfigUpdate,
     IgnoredRun,
     IssueTrigger,
+    IssueTriggeredDefinition,
+    ProjectScopedDefinition,
     ScopeSelection,
-    SelectedMonitors,
     WorkflowUpdateError,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
@@ -43,7 +41,6 @@ from sentry.workflow_engine.models import (
     Action,
     Detector,
     DetectorWorkflow,
-    Workflow,
 )
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
@@ -133,30 +130,23 @@ def prompt_for_issue(prompt: str, trigger: IssueTrigger, group: Group) -> str:
     )
 
 
-class TriggeredDefinition(AutomationDefinition[IssueTriggerInputs]):
+class TriggeredDefinition(
+    ProjectScopedDefinition[IssueTriggerInputs], IssueTriggeredDefinition[IssueTriggerInputs]
+):
     """Runs the config's prompt when one of its triggers happens to an issue in its projects."""
 
     strategy = SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
     inputs_type = IssueTriggerInputs
     settings_type = TriggerSettings
     takes_action_settings = True
-    scoped_by: Literal["projects", "monitors"] = "projects"
-
-    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        return self.selected_projects(config)
-
-    def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
-        self.add_investigation_action(workflow)
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
-        if isinstance(selection, SelectedMonitors):
-            raise WorkflowUpdateError("This automation type does not support monitor selection.")
         # Only the all-projects detector covers every project, including ones created later.
         if isinstance(selection, AllProjects) and not in_rollout_group(
             ALL_PROJECTS_DETECTOR_ROLLOUT, update.config.organization_id
         ):
             raise WorkflowUpdateError("Triggered automations must select their projects.")
-        self.set_project_scope(update, selection)
+        super().set_scope(update, selection)
 
     def triggers(self, config: SeerWorkflowConfig) -> list[IssueTrigger]:
         extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
@@ -173,7 +163,7 @@ class TriggeredDefinition(AutomationDefinition[IssueTriggerInputs]):
         else:
             wanted = set(
                 Detector.objects.filter(
-                    project_id__in=self.selected_projects(config).values("id"),
+                    project_id__in=self.projects(config).values("id"),
                     type=IssueStreamGroupType.slug,
                 ).values_list("id", flat=True)
             )
