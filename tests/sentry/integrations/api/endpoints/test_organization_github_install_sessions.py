@@ -240,6 +240,7 @@ class OrganizationGithubInstallSessionsTest(GithubInstallSessionTestCase):
 class OrganizationGithubInstallSessionDetailsTest(GithubInstallSessionTestCase):
     def setUp(self) -> None:
         super().setUp()
+        self.enterContext(self.feature(FEATURE))
         self.install_session = create_install_session(
             organization_id=self.organization.id,
             creator_id=self.user.id,
@@ -272,6 +273,10 @@ class OrganizationGithubInstallSessionDetailsTest(GithubInstallSessionTestCase):
         )
         assert session is not None
         return session
+
+    def test_feature_off(self) -> None:
+        with self.feature({FEATURE: False}):
+            assert self.poll().status_code == 404
 
     def test_pending_reports_only_status(self) -> None:
         self.advance()
