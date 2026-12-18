@@ -5,6 +5,8 @@ from django.db import migrations
 
 import sentry.db.models.fields.foreignkey
 from sentry.new_migrations.migrations import CheckedMigration
+from sentry.new_migrations.monkey.fields import SafeRemoveField
+from sentry.new_migrations.monkey.state import DeletionAction
 
 
 class Migration(CheckedMigration):
@@ -36,5 +38,10 @@ class Migration(CheckedMigration):
                 on_delete=django.db.models.deletion.SET_NULL,
                 to="sentry.activity",
             ),
+        ),
+        SafeRemoveField(
+            model_name="groupopenperiod",
+            name="resolution_activity",
+            deletion_action=DeletionAction.MOVE_TO_PENDING,
         ),
     ]
