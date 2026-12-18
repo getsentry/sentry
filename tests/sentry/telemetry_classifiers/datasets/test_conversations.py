@@ -132,8 +132,8 @@ class LoadConversationTest(BaseAIConversationsTestCase):
             )
 
         with (
-            patch("sentry.telemetry_classifiers.datasets.conversations.MAX_SPANS", 2),
-            patch("sentry.telemetry_classifiers.datasets.conversations.metrics.incr") as incr,
+            patch("sentry.telemetry_classifiers.datasets.base.MAX_SPANS", 2),
+            patch("sentry.telemetry_classifiers.datasets.base.metrics.incr") as incr,
         ):
             loaded = DATASET.load(self.project, "conversation")
 

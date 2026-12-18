@@ -662,6 +662,8 @@ class Referrer(StrEnum):
     )
     TELEMETRY_CLASSIFIERS_CONVERSATIONS_SELECT = "telemetry_classifiers.conversations.select"
     TELEMETRY_CLASSIFIERS_CONVERSATIONS_LOAD = "telemetry_classifiers.conversations.load"
+    TELEMETRY_CLASSIFIERS_TRACES_SELECT = "telemetry_classifiers.traces.select"
+    TELEMETRY_CLASSIFIERS_TRACES_LOAD = "telemetry_classifiers.traces.load"
     TRANSACTION_ANOMALY_DETECTION = "transaction-anomaly-detection"
 
     TSDB_MODELID_1 = "tsdb-modelid:1"

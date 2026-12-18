@@ -1,6 +1,10 @@
 from unittest.mock import patch
 
-from sentry.telemetry_classifiers.processors import messages, user_and_assistant_messages
+from sentry.telemetry_classifiers.processors import (
+    messages,
+    span_summaries,
+    user_and_assistant_messages,
+)
 from sentry.telemetry_classifiers.types import Event
 from sentry.utils import json
 
@@ -40,3 +44,21 @@ def test_messages_skips_blank_messages_and_cuts_long_ones() -> None:
 
 def test_user_and_assistant_messages_drops_other_roles() -> None:
     assert user_and_assistant_messages(SPANS) == [USER, ASSISTANT]
+
+
+def test_span_summaries_describes_each_span() -> None:
+    spans: list[Event] = [
+        {
+            "span.op": "db",
+            "span.description": "x" * 20,
+            "span.status": "internal_error",
+            "span.duration": 200.0,
+        },
+        {"span.op": "http.client", "span.description": "", "span.status": None},
+    ]
+
+    with patch("sentry.telemetry_classifiers.processors.MAX_DESCRIPTION_CHARS", 10):
+        assert span_summaries(spans) == [
+            {"op": "db", "description": "x" * 10, "status": "internal_error", "duration_ms": 200.0},
+            {"op": "http.client"},
+        ]
