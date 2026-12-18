@@ -24,6 +24,7 @@ class SeerWorkflowStrategy(models.TextChoices):
     DUPLICATE_MONITORS = "duplicate_monitors"
     BREACHED_METRIC_INVESTIGATION = "breached_metric_investigation"
     SCHEDULED_INVESTIGATION = "scheduled_investigation"
+    ISSUE_EVENT_INVESTIGATION = "issue_event_investigation"
 
 
 # Strategies with one config per organization, found or created by get_or_create_for_strategy.
