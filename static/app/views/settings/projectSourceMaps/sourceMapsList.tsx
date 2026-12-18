@@ -215,7 +215,7 @@ export function SourceMapsList({project}: Props) {
         project={project}
         sourceMapUploads={sourceMapUploads}
         isLoading={isPending}
-        hasWasmSourceMaps={wasm.sourceMaps.length > 0}
+        hasWasmSourceMaps={!!wasm.data?.length}
         isWasmPending={wasm.isPending}
         query={query}
         onClearSearch={() => handleSearch('')}
@@ -225,7 +225,7 @@ export function SourceMapsList({project}: Props) {
         docsLink={sourceMapsLinks.sourcemaps}
         pageLinks={pageLinks}
       />
-      <WasmSourceMaps project={project} sourceMaps={wasm.sourceMaps} />
+      <WasmSourceMaps project={project} sourceMaps={wasm.data ?? []} />
     </Fragment>
   );
 }
@@ -236,6 +236,7 @@ function ReactNativeCallOut() {
 
   return (
     <div
+      // oxlint-disable-next-line react/todo
       css={css`
         text-align: left;
         display: grid;

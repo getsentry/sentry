@@ -1,9 +1,10 @@
 import logging
 
+import msgspec
 import pytest
 
 from sentry import options
-from sentry.outage_detector.client_classes import CLIENT_CLASSES
+from sentry.outage_detector.client_classes import BACKEND, BROWSER, CLIENT_CLASSES, MOBILE
 from sentry.outage_detector.outcomes import Outcome
 from sentry.outage_detector.settings import (
     DEFAULT_SETTINGS,
@@ -59,7 +60,7 @@ def test_parse_settings_rejects_bad_overrides(
 def test_fit_ready_waits(
     overrides: dict[str, int], window_seconds: int, fits: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
-    settings = ClassSettings(org_min_calls=7, **overrides)
+    settings = msgspec.structs.replace(ClassSettings(org_min_calls=7), **overrides)
     with caplog.at_level(logging.ERROR, logger="sentry.outage_detector.settings"):
         fitted = fit_ready_waits(settings, window_seconds)
     assert fitted == (settings if fits else DEFAULT_SETTINGS)
@@ -74,6 +75,25 @@ def test_every_class_has_a_registered_thresholds_option() -> None:
 def test_load_settings_reads_the_option() -> None:
     with override_options({"outage_detector.thresholds.backend": {"org_min_calls": 7}}):
         assert load_settings("outage_detector.thresholds.backend").org_min_calls == 7
+
+
+def test_class_defaults_apply_under_the_option() -> None:
+    assert BACKEND.default_settings.fast_confirm_seconds == 60
+    assert MOBILE.default_settings.fast_confirm_seconds == 90
+    assert BROWSER.default_settings.fast_confirm_seconds == 90
+    option = MOBILE.thresholds_option
+    with override_options({option: {"org_min_calls": 7}}):
+        settings = load_settings(option, MOBILE.default_settings)
+    assert (settings.org_min_calls, settings.fast_confirm_seconds) == (7, 90)
+    with override_options({option: {"fast_confirm_seconds": 120}}):
+        assert load_settings(option, MOBILE.default_settings).fast_confirm_seconds == 120
+
+
+def test_bad_overrides_fall_back_to_the_class_defaults() -> None:
+    defaults = MOBILE.default_settings
+    assert parse_settings({"org_min_calls": -1}, defaults) == defaults
+    too_long = msgspec.structs.replace(defaults, ready_fixed_delay=841)
+    assert fit_ready_waits(too_long, 30, defaults) == defaults
 
 
 def test_load_failure_outcomes_skips_unknown_values() -> None:

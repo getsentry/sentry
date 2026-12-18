@@ -7,7 +7,11 @@ import {useTimezone} from '@sentry/scraps/dateTime';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {annotationCategoriesIn} from 'sentry/components/charts/annotations/kinds';
+import type {
+  AnnotationClickHandler,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {
   ANNOTATION_MARKER_Z2,
   BAND_Z,
@@ -171,7 +175,7 @@ interface UseAnnotationMarkersParams {
   buckets: BandBucket[];
   chartRef: React.RefObject<ReactEchartsRef | null>;
   items?: readonly AnnotationItem[];
-  onClick?: (bucket: AnnotationBucket) => void;
+  onClick?: AnnotationClickHandler;
   utc?: boolean | null;
 }
 
@@ -229,7 +233,11 @@ export function useAnnotationMarkers({
       onClick: dataIndex => {
         const marker = data[dataIndex];
         if (marker) {
-          onClick?.(marker);
+          onClick?.(marker, {
+            element: 'marker',
+            categories: annotationCategoriesIn(marker.items),
+            count: marker.items.length,
+          });
         }
       },
       series: {

@@ -570,17 +570,62 @@ describe('BaseNode', () => {
   });
 
   describe('tree operations', () => {
-    it('should invalidate depth and connectors', () => {
+    it('invalidates visible state on this node only', () => {
       const extra = createMockExtra();
       const node = new TestNode(null, createMockValue({event_id: 'test-id'}), extra);
-
+      const child = new TestNode(node, createMockValue({event_id: 'child'}), extra);
+      node.children = [child];
       node.depth = 5;
       node.connectors = [1, 2, 3];
+      node.visibleParent = null;
+      child.depth = 6;
+      child.connectors = [1, 2, 3, 4];
+      child.visibleParent = node;
 
-      node.invalidate();
+      node.invalidateVisibleState();
 
       expect(node.depth).toBeUndefined();
       expect(node.connectors).toBeUndefined();
+      expect(node.visibleParent).toBeUndefined();
+      expect(child.depth).toBe(6);
+      expect(child.connectors).toEqual([1, 2, 3, 4]);
+      expect(child.visibleParent).toBe(node);
+    });
+
+    it('invalidates all descendants, including hidden grandchildren, but not ancestors or siblings', () => {
+      const extra = createMockExtra();
+      const root = new TestNode(null, createMockValue({event_id: 'root'}), extra);
+      const node = new TestNode(root, createMockValue({event_id: 'node'}), extra);
+      const sibling = new TestNode(root, createMockValue({event_id: 'sibling'}), extra);
+      const child = new TestNode(node, createMockValue({event_id: 'child'}), extra);
+      const grandchild = new TestNode(
+        child,
+        createMockValue({event_id: 'grandchild'}),
+        extra
+      );
+      root.children = [node, sibling];
+      node.children = [child];
+      child.children = [grandchild];
+      child.expanded = false;
+
+      for (const item of [root, node, sibling, child, grandchild]) {
+        item.depth = 5;
+        item.connectors = [1, 2, 3];
+        item.visibleParent = root;
+      }
+
+      node.invalidateSubtreeVisibleState();
+
+      for (const item of [node, child, grandchild]) {
+        expect(item.depth).toBeUndefined();
+        expect(item.connectors).toBeUndefined();
+        expect(item.visibleParent).toBeUndefined();
+      }
+      for (const item of [root, sibling]) {
+        expect(item.depth).toBe(5);
+        expect(item.connectors).toEqual([1, 2, 3]);
+        expect(item.visibleParent).toBe(root);
+      }
     });
 
     it('should generate path to node', () => {
@@ -1611,7 +1656,7 @@ describe('BaseNode', () => {
       node.depth = 10;
       node.connectors = [5, 6, 7];
 
-      node.invalidate();
+      node.invalidateVisibleState();
 
       expect(node.depth).toBeUndefined();
       expect(node.connectors).toBeUndefined();

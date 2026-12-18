@@ -7,7 +7,7 @@ import {Button} from '@sentry/scraps/button';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -112,7 +112,7 @@ export interface ConnectionModalFrameProps {
   // Right column of the connection grid (label + field).
   rightField: ReactNode;
   rightLabel: string;
-  title: ReactNode;
+  title: string;
   intro?: ReactNode;
 }
 
@@ -135,9 +135,7 @@ export function ConnectionModalFrame({
 }: ConnectionModalFrameProps) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{title}</Heading>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap="xl">
           {alerts}

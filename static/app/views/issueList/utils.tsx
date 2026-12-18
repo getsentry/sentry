@@ -1,8 +1,10 @@
 import type {Path} from 'react-router';
 
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
+import {IssueCategory} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -121,6 +123,14 @@ export function createIssueLink({
 
   // If we have passed in a custom event ID, use it; otherwise use default
   const finalEventId = eventId ?? latestEventId;
+  // Limited to errors: other categories, such as metric issues, pick a window of
+  // their own that a feed range would override.
+  const carryTimeRange =
+    organization.features.includes('issue-details-feed-time-range') &&
+    data.issueCategory === IssueCategory.ERROR;
+  const {statsPeriod, start, end, utc} = carryTimeRange
+    ? normalizeDateTimeParams(pageQuery, {allowEmptyPeriod: true})
+    : {};
 
   return {
     pathname: normalizeUrl(
@@ -135,6 +145,11 @@ export function createIssueLink({
       environment: pageQuery.environment,
       // Carry over the sort order from the Issue List URL when present.
       sort: pageQuery.sort,
+      // Preserve an explicitly selected time range for the issue details feed.
+      statsPeriod,
+      start,
+      end,
+      utc,
       // Issue details locks the project filter to the issue's project. If the
       // list URL had no project filter, _allp lets Back restore all projects.
       _allp: pageQuery.project === undefined ? 1 : undefined,

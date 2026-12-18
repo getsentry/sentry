@@ -3,10 +3,10 @@ import {useCallback, useMemo} from 'react';
 import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import {decodeList, decodeScalar} from 'sentry/utils/queryString';
+import {filterItems} from 'sentry/utils/replays/filterItems';
 import {useFiltersInLocationQuery} from 'sentry/utils/replays/hooks/useFiltersInLocationQuery';
 import type {ErrorFrame} from 'sentry/utils/replays/types';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
-import {filterItems} from 'sentry/views/explore/replays/detail/utils';
 
 export interface ErrorSelectOption extends SelectOption<string> {
   qs: 'f_e_level' | 'f_e_project';

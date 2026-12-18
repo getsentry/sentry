@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 
 import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {EmailAddresses} from 'sentry/views/settings/account/accountEmails';
@@ -17,9 +16,7 @@ export function EmailVerificationModal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Action Required')}</Heading>
-      </Header>
+      <Header title={t('Action Required')} />
       <Body>
         <TextBlock>
           {tct(

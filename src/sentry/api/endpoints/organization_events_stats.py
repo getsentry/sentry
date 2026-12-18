@@ -14,6 +14,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_BROWNOUT_KEY,
     LEGACY_DATASETS_DEPRECATION_DATE,
@@ -72,6 +73,7 @@ logger = logging.getLogger(__name__)
 
 @cell_silo_endpoint
 class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.EXPERIMENTAL,
     }
@@ -197,24 +199,16 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                     else discover
                 )
 
-            # We are going to start ratcheting usage of this endpoint for legacy
-            # datasets. For now, log all external usage but still permit the
-            # request. Logging allowlisted (unblocked) orgs too lets us see who
-            # still relies on these datasets before shrinking the allowlist.
+            # Log external callers unaffected by the brownout (orgs without the
+            # organizations:legacy-datasets-api-brownout flag).
             is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
             is_legacy_dataset = dataset in {transactions, discover}
-            is_blocked = features.has(
-                "organizations:events-endpoint-transactions-discover-blocked",
-                organization,
-                actor=request.user,
-            )
             if is_external_api_request and is_legacy_dataset:
                 sdk_logger.warning(
                     "events endpoint called with legacy dataset",
                     attributes={
                         "org_id": organization.id,
                         "org_slug": organization.slug,
-                        "is_blocked": is_blocked,
                         "effective_dataset": DATASET_LABELS.get(dataset, ""),
                         "requested_dataset": request.GET.get("dataset", ""),
                         "endpoint_name": "organization-events-stats",

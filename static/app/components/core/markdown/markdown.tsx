@@ -175,8 +175,7 @@ export function Markdown({raw, components = {}, variant = 'static'}: MarkdownPro
     const nextLens = new Map<number, number>();
     let changed = false;
 
-    for (let i = 0; i < children.length; i++) {
-      const child = children[i];
+    for (const [i, child] of children.entries()) {
       if (!(child instanceof HTMLElement)) {
         continue;
       }

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
 from datetime import UTC
 from itertools import takewhile
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -28,9 +28,6 @@ from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.locks import locks
-from sentry.models.apitoken import generate_token
-from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -38,9 +35,8 @@ from sentry.plugins.providers import IntegrationRepositoryProvider
 from sentry.plugins.providers.integration_repository import CommitData, CommitPatchFile
 from sentry.scm.errors import to_api_error
 from sentry.scm.factory import new as make_scm
-from sentry.scm.factory import new_for_repository, new_installation, uses_scm_platform
+from sentry.scm.factory import new_for_repository, new_installation
 from sentry.shared_integrations.exceptions import ApiError
-from sentry.utils.email import parse_email, parse_user_name
 from sentry.utils.http import absolute_uri
 
 if TYPE_CHECKING:
@@ -51,7 +47,7 @@ logger = logging.getLogger(__name__)
 RECENT_COMMIT_COUNT = 10
 MAX_COMPARE_COMMITS = 90
 
-# Renames count as modified at the new path, the way `patch_to_file_changes` reads a diff.
+# Renames count as modified at the new path.
 _CHANGE_TYPES: dict[FileStatus, Literal["A", "D"]] = {"added": "A", "removed": "D"}
 
 WEBHOOK_NAME = "sentry-bitbucket-repo-hook"
@@ -68,46 +64,17 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         installation_id = cast(int | None, config.get("installation"))
         installation = self.get_installation(installation_id, organization.id)
         identifier = cast(str, config["identifier"])
-        if uses_scm_platform(organization, self.repo_provider):
-            try:
-                scm = new_installation(
-                    organization.id, installation.model.id, referrer="repository-add"
-                )
-                assert isinstance(scm, GetRepositoryByNameProtocol)
-                scm_repo = scm_actions.get_repository_by_name(scm, identifier)["data"]
-            except SCMCodedError as e:
-                installation.raise_error(to_api_error(e))
-            config["external_id"] = scm_repo["external_id"]
-            config["name"] = scm_repo["full_name"]
-            return config
-
-        client = installation.get_client()
         try:
-            repo = client.get_repo(identifier)
-        except Exception as e:
-            installation.raise_error(e)
-        else:
-            config["external_id"] = installation.get_repo_external_id(repo)
-            config["name"] = repo["full_name"]
-        return config
-
-    def get_webhook_secret(self, organization: Organization) -> str:
-        # TODO(LB): Revisit whether Integrations V3 should be using OrganizationOption for storage
-        lock = locks.get(
-            f"bitbucket:webhook-secret:{organization.id}",
-            duration=60,
-            name="bitbucket_webhook_secret",
-        )
-        with lock.acquire():
-            secret: str | None = OrganizationOption.objects.get_value(
-                organization=organization, key="bitbucket:webhook_secret"
+            scm = new_installation(
+                organization.id, installation.model.id, referrer="repository-add"
             )
-            if secret is None:
-                secret = generate_token()
-                OrganizationOption.objects.set_value(
-                    organization=organization, key="bitbucket:webhook_secret", value=secret
-                )
-        return secret
+            assert isinstance(scm, GetRepositoryByNameProtocol)
+            scm_repo = scm_actions.get_repository_by_name(scm, identifier)["data"]
+        except SCMCodedError as e:
+            installation.raise_error(to_api_error(e))
+        config["external_id"] = scm_repo["external_id"]
+        config["name"] = scm_repo["full_name"]
+        return config
 
     def build_repository_config(
         self, organization: RpcOrganization, data: Mapping[str, Any]
@@ -124,27 +91,13 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if repo.config.get("webhook_id"):
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
+        if installation.is_forge:
+            # Forge delivers pushes through the app's trigger, and its token can't
+            # manage webhooks.
+            return
         secret = installation.model.metadata.get("webhook_secret", "")
         url = absolute_uri(f"/extensions/bitbucket/organizations/{organization.id}/webhook/")
-        use_scm = uses_scm_platform(organization, self.repo_provider)
-        if use_scm:
-            webhook_id = self._create_webhook_with_scm(repo, installation, url, secret)
-        else:
-            client = installation.get_client()
-            try:
-                resp = client.create_hook(
-                    repo.config["name"],
-                    {
-                        "description": WEBHOOK_NAME,
-                        "url": url,
-                        "active": True,
-                        "secret": secret,
-                        "events": WEBHOOK_EVENTS,
-                    },
-                )
-            except Exception as e:
-                installation.raise_error(e)
-            webhook_id = resp["uuid"]
+        webhook_id = self._create_webhook(repo, installation, url, secret)
         if repository_service.update_repository_config(
             organization_id=organization.id,
             id=repo.id,
@@ -163,10 +116,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         # The repository itself was linked fine, so a failed cleanup only leaves the hook
         # orphaned; raising would report the link as failed.
         try:
-            if use_scm:
-                self._delete_webhook_with_scm(repo, installation.model.id, webhook_id)
-            else:
-                client.delete_hook(repo.config["name"], webhook_id)
+            self._delete_webhook(repo, installation.model.id, webhook_id)
         except ApiError as e:
             if e.code != 404:
                 logger.warning(
@@ -178,7 +128,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                     },
                 )
 
-    def _create_webhook_with_scm(
+    def _create_webhook(
         self, repo: RpcRepository, installation: BitbucketIntegration, url: str, secret: str
     ) -> str:
         try:
@@ -191,7 +141,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             installation.raise_error(to_api_error(e))
         return webhook["data"]["id"]
 
-    def _delete_webhook_with_scm(
+    def _delete_webhook(
         self, repo: Repository | RpcRepository, integration_id: int, webhook_id: str
     ) -> None:
         try:
@@ -206,69 +156,24 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if not webhook_id:
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
-        organization = Organization.objects.get_from_cache(id=repo.organization_id)
+        if installation.is_forge:
+            return
         try:
-            if uses_scm_platform(organization, self.repo_provider):
-                self._delete_webhook_with_scm(repo, installation.model.id, webhook_id)
-            else:
-                installation.get_client().delete_hook(repo.config["name"], webhook_id)
+            self._delete_webhook(repo, installation.model.id, webhook_id)
         except ApiError as exc:
             if exc.code == 404:
                 return
             raise
 
-    def _format_commits(
-        self, repo: Repository, commit_list: Sequence[Mapping[str, object]]
-    ) -> list[dict[str, object]]:
-        commits: list[dict[str, object]] = []
-        for c in commit_list:
-            author = cast(Mapping[str, object], c["author"])
-            raw_author = cast(str, author["raw"])
-            commits.append(
-                {
-                    "id": c["hash"],
-                    "repository": repo.name,
-                    "author_email": parse_email(raw_author),
-                    "author_name": parse_user_name(raw_author),
-                    "message": c["message"],
-                    "timestamp": self.format_date(cast(str, c["date"])),
-                    "patch_set": c.get("patch_set"),
-                }
-            )
-        return commits
-
     def compare_commits(
         self, repo: Repository, start_sha: str | None, end_sha: str
-    ) -> Sequence[Mapping[str, object]]:
-        organization = Organization.objects.get_from_cache(id=repo.organization_id)
-        if uses_scm_platform(organization, self.repo_provider):
-            try:
-                return self._compare_commits_with_scm(repo, start_sha, end_sha)
-            except ApiError as e:
-                self.get_installation(repo.integration_id, repo.organization_id).raise_error(e)
+    ) -> list[CommitData]:
+        try:
+            return self._get_commits(repo, start_sha, end_sha)
+        except ApiError as e:
+            self.get_installation(repo.integration_id, repo.organization_id).raise_error(e)
 
-        installation = self.get_installation(repo.integration_id, repo.organization_id)
-        client = installation.get_client()
-        # use config name because that is kept in sync via webhooks
-        name = repo.config["name"]
-        if start_sha is None:
-            try:
-                res = client.get_last_commits(name, end_sha)
-            except Exception as e:
-                installation.raise_error(e)
-            else:
-                formatted: Sequence[Mapping[str, object]] = self._format_commits(repo, res[:10])
-                return formatted
-        else:
-            try:
-                res = client.compare_commits(name, start_sha, end_sha)
-            except Exception as e:
-                installation.raise_error(e)
-            else:
-                formatted = self._format_commits(repo, res)
-                return formatted
-
-    def _compare_commits_with_scm(
+    def _get_commits(
         self, repo: Repository, start_sha: str | None, end_sha: str
     ) -> list[CommitData]:
         """Newest first: the commits after start_sha up to end_sha, or the last few before end_sha."""

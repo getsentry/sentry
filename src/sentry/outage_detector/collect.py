@@ -28,6 +28,7 @@ from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:
     from sentry.spans.consumers.process.factory import (
+        OutageDetectorSpanAttributes,
         OutageDetectorSpanEvent,
         StatusCodeAttributeValue,
     )
@@ -47,11 +48,21 @@ LATE_AFTER_SECONDS = 180
 AGE_SAMPLE_RATE = 0.01
 MAX_PENDING_AGES = 1000
 HTTP_CLIENT_OP = "http.client"
+# The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
+# has the status code. Count the call from that one.
+BOTO3_ORIGIN = "auto.http.boto3"
+# Python SDKs before 2.7.0 set no origin on that span, but always name it `aws.{service}.{operation}`.
+PYTHON_SDK_PREFIX = "sentry.python"
+OLD_BOTO3_DESCRIPTION_PREFIX = "aws."
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
+NO_URL_LOG_RATE = 0.001
 MAX_LOGGED_VALUE_LENGTH = 64
 UNLISTED_SDK_REASONS = (SkipReason.UNLISTED_SDK_NO_PLATFORM, SkipReason.NO_SDK_OR_PLATFORM)
+HTTP_METHODS = frozenset(
+    ("GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH")
+)
 
 
 @dataclass(frozen=True)
@@ -113,6 +124,28 @@ def is_http_client(span: OutageDetectorSpanEvent) -> bool:
         and attributes.op is not None
         and attributes.op.value == HTTP_CLIENT_OP
     )
+
+
+def is_boto3_parent(attributes: OutageDetectorSpanAttributes) -> bool:
+    origin = attributes.origin.value if attributes.origin else None
+    if origin:
+        return origin == BOTO3_ORIGIN
+    sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
+    description = attributes.description.as_str if attributes.description else None
+    return (
+        sdk_name is not None
+        and sdk_name.startswith(PYTHON_SDK_PREFIX)
+        and description is not None
+        and description.startswith(OLD_BOTO3_DESCRIPTION_PREFIX)
+    )
+
+
+def no_response_skip_reason(attributes: OutageDetectorSpanAttributes) -> SkipReason | None:
+    """Why a call with no status code we can read shouldn't count as no_resp, if it shouldn't."""
+    for status_code in (attributes.http_status_code, attributes.sentry_status_code):
+        if status_code is not None and status_code.is_scrubbed:
+            return SkipReason.SCRUBBED_STATUS
+    return None
 
 
 @dataclass
@@ -255,6 +288,23 @@ class CountFlusher:
             return True
 
 
+def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
+    # Relay only sets url.full on spans sent one at a time. In transactions, many SDKs put the
+    # URL in another attribute or only in a description like `GET https://...`.
+    if attributes.url_full is not None and attributes.url_full.value:
+        return attributes.url_full.value
+    for attribute in (attributes.http_url, attributes.url):
+        if attribute is not None and attribute.as_str:
+            return attribute.as_str
+    description = None if attributes.description is None else attributes.description.as_str
+    if description is None:
+        return None
+    method, _, url = description.partition(" ")
+    if method in HTTP_METHODS and url.startswith(("http://", "https://")):
+        return url
+    return None
+
+
 def _short(value: str | None) -> str | None:
     return value if value is None else value[:MAX_LOGGED_VALUE_LENGTH]
 
@@ -306,6 +356,9 @@ def count_span(
     if age_skip is not None:
         counts.skipped[age_skip] += 1
         return
+    if is_boto3_parent(attributes):
+        counts.skipped[SkipReason.BOTO3_PARENT] += 1
+        return
 
     status_code = None
     if attributes.http_status_code is not None:
@@ -315,12 +368,15 @@ def count_span(
 
     sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
     platform = attributes.platform.value if attributes.platform else None
+    origin = attributes.origin.value if attributes.origin else None
+    sentry_status = attributes.sentry_status.as_str if attributes.sentry_status else None
     call = classify_span(
         SpanCall(
-            url=attributes.url_full.value if attributes.url_full else None,
+            url=span_url(attributes),
             status_code=status_code,
             sdk_name=sdk_name,
             platform=platform,
+            origin=origin,
             client_sample_rate=(
                 attributes.client_sample_rate.value if attributes.client_sample_rate else None
             ),
@@ -342,7 +398,25 @@ def count_span(
                     "project_id": span.project_id,
                 },
             )
+        elif call is SkipReason.NO_URL and random.random() < NO_URL_LOG_RATE:
+            logger.info(
+                "outage_detector.collect.sample.no_url",
+                extra={
+                    "sdk_name": _short(sdk_name),
+                    "platform": _short(platform),
+                    "origin": _short(origin),
+                    "sentry_status": _short(sentry_status),
+                    "organization_id": span.organization_id,
+                    "project_id": span.project_id,
+                },
+            )
         return
+
+    if call.outcome is Outcome.NO_RESPONSE:
+        no_response_skip = no_response_skip_reason(attributes)
+        if no_response_skip is not None:
+            counts.skipped[no_response_skip] += 1
+            return
 
     class_name = call.client_class.name
     bucket = add_call(
@@ -365,12 +439,13 @@ def count_span(
             extra={
                 "sdk_name": _short(sdk_name),
                 "platform": _short(platform),
-                "origin": _short(attributes.origin.value if attributes.origin else None),
+                "origin": _short(origin),
                 "client_class": class_name,
                 "dependency": call.dependency,
                 "http_response_status_code": _raw_status(attributes.http_status_code),
                 "sentry_status_code": _raw_status(attributes.sentry_status_code),
                 "span_status": _short(span.status),
+                "sentry_status": _short(sentry_status),
                 "duration_ms": round((span.end_timestamp - span.start_timestamp) * 1000),
                 "organization_id": span.organization_id,
                 "project_id": span.project_id,
