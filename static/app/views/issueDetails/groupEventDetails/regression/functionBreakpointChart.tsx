@@ -8,11 +8,11 @@ import type {Group} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import {useProfileEventsStats} from 'sentry/utils/profiling/hooks/useProfileEventsStats';
 import {useRelativeDateTime} from 'sentry/utils/profiling/hooks/useRelativeDateTime';
+import {RELATIVE_DAYS_WINDOW} from 'sentry/utils/profiling/regression';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import type {BreakpointEvidenceData} from 'sentry/views/performance/trends/charts/breakpointChartOptions';
 
-import {type BreakpointEvidenceData} from './breakpointChartOptions';
-import {RELATIVE_DAYS_WINDOW} from './consts';
 import {getResolvedAt} from './getResolvedAt';
 import {LineChart as Chart} from './lineChart';
 

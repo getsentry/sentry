@@ -3,11 +3,11 @@ import type {Theme} from '@emotion/react';
 import {createGridOptions} from 'sentry/components/charts/components/grid';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {transformToLineSeries} from 'sentry/components/charts/lineChart';
+import {transformStatsResponse} from 'sentry/utils/profiling/hooks/utils';
 import {
   getBreakpointChartOptionsFromData,
   type EventBreakpointChartData,
-} from 'sentry/components/events/eventStatisticalDetector/breakpointChartOptions';
-import {transformStatsResponse} from 'sentry/utils/profiling/hooks/utils';
+} from 'sentry/views/performance/trends/charts/breakpointChartOptions';
 import type {NormalizedTrendsTransaction} from 'sentry/views/performance/trends/types';
 
 import {DEFAULT_FONT_FAMILY, makeSlackChartDefaults, slackChartSize} from './slack';

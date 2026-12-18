@@ -42,7 +42,10 @@ import {
   type TraceItemDetailsResponse,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {LogsQueryParamsProvider} from 'sentry/views/explore/logs/logsQueryParamsProvider';
-import {ProfileGroupProvider} from 'sentry/views/explore/profiling/profileGroupProvider';
+import {
+  ProfileGroupProvider,
+  useProfileGroup,
+} from 'sentry/views/explore/profiling/profileGroupProvider';
 import {
   ProfileContext,
   ProfilesProvider,
@@ -343,7 +346,9 @@ function EAPSpanNodeDetailsContent({
     };
   }, [attributesMap, eventTransaction, node, project?.platform, traceId]);
 
-  const {profile, frames} = useSpanProfileDetails(organization, profileMetadata, span);
+  const profileGroup = useProfileGroup();
+  const profileProps = {metadata: profileMetadata, profileGroup, span};
+  const {profile, frames} = useSpanProfileDetails(organization, profileProps);
   const logsQueryResult = useLogsPageDataQueryResult();
   const hasProfileDetails = defined(profile) && frames.length > 0;
   const hasLogDetails = (logsQueryResult?.data?.length ?? 0) > 0;
@@ -489,12 +494,8 @@ function EAPSpanNodeDetailsContent({
           />
         ) : null}
 
-        {organization.features.includes('profiling') ? (
-          <ProfileDetails
-            organization={organization}
-            metadata={profileMetadata}
-            span={span}
-          />
+        {organization.features.includes('profiling') && hasProfileDetails ? (
+          <ProfileDetails {...profileProps} />
         ) : null}
 
         {isTransaction ? (

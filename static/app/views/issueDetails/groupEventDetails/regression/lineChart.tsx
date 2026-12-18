@@ -6,12 +6,11 @@ import type {ChartType} from 'sentry/chartcuterie/types';
 import {LineChart as EChartsLineChart} from 'sentry/components/charts/lineChart';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
-
 import {
   getBreakpointChartOptionsFromData,
   type BreakpointEvidenceData,
   type EventBreakpointChartData,
-} from './breakpointChartOptions';
+} from 'sentry/views/performance/trends/charts/breakpointChartOptions';
 
 interface ChartProps {
   chartType: ChartType;

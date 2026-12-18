@@ -1,8 +1,4 @@
 import {
-  getKeyValueListData,
-  keyValueListDataToMarkdownLines,
-} from 'sentry/components/events/eventStatisticalDetector/eventRegressionSummary';
-import {
   formatChangingQueryParameters,
   getSpanDuration,
   getSpanFieldBytes,
@@ -17,12 +13,14 @@ import {
 import {
   AI_DETECTED_ISSUE_TYPES,
   type Group,
+  type KeyValueListData,
   isTransactionBased,
   IssueType,
 } from 'sentry/types/group';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {toRoundedPercent} from 'sentry/utils/number/toRoundedPercent';
+import {getRegressionKeyValueListData} from 'sentry/utils/profiling/regression';
 import {SQLishFormatter} from 'sentry/utils/sqlish';
 import {getPerformanceDuration} from 'sentry/views/performance/utils/getPerformanceDuration';
 
@@ -45,6 +43,20 @@ const MAX_SAMPLE_SPANS = 5;
 // since they're compact and high-signal; only the per-value samples draw from
 // this budget, guaranteeing bounded output even for many distinct offenders.
 const MAX_SAMPLE_SPANS_PER_SECTION = 10;
+
+function keyValueListDataToMarkdownLines(data: KeyValueListData): string[] {
+  return data
+    .map(item => {
+      const raw = item.value;
+      const value =
+        typeof raw === 'string' ? raw : typeof raw === 'number' ? String(raw) : '';
+      if (!item.subject || value === '') {
+        return null;
+      }
+      return `**${item.subject}:** ${value}`;
+    })
+    .filter((line): line is string => line !== null);
+}
 
 function getSpanMarkdownValue(span: EvidenceSpan): string {
   const {op, description} = span ?? {};
@@ -273,7 +285,7 @@ function formatIssueTypeMetrics(
 export function formatSpanEvidenceToMarkdown(event: Event, group: Group): string {
   const issueType = group.issueType;
 
-  const regressionData = getKeyValueListData(issueType, event);
+  const regressionData = getRegressionKeyValueListData(issueType, event);
   if (regressionData) {
     const regressionLines = keyValueListDataToMarkdownLines(regressionData);
     if (regressionLines.length === 0) {

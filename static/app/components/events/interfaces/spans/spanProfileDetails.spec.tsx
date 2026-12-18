@@ -2,8 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
+import {importProfile} from 'sentry/utils/profiling/profile/importProfile';
 import {makeSentryContinuousProfile} from 'sentry/utils/profiling/profile/testUtils';
-import {ProfileGroupProvider} from 'sentry/views/explore/profiling/profileGroupProvider';
 
 import {
   type SpanProfileDetailsMetadata,
@@ -11,18 +11,6 @@ import {
 } from './spanProfileDetails';
 
 const organization = OrganizationFixture();
-
-function Wrapper({children}: React.PropsWithChildren) {
-  return (
-    <ProfileGroupProvider
-      input={makeSentryContinuousProfile()}
-      traceID="profiler-id"
-      type="flamechart"
-    >
-      {children}
-    </ProfileGroupProvider>
-  );
-}
 
 describe('useSpanProfileDetails', () => {
   it('prefers the profile timestamp over the fallback origin', () => {
@@ -53,22 +41,20 @@ describe('useSpanProfileDetails', () => {
         ],
       },
     });
+    const profileGroup = importProfile(input, 'profiler-id', null, 'flamechart');
     const {result} = renderHookWithProviders(
       () =>
-        useSpanProfileDetails(organization, metadata, {
-          start_timestamp: 2,
-          end_timestamp: 3,
-          span_id: 'span-id',
-          thread_id: '0',
+        useSpanProfileDetails(organization, {
+          metadata,
+          profileGroup,
+          span: {
+            start_timestamp: 2,
+            end_timestamp: 3,
+            span_id: 'span-id',
+            thread_id: '0',
+          },
         }),
-      {
-        organization,
-        additionalWrapper: ({children}) => (
-          <ProfileGroupProvider input={input} traceID="profiler-id" type="flamechart">
-            {children}
-          </ProfileGroupProvider>
-        ),
-      }
+      {organization}
     );
 
     expect(result.current.profile?.timestamp).toBe(1);
@@ -92,15 +78,25 @@ describe('useSpanProfileDetails', () => {
         transactionSpanId,
       };
 
+      const profileGroup = importProfile(
+        makeSentryContinuousProfile(),
+        'profiler-id',
+        null,
+        'flamechart'
+      );
       const {result} = renderHookWithProviders(
         () =>
-          useSpanProfileDetails(organization, metadata, {
-            end_timestamp: 2,
-            span_id: 'span-id',
-            start_timestamp: 1,
-            thread_id: '0',
+          useSpanProfileDetails(organization, {
+            metadata,
+            profileGroup,
+            span: {
+              end_timestamp: 2,
+              span_id: 'span-id',
+              start_timestamp: 1,
+              thread_id: '0',
+            },
           }),
-        {organization, additionalWrapper: Wrapper}
+        {organization}
       );
 
       expect(result.current.profileTarget).toEqual(
