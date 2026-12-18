@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconLink} from '@sentry/icons/link';
@@ -23,7 +24,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
