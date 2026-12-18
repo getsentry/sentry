@@ -1,7 +1,8 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -43,6 +44,48 @@ describe('NotificationSettingsByEntity', () => {
     );
     expect(await screen.findByText(otherOrganization.name)).toBeInTheDocument();
     expect(projectsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the referrer and hash when switching organizations', async () => {
+    const organization = OrganizationFixture();
+    const other = OrganizationFixture({id: '4', slug: 'other-org', name: 'Other Org'});
+    for (const org of [organization, other]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/projects/`,
+        body: [],
+      });
+    }
+
+    const pathname = '/settings/account/notifications/alerts/';
+    const {router} = render(
+      <NotificationSettingsByEntity
+        organizations={[organization, other]}
+        notificationType="alerts"
+        notificationOptions={[]}
+        handleRemoveNotificationOption={jest.fn()}
+        handleAddNotificationOption={jest.fn()}
+        handleEditNotificationOption={jest.fn()}
+        entityType="project"
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: `${pathname}?organizationId=${organization.id}&referrer=email#projects`,
+          },
+        },
+      }
+    );
+
+    await selectEvent.select(await screen.findByText(organization.name), other.name);
+
+    await waitFor(() => {
+      expect(router.location).toMatchObject({
+        pathname,
+        query: {organizationId: other.id, referrer: 'email'},
+        hash: '#projects',
+      });
+    });
+    expect(router.historyAction).toBe('REPLACE');
   });
 
   it('should load from the organization region', async () => {

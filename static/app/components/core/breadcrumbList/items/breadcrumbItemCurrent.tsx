@@ -10,7 +10,7 @@ export interface BreadcrumbItemCurrentProps {
    * Always-on tooltip on the label, for context the label cannot carry itself
    * (e.g. the event ID the current view belongs to).
    */
-  labelTooltip?: React.ReactNode;
+  labelTooltip?: string;
   /**
    * Decorative 16×16 leading graphic — a `ProjectsBadge`, avatar, or icon.
    * Rendered aria-hidden inside a fixed-size slot; the label carries the meaning.

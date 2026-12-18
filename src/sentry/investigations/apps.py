@@ -17,9 +17,10 @@ class InvestigationsConfig(AppConfig):
         for kind in (UpdateDetectorKind(), ConnectTelemetryKind()):
             register_action_kind(kind)
         producer = OrchestrationProducer()
-        # The engine runs manual prompts, detector occurrences, and metric open periods.
+        # The engine runs manual prompts, automations, detector occurrences, metric open periods.
         for source_type in (
             NotebookSourceType.MANUAL,
+            NotebookSourceType.AUTOMATION,
             NotebookSourceType.DETECTOR,
             NotebookSourceType.METRIC_OPEN_PERIOD,
         ):

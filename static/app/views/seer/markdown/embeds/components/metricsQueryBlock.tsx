@@ -13,10 +13,7 @@ import {
   seriesFromTimeSeries,
 } from './queryEmbed/queryEmbedChart';
 import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
-import {
-  useHasUnsupportedQueryTransformations,
-  useQueryEmbedEventsTable,
-} from './queryEmbed/queryEmbedQueries';
+import {useQueryEmbedEventsTable} from './queryEmbed/queryEmbedQueries';
 import {eventColumns, eventRowKey, QueryEmbedTable} from './queryEmbed/queryEmbedTable';
 import {getMetricsQueryTitle} from './metricsQueryLink';
 import {
@@ -43,9 +40,6 @@ function MetricsQueryChart({
   sort: Sort | undefined;
 }) {
   const groupBy = (data.groupBy ?? []).filter(Boolean);
-  const unsupportedTransformations = useHasUnsupportedQueryTransformations(
-    data.transformations
-  );
 
   // The metric's identity rides in the y-axis arguments, so the search string
   // stays the user's own predicate — unlike the samples table, which has no
@@ -53,7 +47,6 @@ function MetricsQueryChart({
   const query = useFetchEventsTimeSeries(
     DiscoverDatasets.TRACEMETRICS,
     {
-      enabled: !unsupportedTransformations,
       yAxis: resolveMetricYAxes(data),
       transformations: data.transformations,
       interval: getQueryEmbedInterval(data),
@@ -77,7 +70,6 @@ function MetricsQueryChart({
       series={seriesFromTimeSeries(timeSeries, data)}
       title={data.title ?? data.name}
       unit={chartUnitFromTimeSeries(timeSeries)}
-      unsupportedTransformations={unsupportedTransformations}
     />
   );
 }

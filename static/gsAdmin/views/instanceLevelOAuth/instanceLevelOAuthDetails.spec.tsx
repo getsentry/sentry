@@ -204,15 +204,17 @@ describe('instance level OAuth client details', () => {
     );
   });
 
-  it('rejects invalid URLs', async () => {
+  it.each(['invalid', 'ttp://example.com'])('rejects %s as a URL', async url => {
     render(<InstanceLevelOAuthDetails />, {initialRouterConfig});
     await screen.findByText('Details For Instance Level OAuth Client: CodeCov');
 
     await userEvent.clear(screen.getByRole('textbox', {name: 'Homepage URL'}));
-    await userEvent.type(screen.getByRole('textbox', {name: 'Homepage URL'}), 'invalid');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Homepage URL'}), url);
     await userEvent.click(screen.getByRole('button', {name: 'Save Client Settings'}));
 
-    expect(await screen.findByText('Enter a valid URL')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Enter a valid http or https URL')
+    ).toBeInTheDocument();
     expect(mockPutCall).not.toHaveBeenCalled();
   });
 

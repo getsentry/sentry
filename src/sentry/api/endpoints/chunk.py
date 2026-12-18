@@ -21,7 +21,7 @@ from sentry import options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationReleasePermission
+from sentry.api.bases.organization import OrganizationArtifactPermission, OrganizationEndpoint
 from sentry.api.utils import generate_locality_url
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -159,9 +159,9 @@ def zstd_chunk(file: UploadedFile, spool_max_memory_size: int | None) -> "File[b
     return _decompress_bounded(reader, file.name, spool_max_memory_size)
 
 
-class ChunkUploadPermission(OrganizationReleasePermission):
+class ChunkUploadPermission(OrganizationArtifactPermission):
     """
-    Allow OrganizationReleasePermission OR Launchpad service authentication
+    Allow OrganizationArtifactPermission OR Launchpad service authentication
     """
 
     def _is_launchpad_authenticated(self, request: Request) -> bool:

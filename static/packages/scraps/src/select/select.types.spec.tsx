@@ -17,13 +17,20 @@ import {Select} from './select';
 import type {ControlProps} from './select';
 import type {SelectComponents, SelectValue, StylesConfig} from './types';
 
-it('allows controlling the menu only outside inline mode', () => {
+it('allows controlling the menu only without a mode', () => {
   type MenuMode = DistributedPick<ControlProps<string>, 'mode' | 'isOpen'>;
+  type MenuModeFromParameters = DistributedPick<
+    Parameters<typeof Select<string>>[0],
+    'mode' | 'isOpen'
+  >;
 
   expectTypeOf<{mode: 'inline'}>().toExtend<MenuMode>();
+  expectTypeOf<{mode: 'closed'}>().toExtend<MenuMode>();
   expectTypeOf<{isOpen: boolean}>().toExtend<MenuMode>();
   expectTypeOf<{mode: 'auto'}>().not.toExtend<MenuMode>();
   expectTypeOf<{isOpen: boolean; mode: 'inline'}>().not.toExtend<MenuMode>();
+  expectTypeOf<{isOpen: boolean; mode: 'closed'}>().not.toExtend<MenuMode>();
+  expectTypeOf<MenuModeFromParameters>().toEqualTypeOf<MenuMode>();
 });
 
 it('allows a menu footer only when the menu renders inline', () => {
@@ -43,6 +50,51 @@ it('allows a menu footer only when the menu renders inline', () => {
 });
 
 describe('selection types', () => {
+  it.each([true, false])(
+    'preserves custom fields on menu options when creatable is a runtime boolean (%s)',
+    creatable => {
+      const choices = [{value: 1, label: 'One', details: 'Number'}];
+      type MenuOption = (typeof choices)[number];
+      type SelectedOption = MenuOption | SelectValue<number | string>;
+      const select = (
+        <Select
+          creatable={creatable}
+          options={choices}
+          value={null}
+          components={{
+            OptionLabel: ({option}) => {
+              expectTypeOf(option).toEqualTypeOf<MenuOption>();
+              return option.details;
+            },
+            Value: ({option}) => {
+              expectTypeOf(option).toEqualTypeOf<SelectedOption>();
+              return option.label;
+            },
+          }}
+          onChange={option => {
+            expectTypeOf(option).toEqualTypeOf<SelectedOption>();
+          }}
+        />
+      );
+
+      expect(select).toBeDefined();
+    }
+  );
+
+  it('rejects mismatched values and callbacks across all overloads', () => {
+    const isValueEqual = (a: string, b: number) => a === String(b);
+    const invalid = (
+      <Fragment>
+        {/* @ts-expect-error The options have string values. */}
+        <Select options={options} value={1} disabled />
+        {/* @ts-expect-error Both arguments must have the same value type. */}
+        <Select options={[]} value={null} isValueEqual={isValueEqual} disabled />
+      </Fragment>
+    );
+
+    expect(invalid).toBeDefined();
+  });
+
   it('checks option types and required props for content components', () => {
     type Option = (typeof options)[number];
     type ValueComponent = NonNullable<SelectComponents<Option>['Value']>;
@@ -72,6 +124,7 @@ describe('selection types', () => {
   it('infers option objects for single, clearable, and multiple selections', () => {
     const single = (
       <Select
+        creatable={false}
         options={options}
         value="apple"
         onChange={option => {

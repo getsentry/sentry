@@ -126,7 +126,10 @@ class SeerWorkflow:
         cls,
         *,
         organization_id: int,
-        strategy: Literal[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION],
+        strategy: Literal[
+            SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+        ],
         enabled: bool = ...,
         scope: ProjectSelection,
         environments: Sequence[str] = ...,
@@ -358,7 +361,9 @@ class SeerWorkflow:
         """
         try:
             with (
-                outbox_context(transaction.atomic(router.db_for_write(SeerWorkflowConfig))),
+                outbox_context(
+                    transaction.atomic(router.db_for_write(SeerWorkflowConfig)), flush=True
+                ),
                 lock_config(self.organization_id, self.config_id) as config,
             ):
                 definition = get_definition(config.strategy)

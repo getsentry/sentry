@@ -9,7 +9,7 @@ name = "sentry"
 # Bumped by scripts/bump-version.sh, together with uv.lock and VERSION in
 # src/sentry/__init__.py. Vulnerability scanners and pip resolve plugins
 # against this version, so it must not be a placeholder.
-version = "26.12.0.dev0"
+version = "27.1.0.dev0"
 # without this uv derives requires-python from whichever interpreter runs it,
 # so `uv lock` under python 3.14 (e.g. dependabot) resolves for >=3.14 and fails
 # on wheel-only packages such as backports-zstd that have no cp314 wheels
@@ -71,7 +71,6 @@ dependencies = [
   "msgspec>=0.19.0",
   "msgpack>=1.2.3",
   "objectstore-client>=0.3.1",
-  "orjson>=3.10.10",
   "packaging>=24.1",
   "parsimonious>=0.10.0",
   "petname>=2.6",
@@ -104,11 +103,11 @@ dependencies = [
   "sentry-ophio>=1.3.1",
   # sentry-options is only used in getsentry for now
   "sentry-options>=1.2.15",
-  "sentry-protos>=0.138.0",
-  "sentry-redis-tools>=0.5.0",
+  "sentry-protos>=0.139.0",
+  "sentry-redis-tools>=0.6.0",
   "sentry-viewercontext>=0.2.0",
   "sentry-relay>=0.10.4",
-  "sentry-scm>=4.6.0",
+  "sentry-scm>=4.8.0",
   "sentry-sdk[http2]>=3.2.0b1",
   "sentry-usage-accountant>=0.0.10",
   "simplejson>=3.17.6",
@@ -117,8 +116,8 @@ dependencies = [
   "sqlparse>=0.5.0",
   "statsd>=3.3.0",
   "structlog>=22.1.0",
-  "symbolic>=14.0.0a4",
-  "taskbroker-client>=0.20.38",
+  "symbolic>=14.0.0a7",
+  "taskbroker-client>=0.20.40",
   "tokenizers>=0.22.0",
   "tldextract>=5.1.2",
   "toronado>=0.1.0",
@@ -153,18 +152,33 @@ environments = [
 ]
 
 [[tool.uv.index]]
-# We don't allow using public pypi - submit a PR to
-# https://github.com/getsentry/pypi to add a dependency.
-name = "sentry-pypi"
-url = "https://pypi.devinfra.sentry.io/simple"
+# Sentry's mirror of public PyPI, which screens packages with Socket.
+name = "sfw"
+url = "https://sfw.security.sentry.io/pypi/simple"
 default = true
 
 [[tool.uv.index]]
-# Org-level Dependabot registry. Declaring it here stops Dependabot from
-# passing it as `--default-index`; `explicit` keeps uv from ever using it.
-name = "sfw"
-url = "https://sfw.security.sentry.io/pypi/simple"
+# Internal PyPI, only for the packages in [tool.uv.sources]: public PyPI lacks
+# their wheels, or their compiled wheels, for macOS arm64, Linux x86_64, or
+# Linux aarch64. Build them in https://github.com/getsentry/pypi.
+name = "sentry-pypi"
+url = "https://pypi.devinfra.sentry.io/simple"
 explicit = true
+
+[tool.uv.sources]
+avalara = { index = "sentry-pypi" }
+fido2 = { index = "sentry-pypi" }
+google-crc32c = { index = "sentry-pypi" }
+hiredis = { index = "sentry-pypi" }
+maxminddb = { index = "sentry-pypi" }
+mmh3 = { index = "sentry-pypi" }
+petname = { index = "sentry-pypi" }
+psutil = { index = "sentry-pypi" }
+pycountry = { index = "sentry-pypi" }
+pydantic = { index = "sentry-pypi" }
+python-u2flib-server = { index = "sentry-pypi" }
+simplejson = { index = "sentry-pypi" }
+zstandard = { index = "sentry-pypi" }
 
 [project.scripts]
 sentry = "sentry.__main__:main"
@@ -187,7 +201,7 @@ module-name = ["apigw", "bitfield", "sentry", "social_auth", "sudo"]
 dev = [
   "codeowners-coverage>=0.3.0",
   "covdefaults>=2.3.0",
-  "devservices>=1.5.5",
+  "devservices>=1.6.1",
   "docker>=7.1.0",
   "ephemeral-port-reserve>=1.1.4",
   "flake8>=7.3.0",
@@ -336,13 +350,6 @@ filterwarnings = [
 
   # pytest has not yet implemented the replacement for this yet
   "ignore:The --looponfail command line argument.*",
-
-  # `ATTRIBUTE_NAMES` is a constant from the `sentry-conventions` library.
-  # We don't want to immediately block any sentry-conventions library updates
-  # with errors on new deprecations, and some code may depend on the value of
-  # a deprecated constant. But, still report it as a warning so that we're
-  # informed and can evaluate.
-  "default:ATTRIBUTE_NAMES\\..* is deprecated.*:DeprecationWarning",
 
   # PyJWT 2.12.0 introduced InsecureKeyLengthWarning for HMAC keys shorter than
   # 32 bytes. Tests use short secrets intentionally; production secrets are long enough.

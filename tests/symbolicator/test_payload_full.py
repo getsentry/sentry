@@ -286,6 +286,73 @@ class SymbolicatorResolvingIntegrationTest(SymbolicatorResolvingIntegrationBase)
         redact_location(candidates)
         self.insta_snapshot(candidates)
 
+    def test_wasm_sourcemap_resolving(self) -> None:
+        # A WASM module without DWARF, uploaded with the source map Emscripten wrote next to it.
+        # Symbolicator builds the module's SymCache from the map, so the frame gets a file and
+        # line. 0x1d2 is the division in `divide`, inlined into `compute` (app.c line 6).
+        url = reverse(
+            "sentry-api-0-dsym-files",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+
+        out = BytesIO()
+        f = zipfile.ZipFile(out, "w")
+        f.write(get_local_fixture_path("wasm_sourcemap/app.wasm"), "app.wasm")
+        f.write(get_local_fixture_path("wasm_sourcemap/app.wasm.map"), "app.wasm.map")
+        f.close()
+
+        response = self.client.post(
+            url,
+            {
+                "file": SimpleUploadedFile(
+                    "symbols.zip", out.getvalue(), content_type="application/zip"
+                )
+            },
+            format="multipart",
+        )
+        assert response.status_code == 201, response.content
+        assert sorted(dif["symbolType"] for dif in response.json()) == ["wasm", "wasmsourcemap"]
+
+        event_data = {
+            "platform": "native",
+            "timestamp": before_now(seconds=1).isoformat(),
+            "exception": {
+                "values": [
+                    {
+                        "type": "Error",
+                        "value": "fail",
+                        "stacktrace": {
+                            "frames": [{"instruction_addr": "0x1d2", "addr_mode": "rel:0"}]
+                        },
+                    }
+                ]
+            },
+            "debug_meta": {
+                "images": [
+                    {
+                        "type": "wasm",
+                        "debug_id": "3b5ea884-827c-57bd-af43-d4aee910713c",
+                        "code_file": "http://example.com/app.wasm",
+                    }
+                ]
+            },
+        }
+
+        event = self.post_and_retrieve_event(event_data)
+
+        frame = event.interfaces["exception"].values[0].stacktrace.frames[0]
+        assert frame.filename == "app.c"
+        assert frame.abs_path == "../app.c"
+        assert frame.lineno == 6
+
+        image = event.data["debug_meta"]["images"][0]
+        assert image["debug_status"] == "found"
+
 
 @artifact_bundles_test_both_backends
 class SymbolicatorArtifactBundleIntegrationTest(SymbolicatorResolvingIntegrationBase):

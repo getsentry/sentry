@@ -474,7 +474,7 @@ const OffsetLabel = styled('div')`
 
 const groupedTimezones = Array.from(Map.groupBy(timezones, ([group]) => group));
 
-const timezoneOptions: Array<SelectValue<string>> = groupedTimezones.map(
+export const timezoneOptions: Array<SelectValue<string>> = groupedTimezones.map(
   ([group, zones]) => ({
     value: '',
     label: group,
@@ -489,5 +489,3 @@ const timezoneOptions: Array<SelectValue<string>> = groupedTimezones.map(
     }),
   })
 );
-
-export {timezoneOptions};

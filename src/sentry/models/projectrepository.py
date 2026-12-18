@@ -16,6 +16,9 @@ class ProjectRepositorySource(models.IntegerChoices):
     AUTO_EVENT = 2, "auto_event"
     AUTO_NAME_MATCH = 3, "auto_name_match"
     SEER_PREFERENCE = 4, "seer_preference"
+    # The Sentry CLI found the project for a checkout of the repository, from a
+    # DSN in the code or the project that the user chose.
+    CLI = 5, "cli"
 
 
 # Indicates how strong of a signal each source is. A higher number indicates
@@ -23,6 +26,7 @@ class ProjectRepositorySource(models.IntegerChoices):
 SOURCE_PRIORITY: dict[ProjectRepositorySource, int] = {
     ProjectRepositorySource.AUTO_NAME_MATCH: 100,
     ProjectRepositorySource.AUTO_EVENT: 200,
+    ProjectRepositorySource.CLI: 300,
     ProjectRepositorySource.SCM_ONBOARDING: 500,
     ProjectRepositorySource.MANUAL: 500,
     ProjectRepositorySource.SEER_PREFERENCE: 500,

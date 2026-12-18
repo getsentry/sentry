@@ -88,7 +88,7 @@ class SendSearchAgentStartRequestTest(TestCase):
         )
 
         sent_options = mock_request.call_args[0][0]["options"]
-        for flag in ["cross_event", "reflection_step", "code_mode"]:
+        for flag in ["cross_event", "code_mode"]:
             assert sent_options[flag] is False
         assert "result_target" not in sent_options
         assert "source" not in sent_options
@@ -104,14 +104,13 @@ class SendSearchAgentStartRequestTest(TestCase):
             natural_language_query="errors today",
             model_name="gpt-5",
             cross_event=True,
-            reflection_step=True,
             code_mode=True,
             result_target=SearchAgentResultTarget.AGENT_SEARCH,
             referrer=SearchAgentReferrer.MCP,
         )
 
         sent_options = mock_request.call_args[0][0]["options"]
-        for flag in ["cross_event", "reflection_step", "code_mode"]:
+        for flag in ["cross_event", "code_mode"]:
             assert sent_options[flag] is True
         assert sent_options["model_name"] == "gpt-5"
         assert sent_options["result_target"] == "agent_search"
@@ -157,7 +156,6 @@ class SearchAgentStartEndpointTest(APITestCase):
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
     @with_feature("organizations:seer-assisted-query-cross-event-explorer")
-    @with_feature("organizations:seer-assisted-query-reflection")
     @with_feature("organizations:seer-assisted-query-codemode")
     def test_start_forwards_feature_flags(self, mock_send_request: MagicMock) -> None:
         """Feature flags are forwarded to Seer as request options. Code mode tested separately."""
@@ -169,7 +167,6 @@ class SearchAgentStartEndpointTest(APITestCase):
         assert response.data == {"run_id": 42, "sentry_run_id": "run-uuid"}
         kwargs = mock_send_request.call_args.kwargs
         assert kwargs["cross_event"] is True
-        assert kwargs["reflection_step"] is True
 
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
@@ -192,7 +189,6 @@ class SearchAgentStartEndpointTest(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         kwargs = mock_send_request.call_args.kwargs
         assert kwargs["cross_event"] is False
-        assert kwargs["reflection_step"] is False
 
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
@@ -333,20 +329,18 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
         )
 
     def test_capabilities_reach_seer(self) -> None:
-        for interpolation, spans, logs, metrics, expected in [
-            (True, True, True, True, ["spans", "logs", "tracemetrics"]),
-            (False, True, True, True, []),
-            (True, True, False, False, ["spans"]),
-            (True, False, True, False, ["logs"]),
-            (True, False, False, True, ["tracemetrics"]),
-            (True, False, False, False, []),
+        for spans, logs, metrics, expected in [
+            (True, True, True, ["spans", "logs", "tracemetrics"]),
+            (True, False, False, ["spans"]),
+            (False, True, False, ["logs"]),
+            (False, False, True, ["tracemetrics"]),
+            (False, False, False, []),
         ]:
             with (
-                self.subTest(expected=expected, interpolation=interpolation),
+                self.subTest(expected=expected),
                 self.feature(
                     {
                         "organizations:seer-assisted-query-codemode": True,
-                        "organizations:explore-interpolation-and-smoothing": interpolation,
                         "organizations:visibility-explore-view": spans,
                         "organizations:ourlogs-enabled": logs,
                         "organizations:tracemetrics-enabled": metrics,
@@ -365,7 +359,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
         with self.feature(
             {
                 "organizations:seer-assisted-query-codemode": False,
-                "organizations:explore-interpolation-and-smoothing": True,
             }
         ):
             response = self._post(options={"code_mode": True})
@@ -394,7 +387,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
                 self.feature(
                     {
                         "organizations:seer-assisted-query-codemode": True,
-                        "organizations:explore-interpolation-and-smoothing": False,
                     }
                 ),
             ):
@@ -413,7 +405,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
         with self.feature(
             {
                 "organizations:seer-assisted-query-codemode": True,
-                "organizations:explore-interpolation-and-smoothing": True,
                 "organizations:tracemetrics-enabled": True,
             }
         ):
