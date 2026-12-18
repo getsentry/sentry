@@ -206,6 +206,54 @@ class CustomInboundFiltersTest(APITestCase):
         assert response.data["name"] is None
         assert custom_filter.name is None
 
+    def test_post_blank_name(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["name"] == ""
+        assert custom_filter.name == ""
+
+    def test_post_null_name(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name=None,
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["name"] is None
+        assert custom_filter.name is None
+
+    def test_post_trims_name(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="  Old releases\n",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["name"] == "Old releases"
+        assert custom_filter.name == "Old releases"
+
     def test_post_without_notes(self) -> None:
         with self.feature(self.features), outbox_runner():
             response = self.get_success_response(
@@ -235,6 +283,22 @@ class CustomInboundFiltersTest(APITestCase):
 
         custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
         assert custom_filter.notes == "Raised by the legacy 1.x client."
+
+    def test_post_blank_notes(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                notes="",
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["notes"] == ""
+        assert custom_filter.notes == ""
 
     def test_post_allows_notes_at_the_length_cap(self) -> None:
         notes = "a" * 1500
