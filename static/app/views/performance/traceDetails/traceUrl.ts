@@ -11,8 +11,10 @@ import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 import {getPerformanceBaseUrl} from 'sentry/views/performance/utils';
 
-import {TRACE_SOURCE_TO_NON_INSIGHT_ROUTES} from './traceHeader/breadcrumbs';
-import {TraceViewSources} from './traceHeader/traceViewSources';
+import {
+  TRACE_SOURCE_TO_NON_INSIGHT_ROUTES,
+  TraceViewSources,
+} from './traceHeader/traceViewSources';
 import {TraceLayoutTabKeys} from './useTraceLayoutTabs';
 
 function getBaseTraceUrl(

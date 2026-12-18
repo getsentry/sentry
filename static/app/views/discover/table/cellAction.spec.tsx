@@ -8,7 +8,8 @@ import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
-import {Actions, CellAction, updateQuery} from './cellAction';
+import {CellAction, updateQuery} from './cellAction';
+import {Actions} from './types';
 import type {TableColumn} from './types';
 
 const defaultData: TableDataRow = {

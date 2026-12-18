@@ -2,7 +2,7 @@ import {WidgetQueryFixture} from 'sentry-fixture/widgetQuery';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import type {TagValue} from 'sentry/types/group';
 
 import {SpansSearchBar} from './spansSearchBar';

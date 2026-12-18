@@ -43,12 +43,8 @@ import {
   DiscoverDatasets,
   DiscoverDatasetsToDatasetMap,
 } from 'sentry/utils/discover/types';
-import {
-  DEVICE_CLASS_TAG_VALUES,
-  FieldKey,
-  FieldKind,
-  isDeviceClass,
-} from 'sentry/utils/fields';
+import {DEVICE_CLASS_TAG_VALUES, FieldKind, isDeviceClass} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import type {Measurements} from 'sentry/utils/measurements/measurements';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import {omit} from 'sentry/utils/object/omit';

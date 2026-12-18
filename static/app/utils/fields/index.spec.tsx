@@ -1,13 +1,10 @@
 import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
 
-import {
-  FieldKind,
-  FieldKey,
-  FieldValueType,
-  getFieldDefinition,
-} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {SpanFields} from 'sentry/views/insights/types';
+
+import {FieldKey} from './fieldKey';
 
 describe('getFieldDefinition attribute search metadata', () => {
   it.each(['constructor', 'toString', '__proto__'])(

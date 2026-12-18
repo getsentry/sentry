@@ -54,10 +54,8 @@ import {
 import {useDatasetSearchBarData} from './hooks/useDatasetSearchBarData';
 import {useInvalidateStarredDashboards} from './hooks/useInvalidateStarredDashboards';
 import {checkUserHasEditAccess} from './utils/checkUserHasEditAccess';
-import {
-  getPrebuiltDashboardConfig,
-  type PrebuiltDashboardId,
-} from './utils/prebuiltConfigs';
+import {getPrebuiltDashboardConfig} from './utils/prebuiltConfigs';
+import type {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {DataSet} from './widgetBuilder/utils';
 import {SortableReleasesSelect} from './sortableReleasesSelect';
 import type {

@@ -1,4 +1,4 @@
-import {RateUnit} from './discover/fields';
+import {RateUnit} from './discover/rateUnit';
 import {
   formatAbbreviatedNumber,
   formatAbbreviatedNumberWithDynamicPrecision,

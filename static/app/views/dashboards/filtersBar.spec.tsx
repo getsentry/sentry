@@ -17,8 +17,8 @@ import {FieldKind} from 'sentry/utils/fields';
 import {WEB_VITALS_NAVIGATION_TYPE_FEATURE} from 'sentry/views/insights/browser/webVitals/navigationType/settings';
 
 import {enqueueDashboardWrite} from './hooks/useDashboardQueryPriority';
-import {PrebuiltDashboardId} from './utils/prebuiltConfigs';
 import {WEB_VITALS_NAVIGATION_TYPE_FILTER} from './utils/prebuiltConfigs/webVitals/webVitals';
+import {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {FiltersBar, type FiltersBarProps} from './filtersBar';
 import {DashboardFilterKeys, WidgetType, type GlobalFilter} from './types';
 

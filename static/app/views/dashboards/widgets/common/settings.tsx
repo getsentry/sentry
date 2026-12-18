@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {Actions} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 
 // NOTE: This is a subset! Some types like `"string"`, `"date"`, and
 // `"percent_change"` are not supported yet. Once we support them, we can remove

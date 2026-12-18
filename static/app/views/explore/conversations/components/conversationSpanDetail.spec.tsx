@@ -7,7 +7,7 @@ import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {hasAnnotations} from '@sentry/scraps/markdown/annotation';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltDashboardId';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {makeEAPSpan} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
 

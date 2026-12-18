@@ -1,5 +1,5 @@
 import {PrebuiltDashboardRenderer} from 'sentry/views/dashboards/prebuiltDashboardRenderer';
-import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltDashboardId';
 import {useDomainViewFilters} from 'sentry/views/insights/pages/useFilters';
 
 export function PlatformizedFrontendOverviewPage() {

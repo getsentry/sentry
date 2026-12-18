@@ -18,11 +18,8 @@ import {
   shouldSuggestFramework,
   toSelectedSdk,
 } from './scm/scmPlatformHelpers';
-import {
-  FrameworkSuggestionModal,
-  modalCss,
-  SupportedLanguages,
-} from './frameworkSuggestionModal';
+import {FrameworkSuggestionModal, modalCss} from './frameworkSuggestionModal';
+import {SupportedLanguages} from './supportedLanguages';
 
 const LANGUAGES = Object.values(SupportedLanguages)
   .map(key => getPlatformInfo(key))

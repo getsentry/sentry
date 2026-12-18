@@ -12,10 +12,10 @@ import {
 import {useLocation} from 'sentry/utils/useLocation';
 import {useLogsApiOptionsWithInfinite} from 'sentry/views/explore/logs/useLogsApiOptions';
 
+import {LOGS_REFRESH_INTERVAL_KEY} from './constants';
 import {LOGS_ANCHOR_TIMESTAMP_KEY} from './logsPageParams';
 
 export const LOGS_AUTO_REFRESH_KEY = 'live';
-export const LOGS_REFRESH_INTERVAL_KEY = 'refreshEvery';
 const LOGS_REFRESH_INTERVAL_DEFAULT = 5000;
 const MAX_AUTO_REFRESH_PAUSED_TIME_MS = 60 * 1000; // 10 seconds
 

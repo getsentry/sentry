@@ -56,6 +56,7 @@ import {
   isLegalYAxisType,
 } from './fields';
 import {getSortField} from './getSortField';
+import type {SavedQueryDatasets} from './savedQueryDatasets';
 import {
   CHART_AXIS_OPTIONS,
   DiscoverDatasets,
@@ -63,7 +64,6 @@ import {
   DISPLAY_MODE_OPTIONS,
   DisplayModes,
   TOP_N,
-  type SavedQueryDatasets,
 } from './types';
 
 // Metadata mapping for discover results.

@@ -65,10 +65,8 @@ import {
   getFirstSamplingWarning,
   prettifyAggregation,
 } from 'sentry/views/explore/utils';
-import {
-  ChartType,
-  useSynchronizeCharts,
-} from 'sentry/views/insights/common/components/chart';
+import {useSynchronizeCharts} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 import {GenericWidgetEmptyStateWarning} from 'sentry/views/performance/landing/widgets/components/selectableList';
 

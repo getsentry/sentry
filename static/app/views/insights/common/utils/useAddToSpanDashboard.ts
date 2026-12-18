@@ -17,7 +17,7 @@ import {
 } from 'sentry/views/dashboards/types';
 import {handleAddQueryToDashboard} from 'sentry/views/discover/utils';
 import {CHART_TYPE_TO_DISPLAY_TYPE} from 'sentry/views/explore/hooks/useAddToDashboard';
-import type {ChartType} from 'sentry/views/insights/common/components/chart';
+import type {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import type {SpanFields} from 'sentry/views/insights/types';
 
 export type AddToSpanDashboardOptions = {

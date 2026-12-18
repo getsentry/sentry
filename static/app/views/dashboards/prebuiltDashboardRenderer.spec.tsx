@@ -3,7 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {PrebuiltDashboardId} from './utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {PrebuiltDashboardRenderer} from './prebuiltDashboardRenderer';
 
 jest.mock('sentry/views/dashboards/detail', () => ({

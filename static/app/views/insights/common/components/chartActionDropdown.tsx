@@ -22,7 +22,7 @@ import {
 import {useAlertsProject} from 'sentry/views/insights/common/utils/useAlertsProject';
 import type {SpanFields} from 'sentry/views/insights/types';
 
-import type {ChartType} from './chart';
+import type {ChartType} from './chartTypes';
 
 type Props = {
   chartType: ChartType;

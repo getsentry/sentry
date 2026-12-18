@@ -1,11 +1,10 @@
 import {
   DURATION_UNIT_MULTIPLIERS,
-  RATE_UNIT_MULTIPLIERS,
   SIZE_UNIT_MULTIPLIERS,
   type DurationUnit,
-  type RateUnit,
   type SizeUnit,
 } from 'sentry/utils/discover/fields';
+import {RATE_UNIT_MULTIPLIERS, type RateUnit} from 'sentry/utils/discover/rateUnit';
 
 export function normalizeUnit(value: number, unit: string, dataType: string): number {
   const multiplier =
