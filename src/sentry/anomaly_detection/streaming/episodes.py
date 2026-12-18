@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from sentry.anomaly_detection.contracts import (
     ChangeType,
@@ -32,6 +32,10 @@ class EpisodeValues(BaseModel):
     ended_at: datetime | None = None
     peak_ratio: float
     open_ratio: float
+    # When each escalation started, and the ratio it reached.
+    escalations: list[tuple[datetime, float]] = Field(default_factory=list)
+    recent_ratio: float | None = None
+    sustained_at: datetime | None = None
 
     @classmethod
     def from_episode(cls, episode: Episode) -> EpisodeValues:

@@ -18,7 +18,7 @@ progress it replays come back as None.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -149,20 +149,32 @@ class PartitionHistory(BaseModel):
         self.series = [series for series in self.series if series.points]
         self._by_key = {series.key: series for series in self.series}
 
-    def windows(self, wanted: Callable[[SeriesKey], bool] | None = None) -> list[SeriesWindow]:
-        """Each series' window, ending at the last complete bucket."""
+    def keys(self) -> Iterable[SeriesKey]:
+        return self._by_key.keys()
+
+    def windows(
+        self, wanted: Callable[[SeriesKey], bool] | None = None, also: Iterable[SeriesKey] = ()
+    ) -> list[SeriesWindow]:
+        """Each series' window, ending at the last complete bucket.
+
+        `also` names series to include even if nothing arrived for them in the window.
+        """
         if self.width_ms is None or self.complete_before_ms is None:
             return []
         starts = range(
             self.complete_before_ms - self.window_ms, self.complete_before_ms, self.width_ms
         )
         first = datetime.fromtimestamp(starts.start / 1000, UTC)
+        included = {
+            key: series for key, series in self._by_key.items() if wanted is None or wanted(key)
+        }
+        for key in also:
+            included.setdefault(key, self._by_key.get(key) or SeriesPoints(key=key))
         return [
             SeriesWindow(
                 series.key, first, self.width_ms, [self._value(series, start) for start in starts]
             )
-            for series in sorted(self.series, key=lambda s: s.key)
-            if wanted is None or wanted(series.key)
+            for _, series in sorted(included.items())
         ]
 
     def _value(self, series: SeriesPoints, start_ms: int) -> float | None:

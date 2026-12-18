@@ -9,7 +9,7 @@ a minute) and produces each closed bucket to `ad2-series-buckets`, one message p
 project and bucket. `ad2-log-series-buckets` logs those values.
 
 `ad2-detect-episodes` keeps the last few hours of each series from them, checks each
-minute for rate shifts as it completes, and produces changes to episodes to
+minute for anomalies as it completes, and produces changes to episodes to
 `ad2-episodes`, keyed by organization ID (a fake one for now). `ad2-log-episodes` logs
 those.
 
