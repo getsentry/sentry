@@ -39,4 +39,4 @@ jobs:
       - name: Run Socket reachability scan
         env:
           SOCKET_SECURITY_API_TOKEN: ${{ secrets.SOCKET_SECURITY_API_KEY }}
-        run: uvx --from socketsecurity==2.16.8 socketcli --reach --default-branch --disable-blocking --reach-ecosystems npm,pypi --reach-analysis-memory-limit 12GB --reach-analysis-timeout 30m
+        run: uvx --from socketsecurity==2.16.8 socketcli --reach --default-branch --reach-ecosystems npm,pypi --reach-analysis-memory-limit 12GB --reach-analysis-timeout 30m
