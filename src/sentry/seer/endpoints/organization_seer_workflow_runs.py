@@ -41,7 +41,7 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.monitor_cleanup.runs import create_monitor_cleanup_run
 from sentry.seer.workflows.breached_metrics import MetricBreachInputs
-from sentry.seer.workflows.issue_events import IssueEventInputs
+from sentry.seer.workflows.triggered import IssueTriggerInputs
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils.safe import get_path
@@ -133,7 +133,7 @@ class MonitorTriggerResponse(TypedDict):
 
 class IssueTriggerResponse(TypedDict):
     type: Literal["issue"]
-    event: str
+    trigger: str
     groupExists: bool
     groupId: str
     groupShortId: str | None
@@ -488,12 +488,12 @@ def serialize_trigger(
             }
         except ValidationError:
             logger.exception("seer.workflow_run.invalid_trigger", extra={"run_id": run.id})
-    if strategy == SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION:
+    if strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
         try:
-            issue = IssueEventInputs.parse_obj(get_path(run.extras, "snapshot", "inputs"))
+            issue = IssueTriggerInputs.parse_obj(get_path(run.extras, "snapshot", "inputs"))
             return {
                 "type": "issue",
-                "event": issue.trigger.value,
+                "trigger": issue.trigger.value,
                 "groupExists": issue.group_id in existing_group_ids,
                 "groupId": str(issue.group_id),
                 "groupShortId": issue.group_short_id,

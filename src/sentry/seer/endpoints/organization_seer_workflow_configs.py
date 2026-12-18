@@ -74,8 +74,8 @@ from sentry.seer.workflows.breached_metrics import (
     get_monitor_project_ids,
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
-from sentry.seer.workflows.issue_events import IssueEventSettings
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
+from sentry.seer.workflows.triggered import TriggerSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import (
@@ -402,24 +402,24 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
             )
         if is_scheduled(data["strategy"]) and "cronSchedules" not in data:
             raise serializers.ValidationError({"cronSchedules": "This field is required."})
-        if data["strategy"] == SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION:
+        if data["strategy"] == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
             if "triggers" not in data:
                 raise serializers.ValidationError({"triggers": "This field is required."})
             if "prompt" not in data.get("actionSettings", {}):
                 raise serializers.ValidationError(
-                    {"actionSettings": "Issue event automations run a prompt."}
+                    {"actionSettings": "Triggered automations run a prompt."}
                 )
             if "cronSchedules" in data:
                 raise serializers.ValidationError(
-                    {"cronSchedules": "Issue event automations do not run on a schedule."}
+                    {"cronSchedules": "Triggered automations do not run on a schedule."}
                 )
             if data["environments"]:
                 raise serializers.ValidationError(
-                    {"environments": "Issue event automations cover all environments."}
+                    {"environments": "Triggered automations cover all environments."}
                 )
         elif "triggers" in data:
             raise serializers.ValidationError(
-                {"triggers": "This automation type is not started by issue events."}
+                {"triggers": "This automation type does not start on a trigger."}
             )
         return data
 
@@ -684,7 +684,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``crontab`` and the IANA ``timezone`` it is evaluated in, which defaults to UTC.
         Only the first schedule runs for now.
 
-        Issue event automations (``issue_event_investigation``) run a ``prompt`` from
+        Triggered automations (``triggered_investigation``) run a ``prompt`` from
         ``actionSettings`` when one of their ``triggers`` (such as ``issue.created`` or
         ``issue.resolved``) happens to an issue in ``projectIds``.
 
@@ -757,7 +757,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     action_settings=data.get("actionSettings"),
                     service_account_grant=grant,
                 )
-            elif strategy is SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION:
+            elif strategy is SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
                 workflow = SeerWorkflow.create(
                     organization_id=organization.id,
                     strategy=strategy,
@@ -771,7 +771,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     created_by_id=acting_user_id(request.user),
                     extras=SeerWorkflowConfigExtras(
                         slack_destination=slack_destination,
-                        trigger_settings=IssueEventSettings(triggers=data["triggers"]).dict(),
+                        trigger_settings=TriggerSettings(triggers=data["triggers"]).dict(),
                     ),
                     action_settings=data.get("actionSettings"),
                     service_account_grant=grant,
@@ -881,7 +881,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           access.
         - ``monitorIds`` replaces the monitors of a metric automation and is rejected
           for other strategies.
-        - ``triggers`` replaces the issue events that start an issue event automation and
+        - ``triggers`` replaces the triggers that start a triggered automation and
           is rejected for other strategies.
         - Enabling or pausing requires access to every project the config covers.
         - ``environments`` replaces the environments the automation covers; ``[]``
@@ -947,16 +947,16 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 {"detail": "This automation type does not run on a schedule."}, status=400
             )
 
-        if config.strategy == SeerWorkflowStrategy.ISSUE_EVENT_INVESTIGATION:
+        if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
             if environments:
                 return Response(
-                    {"detail": "Issue event automations cover all environments."}, status=400
+                    {"detail": "Triggered automations cover all environments."}, status=400
                 )
             if action_settings is not None and "prompt" not in action_settings:
-                return Response({"detail": "Issue event automations run a prompt."}, status=400)
+                return Response({"detail": "Triggered automations run a prompt."}, status=400)
         elif triggers is not None:
             return Response(
-                {"detail": "This automation type is not started by issue events."}, status=400
+                {"detail": "This automation type does not start on a trigger."}, status=400
             )
 
         if project_ids or monitor_ids:
@@ -998,7 +998,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if cron_schedules is not None:
                     trigger_settings = ScheduleSettings(cron_schedules=cron_schedules).dict()
                 elif triggers is not None:
-                    trigger_settings = IssueEventSettings(triggers=triggers).dict()
+                    trigger_settings = TriggerSettings(triggers=triggers).dict()
                 trigger_settings_changed = (
                     trigger_settings is not None
                     and trigger_settings
