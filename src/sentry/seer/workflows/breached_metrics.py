@@ -31,10 +31,10 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.workflows.base import (
     ActionAdmission,
-    AutomationDefinition,
     ConfigUpdate,
     IgnoredRun,
     IssueTrigger,
+    IssueTriggeredDefinition,
     NoSettings,
     ScopeSelection,
     SelectedMonitors,
@@ -71,7 +71,7 @@ class MetricBreachInputs(BaseModel):
     action_id: int
 
 
-class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
+class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
     """Runs when a connected metric monitor opens an issue.
 
     The config's backing alert workflow holds the monitor connections, so the automation

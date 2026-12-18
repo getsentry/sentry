@@ -19,7 +19,6 @@ from uuid import UUID, uuid4
 import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.db import OperationalError, router, transaction
-from django.db.models import QuerySet
 from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 from rest_framework.exceptions import PermissionDenied
@@ -63,11 +62,8 @@ from sentry.seer.models.workflow import (
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     AutomationDefinition,
-    ConfigUpdate,
     LockedConfig,
-    ScopeSelection,
-    SelectedMonitors,
-    WorkflowUpdateError,
+    ProjectScopedDefinition,
     lock_config,
 )
 from sentry.seer.workflows.prompt import (
@@ -82,10 +78,7 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
-from sentry.workflow_engine.models import (
-    Action,
-    Workflow,
-)
+from sentry.workflow_engine.models import Action
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +166,7 @@ def sync_schedule(config: SeerWorkflowConfig) -> None:
         )
 
 
-class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInputs]):
+class ScheduleDefinition(ProjectScopedDefinition[ScheduledRunInputs | ManualRunInputs]):
     """Runs on the config's schedule, over the projects the config selects."""
 
     strategy = SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
@@ -181,18 +174,6 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
     settings_type = ScheduleSettings
     takes_action_settings = True
     seeded_action_settings: ClassVar[Mapping[str, Any]] = {"skill": SeerSkill.AGENTIC_TRIAGE.value}
-    scoped_by: Literal["projects", "monitors"] = "projects"
-
-    def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
-        self.add_investigation_action(workflow)
-
-    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        return self.selected_projects(config)
-
-    def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
-        if isinstance(selection, SelectedMonitors):
-            raise WorkflowUpdateError("This automation type does not support monitor selection.")
-        self.set_project_scope(update, selection)
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         sync_schedule(config)
