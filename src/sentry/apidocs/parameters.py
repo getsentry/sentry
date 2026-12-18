@@ -999,6 +999,14 @@ To search for a literal value that starts with `//`, quote it: `key:"//value"`.
 See [regular expressions](/concepts/search/#regular-expressions-logs-only) for more details.
 
 Example: `query=message://^Timeout after \\d+ms//`
+
+With the `logs` dataset, `*` as a key searches every string attribute of a log, including `message` but not `trace` or `id`.
+`*:value` matches logs where any string attribute is exactly `value`, and `*:*value*` matches logs where any string attribute contains it.
+Lists, regular expressions, and `!` work too: `!*:value` excludes logs where any string attribute matches.
+Raw text without a key still searches only `message`, unlike the logs search bar, which turns raw text into a `*` filter.
+See [searching all attributes](/concepts/search/#searching-all-attributes-logs-only) for more details.
+
+Example: `query=*:*timeout* severity:error`
 """,
     )
     SPAN_QUERY = _cross_trace_query_param("spanQuery", "a span", "span.op:db span.duration:>1s")
