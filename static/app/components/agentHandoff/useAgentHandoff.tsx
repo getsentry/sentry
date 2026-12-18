@@ -8,7 +8,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {formatHandoffPrompt} from './handoffPrompt';
+import {formatHandoffPrompt, useCodeInGuideUrl} from './handoffPrompt';
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 
 interface Handoff {
@@ -68,6 +68,8 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
   context: AgentHandoffContext<Flow> | null
 ) {
   const organization = useOrganization();
+  // The prompt box that shows the prompt reports the exposure.
+  const codeInUrl = useCodeInGuideUrl({reportExposure: false});
   const handoff = useRef<CachedHandoff<Flow> | null>(null);
   const copyOperation = useRef<Promise<string> | null>(null);
   // The mutation clears its error as soon as a new attempt starts. Holding the last
@@ -107,7 +109,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
     if (cachedHandoff && !isHandoffStale(cachedHandoff, promptContext)) {
       return {
         handoffId: cachedHandoff.handoffId,
-        text: formatHandoffPrompt(cachedHandoff.code, flow, promptTarget),
+        text: formatHandoffPrompt(cachedHandoff.code, flow, promptTarget, codeInUrl),
       };
     }
 
@@ -126,7 +128,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
 
       return {
         handoffId: minted.handoffId,
-        text: formatHandoffPrompt(minted.code, flow, promptTarget),
+        text: formatHandoffPrompt(minted.code, flow, promptTarget, codeInUrl),
       };
     } catch {
       throw new Error(t('Unable to create your agent prompt.'));
