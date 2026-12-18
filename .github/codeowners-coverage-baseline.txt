@@ -2125,7 +2125,6 @@ tests/sentry/snuba/metrics/fields/__init__.py
 tests/sentry/snuba/metrics/fields/test_base.py
 tests/sentry/snuba/metrics/fields/test_histogram.py
 tests/sentry/snuba/metrics/test_datasource.py
-tests/sentry/snuba/metrics/test_extraction.py
 tests/sentry/snuba/metrics/test_metrics_layer/__init__.py
 tests/sentry/snuba/metrics/test_metrics_layer/test_metrics_enhanced_performance.py
 tests/sentry/snuba/metrics/test_metrics_layer/test_release_health.py
