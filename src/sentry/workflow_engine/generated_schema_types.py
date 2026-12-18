@@ -477,6 +477,7 @@ class IssueTypeComparison(TypedDict):
         "monitor_check_in_failure",
         "sourcemap_configuration",
         "low_value_span_configuration",
+        "deprecated_ai_model",
         "preprod_size_analysis",
     ]
     include: NotRequired[bool]

@@ -1,11 +1,11 @@
 import contextlib
 import logging
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import F, Q, QuerySet
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
@@ -16,14 +16,24 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.deprecated_models import (
+    MAX_REPORTED_MODEL_ROWS,
+    group_usages,
+    query_reported_models,
+    send_deprecated_model_occurrence,
+)
+from sentry.ai_monitoring.grouptype import DeprecatedAIModelGroupType
 from sentry.ai_monitoring.model_deprecations import get_deprecations, refresh_deprecations
 from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.constants import ObjectStatus
+from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import ai_agent_monitoring_tasks
 from sentry.utils import metrics
+from sentry.utils.cursored_scheduler import CursoredScheduler
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -158,6 +168,13 @@ def spawn_conversation_title_generation(
             metrics.incr("ai_monitoring.conversation_title.enqueued")
 
 
+def _agent_projects() -> QuerySet[Project]:
+    return Project.objects.filter(
+        status=ObjectStatus.ACTIVE,
+        flags=F("flags").bitor(Project.flags.has_insights_agent_monitoring),
+    )
+
+
 class NoDeprecationsError(Exception):
     """
     There's no deprecated models list to detect with: LiteLLM's list hasn't been fetched
@@ -197,3 +214,73 @@ def refresh_deprecated_ai_models() -> None:
 
     if get_deprecations(today) is None:
         raise NoDeprecationsError("No deprecated models list to detect with")
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+    namespace=ai_agent_monitoring_tasks,
+    expires=60,
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CELL,
+)
+def schedule_deprecated_ai_model_detection() -> None:
+    """
+    Dispatch the next batch of organizations with a project that sends agent spans,
+    so each is checked once a day, spread over the day.
+    """
+    # No list, or no model shuts down within the horizon.
+    if not get_deprecations(datetime.now(UTC).date()):
+        return
+
+    CursoredScheduler(
+        name="deprecated_ai_model_detection",
+        schedule_key="deprecated-ai-model-detection-schedule",
+        queryset=Organization.objects.filter(
+            status=OrganizationStatus.ACTIVE,
+            id__in=_agent_projects().values("organization_id"),
+        ),
+        task=detect_deprecated_ai_models_for_organization,
+        cycle_duration=timedelta(days=1),
+    ).tick()
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.detect_deprecated_ai_models_for_organization",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=120,
+    silo_mode=SiloMode.CELL,
+)
+def detect_deprecated_ai_models_for_organization(organization_id: int) -> None:
+    """
+    Create an issue for each deprecated model the organization's agent spans called in
+    the lookback window. The user resolves the issue once they've moved off the model.
+    """
+    try:
+        organization = Organization.objects.get_from_cache(id=organization_id)
+    except Organization.DoesNotExist:
+        return
+    if organization.status != OrganizationStatus.ACTIVE:
+        return
+    if not DeprecatedAIModelGroupType.allow_ingest(organization):
+        return
+
+    now = datetime.now(UTC)
+    deprecations = get_deprecations(now.date())
+    if not deprecations:
+        return
+
+    projects = list(_agent_projects().filter(organization_id=organization.id))
+    if not projects:
+        return
+
+    rows = query_reported_models(organization, projects, now)
+    usages = group_usages(rows, {project.id: project for project in projects}, deprecations)
+    for usage in usages:
+        send_deprecated_model_occurrence(usage, now)
+    metrics.incr("ai_model_deprecations.issues.sent", amount=len(usages), sample_rate=1.0)
+
+    if len(rows) >= MAX_REPORTED_MODEL_ROWS:
+        logger.warning(
+            "ai_model_deprecations.detection.too_many_models",
+            extra={"organization_id": organization.id},
+        )
