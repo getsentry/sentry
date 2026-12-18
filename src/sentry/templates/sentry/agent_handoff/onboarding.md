@@ -6,4 +6,4 @@ If the user asks about pricing or quotas, fetch https://docs.sentry.io/pricing.m
 
 Your onboarding run code is `{{ run_code }}`. Report progress with it, using the organization slug above, as described in the guide's Onboarding Progress section.
 {% if can_connect_github %}
-{% include "sentry/agent_handoff/connect_github.md" %}{% endif -%}
+{% include "sentry/agent_handoff/connect_github.jinja" %}{% endif -%}
