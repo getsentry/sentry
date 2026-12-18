@@ -13,10 +13,8 @@ import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {organizationFlagLogOptions} from 'sentry/components/featureFlags/hooks/useOrganizationFlagLog';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {useLegacyEventSuspectFlags} from 'sentry/components/issues/suspect/useLegacyEventSuspectFlags';
-import {
-  KeyValueColumns,
-  KeyValueTableDataRow,
-} from 'sentry/components/tables/keyValueTable';
+import {KeyValueColumns} from 'sentry/components/tables/keyValueTable/keyValueColumns';
+import {KeyValueTableDataRow} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t, tn} from 'sentry/locale';
 import type {Event, FeatureFlag} from 'sentry/types/event';
 import {IssueCategory, type Group} from 'sentry/types/group';

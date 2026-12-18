@@ -3,12 +3,12 @@ import {useLocation, useNavigate} from 'react-router';
 import {useQuery} from '@tanstack/react-query';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {DetailedError} from 'sentry/components/errors/detailedError';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {getEventTimestampInSeconds} from 'sentry/components/events/interfaces/utils';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';

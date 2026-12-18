@@ -18,11 +18,11 @@ import {
   extractSelectionParameters,
   normalizeDateTimeParams,
 } from 'sentry/components/pageFilters/parse';
-import {
-  DataGrid,
-  type GridColumnHeader,
-  type GridColumnOrder,
-} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {
+  GridColumnHeader,
+  GridColumnOrder,
+} from 'sentry/components/tables/dataGrid/types';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';

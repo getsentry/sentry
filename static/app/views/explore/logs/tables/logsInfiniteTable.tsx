@@ -17,14 +17,15 @@ import {useQueryState} from 'nuqs';
 import {Button} from '@sentry/scraps/button';
 import {useClock} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
+import {useDimensions} from '@sentry/scraps/useDimensions';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 import {FileSize} from 'sentry/components/fileSize';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {JumpButtons} from 'sentry/components/replays/jumpButtons';
 import {useJumpButtons} from 'sentry/components/replays/useJumpButtons';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {TagCollection} from 'sentry/types/group';
@@ -37,7 +38,6 @@ import {getFieldDefinition} from 'sentry/utils/fields';
 import {FieldValueType} from 'sentry/utils/fields/types';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useElementOffset} from 'sentry/utils/useElementOffset';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {

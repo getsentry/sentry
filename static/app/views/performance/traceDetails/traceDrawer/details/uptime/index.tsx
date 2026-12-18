@@ -1,8 +1,9 @@
 import {useTheme, type Theme} from '@emotion/react';
 import type {Location} from 'history';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';

@@ -10,6 +10,7 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -19,7 +20,6 @@ import {
 import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
 import {CircleIndicator} from 'sentry/components/circleIndicator';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import type {IntegrationFeature, SentryAppInstallation} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';

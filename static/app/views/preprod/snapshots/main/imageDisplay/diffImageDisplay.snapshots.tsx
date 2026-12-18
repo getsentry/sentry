@@ -33,7 +33,7 @@ jest.mock('@sentry/scraps/image', () => {
   return {Image};
 });
 
-jest.mock('sentry/utils/useDimensions', () => ({
+jest.mock('@sentry/scraps/useDimensions', () => ({
   useDimensions: () => ({height: 260, width: 852}),
 }));
 

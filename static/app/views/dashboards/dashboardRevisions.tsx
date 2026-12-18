@@ -7,8 +7,8 @@ import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';

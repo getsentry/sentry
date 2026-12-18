@@ -1,3 +1,5 @@
+import {Token} from '@sentry/search-syntax/tokens';
+
 import {
   insertImplicitAND,
   toFlattened,
@@ -5,7 +7,6 @@ import {
   type ProcessedTokenResult,
 } from './evaluator';
 import {parseSearch, type TokenResult} from './parser';
-import {Token} from './tokens';
 
 const tokensToString = (tokens: ProcessedTokenResult[]): string => {
   let str = '';

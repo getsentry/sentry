@@ -1,4 +1,4 @@
-import {type ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
 import {tct} from 'sentry/locale';
 
 function getPythonInstallSnippet({

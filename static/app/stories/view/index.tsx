@@ -7,9 +7,9 @@ import {useQueryState} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {GlobalDrawer} from '@sentry/scraps/drawer';
 import {Container, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {OrganizationContainer} from 'sentry/views/organizationContainer';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
 

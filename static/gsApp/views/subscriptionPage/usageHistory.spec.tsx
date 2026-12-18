@@ -9,7 +9,7 @@ import {PlanTier} from 'getsentry-test/planTier';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {PreviewDataFixture} from 'getsentry/__fixtures__/previewData';
 import {GIGABYTE, UNLIMITED, UNLIMITED_ONDEMAND} from 'getsentry/constants';

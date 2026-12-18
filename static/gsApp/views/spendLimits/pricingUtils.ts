@@ -1,4 +1,4 @@
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import type {Plan} from 'getsentry/types';

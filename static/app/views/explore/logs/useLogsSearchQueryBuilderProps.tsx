@@ -1,7 +1,7 @@
 import {useCallback, useMemo} from 'react';
+import {CROSS_ATTRIBUTE_KEY} from '@sentry/search-syntax/tokens';
 
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
-import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields/types';

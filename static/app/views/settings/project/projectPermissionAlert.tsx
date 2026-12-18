@@ -1,8 +1,8 @@
 import {Alert, type AlertProps} from '@sentry/scraps/alert';
 
 import {Access} from 'sentry/components/acl/access';
+import type {Scope} from 'sentry/constants/scopes';
 import {t} from 'sentry/locale';
-import type {Scope} from 'sentry/types/core';
 import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 

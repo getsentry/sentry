@@ -11,10 +11,10 @@ import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 
 import {
-  ConditionalFilterArgumentInput,
   isSearchFilterParameter,
   unwrapSearchFilterArgument,
-} from 'sentry/components/arithmeticBuilder/conditionalFilter';
+} from 'sentry/components/arithmeticBuilder/conditionalFilter/conditionalFilter';
+import {ConditionalFilterArgumentInput} from 'sentry/components/arithmeticBuilder/conditionalFilter/conditionalFilterInput';
 import {useArithmeticBuilder} from 'sentry/components/arithmeticBuilder/context';
 import type {
   Token,

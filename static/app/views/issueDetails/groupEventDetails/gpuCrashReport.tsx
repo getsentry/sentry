@@ -20,8 +20,8 @@ import type {
 import {
   KeyValueTableCard,
   KeyValueTableCardGrid,
-  type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
+} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
+import type {KeyValueTableDataRowProps} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t, tn} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import {EntryType, type Event, type ExceptionValue} from 'sentry/types/event';

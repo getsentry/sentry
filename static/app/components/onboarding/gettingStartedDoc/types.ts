@@ -8,8 +8,6 @@ import type {Project, ProjectKey} from 'sentry/types/project';
 import type {ContentBlock} from './contentBlocks/types';
 import type {ReleaseRegistrySdk} from './useSourcePackageRegistries';
 
-export type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
-
 type GeneratorFunction<T, Params> = (params: Params) => T;
 type WithGeneratorProperties<T extends Record<string, any>, Params> = {
   [key in keyof T]: GeneratorFunction<T[key], Params>;

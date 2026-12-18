@@ -1,6 +1,6 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import * as useDimensions from 'sentry/utils/useDimensions';
+import * as useDimensions from '@sentry/scraps/useDimensions';
 
 import {ContentSliderDiff} from '.';
 

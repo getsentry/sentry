@@ -6,12 +6,7 @@
 
 import type {LocationDescriptor} from 'history';
 
-import type {
-  ColumnAlign,
-  SortDirection,
-} from 'sentry/components/tables/sortableHeaderCell';
-export type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
-
+import type {ColumnAlign, SortDirection} from '@sentry/scraps/table';
 type ObjectKey = string | number;
 
 export type GridColumn<K = ObjectKey> = {key: K; width?: number};

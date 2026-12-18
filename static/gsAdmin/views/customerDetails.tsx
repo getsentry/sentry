@@ -5,13 +5,13 @@ import some from 'lodash/some';
 import moment from 'moment-timezone';
 
 import {openModal} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {toast} from '@sentry/scraps/toast';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';

@@ -5,10 +5,11 @@ import {useFocusWithin} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
+import {FilterType, type Token} from '@sentry/search-syntax/tokens';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
@@ -18,7 +19,6 @@ import {
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {FilterType, type Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';

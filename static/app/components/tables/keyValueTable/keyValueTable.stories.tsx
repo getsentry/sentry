@@ -8,20 +8,22 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 
-import {
-  KeyValueColumns,
-  KeyValueTableCard,
-  KeyValueTableCardGrid,
-  KeyValueTableDataRow,
-  type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
 import * as Storybook from 'sentry/stories';
 import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';
+
+import {KeyValueColumns} from './keyValueColumns';
+import {KeyValueTableCard, KeyValueTableCardGrid} from './keyValueTableCard';
+import {
+  KeyValueTableDataRow,
+  type KeyValueTableDataRowProps,
+} from './keyValueTableDataRow';
 
 export default Storybook.story('KeyValueTable', story => {
   story('Usage', () => (
     <CodeBlock language="js">
-      {"import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';"}
+      {
+        "import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';"
+      }
     </CodeBlock>
   ));
   story('<KeyValueTableDataRow />', () => {

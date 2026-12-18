@@ -9,6 +9,7 @@ import {FeatureBadge} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -22,7 +23,6 @@ import {
   useHasImpactAssessment,
 } from 'sentry/components/issues/impact/utils';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';

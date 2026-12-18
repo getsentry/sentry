@@ -7,13 +7,13 @@ import {useQueryState} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {Select} from '@sentry/scraps/select';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {toast} from '@sentry/scraps/toast';
 
 import {fetchOrganizations} from 'sentry/actionCreators/organizations';
 import {installSentryApp} from 'sentry/actionCreators/sentryAppInstallations';
 import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryAppDetailsModal} from 'sentry/components/modals/sentryAppDetailsModal';
 import {NarrowLayout} from 'sentry/components/narrowLayout';
 import {t, tct} from 'sentry/locale';

@@ -6,7 +6,7 @@ import {IconStats} from '@sentry/icons/stats';
 import {Container, Stack, Grid} from '@sentry/scraps/layout';
 
 import {t, tct} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';

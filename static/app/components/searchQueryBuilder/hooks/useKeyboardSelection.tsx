@@ -8,10 +8,10 @@ import {
 } from 'react';
 import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
+import {Token} from '@sentry/search-syntax/tokens';
 
 import {findNearestFreeTextKey} from 'sentry/components/searchQueryBuilder/utils';
 import {type ParseResultToken} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 
 type SelectFunc = (params: {
   direction: 'left' | 'right';

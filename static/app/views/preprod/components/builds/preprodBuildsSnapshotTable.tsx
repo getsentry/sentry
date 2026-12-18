@@ -5,7 +5,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {SnapshotStatusBadge} from 'sentry/views/preprod/components/snapshotStatusBadge';

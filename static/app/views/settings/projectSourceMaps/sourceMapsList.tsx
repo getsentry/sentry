@@ -13,6 +13,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Grid, Container} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
@@ -21,10 +22,9 @@ import {
   getSourceMapsDocLinks,
   projectPlatformToDocsMap,
 } from 'sentry/components/events/interfaces/sourceMapsDebuggerModal';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {SearchBar} from 'sentry/components/searchBar';
-import {KeyValueTableDataRow} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableDataRow} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t, tct} from 'sentry/locale';
 import type {KeyValueListData} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';

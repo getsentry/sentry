@@ -5,11 +5,11 @@ import type {Location} from 'history';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {ReplayBadge} from 'sentry/components/replays/replayBadge';
 import {t} from 'sentry/locale';
 import type {ReplayListRecord} from 'sentry/types/replay';

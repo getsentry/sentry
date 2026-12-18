@@ -3,7 +3,7 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 import {render} from 'sentry-test/reactTestingLibrary';
 
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
-import {DataCategory, DataCategoryExact} from 'sentry/types/core';
+import {DataCategory, DataCategoryExact} from 'sentry/types/dataCategory';
 import {ChartDataTransform, UsageChart} from 'sentry/views/organizationStats/usageChart';
 
 import {SpikeProtectionUsageChart} from 'getsentry/views/spikeProtection/spikeProtectionUsageChart';

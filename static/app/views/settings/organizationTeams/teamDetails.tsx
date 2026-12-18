@@ -4,12 +4,12 @@ import {Outlet, useOutletContext, useLocation} from 'react-router';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {LinkTabs} from '@sentry/scraps/tabs';
 import {toast} from '@sentry/scraps/toast';
 
 import {joinTeamPromise} from 'sentry/actionCreators/teams';
 import {IdBadge} from 'sentry/components/idBadge';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {Team} from 'sentry/types/organization';

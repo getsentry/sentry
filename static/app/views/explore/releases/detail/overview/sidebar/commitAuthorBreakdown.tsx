@@ -3,10 +3,10 @@ import {useQuery} from '@tanstack/react-query';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {Collapsible} from 'sentry/components/collapsible';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import * as SidebarSection from 'sentry/components/sidebarSection';
 import {t, tn} from 'sentry/locale';
 import type {Commit} from 'sentry/types/integrations';

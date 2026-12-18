@@ -3,10 +3,8 @@ import styled from '@emotion/styled';
 import {InfoTip} from '@sentry/scraps/info';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {
-  hasFlamegraphData,
-  StacktraceFlamegraph,
-} from 'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph';
+import {StacktraceFlamegraph} from 'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph/stacktraceFlamegraph';
+import {hasFlamegraphData} from 'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph/utils';
 import {t} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';

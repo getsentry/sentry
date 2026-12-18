@@ -4,11 +4,11 @@ import styled from '@emotion/styled';
 
 import {useTimezone, DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {AutoSelectText} from 'sentry/components/autoSelectText';
 import {Duration} from 'sentry/components/duration/duration';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';

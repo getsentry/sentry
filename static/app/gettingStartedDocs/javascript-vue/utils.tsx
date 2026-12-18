@@ -1,6 +1,6 @@
 import {buildSdkConfig} from 'sentry/components/onboarding/gettingStartedDoc/buildSdkConfig';
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
 import type {
-  ContentBlock,
   DocsParams,
   PlatformOption,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';

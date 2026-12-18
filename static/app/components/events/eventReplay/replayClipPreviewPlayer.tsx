@@ -2,9 +2,9 @@ import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, type LinkButtonProps} from '@sentry/scraps/button';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ArchivedReplayAlert} from 'sentry/components/replays/alerts/archivedReplayAlert';
 import {MissingReplayAlert} from 'sentry/components/replays/alerts/missingReplayAlert';
 import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';

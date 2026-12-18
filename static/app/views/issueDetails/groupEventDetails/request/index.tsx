@@ -12,10 +12,8 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {getCurlCommand, getFullUrl} from 'sentry/components/events/interfaces/utils';
 import {StructuredEventData} from 'sentry/components/structuredEventData';
 import {JsonEventData} from 'sentry/components/structuredEventData/jsonEventData';
-import {
-  KeyValueTableCard,
-  type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
+import type {KeyValueTableDataRowProps} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {Truncate} from 'sentry/components/truncate';
 import {t, tct} from 'sentry/locale';
 import type {EntryRequest, Event} from 'sentry/types/event';

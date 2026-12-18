@@ -1,4 +1,4 @@
-import type {DataCategoryInfo} from 'sentry/types/core';
+import type {DataCategoryInfo} from 'sentry/types/dataCategory';
 
 export interface SpikeDetails {
   dataCategory: DataCategoryInfo['name'];

@@ -5,7 +5,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';

@@ -1,10 +1,11 @@
 import {useEffect} from 'react';
 import {useLocation, useNavigate, useParams} from 'react-router';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {updateDashboardVisit} from 'sentry/actionCreators/dashboards';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {NotFound} from 'sentry/components/errors/notFound';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

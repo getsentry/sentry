@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {TermOperator} from '@sentry/search-syntax/tokens';
 
 import {Badge} from '@sentry/scraps/badge';
 import type {SelectOption} from '@sentry/scraps/compactSelect';
@@ -8,7 +9,6 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {OP_LABELS} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
-import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import {prettifyTagKey} from 'sentry/utils/fields';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';

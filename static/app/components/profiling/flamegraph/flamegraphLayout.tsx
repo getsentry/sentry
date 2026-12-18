@@ -2,6 +2,8 @@ import {cloneElement, useCallback, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
+import type {UseResizableDrawerOptions} from '@sentry/scraps/useResizableDrawer';
+import {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
 import {t} from 'sentry/locale';
 import type {FlamegraphPreferences} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphPreferences';
@@ -9,8 +11,6 @@ import type {FlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraph
 import {useFlamegraphPreferences} from 'sentry/utils/profiling/flamegraph/hooks/useFlamegraphPreferences';
 import {useDispatchFlamegraphState} from 'sentry/utils/profiling/flamegraph/hooks/useFlamegraphState';
 import {useFlamegraphTheme} from 'sentry/utils/profiling/flamegraph/useFlamegraphTheme';
-import type {UseResizableDrawerOptions} from 'sentry/utils/useResizableDrawer';
-import {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 
 import {CollapsibleTimeline, CollapsibleTimelineLabel} from './collapsibleTimeline';
 

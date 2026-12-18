@@ -20,8 +20,8 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
 import {Form} from 'sentry/components/forms/form';
+import type {Scope} from 'sentry/constants/scopes';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import type {Scope} from 'sentry/types/core';
 import {ActionGroup, ActionType} from 'sentry/types/workflowEngine/actions';
 import {
   DataConditionHandlerGroupType,

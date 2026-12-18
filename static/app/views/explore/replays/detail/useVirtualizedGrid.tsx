@@ -1,8 +1,7 @@
 import {useRef} from 'react';
 
 import {TABLE_HEADER_ROW_HEIGHT} from '@sentry/scraps/table';
-
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 type Opts = {overscan: number; rowCount: number; rowHeight: number};
 

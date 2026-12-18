@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 

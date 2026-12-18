@@ -1,7 +1,7 @@
 import {Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 
 import {dedupeConsecutiveSteps, formatStep, normalizeStepKey} from './askSeerStepUtils';

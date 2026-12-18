@@ -2,7 +2,7 @@ import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
 } from 'sentry/constants';
-import type {Permissions, PermissionValue} from 'sentry/types/integrations';
+import type {Permissions, PermissionValue} from 'sentry/types/permissions';
 
 const PERMISSION_LEVELS: Record<string, number> = {
   'no-access': 0,

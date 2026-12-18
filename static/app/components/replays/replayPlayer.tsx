@@ -2,8 +2,9 @@ import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {useResizeObserver} from '@react-aria/utils';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useReplayPlayerSize} from 'sentry/utils/replays/playback/providers/replayPlayerSizeContext';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 

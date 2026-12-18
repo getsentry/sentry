@@ -7,10 +7,10 @@ import {Tag} from '@sentry/scraps/badge';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import {CommitLink} from 'sentry/components/commitLink';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';

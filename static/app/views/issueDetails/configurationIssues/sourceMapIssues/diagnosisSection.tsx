@@ -4,11 +4,11 @@ import {IconOpen} from '@sentry/icons/open';
 import {LinkButton} from '@sentry/scraps/button';
 import {InlineCode} from '@sentry/scraps/code';
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import type {SourceMapDebugResponse} from 'sentry/components/events/interfaces/crashContent/exception/useSourceMapDebuggerData';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 
 function getDiagnosisMessage(data: SourceMapDebugResponse | undefined): ReactNode | null {

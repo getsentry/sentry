@@ -1,7 +1,8 @@
 import {useMemo} from 'react';
 
+import {useDimensions} from '@sentry/scraps/useDimensions';
+
 import {getConfigFromTimeRange} from 'sentry/components/checkInTimeline/utils/getConfigFromTimeRange';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import type {MonitorIntervalUnit, ScheduleType} from 'sentry/views/insights/crons/types';
 
 import {useMonitorsScheduleSampleBuckets} from './useMonitorsScheduleSampleBuckets';

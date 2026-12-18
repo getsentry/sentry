@@ -3,8 +3,9 @@ import startCase from 'lodash/startCase';
 import moment from 'moment-timezone';
 
 import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip';
-import type {DataCategory, IntervalPeriod} from 'sentry/types/core';
+import type {IntervalPeriod} from 'sentry/types/core';
 import {Outcome} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 
 import {getDateFromMoment} from './usageChart/utils';
 import {getReasonGroupName, VERBATIM_REASON_GROUP_NAMES} from './getReasonGroupName';

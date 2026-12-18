@@ -2,8 +2,8 @@ import type React from 'react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {SplitPanel} from '@sentry/scraps/splitPanel';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 
 const LEFT_PANEL_MIN = 400;

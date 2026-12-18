@@ -3,7 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import type {Scope} from 'sentry/types/core';
+import type {Scope} from 'sentry/constants/scopes';
 
 import DashboardsContainer from './dashboardsContainer';
 

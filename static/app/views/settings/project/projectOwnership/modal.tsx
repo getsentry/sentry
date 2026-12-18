@@ -3,10 +3,10 @@ import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
 import {ExternalLink} from '@sentry/scraps/link';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {fetchIssueTagApiOptions} from 'sentry/actionCreators/group';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import type {TagWithTopValues} from 'sentry/types/group';

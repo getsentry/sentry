@@ -5,7 +5,8 @@ import {IconClose} from '@sentry/icons/close';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {API_ACCESS_SCOPE_DETAILS, type ApiAccessScope} from 'sentry/constants/scopes';
+import type {ApiAccessScope} from 'sentry/constants/apiAccessScopes';
+import {API_ACCESS_SCOPE_DETAILS} from 'sentry/constants/scopes';
 import {t} from 'sentry/locale';
 import {defineSeerEmbed, type EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 

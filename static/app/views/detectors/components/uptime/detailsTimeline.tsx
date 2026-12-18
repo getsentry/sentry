@@ -3,6 +3,7 @@ import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
 import {CheckInTimeline} from 'sentry/components/checkInTimeline/checkInTimeline';
@@ -13,7 +14,6 @@ import {
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
 import {t, tn} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {
   checkStatusPrecedent,
   MAX_BUCKET_INTERVAL,

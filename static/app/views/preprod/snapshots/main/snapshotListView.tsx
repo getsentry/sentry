@@ -18,8 +18,8 @@ import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {isModalOpen} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';

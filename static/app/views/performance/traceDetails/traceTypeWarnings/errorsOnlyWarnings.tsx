@@ -8,7 +8,7 @@ import {
   OnboardingDrawerKey,
   OnboardingDrawerStore,
 } from 'sentry/stores/onboardingDrawerStore';
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {useLocation} from 'sentry/utils/useLocation';

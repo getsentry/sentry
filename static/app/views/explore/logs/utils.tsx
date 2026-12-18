@@ -1,11 +1,11 @@
 import * as Sentry from '@sentry/react';
+import {CROSS_ATTRIBUTE_KEY} from '@sentry/search-syntax/tokens';
 import type {InfiniteData, InfiniteQueryObserverResult} from '@tanstack/react-query';
 import type {Location} from 'history';
 import type {Moment} from 'moment-timezone';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
-import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Event} from 'sentry/types/event';

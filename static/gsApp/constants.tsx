@@ -1,6 +1,6 @@
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 
 import type {BilledDataCategoryInfo} from 'getsentry/types';
 

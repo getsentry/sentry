@@ -1,7 +1,6 @@
 import {Container, Stack} from '@sentry/scraps/layout';
+import {type ColumnAlign, SortableHeaderCell} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
-
-import {type ColumnAlign, SortableHeaderCell} from './sortableHeaderCell';
 
 describe('SortableHeaderCell', () => {
   it.snapshot.each<ColumnAlign>(['left', 'center', 'right'])(

@@ -11,7 +11,7 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {PanelItem} from 'sentry/components/panels/panelItem';
 import {t} from 'sentry/locale';
-import type {OrgRole} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 
 const Label = styled('label')`
   display: flex;

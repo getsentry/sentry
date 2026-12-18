@@ -4,12 +4,12 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 import {Alert} from '@sentry/scraps/alert';
 import {Container, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {parseFlamegraphAttachment} from 'sentry/components/events/flamegraphAttachment/utils';
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {IssueAttachment} from 'sentry/types/group';

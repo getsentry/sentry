@@ -11,7 +11,7 @@ import {useActionableItemsWithProguardErrors} from 'sentry/components/events/int
 import {
   KeyValueTableCard,
   KeyValueTableCardGrid,
-} from 'sentry/components/tables/keyValueTable';
+} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';

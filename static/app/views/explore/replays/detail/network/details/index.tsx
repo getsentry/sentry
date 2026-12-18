@@ -1,9 +1,10 @@
 import {Fragment} from 'react';
 import {useQueryState} from 'nuqs';
 
+import type {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
+
 import {DetailsSplitDivider} from 'sentry/components/replays/virtualizedGrid/detailsSplitDivider';
 import type {SpanFrame} from 'sentry/utils/replays/types';
-import type {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 
 import {NetworkDetailsContent} from './content';
 import {

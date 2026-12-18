@@ -3,11 +3,11 @@ import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {deleteUptimeRule} from 'sentry/actionCreators/uptime';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {RequestError} from 'sentry/utils/requestError/requestError';

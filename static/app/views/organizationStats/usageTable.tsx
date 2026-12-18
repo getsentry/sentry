@@ -17,7 +17,7 @@ import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {Panel} from 'sentry/components/panels/panel';
 import {t, tct} from 'sentry/locale';
-import type {DataCategoryInfo} from 'sentry/types/core';
+import type {DataCategoryInfo} from 'sentry/types/dataCategory';
 import type {Project} from 'sentry/types/project';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
 

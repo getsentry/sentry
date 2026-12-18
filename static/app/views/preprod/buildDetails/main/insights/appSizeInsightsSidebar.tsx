@@ -10,10 +10,10 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading} from '@sentry/scraps/text';
+import {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {t} from 'sentry/locale';
-import {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 import type {Platform} from 'sentry/views/preprod/types/sharedTypes';
 import type {ProcessedInsight} from 'sentry/views/preprod/utils/insightProcessing';
 

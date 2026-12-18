@@ -2,8 +2,9 @@ import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
 import {t} from 'sentry/locale';
-import type {DataCategory} from 'sentry/types/core';
-import {DataCategoryExact, Outcome} from 'sentry/types/core';
+import {Outcome} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 

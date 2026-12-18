@@ -1,6 +1,7 @@
 import type {AlertProps} from '@sentry/scraps/alert';
 
 import type {JsonFormAdapterFieldConfig} from 'sentry/components/backendJsonFormAdapter/types';
+import type {Scope} from 'sentry/constants/scopes';
 import type {
   DISABLED as DISABLED_STATUS,
   INSTALLED,
@@ -9,17 +10,11 @@ import type {
   PENDING_DELETION,
 } from 'sentry/views/settings/organizationIntegrations/constants';
 
-import type {Avatar, ObjectStatus, Scope} from './core';
+import type {Avatar, ObjectStatus} from './core';
 import type {ParsedOwnershipRule} from './ownership';
 import type {BaseRelease} from './release';
 import type {CodeReviewTrigger} from './seer';
 import type {User} from './user';
-
-export type {
-  PermissionValue,
-  Permissions,
-  PermissionResource,
-} from 'sentry/types/permissions';
 
 export type ExternalActorMapping = {
   externalName: string;

@@ -4,10 +4,10 @@ import {IconGrabbable} from '@sentry/icons/grabbable';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Container} from '@sentry/scraps/layout';
+import {useDimensions, type Dimensions} from '@sentry/scraps/useDimensions';
+import {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
-import {useDimensions, type Dimensions} from 'sentry/utils/useDimensions';
-import {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
 
 interface Props {
   /**

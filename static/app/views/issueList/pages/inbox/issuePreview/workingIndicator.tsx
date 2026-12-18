@@ -2,10 +2,10 @@ import styled from '@emotion/styled';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Markdown} from '@sentry/scraps/markdown';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import {type AutofixSection} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useAutoScroll} from 'sentry/utils/useAutoScroll';
 import {hasValidContent} from 'sentry/views/seerExplorer/components/chat/shared';
 

@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useReducer, type Reducer} from 'react';
 import * as Sentry from '@sentry/react';
+import {FilterType, TermOperator, Token} from '@sentry/search-syntax/tokens';
 
 import {parseFilterValueDate} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/date/parser';
 import {
@@ -21,7 +22,6 @@ import {
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {FilterType, TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {
   escapeRegexDelimiters,
   getKeyName,

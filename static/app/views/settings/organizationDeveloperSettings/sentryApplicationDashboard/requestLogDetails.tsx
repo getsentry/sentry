@@ -9,10 +9,8 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
 import {JsonEventData} from 'sentry/components/structuredEventData/jsonEventData';
-import {
-  KeyValueTableCard,
-  type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
+import type {KeyValueTableDataRowProps} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t} from 'sentry/locale';
 import type {SentryAppWebhookRequest} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';

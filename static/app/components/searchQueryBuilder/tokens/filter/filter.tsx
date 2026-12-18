@@ -5,8 +5,9 @@ import {mergeProps} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 import {IconClose} from '@sentry/icons/close';
+import {FilterType, Token} from '@sentry/search-syntax/tokens';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderLayout,
@@ -24,7 +25,6 @@ import {
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {isQueryBuilderPanelChrome} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import {t} from 'sentry/locale';

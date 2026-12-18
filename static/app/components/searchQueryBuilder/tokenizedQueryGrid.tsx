@@ -5,9 +5,9 @@ import {Item} from '@react-stately/collections';
 import type {ListState} from '@react-stately/list';
 import {useListState} from '@react-stately/list';
 import type {CollectionChildren} from '@react-types/shared';
+import {Token} from '@sentry/search-syntax/tokens';
 
 import {type ParseResultToken} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 
 import {KeyboardSelection} from './hooks/useKeyboardSelection';

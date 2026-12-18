@@ -2,7 +2,7 @@ import type {RefObject} from 'react';
 import {useCallback} from 'react';
 import {parseAsInteger, useQueryState} from 'nuqs';
 
-import {useResizableDrawer} from 'sentry/utils/useResizableDrawer';
+import {useResizableDrawer} from '@sentry/scraps/useResizableDrawer';
 
 interface OnClickProps {
   dataIndex: number;

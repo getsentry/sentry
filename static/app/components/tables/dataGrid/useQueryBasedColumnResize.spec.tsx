@@ -2,8 +2,7 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 
-import type {GridColumnOrder} from 'sentry/components/tables/dataGrid';
-
+import type {GridColumnOrder} from './types';
 import {useQueryBasedColumnResize} from './useQueryBasedColumnResize';
 
 const columns: Array<GridColumnOrder<string>> = [

@@ -5,10 +5,10 @@ import {useShallow} from 'zustand/react/shallow';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Container} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {InitialLoadingIndicator} from 'sentry/components/initialLoadingIndicator';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {
   ORGANIZATION_FETCH_ERROR_TYPES,

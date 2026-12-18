@@ -1,9 +1,10 @@
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {AnsiText} from 'sentry/components/ansiText';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {applyCarriageReturns} from 'sentry/utils/ansiEscapeCodes';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';

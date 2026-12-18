@@ -1,6 +1,6 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from './keyValueTableCard';
 
 describe('KeyValueTableCard', () => {
   it('renders children when given no content items', () => {

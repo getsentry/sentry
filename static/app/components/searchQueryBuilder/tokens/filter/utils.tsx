@@ -1,4 +1,12 @@
 import {
+  FilterType,
+  regexOperators,
+  TermOperator,
+  Token,
+  wildcardOperators,
+} from '@sentry/search-syntax/tokens';
+
+import {
   comparisonOperators,
   filterTypeConfig,
   interchangeableFilterOperators,
@@ -6,16 +14,9 @@ import {
   type AggregateFilter,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {
-  FilterType,
-  regexOperators,
-  TermOperator,
-  Token,
-  wildcardOperators,
-} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import {escapeDoubleQuotes} from 'sentry/utils';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldValueType} from 'sentry/utils/fields/types';
 
 const SHOULD_ESCAPE_REGEX = /[\s"(),]/;

@@ -7,6 +7,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {parseAsStringArray as parseAsFieldList} from 'sentry/utils/url/parseAsStringArray';
 import {
   applyQueryParamsUpdates,
   loadQueryParams,
@@ -22,7 +23,7 @@ import {getFields} from 'sentry/views/explore/queryParams/field';
 import type {GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {getGroupBys, isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {defaultMode} from 'sentry/views/explore/queryParams/mode';
-import {parseAsFieldList, parseAsMode} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
 import {getSortBys} from 'sentry/views/explore/queryParams/sortBy';

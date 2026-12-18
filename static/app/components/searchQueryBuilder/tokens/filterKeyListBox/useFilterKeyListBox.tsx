@@ -2,6 +2,7 @@ import type React from 'react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {ComboBoxState} from '@react-stately/combobox';
 import type {Node} from '@react-types/shared';
+import type {Token} from '@sentry/search-syntax/tokens';
 
 import {
   useSearchQueryBuilderConfig,
@@ -12,7 +13,6 @@ import {FilterKeyListBox} from 'sentry/components/searchQueryBuilder/tokens/filt
 import {itemIsSection} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import type {TokenResult} from 'sentry/components/searchSyntax/parser';
-import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {RecentSearch, TagCollection} from 'sentry/types/group';
 import {clamp} from 'sentry/utils/number/clamp';

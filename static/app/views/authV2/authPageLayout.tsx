@@ -6,9 +6,9 @@ import {IconSentry} from '@sentry/icons/sentry';
 import {AnimatePresence, motion} from 'motion/react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {InitialLoadingIndicator} from 'sentry/components/initialLoadingIndicator';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
 import {AuthLayoutContext} from './useAuthLayout';
 import {AuthPageLoadingProvider} from './useAuthPageLoading';

@@ -1,4 +1,4 @@
-import type {OrgRole, TeamRole} from 'sentry/types/organization';
+import type {OrgRole, TeamRole} from 'sentry/types/roles';
 
 export function OrgRoleListFixture(params: OrgRole[] = []): OrgRole[] {
   return [

@@ -3,7 +3,7 @@ import {useMemo, useState} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 
-import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {KeyValueListData} from 'sentry/types/group';
 import type {DebugIdBundle, DebugIdBundleArtifact} from 'sentry/types/sourceMaps';

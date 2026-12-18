@@ -11,9 +11,8 @@ import {
   ComboBoxLayoutContext,
   type ComboBoxMenuPresentation,
 } from 'sentry/components/tokenizedInput/token/comboBoxLayout';
-export type {ComboBoxMenuPresentation} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import {QueryBuilderPanel} from 'sentry/components/tokenizedInput/token/queryBuilderPanel';
-import type {FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind} from 'sentry/utils/fields/types';
 
 import {TokenGrid} from './token/grid';

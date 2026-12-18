@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {FilterType, Token} from '@sentry/search-syntax/tokens';
 import {useQuery} from '@tanstack/react-query';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -7,7 +8,6 @@ import {
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
 import {parseSearch} from 'sentry/components/searchSyntax/parser';
-import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';

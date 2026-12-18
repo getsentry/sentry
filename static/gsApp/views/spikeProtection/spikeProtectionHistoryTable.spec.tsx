@@ -5,7 +5,7 @@ import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import {SpikeProtectionHistoryTable} from 'getsentry/views/spikeProtection/spikeProtectionHistoryTable';

@@ -1,5 +1,6 @@
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
 import {EventList} from './eventList';
 import {useGroupId} from './groupIdContext';

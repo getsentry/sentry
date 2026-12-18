@@ -1,6 +1,7 @@
 import {Link} from '@sentry/scraps/link';
 
 import {buildSdkConfig} from 'sentry/components/onboarding/gettingStartedDoc/buildSdkConfig';
+import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
 import {
   docsFlowVariantParams,
   JS_LOADER_NPM_DOCS_SHOWN_EVENT,
@@ -10,7 +11,6 @@ import {
 import {
   StepType,
   type BasePlatformOptions,
-  type ContentBlock,
   type DocsParams,
   type NextStep,
   type OnboardingConfig,

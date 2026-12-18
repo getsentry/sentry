@@ -1,5 +1,6 @@
 import {useCallback} from 'react';
 import * as Sentry from '@sentry/react';
+import {Token} from '@sentry/search-syntax/tokens';
 import {useAsyncDebouncedCallback} from '@tanstack/react-pacer';
 
 import {saveRecentSearch} from 'sentry/actionCreators/savedSearches';
@@ -11,7 +12,6 @@ import {
   tokenIsInvalid,
 } from 'sentry/components/searchQueryBuilder/utils';
 import {type ParseResult} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {SavedSearchType} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';

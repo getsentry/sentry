@@ -1,8 +1,8 @@
 import {useQuery} from '@tanstack/react-query';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useTracesApiOptions} from 'sentry/views/explore/hooks/useTraces';
 
 import {EmbedStory, EmbedVariant} from './embedStory';

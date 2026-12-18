@@ -5,7 +5,7 @@ import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/dateP
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import {useOrganization} from './useOrganization';

@@ -1,6 +1,7 @@
 import {Fragment} from 'react';
 
-import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {GridColumnOrder} from 'sentry/components/tables/dataGrid/types';
 import * as Storybook from 'sentry/stories';
 import {ActionType} from 'sentry/types/workflowEngine/actions';
 

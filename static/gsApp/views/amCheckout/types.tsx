@@ -1,4 +1,4 @@
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import type {Reservations} from 'getsentry/components/upgradeNowModal/types';

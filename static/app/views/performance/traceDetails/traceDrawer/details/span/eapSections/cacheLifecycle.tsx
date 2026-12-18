@@ -13,7 +13,7 @@ import {Text} from '@sentry/scraps/text';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Timeline, type TimelineItemProps} from 'sentry/components/timeline';
 import {t} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';

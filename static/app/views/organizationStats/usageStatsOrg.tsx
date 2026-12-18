@@ -21,12 +21,12 @@ import {NotAvailable} from 'sentry/components/notAvailable';
 import {ScoreCard} from 'sentry/components/scoreCard';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
+import type {IntervalPeriod} from 'sentry/types/core';
 import type {
   DataCategory,
   DataCategoryExact,
   DataCategoryInfo,
-  IntervalPeriod,
-} from 'sentry/types/core';
+} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';

@@ -4,8 +4,8 @@ import {Alert, type AlertProps} from '@sentry/scraps/alert';
 import {Link} from '@sentry/scraps/link';
 
 import {Access} from 'sentry/components/acl/access';
+import type {Scope} from 'sentry/constants/scopes';
 import {tct} from 'sentry/locale';
-import type {Scope} from 'sentry/types/core';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 interface OrganizationPermissionAlertProps extends Omit<AlertProps, 'variant'> {

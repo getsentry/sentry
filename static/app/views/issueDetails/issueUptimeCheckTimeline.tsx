@@ -4,6 +4,7 @@ import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
 
 import {Flex} from '@sentry/scraps/layout';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
 import {CheckInTimeline} from 'sentry/components/checkInTimeline/checkInTimeline';
@@ -13,7 +14,6 @@ import {
 } from 'sentry/components/checkInTimeline/gridLines';
 import {tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {CheckIndicator} from 'sentry/views/detectors/components/uptime/checkIndicator';

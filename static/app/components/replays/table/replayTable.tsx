@@ -6,7 +6,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table} from '@sentry/scraps/table';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {t} from 'sentry/locale';
 import type {ReplayListRecord} from 'sentry/types/replay';
 import type {Sort} from 'sentry/utils/discover/fields';

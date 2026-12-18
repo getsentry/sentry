@@ -6,7 +6,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {tct} from 'sentry/locale';
-import type {Permissions} from 'sentry/types/integrations';
+import type {Permissions} from 'sentry/types/permissions';
 
 import type {WebhookSubscription} from './constants';
 import {EVENT_CHOICES, PERMISSIONS_MAP, RESOURCE_EVENTS} from './constants';

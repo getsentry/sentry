@@ -7,10 +7,10 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Container, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 import {Duration} from 'sentry/components/duration';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {Timeline} from 'sentry/components/timeline';
 import {t} from 'sentry/locale';
 import {isValidDate} from 'sentry/utils/date/isValidDate';

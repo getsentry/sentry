@@ -6,11 +6,11 @@ import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
 import {
   PipelineModal,

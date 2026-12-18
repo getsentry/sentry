@@ -8,7 +8,7 @@ import {
 import {AM_ADD_ON_CATEGORIES as AM2_ADD_ON_CATEGORIES} from 'getsentry-test/fixtures/constants';
 import {SeerReservedBudgetCategoryFixture} from 'getsentry-test/fixtures/reservedBudget';
 
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 
 import {ANNUAL, MONTHLY, UNLIMITED_RESERVED} from 'getsentry/constants';
 import type {Plan} from 'getsentry/types';

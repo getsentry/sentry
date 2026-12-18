@@ -14,15 +14,16 @@ import {Separator} from '@sentry/scraps/separator';
 import {COL_WIDTH_MINIMUM, COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {Count} from 'sentry/components/count';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
-import {
-  DataGrid,
-  type GridColumnOrder,
-  type GridColumnSort,
-} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {
+  GridColumnOrder,
+  GridColumnSort,
+} from 'sentry/components/tables/dataGrid/types';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
@@ -33,7 +34,6 @@ import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';

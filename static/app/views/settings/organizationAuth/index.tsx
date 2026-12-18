@@ -1,8 +1,9 @@
 import {useEffect} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {AuthProvider} from 'sentry/types/auth';

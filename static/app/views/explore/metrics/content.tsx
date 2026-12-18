@@ -2,14 +2,14 @@ import {Fragment} from 'react';
 import {useQueryStates} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {defined} from 'sentry/utils/defined';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';

@@ -19,11 +19,6 @@ import type {
 
 import type {DataConditionGroupLogicType, DataConditionType} from './dataConditions';
 
-export type {
-  MetricType as PreprodMeasurement,
-  MeasurementType as PreprodThresholdType,
-} from 'sentry/views/settings/project/preprod/types';
-
 /**
  * See SnubaQuerySerializer
  */

@@ -10,6 +10,7 @@ import {
 } from '@sentry/scraps/layout';
 import {SplitPanel} from '@sentry/scraps/splitPanel';
 import {TooltipContext} from '@sentry/scraps/tooltip';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -22,7 +23,6 @@ import {
   useDefaultReplayLayout,
   useReplayLayout,
 } from 'sentry/utils/replays/hooks/useReplayLayout';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useFullscreen} from 'sentry/utils/window/useFullscreen';
 import {ViewportConstrainedPage} from 'sentry/views/explore/components/viewportConstrainedPage';

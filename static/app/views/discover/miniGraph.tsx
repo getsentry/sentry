@@ -4,6 +4,7 @@ import {IconWarning} from '@sentry/icons/warning';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
@@ -14,7 +15,6 @@ import {EventsRequest} from 'sentry/components/charts/eventsRequest';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {getInterval} from 'sentry/components/charts/utils';
 import {LoadingContainer} from 'sentry/components/loading/loadingContainer';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {Series} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';

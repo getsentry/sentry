@@ -3,9 +3,9 @@ import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {navigateTo} from 'sentry/actionCreators/navigation';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Member} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';

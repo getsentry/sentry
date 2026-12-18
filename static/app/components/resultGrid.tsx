@@ -14,7 +14,8 @@ import {Input, type InputProps} from '@sentry/scraps/input';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+import {Table, type TableColumnConfig, type ColumnAlign} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -30,8 +31,6 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {Panel} from './panels/panel';
 import {PanelHeader} from './panels/panelHeader';
-import type {ColumnAlign} from './tables/sortableHeaderCell';
-import {LoadingIndicator} from './loadingIndicator';
 
 type Option = [key: string, label: string];
 

@@ -1,7 +1,12 @@
+import {
+  FilterType,
+  Token as ParserToken,
+  TermOperator,
+} from '@sentry/search-syntax/tokens';
+
 import {escapeDoubleQuotes} from 'sentry/utils';
 
 import {parseSearch, type TokenResult} from './parser';
-import {FilterType, Token as ParserToken, TermOperator} from './tokens';
 import {getKeyName, quoteFilterKey, stringifyToken} from './utils';
 import {WildcardOperators} from './wildcardOperators';
 

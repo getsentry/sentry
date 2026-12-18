@@ -1,7 +1,7 @@
 import {
   ensureSearchFilterArgument,
   escapeConditionalFilter,
-} from 'sentry/components/arithmeticBuilder/conditionalFilter';
+} from 'sentry/components/arithmeticBuilder/conditionalFilter/conditionalFilter';
 import {
   VisualizeEquation,
   VisualizeFunction,

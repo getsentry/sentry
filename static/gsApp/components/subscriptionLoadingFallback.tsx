@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {Organization} from 'sentry/types/organization';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

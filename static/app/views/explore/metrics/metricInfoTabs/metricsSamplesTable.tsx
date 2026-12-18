@@ -1,9 +1,9 @@
 import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Table} from '@sentry/scraps/table';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';

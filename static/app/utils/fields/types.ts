@@ -1,4 +1,4 @@
-import type {TermOperator} from 'sentry/components/searchSyntax/tokens';
+import type {TermOperator} from '@sentry/search-syntax/tokens';
 
 export enum FieldKind {
   TAG = 'tag',

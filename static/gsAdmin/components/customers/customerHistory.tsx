@@ -5,7 +5,7 @@ import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';

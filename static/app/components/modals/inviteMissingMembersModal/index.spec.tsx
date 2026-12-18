@@ -12,7 +12,7 @@ import {makeClosableHeader} from '@sentry/scraps/modal';
 import type {InviteMissingMembersModalProps} from 'sentry/components/modals/inviteMissingMembersModal';
 import {InviteMissingMembersModal} from 'sentry/components/modals/inviteMissingMembersModal';
 import {TeamStore} from 'sentry/stores/teamStore';
-import type {OrgRole} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 
 const roles = [
   {id: 'admin', name: 'Admin', desc: 'This is the admin role', isAllowed: true},

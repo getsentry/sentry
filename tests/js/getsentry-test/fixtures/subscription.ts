@@ -5,7 +5,7 @@ import {
 } from 'getsentry-test/fixtures/planDetailsLookup';
 import {SeerReservedBudgetFixture} from 'getsentry-test/fixtures/reservedBudget';
 
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';

@@ -1,9 +1,9 @@
 import {useParams} from 'react-router';
 
 import {Container} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {InvestigationAccess} from 'sentry/views/investigations/detail/investigationAccess';
 import {InvestigationPageContent} from 'sentry/views/investigations/detail/investigationPageContent';

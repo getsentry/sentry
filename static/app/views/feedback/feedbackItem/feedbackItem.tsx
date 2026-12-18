@@ -18,7 +18,7 @@ import {
 } from 'sentry/components/events/interfaces/performance/tracePreview';
 import {eventHasSyntheticTrace} from 'sentry/components/events/interfaces/performance/utils';
 import {PanelItem} from 'sentry/components/panels/panelItem';
-import {KeyValueTableCardGrid} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCardGrid} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';

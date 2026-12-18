@@ -2,6 +2,7 @@ import {Fragment, useMemo} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {Text} from '@sentry/scraps/text';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {
@@ -21,7 +22,6 @@ import {
 } from 'sentry/utils/list/useListItemCheckboxState';
 import {MIN_REPLAY_CLICK_SDK} from 'sentry/utils/replays/sdkVersions';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {useProjectSdkNeedsUpdate} from 'sentry/utils/useProjectSdkNeedsUpdate';
 import {useAllMobileProj} from 'sentry/views/explore/replays/detail/useAllMobileProj';
 import {

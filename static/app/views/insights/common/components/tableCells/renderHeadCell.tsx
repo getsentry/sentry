@@ -1,10 +1,11 @@
 import type {Location} from 'history';
 
+import type {ColumnAlign} from '@sentry/scraps/table';
+
 import type {
-  ColumnAlign,
   GridColumnHeader,
   GridColumnSort,
-} from 'sentry/components/tables/dataGrid';
+} from 'sentry/components/tables/dataGrid/types';
 import {getNextSort} from 'sentry/components/tables/getNextSort';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {

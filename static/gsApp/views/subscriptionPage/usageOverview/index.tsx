@@ -12,7 +12,7 @@ import {
 import {Heading} from '@sentry/scraps/text';
 
 import {tct} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 
 import {AddOnCategory, OnDemandBudgetMode} from 'getsentry/types';
 import {

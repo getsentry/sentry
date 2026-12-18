@@ -5,9 +5,9 @@ import {useQueryState} from 'nuqs';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {ClippedBox} from 'sentry/components/clippedBox';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {releaseApiOptions} from 'sentry/utils/releaseApiOptions';
 import {SQLishFormatter} from 'sentry/utils/sqlish';

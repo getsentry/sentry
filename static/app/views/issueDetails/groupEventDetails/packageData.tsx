@@ -1,7 +1,5 @@
-import {
-  KeyValueColumns,
-  KeyValueTableDataRow,
-} from 'sentry/components/tables/keyValueTable';
+import {KeyValueColumns} from 'sentry/components/tables/keyValueTable/keyValueColumns';
+import {KeyValueTableDataRow} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';

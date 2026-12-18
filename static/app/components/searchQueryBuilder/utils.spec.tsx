@@ -1,5 +1,6 @@
+import {FilterType, Token} from '@sentry/search-syntax/tokens';
+
 import {InvalidReason} from 'sentry/components/searchSyntax/parser';
-import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {FieldKind} from 'sentry/utils/fields/types';
 
 import {parseQueryBuilderValue} from './utils';

@@ -1,7 +1,7 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import type {Permissions} from 'sentry/types/integrations';
+import type {Permissions} from 'sentry/types/permissions';
 
 import {PermissionSelection} from './permissionSelection';
 

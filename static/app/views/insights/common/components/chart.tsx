@@ -12,6 +12,7 @@ import type {
 import max from 'lodash/max';
 import min from 'lodash/min';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
@@ -27,7 +28,6 @@ import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import {isChartHovered} from 'sentry/components/charts/utils';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   createIngestionSeries,
   getIngestionDelayBucketCount,

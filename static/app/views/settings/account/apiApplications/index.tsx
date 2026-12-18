@@ -6,12 +6,12 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {useModal} from '@sentry/scraps/modal';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {ApiApplication} from 'sentry/types/user';

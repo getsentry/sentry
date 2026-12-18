@@ -1,4 +1,4 @@
-import type {DataCategoryInfo} from 'sentry/types/core';
+import type {DataCategoryInfo} from 'sentry/types/dataCategory';
 
 import type {Spike, SpikeDetails} from 'getsentry/views/spikeProtection/types';
 

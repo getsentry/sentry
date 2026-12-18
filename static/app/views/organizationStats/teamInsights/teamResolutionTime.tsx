@@ -2,11 +2,11 @@ import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
 import {getDuration} from '@sentry/scraps/duration';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {BarChart} from 'sentry/components/charts/barChart';
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';

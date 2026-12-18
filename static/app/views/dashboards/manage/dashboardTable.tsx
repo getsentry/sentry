@@ -24,11 +24,11 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {showDashboardPermissionsError} from 'sentry/actionCreators/dashboards';
 import {ActivityAvatar} from 'sentry/components/activity/item/avatar';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
-import {
-  DataGrid,
-  type GridColumnOrder,
-  type GridColumnSort,
-} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {
+  GridColumnOrder,
+  GridColumnSort,
+} from 'sentry/components/tables/dataGrid/types';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';

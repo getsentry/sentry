@@ -36,10 +36,8 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {StructuredData} from 'sentry/components/structuredEventData';
 import {getDefaultExpanded} from 'sentry/components/structuredEventData/utils';
-import {
-  KeyValueTableCard,
-  type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
+import type {KeyValueTableDataRowProps} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t} from 'sentry/locale';
 import type {KeyValueListData} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';

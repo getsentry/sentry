@@ -1,6 +1,7 @@
 import {Fragment, useEffect, useRef, useState} from 'react';
 import {css, keyframes, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {Token} from '@sentry/search-syntax/tokens';
 // eslint-disable-next-line no-restricted-imports
 import modifyColor from 'color';
 import {useReducedMotion} from 'motion/react';
@@ -11,7 +12,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {t} from 'sentry/locale';
 
 import type {ParseResult, TokenResult} from './parser';
-import {Token} from './tokens';
 import {isWithinToken} from './utils';
 
 type Props = {

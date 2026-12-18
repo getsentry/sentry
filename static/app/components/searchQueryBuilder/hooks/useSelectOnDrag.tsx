@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useRef} from 'react';
 import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
+import {Token} from '@sentry/search-syntax/tokens';
 
 import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/context';
 import {type ParseResultToken} from 'sentry/components/searchSyntax/parser';
-import {Token} from 'sentry/components/searchSyntax/tokens';
 
 type DraggingState = {startPos: {x: number; y: number}};
 

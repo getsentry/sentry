@@ -1,7 +1,8 @@
 import {useNavigate} from 'react-router';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {ProjectKey} from 'sentry/types/project';

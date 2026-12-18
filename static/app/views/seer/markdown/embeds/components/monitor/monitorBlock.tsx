@@ -9,9 +9,9 @@ import {IconTimer} from '@sentry/icons/timer';
 import * as Sentry from '@sentry/react';
 import {useQuery} from '@tanstack/react-query';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';

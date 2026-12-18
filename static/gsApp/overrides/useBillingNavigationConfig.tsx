@@ -1,8 +1,8 @@
 import {useMemo} from 'react';
 import {useStore} from 'zustand';
 
+import type {Scope} from 'sentry/constants/scopes';
 import {t} from 'sentry/locale';
-import type {Scope} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';

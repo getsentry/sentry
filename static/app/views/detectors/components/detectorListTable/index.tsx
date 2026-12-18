@@ -10,6 +10,7 @@ import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {
   GridLineLabels,
@@ -21,7 +22,6 @@ import {SelectAllHeaderCheckbox} from 'sentry/components/workflowEngine/ui/selec
 import {t} from 'sentry/locale';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {defined} from 'sentry/utils/defined';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {DETECTOR_LIST_PAGE_LIMIT} from 'sentry/views/detectors/list/common/constants';
 import {useDetectorListSort} from 'sentry/views/detectors/list/common/useDetectorListSort';
 import {

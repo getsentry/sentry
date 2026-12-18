@@ -24,7 +24,7 @@ import type {
   PermissionResource,
   Permissions,
   PermissionValue,
-} from 'sentry/types/integrations';
+} from 'sentry/types/permissions';
 
 type PermissionErrors = Partial<Record<PermissionResource, string>>;
 

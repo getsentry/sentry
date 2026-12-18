@@ -5,6 +5,12 @@ import {isMac} from '@react-aria/utils';
 import {Item, Section} from '@react-stately/collections';
 import type {KeyboardEvent} from '@react-types/shared';
 import {IconClose} from '@sentry/icons/close';
+import {
+  CROSS_ATTRIBUTE_KEY,
+  FilterType,
+  TermOperator,
+  Token,
+} from '@sentry/search-syntax/tokens';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 
@@ -40,20 +46,15 @@ import {
   recentSearchTypeToLabel,
 } from 'sentry/components/searchQueryBuilder/utils';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {
-  CROSS_ATTRIBUTE_KEY,
-  FilterType,
-  TermOperator,
-  Token,
-} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {uniq} from 'sentry/utils/array/uniq';
-import {prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldValueType} from 'sentry/utils/fields/types';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';

@@ -2,8 +2,8 @@ import {IconFile} from '@sentry/icons/file';
 import {motion} from 'motion/react';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 
 import {ContinueButton} from './components/continueButton';

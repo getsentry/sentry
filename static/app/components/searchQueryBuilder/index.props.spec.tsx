@@ -6,6 +6,7 @@
  */
 
 import {Fragment} from 'react';
+import {TermOperator} from '@sentry/search-syntax/tokens';
 import {mutationOptions, QueryClientProvider} from '@tanstack/react-query';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
@@ -25,7 +26,6 @@ import {
   type SearchQueryBuilderProps,
 } from 'sentry/components/searchQueryBuilder';
 import {InvalidReason} from 'sentry/components/searchSyntax/parser';
-import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';

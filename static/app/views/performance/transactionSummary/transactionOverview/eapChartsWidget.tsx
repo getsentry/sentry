@@ -11,8 +11,6 @@ import {SpanFields} from 'sentry/views/insights/types';
 import {EAPWidgetType} from './eapWidgetTypes';
 import {useWidgetChartVisualization} from './useWidgetChartVisualization';
 
-export {EAPWidgetType} from 'sentry/views/performance/transactionSummary/transactionOverview/eapWidgetTypes';
-
 const WIDGET_OPTIONS: Record<
   EAPWidgetType,
   {description: string; title: string; disabled?: boolean; spanCategoryTitle?: string}

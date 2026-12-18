@@ -16,7 +16,8 @@ import {ValueType} from 'sentry/components/searchQueryBuilder/tokens/filterKeyLi
 import {getInitialFilterText} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import {t} from 'sentry/locale';
 import type {Tag} from 'sentry/types/group';
-import {prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {pick} from 'sentry/utils/object/pick';
 import type {SearchBarData} from 'sentry/views/dashboards/datasetConfig/base';

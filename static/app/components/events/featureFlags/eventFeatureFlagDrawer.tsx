@@ -12,11 +12,11 @@ import {
   SearchInput,
 } from 'sentry/components/events/eventDrawer';
 import {useFocusControl} from 'sentry/components/events/useFocusControl';
+import {KeyValueColumns} from 'sentry/components/tables/keyValueTable/keyValueColumns';
 import {
-  KeyValueColumns,
   KeyValueTableDataRow,
   type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
+} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';

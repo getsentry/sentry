@@ -8,12 +8,12 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 
 import {ColumnLabel} from 'sentry/components/tables/columnLabel';
-import {
-  DataGrid,
-  type GridColumnHeader,
-  type GridColumnOrder,
-  type GridColumnSortBy,
-} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
+import type {
+  GridColumnHeader,
+  GridColumnOrder,
+  GridColumnSortBy,
+} from 'sentry/components/tables/dataGrid/types';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';

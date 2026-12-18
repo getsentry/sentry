@@ -6,7 +6,7 @@ import {IconArrow} from '@sentry/icons/arrow';
 import {DateTime} from '@sentry/scraps/dateTime';
 
 import {t, tct} from 'sentry/locale';
-import {DataCategory} from 'sentry/types/core';
+import {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import type {PreviewData, Subscription} from 'getsentry/types';

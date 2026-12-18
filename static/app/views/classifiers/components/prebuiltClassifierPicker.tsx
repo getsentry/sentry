@@ -1,9 +1,9 @@
 import {Grid, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {usePrebuiltClassifiers} from 'sentry/views/classifiers/hooks/usePrebuiltClassifiers';
 import type {ClassifierDataset, PrebuiltClassifier} from 'sentry/views/classifiers/types';

@@ -15,11 +15,11 @@ import seerEye from 'sentry-images/spot/seer-eye.svg';
 import {Button} from '@sentry/scraps/button';
 import {Image} from '@sentry/scraps/image';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 import {useMedia} from '@sentry/scraps/useMedia';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import type {ChatSuggestionsState} from 'sentry/views/seerExplorer/hooks/useChatSuggestions';
 import type {ChatSuggestion, SeerExplorerRunId} from 'sentry/views/seerExplorer/types';

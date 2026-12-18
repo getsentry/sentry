@@ -15,8 +15,6 @@ import {
   RUNS_QUERY,
   type SeerRun,
 } from 'sentry/views/seerWorkflows/overview/types';
-export {REQUIRED_ISSUE_FILTER} from 'sentry/views/seerWorkflows/overview/types';
-
 // Visible default query for the search bar. The required autofix filter below
 // is always applied on top, so it isn't part of the editable query.
 export const DEFAULT_ISSUE_QUERY = 'is:unresolved';

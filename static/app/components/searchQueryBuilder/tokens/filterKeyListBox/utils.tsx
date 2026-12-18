@@ -1,3 +1,5 @@
+import type {Token} from '@sentry/search-syntax/tokens';
+
 import {getEscapedKey, HighlightText} from '@sentry/scraps/compactSelect';
 import {Text} from '@sentry/scraps/text';
 
@@ -7,7 +9,6 @@ import type {
   FilterKeySection,
 } from 'sentry/components/searchQueryBuilder/types';
 import type {TokenResult} from 'sentry/components/searchSyntax/parser';
-import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {
   getKeyLabel as getFilterKeyLabel,
   getKeyName,
@@ -16,7 +17,7 @@ import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperator
 import {t} from 'sentry/locale';
 import type {RecentSearch, Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
-import {type FieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {escapeFilterValue} from 'sentry/utils/tokenizeSearch';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 

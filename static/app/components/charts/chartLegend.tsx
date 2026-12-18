@@ -9,9 +9,9 @@ import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import type {SpaceSize} from '@sentry/scraps/theme';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {t} from 'sentry/locale';
-import {useDimensions} from 'sentry/utils/useDimensions';
 
 import {LegendCheckbox} from './components/legendCheckbox';
 

@@ -5,10 +5,11 @@ import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import isEqual from 'lodash/isEqual';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {PlaceholderProps} from 'sentry/components/placeholder';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';

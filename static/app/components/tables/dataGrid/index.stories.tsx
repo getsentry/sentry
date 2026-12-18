@@ -3,10 +3,11 @@ import {Fragment, useState} from 'react';
 import {InlineCode} from '@sentry/scraps/code';
 import {Link} from '@sentry/scraps/link';
 
-import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
+import {DataGrid} from 'sentry/components/tables/dataGrid';
 import {backend, frontend} from 'sentry/data/platformCategories';
 import * as Storybook from 'sentry/stories';
 
+import type {GridColumnOrder} from './types';
 import {useQueryBasedColumnResize} from './useQueryBasedColumnResize';
 
 interface ExampleDataItem {

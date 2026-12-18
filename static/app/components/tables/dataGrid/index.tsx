@@ -11,13 +11,11 @@ import {
   type TableColumnConfig,
 } from '@sentry/scraps/table';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer/interactionStateLayer';
 import {t} from 'sentry/locale';
 import {onRenderCallback, Profiler} from 'sentry/utils/performanceForSentry';
 
 import type {GridColumnOrder, GridData} from './types';
-
-export type * from './types';
 
 export type DataGridProps<
   DataRow,

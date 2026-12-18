@@ -5,7 +5,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
 

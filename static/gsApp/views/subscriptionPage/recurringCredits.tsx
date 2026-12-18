@@ -6,7 +6,7 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 
 import {t, tct} from 'sentry/locale';
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 
 import {useRecurringCredits} from 'getsentry/hooks/useRecurringCredits';
 import type {CreditType, Plan, RecurringCredit} from 'getsentry/types';

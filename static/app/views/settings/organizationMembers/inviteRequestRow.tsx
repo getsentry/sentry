@@ -15,7 +15,8 @@ import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomi
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t, tct} from 'sentry/locale';
-import type {Member, Organization, OrgRole} from 'sentry/types/organization';
+import type {Member, Organization} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 
 type Props = {
   allRoles: OrgRole[];

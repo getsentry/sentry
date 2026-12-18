@@ -3,9 +3,10 @@ import {useQuery} from '@tanstack/react-query';
 import type {Location} from 'history';
 import moment from 'moment-timezone';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {Count} from 'sentry/components/count';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import * as SidebarSection from 'sentry/components/sidebarSection';

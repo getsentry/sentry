@@ -2,8 +2,6 @@ import {t} from 'sentry/locale';
 
 import type {ApiAccessScope} from './apiAccessScopes';
 
-export {API_ACCESS_SCOPES, type ApiAccessScope} from 'sentry/constants/apiAccessScopes';
-
 type ApiAccessScopeDetails = {
   access: 'admin' | 'manage' | 'read' | 'readWrite';
   resource: string;

@@ -1,9 +1,9 @@
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
 export function WidgetLoadingPanel({
   loadingMessage,

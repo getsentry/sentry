@@ -3,8 +3,8 @@ import styled from '@emotion/styled';
 import {IconSad} from '@sentry/icons/sad';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as Loading} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator as Loading} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import {StyledEmptyStateWarning as EmptyState} from 'sentry/components/replays/layout/emptyState';
 import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';

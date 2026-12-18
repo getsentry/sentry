@@ -13,7 +13,7 @@ import {markLine} from 'sentry/components/charts/components/markLine';
 import {createAreaSeries} from 'sentry/components/charts/series/areaSeries';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {t} from 'sentry/locale';
-import type {DataCategoryInfo} from 'sentry/types/core';
+import type {DataCategoryInfo} from 'sentry/types/dataCategory';
 import type {UsageChartProps} from 'sentry/views/organizationStats/usageChart';
 import {ChartDataTransform, UsageChart} from 'sentry/views/organizationStats/usageChart';
 import {getDateFromMoment} from 'sentry/views/organizationStats/usageChart/utils';

@@ -4,10 +4,9 @@ import styled from '@emotion/styled';
 import type {UseInfiniteQueryResult} from '@tanstack/react-query';
 
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Table, TABLE_HEADER_ROW_HEIGHT, useTableElement} from '@sentry/scraps/table';
-
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 function Body<TData = unknown, TSelect = unknown>({
   children,

@@ -5,7 +5,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
 import {t, tct} from 'sentry/locale';
-import type {OrgRole, TeamRole} from 'sentry/types/organization';
+import type {OrgRole, TeamRole} from 'sentry/types/roles';
 
 type Props = {
   orgRole: OrgRole['id'] | undefined;

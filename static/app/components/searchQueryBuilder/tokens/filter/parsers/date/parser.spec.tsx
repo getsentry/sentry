@@ -1,4 +1,4 @@
-import {Token} from 'sentry/components/searchSyntax/tokens';
+import {Token} from '@sentry/search-syntax/tokens';
 
 import {parseFilterValueDate} from './parser';
 

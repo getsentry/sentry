@@ -2,6 +2,7 @@ import {Component, Suspense, useEffect, useState, type ErrorInfo} from 'react';
 import * as Sentry from '@sentry/react';
 
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {t} from 'sentry/locale';
 import {isWebpackChunkLoadingError} from 'sentry/utils';
@@ -9,7 +10,6 @@ import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 
 import {InitialLoadingIndicator} from './initialLoadingIndicator';
 import {LoadingError} from './loadingError';
-import {LoadingIndicator} from './loadingIndicator';
 
 type Props<C extends React.LazyExoticComponent<C>> = React.ComponentProps<C> & {
   /**

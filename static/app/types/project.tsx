@@ -1,4 +1,6 @@
-import type {Scope, TimeseriesValue} from './core';
+import type {Scope} from 'sentry/constants/scopes';
+
+import type {TimeseriesValue} from './core';
 import type {SDKUpdatesSuggestion} from './event';
 import type {Organization, Team} from './organization';
 import type {PlatformKey} from './platform';

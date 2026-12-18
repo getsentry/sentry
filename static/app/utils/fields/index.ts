@@ -15,8 +15,6 @@ import {ATTRIBUTE_SEARCH_FIELD_DEFINITIONS} from './getFieldDefinitionFromAttrib
 import {mergeAttributeSearchMetadata} from './mergeAttributeSearchMetadata';
 import {pickAttributeSearchFieldDefinitions} from './pickAttributeSearchFieldDefinitions';
 import {FieldKind, FieldValueType, type FieldDefinition} from './types';
-export type {AggregateParameter, FieldDefinition} from './types';
-
 type SharedFieldKey =
   | FieldKey.EVENT_TIMESTAMP
   | FieldKey.HAS

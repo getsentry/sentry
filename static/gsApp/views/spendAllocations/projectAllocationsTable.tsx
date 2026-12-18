@@ -5,7 +5,7 @@ import {Container} from '@sentry/scraps/layout';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {t} from 'sentry/locale';
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 

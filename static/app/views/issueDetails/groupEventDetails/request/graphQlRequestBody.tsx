@@ -8,7 +8,7 @@ import {loadPrismLanguage} from '@sentry/scraps/codeBlock';
 import {Grid, Stack} from '@sentry/scraps/layout';
 
 import {List} from 'sentry/components/list';
-import {KeyValueTableDataRow} from 'sentry/components/tables/keyValueTable';
+import {KeyValueTableDataRow} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import {t, tn} from 'sentry/locale';
 import type {EntryRequestDataGraphQl, Event} from 'sentry/types/event';
 import {uniq} from 'sentry/utils/array/uniq';

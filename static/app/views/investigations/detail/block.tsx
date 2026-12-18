@@ -19,12 +19,11 @@ import {
   type MarkdownTableColumn,
 } from '@sentry/scraps/markdown';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Table} from '@sentry/scraps/table';
+import {Table, COLUMN_ALIGN_JUSTIFY} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {Duration} from 'sentry/components/duration';
-import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {

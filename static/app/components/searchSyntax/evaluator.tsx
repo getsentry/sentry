@@ -3,8 +3,9 @@
 // that do not hold any value as they cannot be evaluated and then evaluate
 // the postfix notation.
 
+import {BooleanOperator, Token} from '@sentry/search-syntax/tokens';
+
 import {type TokenResult} from './parser';
-import {BooleanOperator, Token} from './tokens';
 
 export type ProcessedTokenResult =
   | TokenResult<Token>

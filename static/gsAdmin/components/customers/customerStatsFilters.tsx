@@ -14,7 +14,7 @@ import {
   type ChangeData,
 } from 'sentry/components/timeRangeSelector';
 import {DATA_CATEGORY_INFO, DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';

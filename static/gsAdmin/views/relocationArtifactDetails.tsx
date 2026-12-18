@@ -2,9 +2,9 @@ import {IconFile} from '@sentry/icons/file';
 import {useQuery} from '@tanstack/react-query';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {useParams} from 'sentry/utils/useParams';

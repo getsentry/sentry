@@ -3,11 +3,11 @@ import startCase from 'lodash/startCase';
 import {Flex} from '@sentry/scraps/layout';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable/keyValueTableCard';
 import {
-  KeyValueTableCard,
   KeyValueTableDataRow,
   type KeyValueTableDataRowProps,
-} from 'sentry/components/tables/keyValueTable';
+} from 'sentry/components/tables/keyValueTable/keyValueTableDataRow';
 import type {Event} from 'sentry/types/event';
 import type {KeyValueListDataItem} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';

@@ -6,10 +6,10 @@ import {LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
 import {ExternalLink} from '@sentry/scraps/link';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {FlamegraphPreview} from 'sentry/components/profiling/flamegraph/flamegraphPreview';
 import {allPlatforms as platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';

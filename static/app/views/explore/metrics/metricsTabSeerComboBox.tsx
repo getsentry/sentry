@@ -25,13 +25,15 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isEquation} from 'sentry/utils/discover/fields';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import {
+  parseAsStringArray,
+  parseAsStringArray as parseAsFieldList,
+} from 'sentry/utils/url/parseAsStringArray';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {AggregateField} from 'sentry/views/explore/queryParams/aggregateField';
 import {useQueryParams} from 'sentry/views/explore/queryParams/context';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
-import {parseAsFieldList} from 'sentry/views/explore/queryParams/parsers';
 import {
   isVisualize,
   isVisualizeEquation,

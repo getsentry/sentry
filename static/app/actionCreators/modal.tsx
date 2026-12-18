@@ -24,8 +24,9 @@ import type {
 } from 'sentry/types/debugFiles';
 import type {Event} from 'sentry/types/event';
 import type {IssueOwnership} from 'sentry/types/group';
-import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
+import type {MissingMember, Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {OrgRole} from 'sentry/types/roles';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
 import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';

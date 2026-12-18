@@ -12,7 +12,7 @@ import isEqual from 'lodash/isEqual';
 import {useQueryStates} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
-import {parseAsFieldList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsStringArray as parseAsFieldList} from 'sentry/utils/url/parseAsStringArray';
 import {hasVisualizeTransformations} from 'sentry/views/explore/queryParams/visualize';
 
 import {

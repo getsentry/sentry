@@ -1,4 +1,5 @@
-import type {Organization, OrgRole} from 'sentry/types/organization';
+import type {Organization} from 'sentry/types/organization';
+import type {OrgRole} from 'sentry/types/roles';
 
 const ORG_ROLES: OrgRole[] = [
   {

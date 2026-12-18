@@ -8,9 +8,9 @@ import emptyTraceImg from 'sentry-images/spot/performance-empty-trace.svg';
 import {LinkButton} from '@sentry/scraps/button';
 import {Image} from '@sentry/scraps/image';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {
   DocsParams,
   OnboardingConfig,

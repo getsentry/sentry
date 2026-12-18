@@ -2,8 +2,9 @@ import {useEffect} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Query} from 'history';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {
   getDatetimeFromState,

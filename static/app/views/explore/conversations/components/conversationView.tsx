@@ -4,13 +4,13 @@ import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {
   type CollapsibleExpandAll,
   CollapsibleExpandAllContext,
 } from 'sentry/components/ai/chat/collapsibleContent';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {
   useConversation,

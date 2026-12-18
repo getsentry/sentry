@@ -1,4 +1,4 @@
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import type {Organization} from 'sentry/types/organization';
 
 import type {AddOnCategory, CustomerUsage, Subscription} from 'getsentry/types';

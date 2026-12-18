@@ -2,8 +2,8 @@ import {Fragment} from 'react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 
 import {BillingDetailsPanel} from 'getsentry/components/billingDetails/panel';

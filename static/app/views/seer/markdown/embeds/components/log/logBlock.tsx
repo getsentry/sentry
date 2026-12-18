@@ -4,10 +4,10 @@ import {IconList} from '@sentry/icons/list';
 import {useQuery} from '@tanstack/react-query';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import {AnsiText} from 'sentry/components/ansiText';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {t} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';

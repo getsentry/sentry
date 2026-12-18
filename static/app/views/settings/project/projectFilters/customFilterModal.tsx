@@ -1,6 +1,7 @@
 import {useMemo, useRef, useState} from 'react';
 import {css} from '@emotion/react';
 import {IconAdd} from '@sentry/icons/add';
+import {TermOperator, Token} from '@sentry/search-syntax/tokens';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -31,7 +32,6 @@ import {
   InvalidReason,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
-import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {android, gaming, sourceMaps} from 'sentry/data/platformCategories';
 import {t, tct} from 'sentry/locale';

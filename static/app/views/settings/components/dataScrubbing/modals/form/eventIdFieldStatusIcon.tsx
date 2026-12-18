@@ -1,6 +1,7 @@
 import {IconCheckmark} from '@sentry/icons/checkmark';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import {EventIdStatus} from 'sentry/views/settings/components/dataScrubbing/types';
 
 type Props = {status: EventIdStatus};

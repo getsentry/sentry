@@ -7,9 +7,11 @@ import {
 import type {
   PreprodDetector,
   PreprodDetectorUpdatePayload,
-  PreprodMeasurement,
-  PreprodThresholdType,
 } from 'sentry/types/workflowEngine/detectors';
+import type {
+  MetricType as PreprodMeasurement,
+  MeasurementType as PreprodThresholdType,
+} from 'sentry/views/settings/project/preprod/types';
 import {bytesToMB, mbToBytes} from 'sentry/views/settings/project/preprod/types';
 
 export interface PreprodDetectorFormData {

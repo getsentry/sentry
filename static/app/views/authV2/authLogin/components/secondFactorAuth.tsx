@@ -10,10 +10,10 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {AnimatedActivity} from 'sentry/components/animatedActivity';
 import {t, tct} from 'sentry/locale';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {
   type SecondFactorAuthResult,
   type SecondFactorCredentials,

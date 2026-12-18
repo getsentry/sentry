@@ -3,6 +3,7 @@ import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
+import {useDimensions} from '@sentry/scraps/useDimensions';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
 import {CheckInTimeline} from 'sentry/components/checkInTimeline/checkInTimeline';
@@ -11,7 +12,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {WorkflowEngineListLayout} from 'sentry/components/workflowEngine/layout/list';
 import {t} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
-import {useDimensions} from 'sentry/utils/useDimensions';
 import {
   MonitorViewContext,
   type MonitorViewContextValue,

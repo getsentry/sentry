@@ -1,4 +1,5 @@
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+
 import * as Storybook from 'sentry/stories';
 import type {Actor} from 'sentry/types/core';
 import type {Member} from 'sentry/types/organization';

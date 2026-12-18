@@ -1,4 +1,4 @@
-import {DataCategoryExact} from 'sentry/types/core';
+import {DataCategoryExact} from 'sentry/types/dataCategory';
 import type {Project} from 'sentry/types/project';
 
 import {NOTIFICATION_SETTINGS_PATHNAMES} from './constants';

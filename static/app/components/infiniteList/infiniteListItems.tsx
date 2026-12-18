@@ -4,9 +4,9 @@ import type {InfiniteData, UseInfiniteQueryResult} from '@tanstack/react-query';
 import type {VirtualItem} from '@tanstack/react-virtual';
 
 import {Stack} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t} from 'sentry/locale';
 import type {ApiResult} from 'sentry/types/api';
 

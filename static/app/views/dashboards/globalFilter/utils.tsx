@@ -1,3 +1,5 @@
+import {FilterType, TermOperator, Token} from '@sentry/search-syntax/tokens';
+
 import {
   modifyFilterOperatorQuery,
   modifyFilterValue,
@@ -7,9 +9,9 @@ import {cleanFilterValue} from 'sentry/components/searchQueryBuilder/tokens/filt
 import {getInitialFilterText} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
 import {type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {FilterType, TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import type {Tag} from 'sentry/types/group';
-import {getFieldDefinition, type FieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 
 export function globalFilterKeysAreEqual(a: GlobalFilter, b: GlobalFilter): boolean {

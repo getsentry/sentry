@@ -2,10 +2,10 @@ import {IconIssues} from '@sentry/icons/issues';
 import {useQuery} from '@tanstack/react-query';
 
 import {Flex, Grid} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {Text} from '@sentry/scraps/text';
 
 import {fetchIssueTagApiOptions} from 'sentry/actionCreators/group';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {TagDistribution} from 'sentry/views/issueDetails/groupTags/tagDistribution';

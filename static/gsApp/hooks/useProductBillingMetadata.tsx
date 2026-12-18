@@ -1,4 +1,4 @@
-import type {DataCategory} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/dataCategory';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

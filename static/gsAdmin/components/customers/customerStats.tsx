@@ -6,6 +6,7 @@ import startCase from 'lodash/startCase';
 import moment from 'moment-timezone';
 
 import {Container} from '@sentry/scraps/layout';
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 
 import {BarChart} from 'sentry/components/charts/barChart';
 import {legend as makeLegend} from 'sentry/components/charts/components/legend';
@@ -14,8 +15,8 @@ import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip'
 import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {getInterval, type DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Outcome, type DataCategoryExact} from 'sentry/types/core';
+import {Outcome} from 'sentry/types/core';
+import type {DataCategoryExact} from 'sentry/types/dataCategory';
 import type {DataPoint, ECharts} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';

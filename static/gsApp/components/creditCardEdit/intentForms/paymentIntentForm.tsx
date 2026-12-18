@@ -2,9 +2,9 @@ import {useState} from 'react';
 import * as Sentry from '@sentry/react';
 import type {PaymentIntentResult, Stripe, StripeElements} from '@stripe/stripe-js';
 
+import {Spinner as LoadingIndicator} from '@sentry/scraps/spinner';
 import {toast} from '@sentry/scraps/toast';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {decodeScalar} from 'sentry/utils/queryString';
