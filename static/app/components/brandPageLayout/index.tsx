@@ -5,6 +5,7 @@ import {slot} from '@sentry/scraps/slot';
 
 import {AnimatedIllustration} from './animatedIllustration';
 import {BrandLayoutArt} from './art';
+import {ArtworkEntranceProvider} from './artworkEntrance';
 import {ARTWORK_BLEED, ARTWORK_HEIGHT, ARTWORK_WIDTH} from './artworkLayers';
 import {BrandPageBackground} from './background';
 
@@ -38,74 +39,79 @@ function BrandPageLayoutRoot({
 }: BrandPageLayoutProps) {
   return (
     <BrandPageLayoutSlot.Provider>
-      {children}
-      <Grid
-        as="main"
-        columns={{
-          'screen:xs': 'minmax(0, 1fr)',
-          'screen:md': 'clamp(12rem, calc(100vw - 48rem), 50vw) minmax(30rem, 1fr)',
-        }}
-        minHeight="100dvh"
-        overflow="hidden"
-        position="relative"
-        background="primary"
-      >
-        <Container
-          as="aside"
-          display={{'screen:xs': 'none', 'screen:md': 'block'}}
-          pointerEvents="none"
-          position="relative"
-        >
-          <Container position="absolute" inset="0" overflow="hidden">
-            <Activity
-              mode={isArtworkActive ? 'visible' : 'hidden'}
-              name="Brand background"
-            >
-              {background}
-            </Activity>
-          </Container>
-          <Container
-            position="absolute"
-            inset="0"
-            overflow="visible"
-            pointerEvents="none"
-          >
-            <Activity mode={isArtworkActive ? 'visible' : 'hidden'} name="Brand artwork">
-              {artwork}
-            </Activity>
-          </Container>
-        </Container>
-
-        <Stack
-          minWidth="0"
+      <ArtworkEntranceProvider>
+        {children}
+        <Grid
+          as="main"
+          columns={{
+            'screen:xs': 'minmax(0, 1fr)',
+            'screen:md': 'clamp(12rem, calc(100vw - 48rem), 50vw) minmax(30rem, 1fr)',
+          }}
           minHeight="100dvh"
-          padding={{'screen:xs': 'xl', 'screen:md': '2xl', 'screen:xl': '3xl'}}
+          overflow="hidden"
+          position="relative"
+          background="primary"
         >
-          <Grid
-            as="header"
-            columns="max-content minmax(0, 1fr) max-content"
-            align="start"
+          <Container
+            as="aside"
+            display={{'screen:xs': 'none', 'screen:md': 'block'}}
+            pointerEvents="none"
+            position="relative"
           >
-            <BrandPageLayoutSlot.Outlet name="headerStart">
-              {(props, hasHeaderStart) =>
-                hasHeaderStart ? <Container minWidth="0" {...props} /> : null
+            <Container position="absolute" inset="0" overflow="hidden">
+              <Activity
+                mode={isArtworkActive ? 'visible' : 'hidden'}
+                name="Brand background"
+              >
+                {background}
+              </Activity>
+            </Container>
+            <Container
+              position="absolute"
+              inset="0"
+              overflow="visible"
+              pointerEvents="none"
+            >
+              <Activity
+                mode={isArtworkActive ? 'visible' : 'hidden'}
+                name="Brand artwork"
+              >
+                {artwork}
+              </Activity>
+            </Container>
+          </Container>
+
+          <Stack
+            minWidth="0"
+            minHeight="100dvh"
+            padding={{'screen:xs': 'xl', 'screen:md': '2xl', 'screen:xl': '3xl'}}
+          >
+            <Grid
+              as="header"
+              columns="max-content minmax(0, 1fr) max-content"
+              align="start"
+            >
+              <BrandPageLayoutSlot.Outlet name="headerStart">
+                {(props, hasHeaderStart) =>
+                  hasHeaderStart ? <Container minWidth="0" {...props} /> : null
+                }
+              </BrandPageLayoutSlot.Outlet>
+
+              <BrandPageLayoutSlot.Outlet name="headerEnd">
+                {(props, hasHeaderEnd) =>
+                  hasHeaderEnd ? <Container {...props} style={{gridColumn: 3}} /> : null
+                }
+              </BrandPageLayoutSlot.Outlet>
+            </Grid>
+
+            <BrandPageLayoutSlot.Outlet name="content">
+              {(props, hasContent) =>
+                hasContent ? <Container flex="1" minWidth="0" {...props} /> : null
               }
             </BrandPageLayoutSlot.Outlet>
-
-            <BrandPageLayoutSlot.Outlet name="headerEnd">
-              {(props, hasHeaderEnd) =>
-                hasHeaderEnd ? <Container {...props} style={{gridColumn: 3}} /> : null
-              }
-            </BrandPageLayoutSlot.Outlet>
-          </Grid>
-
-          <BrandPageLayoutSlot.Outlet name="content">
-            {(props, hasContent) =>
-              hasContent ? <Container flex="1" minWidth="0" {...props} /> : null
-            }
-          </BrandPageLayoutSlot.Outlet>
-        </Stack>
-      </Grid>
+          </Stack>
+        </Grid>
+      </ArtworkEntranceProvider>
     </BrandPageLayoutSlot.Provider>
   );
 }
