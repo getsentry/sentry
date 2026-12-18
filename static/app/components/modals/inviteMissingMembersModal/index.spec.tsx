@@ -27,6 +27,8 @@ describe('InviteMissingMembersModal', () => {
   TeamStore.loadInitialData([team]);
   const missingMembers = MissingMembersFixture();
 
+  const inviteButton = () => screen.getByRole('button', {name: /missing member/});
+
   const styledWrapper = styled((c: PropsWithChildren) => c.children);
   const modalProps: InviteMissingMembersModalProps = {
     Body: styledWrapper(),
@@ -82,7 +84,7 @@ describe('InviteMissingMembersModal', () => {
 
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(
       await screen.findByText('Select at least one member to invite')
@@ -150,7 +152,7 @@ describe('InviteMissingMembersModal', () => {
       screen.getByRole('heading', {name: 'Invite Your Dev Team'})
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     // Verify data sent to the backend
     expect(createMemberMock).toHaveBeenCalledTimes(5);
@@ -199,7 +201,7 @@ describe('InviteMissingMembersModal', () => {
     await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
     await selectEvent.select(teamInputs[1]!, '#team-slug', {container: document.body});
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     // Verify data sent to the backend
     expect(createMemberMock).toHaveBeenCalledTimes(2);
@@ -249,7 +251,7 @@ describe('InviteMissingMembersModal', () => {
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
     await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(await screen.findByText(/1 not sent/)).toBeInTheDocument();
     expect(screen.getByText('1 invite')).toBeInTheDocument();
@@ -287,7 +289,7 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     await userEvent.hover(await screen.findByText('Not sent'));
     expect(
@@ -335,7 +337,7 @@ describe('InviteMissingMembersModal', () => {
     expect(teamInput).toBeDisabled();
     expect(screen.getByText('Role cannot join teams')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(createMemberMock).toHaveBeenCalledTimes(1);
     expect(createMemberMock).toHaveBeenCalledWith(
@@ -366,10 +368,10 @@ describe('InviteMissingMembersModal', () => {
 
     expect(screen.getAllByText('\u2014')).toHaveLength(5);
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(screen.getByText('Sending organization invitations…')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /missing member/})).toBeDisabled();
+    expect(inviteButton()).toBeDisabled();
     expect(screen.getAllByText('Sending')).toHaveLength(5);
 
     resolve();
@@ -411,13 +413,22 @@ describe('InviteMissingMembersModal', () => {
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
     await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(await screen.findByText(/1 not sent/)).toBeInTheDocument();
 
     // The sent row is deselected and locked, the failed row stays selected
     expect(screen.getByLabelText('Select abcd@sentry.io')).not.toBeChecked();
     expect(screen.getByLabelText('Select abcd@sentry.io')).toBeDisabled();
+    expect(
+      within(rowFor('abcd@sentry.io')).getByRole('combobox', {name: 'Role'})
+    ).toBeDisabled();
+    expect(
+      within(rowFor('abcd@sentry.io')).getByRole('combobox', {name: 'Add to Team'})
+    ).toBeDisabled();
+    expect(
+      within(rowFor('hello@sentry.io')).getByRole('combobox', {name: 'Role'})
+    ).toBeEnabled();
     expect(screen.getByLabelText('Select hello@sentry.io')).toBeChecked();
     expect(screen.getByText('Invite 1 missing member')).toBeInTheDocument();
 
@@ -429,7 +440,7 @@ describe('InviteMissingMembersModal', () => {
       asyncDelay: promise,
     });
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(within(rowFor('hello@sentry.io')).getByText('Sending')).toBeInTheDocument();
     expect(within(rowFor('abcd@sentry.io')).getByText('Sent')).toBeInTheDocument();
@@ -441,6 +452,8 @@ describe('InviteMissingMembersModal', () => {
     ).toBeInTheDocument();
     expect(within(rowFor('abcd@sentry.io')).getByText('Sent')).toBeInTheDocument();
     expect(screen.queryByText(/not sent/)).not.toBeInTheDocument();
+    // The summary counts every send, not just the retry
+    expect(screen.getByText('2 invites')).toBeInTheDocument();
 
     expect(retryMock).toHaveBeenCalledTimes(1);
     expect(retryMock).toHaveBeenCalledWith(
@@ -467,7 +480,7 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(await screen.findByText('1 invite')).toBeInTheDocument();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
@@ -496,7 +509,7 @@ describe('InviteMissingMembersModal', () => {
       body: {},
     });
 
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     expect(await screen.findByRole('button', {name: 'Done'})).toBeInTheDocument();
     expect(
@@ -533,7 +546,7 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
-    await userEvent.click(screen.getByRole('button', {name: /missing member/}));
+    await userEvent.click(inviteButton());
 
     // Changing the selection mid-send doesn't change what's being sent
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));

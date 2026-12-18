@@ -102,16 +102,11 @@ function InviteRowStatus({pending, status}: InviteRowStatusProps) {
 }
 
 interface InviteStatusMessageProps {
-  complete: boolean;
   inviteStatus: InviteStatus;
   sendingInvites: boolean;
 }
 
-function InviteStatusMessage({
-  complete,
-  inviteStatus,
-  sendingInvites,
-}: InviteStatusMessageProps) {
+function InviteStatusMessage({inviteStatus, sendingInvites}: InviteStatusMessageProps) {
   if (sendingInvites) {
     return (
       <Flex gap="md" align="center">
@@ -121,8 +116,8 @@ function InviteStatusMessage({
     );
   }
 
-  if (complete) {
-    const statuses = Object.values(inviteStatus);
+  const statuses = Object.values(inviteStatus);
+  if (statuses.length > 0) {
     const sentCount = statuses.filter(i => i.sent).length;
     const errorCount = statuses.filter(i => i.error).length;
 
@@ -165,15 +160,12 @@ export function InviteMissingMembersModal({
 }: InviteMissingMembersModalProps) {
   const referrer = 'github_nudge_invite';
 
-  // Results of every send so far. The mutation data only holds the latest batch.
   const [inviteResults, setInviteResults] = useState<InviteStatus>({});
 
   const {
     mutateAsync: sendInvites,
-    data: latestInviteStatus = {},
     variables: sendingBatch,
     isPending: sendingInvites,
-    isSuccess: complete,
   } = useMutation({
     mutationFn: async (invites: MissingMemberInvite[]): Promise<InviteStatus> => {
       const statuses = await Promise.all(
@@ -197,7 +189,8 @@ export function InviteMissingMembersModal({
       );
       return Object.fromEntries(statuses);
     },
-    onSuccess: () => {
+    onSuccess: statuses => {
+      setInviteResults(results => ({...results, ...statuses}));
       trackAnalytics(
         'missing_members_invite_modal.requests_sent',
         {organization},
@@ -229,24 +222,20 @@ export function InviteMissingMembersModal({
     onSubmit: ({value, formApi}) =>
       sendInvites(
         value.invites.filter(invite => value.selectedEmails.includes(invite.email))
-      )
-        .then(statuses => {
-          setInviteResults(results => ({...results, ...statuses}));
-          // Sent rows can't be invited again, so only failed rows stay selected.
-          // Resetting also clears the submit attempt, so an empty selection
-          // isn't flagged until the next submit.
-          const values = formApi.state.values;
-          formApi.reset(
-            {
-              ...values,
-              selectedEmails: values.selectedEmails.filter(
-                email => !statuses[email]?.sent
-              ),
-            },
-            {keepDefaultValues: true}
-          );
-        })
-        .catch(() => {}),
+      ).then(statuses => {
+        // Sent rows can't be invited again, so only failed rows stay selected.
+        // This resets rather than sets the field so the submit attempt clears
+        // too: otherwise, once every row is sent, the now-empty selection
+        // would immediately be flagged as invalid.
+        const values = formApi.state.values;
+        formApi.reset(
+          {
+            ...values,
+            selectedEmails: values.selectedEmails.filter(email => !statuses[email]?.sent),
+          },
+          {keepDefaultValues: true}
+        );
+      }),
   });
 
   const memberInvites = useStore(form.store, state => state.values.invites);
@@ -256,12 +245,18 @@ export function InviteMissingMembersModal({
     return null;
   }
 
+  const sentEmails = new Set(
+    Object.entries(inviteResults)
+      .filter(([, status]) => status.sent)
+      .map(([email]) => email)
+  );
   const selectableEmails = memberInvites
     .map(invite => invite.email)
-    .filter(email => !inviteResults[email]?.sent);
+    .filter(email => !sentEmails.has(email));
   const selectedCount = selectedEmails.length;
   const selectedAll =
-    selectableEmails.length > 0 && selectableEmails.length === selectedCount;
+    selectableEmails.length > 0 &&
+    selectableEmails.every(email => selectedEmails.includes(email));
 
   const inviteButtonLabel = () => {
     return tct('Invite [prefix][memberCount] missing member[isPlural]', {
@@ -321,13 +316,14 @@ export function InviteMissingMembersModal({
                 const username = member.externalId.split(':').pop();
                 const isTeamRolesAllowed =
                   allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
+                const isSent = sentEmails.has(member.email);
                 return (
                   <Table.Row key={member.email}>
                     <Table.RowCell>
                       <Checkbox
                         aria-label={t('Select %s', member.email)}
                         checked={selectedEmails.includes(member.email)}
-                        disabled={!!inviteResults[member.email]?.sent}
+                        disabled={isSent}
                         onChange={e =>
                           form.setFieldValue('selectedEmails', emails =>
                             e.target.checked
@@ -370,7 +366,7 @@ export function InviteMissingMembersModal({
                             {() => (
                               <RoleSelectControl
                                 aria-label={t('Role')}
-                                disabled={false}
+                                disabled={isSent}
                                 value={field.state.value}
                                 roles={allowedRoles}
                                 disableUnallowed
@@ -391,7 +387,7 @@ export function InviteMissingMembersModal({
                               <TeamSelector
                                 value={field.state.value}
                                 aria-label={t('Add to Team')}
-                                disabled={!isTeamRolesAllowed}
+                                disabled={isSent || !isTeamRolesAllowed}
                                 placeholder={
                                   isTeamRolesAllowed
                                     ? t('None')
@@ -428,8 +424,7 @@ export function InviteMissingMembersModal({
           </Table>
           <Container role="status">
             <InviteStatusMessage
-              complete={complete}
-              inviteStatus={latestInviteStatus}
+              inviteStatus={inviteResults}
               sendingInvites={sendingInvites}
             />
           </Container>
@@ -446,7 +441,10 @@ export function InviteMissingMembersModal({
             <form.SubmitButton
               analyticsEventName="Github Invite Modal: Invite"
               analyticsEventKey="github_invite_modal.invite"
-              analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
+              analyticsParams={{
+                invited_all: selectedCount === memberInvites.length,
+                invited_count: selectedCount,
+              }}
             >
               {inviteButtonLabel()}
             </form.SubmitButton>
