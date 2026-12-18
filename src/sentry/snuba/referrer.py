@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 @unique
 class Referrer(StrEnum):
+    AI_MONITORING_DEPRECATED_MODELS = "ai_monitoring.tasks.deprecated_models"
     ALERTRULESERIALIZER_TEST_QUERY_PRIMARY = "alertruleserializer.test_query.primary"
     ALERTRULESERIALIZER_TEST_QUERY = "alertruleserializer.test_query"
     ANOMALY_DETECTION_COLLECT = "anomaly-detection.collect"
