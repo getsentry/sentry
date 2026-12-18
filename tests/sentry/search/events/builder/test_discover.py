@@ -523,6 +523,51 @@ class DiscoverQueryBuilderTest(TestCase):
             ],
         )
 
+    def test_count_if_error_handled(self) -> None:
+        query = DiscoverQueryBuilder(
+            Dataset.Discover,
+            self.params,
+            query="",
+            selected_columns=[
+                "count_if(error.handled,equals,false)",
+                "count_if(error.handled,notEquals,1)",
+            ],
+        )
+        self.assertCountEqual(
+            query.aggregates,
+            [
+                Function(
+                    "countIf",
+                    [
+                        Function(
+                            "equals",
+                            [Function("isHandled", [], "error.handled"), 0],
+                        )
+                    ],
+                    "count_if_error_handled_equals_false",
+                ),
+                Function(
+                    "countIf",
+                    [
+                        Function(
+                            "notEquals",
+                            [Function("isHandled", [], "error.handled"), 1],
+                        )
+                    ],
+                    "count_if_error_handled_notEquals_1",
+                ),
+            ],
+        )
+
+    def test_count_if_error_handled_invalid_value(self) -> None:
+        with pytest.raises(InvalidSearchQuery):
+            DiscoverQueryBuilder(
+                Dataset.Discover,
+                self.params,
+                query="",
+                selected_columns=["count_if(error.handled,equals,maybe)"],
+            )
+
     def test_count_if_with_tags(self) -> None:
         query = DiscoverQueryBuilder(
             Dataset.Discover,
