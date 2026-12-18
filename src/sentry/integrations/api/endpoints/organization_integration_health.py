@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from drf_spectacular.utils import extend_schema
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from sentry.api.api_owners import ApiOwner
+from sentry.api.api_publish_status import ApiPublishStatus
+from sentry.api.base import cell_silo_endpoint
+from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.paginator import OffsetPaginator
+from sentry.api.serializers import serialize
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.apidocs.parameters import GlobalParams
+from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.constants import ObjectStatus
+from sentry.integrations.api.serializers.models.integration_health import (
+    IntegrationHealthResponse,
+)
+from sentry.integrations.models.integration_health import IntegrationHealth
+from sentry.integrations.services.integration import integration_service
+from sentry.models.organization import Organization
+
+
+@extend_schema(tags=["Integrations"])
+@cell_silo_endpoint
+class OrganizationIntegrationHealthEndpoint(OrganizationEndpoint):
+    owner = ApiOwner.CODING_WORKFLOWS
+    publish_status = {
+        "GET": ApiPublishStatus.EXPERIMENTAL,
+    }
+
+    @extend_schema(
+        operation_id="List an Organization's Integration Health",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG],
+        responses={
+            200: inline_sentry_response_serializer(
+                "IntegrationHealthList", list[IntegrationHealthResponse]
+            ),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def get(self, request: Request, organization: Organization) -> Response:
+        """
+        Whether Sentry could last reach and log in to each of the organization's integrations,
+        and if not, why and since when. Pass `integrationId` to get one integration.
+        """
+        # Rows stay until they expire after an integration is uninstalled, so list only those the
+        # organization still has.
+        integration_ids = {
+            org_integration.integration_id
+            for org_integration in integration_service.get_organization_integrations(
+                organization_id=organization.id, status=ObjectStatus.ACTIVE
+            )
+        }
+        integration_id = request.GET.get("integrationId")
+        if integration_id is not None:
+            if not integration_id.isascii() or not integration_id.isdigit():
+                return Response({"detail": "integrationId must be an integer."}, status=400)
+            integration_ids &= {int(integration_id)}
+
+        queryset = IntegrationHealth.objects.filter(
+            organization_id=organization.id, integration_id__in=integration_ids
+        )
+
+        return self.paginate(
+            request=request,
+            queryset=queryset,
+            order_by=("integration_id", "requirement"),
+            paginator_cls=OffsetPaginator,
+            on_results=lambda results: serialize(results, request.user),
+        )
