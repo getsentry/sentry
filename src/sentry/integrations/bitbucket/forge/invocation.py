@@ -15,6 +15,7 @@ from uuid import UUID
 from django.http import HttpRequest
 
 from sentry import options
+from sentry.integrations.atlassian_forge.installation import FORGE_UNINSTALLED_AT_KEY
 from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     authenticate_forge_invocation,
@@ -78,6 +79,15 @@ def forge_installation_id(integration: Integration | RpcIntegration) -> str | No
         return None
     installation_id = forge.get("installation_id")
     return installation_id if isinstance(installation_id, str) else None
+
+
+def is_forge_integration(integration: Integration | RpcIntegration) -> bool:
+    """Whether a Bitbucket integration belongs to the Forge app.
+
+    Uninstalling the Forge app drops the "forge" metadata but records when it happened,
+    so an uninstalled Forge integration still counts.
+    """
+    return "forge" in integration.metadata or FORGE_UNINSTALLED_AT_KEY in integration.metadata
 
 
 def braced_uuid(value: object) -> str | None:
