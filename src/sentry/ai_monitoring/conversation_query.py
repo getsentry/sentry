@@ -60,6 +60,26 @@ def is_conversation_id_lookup(query: str) -> bool:
     return bool(_CONVERSATION_ID_LOOKUP_RE.match(query.strip()))
 
 
+# A quoted tree value without wildcards: characters other than a quote, a backslash or
+# `*`, and escape sequences such as `\*`.
+_TREE_PREFIX = r'(?:[^"\\*]|\\.)+'
+# Matches a query for a conversation's sub-conversations by `gen_ai.conversation.tree`:
+# all descendants (`gen_ai.conversation.tree:"A~B~*"`), or only the direct children
+# (that filter followed by `!gen_ai.conversation.tree:"A~B~*~*"`).
+_CONVERSATION_TREE_LOOKUP_RE = re.compile(
+    rf'^(?P<descendants>gen_ai\.conversation\.tree:"(?P<prefix>{_TREE_PREFIX})\*")'
+    r'(?:\s+(?:AND\s+)?!gen_ai\.conversation\.tree:"(?P=prefix)\*~\*")?$'
+)
+
+
+def _match_conversation_tree_lookup(query: str) -> re.Match[str] | None:
+    return _CONVERSATION_TREE_LOOKUP_RE.match(query.strip())
+
+
+def is_conversation_tree_lookup(query: str) -> bool:
+    return _match_conversation_tree_lookup(query) is not None
+
+
 def _nodes(node: Node, names: set[str], depth: int = 0) -> Iterator[Node]:
     """Yield requested parts of a parsed search query.
 
@@ -232,6 +252,13 @@ def compile_conversation_query(query: str, resolver: SearchResolver) -> str:
     conversation_scope = "has:gen_ai.conversation.id has:gen_ai.operation.type"
     if is_conversation_id_lookup(query):
         return f"{conversation_scope} AND ({query.strip()})"
+    if tree_lookup := _match_conversation_tree_lookup(query):
+        # Otherwise every conversation in scope is grouped before HAVING checks its tree.
+        # Every span the HAVING terms count, grandchildren included, matches the
+        # descendant filter, so filtering spans by it first returns the same conversations.
+        # Sorting by an aggregate then only counts spans that carry the tree; returned
+        # totals are recomputed over all spans.
+        conversation_scope = f"{conversation_scope} {tree_lookup['descendants']}"
 
     try:
         conditions = list(_nodes(event_search_grammar.parse(query), {"filter", "free_text"}))
