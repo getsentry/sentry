@@ -272,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
                 # a report left from an earlier test run would be recorded too, so say which ones
                 print(f"Recording {len(reports)} response check reports from {report_dir}:")
                 for report_path in reports:
-                    print(f"    {report_path.name}")
+                    print(f"    {report_path.relative_to(report_dir)}")
                 responses = openapi_response.repo_findings(tuple(reports.values()))
                 entries += build_baseline_entries(responses.findings, today=args.date)
                 coverages.append(responses.coverage)

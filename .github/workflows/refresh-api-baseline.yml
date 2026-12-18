@@ -46,14 +46,14 @@ jobs:
             await setLatestResponseCheckRun({github, context, core, requireComplete: true});
 
       # make api-baseline records the reports it finds here. Without them it only rescans the code,
-      # and the S036/S037 entries stay as they are
+      # and the S036/S037 entries stay as they are. Each shard's reports go in their own folder,
+      # since every shard names them report-gw0.json and on
       - name: Download master's response check reports
         if: steps.reports.outputs.run-id != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: openapi-response-check-v2-*
           path: .artifacts/openapi-response-check
-          merge-multiple: true
           run-id: ${{ steps.reports.outputs.run-id }}
           github-token: ${{ github.token }}
 
