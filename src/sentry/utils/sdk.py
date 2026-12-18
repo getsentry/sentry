@@ -9,7 +9,7 @@ import sys
 from collections.abc import Generator, Mapping, Sequence
 from types import FrameType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
-from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlencode, urlparse
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlencode
 
 import sentry_sdk
 from django.conf import settings
@@ -245,6 +245,10 @@ def traces_sampler(sampling_context: dict[str, Any]) -> float:
 SETUP_CALLBACK_PATH = re.compile(r"/extensions/[^/]+/setup/?")
 SETUP_CALLBACK_URL = re.compile(r"(/extensions/[^/\s?]+/setup/?\?)([^\s'\"<>#]+)")
 SETUP_CALLBACK_SECRETS = frozenset({"code", "state"})
+# The host comes from request headers, so the path is read without parsing it.
+URL_PATH = re.compile(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?(?://[^/?#]*)?([^?#]*)")
+# Pages at a setup URL send it on to the next request on the same site.
+REFERER_SPAN_ATTRIBUTE = "http.request.header.referer"
 # Replacing every occurrence of a shorter value could garble the rest of an error report.
 MIN_SETUP_CALLBACK_SECRET_LENGTH = 8
 
@@ -262,6 +266,20 @@ def _filter_setup_callback_urls(text: str) -> str:
     return SETUP_CALLBACK_URL.sub(
         lambda match: match[1] + _filter_setup_callback_query(match[2]), text
     )
+
+
+def _url_path(url: str) -> str:
+    match = URL_PATH.match(url)
+    return match[1] if match else ""
+
+
+def _filter_referer(request: dict[str, Any]) -> None:
+    headers = request.get("headers")
+    if not isinstance(headers, dict):
+        return
+    for name, value in headers.items():
+        if name.lower() == "referer" and isinstance(value, str):
+            headers[name] = _filter_setup_callback_urls(value)
 
 
 def _replace_in_strings(value: Any, pattern: re.Pattern[str]) -> Any:
@@ -286,8 +304,9 @@ def _filter_setup_callback_event(event: Event) -> Event:
     request = event.get("request")
     if not request:
         return event
+    _filter_referer(request)
     query = request.get("query_string")
-    path = urlparse(str(request.get("url", ""))).path
+    path = _url_path(str(request.get("url", "")))
     if not isinstance(query, str) or not SETUP_CALLBACK_PATH.fullmatch(path):
         return event
 
@@ -310,6 +329,13 @@ def before_send_span(span: SpanJSON, _: Hint) -> SpanJSON | None:
         return span
 
     attributes = span.get("attributes", {})
+    referers = attributes.get(REFERER_SPAN_ATTRIBUTE)
+    if isinstance(referers, list) and all(isinstance(referer, str) for referer in referers):
+        attributes[REFERER_SPAN_ATTRIBUTE] = [
+            _filter_setup_callback_urls(str(referer)) for referer in referers
+        ]
+    elif isinstance(referers, str):
+        attributes[REFERER_SPAN_ATTRIBUTE] = _filter_setup_callback_urls(referers)
     if SETUP_CALLBACK_PATH.fullmatch(str(attributes.get(ATTRIBUTE.URL_PATH, ""))):
         for key in (ATTRIBUTE.HTTP_QUERY, ATTRIBUTE.URL_QUERY):
             query = attributes.get(key)
@@ -335,7 +361,12 @@ def before_send(event: Event, hint: Hint) -> Event | None:
     if event_exc == OperationalError:
         event["level"] = "warning"
 
-    return _filter_setup_callback_event(event)
+    try:
+        return _filter_setup_callback_event(event)
+    except Exception:
+        # A bug in the filter must not drop the report, nor send what it was meant to remove.
+        event.pop("request", None)
+        return event
 
 
 def before_send_log(log: Log, _: Hint) -> Log | None:
