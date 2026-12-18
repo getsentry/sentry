@@ -1,8 +1,6 @@
 import {useCallback} from 'react';
-import {useHref} from 'react-router';
+import {useHref, useNavigate} from 'react-router';
 import {RouterProvider as AriaRouterProvider} from '@react-aria/utils';
-
-import {useNavigate} from './useNavigate';
 
 /**
  * React aira has its own context for useTabs, useMenuItem, useLink, etc.
