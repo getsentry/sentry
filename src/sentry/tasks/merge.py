@@ -408,9 +408,11 @@ def next_merge_object_batch(
     models: tuple[type[Model], ...] = (
         Activity,
         GroupAssignee,
+        # Until the hashes move, ingestion can recreate environment and release
+        # rows on the source faster than the merge can move them.
+        GroupHash,
         GroupEnvironment,
         GroupRelease,
-        GroupHash,
         GroupLink,
         GroupSubscription,
         EventAttachment,

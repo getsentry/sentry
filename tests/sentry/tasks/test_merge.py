@@ -24,7 +24,7 @@ from sentry.models.userreport import UserReport
 from sentry.services import eventstore
 from sentry.similarity import _make_index_backend, features
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import advance_if_events_moved
-from sentry.tasks.merge import merge_groups, start_merge_groups
+from sentry.tasks.merge import merge_groups, next_merge_object_batch, start_merge_groups
 from sentry.tasks.post_process import fetch_buffered_group_stats
 from sentry.tasks.run_merge_operation import LEASE, run_merge_operation
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
@@ -574,6 +574,31 @@ class MergeGroupTest(TestCase, SnubaTestCase):
             .order_by("environment")
             .values_list("environment_id", flat=True)
         ) == [1, 2]
+
+    def test_merge_makes_progress_during_ingestion(self) -> None:
+        source, survivor = self.create_group(), self.create_group()
+        release = self.create_release()
+        environment = self.create_environment()
+        fingerprint = GroupHash.objects.create(project=self.project, group=source, hash="a" * 32)
+        GroupEnvironment.get_or_create(source.id, environment.id)
+        GroupRelease.get_or_create(source, release, environment, before_now(days=2))
+
+        # One batch each for the fingerprint, environment and release, with an
+        # incoming event resolving its issue through the fingerprint after each batch.
+        for _ in range(3):
+            batch = next_merge_object_batch(source, survivor)
+            assert batch is not None
+            with self.capture_on_commit_callbacks(execute=True):
+                batch.move(survivor, None)
+
+            fingerprint.refresh_from_db()
+            current_group = fingerprint.group
+            assert current_group is not None
+            GroupEnvironment.get_or_create(current_group.id, environment.id)
+            GroupRelease.get_or_create(current_group, release, environment, before_now(minutes=1))
+
+        assert fingerprint.group_id == survivor.id
+        assert next_merge_object_batch(source, survivor) is None
 
     def test_merge_combines_release_dates_per_environment(self) -> None:
         source, survivor = self.create_group(), self.create_group()
