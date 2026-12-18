@@ -19,9 +19,11 @@ function renderReleaseBundlesMockRequests({
   orgSlug,
   projectSlug,
   empty,
+  deprecationDate,
 }: {
   orgSlug: string;
   projectSlug: string;
+  deprecationDate?: string;
   empty?: boolean;
 }) {
   const sourceMaps = MockApiClient.addMockResponse({
@@ -37,6 +39,7 @@ function renderReleaseBundlesMockRequests({
             date: '2023-05-06T13:41:00Z',
           }),
         ],
+    headers: deprecationDate ? {'X-Sentry-Deprecation-Date': deprecationDate} : {},
   });
 
   MockApiClient.addMockResponse({url: `/organizations/${orgSlug}/releases/`, body: []});
@@ -126,6 +129,9 @@ describe('ProjectSourceMaps', () => {
 
       // Artifacts
       expect(await screen.findByText('Upload ID')).toBeInTheDocument();
+      expect(
+        screen.queryByText(/uploaded as release files are deprecated/)
+      ).not.toBeInTheDocument();
       // Release information
       expect(await screen.findByText('Found in Releases')).toBeInTheDocument();
       expect(await screen.findByText(textWithMarkupMatcher('v2.0'))).toBeInTheDocument();
@@ -161,6 +167,59 @@ describe('ProjectSourceMaps', () => {
           })
         );
       });
+    });
+
+    it('warns that source maps uploaded as release files are deprecated', async () => {
+      const {organization, project, routerProps} = initializeOrg({
+        projects: [{platform: 'javascript-react'}],
+      });
+
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+      });
+      renderDebugIdBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+
+      render(<SourceMapsList project={project} {...routerProps} />, {organization});
+
+      expect(
+        await screen.findByText(
+          /uploaded as release files are deprecated and will be removed\. Upload/
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByText('sentry sourcemap upload')).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {name: 'Read the migration guide'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/migrate-from-legacy-source-maps/'
+      );
+    });
+
+    it('shows the removal date from the deprecation header', async () => {
+      const {organization, project, routerProps} = initializeOrg();
+
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        deprecationDate: '2027-03-01T00:00:00+00:00',
+      });
+      renderDebugIdBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+
+      render(<SourceMapsList project={project} {...routerProps} />, {organization});
+
+      expect(
+        await screen.findByText(/deprecated and will be removed on/)
+      ).toBeInTheDocument();
+      expect(screen.getByText('Mar 1, 2027')).toBeInTheDocument();
     });
 
     it('links unsupported project platforms to the JavaScript source maps docs', async () => {

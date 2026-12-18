@@ -14,6 +14,7 @@ export type ApiResponse<TResponseData = unknown> = {
     Link?: string;
     'X-Hits'?: number;
     'X-Max-Hits'?: number;
+    'X-Sentry-Deprecation-Date'?: string;
     'X-Sentry-Direct-Hit'?: string;
   };
   json: TResponseData;
@@ -36,6 +37,8 @@ function extractHeaders(response: ResponseMeta | undefined): ApiResponse['header
     Link: response?.getResponseHeader('Link') ?? undefined,
     'X-Hits': typeof hits === 'string' ? Number(hits) : undefined,
     'X-Max-Hits': typeof maxHits === 'string' ? Number(maxHits) : undefined,
+    'X-Sentry-Deprecation-Date':
+      response?.getResponseHeader('X-Sentry-Deprecation-Date') ?? undefined,
     'X-Sentry-Direct-Hit':
       response?.getResponseHeader('X-Sentry-Direct-Hit') ?? undefined,
   };

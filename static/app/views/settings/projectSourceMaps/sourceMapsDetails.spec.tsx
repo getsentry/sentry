@@ -23,9 +23,11 @@ function renderReleaseBundlesMockRequests({
   orgSlug,
   projectSlug,
   empty,
+  deprecationDate,
 }: {
   orgSlug: string;
   projectSlug: string;
+  deprecationDate?: string;
   empty?: boolean;
 }) {
   const sourceMaps = MockApiClient.addMockResponse({
@@ -46,6 +48,7 @@ function renderReleaseBundlesMockRequests({
   const sourceMapsFiles = MockApiClient.addMockResponse({
     url: `/projects/${orgSlug}/${projectSlug}/releases/bea7335dfaebc0ca6e65a057/files/`,
     body: empty ? [] : [SourceMapArtifactFixture()],
+    headers: deprecationDate ? {'X-Sentry-Deprecation-Date': deprecationDate} : {},
   });
 
   return {sourceMaps, sourceMapsFiles};
@@ -106,6 +109,19 @@ describe('SourceMapsDetails', () => {
       // Subtitle
       expect(screen.getByText('bea7335dfaebc0ca6e65a057')).toBeInTheDocument();
 
+      expect(
+        await screen.findByText(
+          /uploaded as release files are deprecated and will be removed\. Upload/
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByText('sentry sourcemap upload')).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {name: 'Read the migration guide'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/javascript/sourcemaps/migrate-from-legacy-source-maps/'
+      );
+
       // Search bar
       expect(screen.getByPlaceholderText('Filter by Path')).toBeInTheDocument();
 
@@ -122,6 +138,53 @@ describe('SourceMapsDetails', () => {
       expect(screen.getByRole('button', {name: 'Download Artifact'})).toHaveAttribute(
         'href',
         '/api/0/projects/org-slug/project-slug/releases/bea7335dfaebc0ca6e65a057/files/5678/?download=1'
+      );
+    });
+
+    it('shows the removal date from the deprecation header', async () => {
+      const {organization, project} = initializeOrg({
+        router: {location: {query: {}}, params: {}},
+      });
+
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        deprecationDate: '2027-03-01T00:00:00+00:00',
+      });
+
+      render(
+        <SourceMapsDetails project={project} bundleId="bea7335dfaebc0ca6e65a057" />,
+        {organization}
+      );
+
+      expect(
+        await screen.findByText(/deprecated and will be removed on/)
+      ).toBeInTheDocument();
+      expect(screen.getByText('Mar 1, 2027')).toBeInTheDocument();
+    });
+
+    it('links React Native projects to the JavaScript migration guide', async () => {
+      const {organization, project} = initializeOrg({
+        projects: [{platform: 'react-native'}],
+        router: {location: {query: {}}, params: {}},
+      });
+
+      renderReleaseBundlesMockRequests({
+        orgSlug: organization.slug,
+        projectSlug: project.slug,
+        empty: true,
+      });
+
+      render(
+        <SourceMapsDetails project={project} bundleId="bea7335dfaebc0ca6e65a057" />,
+        {organization}
+      );
+
+      expect(
+        await screen.findByRole('link', {name: 'Read the migration guide'})
+      ).toHaveAttribute(
+        'href',
+        'https://docs.sentry.io/platforms/javascript/sourcemaps/migrate-from-legacy-source-maps/'
       );
     });
 
@@ -274,6 +337,9 @@ describe('SourceMapsDetails', () => {
       expect(
         screen.getByText('No releases associated with this upload.')
       ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/uploaded as release files are deprecated/)
+      ).not.toBeInTheDocument();
     });
   });
 });
