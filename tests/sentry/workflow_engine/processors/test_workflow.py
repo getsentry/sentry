@@ -864,6 +864,23 @@ class TestActivityWorkflowSelection(BaseWorkflowTest):
         assert result.evaluated_workflow_ids() == {self.inbox.id}
 
     @override_options(
+        {
+            "workflow_engine.all_projects_detectors.rollout-rate": 1.0,
+            "workflow_engine.group.type_id.disable_issue_stream_detector": [ErrorGroupType.type_id],
+        }
+    )
+    def test_all_projects_detector_alone_does_not_select_activity_alerts(self) -> None:
+        detector = ensure_default_all_projects_detector(self.organization.id)
+        self.create_detector_workflow(detector=detector, workflow=self.alert)
+        activity = self.create_group_activity(
+            group=self.group, type=ActivityType.SET_RESOLVED.value
+        )
+        event_data = WorkflowEventData(event=activity, group=self.group)
+        with self.feature("organizations:workflow-engine-activity-workflows"):
+            result = process_workflows(DelayedWorkflowClient(), event_data, FROZEN_TIME)
+        assert result.evaluated_workflow_ids() == {self.inbox.id}
+
+    @override_options(
         {"workflow_engine.group.type_id.disable_issue_stream_detector": [ErrorGroupType.type_id]}
     )
     def test_missing_candidates_do_not_provision_a_detector(self) -> None:
