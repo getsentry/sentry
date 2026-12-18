@@ -203,10 +203,6 @@ describe('Dashboards > Detail', () => {
       });
     });
 
-    afterEach(() => {
-      MockApiClient.clearMockResponses();
-    });
-
     // TODO(nar): Flaky test
     // eslint-disable-next-line jest/no-disabled-tests
     it.skip('assigns unique IDs to all widgets so grid keys are unique', async () => {
@@ -446,11 +442,6 @@ describe('Dashboards > Detail', () => {
 
       mockScrollIntoView = jest.fn();
       window.HTMLElement.prototype.scrollIntoView = mockScrollIntoView;
-    });
-
-    afterEach(() => {
-      MockApiClient.clearMockResponses();
-      jest.clearAllMocks();
     });
 
     const previousDashboard = '/organizations/org-slug/dashboard/2/';

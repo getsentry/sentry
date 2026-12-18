@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {parseAsString, useQueryState} from 'nuqs';
 import {z} from 'zod';
 
@@ -8,7 +9,6 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {ClassifierDataset, PrebuiltClassifier} from 'sentry/views/classifiers/types';
 import {getClassifierDetailPath} from 'sentry/views/classifiers/utils';

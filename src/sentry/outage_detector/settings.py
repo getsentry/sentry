@@ -36,7 +36,7 @@ class ClassSettings(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     # FixedDelay: a window is ready this long after it ends.
     ready_fixed_delay: Annotated[int, msgspec.Meta(ge=1)] = 90
 
-    # Suspect needs this many active orgs, in this window or usually, and this many failing.
+    # Suspect needs this many active orgs usually, and this many failing.
     min_active_orgs: Annotated[int, msgspec.Meta(ge=0)] = 30
     min_failing_orgs: Annotated[int, msgspec.Meta(ge=0)] = 10
     # Abnormal needs this many failing orgs. Most one-org failures are that org's own problem.

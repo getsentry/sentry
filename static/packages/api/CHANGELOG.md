@@ -1,3 +1,13 @@
+## 4.3.0
+
+### New Features ✨
+
+- (api) Treat metrics labels as legacy datasets by @mjq with @sentry-junior in [#135499](https://github.com/getsentry/sentry/pull/135499)
+
+## 4.2.0
+
+- No documented changes.
+
 ## 4.1.0
 
 ### New Features ✨

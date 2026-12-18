@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconDownload} from '@sentry/icons/download';
 import {IconOpen} from '@sentry/icons/open';
@@ -23,7 +24,6 @@ import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useSnapShotApiOptions} from 'sentry/views/preprod/snapshots/snapshotApiOptions';

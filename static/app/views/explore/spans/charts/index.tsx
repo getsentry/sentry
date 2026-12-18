@@ -450,10 +450,17 @@ function Chart({
     />
   );
 
-  const samplingWarnings = chartInfos.flatMap(info => {
-    const reason = getSamplingWarningReason(info.yAxis, info.series, info.dataScanned);
-    return reason ? [{yAxis: info.yAxis, reason}] : [];
-  });
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarnings = hasExtrapolationConfidenceFooter
+    ? []
+    : chartInfos.flatMap(info => {
+        const reason = getSamplingWarningReason(
+          info.yAxis,
+          info.series,
+          info.dataScanned
+        );
+        return reason ? [{yAxis: info.yAxis, reason}] : [];
+      });
   const appliedOutlierCutoff =
     outlierCutoff === OUTLIERS_OFF ||
     heatMapOutlierBound.isPending ||
