@@ -1,17 +1,167 @@
 import {Fragment} from 'react';
+import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
+import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
+import {PlanTier} from 'getsentry-test/planTier';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import {Button} from '@sentry/scraps/button';
 import {GlobalModal} from '@sentry/scraps/modal';
+
+import * as pipelineModal from 'sentry/components/pipeline/modal';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 import {PostPaymentSetup} from './postPaymentSetup';
 
+const CHAT_PROVIDERS = [
+  {key: 'slack', name: 'Slack'},
+  {key: 'discord', name: 'Discord'},
+  {key: 'msteams', name: 'Microsoft Teams'},
+];
+
 describe('PostPaymentSetup', () => {
-  const organization = OrganizationFixture();
+  const organization = OrganizationFixture({access: ['org:integrations']});
+  const slackIntegration = OrganizationIntegrationsFixture();
+  const configUrl = `/organizations/${organization.slug}/config/integrations/`;
+  const integrationsUrl = `/organizations/${organization.slug}/integrations/`;
+
+  function mockChatIntegrations(integrations: unknown[]) {
+    MockApiClient.addMockResponse({
+      url: integrationsUrl,
+      body: integrations,
+      match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+    });
+  }
+
+  /**
+   * Stands in for an install's steps: one button that finishes the install.
+   */
+  function mockPipelineSteps(integration: unknown, onFinish: () => void) {
+    jest
+      .spyOn(pipelineModal, 'PipelineModal')
+      .mockImplementation(({onComplete, closeModal}) => (
+        <Button
+          onClick={() => {
+            onFinish();
+            onComplete?.(integration as never);
+            closeModal();
+          }}
+        >
+          Finish install
+        </Button>
+      ));
+  }
+
+  beforeEach(() => {
+    // The invite card reads the member count from the subscription, and the chat
+    // card waits for it and the billing config before it renders its plan gate.
+    SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-config/`,
+      body: BillingConfigFixture(PlanTier.AM3),
+    });
+    CHAT_PROVIDERS.forEach(({key, name}) => {
+      MockApiClient.addMockResponse({
+        url: configUrl,
+        body: {providers: [IntegrationProviderFixture({key, slug: key, name})]},
+        match: [MockApiClient.matchQuery({provider_key: key})],
+      });
+    });
+    mockChatIntegrations([]);
+  });
+
+  it('connects a chat app from the picker', async () => {
+    mockPipelineSteps(slackIntegration, () => mockChatIntegrations([slackIntegration]));
+    // One tree, so the modal and the page share a query client as they do in the app.
+    render(
+      <Fragment>
+        <PostPaymentSetup />
+        <GlobalModal />
+      </Fragment>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect chat'}));
+
+    expect(
+      await screen.findByText('Get alerts where your team works')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Connect Discord'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {name: 'Connect Microsoft Teams'})
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Connect Slack'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
+
+    expect(
+      await screen.findByRole('button', {name: 'Manage integrations'})
+    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/slack/`);
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Connect chat'})).not.toBeInTheDocument();
+  });
+
+  it('shows a new chat app as connected even if the list fails to reload', async () => {
+    mockPipelineSteps(slackIntegration, () =>
+      MockApiClient.addMockResponse({
+        url: integrationsUrl,
+        statusCode: 500,
+        body: {},
+        match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+      })
+    );
+    render(
+      <Fragment>
+        <PostPaymentSetup />
+        <GlobalModal />
+      </Fragment>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect chat'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect Slack'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
+
+    expect(
+      await screen.findByRole('button', {name: 'Manage integrations'})
+    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/slack/`);
+  });
+
+  it('shows the Microsoft Teams hand-off in the picker, with a way back', async () => {
+    render(
+      <Fragment>
+        <PostPaymentSetup />
+        <GlobalModal />
+      </Fragment>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect chat'}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Connect Microsoft Teams'})
+    );
+    expect(
+      await screen.findByText('Installing Microsoft Teams Integration')
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+    expect(
+      await screen.findByText('Get alerts where your team works')
+    ).toBeInTheDocument();
+  });
+
+  it('does not let a user without integration access connect a chat app', async () => {
+    render(<PostPaymentSetup />, {organization: OrganizationFixture({access: []})});
+
+    expect(await screen.findByRole('button', {name: 'Connect chat'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
 
   function setTotalMembers(totalMembers: number) {
     SubscriptionStore.set(

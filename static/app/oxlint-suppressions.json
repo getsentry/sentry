@@ -1904,7 +1904,7 @@
     "app-boundaries/no-components": {"count": 1}
   },
   "utils/integrations/useAddIntegration.tsx": {
-    "app-boundaries/no-components": {"count": 3}
+    "app-boundaries/no-components": {"count": 2}
   },
   "utils/integrations/useAutoOpenPermissionsModal.tsx": {
     "app-boundaries/no-components": {"count": 1},
