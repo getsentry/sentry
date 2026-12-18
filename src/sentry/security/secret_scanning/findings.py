@@ -3,6 +3,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 import meteorjson as orjson
 from django.db.models import Count, F, Q, QuerySet
@@ -37,6 +38,10 @@ UNRECOGNIZED_TOKEN_TYPE = "unrecognized"
 # The `partner` value stored for tokens submitted to the public self-service
 # revocation endpoint, which has no signed partner behind it.
 PUBLIC_PARTNER = "public"
+
+# The `partner` value stored for tokens GitHub's secret scanning reports. GitHub
+# has its own endpoint and signature scheme, so it has no `PartnerConfig`.
+GITHUB_PARTNER = "github"
 
 # Nothing more is owed for these. An unrecognized token isn't a Sentry token.
 _RESOLVED_OUTCOMES = (
@@ -115,9 +120,24 @@ def parse_self_reported_tokens(tokens: Iterable[str]) -> list[ParsedFinding]:
     dropped rather than stored, and the caller returns the same response either
     way, so this is no validity oracle. Duplicates collapse to one finding.
     """
+    return _recognized_findings((token, "", "") for token in tokens)
+
+
+def parse_github_findings(alerts: Iterable[dict[str, Any]]) -> list[ParsedFinding]:
+    """
+    Parse GitHub secret scanning alerts into findings, the same way as
+    `parse_self_reported_tokens` but keeping where each token was found.
+    """
+    return _recognized_findings(
+        (alert["token"], _text(alert.get("url")), _text(alert.get("source"))) for alert in alerts
+    )
+
+
+def _recognized_findings(reports: Iterable[tuple[str, str, str]]) -> list[ParsedFinding]:
+    """A finding for each distinct token that looks like ours, from (token, url, source)."""
     findings: list[ParsedFinding] = []
     seen: set[str] = set()
-    for token in tokens:
+    for token, url, source in reports:
         exposed = ExposedToken.recognize(token)
         if exposed is None:
             continue
@@ -130,8 +150,8 @@ def parse_self_reported_tokens(tokens: Iterable[str]) -> list[ParsedFinding]:
                 finding_id=finding_id,
                 token_type=exposed.token_type,
                 hashes=exposed.hashes,
-                url="",
-                source="",
+                url=url[:URL_MAX_LENGTH],
+                source=source[:SOURCE_MAX_LENGTH],
             )
         )
     return findings
@@ -214,15 +234,19 @@ def save_findings(
     return list(rows.order_by("id").values_list("id", flat=True))
 
 
+# Sources with their own dry-run flag, apart from the shared partner flag, so
+# each can roll out while the others are still a dry run.
+_SOURCE_DRY_RUN_OPTIONS = {
+    PUBLIC_PARTNER: "secret-scanning.public.dry-run",
+    GITHUB_PARTNER: "secret-scanning.github.dry-run",
+}
+
+
 def _is_dry_run(finding: ExposedTokenPartnerFinding) -> bool:
-    """
-    Whether the finding's source is in dry run. The public endpoint and the
-    partners each have their own flag, so one can roll out while the other is
-    still a dry run.
-    """
-    if finding.partner == PUBLIC_PARTNER:
-        return options.get("secret-scanning.public.dry-run")
-    return options.get("secret-scanning.partners.dry-run")
+    """Whether the finding's source is in dry run."""
+    return options.get(
+        _SOURCE_DRY_RUN_OPTIONS.get(finding.partner, "secret-scanning.partners.dry-run")
+    )
 
 
 def _live_source_filter() -> Q | None:
@@ -232,15 +256,13 @@ def _live_source_filter() -> Q | None:
     source is in dry run. During a source's dry run its findings are checked once
     on delivery and then left for the sweeper to pick up once the dry run ends.
     """
-    partners_live = not options.get("secret-scanning.partners.dry-run")
-    public_live = not options.get("secret-scanning.public.dry-run")
-    if partners_live and public_live:
-        return None
-    if not partners_live and not public_live:
-        return Q(pk__in=())
-    if public_live:
-        return Q(partner=PUBLIC_PARTNER)
-    return ~Q(partner=PUBLIC_PARTNER)
+    dry = [partner for partner, option in _SOURCE_DRY_RUN_OPTIONS.items() if options.get(option)]
+    if not options.get("secret-scanning.partners.dry-run"):
+        # Every partner is live, so only the sources still in dry run are left out.
+        return ~Q(partner__in=dry) if dry else None
+    # The partners are in dry run, so only the other sources that are live sweep.
+    live = [partner for partner in _SOURCE_DRY_RUN_OPTIONS if partner not in dry]
+    return Q(partner__in=live) if live else Q(pk__in=())
 
 
 def process_findings(finding_ids: Sequence[int]) -> None:
