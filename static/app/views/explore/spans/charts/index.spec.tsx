@@ -606,6 +606,74 @@ describe('ExploreCharts', () => {
     });
   });
 
+  describe('legend selection', () => {
+    function LegendChart() {
+      const [serialized, setSerialized] = useState<BaseVisualize[]>([
+        {yAxes: ['count(span.duration)'], chartType: ChartType.BAR},
+      ]);
+      const visualizes = useMemo(
+        () =>
+          serialized.flatMap(value =>
+            Visualize.fromJSON(value, {groupYAxes: canShareChart})
+          ),
+        [serialized]
+      );
+      return (
+        <SpansQueryParamsProvider>
+          <ChartSelectionProvider>
+            <ExploreCharts
+              extrapolate
+              query=""
+              timeseriesResult={timeseriesResultFixture({
+                data: {
+                  'count(span.duration)': ['Chrome', 'curl'].map(browser =>
+                    TimeSeriesFixture({
+                      yAxis: 'count(span.duration)',
+                      groupBy: [{key: 'browser', value: browser}],
+                    })
+                  ),
+                },
+              })}
+              visualizes={visualizes}
+              setVisualizes={setSerialized}
+              rawSpanCounts={{
+                total: {count: 100, isLoading: false},
+                normal: {count: 100, isLoading: false},
+              }}
+            />
+          </ChartSelectionProvider>
+        </SpansQueryParamsProvider>
+      );
+    }
+
+    it('keeps hidden series hidden when the chart type changes', async () => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+      render(<LegendChart />, {organization: OrganizationFixture()});
+
+      // jsdom has no layout, so every legend item sits in the overflow menu.
+      await userEvent.click(await screen.findByRole('button', {name: /more/}));
+      await userEvent.click(screen.getByRole('option', {name: 'Chrome'}));
+      expect(screen.getByRole('option', {name: 'Chrome'})).toHaveAttribute(
+        'aria-selected',
+        'false'
+      );
+      await userEvent.keyboard('{Escape}');
+
+      await userEvent.click(screen.getByRole('button', {name: 'Chart type'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Area'}));
+
+      await userEvent.click(await screen.findByRole('button', {name: /more/}));
+      expect(screen.getByRole('option', {name: 'Chrome'})).toHaveAttribute(
+        'aria-selected',
+        'false'
+      );
+      expect(screen.getByRole('option', {name: 'curl'})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+  });
+
   describe('chart groups', () => {
     // The series have no values so the charts render their empty state
     // instead of ECharts.

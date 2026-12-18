@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconContract} from '@sentry/icons/contract';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
@@ -36,6 +36,7 @@ import {
   DEFAULT_WIDGET_NAME,
   WidgetType,
 } from 'sentry/views/dashboards/types';
+import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
@@ -186,6 +187,10 @@ function Graph({
   const groupBys = useQueryParamsGroupBys();
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
+
+  // Held here, not in the chart, because the chart remounts when its key
+  // (chart type, date range, query, ...) changes and would lose the selection.
+  const [legendSelection, setLegendSelection] = useState<LegendSelection>({});
 
   // Invalid `_if` filters skip the backend request; surface that as a chart error
   // instead of an empty/no-data state.
@@ -373,6 +378,8 @@ function Graph({
           visualize.visible && (
             <ChartVisualization
               key={chartRemountKey}
+              legendSelection={legendSelection}
+              onLegendSelectionChange={setLegendSelection}
               chartInfo={chartInfo}
               droppedData={droppedData.band}
               plottables={plottables}

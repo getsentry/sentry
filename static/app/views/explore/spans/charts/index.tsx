@@ -33,6 +33,7 @@ import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useDismissAlert} from 'sentry/utils/useDismissAlert';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {WidgetSyncContextProvider} from 'sentry/views/dashboards/contexts/widgetSyncContext';
+import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
@@ -336,6 +337,10 @@ function Chart({
   const chartRef = useRef<ReactEchartsRef>(null);
   const chartWrapperRef = useRef<HTMLDivElement | null>(null);
 
+  // Held here, not in the chart, because the chart remounts when its key
+  // (chart type, date range, query, ...) changes and would lose the selection.
+  const [legendSelection, setLegendSelection] = useState<LegendSelection>({});
+
   const isCombinedChart = visualizes.length > 1;
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
@@ -637,6 +642,8 @@ function Chart({
           ) : (
             <ChartVisualization
               key={chartRemountKey}
+              legendSelection={legendSelection}
+              onLegendSelectionChange={setLegendSelection}
               chartInfo={chartInfo}
               chartRef={chartRef}
               plottables={plottables}
