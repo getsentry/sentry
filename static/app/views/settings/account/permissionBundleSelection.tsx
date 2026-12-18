@@ -110,7 +110,7 @@ export function PermissionBundleSelection({selected, onChange}: Props) {
             label={
               <Flex as="span" align="center" gap="sm">
                 {bundle.label}
-                <FeatureBadge type="beta" />
+                <FeatureBadge type="experimental" />
               </Flex>
             }
             description={bundle.description}

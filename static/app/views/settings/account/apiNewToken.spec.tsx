@@ -451,7 +451,7 @@ describe('ApiNewToken', () => {
       expect(screen.getByRole('radio', {name: 'Custom'})).not.toBeChecked();
       expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
-      expect(screen.getByLabelText('beta')).toBeInTheDocument();
+      expect(screen.getByLabelText('experimental')).toBeInTheDocument();
       expect(screen.getByText(/Sentry-managed group of permissions/)).toBeInTheDocument();
       expect(
         screen.getByText(/Your role still limits every permission/)
