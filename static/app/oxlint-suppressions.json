@@ -2943,9 +2943,6 @@
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 5}
   },
-  "views/performance/traceDetails/traceDrawer/details/durationComparison.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1}
-  },
   "views/performance/traceDetails/traceDrawer/details/highlightedAttributes.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 3},

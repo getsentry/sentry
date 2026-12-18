@@ -1,6 +1,6 @@
 import {getDuration} from '@sentry/scraps/duration';
+import {InfoText} from '@sentry/scraps/info';
 import type {TagVariant} from '@sentry/scraps/theme';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {tct} from 'sentry/locale';
 
@@ -30,9 +30,9 @@ export const getDurationComparison = (
     status === 'faster' ? 'success' : status === 'slower' ? 'danger' : 'muted';
 
   const formattedBaseDuration = (
-    <Tooltip title={baseDescription} showUnderline underlineColor={variant}>
+    <InfoText title={baseDescription} variant="inherit">
       {getDuration(baseline, {precision: 2, style: 'short'})}
-    </Tooltip>
+    </InfoText>
   );
 
   const deltaText =
