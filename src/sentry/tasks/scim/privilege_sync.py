@@ -1,4 +1,5 @@
 import logging
+import time
 from collections import defaultdict
 from collections.abc import Sequence
 
@@ -25,6 +26,7 @@ audit_logger = logging.getLogger("sentry.audit.user")
 SUPERUSER_WRITE_PERMISSION = "superuser.write"
 FULL_SYNC_ACTOR = "scim:full-sync"
 USER_FETCH_BATCH_SIZE = 100
+FULL_SYNC_DEADLINE_SECONDS = 20 * 60
 
 
 def _resolve_privilege_attrs(team_slug: str, member_team_slugs: set[str]) -> dict[str, bool]:
@@ -53,9 +55,9 @@ def _get_member_team_slugs(organization_id: int, user_ids: Sequence[int]) -> dic
     return member_team_slugs
 
 
-def _privilege_lock(organization_id: int) -> Lock:
+def _privilege_lock(organization_id: int, duration: int = 600) -> Lock:
     return locks.get(
-        f"scim:privilege-sync:{organization_id}", duration=600, name="scim_privilege_sync"
+        f"scim:privilege-sync:{organization_id}", duration=duration, name="scim_privilege_sync"
     )
 
 
@@ -297,7 +299,7 @@ def _apply_full_sync(
     namespace=auth_tasks,
     silo_mode=SiloMode.CELL,
     # Covers up to 10 minutes waiting for the lock plus the sync itself.
-    processing_deadline_duration=20 * 60,
+    processing_deadline_duration=FULL_SYNC_DEADLINE_SECONDS,
 )
 def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = None) -> None:
     """
@@ -307,7 +309,10 @@ def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = 
     if settings.SENTRY_MODE != SentryMode.SAAS or organization_id != settings.SUPERUSER_ORG_ID:
         return
 
-    with _privilege_lock(organization_id).blocking_acquire(initial_delay=0.1, timeout=600):
+    # The lock must outlive the task, or a per-request sync could take it mid-run.
+    lock = _privilege_lock(organization_id, duration=FULL_SYNC_DEADLINE_SECONDS)
+    with lock.blocking_acquire(initial_delay=0.1, timeout=600):
+        started_at = time.monotonic()
         synced_slugs = _existing_privileged_slugs(organization_id)
         if not synced_slugs:
             logger.warning(
@@ -340,6 +345,7 @@ def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = 
                         extra={"organization_id": organization_id, "user_id": user.id},
                     )
                     failed_user_ids.append(user.id)
+        duration_seconds = time.monotonic() - started_at
 
     logger.info(
         "scim.privilege.full_sync.completed",
@@ -350,5 +356,6 @@ def full_sync_scim_team_privileges(organization_id: int, actor_id: int | None = 
             "member_count": len(user_ids),
             "changed_user_ids": changed_user_ids,
             "failed_user_ids": failed_user_ids,
+            "duration_seconds": duration_seconds,
         },
     )

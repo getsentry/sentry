@@ -5,9 +5,11 @@ from django.db import IntegrityError
 from django.test import override_settings
 
 from sentry.conf.types.sentry_config import SentryMode
+from sentry.locks import locks
 from sentry.models.team import Team, TeamStatus
 from sentry.silo.base import SiloMode
 from sentry.tasks.scim.privilege_sync import (
+    FULL_SYNC_DEADLINE_SECONDS,
     full_sync_scim_team_privileges,
     sync_scim_team_privileges,
     update_privilege,
@@ -603,6 +605,12 @@ class FullSyncScimTeamPrivilegesTaskTest(TestCase):
         user_two = user_service.get_user(user_id=self.user_two.id)
         assert user_two is not None
         assert user_two.is_staff
+
+    def test_holds_lock_for_the_whole_deadline(self) -> None:
+        with patch("sentry.tasks.scim.privilege_sync.locks.get", wraps=locks.get) as mock_get:
+            self.run_full_sync()
+
+        assert mock_get.call_args.kwargs["duration"] == FULL_SYNC_DEADLINE_SECONDS
 
     def test_wrong_org_is_noop(self) -> None:
         self.create_member(
