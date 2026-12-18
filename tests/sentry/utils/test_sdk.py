@@ -982,6 +982,50 @@ def test_before_send_keeps_code_and_state_elsewhere() -> None:
     assert event["message"] == "csrf-state"
 
 
+@pytest.mark.parametrize("host", ["[x", "a]", "[::1x]"])
+def test_before_send_keeps_events_with_malformed_hosts(host: str) -> None:
+    event = sdk.before_send(
+        {
+            "request": {
+                "url": f"http://{host}/extensions/github/setup/",
+                "query_string": SETUP_QUERY,
+            },
+            "message": "csrf-state",
+        },
+        {},
+    )
+    assert event
+    assert event["request"]["query_string"] == FILTERED_SETUP_QUERY
+    assert event["message"] == "[Filtered]"
+
+
+def test_before_send_filters_setup_callback_referer() -> None:
+    event = sdk.before_send(
+        {
+            "request": {
+                "url": "https://sentry.io/settings/",
+                "headers": {"Referer": f"https://sentry.io/extensions/github/setup/?{SETUP_QUERY}"},
+            },
+        },
+        {},
+    )
+    assert event
+    assert event["request"]["headers"] == {
+        "Referer": f"https://sentry.io/extensions/github/setup/?{FILTERED_SETUP_QUERY}"
+    }
+
+
+@patch("sentry.utils.sdk._filter_setup_callback_event", side_effect=ValueError)
+def test_before_send_drops_request_when_filtering_fails(mock_filter: MagicMock) -> None:
+    event = sdk.before_send(
+        {"request": {"url": "https://sentry.io/", "query_string": SETUP_QUERY}, "message": "m"},
+        {},
+    )
+    assert event
+    assert "request" not in event
+    assert event["message"] == "m"
+
+
 def test_before_send_does_not_search_for_short_values() -> None:
     event = sdk.before_send(
         {
@@ -1024,6 +1068,18 @@ def test_before_send_span_filters_setup_callback(provider: str) -> None:
         "http.query": FILTERED_SETUP_QUERY,
         "url.full": f"https://sentry.io{path}?{FILTERED_SETUP_QUERY}",
     }
+
+
+def test_before_send_span_filters_setup_callback_referer() -> None:
+    span = make_request_span("/settings/")
+    span["attributes"]["http.request.header.referer"] = [
+        f"https://sentry.io/extensions/github/setup/?{SETUP_QUERY}"
+    ]
+    filtered = sdk.before_send_span(span, {})
+    assert filtered
+    assert filtered["attributes"]["http.request.header.referer"] == [
+        f"https://sentry.io/extensions/github/setup/?{FILTERED_SETUP_QUERY}"
+    ]
 
 
 def test_before_send_span_keeps_other_spans() -> None:
