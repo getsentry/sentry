@@ -20,6 +20,17 @@ describe('ClockDriftTag', () => {
     ).toBeInTheDocument();
   });
 
+  it('explains the shift to keyboard users', async () => {
+    render(<ClockDriftTag offsetMs={2000} />);
+
+    await userEvent.tab();
+
+    expect(screen.getByText('Shifted +2.00s')).toHaveFocus();
+    expect(
+      await screen.findByText(/^Shown 2.00s later in the waterfall/)
+    ).toBeInTheDocument();
+  });
+
   it('explains a shift to an earlier time', async () => {
     render(<ClockDriftTag offsetMs={-340} />);
 
