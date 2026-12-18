@@ -377,10 +377,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         *,
         issue_type: type[GroupType] | None = None,
     ) -> None:
-        """Make the backing workflow fire when any of ``triggers`` happens to an issue.
-
-        ``issue_type`` limits it to issues of that type.
-        """
+        """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given."""
         group = workflow.when_condition_group
         if group is None:
             group = DataConditionGroup.objects.create(
