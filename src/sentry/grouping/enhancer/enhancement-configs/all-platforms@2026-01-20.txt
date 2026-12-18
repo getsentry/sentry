@@ -305,8 +305,13 @@ family:native package:**/Developer/CoreSimulator/Devices/**          +app
 family:native package:**/Containers/Bundle/Application/**            +app
 
 # well known path components for mac paths
+# Note: there is deliberately no `/Users/**` rule. A binary built or run from a home directory
+# (e.g. a Rust binary under `~/project/target/debug/`) statically links its dependencies, so
+# marking every frame in it in-app would override the SDK's `in_app: false` for third-party
+# code. Only app bundles under `/Users` stay in-app, via the scoped rule below (the generic
+# `**.app/Contents/**` pattern does not match real bundle paths, so it cannot cover them).
 family:native package:**.app/Contents/**                             +app
-family:native package:/Users/**                                      +app
+family:native package:/Users/**/*.app/Contents/**                    +app
 
 # Unity IL2CPP compiles game, engine and BCL code into one binary, so the bundle rules above would
 # mark all of it in-app. Only frames the IL2CPP line mapping resolved back to project sources are the
