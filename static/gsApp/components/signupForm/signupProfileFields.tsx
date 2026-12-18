@@ -1,5 +1,7 @@
+import {Fragment} from 'react';
+
 import {withFieldGroup} from '@sentry/scraps/form';
-import {Grid} from '@sentry/scraps/layout';
+import {Grid, Stack} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
@@ -8,14 +10,18 @@ const defaultValues: {name: string; organizationName: string} = {
   organizationName: '',
 };
 
+const defaultProps: {stacked?: boolean} = {};
+
 /**
- * The name and organization name fields, side by side when there is room.
+ * The name and organization name fields, side by side when there is room
+ * unless `stacked` is set.
  */
 export const SignupProfileFields = withFieldGroup({
   defaultValues,
-  render: function SignupProfileFieldsRender({group}) {
-    return (
-      <Grid columns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))" gap="lg">
+  props: defaultProps,
+  render: function SignupProfileFieldsRender({group, stacked}) {
+    const fields = (
+      <Fragment>
         <group.AppField name="name">
           {field => (
             <field.Layout.Stack label={t('Name')} required>
@@ -41,6 +47,14 @@ export const SignupProfileFields = withFieldGroup({
             </field.Layout.Stack>
           )}
         </group.AppField>
+      </Fragment>
+    );
+
+    return stacked ? (
+      <Stack gap="lg">{fields}</Stack>
+    ) : (
+      <Grid columns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))" gap="lg">
+        {fields}
       </Grid>
     );
   },

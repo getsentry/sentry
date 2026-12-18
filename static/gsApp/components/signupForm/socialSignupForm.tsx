@@ -91,6 +91,7 @@ export function SocialSignupForm({details, onComplete}: Props) {
           <SignupProfileFields
             form={form}
             fields={{name: 'name', organizationName: 'organizationName'}}
+            stacked
           />
           <DataResidencyField
             form={form}
