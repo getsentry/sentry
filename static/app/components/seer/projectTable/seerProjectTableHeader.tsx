@@ -48,6 +48,7 @@ const COLUMNS = [
       <Flex gap="sm" align="center">
         {t('Handoff to Agent')}
         <InfoTip
+          aria-label={t('Coding agent settings')}
           title={tct(
             'Select the coding agent to use when proposing code changes. [manageLink:Manage Coding Agent Integrations]',
             {

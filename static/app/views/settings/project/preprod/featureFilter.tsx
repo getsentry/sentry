@@ -108,6 +108,7 @@ export function FeatureFilter({
         <Flex align="center" gap="xs">
           {t('%s - Configuration', title)}
           <InfoTip
+            aria-label={t('Build filters')}
             title={
               <DocumentationHint docsUrl={docsUrl}>
                 {t('Learn more about configuring build filters.')}

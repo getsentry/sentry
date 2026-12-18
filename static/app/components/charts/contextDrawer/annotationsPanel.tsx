@@ -309,7 +309,7 @@ export function AnnotationsPanel({
 
   return (
     <Fragment>
-      <Stack background="primary" padding="xl 3xl lg" gap="md">
+      <Stack background="primary" padding="xl 2xl lg" gap="md">
         <Stack gap="sm">
           <Heading as="h2" size="lg">
             {tn('%s annotation', '%s annotations', totalAnnotationCount(chartCounts))}
@@ -328,7 +328,7 @@ export function AnnotationsPanel({
           timeRange={timeRange}
         />
       </Stack>
-      <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
+      <Stack flex="1" gap="xl" background="secondary" padding="2xl">
         <Flex align="center" justify="between" gap="md">
           <CompactSelect
             mode="grid"
