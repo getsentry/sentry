@@ -1,6 +1,7 @@
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {AnimatedIllustration} from './animatedIllustration';
+import {ArtworkEntranceProvider} from './artworkEntrance';
 import {BrandPageBackground} from './background';
 
 const observers: Array<{
@@ -42,6 +43,26 @@ function getCharacter(id: string) {
   return image;
 }
 
+/**
+ * jsdom runs no CSS animations. Without `AnimationEvent`, React listens for the
+ * prefixed event name, so send both.
+ */
+function endAnimation(element: Element) {
+  act(() => {
+    for (const type of ['animationend', 'webkitAnimationEnd']) {
+      element.dispatchEvent(new Event(type, {bubbles: true}));
+    }
+  });
+}
+
+function finishEntrance() {
+  const artwork = screen.getByTestId('animated-illustration');
+  endAnimation(screen.getByTestId('artwork-island'));
+  for (const layer of artwork.querySelectorAll('[data-artwork-layer]')) {
+    endAnimation(layer);
+  }
+}
+
 describe('AnimatedIllustration', () => {
   const OriginalIntersectionObserver = window.IntersectionObserver;
 
@@ -79,6 +100,7 @@ describe('AnimatedIllustration', () => {
     setInView(true);
 
     expect(getCharacter('bird')).toBeInTheDocument();
+    finishEntrance();
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
     );
@@ -87,6 +109,7 @@ describe('AnimatedIllustration', () => {
   it('starts ambient playback with images already in the browser cache', async () => {
     render(<AnimatedIllustration />);
     setInView(true);
+    finishEntrance();
 
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
@@ -97,6 +120,7 @@ describe('AnimatedIllustration', () => {
   it('plays characters on hover and holds their frame when the pointer leaves', async () => {
     render(<AnimatedIllustration />);
     setInView(true);
+    finishEntrance();
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
     );
@@ -112,6 +136,7 @@ describe('AnimatedIllustration', () => {
   it('switches the cat to its reaction frame on hover', async () => {
     render(<AnimatedIllustration />);
     setInView(true);
+    finishEntrance();
     const cat = getCharacter('cat');
 
     await userEvent.hover(cat);
@@ -124,6 +149,7 @@ describe('AnimatedIllustration', () => {
   it('plays both characters when their hover areas overlap', async () => {
     render(<AnimatedIllustration />);
     setInView(true);
+    finishEntrance();
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
     );
@@ -153,6 +179,7 @@ describe('AnimatedIllustration', () => {
   it('pauses offscreen playback and resumes when the artwork returns', async () => {
     render(<AnimatedIllustration />);
     setInView(true);
+    finishEntrance();
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
     );
@@ -167,6 +194,7 @@ describe('AnimatedIllustration', () => {
   it('pauses background tabs and resumes when the page becomes visible', async () => {
     render(<AnimatedIllustration />);
     setInView(true);
+    finishEntrance();
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
     );
@@ -194,6 +222,7 @@ describe('AnimatedIllustration', () => {
         image.dispatchEvent(new Event(image === wizard ? 'error' : 'load'));
       }
     });
+    finishEntrance();
 
     await waitFor(() =>
       expect(getCharacter('bird')).toHaveStyle({animationPlayState: 'running'})
@@ -203,14 +232,59 @@ describe('AnimatedIllustration', () => {
     );
   });
 
-  it('defers the nebula image until the background is visible', () => {
+  it('waits for the island to land before characters react', async () => {
+    render(<AnimatedIllustration />);
+    setInView(true);
+    const wizard = getCharacter('wizard');
+    await waitFor(() =>
+      expect(screen.getByTestId('artwork-island')).toHaveStyle({
+        animationPlayState: 'running',
+      })
+    );
+
+    await userEvent.hover(wizard);
+    expect(wizard).toHaveStyle({animationPlayState: 'paused'});
+    await userEvent.unhover(wizard);
+
+    endAnimation(screen.getByTestId('artwork-island'));
+    await userEvent.hover(wizard);
+    expect(wizard).toHaveStyle({animationPlayState: 'running'});
+  });
+
+  it('holds the island and background until every image loads, then starts both', async () => {
+    jest.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
+    render(
+      <ArtworkEntranceProvider>
+        <BrandPageBackground />
+        <AnimatedIllustration />
+      </ArtworkEntranceProvider>
+    );
+    setInView(true);
+    const island = screen.getByTestId('artwork-island');
+    const nebula = screen.getByTestId('brand-art-nebula');
+    expect(island).toHaveStyle({animationPlayState: 'paused'});
+    expect(nebula).toHaveStyle({animationPlayState: 'paused'});
+
+    act(() => {
+      for (const image of screen
+        .getByTestId('animated-illustration')
+        .querySelectorAll('img')) {
+        image.dispatchEvent(new Event('load'));
+      }
+    });
+
+    await waitFor(() => expect(island).toHaveStyle({animationPlayState: 'running'}));
+    expect(nebula).toHaveStyle({animationPlayState: 'running'});
+  });
+
+  it('defers the background tiles until the background is visible', () => {
     render(<BrandPageBackground />);
-    const background = screen.getByTestId('brand-art-background');
-    expect(background.querySelector('image')).toBeNull();
+    expect(screen.queryByTestId('brand-art-nebula')).not.toBeInTheDocument();
 
     setInView(true);
 
-    expect(background.querySelector('image')).toHaveAttribute('href');
+    expect(screen.getByTestId('brand-art-nebula')).toBeInTheDocument();
+    expect(screen.getByTestId('brand-art-stars')).toBeInTheDocument();
   });
 
   it('pauses SVG star twinkles outside the viewport and in background tabs', () => {

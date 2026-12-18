@@ -16,21 +16,28 @@ import ufoCrashImage from 'sentry-images/brandPageLayout/animated/ufo-crash.avif
 import ufoImage from 'sentry-images/brandPageLayout/animated/ufo.avif';
 import wizardImage from 'sentry-images/brandPageLayout/animated/wizard.avif';
 
+import {EASY_EASE, type ArtworkEntrance} from './artworkEntrance';
+
 export const ARTWORK_WIDTH = 2800;
 export const ARTWORK_HEIGHT = 2000;
 export const ARTWORK_BLEED = 200;
 export const ARTWORK_PLAYBACK_RATE = 2;
 
 interface ArtworkPlacement {
-  delay: number;
   height: number;
   id: string;
+  /**
+   * Island layers pan in together. Back and front layers stay outside the
+   * island's clip and arrive on their own.
+   */
+  plane: 'back' | 'island' | 'front';
   src: string;
   width: number;
   x: number;
   y: number;
   drift?: {x?: number; y?: number};
-  entrance?: {x?: number; y?: number};
+  /** A move of its own, after or on top of the island pan. */
+  entrance?: ArtworkEntrance;
   fps?: number;
 }
 
@@ -41,201 +48,219 @@ type ArtworkLayer = ArtworkPlacement &
     | {frames: 2; playback: 'reaction'}
   );
 
-/** Coordinates and entrance order follow the illustrator’s delivery composition. */
+/** Coordinates and stacking order follow the illustrator’s delivery composition. */
 export const ARTWORK_LAYERS: readonly ArtworkLayer[] = [
   {
-    id: 'clouds',
-    src: cloudsImage,
-    x: 377.78,
-    y: 42.82,
-    width: 1364.22,
-    height: 561.27,
-    delay: 1,
-    frames: 1,
-    playback: 'static',
-  },
-  {
     id: 'ufo-crash',
+    plane: 'back',
     src: ufoCrashImage,
     x: 159.69,
     y: 816.62,
     width: 628.58,
     height: 838.46,
-    delay: 0.6,
     frames: 1,
     playback: 'static',
-    entrance: {y: -132},
+    entrance: {
+      from: {y: 1428.8},
+      startFrame: 12,
+      landFrame: 16,
+      landEase: EASY_EASE,
+      overshoot: {y: -31.82, settleFrame: 18, ease: EASY_EASE},
+    },
+  },
+  {
+    id: 'clouds',
+    plane: 'island',
+    src: cloudsImage,
+    x: 377.78,
+    y: 42.82,
+    width: 1364.22,
+    height: 561.27,
+    frames: 1,
+    playback: 'static',
   },
   {
     id: 'platform-01',
+    plane: 'island',
     src: platform01Image,
     x: 1595.28,
     y: 47.02,
     width: 1028.28,
     height: 1860.28,
-    delay: 0,
     frames: 1,
     playback: 'static',
-    entrance: {y: -159},
   },
   {
     id: 'platform-02',
+    plane: 'island',
     src: platform02Image,
     x: 1026.32,
     y: 310.07,
     width: 1323.22,
     height: 1801.49,
-    delay: 0.3,
     frames: 1,
     playback: 'static',
-    entrance: {y: 249},
   },
   {
     id: 'characters',
+    plane: 'island',
     src: charactersImage,
     x: 1051.15,
     y: 54.48,
     width: 1475.52,
     height: 1945.1,
-    delay: 1.8,
     frames: 1,
     playback: 'static',
   },
   {
     id: 'details',
+    plane: 'island',
     src: detailsImage,
     x: 1090.37,
     y: 51.83,
     width: 1340.37,
     height: 1885.21,
-    delay: 2.5,
     frames: 1,
     playback: 'static',
   },
   {
     id: 'error',
+    plane: 'island',
     src: errorImage,
     x: 2431.54,
     y: 584.79,
     width: 146.81,
     height: 212.53,
-    delay: 1.8,
     frames: 1,
     playback: 'static',
   },
   {
     id: 'cat',
+    plane: 'island',
     src: catImage,
     x: 1268.98,
     y: 635.1,
     width: 179.4,
     height: 505.09,
-    delay: 0.9,
     frames: 2,
     playback: 'reaction',
   },
   {
     id: 'running-error',
+    plane: 'island',
     src: runningErrorImage,
     x: 1341.62,
     y: 331.45,
     width: 181,
     height: 165,
-    delay: 0.97,
     frames: 8,
     playback: 'hover',
     fps: 10,
   },
   {
     id: 'wizard',
+    plane: 'island',
     src: wizardImage,
     x: 1393,
     y: 104.83,
     width: 493.96,
     height: 329.66,
-    delay: 3,
     frames: 2,
     playback: 'hover',
   },
   {
     id: 'ufo',
+    plane: 'island',
     src: ufoImage,
     x: 2361.31,
     y: 112.78,
     width: 231.08,
     height: 371,
-    delay: 3,
     frames: 2,
     playback: 'hover',
+    // Starts high enough to hide its tractor beam above the page.
+    entrance: {
+      from: {y: -500},
+      startFrame: 20,
+      landFrame: 26,
+      landEase: [0.0791, 0, 0.2366, 1],
+      overshoot: {y: 50.9, settleFrame: 31, ease: [0.611, 0, 0.8706, 1]},
+    },
   },
   {
     id: 'seer',
+    plane: 'island',
     src: seerImage,
     x: 1801.63,
     y: 529.89,
     width: 126.67,
     height: 183.38,
-    delay: 3,
     frames: 2,
     playback: 'hover',
   },
   {
     id: 'little-bug',
+    plane: 'island',
     src: littleBugImage,
     x: 1362.26,
     y: 1330.72,
     width: 218.89,
     height: 195.04,
-    delay: 3,
     frames: 2,
     playback: 'hover',
   },
   {
     id: 'thumbs-up',
+    plane: 'island',
     src: thumbsUpImage,
     x: 2042.78,
     y: 1427.18,
     width: 136.21,
     height: 291.5,
-    delay: 3,
     frames: 2,
     playback: 'hover',
   },
   {
     id: 'trash-fire',
+    plane: 'island',
     src: trashFireImage,
     x: 958,
     y: 994.7,
     width: 235.85,
     height: 294.68,
-    delay: 2.6,
     frames: 2,
     playback: 'idle',
     drift: {x: -32},
   },
   {
     id: 'sentry',
+    plane: 'island',
     src: sentryImage,
     x: 2086.77,
     y: 652.32,
     width: 362.52,
     height: 409.69,
-    delay: 2,
     frames: 2,
     playback: 'idle',
     drift: {y: -21},
   },
   {
     id: 'bird',
+    plane: 'front',
     src: birdImage,
     x: 2213.97,
     y: 1017.49,
     width: 510.92,
     height: 347.68,
-    delay: 4,
     frames: 2,
     playback: 'idle',
-    entrance: {x: 400, y: -357},
     drift: {x: 37, y: -29},
+    entrance: {
+      from: {x: 569.61, y: -432.78},
+      startFrame: 17,
+      landFrame: 27,
+      landEase: EASY_EASE,
+      fadeInFrame: 23,
+    },
   },
 ];
