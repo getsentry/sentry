@@ -38,6 +38,7 @@ export function BottomSheetPanel({children, ...props}: StackProps) {
       borderColor="primary"
       radius="xl xl 0 0"
       overflow="hidden"
+      // oxlint-disable-next-line react/todo
       css={css`
         box-sizing: border-box;
         box-shadow: ${theme.shadow.high};
@@ -125,6 +126,7 @@ function SheetOverlay(props: SheetContentProps) {
 
   return (
     <Overlay isExiting={!isPresent}>
+      <Backdrop aria-hidden="true" zIndex="modal" />
       <SheetContent {...props} />
     </Overlay>
   );
@@ -140,18 +142,12 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
   const isPresent = useIsPresent();
   const dragControls = useDragControls();
 
-  const {modalProps, underlayProps} = useModalOverlay(
-    {
-      isDismissable: isPresent,
-      isKeyboardDismissDisabled: !isPresent,
-      // React Aria swallows the press that closes the sheet. Close only on the
-      // backdrop, so a node above it, such as a password manager prompt, works.
-      shouldCloseOnInteractOutside: element =>
-        underlayRef.current?.contains(element) ?? false,
-    },
-    state,
-    ref
-  );
+  const {modalProps, underlayProps} = useModalOverlay({
+    panelRef: ref,
+    underlayRef,
+    onBackdropClick: state.close,
+    onEscape: state.close,
+  });
 
   // Focus the sheet itself to keep the phone keyboard closed.
   useOverlayInitialFocus(ref, {target: 'container'});
@@ -245,12 +241,12 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
       data-test-id="bottom-sheet-underlay"
       position="fixed"
       inset="0"
+      // oxlint-disable-next-line react/todo
       css={css`
         z-index: ${theme.zIndex.modal};
         touch-action: none;
       `}
     >
-      <Backdrop aria-hidden="true" zIndex="modal" />
       <MotionSheet
         {...label}
         modalProps={modalProps}
@@ -263,6 +259,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
         left="0"
         width="100%"
         maxHeight={`min(85dvh, ${height * 0.85}px)`}
+        // oxlint-disable-next-line react/todo
         css={css`
           z-index: ${theme.zIndex.modal};
           outline: none;

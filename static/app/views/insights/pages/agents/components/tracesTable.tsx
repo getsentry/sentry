@@ -1,13 +1,11 @@
 import {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {IconArrow} from '@sentry/icons/arrow';
-import {keepPreviousData, useQuery} from '@tanstack/react-query';
-import {parseAsArrayOf, parseAsString, useQueryStates} from 'nuqs';
+import {parseAsArrayOf, parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
@@ -32,14 +30,15 @@ import {
   DataGrid,
   type GridColumnHeader,
   type GridColumnOrder,
+  type GridColumnSort,
 } from 'sentry/components/tables/dataGrid';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
-import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
-import {defined} from 'sentry/utils/defined';
+import type {Sort} from 'sentry/utils/discover/fields';
 import {FieldKind} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -59,17 +58,13 @@ import {
 } from 'sentry/views/dashboards/utils';
 import {FRAMELESS_STYLES} from 'sentry/views/dashboards/widgets/tableWidget/tableWidgetVisualization';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
-import {useTracesApiOptions} from 'sentry/views/explore/hooks/useTraces';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {CurrencyCell} from 'sentry/views/insights/common/components/tableCells/currencyCell';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
 import {useTableCursor} from 'sentry/views/insights/pages/agents/hooks/useTableCursor';
 import {resolveAgentName} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
-import {
-  ErrorCell,
-  NumberPlaceholder,
-} from 'sentry/views/insights/pages/agents/utils/cells';
+import {ErrorCell} from 'sentry/views/insights/pages/agents/utils/cells';
 import {
   getAgentRunsFilter,
   getAiClientSpansFilter,
@@ -101,13 +96,12 @@ interface TableData {
   traceId: string;
   transaction: string;
   isAgentDataLoading?: boolean;
-  isSpanDataLoading?: boolean;
 }
 
 const defaultColumnOrder: Array<GridColumnOrder<string>> = [
   {key: 'traceId', name: t('Trace ID'), width: 110},
   {key: 'agents', name: t('Agents / Trace Root'), width: COL_WIDTH_UNDEFINED},
-  {key: 'duration', name: t('Root Duration'), width: 130},
+  {key: 'duration', name: t('Timespan'), width: 130},
   {key: 'errors', name: t('Errors'), width: 100},
   {key: 'llmCalls', name: t('LLM Calls'), width: 110},
   {key: 'toolCalls', name: t('Tool Calls'), width: 110},
@@ -127,8 +121,22 @@ const rightAlignColumns = new Set([
 ]);
 
 const DEFAULT_LIMIT = 10;
-const LLM_CALLS_FIELD = `count_if(\`${getAiClientSpansFilter()}\`)` as const;
-const TOOL_CALLS_FIELD = `count_if(\`${getToolSpansFilter()}\`)` as const;
+
+// Every sortable column, with the span field it shows and sorts by
+const FIELDS = {
+  duration: 'equation|max(precise.finish_ts) - min(precise.start_ts)',
+  errors: 'count_if(`span.status:[internal_error,error]`)',
+  llmCalls: `count_if(\`${getAiClientSpansFilter()}\`)`,
+  toolCalls: `count_if(\`${getToolSpansFilter()}\`)`,
+  // Exclude agent runs as they include aggregated data which would lead to double counting
+  totalTokens: `sum_if(\`${getAgentRunsFilter({negated: true})}\`,gen_ai.usage.total_tokens)`,
+  totalCost: `sum_if(\`${getAgentRunsFilter({negated: true})}\`,gen_ai.cost.total_tokens)`,
+  age: 'min(timestamp)',
+} as const;
+
+function isSortable(key: string): key is keyof typeof FIELDS {
+  return key in FIELDS;
+}
 
 type AgentFilterMode = 'dashboard-global' | 'page-agent';
 
@@ -166,40 +174,54 @@ export function TracesTable({
       widgetType: WidgetType.SPANS,
     }) ?? '';
 
-  const {cursor, setCursor} = useTableCursor();
+  const {cursor, setCursor, unsetCursor} = useTableCursor();
+  const [sort, setSort] = useQueryState(
+    'tracesSort',
+    parseAsSort.withDefault({field: 'age', kind: 'desc'})
+  );
 
-  const tracesRequest = useQuery({
-    ...useTracesApiOptions({query: combinedQuery, sort: '-timestamp', cursor, limit}),
-    select: selectJsonWithHeaders,
-    placeholderData: keepPreviousData,
-  });
+  const sortField = FIELDS[isSortable(sort.field) ? sort.field : 'age'];
+  const sorts: Sort[] = [
+    {field: sortField, kind: sort.kind},
+    // Break ties so that pages stay stable
+    {field: 'trace', kind: 'asc'},
+  ];
 
-  const pageLinks = tracesRequest?.data?.headers.Link;
-  const tracesData = tracesRequest.data?.json?.data;
-  const hasTraces = Boolean(tracesData?.length);
-
-  const spansRequest = useSpans(
+  // Computing every column for every trace times out on large projects. Find the traces on
+  // this page by the sorted column alone, then load the totals of just those traces.
+  const traceIdsRequest = useSpans(
     {
-      // Exclude agent runs as they include aggregated data which would lead to double counting e.g. token usage
-      search: `${getAgentRunsFilter({negated: true})} trace:[${tracesData?.map(span => span.trace).join(',')}]`,
-      fields: [
-        'trace',
-        LLM_CALLS_FIELD,
-        TOOL_CALLS_FIELD,
-        'sum(gen_ai.usage.total_tokens)',
-        'sum(gen_ai.cost.total_tokens)',
-      ],
-      limit: tracesData?.length ?? 0,
+      search: combinedQuery,
+      // Every span has a timestamp, so selecting it keeps traces without a sort value
+      fields: [...new Set(['trace', FIELDS.age, sortField] as const)],
+      sorts,
+      cursor,
+      limit,
+      samplingMode: SAMPLING_MODE.NORMAL,
+      extrapolationMode: 'none',
+    },
+    Referrer.TRACES_TABLE
+  );
+  const hasTraces = traceIdsRequest.data.length > 0;
+  const traceFilter = `trace:[${traceIdsRequest.data.map(span => `"${span.trace}"`).join(',')}]`;
+
+  const tracesRequest = useSpans(
+    {
+      search: `(${combinedQuery}) ${traceFilter}`,
+      fields: ['trace', 'any(transaction)', ...Object.values(FIELDS)],
+      sorts,
+      limit,
       enabled: hasTraces,
       samplingMode: SAMPLING_MODE.HIGH_ACCURACY,
       extrapolationMode: 'none',
     },
     Referrer.TRACES_TABLE
   );
+  const tracesData = tracesRequest.data;
 
   const agentsRequest = useSpans(
     {
-      search: `${getAgentRunsFilter()} ${getHasAgentNameFilter()} trace:[${tracesData?.map(span => `"${span.trace}"`).join(',')}]`,
+      search: `${getAgentRunsFilter()} ${getHasAgentNameFilter()} ${traceFilter}`,
       fields: ['trace', 'gen_ai.agent.name', 'gen_ai.function_id', 'timestamp'],
       sorts: [{field: 'timestamp', kind: 'asc'}],
       samplingMode: SAMPLING_MODE.HIGH_ACCURACY,
@@ -223,87 +245,43 @@ export function TracesTable({
     }, new Map<string, Set<string>>());
   }, [agentsRequest.data]);
 
-  const traceErrorRequest = useSpans(
-    {
-      search: `span.status:[internal_error,error] trace:[${tracesData?.map(span => `"${span.trace}"`).join(',')}] has:gen_ai.operation.name`,
-      fields: ['trace', 'count(span.duration)'],
-      limit: tracesData?.length ?? 0,
-      enabled: hasTraces,
-      samplingMode: SAMPLING_MODE.HIGH_ACCURACY,
-      extrapolationMode: 'none',
-    },
-    Referrer.TRACES_TABLE
-  );
-
-  const spanDataMap = useMemo(() => {
-    if (!spansRequest.data || !traceErrorRequest.data) {
-      return {};
-    }
-    // sum up the error spans for a trace
-    const errors = traceErrorRequest.data?.reduce<Record<string, number>>((acc, span) => {
-      acc[span.trace] = Number(span['count(span.duration)'] ?? 0);
-      return acc;
-    }, {});
-
-    return spansRequest.data.reduce<
-      Record<
-        string,
-        {
-          llmCalls: number;
-          toolCalls: number;
-          totalCost: number | null;
-          totalErrors: number;
-          totalTokens: number;
-        }
-      >
-    >((acc, span) => {
-      // The sum is null when no span in the trace has a cost (e.g. a model with no known
-      // price). Keep it null so the cell shows "—" instead of a $0.00 that reads as free.
-      const totalCost = span['sum(gen_ai.cost.total_tokens)'];
-      acc[span.trace] = {
-        llmCalls: Number(span[LLM_CALLS_FIELD] ?? 0),
-        toolCalls: Number(span[TOOL_CALLS_FIELD] ?? 0),
-        totalTokens: Number(span['sum(gen_ai.usage.total_tokens)'] ?? 0),
-        totalCost: defined(totalCost) ? Number(totalCost) : null,
-        totalErrors: Number(errors[span.trace] ?? 0),
-      };
-      return acc;
-    }, {});
-  }, [spansRequest.data, traceErrorRequest.data]);
-
   const tableData = useMemo(() => {
-    if (!tracesData) {
-      return [];
-    }
-
     return tracesData.map(span => ({
       traceId: span.trace,
-      transaction: span.name ?? '',
-      duration: span.duration,
-      errors: spanDataMap[span.trace]?.totalErrors ?? 0,
-      llmCalls: spanDataMap[span.trace]?.llmCalls ?? 0,
-      toolCalls: spanDataMap[span.trace]?.toolCalls ?? 0,
-      totalTokens: spanDataMap[span.trace]?.totalTokens ?? 0,
-      totalCost: spanDataMap[span.trace]?.totalCost ?? null,
-      timestamp: span.start,
+      transaction: span['any(transaction)'] ?? '',
+      duration: (span[FIELDS.duration] ?? 0) * 1000,
+      errors: span[FIELDS.errors] ?? 0,
+      llmCalls: span[FIELDS.llmCalls] ?? 0,
+      toolCalls: span[FIELDS.toolCalls] ?? 0,
+      totalTokens: span[FIELDS.totalTokens] ?? 0,
+      // The sum is null when no span in the trace has a cost (e.g. a model with no known
+      // price). Keep it null so the cell shows "—" instead of a $0.00 that reads as free.
+      totalCost: span[FIELDS.totalCost] ?? null,
+      timestamp: span[FIELDS.age] * 1000,
       agents: Array.from(traceAgents.get(span.trace) ?? []),
       isAgentDataLoading: agentsRequest.isLoading,
-      isSpanDataLoading: spansRequest.isLoading || traceErrorRequest.isLoading,
     }));
-  }, [
-    tracesData,
-    spanDataMap,
-    spansRequest.isLoading,
-    traceErrorRequest.isLoading,
-    traceAgents,
-    agentsRequest.isLoading,
-  ]);
+  }, [tracesData, traceAgents, agentsRequest.isLoading]);
+
+  const getColumnSort = ({key}: GridColumnOrder<string>): GridColumnSort | undefined => {
+    if (!isSortable(key)) {
+      return undefined;
+    }
+    const direction = key === sort.field ? sort.kind : undefined;
+    return {
+      align: 'right',
+      direction,
+      onSort: () => {
+        setSort({field: key, kind: direction === 'desc' ? 'asc' : 'desc'});
+        unsetCursor();
+      },
+    };
+  };
 
   const renderHeadCell = useCallback((column: GridColumnHeader<string>) => {
     return (
       <HeadCell align={rightAlignColumns.has(column.key) ? 'right' : 'left'}>
         {column.name}
-        {column.key === 'age' && <IconArrow direction="down" size="xs" />}
         {column.key === 'agents' && <Container width="100vw" />}
       </HeadCell>
     );
@@ -329,13 +307,13 @@ export function TracesTable({
 
   const tableComponent = (
     <DataGrid
-      isLoading={tracesRequest.isPending}
-      error={tracesRequest.error}
+      isLoading={traceIdsRequest.isPending || tracesRequest.isLoading}
+      error={traceIdsRequest.error ?? tracesRequest.error}
       data={tableData}
       emptyMessage={<TableNoDataPanel />}
       stickyHeader
       columnOrder={columnOrder}
-      grid={{renderBodyCell, renderHeadCell}}
+      grid={{getColumnSort, renderBodyCell, renderHeadCell}}
       {...additionalGridProps}
     />
   );
@@ -344,13 +322,13 @@ export function TracesTable({
     return <FramelessContainer>{tableComponent}</FramelessContainer>;
   }
   return (
-    <Container>
-      <Container position="relative">
-        {tableComponent}
-        {tracesRequest.isPlaceholderData && <LoadingOverlay />}
-      </Container>
-      <StyledPagination {...getPaginationProps(pageLinks)} onCursor={setCursor} />
-    </Container>
+    <Stack minHeight="0">
+      {tableComponent}
+      <StyledPagination
+        {...getPaginationProps(traceIdsRequest.pageLinks)}
+        onCursor={setCursor}
+      />
+    </Stack>
   );
 }
 
@@ -376,7 +354,13 @@ const BodyCell = memo(function BodyCellImpl({
         traceSlug: dataRow.traceId,
         dateSelection: normalizeDateTimeParams(selection.datetime),
         timestamp: dataRow.timestamp / 1000,
-        location: {...location, query: {}},
+        location: {
+          ...location,
+          query: {
+            project: selection.projects.map(String),
+            environment: selection.environments,
+          },
+        },
         source: TraceViewSources.AGENT_MONITORING,
         tab: TraceLayoutTabKeys.AI_SPANS,
       });
@@ -408,21 +392,14 @@ const BodyCell = memo(function BodyCellImpl({
               selection,
               referrer: Referrer.TRACES_TABLE,
             })}
-            isLoading={dataRow.isSpanDataLoading}
           />
         </Flex>
       );
     case 'llmCalls':
     case 'toolCalls':
     case 'totalTokens':
-      if (dataRow.isSpanDataLoading) {
-        return <NumberPlaceholder />;
-      }
       return <NumberCell value={dataRow[column.key]} />;
     case 'totalCost':
-      if (dataRow.isSpanDataLoading) {
-        return <NumberPlaceholder />;
-      }
       return <CurrencyCell value={dataRow.totalCost} />;
     case 'age':
       return (
@@ -454,7 +431,7 @@ function AgentTags({
   );
   const parsedGlobalFilters =
     filterMode === 'dashboard-global'
-      ? (getDashboardFiltersFromURL(location)?.globalFilter ?? [])
+      ? (getDashboardFiltersFromURL(location.query)?.globalFilter ?? [])
       : [];
   const pageAgentFilterValues = filterMode === 'page-agent' ? (urlAgents ?? []) : [];
 
@@ -645,17 +622,6 @@ const FramelessContainer = styled('div')`
   tbody {
     align-content: start;
   }
-`;
-
-const LoadingOverlay = styled('div')`
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: ${p => p.theme.tokens.background.primary};
-  opacity: 0.5;
-  z-index: 1;
 `;
 
 /**

@@ -5,6 +5,7 @@ import responses
 from requests import Request
 
 from sentry.constants import ObjectStatus
+from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
 from sentry.integrations.bitbucket.client import BitbucketApiClient, BitbucketAPIPath
 from sentry.integrations.bitbucket.integration import BitbucketIntegration
 from sentry.integrations.utils.atlassian_connect import get_query_hash
@@ -15,10 +16,8 @@ from sentry.shared_integrations.exceptions import (
     ApiHostError,
     ApiRateLimitedError,
 )
-from sentry.shared_integrations.response.base import BaseApiResponse
 from sentry.testutils.cases import BaseTestCase, TestCase
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import cell_silo_test, control_silo_test
 
@@ -60,9 +59,8 @@ class BitbucketApiClientTest(TestCase, BaseTestCase):
     @override_options({"system.url-prefix": "https://sentry.example.com:9000/sentry/"})
     def test_finalize_request(self) -> None:
         method = "GET"
-        username = self.integration.metadata["uuid"]
-        path = BitbucketAPIPath.repositories.format(username=username)
-        params = {"q": 'name~"fuzzy-repo-name"'}
+        path = BitbucketAPIPath.workspace_hooks.format(workspace="sentryuser")
+        params = {"q": 'description~"fuzzy-hook-name"'}
         prepared_request = Request(
             method=method, url=f"{self.bitbucket_client.base_url}{path}", params=params
         ).prepare()
@@ -116,82 +114,6 @@ class BitbucketFileTestCase(TestCase):
 
 @cell_silo_test
 class BitbucketApiClientFileTest(BitbucketFileTestCase):
-    @responses.activate
-    def test_check_file(self) -> None:
-        path = "src/sentry/integrations/bitbucket/client.py"
-        version = "master"
-        url = f"https://api.bitbucket.org/2.0/repositories/{self.repo.name}/src/{version}/{path}"
-
-        responses.add(
-            method=responses.HEAD,
-            url=url,
-            json={"text": 200},
-        )
-
-        resp = self.bitbucket_client.check_file(self.repo, path, version)
-        assert isinstance(resp, BaseApiResponse)
-        assert resp.status_code == 200
-
-    @responses.activate
-    def test_check_no_file(self) -> None:
-        path = "src/santry/integrations/bitbucket/client.py"
-        version = "master"
-        url = f"https://api.bitbucket.org/2.0/repositories/{self.repo.name}/src/{version}/{path}"
-
-        responses.add(method=responses.HEAD, url=url, status=404)
-
-        with pytest.raises(ApiError):
-            self.bitbucket_client.check_file(self.repo, path, version)
-
-    @responses.activate
-    def test_get_stacktrace_link(self) -> None:
-        path = "/src/sentry/integrations/bitbucket/client.py"
-        version = "master"
-        url = f"https://api.bitbucket.org/2.0/repositories/{self.repo.name}/src/{version}/{path.lstrip('/')}"
-
-        responses.add(
-            method=responses.HEAD,
-            url=url,
-            json={"text": 200},
-        )
-
-        source_url = self.install.get_stacktrace_link(self.repo, path, "master", version)
-        assert (
-            source_url
-            == "https://bitbucket.org/sentryuser/newsdiffs/src/master/src/sentry/integrations/bitbucket/client.py"
-        )
-
-    @responses.activate
-    def test_get_codeowner_file(self) -> None:
-        self.config = self.create_code_mapping(
-            repo=self.repo,
-            project=self.project,
-        )
-
-        path = ".bitbucket/CODEOWNERS"
-        url = f"https://api.bitbucket.org/2.0/repositories/{self.config.project_repository.repository.name}/src/{self.config.default_branch}/{path}"
-
-        responses.add(
-            method=responses.HEAD,
-            url=url,
-            json={"text": 200},
-        )
-        responses.add(
-            method=responses.GET,
-            url=url,
-            content_type="text/plain",
-            body=BITBUCKET_CODEOWNERS["raw"],
-        )
-
-        result = self.install.get_codeowner_file(
-            self.config.project_repository.repository, ref=self.config.default_branch
-        )
-        assert result == BITBUCKET_CODEOWNERS
-
-
-@cell_silo_test
-@with_feature("organizations:scm-platform-bitbucket")
-class BitbucketApiClientScmFileTest(BitbucketFileTestCase):
     @responses.activate
     def test_get_stacktrace_link(self) -> None:
         responses.add(responses.HEAD, self.src_url("src/app.py"), content_type="text/plain")
@@ -347,3 +269,11 @@ class BitbucketApiClientScmFileTest(BitbucketFileTestCase):
         with pytest.raises(ApiError) as e:
             self.bitbucket_client.get_file(self.repo, "src/app.py", "master")
         assert e.value.code == 404
+
+
+def test_timeout_defaults_to_the_client_timeout() -> None:
+    assert BitbucketApiClient(ForgeTokenAuth("token")).timeout == BitbucketApiClient.timeout
+
+
+def test_timeout_can_be_shortened() -> None:
+    assert BitbucketApiClient(ForgeTokenAuth("token"), timeout=10).timeout == 10

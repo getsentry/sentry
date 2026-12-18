@@ -1007,7 +1007,6 @@
     "tests/sentry/integrations/vsts/test_webhooks.py": 4.4,
     "tests/sentry/investigations/endpoints/test_organization_investigation_base.py": 2.5,
     "tests/sentry/investigations/endpoints/test_organization_investigation_candidates.py": 4.1,
-    "tests/sentry/investigations/endpoints/test_organization_investigation_orchestration.py": 1.7,
     "tests/sentry/investigations/endpoints/test_organization_investigation_start.py": 2.8,
     "tests/sentry/investigations/endpoints/test_workflow_runs.py": 1.6,
     "tests/sentry/investigations/endpoints/test_workflow_storage.py": 6.9,

@@ -35,6 +35,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
+    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     SeerServiceAccountGrant,
@@ -705,6 +706,45 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert response.data["name"] == "After"
         assert response.data["cronSchedules"] == cron_schedules
 
+    def test_member_can_put_only_unchanged_action_settings_with_partial_project_access(
+        self,
+    ) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        config = self.create_config()
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        action_settings = {"prompt": "Check checkout latency"}
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
+        with workflow.update_config() as update:
+            update.set_action_settings(action_settings)
+        self.login_as(member)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings=action_settings,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["actionSettings"] == action_settings
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings={"prompt": "Check signup latency"},
+            status_code=403,
+        )
+        assert workflow.action_settings == action_settings
+
     def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
@@ -1238,7 +1278,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             workflow.config_id,
             method="put",
             serviceAccount={
-                "scopes": ["event:read", "event:write", "project:read"],
+                "scopes": ["event:read", "event:write", "project:read", "seer:write"],
                 "projectIds": [accessible.id],
             },
             status_code=403,
@@ -1248,12 +1288,12 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             workflow.config_id,
             method="put",
-            serviceAccount={"scopes": ["event:read"], "projectIds": [accessible.id]},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "projectIds": [accessible.id]},
         )
 
         assert response.data["serviceAccount"]["projectIds"] == [accessible.id]
         account = get_service_account(workflow.config_id)
-        assert account.scope_list == ["event:read"]
+        assert account.scope_list == ["event:read", "seer:write"]
         assert service_account_project_ids(account) == sorted([accessible.id, hidden.id])
 
     def test_put_service_account_on_a_config_without_one_returns_400(self) -> None:
@@ -1264,7 +1304,10 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 self.organization.slug,
                 config.id,
                 method="put",
-                serviceAccount={"scopes": ["event:read"], "projectIds": [self.project.id]},
+                serviceAccount={
+                    "scopes": ["event:read", "seer:write"],
+                    "projectIds": [self.project.id],
+                },
                 status_code=400,
             )
 
@@ -1276,7 +1319,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         with outbox_runner():
             workflow = self.create_metric_workflow()
         version = workflow.get_config().version
-        grant = {"scopes": ["project:read"], "allProjects": True}
+        grant = {"scopes": ["project:read", "seer:write"], "allProjects": True}
 
         with outbox_runner():
             response = self.get_success_response(
@@ -1284,12 +1327,12 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             )
 
         account = get_service_account(workflow.config_id)
-        assert account.scope_list == ["project:read"]
+        assert account.scope_list == ["project:read", "seer:write"]
         assert account.all_projects
         assert response.data["updatedBy"] == str(self.user.id)
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
-            "scopes": ["project:read"],
+            "scopes": ["project:read", "seer:write"],
             "projectIds": [],
             "allProjects": True,
         }
@@ -1314,7 +1357,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         response = self.client.put(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{workflow.config_id}/",
-            {"serviceAccount": {"scopes": ["org:write"]}},
+            {"serviceAccount": {"scopes": ["org:write", "seer:write"]}},
             format="json",
             HTTP_AUTHORIZATION=f"Bearer {token.token}",
         )
@@ -1326,7 +1369,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             workflow.config_id,
             method="put",
-            serviceAccount={"scopes": ["event:read"], "allProjects": True},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "allProjects": True},
         )
         member, project = self.create_member_with_project(open_membership=False)
         self.login_as(member)
@@ -1335,7 +1378,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             workflow.config_id,
             method="put",
-            serviceAccount={"scopes": ["event:read"], "projectIds": [project.id]},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "projectIds": [project.id]},
             status_code=403,
         )
         assert get_service_account(workflow.config_id).all_projects
@@ -1770,6 +1813,42 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert post.call_args.kwargs["user"].service_account_id == account.id
         assert post.call_args.kwargs["auth"].entity_id == account.id
 
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
+        prompt = "Summarize the latest release."
+        with self.workflow.update_config() as update:
+            update.set_action_settings({"prompt": prompt})
+            update.set_scope(AllProjects())
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
+            )
+        self.config.update(service_account_id=account.id)
+        post.return_value = Response({"notebook": True})
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        post.assert_called_once()
+        data = post.call_args.args[0]
+        assert data["workflow"] == "automation_prompt"
+        notebook = run.executions.get().output_links.get().notebook
+        assert notebook is not None
+        assert data["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [],
+        }
+        assert notebook.created_by_service_account_id == account.id
+        assert not notebook.projects.exists()
+
     def test_disabled_config_returns_400(self) -> None:
         with self.workflow.update_config() as update:
             update.set_enabled(False)
@@ -1819,7 +1898,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         self.login_as(user=self.user)
 
     def get_response(self, *args: Any, **params: Any) -> Response:
-        params.setdefault("serviceAccount", {"scopes": ["event:read"]})
+        params.setdefault("serviceAccount", {"scopes": ["event:read", "seer:write"]})
         if params.get("strategy") == "scheduled_investigation":
             params.setdefault("cronSchedules", [{"crontab": "0 10 * * *"}])
         return super().get_response(*args, **params)
@@ -1889,7 +1968,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "monitorIds": [],
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
-                "scopes": ["event:read"],
+                "scopes": ["event:read", "seer:write"],
                 "projectIds": [],
                 "allProjects": False,
             },
@@ -1969,7 +2048,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         monitor = self.create_metric_monitor(self.project)
         additional_project = self.create_project()
         agent = {
-            "scopes": ["event:read", "org:read", "project:read"],
+            "scopes": ["event:read", "org:read", "project:read", "seer:write"],
             "projectIds": [self.project.id, additional_project.id],
             "allProjects": False,
         }
@@ -1997,7 +2076,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
             projectIds=[self.project.id],
-            serviceAccount={"scopes": ["event:read"], "allProjects": True},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "allProjects": True},
             status_code=201,
         )
 
@@ -2006,7 +2085,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert account.all_projects
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
-            "scopes": ["event:read"],
+            "scopes": ["event:read", "seer:write"],
             "projectIds": [],
             "allProjects": True,
         }
@@ -2022,7 +2101,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 self.organization.slug,
                 strategy="scheduled_investigation",
                 actionSettings=PROMPT,
-                serviceAccount={"scopes": ["event:read"]},
+                serviceAccount={"scopes": ["event:read", "seer:write"]},
                 status_code=400,
             )
 
@@ -2030,29 +2109,47 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             assert not ServiceAccount.objects.filter(is_active=True).exists()
             assert not AuditLogEntry.objects.filter(organization_id=self.organization.id).exists()
 
+    def test_rejects_service_account_without_seer_write(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            serviceAccount={"scopes": ["event:read"]},
+            status_code=400,
+        )
+
+        assert response.data["serviceAccount"]["scopes"] == [
+            "Automations need seer:write to run investigations."
+        ]
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
     def test_agent_ignores_duplicate_scopes_and_projects(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
             serviceAccount={
-                "scopes": ["project:read", "event:read", "event:read"],
+                "scopes": ["project:read", "event:read", "event:read", "seer:write"],
                 "projectIds": [self.project.id, self.project.id],
             },
             status_code=201,
         )
 
         account = get_service_account(int(response.data["id"]))
-        assert account.scope_list == ["event:read", "project:read"]
+        assert account.scope_list == ["event:read", "project:read", "seer:write"]
         assert service_account_project_ids(account) == [self.project.id]
-        assert response.data["serviceAccount"]["scopes"] == ["event:read", "project:read"]
+        assert response.data["serviceAccount"]["scopes"] == [
+            "event:read",
+            "project:read",
+            "seer:write",
+        ]
         assert response.data["serviceAccount"]["projectIds"] == [self.project.id]
 
     def test_agent_grants_are_limited_to_the_callers_access(self) -> None:
         url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
         token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
         api_key = self.create_api_key(
-            organization=self.organization, scope_list=["org:write", "event:read"]
+            organization=self.organization, scope_list=["org:write", "event:read", "seer:write"]
         )
 
         lacks_scope = self.client.post(
@@ -2061,7 +2158,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 "strategy": "scheduled_investigation",
                 "actionSettings": PROMPT,
                 "cronSchedules": [{"crontab": "0 10 * * *"}],
-                "serviceAccount": {"scopes": ["org:admin"]},
+                "serviceAccount": {"scopes": ["org:admin", "seer:write"]},
             },
             format="json",
             HTTP_AUTHORIZATION=f"Bearer {token.token}",
@@ -2072,7 +2169,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 "strategy": "scheduled_investigation",
                 "actionSettings": PROMPT,
                 "cronSchedules": [{"crontab": "0 10 * * *"}],
-                "serviceAccount": {"scopes": ["event:read"], "allProjects": True},
+                "serviceAccount": {"scopes": ["event:read", "seer:write"], "allProjects": True},
             },
             format="json",
             HTTP_AUTHORIZATION=self.create_basic_auth_header(api_key.key),
@@ -2151,7 +2248,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
-            serviceAccount={"scopes": ["event:read"]},
+            serviceAccount={"scopes": ["event:read", "seer:write"]},
         )
 
         assert response.status_code == 400
@@ -2463,19 +2560,22 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_rate_limits_creation(self) -> None:
-        for _ in range(5):
-            self.get_success_response(
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(5):
+                self.get_success_response(
+                    self.organization.slug,
+                    strategy="scheduled_investigation",
+                    actionSettings=PROMPT,
+                    status_code=201,
+                )
+            self.get_error_response(
                 self.organization.slug,
                 strategy="scheduled_investigation",
                 actionSettings=PROMPT,
-                status_code=201,
+                status_code=429,
             )
-        self.get_error_response(
-            self.organization.slug,
-            strategy="scheduled_investigation",
-            actionSettings=PROMPT,
-            status_code=429,
-        )
 
     def create_metric_monitor(self, project: Project) -> Detector:
         return self.create_detector(project=project, type=MetricIssue.slug)
@@ -2556,7 +2656,7 @@ class OrganizationSeerWorkflowConfigServiceAccountTest(APITestCase):
                         "strategy": "scheduled_investigation",
                         "actionSettings": PROMPT,
                         "cronSchedules": [{"crontab": "0 10 * * *"}],
-                        "serviceAccount": {"scopes": ["event:read"]},
+                        "serviceAccount": {"scopes": ["event:read", "seer:write"]},
                     },
                     format="json",
                     **auth,

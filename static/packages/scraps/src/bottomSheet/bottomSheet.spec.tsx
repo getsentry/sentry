@@ -188,6 +188,23 @@ describe('BottomSheet', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('stays open when a child handles Escape', async () => {
+    const onOpenChange = jest.fn();
+    render(
+      <Example onOpenChange={onOpenChange}>
+        <input aria-label="Search" onKeyDown={event => event.preventDefault()} />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.click(screen.getByRole('textbox', {name: 'Search'}));
+    await userEvent.keyboard('{Escape}');
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', {name: 'Details'})).toBeInTheDocument();
+  });
+
   it('closes on a backdrop press', async () => {
     const onOpenChange = jest.fn();
     render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
@@ -329,6 +346,40 @@ describe('BottomSheet', () => {
     await userEvent.click(within(dialog).getAllByRole('button', {name: 'Dismiss'})[0]!);
 
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+
+  it('lets the keyboard reach a tooltip link and dismiss it without closing the sheet', async () => {
+    render(
+      <Example>
+        <InfoText title={<a href="/plans/">Compare plans</a>}>90 days</InfoText>
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.tab();
+    const trigger = screen.getByText('90 days');
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    const link = screen.getByRole('link', {name: 'Compare plans'});
+    expect(link).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    const next = screen.getByRole('button', {name: 'First action'});
+    expect(next).toHaveFocus();
+
+    await userEvent.tab({shift: true});
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Compare plans'})).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('link', {name: 'Compare plans'})).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', {name: 'Details'})).toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    expect(next).toHaveFocus();
   });
 
   it('keeps tooltips interactive', async () => {

@@ -60,8 +60,9 @@ def test_binomial_tail_score_matches_brute_force(k: int, n: int, p: float) -> No
         (120, 4000, 0.01, None, True, False, False),
         # A baseline of 0 is floored, so failures don't score as impossible.
         (1, 200, 0.0, None, False, False, False),
-        # 1 of 1 at the floored baseline scores 3, though the float is a hair under it.
-        (1, 1, 0.0, None, True, False, False),
+        # 2 of 20 at the floored baseline scores 3.7, but abnormal needs 3 failing orgs.
+        (2, 20, 0.0, None, False, False, False),
+        (3, 30, 0.0, None, True, False, False),
         # A flaky dependency clears fast confirm's 25% but not suspect's 3 × 9%.
         (260, 1000, 0.09, None, True, False, False),
     ],
@@ -87,3 +88,9 @@ def test_score_window_uses_class_thresholds() -> None:
     strict = ClassSettings(suspect_score=100.0)
     assert score_window(20, 200, 0.01, None, SETTINGS).suspect
     assert not score_window(20, 200, 0.01, None, strict).suspect
+
+
+def test_score_window_suspect_is_abnormal_with_a_higher_abnormal_minimum() -> None:
+    settings = ClassSettings(abnormal_min_failing_orgs=15)
+    result = score_window(12, 20, 0.01, 100.0, settings)
+    assert (result.abnormal, result.suspect) == (True, True)

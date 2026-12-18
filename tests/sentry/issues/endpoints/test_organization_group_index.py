@@ -1207,7 +1207,7 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         for i in range(6):
             event = self.store_event(
                 data={
-                    "timestamp": before_now(days=i).isoformat(),
+                    "timestamp": (self.min_ago - timedelta(days=i)).isoformat(),
                     "fingerprint": [f"group-{i}"],
                 },
                 project_id=self.project.id,
@@ -5064,3 +5064,20 @@ class GroupDeleteTest(APITestCase, SnubaTestCase):
             assert response.status_code == 204
 
         self.assert_deleted_groups(groups)
+
+    def test_bulk_delete_error_and_performance_issues(self) -> None:
+        errors = self.create_n_groups_with_hashes(1, self.project)
+        slow_queries = self.create_n_groups_with_hashes(
+            1, self.project, PerformanceSlowDBQueryGroupType.type_id
+        )
+        metric = self.create_group(type=MetricIssue.type_id, status=GroupStatus.RESOLVED)
+
+        self.login_as(user=self.user)
+        with self.tasks():
+            self.get_success_response(
+                qs_params={"query": "is:resolved issue.category:[error,db_query]"},
+                status_code=204,
+            )
+
+        self.assert_deleted_groups(errors + slow_queries)
+        assert Group.objects.filter(id=metric.id, status=GroupStatus.RESOLVED).exists()

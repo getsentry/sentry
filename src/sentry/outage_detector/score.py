@@ -70,7 +70,12 @@ def score_window(
         baseline=baseline,
         score=score,
         share=share,
-        abnormal=passes >= settings.abnormal_score and share_passes >= suspect_share / 2,
+        abnormal=suspect
+        or (
+            failing >= settings.abnormal_min_failing_orgs
+            and passes >= settings.abnormal_score
+            and share_passes >= suspect_share / 2
+        ),
         suspect=suspect,
         fast_confirm=(
             suspect

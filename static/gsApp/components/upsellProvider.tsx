@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
@@ -7,8 +8,8 @@ import {toast} from '@sentry/scraps/toast';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
@@ -171,7 +172,7 @@ export function UpsellProvider({
             )}
           </TrialStarter>
         )}
-        header={<h4>{t('Your trial is about to start')}</h4>}
+        header={t('Your trial is about to start')}
       >
         {({open}) =>
           children({
@@ -209,7 +210,10 @@ export function UpsellProvider({
                 const baseUrl = subscription.canSelfServe
                   ? `/checkout/${organization.slug}/`
                   : `/settings/${organization.slug}/billing/overview/`;
-                navigate(`${normalizeUrl(baseUrl)}?referrer=upsell-${source}`);
+                navigate({
+                  pathname: normalizeUrl(baseUrl),
+                  search: qs.stringifySearch({referrer: `upsell-${source}`}),
+                });
               }
             } else {
               if (triggerMemberRequests) {

@@ -72,7 +72,11 @@ from sentry.seer.endpoints.seer_rpc import (
 )
 from sentry.seer.endpoints.utils import accept_organization_id_param, map_org_id_param
 from sentry.seer.fetch_issues import by_error_type, by_function_name, by_text_query, utils
-from sentry.seer.public_caller import bind_public_seer_caller
+from sentry.seer.public_caller import (
+    ISSUE_SCOPED_METHODS,
+    bind_public_seer_caller,
+    issue_result_accessible,
+)
 from sentry.utils import metrics
 from sentry.utils.env import in_test_environment
 from sentry.viewer_context import get_viewer_context, observe_viewer_context_propagation
@@ -178,25 +182,6 @@ public_project_seer_method_registry: dict[str, SeerRpcMethod] = {
 }
 
 
-# Org-level methods keyed by ``issue_id``/``event_id`` whose responses are
-# project-scoped (commit messages, PR titles/bodies/URLs, author emails, full event
-# payloads, issue details). The org registry only checks org membership and resolves
-# the issue scoped to the org (see ``_resolve_seer_group``), so these are additionally
-# gated on access to the *resolved* issue's project. A caller without that access gets
-# the same response as a missing issue (``None``) so we don't leak whether an issue
-# exists in a project they cannot see; this matches these methods' existing not-found
-# contract. Every one of these responses carries ``project_id``, which is what the gate
-# checks against.
-_issue_scoped_org_methods: frozenset[str] = frozenset(
-    {
-        "get_issue_committers",
-        "get_issue_ownership",
-        "get_issue_details",
-        "get_event_details",
-    }
-)
-
-
 class SeerRpcPermission(OrganizationPermission):
     # Seer RPCs uses POST requests but is actually read only
     # So relax the permissions here.
@@ -275,8 +260,7 @@ class OrganizationSeerRpcEndpoint(OrganizationEndpoint):
             )
             return None
 
-        project = Project.objects.get_from_cache(id=result.project_id)
-        if not request.access.has_project_access(project):
+        if not issue_result_accessible(request.access, result):
             metrics.incr(
                 "seer.org_rpc.issue_scoped_authz",
                 tags={"method": method_name, "outcome": "access_denied"},
@@ -303,7 +287,7 @@ class OrganizationSeerRpcEndpoint(OrganizationEndpoint):
             # intended. Binding the member's access keeps them to the member's projects.
             with bind_public_seer_caller(request.access):
                 result = method(**arguments)
-            if method_name in _issue_scoped_org_methods:
+            if method_name in ISSUE_SCOPED_METHODS:
                 result = self._filter_issue_scoped_result(request, method_name, result)
             return _serialize_result(result)
 

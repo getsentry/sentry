@@ -15,6 +15,7 @@ from sentry.utils.http import (
     BodyWithLength,
     ChunkedEncodingDecoder,
     absolute_uri,
+    absolute_uri_for_logging,
     get_origins,
     is_valid_ip,
     is_valid_origin,
@@ -41,6 +42,52 @@ class AbsoluteUriTest(unittest.TestCase):
             absolute_uri("https://orgslug.sentry.io/foo/bar", url_prefix="http://foobar/")
             == "https://orgslug.sentry.io/foo/bar"
         )
+
+
+class TestAbsoluteUriForLogging:
+    def test_filters_listed_values(self) -> None:
+        request = RequestFactory().get(
+            "/extensions/github/setup/",
+            {"code": "abc123", "state": "xyz789", "installation_id": "42"},
+        )
+        assert (
+            absolute_uri_for_logging(request) == "http://testserver/extensions/github/setup/"
+            "?code=[Filtered]&state=[Filtered]&installation_id=42"
+        )
+
+    def test_filters_other_listed_values(self) -> None:
+        request = RequestFactory().get(
+            "/extensions/bitbucket_server/setup/",
+            {"oauth_token": "abc123", "oauth_verifier": "xyz789"},
+        )
+        assert (
+            absolute_uri_for_logging(request)
+            == "http://testserver/extensions/bitbucket_server/setup/"
+            "?oauth_token=[Filtered]&oauth_verifier=[Filtered]"
+        )
+
+    def test_filters_repeated_and_encoded_keys(self) -> None:
+        request = RequestFactory().get("/callback/?Access_Token=a&%63ode=b&code=c&code")
+        assert (
+            absolute_uri_for_logging(request)
+            == "http://testserver/callback/?Access_Token=[Filtered]&%63ode=[Filtered]"
+            "&code=[Filtered]&code=[Filtered]"
+        )
+
+    def test_keeps_other_params_as_sent(self) -> None:
+        request = RequestFactory().get("/callback/?q=a%20b%2Fc&code=secret&x=%FF")
+        assert (
+            absolute_uri_for_logging(request)
+            == "http://testserver/callback/?q=a%20b%2Fc&code=[Filtered]&x=%FF"
+        )
+
+    def test_keeps_url_without_oauth_values(self) -> None:
+        request = RequestFactory().get("/api/0/organizations/", {"query": "a b", "cursor": "0:0:0"})
+        assert absolute_uri_for_logging(request) == request.build_absolute_uri()
+
+    def test_keeps_url_without_query(self) -> None:
+        request = RequestFactory().get("/api/0/organizations/")
+        assert absolute_uri_for_logging(request) == "http://testserver/api/0/organizations/"
 
 
 class GetOriginsTestCase(TestCase):

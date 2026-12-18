@@ -12,6 +12,7 @@ export function InboxItemFixture({
   return {
     id: '1',
     subject,
+    isArchived: false,
     subtitle: 'Assigned to you',
     url: `https://sentry.example.com/organizations/org-slug/inbox/${subject.type}/${subject.id}/`,
     eventTypes: ['issue.user_assigned'],

@@ -8,7 +8,7 @@ import {Input} from '@sentry/scraps/input';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
@@ -68,13 +68,13 @@ export function DatadogPatConnectModal({
 
   return (
     <form onSubmit={handleSubmit}>
-      <Header>
-        <Heading as="h4">
-          {isReauth
+      <Header
+        title={
+          isReauth
             ? t('Reconnect Datadog (Personal Access Token)')
-            : t('Connect Datadog (Personal Access Token)')}
-        </Heading>
-      </Header>
+            : t('Connect Datadog (Personal Access Token)')
+        }
+      />
       <Body>
         <Stack gap="md">
           <Stack gap="xs">

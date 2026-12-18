@@ -1249,6 +1249,27 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('token values', () => {
+    it('skips hidden value suggestions when navigating with the keyboard', async () => {
+      render(<SearchQueryBuilder {...defaultProps} initialQuery="browser.name:" />);
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+      );
+      await userEvent.keyboard('fir');
+
+      const firefox = await screen.findByRole('option', {name: 'Firefox'});
+      expect(screen.queryByRole('option', {name: 'Edge'})).not.toBeInTheDocument();
+
+      await userEvent.keyboard('{ArrowUp}');
+      expect(screen.getByRole('combobox', {name: 'Edit filter value'})).toHaveAttribute(
+        'aria-activedescendant',
+        firefox.id
+      );
+      await userEvent.keyboard('{Enter}');
+      expect(
+        await screen.findByRole('row', {name: 'browser.name:Firefox'})
+      ).toBeInTheDocument();
+    });
+
     it('supports grouped token value suggestions', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="assigned:me" />);
       await userEvent.click(

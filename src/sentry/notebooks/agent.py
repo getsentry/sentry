@@ -160,7 +160,8 @@ def start_execution_run(
     client.category_key = SEER_CATEGORY_KEY
     client.category_value = str(execution.block.notebook_id)
     client.is_interactive = is_query
-    client.enable_code_mode_tools = "only" if is_query else "off"
+    client.enable_code_mode_tools = "only"
+    client.code_mode_read_only = not is_query
     client.enable_coding = False
     client.enable_embeds = is_query
     client.enable_streaming = True

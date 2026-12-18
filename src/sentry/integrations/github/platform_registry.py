@@ -68,6 +68,7 @@ class DetectedPlatform(TypedDict):
     bytes: int  # Bytes of code in that language
     confidence: str  # "high" (framework detected) or "medium" (language only)
     priority: int  # Higher = more relevant for onboarding
+    paths: list[str]  # Repo-relative dirs where the framework matched ("" = root)
 
 
 class DetectorRule(TypedDict, total=False):
