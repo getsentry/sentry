@@ -486,9 +486,7 @@ export default function IntegrationOrganizationLink() {
     <NarrowLayout>
       <SentryDocumentTitle title={t('Choose Installation Organization')} />
       <h3>{t('Finish integration installation')}</h3>
-      {integrationSlug === 'github' && installationId && (
-        <GitHubInstallationCallout installationId={installationId} />
-      )}
+      {integrationSlug === 'github' && installationId && <GitHubInstallationCallout />}
       <p>
         {tct(
           `Please pick a specific [organization:organization] to link with
