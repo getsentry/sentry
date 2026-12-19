@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import zlib
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, get_args, get_origin
 
 import msgspec
@@ -22,10 +22,10 @@ from sentry.anomaly_detection.contracts import (
     Episode,
     EpisodeAction,
     Hour,
-    Metric,
     Minute,
     SeriesKey,
     SeriesRow,
+    SeriesSlice,
     Signal,
     hour_of,
 )
@@ -42,14 +42,9 @@ from sentry.anomaly_detection.evaluation.rate_shifts import (
     RateShiftTrackerConfig,
 )
 from sentry.anomaly_detection.evaluation.series import build
-from sentry.anomaly_detection.streaming.aggregate import MINUTE_MS
+from sentry.anomaly_detection.streaming.aggregate import MINUTE_MS, slice_rows
 from sentry.anomaly_detection.streaming.episodes import EpisodeEvent, EpisodeValues
-from sentry.anomaly_detection.streaming.history import (
-    ZERO_WHEN_IDLE,
-    HistoryState,
-    PartitionHistory,
-    SeriesWindow,
-)
+from sentry.anomaly_detection.streaming.history import HistoryState, PartitionHistory
 
 # Every signal a detector watches or needs to judge one it watches.
 _DETECTED_SIGNALS = frozenset(
@@ -62,12 +57,7 @@ _DETECTED_SIGNALS = frozenset(
     }
 )
 # What a service that serves requests always has, if only as zeros.
-_SERVICE_TOTALS = (
-    (Signal.REQUESTS, Metric.COUNT),
-    (Signal.REQUESTS, Metric.COUNT_SAMPLE),
-    (Signal.ERRORS, Metric.COUNT),
-    (Signal.FAILED_REQUESTS, Metric.COUNT),
-)
+_SERVICE_TOTALS = (Signal.REQUESTS, Signal.ERRORS, Signal.FAILED_REQUESTS)
 
 # Made up, and unrelated to any real organization.
 _FAKE_ORGANIZATION_IDS = (90210417, 90233861, 90275092, 90318654, 90346170, 90389523, 90402738)
@@ -83,39 +73,21 @@ def rate_shift_window_minutes(config: RateShiftTrackerConfig) -> int:
     return config.before_min + config.after_min
 
 
-def minute_rows(windows: Sequence[SeriesWindow]) -> Iterator[SeriesRow[Minute]]:
-    """Combine buckets into minutes. A minute with an unknown bucket is unknown.
-
-    Counts add up, and failure rates average weighted by their slice's count, which has to
-    be among the windows. Windows have to start on a minute.
-    """
-    by_key = {window.key: window for window in windows}
-    for window in windows:
-        is_count = window.key.metric in ZERO_WHEN_IDLE
-        assert is_count or window.key.metric == Metric.FAILURE_RATE
-        counts = by_key[window.key.slice.series(Metric.COUNT)].values if not is_count else []
-        per_minute = MINUTE_MS // window.width_ms
-        for index in range(0, len(window.values), per_minute):
-            values = window.values[index : index + per_minute]
-            minute = Minute(window.start + timedelta(minutes=index // per_minute))
-            value = (
-                _total(values) if is_count else _average(values, counts[index : index + per_minute])
-            )
-            yield SeriesRow(minute, window.key, value)
-
-
-def _total(values: list[float | None]) -> float | None:
-    known = [value for value in values if value is not None]
-    return sum(known) if len(known) == len(values) else None
-
-
-def _average(values: list[float | None], weights: list[float | None]) -> float | None:
-    total = _total(weights)
-    if not total:
-        return None
-    if len(values) == 1:
-        return values[0]
-    return sum(v * w for v, w in zip(values, weights) if v is not None and w) / total
+def minute_rows(
+    history: PartitionHistory, slices: Iterable[SeriesSlice]
+) -> Iterator[SeriesRow[Minute]]:
+    """The slices' values for each minute of the history, which has to end on a minute."""
+    end_ms = history.complete_before_ms
+    assert end_ms is not None
+    minutes = [
+        (start_ms, Minute(datetime.fromtimestamp(start_ms / 1000, UTC)))
+        for start_ms in range(end_ms - history.window_ms, end_ms, MINUTE_MS)
+    ]
+    for key in slices:
+        for start_ms, minute in minutes:
+            totals = history.totals(key, start_ms, start_ms + MINUTE_MS)
+            for _, series_key, value in slice_rows(minute, key, totals):
+                yield SeriesRow(minute, series_key, value)
 
 
 @dataclass
@@ -164,7 +136,7 @@ class Detectors:
 
         Episodes in the result are updated by later steps.
         """
-        series = build(minute_rows(self._windows(history)))
+        series = build(minute_rows(history, self._slices(history)))
         baseline = Baseline({})
         deviations = DeviationTracker(series, baseline, state=self.deviations)
         rate_shifts = RateShiftTracker(series, baseline, config, state=self.rate_shifts)
@@ -181,27 +153,27 @@ class Detectors:
         actions.extend(rate_shifts.step(minute))
         return actions
 
-    def _windows(self, history: PartitionHistory) -> list[SeriesWindow]:
-        # The history has no series for a total until something arrives for it. Include the
+    def _slices(self, history: PartitionHistory) -> set[SeriesSlice]:
+        if history.width_ms is None:
+            return set()
+        slices = {key for key in history.keys() if key.signal in _DETECTED_SIGNALS}
+        # The history has no slice for a total until something arrives for it. Include the
         # zeros, so that a service's first errors are judged against having had none. Keep
         # them for a service that has stopped serving until that episode ends.
         services = {
             (key.project_id, key.env)
-            for key in history.keys()
+            for key in slices
             if key.signal == Signal.REQUESTS and not key.dim_value
         } | {
             (key.project_id, key.env)
             for key, state in self.deviations.series_states.items()
             if key.signal == Signal.REQUESTS and state.active_episode
         }
-        return history.windows(
-            lambda key: key.signal in _DETECTED_SIGNALS,
-            also=[
-                SeriesKey(project_id, env, signal, metric)
-                for project_id, env in services
-                for signal, metric in _SERVICE_TOTALS
-            ],
-        )
+        return slices | {
+            SeriesSlice(project_id, env, signal)
+            for project_id, env in services
+            for signal in _SERVICE_TOTALS
+        }
 
     @staticmethod
     def _forget_idle(

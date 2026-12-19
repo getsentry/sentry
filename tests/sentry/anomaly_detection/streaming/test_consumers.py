@@ -151,8 +151,9 @@ def test_aggregate_strategy_produces_closed_buckets_then_commits_low_water() -> 
 
     bucket, progress = _drain(storage, Partition(buckets, 0))
     assert bucket.key == b"42"
-    closed = SeriesMessage.parse_raw(bucket.value).bucket
+    closed = SeriesMessage.parse_raw(bucket.value).partial
     assert closed is not None
+    assert closed.source == Source(topic="ad2-observations", partition=0)
     key = SeriesKey(42, "", Signal.ERRORS, Metric.COUNT)
     assert closed.rows() == [SeriesRow(utc_minute(2024, 1, 8, 12), key, 1.0)]
     assert SeriesMessage.parse_raw(progress.value).progress == Progress(

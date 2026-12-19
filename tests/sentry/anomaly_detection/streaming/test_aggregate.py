@@ -1,18 +1,28 @@
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, Signal, utc_minute
+from sentry.anomaly_detection.contracts import (
+    Metric,
+    SeriesKey,
+    SeriesRow,
+    SeriesSlice,
+    Signal,
+    utc_minute,
+)
 from sentry.anomaly_detection.streaming.aggregate import (
     AggregatorState,
+    ClosedSlice,
     PartitionState,
-    ProjectBucket,
     SeriesMessage,
+    Totals,
     bucket_width_ms,
-    by_project_bucket,
     closed_progress,
+    project_partials,
+    slice_rows,
 )
 from sentry.anomaly_detection.streaming.observation import Kind, Observation, Progress, Source
 from sentry.anomaly_detection.streaming.watermark import Sources
@@ -72,6 +82,10 @@ def _row(
     return SeriesRow(start, SeriesKey(1, "prod", signal, metric, dim), value)
 
 
+def _rows(closed: Iterable[ClosedSlice]) -> list[SeriesRow[datetime]]:
+    return [row for closed_slice in closed for row in slice_rows(*closed_slice)]
+
+
 def test_closes_a_bucket_once_the_watermark_passes_its_lateness() -> None:
     state = _state()
     observations = [_error(5, release="1.0"), _segment(6), _segment(7, status=503)]
@@ -81,7 +95,7 @@ def test_closes_a_bucket_once_the_watermark_passes_its_lateness() -> None:
     assert state.close(LATENESS) == []
 
     state.apply_progress(2, _progress(60 + 90))
-    rows = state.close(LATENESS)
+    rows = _rows(state.close(LATENESS))
 
     assert rows == [
         _row(START, Signal.ENDPOINTS, Metric.COUNT, 4.0, dim="/checkout"),
@@ -115,7 +129,7 @@ def test_skips_offsets_already_applied() -> None:
     assert not state.apply_observations(4, _at(10), [_error(5)])
     assert state.apply_observations(5, _at(10), [_error(5)])
     assert not state.apply_observations(5, _at(10), [_error(5)])
-    assert [p.count for p in state.open[0].partials] == [1.0]
+    assert [p.totals.weight for p in state.open[0].partials] == [1.0]
 
 
 def test_low_water_is_the_earliest_offset_feeding_an_open_bucket() -> None:
@@ -146,16 +160,16 @@ def test_restoring_a_dump_and_replaying_loses_and_repeats_nothing(stop_after: in
         (500, _progress(500)),
     ]
 
-    def run(state: AggregatorState, start: int, stop: int) -> list[SeriesRow[datetime]]:
-        rows: list[SeriesRow[datetime]] = []
+    def run(state: AggregatorState, start: int, stop: int) -> list[ClosedSlice]:
+        closed: list[ClosedSlice] = []
         partition = state.partitions[0]
         for offset, (seconds, message) in list(enumerate(messages))[start:stop]:
             if isinstance(message, Progress):
                 partition.apply_progress(offset, message)
             else:
                 partition.apply_observations(offset, _at(seconds), message)
-            rows += partition.close(LATENESS)
-        return rows
+            closed += partition.close(LATENESS)
+        return closed
 
     uninterrupted = AggregatorState(source_topics=["events"])
     uninterrupted.assign({0: 0})
@@ -163,15 +177,15 @@ def test_restoring_a_dump_and_replaying_loses_and_repeats_nothing(stop_after: in
 
     before = AggregatorState(source_topics=["events"])
     before.assign({0: 0})
-    rows = run(before, 0, stop_after + 1)
+    closed = run(before, 0, stop_after + 1)
     restored = AggregatorState.parse_raw(before.json())
     assert restored == before
 
     # Resume from the committed low-water offset, which replays what's already applied.
     restored.assign({0: 0})
-    rows += run(restored, restored.partitions[0].low_water(), len(messages))
+    closed += run(restored, restored.partitions[0].low_water(), len(messages))
 
-    assert rows == expected
+    assert closed == expected
     assert restored.partitions[0].late == uninterrupted.partitions[0].late == 1
 
 
@@ -187,19 +201,34 @@ def test_assign_keeps_retained_partitions_and_starts_new_ones_at_their_offset() 
     assert state.partitions[2] == _state(next_offset=40)
 
 
-def test_project_buckets_group_rows_and_round_trip() -> None:
-    rows: list[SeriesRow[datetime]] = [
-        _row(START, Signal.ERRORS, Metric.COUNT, 1.0),
-        _row(START, Signal.ENDPOINTS, Metric.FAILURE_RATE, None, dim="/checkout"),
-        SeriesRow(START, SeriesKey(2, "", Signal.ERRORS, Metric.COUNT), 3.0),
+def test_project_partials_group_slices_and_round_trip() -> None:
+    source = Source(topic="ad2-observations", partition=3)
+    errors = SeriesSlice(1, "prod", Signal.ERRORS)
+    checkout = SeriesSlice(1, "prod", Signal.ENDPOINTS, "/checkout")
+    other = SeriesSlice(2, "", Signal.ERRORS)
+    closed = [
+        ClosedSlice(START, errors, Totals(1.0, 1)),
+        ClosedSlice(START, checkout, Totals(4.0, 2, 1.0)),
+        ClosedSlice(START, other, Totals(3.0, 3)),
     ]
 
-    project_buckets = by_project_bucket(rows, 60_000)
+    partials = project_partials(closed, source, 60_000)
 
-    assert [(b.project_id, b.start) for b in project_buckets] == [(1, START), (2, START)]
-    restored = [ProjectBucket.parse_raw(b.json()) for b in project_buckets]
-    assert [row for b in restored for row in b.rows()] == rows
-    assert {b.width_ms for b in restored} == {60_000}
+    assert [(p.project_id, p.start, p.source, p.width_ms) for p in partials] == [
+        (1, START, source, 60_000),
+        (2, START, source, 60_000),
+    ]
+    assert partials[0].slices == [(errors, Totals(1.0, 1)), (checkout, Totals(4.0, 2, 1.0))]
+    raw = [SeriesMessage(partial=p).json(exclude_none=True) for p in partials]
+    assert [SeriesMessage.parse_raw(message).partial for message in raw] == partials
+
+
+def test_totals_merge_into_a_weighted_failure_rate() -> None:
+    merged = Totals(2.0, 2, 2.0).merge(Totals(6.0, 1, 0.0))
+
+    assert merged == Totals(8.0, 3, 2.0)
+    assert merged.value(Metric.FAILURE_RATE) == 0.25
+    assert Totals().value(Metric.FAILURE_RATE) is None
 
 
 def test_sub_minute_buckets() -> None:
@@ -208,7 +237,7 @@ def test_sub_minute_buckets() -> None:
 
     state.apply_progress(1, _progress(30 + 90))
 
-    assert state.close(LATENESS) == [
+    assert _rows(state.close(LATENESS)) == [
         _row(START, Signal.ERRORS, Metric.COUNT, 1.0),
         _row(START + timedelta(seconds=15), Signal.ERRORS, Metric.COUNT, 2.0),
     ]
@@ -221,7 +250,7 @@ def test_fresh_state_treats_buckets_before_its_first_as_closed() -> None:
     state.apply_observations(8, _at(131), [_error(10), _error(126)])
 
     assert state.late == 1
-    assert [p.count for p in state.open[0].partials] == [2.0]
+    assert [p.totals.weight for p in state.open[0].partials] == [2.0]
 
 
 def test_drops_observations_far_in_the_future() -> None:
@@ -257,12 +286,3 @@ def test_closing_advances_without_any_data() -> None:
     assert state.closed_before == START + timedelta(minutes=1)
     progress = closed_progress(state, Source(topic="ad2-observations", partition=3), 8)
     assert progress == _progress(60, topic="ad2-observations", partition=3, partitions=8)
-
-
-def test_series_message_keeps_missing_values() -> None:
-    rows = [_row(START, Signal.ENDPOINTS, Metric.FAILURE_RATE, None, dim="/checkout")]
-    (bucket,) = by_project_bucket(rows, 60_000)
-
-    raw = SeriesMessage(bucket=bucket).json(exclude_none=True)
-
-    assert SeriesMessage.parse_raw(raw).bucket == bucket

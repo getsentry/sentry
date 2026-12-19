@@ -15,22 +15,27 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     SeriesRow,
+    SeriesSlice,
     Signal,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTrackerConfig
-from sentry.anomaly_detection.streaming.aggregate import ProjectBucket, SeriesMessage
+from sentry.anomaly_detection.streaming.aggregate import (
+    ProjectPartial,
+    SeriesMessage,
+    Totals,
+    slice_rows,
+)
 from sentry.anomaly_detection.streaming.consumers import DetectEpisodes
 from sentry.anomaly_detection.streaming.detect import (
     Detectors,
     DetectorState,
     fake_organization_id,
-    minute_rows,
     rate_shift_window_minutes,
 )
 from sentry.anomaly_detection.streaming.episodes import EpisodeEvent, EpisodeMessage
-from sentry.anomaly_detection.streaming.history import HistoryState, SeriesWindow
+from sentry.anomaly_detection.streaming.history import HistoryState
 from sentry.anomaly_detection.streaming.observation import Progress, Source
 
 START = utc_minute(2024, 1, 8, 12)
@@ -38,25 +43,25 @@ START_MS = int(START.timestamp()) * 1000
 MINUTE = timedelta(minutes=1)
 MINUTE_MS = 60_000
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
-REQUEST_SAMPLES = REQUESTS._replace(metric=Metric.COUNT_SAMPLE)
-ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
-FAILED = SeriesKey(1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT)
+ERRORS = SeriesSlice(1, "prod", Signal.ERRORS)
+FAILED = SeriesSlice(1, "prod", Signal.FAILED_REQUESTS)
 ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
-CHECKOUT = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.COUNT, "/checkout")
-CHECKOUT_SAMPLES = CHECKOUT._replace(metric=Metric.COUNT_SAMPLE)
-CHECKOUT_FAILURES = CHECKOUT._replace(metric=Metric.FAILURE_RATE)
+CHECKOUT = SeriesSlice(1, "prod", Signal.ENDPOINTS, "/checkout")
+CHECKOUT_FAILURES = CHECKOUT.series(Metric.FAILURE_RATE)
 CONFIG = RateShiftTrackerConfig()
 WINDOW = rate_shift_window_minutes(CONFIG)
 
-type Values = dict[SeriesKey, float]
+type Traffic = dict[SeriesSlice, Totals]
 
 
 def _traffic(
     requests: float = 1000.0, errors: float = 20.0, checkout_failures: float = 1 / 64
-) -> Values:
-    values = {REQUESTS: requests, REQUEST_SAMPLES: requests}
-    values |= {CHECKOUT: 128.0, CHECKOUT_SAMPLES: 128.0, CHECKOUT_FAILURES: checkout_failures}
-    return values | ({ERRORS: errors} if errors else {})
+) -> Traffic:
+    traffic = {
+        REQUESTS.slice: Totals(requests, int(requests)),
+        CHECKOUT: Totals(128.0, 128, 128.0 * checkout_failures),
+    }
+    return traffic | ({ERRORS: Totals(errors, int(errors))} if errors else {})
 
 
 # A spike, a failing endpoint, a rise too small to be a spike, then silence.
@@ -77,34 +82,46 @@ def _minute(index: int) -> Minute:
     return Minute(START + index * MINUTE)
 
 
-def _progress(minute: int) -> SeriesMessage:
+def _progress(minute: int, shard: int = 0, shards: int = 1) -> SeriesMessage:
     return SeriesMessage(
         progress=Progress(
-            source=Source(topic="obs", partition=0),
+            source=Source(topic="obs", partition=shard),
             through_ms=START_MS + minute * MINUTE_MS,
-            source_partitions=1,
+            source_partitions=shards,
         )
     )
 
 
 def _messages(
-    timeline: list[Values], buckets_per_minute: int = 1, progress_every: int = 1
+    timeline: list[Traffic],
+    buckets_per_minute: int = 1,
+    progress_every: int = 1,
+    shards: int = 1,
 ) -> list[SeriesMessage]:
-    messages = [_progress(0)]
-    for minute, values in enumerate(timeline):
-        for index in range(buckets_per_minute if values else 0):
-            bucket = ProjectBucket(
+    """Each minute's traffic split evenly over its buckets and the aggregator's partitions."""
+    messages = [_progress(0, shard, shards) for shard in range(shards)]
+    parts = buckets_per_minute * shards
+    for minute, traffic in enumerate(timeline):
+        for index in range(parts if traffic else 0):
+            partial = ProjectPartial(
+                source=Source(topic="obs", partition=index % shards),
                 project_id=1,
-                start=_minute(minute) + index * MINUTE / buckets_per_minute,
+                start=_minute(minute) + index // shards * MINUTE / buckets_per_minute,
                 width_ms=MINUTE_MS // buckets_per_minute,
-                values=[
-                    (key, value / buckets_per_minute if key.metric.is_count else value)
-                    for key, value in values.items()
+                # The samples add back up, whatever it divides into.
+                slices=[
+                    (
+                        key,
+                        Totals(
+                            t.weight / parts, (t.samples + index) // parts, t.failed_weight / parts
+                        ),
+                    )
+                    for key, t in traffic.items()
                 ],
             )
-            messages.append(SeriesMessage(bucket=bucket))
+            messages.append(SeriesMessage(partial=partial))
         if (minute + 1) % progress_every == 0:
-            messages.append(_progress(minute + 1))
+            messages += [_progress(minute + 1, shard, shards) for shard in range(shards)]
     return messages
 
 
@@ -119,15 +136,15 @@ def _feed(
 ) -> list[EpisodeEvent]:
     events = []
     for offset, message in messages:
-        if message.bucket is not None:
-            state.history.partitions[0].apply_bucket(offset, message.bucket)
+        if message.partial is not None:
+            state.history.partitions[0].apply_partial(offset, message.partial)
         elif message.progress is not None:
             if state.history.partitions[0].apply_progress(offset, message.progress):
                 events.extend(state.advance(0, CONFIG))
     return events
 
 
-def _run(timeline: list[Values]) -> list[EpisodeEvent]:
+def _run(timeline: list[Traffic]) -> list[EpisodeEvent]:
     return _feed(_state(), enumerate(_messages(timeline)))
 
 
@@ -159,13 +176,16 @@ def test_detects_each_kind_of_episode() -> None:
 
 def test_matches_the_organization_evaluator() -> None:
     # The collector reports zeros where a stream has no message.
-    idle: Values = {REQUESTS: 0.0, REQUEST_SAMPLES: 0.0, ERRORS: 0.0, FAILED: 0.0}
-    idle |= {CHECKOUT: 0.0, CHECKOUT_SAMPLES: 0.0}
+    idle: Traffic = dict.fromkeys((REQUESTS.slice, ERRORS, FAILED, CHECKOUT), Totals())
     evaluator = OrgEvaluator(mock.Mock(), projects=[1])
     expected: list[EpisodeEvent] = []
-    for index, values in enumerate(TIMELINE):
+    for index, traffic in enumerate(TIMELINE):
         minute = _minute(index)
-        rows = [SeriesRow(minute, key, value) for key, value in (idle | values).items()]
+        rows = [
+            SeriesRow(minute, row.key, row.value)
+            for key, totals in (idle | traffic).items()
+            for row in slice_rows(minute, key, totals)
+        ]
         expected.extend(
             EpisodeEvent.from_action(fake_organization_id(1), action, minute, episode)
             for action, episode in evaluator._evaluate_measurements(minute, rows)
@@ -175,11 +195,14 @@ def test_matches_the_organization_evaluator() -> None:
     assert _run(TIMELINE) == expected
 
 
-@pytest.mark.parametrize(("buckets_per_minute", "progress_every"), [(4, 1), (1, 90), (4, 90)])
-def test_bucket_width_and_watermark_jumps_dont_change_the_episodes(
-    buckets_per_minute: int, progress_every: int
+@pytest.mark.parametrize(
+    ("buckets_per_minute", "progress_every", "shards"),
+    [(4, 1, 1), (1, 90, 1), (1, 1, 2), (4, 90, 2)],
+)
+def test_how_buckets_arrive_doesnt_change_the_episodes(
+    buckets_per_minute: int, progress_every: int, shards: int
 ) -> None:
-    messages = _messages(TIMELINE, buckets_per_minute, progress_every)
+    messages = _messages(TIMELINE, buckets_per_minute, progress_every, shards)
 
     assert _feed(_state(), enumerate(messages)) == _run(TIMELINE)
 
@@ -228,7 +251,7 @@ def test_silence_outlasting_the_history_stays_open_until_it_expires() -> None:
 
 
 def test_an_episode_on_a_series_that_goes_idle_expires_with_its_history() -> None:
-    gone = {key: value for key, value in _traffic().items() if not key.dim_value}
+    gone = {key: totals for key, totals in _traffic().items() if key != CHECKOUT}
     failing = _traffic(checkout_failures=0.5)
 
     events = _run([_traffic()] * 90 + [failing] * 5 + [gone] * (WINDOW + 5))
@@ -245,20 +268,6 @@ def test_fake_organizations_are_stable_and_shared_between_projects() -> None:
 
     assert organization_ids == [fake_organization_id(project_id) for project_id in range(1, 101)]
     assert len(set(organization_ids)) == 7
-
-
-def test_minutes_total_counts_and_weight_failure_rates_by_them() -> None:
-    windows = [
-        SeriesWindow(CHECKOUT, START, 30_000, [None, 1.0, 2.0, 6.0, 0.0, 4.0, 0.0, 0.0]),
-        SeriesWindow(
-            CHECKOUT_FAILURES, START, 30_000, [None, 1.0, 1.0, 0.5, None, 0.5, None, None]
-        ),
-    ]
-
-    rows = list(minute_rows(windows))
-
-    assert [row.value for row in rows if row.key == CHECKOUT] == [None, 8.0, 4.0, 0.0]
-    assert [row.value for row in rows if row.key == CHECKOUT_FAILURES] == [None, 0.625, 0.5, None]
 
 
 def test_strategy_produces_episodes_then_progress_and_commits_low_water() -> None:
@@ -296,6 +305,6 @@ def test_strategy_produces_episodes_then_progress_and_commits_low_water() -> Non
     assert progress.through_ms == int(minute_end.timestamp()) * 1000
     oldest = _minute(len(TIMELINE) - WINDOW)
     low_water = next(
-        offset for offset, m in enumerate(messages) if m.bucket and m.bucket.start == oldest
+        offset for offset, m in enumerate(messages) if m.partial and m.partial.start == oldest
     )
     commit.assert_called_once_with({Partition(buckets, 0): low_water}, force=False)

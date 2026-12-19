@@ -4,11 +4,11 @@
 translate what AD2 measures into observations and produce them to
 `ad2-observations`: one message per input message that has any, keyed by project
 ID. `ad2-log-observations` reads that topic and logs each observation, and
-`ad2-aggregate-observations` aggregates it into series values per time bucket (1/N of
-a minute) and produces each closed bucket to `ad2-series-buckets`, one message per
-project and bucket. `ad2-log-series-buckets` logs those values.
+`ad2-aggregate-observations` aggregates it into totals per time bucket (1/N of a
+minute) and produces each closed bucket to `ad2-series-buckets`, one message per
+project and bucket. `ad2-log-series-buckets` logs their values.
 
-`ad2-detect-episodes` keeps the last few hours of each series from them, checks each
+`ad2-detect-episodes` merges those into the last few hours of each series, checks each
 minute for anomalies as it completes, and produces changes to episodes to
 `ad2-episodes`, keyed by organization ID (a fake one for now). `ad2-log-episodes` logs
 those.
@@ -47,8 +47,8 @@ from sentry.anomaly_detection.streaming.aggregate import (
     AggregatorState,
     SeriesMessage,
     bucket_width_ms,
-    by_project_bucket,
     closed_progress,
+    project_partials,
 )
 from sentry.anomaly_detection.streaming.detect import DetectorState, rate_shift_window_minutes
 from sentry.anomaly_detection.streaming.episodes import EPISODES_TOPIC, EpisodeMessage
@@ -408,13 +408,13 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
         offsets: dict[Partition, int] = {}
         for index, partition_state in self.state.partitions.items():
             closed_before = partition_state.closed_before
-            rows = partition_state.close(self.lateness)
-            for project_bucket in by_project_bucket(rows, partition_state.width_ms):
-                key = str(project_bucket.project_id).encode("ascii")
-                payload = self._payload(key, SeriesMessage(bucket=project_bucket))
+            closed = partition_state.close(self.lateness)
+            source = Source(topic=self.input_topic.name, partition=index)
+            for partial in project_partials(closed, source, partition_state.width_ms):
+                key = str(partial.project_id).encode("ascii")
+                payload = self._payload(key, SeriesMessage(partial=partial))
                 futures.append(self.producer.produce(self.output_topic, payload))
             if partition_state.closed_before != closed_before:
-                source = Source(topic=self.input_topic.name, partition=index)
                 progress = closed_progress(partition_state, source, self.input_partitions)
                 payload = self._payload(None, SeriesMessage(progress=progress))
                 for output_index in range(self.output_partitions):
@@ -481,15 +481,16 @@ def _log_series_message(message: Message[KafkaPayload]) -> None:
     decoded = SeriesMessage.parse_raw(message.payload.value)
     if decoded.progress is not None:
         logger.info("ad2.series_progress", extra=decoded.progress.dict())
-    project_bucket = decoded.bucket
-    if project_bucket is None:
+    partial = decoded.partial
+    if partial is None:
         return
-    for row in project_bucket.rows():
+    for row in partial.rows():
         logger.info(
             "ad2.series_bucket",
             extra={
                 "start": row.ts.isoformat(),
-                "width_ms": project_bucket.width_ms,
+                "width_ms": partial.width_ms,
+                "source_partition": partial.source.partition,
                 "series": str(row.key),
                 "value": row.value,
             },
@@ -545,8 +546,8 @@ class DetectEpisodes(ProcessingStrategy[KafkaPayload]):
         except Exception:
             logger.exception("ad2.detect.decode_failed")
             return
-        if decoded.bucket is not None:
-            history.apply_bucket(value.offset, decoded.bucket)
+        if decoded.partial is not None:
+            history.apply_partial(value.offset, decoded.partial)
         elif decoded.progress is not None and history.apply_progress(
             value.offset, decoded.progress
         ):

@@ -1,17 +1,21 @@
-"""Aggregate observations into per-bucket series values.
+"""Aggregate observations into per-bucket partial totals.
 
 Aggregation is the first stateful step: it buckets observations by event time per
-series, and once a bucket is complete it emits the bucket's values as `SeriesRow`s,
-the same rows the polling version collects from Snuba. The consumer sends them on as
-one `ProjectBucket` per project and bucket.
+slice, and once a bucket is complete it emits each slice's `Totals`. The consumer sends
+them on as one `ProjectPartial` per project and bucket.
+
+They're partials because the next stage has to merge them: it adds up what each source
+partition sent for a bucket, and only then works out values such as failure rates. A
+project's observations all arrive on one partition for now, so there's one partial to
+merge, but nothing downstream relies on that. Spreading a busy project over several
+partitions would only change how observations are routed.
 
 A bucket is 1/N of a minute; one minute is the default. The width is configuration,
-not an assumption: it's stored in the state and carried by every `ProjectBucket`, so
+not an assumption: it's stored in the state and carried by every `ProjectPartial`, so
 a stage that needs minutes can check what it receives.
 
 All state is in `AggregatorState`, a pydantic model with one `PartitionState` per
-input partition. Every project's observations arrive on one partition, so partitions
-close buckets independently. Each partition's state records the next input offset it
+input partition, and partitions close buckets independently. Each partition's state records the next input offset it
 hasn't applied, and applying skips anything below it. A dump taken at any point,
 restored and fed from any offset at or before its `next_offset`, therefore continues
 with nothing lost and nothing counted twice.
@@ -32,14 +36,14 @@ implies those zeros, so the stage that tracks series can fill them.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, Field, PrivateAttr, root_validator, validator
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.contracts import Metric, SeriesRow, SeriesSlice, Signal
 from sentry.anomaly_detection.streaming.observation import (
     Kind,
     Observation,
@@ -130,33 +134,55 @@ SIGNALS = (
 SIGNAL_METRICS = {spec.signal: spec.metrics for spec in SIGNALS}
 
 
-class Partial(BaseModel):
-    """One slice's running totals for one open bucket."""
+class Totals(NamedTuple):
+    """What's summed for one slice of a bucket. Parts of a bucket merge by adding up.
 
-    key: SeriesSlice
+    Anything added here has to merge too, so p95s and unique users need sketches.
+    """
+
     # Sum of sample weights: EAP's extrapolated count().
-    count: float = 0.0
+    weight: float = 0.0
     # Number of observations: count_sample().
-    count_sample: int = 0
+    samples: int = 0
     # Sum of sample weights with a failed status, for the failure rate.
-    failed: float = 0.0
+    failed_weight: float = 0.0
 
-    def add(self, observation: Observation) -> None:
-        self.count += observation.weight
-        self.count_sample += 1
-        if observation.failed_status:
-            self.failed += observation.weight
+    def merge(self, other: Totals) -> Totals:
+        return Totals(
+            self.weight + other.weight,
+            self.samples + other.samples,
+            self.failed_weight + other.failed_weight,
+        )
 
     def value(self, metric: Metric) -> float | None:
         match metric:
             case Metric.COUNT:
-                return self.count
+                return self.weight
             case Metric.COUNT_SAMPLE:
-                return float(self.count_sample)
+                return float(self.samples)
             case Metric.FAILURE_RATE:
                 # A weighted share; None without sampled spans, as from Snuba.
-                return self.failed / self.count if self.count else None
+                return self.failed_weight / self.weight if self.weight else None
         raise ValueError(f"{metric} isn't aggregated yet")
+
+
+class Partial(BaseModel):
+    """One slice's running totals for one open bucket."""
+
+    key: SeriesSlice
+    totals: Totals = Totals()
+
+    def add(self, observation: Observation) -> None:
+        weight = observation.weight
+        self.totals = self.totals.merge(
+            Totals(weight, 1, weight if observation.failed_status else 0.0)
+        )
+
+
+class ClosedSlice(NamedTuple):
+    start: datetime
+    key: SeriesSlice
+    totals: Totals
 
 
 class OpenBucket(BaseModel):
@@ -252,7 +278,7 @@ class PartitionState(BaseModel):
             self.open.append(bucket)
         return bucket
 
-    def close(self, lateness: timedelta) -> list[SeriesRow[datetime]]:
+    def close(self, lateness: timedelta) -> list[ClosedSlice]:
         """Emit and drop every open bucket that ended `lateness` before the watermark."""
         watermark_ms = self.sources.watermark_ms()
         if watermark_ms is None:
@@ -262,16 +288,14 @@ class PartitionState(BaseModel):
         if self.closed_before is not None and before <= self.closed_before:
             return []
         closing = sorted((b for b in self.open if b.start < before), key=lambda b: b.start)
-        rows: list[SeriesRow[datetime]] = []
+        closed: list[ClosedSlice] = []
         for bucket in closing:
             del self._by_start[bucket.start]
             for partial in sorted(bucket.partials, key=lambda p: p.key):
-                for metric in SIGNAL_METRICS[partial.key.signal]:
-                    key = partial.key.series(metric)
-                    rows.append(SeriesRow(bucket.start, key, partial.value(metric)))
+                closed.append(ClosedSlice(bucket.start, partial.key, partial.totals))
         self.open = [b for b in self.open if b.start >= before]
         self.closed_before = before
-        return rows
+        return closed
 
     def low_water(self) -> int:
         """The offset to resume from so that a replay rebuilds every open bucket."""
@@ -314,40 +338,55 @@ class AggregatorState(BaseModel):
         }
 
 
-class ProjectBucket(BaseModel):
-    """One project's values for one closed bucket: a value per series and metric.
+def slice_rows(
+    start: datetime, key: SeriesSlice, totals: Totals | None
+) -> Iterator[SeriesRow[datetime]]:
+    """A slice's value for each of its metrics. None is an unknown bucket."""
+    for metric in SIGNAL_METRICS[key.signal]:
+        yield SeriesRow(start, key.series(metric), totals.value(metric) if totals else None)
 
-    A project closes a bucket for all its series at once, so its values travel together.
-    A replay can send a bucket again, so consumers should treat (project, start) as a key
-    to overwrite, not to add to.
+
+class ProjectPartial(BaseModel):
+    """What one source partition saw of one project in one closed bucket.
+
+    A project closes a bucket for all its slices at once, so they travel together. A
+    replay can send one again, so a partial replaces an earlier one with the same source,
+    project and start. Partials from different sources add up.
     """
 
+    # The aggregator's input partition.
+    source: Source
     project_id: int
     start: datetime
     width_ms: int
-    values: list[tuple[SeriesKey, float | None]]
+    slices: list[tuple[SeriesSlice, Totals]]
 
     _check_start = validator("start", allow_reuse=True)(_check_bucket_start)
 
     def rows(self) -> list[SeriesRow[datetime]]:
-        return [SeriesRow(self.start, key, value) for key, value in self.values]
+        """The values this partial alone would give."""
+        return [row for key, totals in self.slices for row in slice_rows(self.start, key, totals)]
 
 
-def by_project_bucket(rows: Iterable[SeriesRow[datetime]], width_ms: int) -> list[ProjectBucket]:
-    """Group closed rows into one message per project and bucket."""
-    grouped: dict[tuple[int, datetime], list[tuple[SeriesKey, float | None]]] = {}
-    for row in rows:
-        grouped.setdefault((row.key.project_id, row.ts), []).append((row.key, row.value))
+def project_partials(
+    closed: Iterable[ClosedSlice], source: Source, width_ms: int
+) -> list[ProjectPartial]:
+    """Group closed slices into one message per project and bucket."""
+    grouped: dict[tuple[int, datetime], list[tuple[SeriesSlice, Totals]]] = {}
+    for start, key, totals in closed:
+        grouped.setdefault((key.project_id, start), []).append((key, totals))
     return [
-        ProjectBucket(project_id=project_id, start=start, width_ms=width_ms, values=values)
-        for (project_id, start), values in grouped.items()
+        ProjectPartial(
+            source=source, project_id=project_id, start=start, width_ms=width_ms, slices=slices
+        )
+        for (project_id, start), slices in grouped.items()
     ]
 
 
 class SeriesMessage(BaseModel):
-    """A message on `ad2-series-buckets`: a project's closed bucket, or progress."""
+    """A message on `ad2-series-buckets`: part of a project's bucket, or progress."""
 
-    bucket: ProjectBucket | None = None
+    partial: ProjectPartial | None = None
     progress: Progress | None = None
 
 
