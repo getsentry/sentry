@@ -7,7 +7,9 @@ import importlib.util
 import json
 import os
 import sqlite3
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -30,6 +32,7 @@ from compute_sentry_selected_tests import (
     _coverage_blind_tests,
     _query_coverage,
     _query_test_counts,
+    changed_flag_names,
     main,
 )
 
@@ -632,6 +635,179 @@ class TestCoverageBlindTests:
             (tmp_path / path).write_text(script)
 
         assert list(_coverage_blind_tests(tmp_path)) == ["tests/sentry/test_blind.py"]
+
+
+_FLAGS_BASE = """\
+def register_temporary_features(manager):
+    # fmt: off
+    # Enable the old thing
+    manager.add("organizations:old-thing", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    # fmt: on
+"""
+_NEW_FLAG = (
+    '    manager.add("organizations:new-thing", OrganizationFeature, '
+    "FeatureHandlerStrategy.FLAGPOLE, api_expose=False)\n"
+)
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def flags_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A git repo whose HEAD holds _FLAGS_BASE, with the working tree as the change."""
+    flags_file = tmp_path / "src/sentry/features/temporary.py"
+    flags_file.parent.mkdir(parents=True)
+    flags_file.write_text(_FLAGS_BASE)
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    monkeypatch.chdir(tmp_path)
+    return flags_file
+
+
+def _with_line_before_fmt_on(text: str, line: str) -> str:
+    return text.replace("    # fmt: on\n", line + "    # fmt: on\n")
+
+
+class TestChangedFlagNames:
+    def test_added_flag(self, flags_repo: Path) -> None:
+        flags_repo.write_text(_with_line_before_fmt_on(_FLAGS_BASE, "    # New\n" + _NEW_FLAG))
+        assert changed_flag_names("HEAD") == {"organizations:new-thing"}
+
+    def test_removed_flag(self, flags_repo: Path) -> None:
+        flags_repo.write_text(
+            "".join(line for line in _FLAGS_BASE.splitlines(True) if "old-thing" not in line)
+        )
+        assert changed_flag_names("HEAD") == {"organizations:old-thing"}
+
+    def test_comment_only(self, flags_repo: Path) -> None:
+        flags_repo.write_text(_FLAGS_BASE.replace("the old thing", "the older thing"))
+        assert changed_flag_names("HEAD") == set()
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda t: t.replace("api_expose=True", "api_expose=False"), id="edit"),
+            pytest.param(
+                lambda t: _with_line_before_fmt_on(
+                    t, _NEW_FLAG.replace("api_expose=False", "default=True")
+                ),
+                id="default-on",
+            ),
+            pytest.param(
+                lambda t: _with_line_before_fmt_on(t, "    manager.add(\n"), id="multi-line"
+            ),
+            pytest.param(lambda t: t + "\nTHRESHOLD = 1\n", id="code"),
+        ],
+    )
+    def test_other_changes_are_not_mapped(
+        self, flags_repo: Path, change: Callable[[str], str]
+    ) -> None:
+        flags_repo.write_text(change(_FLAGS_BASE))
+        assert changed_flag_names("HEAD") is None
+
+    def test_unknown_base_rev(self, flags_repo: Path) -> None:
+        assert changed_flag_names("does-not-exist") is None
+
+
+class TestFlagRegistrationSelection:
+    def _run_selection(self, tmp_path: Path, base_rev_args: list[str]) -> tuple[str, list[str]]:
+        db_path = tmp_path / "coverage.db"
+        _create_coverage_db(
+            str(db_path),
+            {
+                "../sentry/src/sentry/testutils/thing.py": [
+                    "../sentry/tests/sentry/test_via_helper.py::T::test|run",
+                ],
+            },
+        )
+        output = tmp_path / "output.txt"
+        gh_output = tmp_path / "gh_output"
+        gh_output.write_text("")
+        _run(
+            [
+                "--coverage-db",
+                str(db_path),
+                "--changed-files",
+                "src/sentry/features/temporary.py",
+                *base_rev_args,
+                "--output",
+                str(output),
+                "--github-output",
+            ],
+            {"GITHUB_OUTPUT": str(gh_output)},
+        )
+        selected = output.read_text().splitlines() if output.exists() else []
+        return gh_output.read_text(), selected
+
+    @pytest.fixture
+    def referencing_files(self, tmp_path: Path) -> None:
+        files = {
+            "src/sentry/testutils/thing.py": 'FLAG = "organizations:new-thing"\n',
+            "tests/sentry/features/test_manager.py": "def test_registry(): pass\n",
+            "tests/sentry/test_names_flag.py": (
+                'def test_it():\n    assert "organizations:new-thing"\n'
+            ),
+            "tests/sentry/test_via_helper.py": "def test_it(): pass\n",
+            "tests/sentry/test_unrelated.py": "def test_it(): pass\n",
+        }
+        for path, text in files.items():
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(text)
+
+    def test_added_flag_selects_tests_that_reach_it(
+        self, tmp_path: Path, flags_repo: Path, referencing_files: None
+    ) -> None:
+        flags_repo.write_text(_with_line_before_fmt_on(_FLAGS_BASE, _NEW_FLAG))
+
+        gh, selected = self._run_selection(tmp_path, ["--base-rev", "HEAD"])
+
+        assert "has-selected-tests=true" in gh
+        assert selected == [
+            "tests/sentry/features/test_manager.py",
+            "tests/sentry/test_names_flag.py",
+            "tests/sentry/test_via_helper.py",
+        ]
+
+    def test_without_base_rev_runs_full_suite(
+        self, tmp_path: Path, flags_repo: Path, referencing_files: None
+    ) -> None:
+        flags_repo.write_text(_with_line_before_fmt_on(_FLAGS_BASE, _NEW_FLAG))
+
+        gh, selected = self._run_selection(tmp_path, [])
+
+        assert "has-selected-tests=false" in gh
+        assert selected == []
+
+    def test_flag_named_where_coverage_cant_map_runs_full_suite(
+        self, tmp_path: Path, flags_repo: Path, referencing_files: None
+    ) -> None:
+        flags_repo.write_text(_with_line_before_fmt_on(_FLAGS_BASE, _NEW_FLAG))
+        server = tmp_path / "src/sentry/conf/server.py"
+        server.parent.mkdir(parents=True)
+        server.write_text('SENTRY_FEATURES = {"organizations:new-thing": True}\n')
+
+        gh, selected = self._run_selection(tmp_path, ["--base-rev", "HEAD"])
+
+        assert "has-selected-tests=false" in gh
+        assert selected == []
+
+    def test_edited_flag_runs_full_suite(
+        self, tmp_path: Path, flags_repo: Path, referencing_files: None
+    ) -> None:
+        flags_repo.write_text(_FLAGS_BASE.replace("api_expose=True", "api_expose=False"))
+
+        gh, selected = self._run_selection(tmp_path, ["--base-rev", "HEAD"])
+
+        assert "has-selected-tests=false" in gh
+        assert selected == []
 
 
 class TestPublicApiMatrixPathTriggers:
