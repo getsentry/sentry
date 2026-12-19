@@ -664,6 +664,46 @@ class OrganizationReleasePermissionTest(TestCase):
                 ), (scope, method)
 
 
+class OrganizationArtifactPermissionTest(TestCase):
+    def has_perm(
+        self,
+        scope_list: list[str],
+        method: str = "GET",
+        permission_cls: type[OrganizationPermission] = OrganizationArtifactPermission,
+    ) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=self.user, auth=token, method=method)
+        )
+        permission = permission_cls()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_artifact_scopes_by_method(self) -> None:
+        for scope, allowed in (
+            ("artifact:read", {"GET"}),
+            ("artifact:write", {"POST", "PUT"}),
+            ("artifact:admin", {"DELETE"}),
+        ):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert self.has_perm([scope], method) == (method in allowed), (scope, method)
+
+    def test_artifact_scopes_do_not_reach_releases(self) -> None:
+        for scope in ("artifact:read", "artifact:write", "artifact:admin"):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert not self.has_perm(
+                    [scope], method, permission_cls=OrganizationReleasePermission
+                ), (scope, method)
+
+    def test_existing_scopes_still_work(self) -> None:
+        assert self.has_perm(["project:read"])
+        assert self.has_perm(["project:write"], "POST")
+        assert self.has_perm(["project:releases"], "DELETE")
+        assert not self.has_perm(["org:read"])
+
+
 TRACE_ITEM_SCOPES = set(TRACE_ITEM_TYPE_READ_SCOPES.values())
 
 

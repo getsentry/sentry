@@ -29,6 +29,7 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.response import close_streaming_response
 from sentry.testutils.objectstore import debug_files_test_both_backends
 from sentry.testutils.skips import requires_objectstore
+from sentry.users.models.user import User
 
 # This is obviously a freely generated UUID and not the checksum UUID.
 # This is permissible if users want to send different UUIDs
@@ -607,6 +608,93 @@ class DebugFilesTest(DebugFilesTestCases):
 
         self.organization.update_option("sentry:debug_files_role", "member")
         response = self.client.get(url, HTTP_AUTHORIZATION=auth)
+        self._assert_successful_download(response, PROGUARD_SOURCE)
+
+    def _upload_and_get_url(self) -> str:
+        response = self._upload_proguard(self.url, PROGUARD_UUID)
+        assert response.status_code == 201, response.content
+        return f"{self.url}?id={response.data[0]['id']}"
+
+    def _token_auth(self, user: User, scopes: list[str]) -> str:
+        token = self.create_user_auth_token(user=user, scope_list=scopes)
+        return f"Bearer {token.token}"
+
+    def test_artifact_scope_tokens_as_admin(self) -> None:
+        url = self._upload_and_get_url()
+        admin = self.create_user()
+        self.create_member(user=admin, organization=self.organization, role="admin")
+
+        read_auth = self._token_auth(admin, ["artifact:read"])
+        response = self.client.get(url, HTTP_AUTHORIZATION=read_auth)
+        self._assert_successful_download(response, PROGUARD_SOURCE)
+        response = self.client.delete(url, HTTP_AUTHORIZATION=read_auth)
+        assert response.status_code == 403, response.content
+
+        admin_auth = self._token_auth(admin, ["artifact:admin"])
+        response = self.client.delete(url, HTTP_AUTHORIZATION=admin_auth)
+        assert response.status_code == 204, response.content
+        assert ProjectDebugFile.objects.count() == 0
+
+    def test_artifact_scope_tokens_as_member(self) -> None:
+        url = self._upload_and_get_url()
+        member = self.create_user()
+        self.create_member(
+            user=member, organization=self.organization, role="member", teams=[self.team]
+        )
+        auth = self._token_auth(member, ["artifact:read", "artifact:admin"])
+
+        # The member role doesn't hold `artifact:admin`, so the token can't delete.
+        response = self.client.delete(url, HTTP_AUTHORIZATION=auth)
+        assert response.status_code == 403, response.content
+        assert ProjectDebugFile.objects.count() == 1
+
+        # Downloads still follow the debug files role.
+        response = self.client.get(url, HTTP_AUTHORIZATION=auth)
+        assert response.status_code == 403, response.content
+        self.organization.update_option("sentry:debug_files_role", "member")
+        response = self.client.get(url, HTTP_AUTHORIZATION=auth)
+        self._assert_successful_download(response, PROGUARD_SOURCE)
+
+    def test_artifact_scope_tokens_as_team_admin(self) -> None:
+        url = self._upload_and_get_url()
+        team_admin = self.create_user()
+        self.create_member(user=team_admin, organization=self.organization, role="member")
+        self.create_team_membership(user=team_admin, team=self.team, role="admin")
+        auth = self._token_auth(team_admin, ["artifact:read", "artifact:admin"])
+
+        response = self.client.get(url, HTTP_AUTHORIZATION=auth)
+        self._assert_successful_download(response, PROGUARD_SOURCE)
+        response = self.client.delete(url, HTTP_AUTHORIZATION=auth)
+        assert response.status_code == 204, response.content
+        assert ProjectDebugFile.objects.count() == 0
+
+    def test_dsyms_download_as_sentry_app_with_artifact_scopes(self) -> None:
+        url = self._upload_and_get_url()
+        read_app = self.create_internal_integration(
+            name="Read", organization=self.organization, scopes=("artifact:read",)
+        )
+        admin_app = self.create_internal_integration(
+            name="Admin",
+            organization=self.organization,
+            scopes=("artifact:read", "artifact:admin"),
+        )
+        read_token = self.create_internal_integration_token(
+            user=self.user, internal_integration=read_app
+        )
+        admin_token = self.create_internal_integration_token(
+            user=self.user, internal_integration=admin_app
+        )
+        read_auth = f"Bearer {read_token.token}"
+        admin_auth = f"Bearer {admin_token.token}"
+
+        self.organization.update_option("sentry:debug_files_role", "member")
+        response = self.client.get(url, HTTP_AUTHORIZATION=read_auth)
+        self._assert_successful_download(response, PROGUARD_SOURCE)
+
+        self.organization.update_option("sentry:debug_files_role", "admin")
+        response = self.client.get(url, HTTP_AUTHORIZATION=read_auth)
+        assert response.status_code == 403, response.content
+        response = self.client.get(url, HTTP_AUTHORIZATION=admin_auth)
         self._assert_successful_download(response, PROGUARD_SOURCE)
 
 
