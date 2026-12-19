@@ -144,9 +144,8 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
 
         next_fires = {item["id"]: item["nextFireAt"] for item in response.data["configs"]}
         assert next_fires[str(unscheduled.id)] is None
-        # 09:00 in New York is 14:00 UTC, and runs are spread over the hour after it.
-        scheduled_for = datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
-        assert scheduled_for <= next_fires[str(scheduled.id)] < scheduled_for + timedelta(hours=1)
+        # 09:00 in New York is 14:00 UTC.
+        assert next_fires[str(scheduled.id)] == datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
 
     def test_lists_saved_configs_for_organization(self) -> None:
         project = self.create_project()
@@ -185,6 +184,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "seededDefault": "scheduled_investigation",
             "actionSettings": {},
             "cronSchedules": None,
+            "triggers": None,
             "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
@@ -652,9 +652,8 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, config.id)
 
-        # 09:00 in New York is 14:00 UTC, and runs are spread over the hour after it.
-        scheduled_for = datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
-        assert scheduled_for <= response.data["nextFireAt"] < scheduled_for + timedelta(hours=1)
+        # 09:00 in New York is 14:00 UTC.
+        assert response.data["nextFireAt"] == datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
 
     def test_put_replaces_cron_schedules(self) -> None:
         config = self.create_config(
@@ -1979,6 +1978,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "seededDefault": None,
             "actionSettings": PROMPT,
             "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
+            "triggers": None,
             "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,

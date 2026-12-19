@@ -1,5 +1,6 @@
 import type React from 'react';
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 
@@ -10,7 +11,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   DiffStatus,

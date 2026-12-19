@@ -381,6 +381,83 @@ describe('WeeklyReportProjectExclusions', () => {
     expect(handleRemove).toHaveBeenCalledWith('42');
   });
 
+  describe('when weekly reports are off by default', () => {
+    const userDefault = {
+      id: '1',
+      type: 'reports',
+      scopeType: 'user',
+      scopeIdentifier: '1',
+      value: 'never',
+    } as const;
+    const orgOption = {
+      type: 'reports',
+      scopeType: 'organization',
+      scopeIdentifier: organization.id,
+    };
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/`,
+        body: [projectA],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/weekly-report-project-exclusions/`,
+        body: [],
+      });
+    });
+
+    it('enables reports for one organization', async () => {
+      render(
+        <WeeklyReportProjectExclusions
+          organizations={[organization]}
+          {...defaultNotificationProps}
+          notificationOptions={[userDefault]}
+        />
+      );
+
+      await selectEvent.select(await screen.findByText('Off'), 'On');
+
+      expect(defaultNotificationProps.handleAddNotificationOption).toHaveBeenCalledWith({
+        ...orgOption,
+        value: 'always',
+      });
+    });
+
+    it('updates an explicit Off override when switching to On', async () => {
+      render(
+        <WeeklyReportProjectExclusions
+          organizations={[organization]}
+          {...defaultNotificationProps}
+          notificationOptions={[userDefault, {...orgOption, id: '2', value: 'never'}]}
+        />
+      );
+
+      await selectEvent.select(await screen.findByText('Off'), 'On');
+
+      expect(defaultNotificationProps.handleEditNotificationOption).toHaveBeenCalledWith({
+        ...orgOption,
+        id: '2',
+        value: 'always',
+      });
+    });
+
+    it('removes the override when switching back to Off', async () => {
+      render(
+        <WeeklyReportProjectExclusions
+          organizations={[organization]}
+          {...defaultNotificationProps}
+          notificationOptions={[userDefault, {...orgOption, id: '2', value: 'always'}]}
+        />
+      );
+
+      await selectEvent.select(await screen.findByText('On'), 'Off');
+
+      expect(
+        defaultNotificationProps.handleRemoveNotificationOption
+      ).toHaveBeenCalledWith('2');
+    });
+  });
+
   describe('pagination', () => {
     const manyProjects = Array.from({length: 25}, (_, i) =>
       ProjectFixture({

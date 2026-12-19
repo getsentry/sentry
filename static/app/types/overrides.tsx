@@ -499,7 +499,7 @@ type IntegrationFeaturesProps = FeatureGateSharedProps & {
     /**
      * The translated reason that the integration is disabled.
      */
-    disabledReason: React.ReactNode;
+    disabledReason: string | null;
     /**
      * Features grouped based on specific gating criteria (for example, in
      * sentry.io this is features grouped by plans).

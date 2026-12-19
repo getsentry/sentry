@@ -67,9 +67,12 @@ def detector(
     client_class: ClientClass = BACKEND,
     settings: ClassSettings = SETTINGS,
     sample: Callable[[], float] = never,
+    exclude_chronic_orgs: bool = False,
 ) -> ClassDetector:
     """A detector whose random log sample is empty unless the test passes its own draws."""
-    return ClassDetector(client, client_class, settings, WINDOW, FAILURES, sample)
+    return ClassDetector(
+        client, client_class, settings, WINDOW, FAILURES, sample, exclude_chronic_orgs
+    )
 
 
 def warm_baseline(client: Client, dependency: str, client_class: str = "backend") -> None:
@@ -1243,9 +1246,6 @@ def test_run_isolates_classes_and_skips_locked_ones() -> None:
     assert cursor(default, "browser") == W0 - WINDOW
 
 
-CHRONIC_SETTINGS = ClassSettings(baseline_min_windows=1, exclude_chronic_orgs=True)
-
-
 def make_chronic(client: Client, dependency: str, org_ids: range) -> None:
     """These orgs have failed in every window for two days."""
     rates = {org_id: FailureRate(W0 - WINDOW, 100.0, 100.0, W0 - 48 * 3600) for org_id in org_ids}
@@ -1292,7 +1292,7 @@ def test_excluded_chronic_orgs_leave_the_score_and_baseline_but_stay_active(
     start_at(client, W0)
 
     with caplog.at_level(logging.INFO, logger="sentry.outage_detector.detector"):
-        detector(client, settings=CHRONIC_SETTINGS, sample=lambda: 0.0).score_ready_windows(
+        detector(client, sample=lambda: 0.0, exclude_chronic_orgs=True).score_ready_windows(
             W0 + WINDOW + 10
         )
 
@@ -1311,17 +1311,35 @@ def test_excluded_chronic_orgs_leave_the_score_and_baseline_but_stay_active(
     assert len(stored_failure_rates(client, "stripe")) == 200
 
 
+@django_db_all
+@pytest.mark.parametrize(
+    ("exclude", "expected"), [(False, {"stripe": Status.ABNORMAL}), (True, {})]
+)
+def test_run_detector_reads_exclude_chronic_orgs(
+    exclude: bool, expected: dict[str, Status]
+) -> None:
+    client = redis.redis_clusters.get("default")
+    warm_baseline(client, "stripe")
+    write_window(client, "stripe", W0, healthy=190, failing=10)
+    make_chronic(client, "stripe", range(191, 201))
+    start_at(client, W0)
+
+    with override_options({**DETECTOR_OPTIONS, "outage_detector.exclude_chronic_orgs": exclude}):
+        run_detector(W0 + WINDOW + 10)
+
+    assert states(client) == expected
+
+
 def test_chronic_orgs_count_toward_min_active_orgs(client: Client) -> None:
-    # Usually 20 active orgs, at a 1% failing share.
-    for active, failing in ((20_000, 200), (20, 0), (20, 0)):
-        records = [WindowRecord("stripe", active, failing, usable=True)]
+    # Usually 40 active orgs, but only 28 without the chronic ones, at a 1% failing share.
+    for active, failing in ((20_000, 200), (28, 0), (28, 0)):
+        records = [WindowRecord("stripe", active, failing, usable=True, all_active=40)]
         record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
-    # 40 active orgs, but only 28 without the chronic ones.
     write_window(client, "stripe", W0, healthy=30, failing=10)
     make_chronic(client, "stripe", range(1, 13))
     start_at(client, W0)
 
-    detector(client, settings=CHRONIC_SETTINGS).score_ready_windows(W0 + WINDOW + 10)
+    detector(client, exclude_chronic_orgs=True).score_ready_windows(W0 + WINDOW + 10)
 
     assert states(client) == {"stripe": Status.SUSPECTED}
 
@@ -1341,9 +1359,9 @@ def test_a_confirmed_outage_with_only_chronic_orgs_left_doesnt_resolve(client: C
     start_at(client, W0)
 
     for i in range(windows):
-        detector(client, settings=CHRONIC_SETTINGS).score_ready_windows(W0 + (i + 1) * WINDOW + 10)
+        detector(client, exclude_chronic_orgs=True).score_ready_windows(W0 + (i + 1) * WINDOW + 10)
 
-    assert windows * WINDOW > CHRONIC_SETTINGS.resolve_seconds
+    assert windows * WINDOW > SETTINGS.resolve_seconds
     assert states(client) == {"stripe": Status.CONFIRMED}
 
 

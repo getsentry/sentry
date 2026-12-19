@@ -38,7 +38,7 @@ DECLARE
     twin_index_is_usable boolean;
 BEGIN
     -- Waiting here queues every statement on a hot table, so give up fast; re-run on timeout.
-    SET LOCAL lock_timeout = '2s';
+    SET LOCAL lock_timeout = '5s';
     LOCK TABLE "sentry_commit" IN ACCESS EXCLUSIVE MODE;
 
     SELECT attnum INTO STRICT repository_id_attnum

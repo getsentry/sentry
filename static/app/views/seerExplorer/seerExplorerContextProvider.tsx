@@ -32,6 +32,7 @@ import {useIsSeerChatBusy} from './hooks/useIsSeerChatBusy';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {AUTO_OPEN_DISMISSED_KEY, routeAutoOpensSeerExplorer} from './autoOpen';
 import {serializeChatPromptContext} from './chatPrompt';
+import {useSeerExplorerPromptDeepLink} from './promptDeepLink';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -172,6 +173,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     if (wasPoppedOut === isPoppedOut) {
       return;
     }
+    // The other window starts with an empty composer, since a new chat's draft isn't saved.
+    dispatch({type: 'clear link prompt'});
 
     trackAnalytics('seer.explorer.sidebar.position_changed', {
       organization,
@@ -193,6 +196,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       }
     }
   }, [
+    dispatch,
     isPoppedOut,
     isSidebarMode,
     openSidebar,
@@ -217,9 +221,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
     if (wasVisible && !isVisible && !isRedocking) {
       removeRunIdParam();
-      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in.
+      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in. Nor
+      // does an unsent link prompt, whose composer text is gone after a close.
       dispatch({type: 'set chat prompt', payload: null});
       dispatch({type: 'set pending restart', payload: null});
+      dispatch({type: 'clear link prompt'});
     }
   }, [isOpen, isPoppedOut, removeRunIdParam, dispatch]);
 
@@ -232,6 +238,9 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
           dispatch({type: 'set run id', payload: null});
         }
         dispatch({type: 'set chat prompt', payload: drawerOptions.chatPrompt});
+      }
+      if (drawerOptions?.draftQuery) {
+        dispatch({type: 'set draft query', payload: drawerOptions.draftQuery});
       }
       if (pipWindow) {
         pipWindow.focus();
@@ -501,6 +510,19 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   );
 
   useSeerExplorerDeepLink({callback: deepLinkCallback, enabled: !isOpen && !isPoppedOut});
+
+  const promptDeepLinkCallback = useCallback(
+    (prompt: string) => {
+      openSeerExplorer({draftQuery: prompt});
+      trackAnalytics('seer.explorer.prompt_deep_link.opened', {
+        organization,
+        prompt_length: prompt.length,
+      });
+    },
+    [openSeerExplorer, organization]
+  );
+
+  useSeerExplorerPromptDeepLink({onPrompt: promptDeepLinkCallback});
 
   // Links opened with `explorerRunId` keep it in the URL and follow session switches.
   useSyncSeerExplorerRunIdToUrl(runId);
