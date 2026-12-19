@@ -141,7 +141,7 @@ def test_aggregate_strategy_produces_closed_buckets_then_commits_low_water() -> 
     strategy.submit(_message(payload, observations, 10, seconds=5))
     strategy.poll()
 
-    commit.assert_called_with({observations: 10}, force=False)
+    commit.assert_not_called()  # Only progress moves things along.
     assert _drain(storage, Partition(buckets, 0)) == []
 
     done = Progress(source=source, through_ms=start_ms + 150_000, source_partitions=1)
@@ -191,3 +191,33 @@ def test_aggregate_strategy_holds_commits_until_delivery() -> None:
     strategy.poll()
 
     commit.assert_called_once_with({observations: 1}, force=False)
+
+
+def test_aggregate_strategy_commits_every_partition_sharing_a_delivery() -> None:
+    first, second = Partition(OUTPUT, 0), Partition(OUTPUT, 1)
+    producer = mock.Mock()
+    delivery: Future[BrokerValue[KafkaPayload]] = Future()
+    producer.produce.return_value = delivery
+    state = AggregatorState(source_topics=["events"])
+    state.assign({0: 0, 1: 5})
+    commit = mock.Mock()
+    strategy = AggregateObservations(
+        state, timedelta(seconds=90), commit, OUTPUT, 2, producer, Topic("ad2-series-buckets"), 1
+    )
+    source = Source(topic="events", partition=0)
+    start_ms = int(START.timestamp() * 1000)
+
+    # The second partition's progress closes nothing, so it waits on the first's delivery.
+    for partition, offset, source_partitions in ((first, 0, 1), (second, 5, 2)):
+        progress = Progress(
+            source=source, through_ms=start_ms + 150_000, source_partitions=source_partitions
+        )
+        payload = KafkaPayload(None, encode_message(progress), [])
+        strategy.submit(_message(payload, partition, offset, seconds=150))
+    strategy.poll()
+    commit.assert_not_called()
+
+    delivery.set_result(mock.Mock())
+    strategy.poll()
+
+    commit.assert_called_once_with({first: 1, second: 6}, force=False)

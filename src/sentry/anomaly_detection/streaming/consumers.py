@@ -322,18 +322,18 @@ class _DeliveryCommitter:
             return
         if not futures and self.pending:
             # Nothing new was produced, so these offsets wait on the same deliveries as the last.
-            self.pending[-1] = (self.pending[-1][0], offsets)
+            self.pending[-1][1].update(offsets)
         else:
             self.pending.append((futures, offsets))
 
     def commit_delivered(self, force: bool = False) -> None:
-        delivered: dict[Partition, int] | None = None
+        delivered: dict[Partition, int] = {}
         while self.pending and all(future.done() for future in self.pending[0][0]):
             futures, offsets = self.pending.popleft()
             for future in futures:
                 future.result()  # Raise if a delivery failed, rather than commit past it.
-            delivered = offsets
-        if delivered is not None:
+            delivered.update(offsets)
+        if delivered:
             self.commit(delivered, force=force)
 
     def join(self, timeout: float | None) -> None:
@@ -348,9 +348,12 @@ class _DeliveryCommitter:
 class AggregateObservations(ProcessingStrategy[KafkaPayload]):
     """Apply observations to `state` and produce each bucket as it closes.
 
-    Each poll closes what it can, produces it, and queues the partitions' low-water
-    offsets behind those deliveries. Offsets are committed only once everything produced
-    before them is acknowledged, so a crash replays a closed bucket rather than losing it.
+    Only progress can close buckets, so each progress message closes what it can in its
+    partition, produces that, and queues the partition's low-water offset behind those
+    deliveries. Offsets are committed only once everything produced before them is
+    acknowledged, so a crash replays a closed bucket rather than losing it.
+
+    Arroyo polls before every message, so `poll` has to stay cheap.
     """
 
     def __init__(
@@ -384,7 +387,8 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
             except Exception:
                 logger.exception("ad2.aggregate.decode_failed")
         if isinstance(decoded, Progress):
-            state.apply_progress(value.offset, decoded)
+            if state.apply_progress(value.offset, decoded):
+                self._close(value.partition.index)
         else:
             observations = decoded.observations if decoded is not None else []
             late, early = state.late, state.early
@@ -400,27 +404,25 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
                 )
 
     def poll(self) -> None:
-        self._close()
         self.committer.commit_delivered()
 
-    def _close(self) -> None:
+    def _close(self, index: int) -> None:
         futures: list[ProducerFuture[BrokerValue[KafkaPayload]]] = []
-        offsets: dict[Partition, int] = {}
-        for index, partition_state in self.state.partitions.items():
-            closed_before = partition_state.closed_before
-            closed = partition_state.close(self.lateness)
-            source = Source(topic=self.input_topic.name, partition=index)
-            for partial in project_partials(closed, source, partition_state.width_ms):
-                key = str(partial.project_id).encode("ascii")
-                payload = self._payload(key, SeriesMessage(partial=partial))
-                futures.append(self.producer.produce(self.output_topic, payload))
-            if partition_state.closed_before != closed_before:
-                progress = closed_progress(partition_state, source, self.input_partitions)
-                payload = self._payload(None, SeriesMessage(progress=progress))
-                for output_index in range(self.output_partitions):
-                    output = Partition(self.output_topic, output_index)
-                    futures.append(self.producer.produce(output, payload))
-            offsets[Partition(self.input_topic, index)] = partition_state.low_water()
+        partition_state = self.state.partitions[index]
+        closed_before = partition_state.closed_before
+        closed = partition_state.close(self.lateness)
+        source = Source(topic=self.input_topic.name, partition=index)
+        for partial in project_partials(closed, source, partition_state.width_ms):
+            key = str(partial.project_id).encode("ascii")
+            payload = self._payload(key, SeriesMessage(partial=partial))
+            futures.append(self.producer.produce(self.output_topic, payload))
+        if partition_state.closed_before != closed_before:
+            progress = closed_progress(partition_state, source, self.input_partitions)
+            payload = self._payload(None, SeriesMessage(progress=progress))
+            for output_index in range(self.output_partitions):
+                output = Partition(self.output_topic, output_index)
+                futures.append(self.producer.produce(output, payload))
+        offsets = {Partition(self.input_topic, index): partition_state.low_water()}
         self.committer.add(futures, offsets)
 
     @staticmethod
@@ -428,7 +430,6 @@ class AggregateObservations(ProcessingStrategy[KafkaPayload]):
         return KafkaPayload(key, message.json(exclude_none=True).encode(), [])
 
     def join(self, timeout: float | None = None) -> None:
-        self._close()
         self.committer.join(timeout)
 
     def close(self) -> None:
@@ -533,8 +534,6 @@ class DetectEpisodes(ProcessingStrategy[KafkaPayload]):
         self.producer = producer
         self.output_topic = output_topic
         self.output_partitions = output_partitions
-        # Produced since offsets were last queued.
-        self.futures: list[ProducerFuture[BrokerValue[KafkaPayload]]] = []
 
     def submit(self, message: Message[KafkaPayload]) -> None:
         value = message.value
@@ -554,14 +553,20 @@ class DetectEpisodes(ProcessingStrategy[KafkaPayload]):
             self._advance(index)
 
     def _advance(self, index: int) -> None:
+        futures = self._check_minutes(index)
+        low_water = self.state.history.partitions[index].low_water()
+        self.committer.add(futures, {Partition(self.input_topic, index): low_water})
+
+    def _check_minutes(self, index: int) -> list[ProducerFuture[BrokerValue[KafkaPayload]]]:
+        futures: list[ProducerFuture[BrokerValue[KafkaPayload]]] = []
         checked_through_ms = self.state.checked_through_ms(index)
         for event in self.state.advance(index, self.config):
             key = str(event.organization_id).encode("ascii")
             payload = self._payload(key, EpisodeMessage(event=event))
-            self.futures.append(self.producer.produce(self.output_topic, payload))
+            futures.append(self.producer.produce(self.output_topic, payload))
         through_ms = self.state.checked_through_ms(index)
         if through_ms is None or through_ms == checked_through_ms:
-            return
+            return futures
         progress = Progress(
             source=Source(topic=self.input_topic.name, partition=index),
             through_ms=through_ms,
@@ -570,26 +575,17 @@ class DetectEpisodes(ProcessingStrategy[KafkaPayload]):
         payload = self._payload(None, EpisodeMessage(progress=progress))
         for output_index in range(self.output_partitions):
             output = Partition(self.output_topic, output_index)
-            self.futures.append(self.producer.produce(output, payload))
+            futures.append(self.producer.produce(output, payload))
+        return futures
 
     @staticmethod
     def _payload(key: bytes | None, message: EpisodeMessage) -> KafkaPayload:
         return KafkaPayload(key, message.json(exclude_none=True).encode(), [])
 
     def poll(self) -> None:
-        self._queue_offsets()
         self.committer.commit_delivered()
 
-    def _queue_offsets(self) -> None:
-        offsets = {
-            Partition(self.input_topic, index): history.low_water()
-            for index, history in self.state.history.partitions.items()
-        }
-        self.committer.add(self.futures, offsets)
-        self.futures = []
-
     def join(self, timeout: float | None = None) -> None:
-        self._queue_offsets()
         self.committer.join(timeout)
 
     def close(self) -> None:
