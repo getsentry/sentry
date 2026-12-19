@@ -15,3 +15,31 @@ export function formatInvestigationSummary(
     .map(ensureSentenceEnd)
     .join(' ');
 }
+
+export interface SummaryFact {
+  label: string;
+  text: string;
+}
+
+// A short capitalized label, such as "Impact" or "Cause unconfirmed", then a colon.
+const FACT_LINE = /^([A-Z][\w'’ -]{0,39}):\s+(\S.*)$/;
+
+/**
+ * Seer writes the description as one labeled fact per line ("Impact: …").
+ * Returns null for older descriptions that aren't all labeled lines.
+ */
+export function parseSummaryFacts(summaryDescription?: string | null) {
+  const lines = (summaryDescription ?? '')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean);
+  const facts: SummaryFact[] = [];
+  for (const line of lines) {
+    const match = FACT_LINE.exec(line);
+    if (!match) {
+      return null;
+    }
+    facts.push({label: match[1]!.trim(), text: ensureSentenceEnd(match[2]!)});
+  }
+  return facts.length > 0 ? facts : null;
+}
