@@ -21,7 +21,8 @@ from sentry.utils.strings import truncatechars
 
 logger = logging.getLogger(__name__)
 
-MAX_USER_MESSAGE_CHARS = 8 * 1024
+# A 3-8 word title needs only the start of the message, and input tokens are most of its LLM cost.
+MAX_USER_MESSAGE_CHARS = 2 * 1024
 TITLE_MAX_LENGTH = 256
 TITLE_MAX_WORDS = 12
 UNTITLED = "Untitled conversation"
