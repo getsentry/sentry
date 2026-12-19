@@ -3,19 +3,28 @@ import moment from 'moment-timezone';
 
 import {Alert} from '@sentry/scraps/alert';
 import {formatDateTime, type DateTimeOptions} from '@sentry/scraps/dateTime';
+import {Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {tct} from 'sentry/locale';
-import type {PageFilterDatetime} from 'sentry/types/core';
+import {DataCategory, type PageFilterDatetime} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
+import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {
+  getProfilingBudgetOption,
+  ProfilingBudgetAction,
+} from 'getsentry/components/profiling/alerts';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {usePerformanceUsageStats} from 'getsentry/overrides/performance/usePerformanceUsageStats';
 import type {Subscription} from 'getsentry/types';
+import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
+import {BudgetUsage, checkBudgetUsageFor} from 'getsentry/utils/profiling';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 // Returns the beggining of statsPeriod formatted like "Jan 1, 2022"
@@ -42,6 +51,14 @@ function getFormattedDateTime(dateTime: PageFilterDatetime): string | null {
   return null;
 }
 
+const PROFILE_DURATION_CATEGORIES = [
+  DataCategory.PROFILE_DURATION,
+  DataCategory.PROFILE_DURATION_UI,
+] as const;
+
+// Transaction-based profiles are dropped as `profile`, continuous profiles as chunks.
+const PROFILE_USAGE_CATEGORIES = ['profile', 'profile_chunk', 'profile_chunk_ui'];
+
 function useQuotaExceededAlertMessage(
   subscription: Subscription,
   organization: Organization,
@@ -51,6 +68,9 @@ function useQuotaExceededAlertMessage(
   const {selection} = usePageFilters();
 
   let hasExceededExploreItemUsageLimit = false;
+  const exceededProfileCategories = PROFILE_DURATION_CATEGORIES.filter(
+    category => subscription.categories?.[category]?.usageExceeded
+  );
 
   const dataCategories = subscription?.categories;
   if (dataCategories) {
@@ -66,6 +86,8 @@ function useQuotaExceededAlertMessage(
       } else if ('spans' in dataCategories) {
         hasExceededExploreItemUsageLimit = dataCategories.spans?.usageExceeded || false;
       }
+    } else if (traceItemDataset === 'profiles') {
+      hasExceededExploreItemUsageLimit = exceededProfileCategories.length > 0;
     }
   }
 
@@ -73,6 +95,7 @@ function useQuotaExceededAlertMessage(
     organization,
     dateRange: selection.datetime,
     projectIds: selection.projects,
+    categories: traceItemDataset === 'profiles' ? PROFILE_USAGE_CATEGORIES : undefined,
   });
 
   // Check if events were dropped due to exceeding the transaction/spans quota
@@ -80,6 +103,44 @@ function useQuotaExceededAlertMessage(
 
   if (droppedEventsCount === 0 || !hasExceededExploreItemUsageLimit || !subscription) {
     return null;
+  }
+
+  if (traceItemDataset === 'profiles') {
+    const noBudgetCategories = exceededProfileCategories.filter(
+      category => checkBudgetUsageFor(subscription, category) === BudgetUsage.UNAVAILABLE
+    );
+    const [dataCategory] = noBudgetCategories;
+    if (dataCategory) {
+      const budgetOption = getProfilingBudgetOption(subscription, dataCategory);
+      return (
+        <Stack gap="md" align="start">
+          <Text>
+            {tct(
+              'Profiles are being dropped because your plan has no [budgetTerm] budget for [products].',
+              {
+                budgetTerm: subscription.planDetails.budgetTerm,
+                products: oxfordizeArray(
+                  noBudgetCategories.map(
+                    category =>
+                      getCategoryInfoFromPlural(category)?.productName ?? category
+                  )
+                ),
+              }
+            )}
+          </Text>
+          {budgetOption && (
+            <ProfilingBudgetAction
+              budgetOption={budgetOption}
+              dataCategory={dataCategory}
+              organization={organization}
+              referrer={referrer}
+              source={referrer}
+              subscription={subscription}
+            />
+          )}
+        </Stack>
+      );
+    }
   }
 
   const formattedDateRange = getFormattedDateTime(selection.datetime);
@@ -160,7 +221,7 @@ function useQuotaExceededAlertMessage(
       );
 }
 
-type TraceItemDatasetGS = 'logs' | 'spans';
+type TraceItemDatasetGS = 'logs' | 'spans' | 'profiles';
 
 type Props = {referrer: string; traceItemDataset: TraceItemDatasetGS};
 
