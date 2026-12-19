@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react';
 import dompurify from 'dompurify';
 import type {MarkedExtension, Token, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
 import {Lexer as MarkedLexer, Marked, marked} from 'marked'; // eslint-disable-line no-restricted-imports
@@ -6,6 +5,7 @@ import {markedHighlight} from 'marked-highlight';
 import Prism from 'prismjs';
 
 import {loadPrismLanguage} from '@sentry/scraps/codeBlock';
+import type {Diagnostics} from '@sentry/scraps/diagnostics';
 
 import type {TagToken} from './extensions/tag';
 import {extensions} from './extensions';
@@ -216,50 +216,73 @@ const noHighlightingMarked = new Marked<TrustedHTML, MarkedOutput>({
   hooks: {postprocess: sanitizeHtml},
 });
 
-const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
-  // marked-highlight is typed for marked's string defaults; its code renderer
-  // returns strings, which MarkedOutput already covers.
-  markedHighlight({
-    async: true,
-    highlight: async (code, lang, _info): Promise<string> => {
-      if (!lang) {
-        return code;
-      }
+type PrismLogger = Pick<Diagnostics['logger'], 'warn'>;
 
-      if (lang in Prism.languages) {
-        try {
-          const grammar = Prism.languages[lang];
-          return grammar ? Prism.highlight(code, grammar, lang) : code;
-        } catch (e) {
+const createHighlightingMarked = (logger?: PrismLogger) =>
+  new Marked<TrustedHTML, MarkedOutput>(
+    // marked-highlight is typed for marked's string defaults; its code renderer
+    // returns strings, which MarkedOutput already covers.
+    markedHighlight({
+      async: true,
+      highlight: async (code, lang, _info): Promise<string> => {
+        if (!lang) {
           return code;
         }
-      }
 
-      return new Promise(resolve => {
-        loadPrismLanguage(lang, {
-          logger: Sentry.logger,
-          onError: () => {
-            resolve(code);
-          },
-          onLoad: () => {
-            try {
-              const grammar = Prism.languages[lang];
-              if (!grammar) {
-                resolve(code);
-                return;
-              }
-              const highlighted = Prism.highlight(code, grammar, lang);
-              resolve(highlighted);
-            } catch (e) {
+        if (lang in Prism.languages) {
+          try {
+            const grammar = Prism.languages[lang];
+            return grammar ? Prism.highlight(code, grammar, lang) : code;
+          } catch (e) {
+            return code;
+          }
+        }
+
+        return new Promise(resolve => {
+          loadPrismLanguage(lang, {
+            logger,
+            onError: () => {
               resolve(code);
-            }
-          },
-          suppressExistenceWarning: true,
+            },
+            onLoad: () => {
+              try {
+                const grammar = Prism.languages[lang];
+                if (!grammar) {
+                  resolve(code);
+                  return;
+                }
+                const highlighted = Prism.highlight(code, grammar, lang);
+                resolve(highlighted);
+              } catch (e) {
+                resolve(code);
+              }
+            },
+            suppressExistenceWarning: true,
+          });
         });
-      });
-    },
-  }) as unknown as MarkedExtension<TrustedHTML, MarkedOutput>
-).use({async: true, renderer: new SafeRenderer(), hooks: {postprocess: sanitizeHtml}});
+      },
+    }) as unknown as MarkedExtension<TrustedHTML, MarkedOutput>
+  ).use({async: true, renderer: new SafeRenderer(), hooks: {postprocess: sanitizeHtml}});
+
+const defaultHighlightingMarked = createHighlightingMarked();
+// Marked instances are built once per logger, since highlighting runs inside a
+// shared instance and cannot read per-call options.
+const highlightingMarkedByLogger = new WeakMap<
+  PrismLogger,
+  ReturnType<typeof createHighlightingMarked>
+>();
+
+function getHighlightingMarked(logger?: PrismLogger) {
+  if (!logger) {
+    return defaultHighlightingMarked;
+  }
+  let instance = highlightingMarkedByLogger.get(logger);
+  if (!instance) {
+    instance = createHighlightingMarked(logger);
+    highlightingMarkedByLogger.set(logger, instance);
+  }
+  return instance;
+}
 
 /**
  * Renders markdown and sanitizes the output.
@@ -267,8 +290,10 @@ const highlightingMarked = new Marked<TrustedHTML, MarkedOutput>(
  */
 export const asyncSanitizedMarked = (
   src: string,
-  inline?: boolean
+  inline?: boolean,
+  logger?: PrismLogger
 ): Promise<TrustedHTML> => {
+  const highlightingMarked = getHighlightingMarked(logger);
   return inline
     ? highlightingMarked.parse(src, {async: true, renderer: new NoParagraphRenderer()})
     : highlightingMarked.parse(src, {async: true});

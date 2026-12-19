@@ -360,6 +360,14 @@
     "./datetime": {
       "types": "./dist/legacyDatetime.d.ts",
       "import": "./dist/legacyDatetime.js"
+    },
+    "./markdown": {
+      "types": "./dist/markdown/index.d.ts",
+      "import": "./dist/markdown/index.js"
+    },
+    "./markdown/annotation": {
+      "types": "./dist/markdown/annotation/index.d.ts",
+      "import": "./dist/markdown/annotation/index.js"
     }
   },
   "publishConfig": {
@@ -415,7 +423,11 @@
     "@tanstack/react-pacer": "^0.22.1",
     "@tanstack/react-virtual": "3.14.6",
     "@types/react": "19.3.0",
+    "@types/trusted-types": "^2.0.7",
+    "dompurify": "3.5.0",
     "input-otp": "^1.5.0",
+    "marked": "18.0.2",
+    "marked-highlight": "2.2.4",
     "motion": "12.38.0",
     "prismjs": "^1.30.0",
     "react-error-boundary": "^6.1.6",

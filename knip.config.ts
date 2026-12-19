@@ -123,8 +123,9 @@ const config: KnipConfig = {
       ignoreDependencies: ['nuqs', 'react-router'],
       project: [
         '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,mdx}!',
-        // Test helpers and package verification scripts are not production code.
+        // Test helpers, package verification scripts, and story demos are not production code.
         '!{test,scripts}/**!',
+        '!**/__stories__/*.{js,ts,tsx}!',
       ],
     },
     'static/packages/search-syntax': {jest: scopedJest, oxlint: scopedOxlint},
