@@ -39,10 +39,8 @@ import {OnDemandBudgetMode, PlanName} from 'getsentry/types';
 import type {
   BillingConfig,
   EventBucket,
-  Invoice,
   OnDemandBudgets,
   Plan,
-  PreviewData,
   Subscription,
 } from 'getsentry/types';
 import {
@@ -55,16 +53,15 @@ import {
 } from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {Cart} from 'getsentry/views/amCheckout/components/cart';
-import {CheckoutSuccess} from 'getsentry/views/amCheckout/components/checkoutSuccess';
-import {
-  CheckoutSuccessHeader,
-  CheckoutSuccessLayout,
-} from 'getsentry/views/amCheckout/components/checkoutSuccessLayout';
+import {CheckoutSuccessExperiment} from 'getsentry/views/amCheckout/postPaymentSetup/checkoutSuccessExperiment';
 import {AddBillingInformation} from 'getsentry/views/amCheckout/steps/addBillingInfo';
 import {BuildYourPlan} from 'getsentry/views/amCheckout/steps/buildYourPlan';
 import {ChooseYourBillingCycle} from 'getsentry/views/amCheckout/steps/chooseYourBillingCycle';
 import {SetSpendLimit} from 'getsentry/views/amCheckout/steps/setSpendLimit';
-import type {CheckoutFormData} from 'getsentry/views/amCheckout/types';
+import type {
+  CheckoutFormData,
+  CheckoutSubmitResult,
+} from 'getsentry/views/amCheckout/types';
 import {getBucket} from 'getsentry/views/amCheckout/utils';
 import {
   getTotalBudget,
@@ -76,18 +73,6 @@ type Props = {
   location: Location;
   navigate: (to: string) => void;
   subscription: Subscription;
-};
-
-export type State = {
-  billingConfig: BillingConfig | null;
-  error: Error | boolean;
-  formData: CheckoutFormData | null;
-  formDataForPreview: CheckoutFormData | null;
-  isSubmitted: boolean;
-  loading: boolean;
-  nextQueryParams: string[];
-  invoice?: Invoice;
-  previewData?: PreviewData;
 };
 
 function AMCheckoutContent(props: Props) {
@@ -103,10 +88,7 @@ function AMCheckoutContent(props: Props) {
     null
   );
   const [billingConfig, setBillingConfig] = useState<BillingConfig | null>(null);
-  const [nextQueryParams, setNextQueryParams] = useState<string[]>([]);
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [invoice, setInvoice] = useState<Invoice | undefined>(undefined);
-  const [previewData, setPreviewData] = useState<PreviewData | undefined>(undefined);
+  const [submitResult, setSubmitResult] = useState<CheckoutSubmitResult>();
 
   const [referrerParam] = useQueryState('referrer', parseAsString);
   const referrer = referrerParam ?? undefined;
@@ -592,7 +574,8 @@ function AMCheckoutContent(props: Props) {
     return null;
   }
 
-  if (isSubmitted) {
+  if (submitResult) {
+    const {invoice, nextQueryParams, previewData, previousSubscription} = submitResult;
     const purchasedPlanItem = invoice?.items.find(item => item.type === 'subscription');
     const basePlan = purchasedPlanItem
       ? getPlan(purchasedPlanItem.data.plan)
@@ -604,14 +587,13 @@ function AMCheckoutContent(props: Props) {
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <CheckoutSuccessLayout header={<CheckoutSuccessHeader />}>
-          <CheckoutSuccess
-            invoice={invoice}
-            nextQueryParams={nextQueryParams}
-            basePlan={basePlan}
-            previewData={previewData}
-          />
-        </CheckoutSuccessLayout>
+        <CheckoutSuccessExperiment
+          invoice={invoice}
+          nextQueryParams={nextQueryParams}
+          basePlan={basePlan}
+          previewData={previewData}
+          previousSubscription={previousSubscription}
+        />
       </Fragment>
     );
   }
@@ -659,12 +641,7 @@ function AMCheckoutContent(props: Props) {
             {...overviewProps}
             referrer={referrer}
             formDataForPreview={formDataForPreview}
-            onSuccess={params => {
-              setInvoice(params.invoice);
-              setNextQueryParams(params.nextQueryParams);
-              setIsSubmitted(params.isSubmitted);
-              setPreviewData(params.previewData);
-            }}
+            onSuccess={setSubmitResult}
           />
 
           <Stack padding="xl" gap="xl">
