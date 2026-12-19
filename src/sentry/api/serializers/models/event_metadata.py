@@ -1,4 +1,5 @@
-from typing import Annotated, TypedDict
+from collections.abc import Mapping
+from typing import Annotated, Any, TypedDict, cast
 
 from sentry.apidocs.descriptions import ApiDescription
 
@@ -15,10 +16,7 @@ class EventMetadataResponse(TypedDict, total=False):
     static/app/types/event.tsx. SDKs can send more keys, which are passed through.
     """
 
-    title: Annotated[
-        str | None,
-        ApiDescription("Title of default and issue platform events. Can be null"),
-    ]
+    title: Annotated[str, ApiDescription("Title of default and issue platform events")]
     value: Annotated[str, ApiDescription("Exception value, or the subtitle of an issue")]
     type: Annotated[str, ApiDescription("Exception type of error events")]
     synthetic: Annotated[
@@ -50,3 +48,10 @@ class EventMetadataResponse(TypedDict, total=False):
     severity: Annotated[float, ApiDescription("Severity score of the issue's first event")]
     severity_reason: Annotated[str, ApiDescription("Why the severity score is what it is")]
     initial_priority: Annotated[int, ApiDescription("Priority the issue was created with")]
+
+
+def serialize_event_metadata(metadata: Mapping[str, Any]) -> EventMetadataResponse:
+    # Some stored metadata has a null title, but the response schema promises a string.
+    if "title" in metadata and metadata["title"] is None:
+        metadata = {**metadata, "title": ""}
+    return cast(EventMetadataResponse, metadata)

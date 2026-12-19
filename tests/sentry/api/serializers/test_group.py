@@ -45,6 +45,13 @@ class GroupSerializerTest(TestCase, PerformanceIssueTestCase):
         assert "slug" in result["project"]
         assert "platform" in result["project"]
 
+    def test_null_metadata_title(self) -> None:
+        group = self.create_group(data={"metadata": {"title": None, "value": "oops"}})
+
+        result = serialize(group, self.create_user())
+        assert result["metadata"]["title"] == ""
+        assert result["metadata"]["value"] == "oops"
+
     def test_is_ignored_with_expired_snooze(self) -> None:
         now = timezone.now()
 
