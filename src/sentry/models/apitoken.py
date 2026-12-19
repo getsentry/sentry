@@ -364,8 +364,12 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         grant: ApiGrant,
         redirect_uri: str | None = None,
         code_verifier: str | None = None,
+        expires_at: datetime | None = None,
     ) -> ApiToken:
-        """Exchange a grant for an ApiToken. See `exchange_grant` for the validation."""
+        """Exchange a grant for an ApiToken. See `exchange_grant` for the validation.
+
+        The token expires at `expires_at`, or DEFAULT_EXPIRATION from now without it.
+        """
 
         def issue(grant: ApiGrant) -> ApiToken:
             # A service account's grant must become a token that acts as the account, never
@@ -377,6 +381,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                 user=grant.user,
                 scope_list=grant.get_scopes(),
                 scoping_organization_id=grant.organization_id,
+                expires_at=expires_at or default_expiration(),
             )
 
         return exchange_grant(grant, redirect_uri, code_verifier, issue)
