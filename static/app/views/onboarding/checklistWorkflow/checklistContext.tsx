@@ -13,7 +13,7 @@ const CHECKLIST_STEPS = [
   'verify',
 ] as const;
 
-export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
+type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 /**
  * The stages the user sees. Steps are the finer screens inside them.
