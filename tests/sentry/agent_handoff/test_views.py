@@ -297,6 +297,31 @@ class AgentHandoffViewTest(TestCase):
         assert "irm https://cli.sentry.dev/install.ps1 | iex" in body
         assert consume_handoff(code) is not None
 
+    def test_public_guide_with_code_installs_through_handoff_installers(self) -> None:
+        code = self.issue()
+        response = self.client.get(f"/agent-handoff.md?code={code}", HTTP_ACCEPT="text/markdown")
+
+        assert response.status_code == 200
+        assert "no-store" in response["Cache-Control"]
+        assert response["Referrer-Policy"] == "no-referrer"
+        body = response.content.decode()
+        assert (
+            f"curl -fsSL https://cli.sentry.dev/install/{code} | SENTRY_HOST=http://testserver bash"
+        ) in body
+        assert f"irm https://cli.sentry.dev/install.ps1/{code} | iex" in body
+        assert "HANDOFF_CODE" not in body
+        assert consume_handoff(code) is not None
+
+    def test_public_guide_ignores_malformed_code(self) -> None:
+        response = self.client.get(
+            "/agent-handoff.md", {"code": "sntryh_x'; rm -rf ~"}, HTTP_ACCEPT="text/markdown"
+        )
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "SENTRY_HANDOFF=HANDOFF_CODE bash" in body
+        assert "rm -rf" not in body
+
     def test_missing_code_is_rejected(self) -> None:
         assert self.claim_api("").status_code == 400
 
