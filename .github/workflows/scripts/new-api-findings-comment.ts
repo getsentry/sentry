@@ -136,6 +136,9 @@ const NEW_API_FINDINGS_FAILED_MARKER = '<!-- NEW_API_FINDINGS_FAILED -->';
 // the signatures already handled on this PR, carried forward by every body so a failed or
 // resolved run doesn't make old findings look new
 const SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_SIGNATURES: ';
+// carried by every body once a section has shown findings, so a clean run can tell the PR fixed
+// them, even ones a push's running rewrite dropped before they were recorded as handled
+const HAD_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS_HAD_FINDINGS -->';
 const MARKER_SUFFIX = ' -->';
 // the jr automation only answers comments with this marker, and the cap counts them
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
@@ -411,14 +414,17 @@ function groupByRule(findings: Finding[]): Map<string, Finding[]> {
  * The marker lines every body starts with
  * `signatures` the signatures to carry forward, or null to leave them out
  */
-function header(signatures: Set<string> | null): string {
-  if (signatures === null) {
-    return NEW_API_FINDINGS_MARKER;
+function header(signatures: Set<string> | null, hadFindings: boolean): string {
+  const lines = [NEW_API_FINDINGS_MARKER];
+  if (signatures !== null) {
+    // sorted, so an unchanged set gives the same body and the comment isn't re-edited
+    const sorted = [...signatures].sort();
+    lines.push(`${SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}`);
   }
-  // sorted, so an unchanged set gives the same body and the comment isn't re-edited
-  const sorted = [...signatures].sort();
-  return `${NEW_API_FINDINGS_MARKER}
-${SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}`;
+  if (hadFindings) {
+    lines.push(HAD_FINDINGS_MARKER);
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -561,6 +567,7 @@ function failedContent(tool: Tool, runUrl: string): string {
 function commentBody(
   sections: Map<Tool, Section>,
   signatures: Set<string> | null,
+  hadFindings: boolean,
   stateMarker: string | null,
   footer: string
 ): string {
@@ -589,7 +596,7 @@ function commentBody(
   }
   const marker = stateMarker === null ? '' : `\n${stateMarker}`;
   // a blank line between sections, so each one's status line renders as its own paragraph
-  return `${header(signatures)}${marker}
+  return `${header(signatures, hadFindings)}${marker}
 ## New API findings
 
 ${blocks.join('\n\n')}
@@ -873,21 +880,34 @@ export async function syncNewApiFindingsComment({
   // a pre-marker comment stays unmarked until a run actually has findings to record
   const carried = previous === null && handled.size === 0 ? null : handled;
 
+  // handled covers a comment written before HAD_FINDINGS_MARKER existed
+  const hadFindings =
+    anyFindings ||
+    handled.size > 0 ||
+    (existing?.body?.includes(HAD_FINDINGS_MARKER) ?? false);
+
   let body: string;
   if (anyFindings) {
     // a failed section still shows next to the findings, inside its own section
-    body = commentBody(sections, carried, null, FINDINGS_FOOTER);
+    body = commentBody(sections, carried, hadFindings, null, FINDINGS_FOOTER);
   } else if (anyFailed) {
-    body = commentBody(sections, carried, NEW_API_FINDINGS_FAILED_MARKER, CONTACT_LINE);
+    body = commentBody(
+      sections,
+      carried,
+      hadFindings,
+      NEW_API_FINDINGS_FAILED_MARKER,
+      CONTACT_LINE
+    );
   } else if (anyRunning) {
     // not resolved until every section reports, so it can't flip back to findings
-    body = commentBody(sections, carried, null, CONTACT_LINE);
+    body = commentBody(sections, carried, hadFindings, null, CONTACT_LINE);
   } else {
-    // fixed only if the comment ever recorded findings. A failed run's marker can't tell, since
-    // the running body after a push drops it, and a PR with no findings has nothing it fixed
-    const fixed = handled.size > 0;
-    const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
-    body = commentBody(sections, carried, marker, RESOLVED_FOOTER);
+    // a PR that never had findings has nothing it fixed, i.e it only had a failed run. That
+    // run's marker can't tell, since the running body after a push drops it
+    const marker = hadFindings
+      ? NEW_API_FINDINGS_FIXED_MARKER
+      : NEW_API_FINDINGS_FAILED_MARKER;
+    body = commentBody(sections, carried, hadFindings, marker, RESOLVED_FOOTER);
   }
 
   // a rerun on the same commit would otherwise re-edit the comment

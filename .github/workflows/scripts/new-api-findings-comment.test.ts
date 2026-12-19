@@ -75,6 +75,7 @@ const SPEC_FINDING = {
 
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
 const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
+const HAD_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS_HAD_FINDINGS -->';
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 
 // the state each tool's section marker records, so tests don't depend on the wording
@@ -368,6 +369,38 @@ describe('syncNewApiFindingsComment', () => {
 
     assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
     assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+  });
+
+  it('marks the comment fixed when a push dropped findings shown while a tool ran', async () => {
+    // flake8 reports findings while schema-diff is still running, so they aren't handled yet
+    const created = await run(writeFindings([FINDING]), {toolsDone: []});
+    const withFindings = {id: 99, body: created.create[0]!.body!};
+    // a push before schema-diff reports, whose first run rewrites flake8's section clean
+    const running = await afterRun(writeFindings([]), withFindings, {
+      sha: 'cafef00d',
+      toolsDone: [],
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [running],
+      sha: 'cafef00d',
+      tool: Tool.SCHEMA_DIFF,
+    });
+
+    assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
+  });
+
+  it('marks a comment from before the had-findings marker fixed by its signatures', async () => {
+    const posted = await firstPost([FINDING]);
+    const beforeTheMarker = {
+      id: 99,
+      body: posted.body.replace(`\n${HAD_FINDINGS_MARKER}`, ''),
+    };
+
+    const calls = await run(writeFindings([]), {comments: [beforeTheMarker]});
+
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it('marks the comment fixed when its findings were recorded with pings off', async () => {
