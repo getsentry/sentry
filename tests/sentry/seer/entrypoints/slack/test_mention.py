@@ -206,6 +206,79 @@ class ExtractBlockTextTest(TestCase):
         ).to_dict()
         assert _extract_block_text(block) == ":wave: hello"
 
+    def test_rich_text_bullet_list_keeps_items(self) -> None:
+        block = {
+            "type": "rich_text",
+            "elements": [
+                {
+                    "type": "rich_text_section",
+                    "elements": [{"type": "text", "text": "Basically I want to:"}],
+                },
+                {
+                    "type": "rich_text_list",
+                    "style": "bullet",
+                    "indent": 0,
+                    "elements": [
+                        {
+                            "type": "rich_text_section",
+                            "elements": [
+                                {"type": "text", "text": "read "},
+                                {
+                                    "type": "link",
+                                    "url": "https://sentry.io/seer/investigations/1/",
+                                    "text": "this",
+                                },
+                            ],
+                        },
+                        {
+                            "type": "rich_text_section",
+                            "elements": [{"type": "text", "text": "find the trigger"}],
+                        },
+                    ],
+                },
+                {
+                    "type": "rich_text_list",
+                    "style": "bullet",
+                    "indent": 1,
+                    "elements": [
+                        {
+                            "type": "rich_text_section",
+                            "elements": [{"type": "text", "text": "nested"}],
+                        },
+                    ],
+                },
+            ],
+        }
+        assert _extract_block_text(block) == (
+            "Basically I want to:\n"
+            "- read <https://sentry.io/seer/investigations/1/|this>\n"
+            "- find the trigger\n"
+            "  - nested"
+        )
+
+    def test_rich_text_ordered_list_numbers_items_from_offset(self) -> None:
+        block = {
+            "type": "rich_text",
+            "elements": [
+                {
+                    "type": "rich_text_list",
+                    "style": "ordered",
+                    "offset": 2,
+                    "elements": [
+                        {
+                            "type": "rich_text_section",
+                            "elements": [{"type": "text", "text": "third"}],
+                        },
+                        {
+                            "type": "rich_text_section",
+                            "elements": [{"type": "text", "text": "fourth"}],
+                        },
+                    ],
+                },
+            ],
+        }
+        assert _extract_block_text(block) == "3. third\n4. fourth"
+
     def test_divider_returns_empty(self) -> None:
         assert _extract_block_text(DividerBlock().to_dict()) == ""
 
