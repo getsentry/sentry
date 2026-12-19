@@ -1,4 +1,5 @@
 import {useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -20,7 +21,6 @@ import {formatDollars} from 'sentry/utils/formatters';
 import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {

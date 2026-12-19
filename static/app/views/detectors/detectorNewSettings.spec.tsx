@@ -1448,6 +1448,53 @@ describe('DetectorEdit', () => {
       });
     }, 10000);
 
+    it('creates a monitor on the results of the classifier in the draft', async () => {
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '123'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization,
+        initialRouterConfig: getRouterConfig({
+          detectorType: 'metric_issue',
+          draft: JSON.stringify({
+            aggregateFunction: 'count_unique(gen_ai.conversation.id)',
+            classifierId: 10,
+            dataset: 'classifiers',
+            name: 'User frustration: too many matches',
+            projectId: project.id,
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+          }),
+        }),
+      });
+
+      await userEvent.click(await screen.findByLabelText('Interval'));
+      await userEvent.click(screen.getByRole('option', {name: '4 hours'}));
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '25'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => expect(mockCreateDetector).toHaveBeenCalled());
+      expect(mockCreateDetector.mock.calls[0][1].data).toMatchObject({
+        name: 'User frustration: too many matches',
+        config: {classifierId: 10, detectionType: 'static'},
+        conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
+        dataSources: [
+          {
+            aggregate: 'count_unique(gen_ai.conversation.id)',
+            dataset: 'events_analytics_platform',
+            eventTypes: ['trace_item_enrichment'],
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+            timeWindow: 4 * 60 * 60,
+          },
+        ],
+      });
+    });
+
     it('falls back to a writable project when the draft project is not writable', async () => {
       const createDetector = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
@@ -1604,6 +1651,73 @@ describe('DetectorEdit', () => {
       await waitFor(() => {
         expect(router.location.pathname).toBe(
           `/organizations/${metricsOrganization.slug}/monitors/999/`
+        );
+      });
+    });
+
+    it('prefills the web vital metric when selecting the LCP template', async () => {
+      const metricsOrganization = OrganizationFixture({
+        features: [
+          'visibility-explore-view',
+          'tracemetrics-enabled',
+          'dashboards-web-vitals-trace-metrics',
+        ],
+      });
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/events/`,
+        body: {data: []},
+      });
+
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '999'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: metricsOrganization,
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {detectorType: 'metric_issue', project: project.id},
+          },
+        },
+      });
+
+      await screen.findByText('New Monitor');
+
+      await userEvent.click(screen.getByTestId('template-selector'));
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'Largest Contentful Paint'})
+      );
+
+      expect(screen.getByTestId('template-selector')).toHaveTextContent(
+        'Largest Contentful Paint'
+      );
+
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '2500'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => {
+        expect(mockCreateDetector).toHaveBeenCalledWith(
+          `/organizations/${metricsOrganization.slug}/projects/${project.id}/detectors/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              dataSources: [
+                expect.objectContaining({
+                  aggregate: 'p95(value,browser.web_vital.lcp,distribution,millisecond)',
+                  dataset: 'events_analytics_platform',
+                  eventTypes: ['trace_item_metric'],
+                }),
+              ],
+            }),
+          })
         );
       });
     });
@@ -2257,6 +2371,7 @@ describe('DetectorEdit', () => {
           errorMessage
         )
       ).toBeInTheDocument();
+      expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
 
     it('displays schedule config errors on the schedule field and in a toast', async () => {

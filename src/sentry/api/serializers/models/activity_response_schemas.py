@@ -214,11 +214,11 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
             },
             "runStatus": _nullable(
                 {"type": "string"},
-                "Current run status, such as pending, processing, or completed. Null without a run.",
+                "Deprecated. Always null",
             ),
             "runPhase": _nullable(
                 {"type": "string"},
-                "Current run phase, such as planning or investigating. Null without a run.",
+                "Deprecated. Always null",
             ),
             "summary": _nullable({"type": "string"}, "The investigation's one-line conclusion"),
             "summaryDescription": _nullable(

@@ -2,14 +2,11 @@ from collections.abc import MutableMapping, Sequence
 from datetime import datetime
 from typing import TypedDict
 
-import requests
-from django.conf import settings
 from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, ArrayValue, KeyValue, KeyValueList
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem as EAPTraceItem
 
 from sentry.replays.lib.eap.snuba_transpiler import TRACE_ITEM_TYPE_MAP, TRACE_ITEM_TYPES
-from sentry.utils.eap import EAP_ITEMS_INSERT_ENDPOINT
 
 Value = bool | bytes | str | int | float | Sequence["Value"] | MutableMapping[str, "Value"]
 
@@ -70,21 +67,3 @@ def new_trace_item(trace_item: TraceItem) -> EAPTraceItem:
         client_sample_rate=trace_item["client_sample_rate"],
         server_sample_rate=trace_item["server_sample_rate"],
     )
-
-
-def write_trace_items_test_suite(trace_items: list[EAPTraceItem]) -> None:
-    """Insert a trace-item for use within the test-suite.
-
-    Receiving connection errors when calling this function? Tail the Snuba logs and read the
-    error message raised there. It's likely request parsing failed and you need to modify the
-    payload you're sending.
-
-        `docker logs -f snuba-snuba-1`
-    """
-    response = requests.post(
-        settings.SENTRY_SNUBA + EAP_ITEMS_INSERT_ENDPOINT,
-        files={
-            f"item_{i}": trace_item.SerializeToString() for i, trace_item in enumerate(trace_items)
-        },
-    )
-    assert response.status_code == 200

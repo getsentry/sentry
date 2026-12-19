@@ -100,6 +100,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
             {copy.panelTitle}
             {copy.docsHint && (
               <InfoTip
+                aria-label={t('Size rules')}
                 title={
                   <DocumentationHint docsUrl={copy.docsHint.docsUrl}>
                     {copy.docsHint.text}
@@ -111,7 +112,7 @@ export function SizeRulesPanel({config: panelConfig}: Props) {
             )}
           </Flex>
           {showRules && !config.enabled && (
-            <Tooltip title={copy.disabledTooltip}>
+            <Tooltip aria-label={t('Rule availability')} title={copy.disabledTooltip}>
               <Tag variant="warning">{t('Disabled')}</Tag>
             </Tooltip>
           )}

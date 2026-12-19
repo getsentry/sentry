@@ -1,8 +1,10 @@
 import logging
+from typing import Any
 from uuid import UUID
 
 from django.db import OperationalError, router, transaction
 from django.utils import timezone
+from pydantic import ValidationError
 from taskbroker_client.retry import Retry
 
 from sentry import features
@@ -19,8 +21,10 @@ from sentry.investigations.types import (
     JUDGE_NODE,
     NEXT_STEPS_NODE,
     PARTICIPANTS_NODE,
+    QUERY_SUMMARY_NODE,
     REPORT_READY_NODE,
     SKEPTIC_NODE,
+    SkepticResult,
 )
 from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
 from sentry.notifications.platform.inbox import create_inbox_items
@@ -76,15 +80,39 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
 
 def _is_verified_noise(run_id: int) -> bool:
     """
-    Whether anomaly verification called the anomaly noise and the skeptic didn't break that call.
+    Whether anomaly verification found the anomaly not worth an alert.
     The investigation still runs to the end, but it isn't announced.
     """
-    return WorkflowNodeRun.objects.filter(
-        run_id=run_id,
-        checkpoint__node_id=SKEPTIC_NODE,
-        checkpoint__status="succeeded",
-        checkpoint__state__output__final_verdict="noise",
-    ).exists()
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run_id, checkpoint__node_id=SKEPTIC_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)
+    return any(_is_not_worth_an_alert(run_id, output) for output in outputs)
+
+
+def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
+    if not isinstance(output, dict):
+        return False
+    if output.get("final_signal_verdict") is None:
+        # Backwards compatible: Seer saved this result before it had a signal verdict and dimensions.
+        return output.get("final_verdict") == "noise"
+    try:
+        result = SkepticResult.parse_obj(output)
+    except ValidationError as e:
+        logger.exception(
+            "investigations.skeptic_result.invalid",
+            extra={"run_id": run_id, "errors": e.errors()},
+        )
+        # Alert on a result we can't read.
+        return False
+    dimensions = result.final_dimensions
+    if result.final_signal_verdict == "noise":
+        return True
+    if dimensions.outcome_of_failing_work == "done_by_retry_or_fallback":
+        return True
+    single_source = dimensions.anomaly_sources == "single"
+    background_task = dimensions.estimated_product_importance == "background"
+    existing_failure = dimensions.failure_history == "existing"
+    return single_source and (background_task or existing_failure)
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
@@ -149,7 +177,7 @@ def enqueue_work_object_update(
     run: WorkflowRun, events: list[WorkflowRunEvent], *, status_changed: bool
 ) -> None:
     if not status_changed and _get_succeeded_nodes(events).isdisjoint(
-        {PARTICIPANTS_NODE, REPORT_READY_NODE}
+        {PARTICIPANTS_NODE, QUERY_SUMMARY_NODE, REPORT_READY_NODE}
     ):
         return
     try:
@@ -194,12 +222,45 @@ def handle_workflow_run_events(run_id: int) -> None:
 
 
 def handle_alert_events(*, run_id: int, succeeded: set[str]) -> None:
+    if QUERY_SUMMARY_NODE in succeeded:
+        _materialize_query_summary(run_id)
     if JUDGE_NODE in succeeded:
         announce_investigation_alert.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         send_investigation_alert_replies.delay(run_id)
     if PARTICIPANTS_NODE in succeeded:
         record_participant_inbox_items.delay(run_id)
+
+
+def _materialize_query_summary(run_id: int) -> None:
+    """Copy the early workflow artifact into the reusable trigger source."""
+    run = WorkflowRun.objects.get_or_none(id=run_id)
+    if run is None:
+        return
+    binding = NotebookWorkflowRun.objects.select_related("notebook").get_or_none(
+        organization_id=run.organization_id, run_id=run.uuid
+    )
+    if binding is None:
+        return
+    node = WorkflowNodeRun.objects.get_or_none(
+        run_id=run.id,
+        checkpoint__node_id=QUERY_SUMMARY_NODE,
+        checkpoint__status="succeeded",
+    )
+    output = node.checkpoint.get("state", {}).get("output") if node else None
+    summary = output.get("summary") if isinstance(output, dict) else None
+    highlight = binding.notebook.source.get("highlightQuery")
+    # The frontend treats any highlightQuery as a chart, so a summary can't create one.
+    if (
+        not isinstance(summary, str)
+        or not summary
+        or not isinstance(highlight, dict)
+        or not highlight
+    ):
+        return
+    binding.notebook.update(
+        source={**binding.notebook.source, "highlightQuery": {**highlight, "summary": summary}}
+    )
 
 
 @instrumented_task(

@@ -158,7 +158,7 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
     if source is None:
         _count_classification("no_input", classifier.dataset)
         return
-    prepared = fit_events(source.events)
+    prepared = fit_events(definition.processor(source.events))
     if not prepared.events:
         _count_classification("no_input", classifier.dataset)
         return

@@ -1,6 +1,5 @@
-import type {Location} from 'history';
-
 import type {Organization} from 'sentry/types/organization';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {
   cleanReleaseCursors,
@@ -22,19 +21,19 @@ export function makeReleasesPathname({
 }
 
 export function makeReleaseDrawerPathname({
-  location,
+  query,
   release,
   projectId,
   source,
 }: {
-  location: Location;
+  query: Readonly<Record<string, QueryValue>>;
   release: string;
   source: string;
   projectId?: string | string[] | null;
 }) {
   return {
     query: {
-      ...cleanReleaseCursors(location.query),
+      ...cleanReleaseCursors(query),
       [ReleasesDrawerFields.DRAWER]: 'show',
       [ReleasesDrawerFields.RELEASE]: release,
       [ReleasesDrawerFields.RELEASE_PROJECT_ID]: projectId,

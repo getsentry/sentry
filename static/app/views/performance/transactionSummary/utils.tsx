@@ -21,12 +21,8 @@ import {getTransactionSummaryBaseUrl} from './pathnames';
 export {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 
 export enum DisplayModes {
-  DURATION_PERCENTILE = 'durationpercentile',
   DURATION = 'duration',
-  LATENCY = 'latency',
   TREND = 'trend',
-  VITALS = 'vitals',
-  USER_MISERY = 'usermisery',
 }
 
 export enum TransactionFilterOptions {

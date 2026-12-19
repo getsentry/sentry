@@ -1,3 +1,4 @@
+import {createPath, type Path} from 'react-router';
 import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
@@ -6,9 +7,7 @@ import {IconGroup} from '@sentry/icons/group';
 import {IconInput} from '@sentry/icons/input';
 import {IconStar} from '@sentry/icons/star';
 import {useMutation} from '@tanstack/react-query';
-import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
-import {useQueryState} from 'nuqs';
+import {createSerializer, useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
@@ -37,7 +36,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
@@ -53,14 +51,14 @@ import type {
 import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
 import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
 
-const dashboardTableParsers = {sort: parseAsScalar};
-
 import {DEFAULT_SORT} from './settings';
+
+const serializeDashboardSort = createSerializer({sort: parseAsScalar});
 
 type Props = {
   dashboards: DashboardListItem[] | undefined;
   isOnlyPrebuilt: boolean;
-  location: Location;
+  location: Path;
   onDashboardsChange: () => void;
   organization: Organization;
   isLoading?: boolean;
@@ -244,7 +242,7 @@ export function DashboardTable({
   const handleDeleteDashboard = useDeleteDashboard({onSuccess: onDashboardsChange});
   const handleChangeEditAccess =
     (dashboard: DashboardListItem) => (newDashboardPermissions: DashboardPermissions) => {
-      const dashboardCopy = cloneDeep(dashboard);
+      const dashboardCopy = structuredClone(dashboard);
       dashboardCopy.permissions = newDashboardPermissions;
 
       updateEditAccess(dashboardCopy);
@@ -285,7 +283,7 @@ export function DashboardTable({
       align: 'left',
       direction:
         !isCurrentSort || column.key === 'createdBy' ? undefined : currentDirection,
-      to: applyQueryParamsUpdates(dashboardTableParsers, location, {
+      to: serializeDashboardSort(createPath(location), {
         sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
       }),
     };

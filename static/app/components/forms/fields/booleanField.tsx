@@ -26,12 +26,12 @@ export function BooleanField({confirm, ...fieldProps}: BooleanFieldProps) {
         ...props
       }: {
         disabled: boolean;
-        disabledReason: ReactNode;
         onBlur: OnEvent;
         onChange: OnEvent;
         type: string;
         value: any;
         children?: ReactNode;
+        disabledReason?: string;
       }) => {
         const handleChange = (event: FormEvent<HTMLInputElement>) => {
           const newValue = !value;

@@ -4,8 +4,8 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconLightning} from '@sentry/icons/lightning';
 import {IconLock} from '@sentry/icons/lock';
 import {IconSentry} from '@sentry/icons/sentry';
-import {AnimatePresence, motion} from 'framer-motion';
 import moment from 'moment-timezone';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
@@ -247,15 +247,15 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
                     <Tag variant="muted">{t('Available')}</Tag>
                   ) : (
                     <Tooltip
-                      title={tct('This product is only available with [budgetTerm].', {
-                        budgetTerm:
-                          (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
+                      title={t(
+                        'This product is only available with %s.',
+                        (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
                           ' ' +
                           displayBudgetName(activePlan, {
                             abbreviated: activePlan.budgetTerm === 'pay-as-you-go',
                             withBudget: true,
-                          }),
-                      })}
+                          })
+                      )}
                     >
                       <Tag variant="muted" icon={<IconLock locked size="xs" />}>
                         <Text size={{zero: 'xs', sm: 'sm'}}>
@@ -614,7 +614,10 @@ function TotalSummary({
               variant="danger"
               onClick={() => onSubmit(true)}
               disabled={buttonDisabled || previewDataLoading || isSubmitting}
-              tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
+              tooltipProps={{
+                'aria-label': t('Checkout availability'),
+                title: buttonDisabled ? buttonDisabledText : undefined,
+              }}
               icon={<IconLightning />}
             >
               {isSubmitting ? t('Checking out...') : t('Migrate Now')}
@@ -625,7 +628,10 @@ function TotalSummary({
             variant="primary"
             onClick={() => onSubmit()}
             disabled={buttonDisabled || previewDataLoading || isSubmitting}
-            tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
+            tooltipProps={{
+              'aria-label': t('Checkout availability'),
+              title: buttonDisabled ? buttonDisabledText : undefined,
+            }}
             icon={<IconLock locked />}
           >
             {isSubmitting ? t('Checking out...') : buttonText}

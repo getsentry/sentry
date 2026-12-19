@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import {useLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 import MockDate from 'mockdate';
 import {GroupFixture} from 'sentry-fixture/group';
@@ -18,7 +19,6 @@ import {setWindowLocation} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {useLocation} from 'sentry/utils/useLocation';
 
 import {makeEAPError, makeEAPSpan, makeEAPTrace} from './traceModels/traceTreeTestUtils';
 import TraceView from './index';
@@ -946,6 +946,7 @@ describe('trace view', () => {
 
     render(<TraceView />, {initialRouterConfig});
     expect(await screen.findByText(/assembling the trace/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Expand All'})).not.toBeInTheDocument();
   });
 
   it('renders error state if trace fails to load', async () => {
@@ -960,6 +961,33 @@ describe('trace view', () => {
     render(<TraceView />, {initialRouterConfig});
     expect(
       await screen.findByText(/Woof, we failed to load your trace/i)
+    ).toBeInTheDocument();
+  });
+
+  it('renders too-many-spans error state when a large trace fails to load', async () => {
+    mockPerformanceSubscriptionDetailsResponse();
+    mockProjectDetailsResponse();
+
+    mockTraceResponse({statusCode: 500});
+    mockTraceMetaResponse({
+      body: {
+        errorsCount: 0,
+        logsCount: 0,
+        metricsCount: 0,
+        performanceIssuesCount: 0,
+        spansCount: 150_000,
+        spansCountMap: {},
+        uptimeCount: 0,
+      },
+    });
+    mockTraceTagsResponse();
+    mockEventsResponse();
+
+    render(<TraceView />, {initialRouterConfig});
+    expect(
+      await screen.findByText(
+        /This trace has 150K spans, which is likely too many to load/i
+      )
     ).toBeInTheDocument();
   });
 
@@ -1221,6 +1249,184 @@ describe('trace view', () => {
       expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
     });
 
+    function mockExpandCollapseTrace() {
+      setupEAPTraceView();
+      mockTraceResponse({
+        body: makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'root-transaction',
+            description: 'root transaction',
+            is_transaction: true,
+            start_timestamp: 1,
+            end_timestamp: 4,
+            children: [
+              makeEAPSpan({
+                event_id: 'second-transaction',
+                description: 'second transaction',
+                is_transaction: true,
+                start_timestamp: 1,
+                end_timestamp: 2,
+                children: Array.from({length: 100}, (_, index) =>
+                  makeEAPSpan({
+                    description: `hidden span ${index}`,
+                    start_timestamp: 1,
+                    end_timestamp: 2,
+                  })
+                ),
+              }),
+              makeEAPSpan({
+                event_id: 'third-transaction',
+                description: 'third transaction',
+                is_transaction: true,
+                start_timestamp: 3,
+                end_timestamp: 4,
+              }),
+            ],
+          }),
+        ]),
+      });
+    }
+
+    it('expands and collapses every row from the toolbar', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+
+      expect(await waterfall.findByText('hidden span 0')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      expect(waterfall.getByText('root transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
+    it('disables expand and collapse all on traces with 100K or more spans', async () => {
+      mockExpandCollapseTrace();
+      mockTraceMetaResponse({
+        body: {
+          errorsCount: 0,
+          logsCount: 0,
+          metricsCount: 0,
+          performanceIssuesCount: 0,
+          spansCount: 100_000,
+          spansCountMap: {},
+          uptimeCount: 0,
+        },
+      });
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      const expandAll = await screen.findByRole('button', {name: 'Expand All'});
+      expect(expandAll).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', {name: 'Collapse All'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await userEvent.hover(expandAll);
+      expect(
+        await screen.findByText(
+          'This trace has too many spans to expand or collapse all at once. Expand rows one at a time instead.'
+        )
+      ).toBeInTheDocument();
+
+      await userEvent.click(expandAll);
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
+    it('keeps rows collapsed when collapse all runs before a pending search finishes', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      await userEvent.type(screen.getByPlaceholderText('Search in trace'), 'transaction');
+      const iterator = screen.getByTestId('trace-search-result-iterator');
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      // Hold animation frames so the search that Expand All starts is still
+      // pending when Collapse All runs.
+      const frames = new Map<number, FrameRequestCallback>();
+      let nextFrame = 1;
+      const requestFrame = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(callback => {
+          frames.set(nextFrame, callback);
+          return nextFrame++;
+        });
+      const cancelFrame = jest
+        .spyOn(window, 'cancelAnimationFrame')
+        .mockImplementation(id => frames.delete(id));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      requestFrame.mockRestore();
+      cancelFrame.mockRestore();
+      act(() => frames.forEach(callback => callback(performance.now())));
+
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(iterator).toBeEmptyDOMElement();
+    });
+
+    it('moves the roving index to the first row when collapse all hides the focused row', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      const secondTransaction = await waterfall.findByText('second transaction');
+      await userEvent.click(secondTransaction);
+      await waitFor(() =>
+        expect(secondTransaction.closest('.TraceRow')).toHaveAttribute('tabindex', '0')
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(document.querySelector(VISIBLE_TRACE_ROW_SELECTOR)).toHaveAttribute(
+          'tabindex',
+          '0'
+        )
+      );
+    });
+
+    it('clears the search on collapse all', async () => {
+      mockExpandCollapseTrace();
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+
+      const searchInput = screen.getByPlaceholderText('Search in trace');
+      await userEvent.type(searchInput, 'transaction');
+      const iterator = screen.getByTestId('trace-search-result-iterator');
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+      await waitFor(() => expect(iterator).toHaveTextContent('/3'));
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+      await waitFor(() => expect(searchInput).toHaveValue(''));
+      expect(iterator).toBeEmptyDOMElement();
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+    });
+
     it('hides nested transactions on collapse and restores their expansion states', async () => {
       setupEAPTraceView();
       mockTraceResponse({
@@ -1404,21 +1610,7 @@ describe('trace view', () => {
       localStorage.clear();
     });
 
-    // The correction is off by default, store it as turned on
-    function storeClockDriftCorrectionPreference() {
-      localStorage.setItem(
-        'trace-waterfall-preferences',
-        JSON.stringify({
-          drawer_layout: 'drawer right',
-          missing_instrumentation: false,
-          autogroup: {parent: true, sibling: true},
-          compressed_timeline: true,
-          clock_drift_correction: true,
-        })
-      );
-    }
-
-    function mockClockDriftTrace() {
+    function mockClockDriftTrace({nestedQuery = false}: {nestedQuery?: boolean} = {}) {
       mockPerformanceSubscriptionDetailsResponse();
       mockProjectDetailsResponse();
       mockTraceResponse({
@@ -1453,6 +1645,21 @@ describe('trace view', () => {
                     parent_span_id: 'server-request',
                     start_timestamp: 8.05,
                     end_timestamp: 8.1,
+                    // A chain of db spans is grouped into a parent autogroup
+                    children: nestedQuery
+                      ? [
+                          makeEAPSpan({
+                            event_id: 'server-query-nested',
+                            op: 'db',
+                            description: 'SELECT * FROM teams',
+                            project_id: 2,
+                            sdk_name: 'sentry.python.django',
+                            parent_span_id: 'server-query',
+                            start_timestamp: 8.06,
+                            end_timestamp: 8.09,
+                          }),
+                        ]
+                      : [],
                   }),
                 ],
               }),
@@ -1512,29 +1719,62 @@ describe('trace view', () => {
       });
     }
 
-    it('is off by default and can be toggled', async () => {
+    it('is on by default and can be toggled', async () => {
       mockClockDriftTrace();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
-      expect(await screen.findByText('server request')).toBeInTheDocument();
-      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
-      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
-
       expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
 
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
       await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
 
       await waitFor(() => {
         expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
       });
+
+      await userEvent.click(screen.getByRole('option', {name: /Clock Drift Correction/}));
+
+      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+    });
+
+    it('ignores the preference stored while it was off by default', async () => {
+      mockClockDriftTrace();
+      localStorage.setItem(
+        'trace-waterfall-preferences',
+        JSON.stringify({
+          drawer_layout: 'drawer right',
+          missing_instrumentation: false,
+          autogroup: {parent: true, sibling: true},
+          compressed_timeline: true,
+          clock_drift_correction: false,
+        })
+      );
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+    });
+
+    it('marks the preferences button and the clock drift correction option as new', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(
+        await screen.findByTestId('trace-preferences-new-indicator')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+
+      expect(screen.getByTestId('trace-preferences-new-indicator')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('trace-preferences-clock-drift-correction-new-indicator')
+      ).toBeInTheDocument();
     });
 
     it('is not available without the feature', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {
         initialRouterConfig,
@@ -1549,16 +1789,73 @@ describe('trace view', () => {
       expect(
         screen.queryByRole('option', {name: /Clock Drift Correction/})
       ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('trace-preferences-new-indicator')
+      ).not.toBeInTheDocument();
     });
 
     it('explains the shift when hovering the duration label of a span that moved along with its parent', async () => {
       mockClockDriftTrace();
-      storeClockDriftCorrectionPreference();
 
       render(<TraceView />, {initialRouterConfig, organization});
 
       // The child has no icon, its label still explains the shift
       await userEvent.hover(await screen.findByText('50.00ms'));
+
+      expect(
+        await screen.findByText('Shifted by +2.00s to correct for clock drift')
+      ).toBeInTheDocument();
+    });
+
+    it('shows the recorded position only for the selected span', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      const serverRow = await screen.findByText('server request');
+      expect(screen.getByTestId('trace-clock-drift-icon')).toBeInTheDocument();
+      expect(screen.queryByTestId('trace-clock-drift-ghost')).not.toBeInTheDocument();
+
+      await userEvent.click(serverRow);
+
+      expect(await screen.findByTestId('trace-clock-drift-ghost')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByText('GET /api/0/projects/'));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('trace-clock-drift-ghost')).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows the recorded position of a selected span that moved along with its parent', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      await userEvent.click(await screen.findByText('SELECT * FROM projects'));
+
+      expect(await screen.findByTestId('trace-clock-drift-ghost')).toBeInTheDocument();
+      // Only the root of the moved subtree is marked in the duration label
+      expect(screen.getAllByTestId('trace-clock-drift-icon')).toHaveLength(1);
+    });
+
+    it('shows the recorded position of a selected autogroup in a moved subtree', async () => {
+      mockClockDriftTrace({nestedQuery: true});
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      await userEvent.click(await screen.findByText('Autogrouped'));
+
+      expect(await screen.findByTestId('trace-clock-drift-ghost')).toBeInTheDocument();
+    });
+
+    it('explains the shift when hovering the recorded position', async () => {
+      mockClockDriftTrace();
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      await userEvent.click(await screen.findByText('server request'));
+      await userEvent.hover(await screen.findByTestId('trace-clock-drift-ghost'));
 
       expect(
         await screen.findByText('Shifted by +2.00s to correct for clock drift')

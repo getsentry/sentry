@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 
 import {getDuration} from '@sentry/scraps/duration';
@@ -5,7 +6,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';

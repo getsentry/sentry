@@ -4,6 +4,7 @@ import {parseAsFloat, parseAsString, useQueryStates} from 'nuqs';
 
 import {getDuration} from '@sentry/scraps/duration';
 import {Flex, type Responsive, useResponsivePropValue} from '@sentry/scraps/layout';
+import {Separator} from '@sentry/scraps/separator';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -23,7 +24,6 @@ import {
   scoreToStatus,
   STATUS_TEXT,
 } from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
-import {SectionDivider} from 'sentry/views/issueDetails/foldSection';
 
 import type {TraceRootEventQueryResults} from './traceApi/useTraceRootEvent';
 import type {TraceTree} from './traceModels/traceTree';
@@ -131,7 +131,7 @@ export function TraceContextVitals({rootEventResults, tree}: Props) {
         );
       })}
       {secondaryVitals.length > 0 && (
-        <Tooltip showUnderline title={tooltipTitle}>
+        <Tooltip showUnderline aria-label={t('Web vitals')} title={tooltipTitle}>
           <SecondaryVitalsCount>
             +{secondaryVitals.length} {t('more')}
           </SecondaryVitalsCount>
@@ -164,7 +164,7 @@ function VitalPill({onClick, vital, vitalDetails}: VitalPillProps) {
       <div>{description}</div>
       {status === 'none' ? null : (
         <Fragment>
-          <SectionDivider orientation="horizontal" />
+          <Separator orientation="horizontal" margin="lg 0" />
           <div>
             {formattedMeterValueText} - {STATUS_TEXT[status]}
           </div>
@@ -177,7 +177,9 @@ function VitalPill({onClick, vital, vitalDetails}: VitalPillProps) {
   const contents = (
     <Fragment>
       <VitalPillName status={status}>
-        <Tooltip title={toolTipTitle}>{acronym}</Tooltip>
+        <Tooltip aria-label={t('Web vitals')} title={toolTipTitle}>
+          {acronym}
+        </Tooltip>
       </VitalPillName>
       <VitalPillValue>{formattedMeterValueText}</VitalPillValue>
     </Fragment>

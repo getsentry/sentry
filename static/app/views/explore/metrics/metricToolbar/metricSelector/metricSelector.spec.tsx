@@ -1,4 +1,4 @@
-import * as reactPacer from '@tanstack/react-pacer';
+import type * as reactPacer from '@tanstack/react-pacer';
 import {ThemeFixture} from 'sentry-fixture/theme';
 import {
   createTraceMetricFixtures,
@@ -7,6 +7,7 @@ import {
 
 import {
   act,
+  cleanup,
   render,
   screen,
   userEvent,
@@ -864,12 +865,20 @@ describe('MetricSelector', () => {
             },
           ],
         },
-        match: [MockApiClient.matchQuery({query: 'metric.name:foo'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:foo',
+          }),
+        ],
       });
       const virtualNameLookup = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {data: []},
-        match: [MockApiClient.matchQuery({query: 'metric.name:foo.score'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:foo.score',
+          }),
+        ],
       });
       render(
         <MetricSelector
@@ -900,10 +909,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'Browser.Web_Vital.LCP.Score'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('Browser.Web_Vital.LCP.Score');
       // Wait for the search for the full name, after which a freeform row would show.
       await waitFor(() => {
         expect(searchMock).toHaveBeenCalledWith(
@@ -933,10 +942,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('checkout.latency');
       // The option is named by the typed metric name and labelled as an add.
       const freeformOption = await screen.findByRole('option', {
         name: 'checkout.latency',
@@ -979,10 +988,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics…'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics…')
       );
+      await userEvent.paste('checkout.latency');
       await userEvent.click(
         await screen.findByRole('option', {name: 'checkout.latency'})
       );
@@ -1032,7 +1041,8 @@ describe('MetricSelector', () => {
         const search = await screen.findByPlaceholderText(
           'Search application metrics\u2026'
         );
-        await userEvent.type(search, name);
+        await userEvent.click(search);
+        await userEvent.paste(name);
 
         const invalidOption = await screen.findByRole('option', {
           name: 'Invalid metric name: use only letters, numbers, _ and .',
@@ -1094,10 +1104,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('checkout.latency');
       await userEvent.click(
         await screen.findByRole('option', {name: 'checkout.latency'})
       );
@@ -1137,10 +1147,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('checkout.latency');
       await userEvent.click(
         await screen.findByRole('option', {name: 'checkout.latency'})
       );
@@ -1175,7 +1185,11 @@ describe('MetricSelector', () => {
             },
           ],
         },
-        match: [MockApiClient.matchQuery({query: 'metric.name:cart'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:cart',
+          }),
+        ],
       });
       const onChange = jest.fn();
       render(
@@ -1212,7 +1226,11 @@ describe('MetricSelector', () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {data: [{...row, 'count(metric.name)': 30000}]},
-        match: [MockApiClient.matchQuery({query: 'metric.name:checkout'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:checkout',
+          }),
+        ],
       });
       render(
         <MetricSelector
@@ -1224,10 +1242,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('checkout');
       await userEvent.hover(await screen.findByRole('option', {name: 'checkout'}));
       expect(await screen.findByText('7')).toBeInTheDocument();
       expect(screen.queryByText('30,000')).not.toBeInTheDocument();
@@ -1246,7 +1264,8 @@ describe('MetricSelector', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
       const search = await screen.findByPlaceholderText('Search application metrics…');
-      await userEvent.type(search, 'checkout.latency');
+      await userEvent.click(search);
+      await userEvent.paste('checkout.latency');
       await userEvent.click(
         await screen.findByRole('option', {name: 'checkout.latency'})
       );
@@ -1285,10 +1304,10 @@ describe('MetricSelector', () => {
 
       const trigger = screen.getByRole('button', {name: 'bar'});
       await userEvent.click(trigger);
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics…'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics…')
       );
+      await userEvent.paste('checkout.latency');
       await userEvent.click(
         await screen.findByRole('option', {name: 'checkout.latency'})
       );
@@ -1328,6 +1347,68 @@ describe('MetricSelector', () => {
       expect(within(option).getByText('millisecond')).toBeInTheDocument();
     });
 
+    it('recreates the selected freeform metric with a new type and unit when its exact name is typed', async () => {
+      const onChange = jest.fn();
+      render(
+        <MetricSelector
+          traceMetric={{name: 'checkout.latency', type: 'counter', unit: 'millisecond'}}
+          onChange={onChange}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      const trigger = screen.getByRole('button', {name: /checkout\.latency/});
+      expect(await within(trigger).findByText('No recent data')).toBeInTheDocument();
+      await userEvent.click(trigger);
+      const search = await screen.findByPlaceholderText(
+        'Search application metrics\u2026'
+      );
+
+      // A partial name doesn't offer to recreate it.
+      await userEvent.click(search);
+      await userEvent.paste('checkout');
+      await screen.findByRole('option', {name: /checkout\.latency/});
+      expect(screen.queryByText(/Recreate freeform metric/)).not.toBeInTheDocument();
+
+      await userEvent.paste('.latency');
+      const recreateOption = await screen.findByRole('option', {
+        name: 'Recreate freeform metric checkout.latency',
+      });
+      expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
+      await userEvent.click(recreateOption);
+
+      expect(screen.getByText(/Choose a metric type for/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('option', {name: /Gauge/}));
+      expect(screen.getByText(/Choose a unit for/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('option', {name: 'second'}));
+
+      expect(onChange).toHaveBeenCalledWith({
+        name: 'checkout.latency',
+        type: 'gauge',
+        unit: 'second',
+      });
+    });
+
+    it('does not offer to recreate a selected metric that has data', async () => {
+      render(
+        <MetricSelector
+          traceMetric={{name: 'bar', type: 'distribution', unit: 'millisecond'}}
+          onChange={jest.fn()}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'bar'
+      );
+      await screen.findByRole('option', {name: 'bar'});
+      expect(screen.queryByText(/Recreate freeform metric/)).not.toBeInTheDocument();
+    });
+
     it('lists an existing metric that is missing from the search results, ignoring case', async () => {
       // Search results match substrings and are capped, so only the exact-name
       // lookup, which ignores case, finds this metric.
@@ -1345,7 +1426,7 @@ describe('MetricSelector', () => {
         },
         match: [
           MockApiClient.matchQuery({
-            query: 'metric.name:Checkout.Latency',
+            query: '!metric.type:[histogram,exemplar] metric.name:Checkout.Latency',
             caseInsensitive: '1',
           }),
         ],
@@ -1361,10 +1442,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'Checkout.Latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('Checkout.Latency');
       await waitFor(() => expect(exactNameMock).toHaveBeenCalled());
       const option = await screen.findByRole('option', {name: /checkout\.latency/});
       expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
@@ -1379,7 +1460,11 @@ describe('MetricSelector', () => {
       const exactNameMock = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {data: []},
-        match: [MockApiClient.matchQuery({query: 'metric.name:checkout.latency'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: '!metric.type:[histogram,exemplar] metric.name:checkout.latency',
+          }),
+        ],
       });
       render(
         <MetricSelector
@@ -1395,7 +1480,7 @@ describe('MetricSelector', () => {
           `/organizations/${organization.slug}/events/`,
           expect.objectContaining({
             query: expect.objectContaining({
-              query: 'metric.name:checkout.latency',
+              query: '!metric.type:[histogram,exemplar] metric.name:checkout.latency',
               statsPeriod: '30d',
             }),
           })
@@ -1443,7 +1528,11 @@ describe('MetricSelector', () => {
               },
             ],
           },
-          match: [MockApiClient.matchQuery({query: 'metric.name:checkout.latency'})],
+          match: [
+            MockApiClient.matchQuery({
+              query: '!metric.type:[histogram,exemplar] metric.name:checkout.latency',
+            }),
+          ],
         });
         render(
           <MetricSelector
@@ -1467,70 +1556,83 @@ describe('MetricSelector', () => {
       }
     );
 
-    it('does not search for metrics after leaving the type or unit step', async () => {
-      // The test setup makes debounced values update at once, which would hide a
-      // search for the step's text that's still pending when the step is left.
-      const {useDebouncedValue} = jest.requireActual<typeof reactPacer>(
-        '@tanstack/react-pacer'
-      );
-      jest.spyOn(reactPacer, 'useDebouncedValue').mockImplementation(useDebouncedValue);
-      const waitForDebounce = () =>
-        act(
-          () => new Promise(resolve => setTimeout(resolve, DEFAULT_DEBOUNCE_DURATION * 2))
+    describe('with the real search debounce', () => {
+      afterEach(() => {
+        try {
+          cleanup();
+          act(() => {
+            jest.runOnlyPendingTimers();
+          });
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('does not search for metrics after leaving the type or unit step', async () => {
+        // The test setup makes debounced values update at once, which would hide a
+        // search for the step's text that's still pending when the step is left.
+        const {useDebouncedValue} = jest.requireActual<typeof reactPacer>(
+          '@tanstack/react-pacer'
         );
-      const eventsMock = MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/events/`,
-        body: {data: []},
+        // Spy on the mocked module itself: `import * as` would only get a copy of it.
+        jest
+          .spyOn(
+            jest.requireMock<typeof reactPacer>('@tanstack/react-pacer'),
+            'useDebouncedValue'
+          )
+          .mockImplementation(useDebouncedValue);
+        // Fake timers let the test step past the debounce instead of waiting it out.
+        jest.useFakeTimers({doNotFake: ['Date']});
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        const waitForDebounce = () =>
+          act(() => jest.advanceTimersByTimeAsync(DEFAULT_DEBOUNCE_DURATION * 2));
+        const eventsMock = MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/events/`,
+          body: {data: []},
+        });
+        const onChange = jest.fn();
+        render(
+          <MetricSelector
+            traceMetric={DEFAULT_TRACE_METRIC}
+            onChange={onChange}
+            allowFreeformMetric
+          />,
+          {organization}
+        );
+
+        await user.click(screen.getByRole('button', {name: 'bar'}));
+        await user.click(
+          await screen.findByPlaceholderText('Search application metrics\u2026')
+        );
+        await user.paste('checkout.latency');
+        await user.click(await screen.findByRole('option', {name: 'checkout.latency'}));
+
+        await user.type(screen.getByPlaceholderText('Search metric types\u2026'), 'gau');
+        await waitForDebounce();
+        await user.keyboard('{Escape}');
+        // Back on the metric search, which still holds the typed name
+        expect(
+          screen.getByPlaceholderText('Search application metrics\u2026')
+        ).toHaveValue('checkout.latency');
+        await waitForDebounce();
+
+        await user.click(await screen.findByRole('option', {name: 'checkout.latency'}));
+        await user.click(screen.getByRole('option', {name: /Distribution/}));
+        await user.type(screen.getByPlaceholderText('Search units\u2026'), 'milli');
+        await waitForDebounce();
+        await user.click(screen.getByRole('option', {name: 'millisecond'}));
+        await waitForDebounce();
+
+        expect(onChange).toHaveBeenCalledWith({
+          name: 'checkout.latency',
+          type: 'distribution',
+          unit: 'millisecond',
+        });
+        const searches = eventsMock.mock.calls.map(([, request]) =>
+          String(request.query.query)
+        );
+        expect(searches.filter(query => /gau|milli/.test(query))).toEqual([]);
       });
-      const onChange = jest.fn();
-      render(
-        <MetricSelector
-          traceMetric={DEFAULT_TRACE_METRIC}
-          onChange={onChange}
-          allowFreeformMetric
-        />,
-        {organization}
-      );
-
-      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout.latency'
-      );
-      await userEvent.click(
-        await screen.findByRole('option', {name: 'checkout.latency'})
-      );
-
-      await userEvent.type(
-        screen.getByPlaceholderText('Search metric types\u2026'),
-        'gau'
-      );
-      await waitForDebounce();
-      await userEvent.keyboard('{Escape}');
-      // Back on the metric search, which still holds the typed name
-      expect(screen.getByPlaceholderText('Search application metrics\u2026')).toHaveValue(
-        'checkout.latency'
-      );
-      await waitForDebounce();
-
-      await userEvent.click(
-        await screen.findByRole('option', {name: 'checkout.latency'})
-      );
-      await userEvent.click(screen.getByRole('option', {name: /Distribution/}));
-      await userEvent.type(screen.getByPlaceholderText('Search units\u2026'), 'milli');
-      await waitForDebounce();
-      await userEvent.click(screen.getByRole('option', {name: 'millisecond'}));
-      await waitForDebounce();
-
-      expect(onChange).toHaveBeenCalledWith({
-        name: 'checkout.latency',
-        type: 'distribution',
-        unit: 'millisecond',
-      });
-      const searches = eventsMock.mock.calls.map(([, request]) =>
-        String(request.query.query)
-      );
-      expect(searches.filter(query => /gau|milli/.test(query))).toEqual([]);
     });
 
     it('disables freeform metric types that getDisabledOptionReason rejects', async () => {
@@ -1550,10 +1652,10 @@ describe('MetricSelector', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics…'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics…')
       );
+      await userEvent.paste('checkout.latency');
       await userEvent.click(
         await screen.findByRole('option', {name: 'checkout.latency'})
       );
@@ -1583,10 +1685,10 @@ describe('MetricSelector', () => {
       });
 
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await userEvent.type(
-        await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout.latency'
+      await userEvent.click(
+        await screen.findByPlaceholderText('Search application metrics\u2026')
       );
+      await userEvent.paste('checkout.latency');
 
       await screen.findByRole('listbox');
       expect(

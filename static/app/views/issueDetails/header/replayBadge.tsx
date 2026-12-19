@@ -1,8 +1,8 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconPlay} from '@sentry/icons/play';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
@@ -29,24 +29,20 @@ export function ReplayBadge({group, project}: {group: Group; project: Project}) 
   return (
     <Fragment>
       <Divider />
-      <ReplayButton
+      <LinkButton
         type="button"
         variant="link"
-        icon={<IconPlay size="xs" />}
+        icon={<IconPlay size="xs" variant="muted" />}
         to={{pathname: `${baseUrl}${TabPaths[Tab.REPLAYS]}`}}
         replace
         aria-label={t("View this issue's replays")}
       >
-        {replaysCount > 50
-          ? t('50+ Replays')
-          : tn('%s Replay', '%s Replays', replaysCount)}
-      </ReplayButton>
+        <Text variant="muted" underline="dotted">
+          {replaysCount > 50
+            ? t('50+ Replays')
+            : tn('%s Replay', '%s Replays', replaysCount)}
+        </Text>
+      </LinkButton>
     </Fragment>
   );
 }
-
-const ReplayButton = styled(LinkButton)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-  text-decoration-style: dotted;
-`;

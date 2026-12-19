@@ -1,0 +1,148 @@
+import {
+  SEARCH_GEN_AI__TOOL__NAME,
+  SEARCH_MCP__METHOD__NAME,
+  SEARCH_MCP__SESSION__ID,
+  SEARCH_MCP__TOOL__NAME,
+  SEARCH_USER__EMAIL,
+  SEARCH_USER__ID,
+} from '@sentry/conventions/attributes/search';
+import {skipToken} from '@tanstack/react-query';
+
+import {eventHasSyntheticTrace} from 'sentry/components/events/interfaces/performance/utils';
+import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
+import type {Event} from 'sentry/types/event';
+import {TraceItemDataset} from 'sentry/types/traceItem';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import type {EventsMetaType} from 'sentry/utils/discover/eventView';
+
+export const TOOL_CALL_LOOKBACK_MINUTES = 10;
+const TOOL_CALL_FIELDS = [
+  SEARCH_GEN_AI__TOOL__NAME,
+  SEARCH_MCP__TOOL__NAME,
+  'span.status',
+  'span.duration',
+  'timestamp',
+];
+/**
+ * Explore shows `span.description`, which already names the tool, instead of
+ * the two tool name attributes the table reads.
+ */
+export const TOOL_CALL_EXPLORE_FIELDS = [
+  'span.description',
+  'span.status',
+  'span.duration',
+  'timestamp',
+];
+
+export type ToolCall = {
+  id: string;
+  'span.duration': number | null;
+  'span.status': string | null;
+  timestamp: string;
+  trace: string;
+  [SEARCH_GEN_AI__TOOL__NAME]: string | null;
+  [SEARCH_MCP__TOOL__NAME]: string | null;
+};
+
+function getToolCallUser(event: Event) {
+  const userFields = [
+    [SEARCH_USER__ID, event.user?.id],
+    [SEARCH_USER__EMAIL, event.user?.email],
+  ] as const;
+  for (const [key, value] of userFields) {
+    if (value) {
+      return {key, value};
+    }
+  }
+  return;
+}
+
+function getToolCallScope(event: Event) {
+  const traceContext = event.contexts.trace;
+  const trace = eventHasSyntheticTrace(event) ? undefined : traceContext?.trace_id;
+  const session: unknown =
+    event.tags.find(tag => tag.key === SEARCH_MCP__SESSION__ID)?.value ??
+    traceContext?.data?.[SEARCH_MCP__SESSION__ID];
+  if (typeof session === 'string' && session) {
+    return {key: SEARCH_MCP__SESSION__ID, value: session, trace} as const;
+  }
+
+  const user = getToolCallUser(event);
+  return user ? {...user, trace} : ({key: 'trace', value: trace, trace} as const);
+}
+
+export function getToolCallSearch(event: Event) {
+  const scope = getToolCallScope(event);
+  const submittedAt = Date.parse(event.dateCreated ?? event.dateReceived);
+  // The event time is cut to the second, which would drop the calls made in
+  // the second before the report.
+  const end = submittedAt + 1000;
+
+  const search = new MutableSearch('span.op:mcp.server');
+  search.addFilterValue(SEARCH_MCP__METHOD__NAME, 'tools/call');
+  if (scope.value) {
+    search.addFilterValue(scope.key, scope.value);
+  }
+  // Explore keeps the submission, which marks where the report was sent.
+  const exploreQuery = search.formatString();
+  const submissionSpanId = event.contexts.trace?.span_id;
+  if (scope.trace && submissionSpanId) {
+    search.addFilterValue('!span_id', submissionSpanId);
+  }
+
+  return {
+    scope,
+    start: new Date(submittedAt - TOOL_CALL_LOOKBACK_MINUTES * 60_000).toISOString(),
+    end: new Date(end).toISOString(),
+    submittedAt: new Date(submittedAt).toISOString(),
+    query: search.formatString(),
+    exploreQuery,
+  };
+}
+
+export type ToolCallSearch = ReturnType<typeof getToolCallSearch>;
+
+export function getCallToolName(call: ToolCall) {
+  return call[SEARCH_GEN_AI__TOOL__NAME] || call[SEARCH_MCP__TOOL__NAME];
+}
+
+/**
+ * `unknown` isn't a failure because the traces table hides it too. `unset` is
+ * what OpenTelemetry reports when a span ends without a status.
+ */
+export function isFailedCall(status: string | null) {
+  return !!status && status !== 'ok' && status !== 'unknown' && status !== 'unset';
+}
+
+export function getToolCallsOptions({
+  search,
+  organizationSlug,
+  projectId,
+}: {
+  organizationSlug: string;
+  projectId: string;
+  search: ToolCallSearch;
+}) {
+  return apiOptions.as<{data: ToolCall[]; meta?: EventsMetaType}>()(
+    '/organizations/$organizationIdOrSlug/events/',
+    {
+      path: search.scope.value ? {organizationIdOrSlug: organizationSlug} : skipToken,
+      query: {
+        dataset: TraceItemDataset.SPANS,
+        project: projectId,
+        end: search.end,
+        start: search.start,
+        field: ['id', 'trace', ...TOOL_CALL_FIELDS],
+        per_page: 25,
+        query: search.query,
+        referrer: 'api.explore.spans-samples-table',
+        sort: '-timestamp',
+      },
+      staleTime: 60_000,
+    }
+  );
+}
+
+export function getReportedTool(event: Event | undefined) {
+  return event?.tags.find(({key}) => key === 'feedback.tool')?.value;
+}
