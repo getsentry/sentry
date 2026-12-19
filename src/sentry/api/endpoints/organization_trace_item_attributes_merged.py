@@ -15,6 +15,7 @@ from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
     SCALAR_ATTRIBUTE_TYPES,
     OrganizationTraceItemAttributesEndpoint,
+    OrganizationTraceItemAttributesEndpointBase,
     adjust_start_end_window,
     attach_custom_attribute_context,
     get_column_definitions,
@@ -157,7 +158,7 @@ def merge_attributes_across_datasets(
 
 
 def list_attributes_by_dataset(
-    endpoint: OrganizationTraceItemAttributesEndpoint,
+    endpoint: OrganizationTraceItemAttributesEndpointBase,
     request: Request,
     organization: Organization,
     snuba_params: SnubaParams,

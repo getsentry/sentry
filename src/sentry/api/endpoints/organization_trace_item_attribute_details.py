@@ -15,7 +15,7 @@ from sentry.api.bases import NoProjects
 from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
-    OrganizationTraceItemAttributesEndpoint,
+    OrganizationTraceItemAttributesEndpointBase,
     build_sentry_convention_context,
     get_column_definitions,
     get_sentry_convention_metadata,
@@ -216,7 +216,7 @@ def _is_listable_sentry_column(name: str, attribute_type: str, datasets: Iterabl
 
 
 @cell_silo_endpoint
-class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttributesEndpoint):
+class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttributesEndpointBase):
     # It takes several datasets, all of them telemetry.
     permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
