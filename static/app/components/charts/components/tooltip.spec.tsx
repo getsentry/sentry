@@ -86,6 +86,27 @@ describe('getFormatter', () => {
     expect(valueFormatter).toHaveBeenCalledTimes(1);
   });
 
+  it('renders custom rows once, with only the visible series', () => {
+    const renderSeriesRows = jest.fn((series: CallbackDataParams[]) =>
+      series
+        .map(({seriesName}) => `<div class="tooltip-label">custom ${seriesName}</div>`)
+        .join('')
+    );
+    const formatter = getFormatter({
+      isGroupedByDate: true,
+      showTimeInTooltip: true,
+      limit: 2,
+      renderSeriesRows,
+    });
+
+    expect(renderedSeriesNames(formatter(params, '') as string)).toEqual([
+      'custom high',
+      'custom mid',
+      '+3 more',
+    ]);
+    expect(renderSeriesRows).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the header above the series with the visible series', () => {
     const renderHeader = jest.fn(
       (_seriesParams: CallbackDataParams[]) => '<div class="tooltip-header">Header</div>'
