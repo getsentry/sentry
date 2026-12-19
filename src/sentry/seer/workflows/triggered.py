@@ -17,7 +17,6 @@ from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
-    SeerWorkflowConfigExtras,
     SeerWorkflowExecutionExtras,
     SeerWorkflowFilters,
     SeerWorkflowRunExecution,
@@ -175,10 +174,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             filters.all_projects = all_projects
             config.filters = config.filters | filters.dict()
             update.mark("filters")
-
-    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> None:
-        # Configs created before triggers moved to the workflow still carry them in extras.
-        return None
 
     def fired_trigger(self, event_data: WorkflowEventData) -> IssueTrigger | None:
         """Which trigger happened; workflow engine only says that one of the conditions passed."""
