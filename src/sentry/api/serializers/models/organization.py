@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
@@ -25,7 +25,7 @@ from sentry.api.serializers.models.team import TeamSerializerResponse
 from sentry.api.utils import generate_locality_url
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import NumericId, Slug, hex_id, numeric_id, slug
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.auth.access import Access
 from sentry.auth.services.auth import RpcOrganizationAuthConfig, auth_service
 from sentry.constants import (
@@ -639,7 +639,8 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         }
 
 
-# omitted here, where the fields are defined, so every subclass and union branch leaves them out
+# omitted here, where the fields are defined, so every subclass and union branch leaves them out.
+# role's brownouts only reach organizations on the deprecated-response-fields-brownout flag
 @sentry_schema_serializer(
     omit_from_public_schema={
         "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
@@ -647,7 +648,10 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         "consoleSdkInviteQuota": "Internal console SDK invite quota.",
         "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
         "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
-    }
+    },
+    deprecate={
+        "role": DeprecatedField("Use orgRole.", replacement="orgRole", date=date(2027, 3, 1))
+    },
 )
 class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerResponse, total=False):
     # TODO: replace with enum/literal
